@@ -1,10 +1,9 @@
 // What a Markdown text shows of other views: a ```` ```view ```` block names a command and its
 // arguments, a picture's address that is a file but no picture (`![Costs](roof.md#costs)`,
 // `![](plan.pdf)`) names that file. Each is a call, and each call a slot of the view that shows the
-// text (`ViewSlot.call`): the runtime lists them from the text it has, the page finds the same
-// names in the text it draws, so a page never says what is run.
+// text (`ViewSlot.call`): the runtime lists them from the text it has (embedded-calls.ts), the page
+// finds the same names in the text it draws, so a page never says what is run.
 
-import type { ViewSlot } from "@statewalker/core.sdk/views";
 import { parse } from "yaml";
 import { addressOf, pathOf, splitHref } from "./addresses.js";
 
@@ -14,8 +13,6 @@ export const VIEW_BLOCK = "view";
 export const SHOW_FILE = "system.files/show-file";
 /** The longest block read, in characters. */
 const MAX_BLOCK = 4096;
-/** The most calls read in a text: more are never shown at once. */
-const MAX_CALLS = 200;
 
 /** A call a text names. */
 export interface EmbeddedCall {
@@ -66,9 +63,9 @@ export const slotOf = ({ command, args }: EmbeddedCall): string =>
 
 const PICTURES = /\.(?:apng|avif|bmp|gif|ico|jpe?g|jfif|png|svg|tiff?|webp)$/i;
 
-/** The call that shows the file a picture's address names, in the file at `from`; undefined for a
- * picture, for the web and for what leaves the project. */
-export function fileIn(href: string, from: string): EmbeddedCall | undefined {
+/** The call that shows the file a picture's address names, in the file at `from` (without it, only
+ * a whole address names one); undefined for a picture, for the web and for what leaves the project. */
+export function fileIn(href: string, from = href): EmbeddedCall | undefined {
   const root = /^resource:\/\/[^/]+/.exec(from)?.[0];
   if (!root) return;
   let own = from.slice(root.length + 1);
@@ -93,42 +90,24 @@ export function fileIn(href: string, from: string): EmbeddedCall | undefined {
   };
 }
 
-/** The addresses of a line's pictures, as they are written. */
-const IMAGE = /!\[(?:[^\]\\\n]|\\.){0,300}\]\(\s*(<[^>\n]*>|(?:[^\s()\\]|\\.|\([^\s()]*\))+)/g;
-/** What stands before a block's fence: a quote's marks, a list's. */
-const FENCE = /^((?:[ \t]*(?:>|[-*+][ \t]|\d{1,9}[.)][ \t]))*[ \t]*)(`{3,}|~{3,})(.*)$/;
-
-/** The calls a Markdown text names, in its order; `from` is the file it is in, which its pictures'
- * addresses are read from. It may name more than the page draws (a picture inside a code block),
- * which only leaves a slot empty. A block with no end names none: more of it is to come. */
-export function callsIn(text: string, from?: string): EmbeddedCall[] {
-  const found: EmbeddedCall[] = [];
-  const add = (call: EmbeddedCall | undefined) => {
-    if (call && found.length < MAX_CALLS) found.push(call);
-  };
-  let block: { indent: number; fence: string; lines?: string[] } | undefined;
-  for (const line of text.split(/\r?\n/)) {
-    if (block) {
-      const inside = line.slice(Math.min(block.indent, line.search(/[^\s>]|$/)));
-      const end = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(inside)?.[1];
-      if (end?.startsWith(block.fence)) {
-        if (block.lines) add(callIn(block.lines.join("\n")));
-        block = undefined;
-      } else block.lines?.push(inside);
-      continue;
-    }
-    const [, before = "", fence, info = ""] = FENCE.exec(line) ?? [];
-    if (fence && !(fence.startsWith("`") && info.includes("`"))) {
-      block = { indent: before.length, fence, ...(isViewBlock(info) ? { lines: [] } : {}) };
-      continue;
-    }
-    if (from && line.includes("!["))
-      for (const [, href = ""] of line.matchAll(IMAGE))
-        add(fileIn(href.replace(/^<|>$/g, "").replace(/\\([!-/:-@[-`{-~])/g, "$1"), from));
-  }
-  return found;
+/** A document's properties (`---`, its keys, `---`), and the text after them. */
+export function frontMatterOf(text: string): { front: string; body: string } {
+  const [all = "", front = ""] =
+    /^---[ \t]*\r?\n((?:.*\r?\n)*?)---[ \t]*(?:\r?\n|$)/.exec(text) ?? [];
+  // a text between two lines is none: past the comments, properties begin with a key
+  const first = front.split("\n").find((line) => line.trim() && !line.startsWith("#")) ?? "";
+  return /^[^\s:#-][^:]*:(?:\s|$)/.test(first)
+    ? { front: front.trimEnd(), body: text.slice(all.length) }
+    : { front: "", body: text };
 }
 
-/** The slots of a view that shows the Markdown `text` (`ViewType.slots`): one for each call. */
-export const slotsIn = (text: string, from?: string): Record<string, ViewSlot> =>
-  Object.fromEntries(callsIn(text, from).map((call) => [slotOf(call), { call }]));
+/** The call a code block names: `text` is what is in it, `ended` whether its closing fence is there;
+ * without one, more of it is to come. */
+export const callOfBlock = (
+  language: string | undefined,
+  text: string,
+  ended: boolean,
+): EmbeddedCall | undefined => (ended && isViewBlock(language) ? callIn(text) : undefined);
+
+/** Whether a line closes a code block. */
+export const isFence = (line: string): boolean => /^[ \t>]*(?:`{3,}|~{3,})[ \t]*$/.test(line);

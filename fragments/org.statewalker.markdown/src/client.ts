@@ -69,9 +69,10 @@ function preview(
   uri: string,
   context: InstanceContext,
   onTick?: (shown: string, line: number, done: boolean) => void,
+  options: { remote?: boolean } = {},
 ) {
   const element = el("div", "sw-markdown min-w-0");
-  const render = createRenderer(uri, { embeds: !!context.embed });
+  const render = createRenderer(uri, { embeds: !!context.embed, ...options });
   const places = placesOf((at, slot) => context.embed?.(at, slot) ?? (() => undefined));
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Whether `node` is of this text, and not of a view shown among it. */
@@ -251,7 +252,8 @@ function note(props: MarkdownNoteProps, context: InstanceContext): ClientElement
     if (context.open) void context.open(uri, { newTab: e.ctrlKey || e.metaKey });
     else void context.run(OpenResource.id, { uri });
   });
-  const shown = preview(props.uri, context);
+  // an agent's answer may show a note as it is drawn: no picture of another site is loaded for it
+  const shown = preview(props.uri, context, undefined, { remote: false });
   element.append(name, shown.element);
   const draw = ({ title, text }: Partial<MarkdownNoteProps>) => {
     name.textContent = title ?? "";

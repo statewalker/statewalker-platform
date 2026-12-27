@@ -28,7 +28,7 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { slotsIn } from "@statewalker/system.files/embeds";
+import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, MARKDOWN_NOTE, RecentNotes } from "./api.js";
 import { createRenderer, sectionOf } from "./render.js";
 

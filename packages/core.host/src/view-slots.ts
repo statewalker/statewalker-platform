@@ -34,6 +34,7 @@ export type Closed =
   | "unknown"
   | "refused"
   | "asks"
+  | "running"
   | "failed";
 
 /** A view in a slot, as the hub's snapshot keeps it. */
@@ -180,6 +181,12 @@ export class Slots {
   outermost(id: string): string {
     const at = this.#all.get(id);
     return at ? this.outermost(at.in) : id;
+  }
+
+  /** The views with something in their slots, of those under outermost view `root` and itself. */
+  hostsUnder(root: string): string[] {
+    const hosts = new Set([...this.#all.values()].map((f) => f.in));
+    return [...hosts].filter((host) => this.outermost(host) === root);
   }
 
   /** The slot of the outermost view that `at` is in. */

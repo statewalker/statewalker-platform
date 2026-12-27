@@ -48,20 +48,30 @@ const Editor = token("editor");
 const Fails = commandToken("test/fails", {
   title: "fails",
   access: "read",
+  embed: "once-asked",
   input: Any,
   output: Any,
 });
 /** Answers `of`, opening nothing: with a view of its result, and without. */
-const Find = commandToken("test/find", { title: "find", access: "read", input: Any, output: Any });
+const Find = commandToken("test/find", {
+  title: "find",
+  access: "read",
+  embed: "once-asked",
+  input: Any,
+  output: Any,
+});
 const Count = token("count");
 /** As `Count`, run as a text that names it is shown; and one that writes. */
 const Quick = commandToken("test/quick", { title: "Quick", access: "read", embed: "at-once" });
 const Headed = commandToken("test/headed", { title: "Headed", access: "read", embed: "at-once" });
+/** Marked as one that reads, though it leaves something behind: no text may run it. */
+const Leaves = commandToken("test/leaves", { title: "Leaves", access: "read" });
 const Writes = commandToken("test/writes", { title: "Writes", access: "write" });
 /** Opens each of `ids`, `ms` later. */
 const Several = commandToken("test/several", {
   title: "several",
   access: "read",
+  embed: "once-asked",
   input: Any,
   output: Any,
 });
@@ -115,6 +125,7 @@ async function setup(pages: Pages = {}) {
         surfaceId: await ctx.get(Views).open({ id: "editor:resource://a/b", type: "test/page" }),
       })),
       command(Several, async (ctx, { ids, ms }) => {
+        runs.push("several");
         const list = typeof ids === "string" ? latest[ids] : ids;
         if (ms) await new Promise((r) => setTimeout(r, ms));
         for (const id of list ?? [])
@@ -128,7 +139,11 @@ async function setup(pages: Pages = {}) {
         runs.push("find");
         return of;
       }),
-      command(Quick, async (_, args) => (args as Json).of),
+      command(Quick, async (_, args) => {
+        runs.push("quick");
+        return (args as Json).of;
+      }),
+      command(Leaves, async () => runs.push("leaves")),
       viewType({
         type: "test/headed",
         data: ["title"],
@@ -802,9 +817,10 @@ async function textOf(calls: Call[]) {
   };
   await hub.open({ id: "text:a", type: "test/text" });
   await write(calls);
-  const fill = ([c, args]: Call, o: { go?: boolean; user?: string } = {}) =>
+  const fill = ([c, args]: Call, o: { go?: boolean; user?: string; sees?: () => boolean } = {}) =>
     hub.fill({ slot: JSON.stringify([c.id, args]), in: "text:a" }, o.user ?? "ann", {
       go: o.go,
+      sees: o.sees,
       known: (id) => registry.command(id),
       run: (id, a, target) => run({ id }, a, target, `token-${o.user ?? "ann"}`),
     });
@@ -848,13 +864,17 @@ test("a slot's own call never writes, and a line says what is not shown", async 
     [{ id: "test/none" }, {}],
     [Quick, { of: {} }],
     [Fails, {}],
+    [Leaves, {}],
   ];
   const { fill, inside, closed, runs } = await textOf(calls);
   for (const call of calls) await fill(call, { go: true });
-  expect(inside("text:a")).toEqual(["(refused)", "(unknown)", "(empty)", "(failed)"]);
+  expect(inside("text:a")).toEqual(["(refused)", "(unknown)", "(empty)", "(failed)", "(refused)"]);
   expect(runs).not.toContain("writes");
-  expect(closed().map((v) => v?.data.open)).toEqual(["", "", "", "Try again"]);
-  expect(closed()[1]?.data.reason).toContain("test/none");
+  expect(runs).not.toContain("leaves");
+  const said = (reason: string) => closed().find((v) => v?.params.reason === reason)?.data;
+  expect(said("failed")?.open).toBe("Try again");
+  expect(said("refused")?.open).toBe("");
+  expect(said("unknown")?.reason).toContain("test/none");
   // a slot the text does not name is not there
   expect(await fill([Quick, { of: { n: 2 } }])).toBe(false);
 });
@@ -867,6 +887,31 @@ test("a call that fails once it is asked for says why, and says so again as its 
   await fill(call, { go: true });
   expect(inside("text:a")).toEqual(["(failed)"]);
   expect(closed()[0]?.data.reason).toContain("no");
+});
+
+test("a second click while a call runs does not run it twice; the slot says it runs", async () => {
+  const call: Call = [Several, { ids: ["one"], ms: 30 }];
+  const { fill, inside, runs } = await textOf([call]);
+  await fill(call);
+  const first = fill(call, { go: true });
+  await new Promise((r) => setTimeout(r, 10));
+  expect(inside("text:a")).toEqual(["(running)"]);
+  await fill(call, { go: true });
+  await first;
+  expect(inside("text:a")).toEqual([expect.stringMatching(/:one$/)]);
+  expect(runs.filter((r) => r === "several")).toHaveLength(1);
+});
+
+test("a member who may not see what others were shown has the call run for them", async () => {
+  const call: Call = [Quick, { of: { n: 1 } }];
+  const { hub, fill, runs } = await textOf([call]);
+  await fill(call);
+  await fill(call, { user: "bob" });
+  await fill(call, { user: "bob" });
+  expect(runs).toEqual(["quick", "quick"]);
+  await fill(call, { user: "bob", sees: () => false });
+  expect(runs).toHaveLength(3);
+  expect(held(hub, "text:a")).toHaveLength(2);
 });
 
 test("a call still running when the text no longer names it opens nothing by itself", async () => {

@@ -40,7 +40,10 @@ const viewsToShow = (workspace: Workspace): string => {
     "",
     "It runs as the user who reads it, so do not copy its result into your answer. Show only what",
     "helps to answer. Commands that can be shown:",
-    ...shown.map(({ id, title }) => `- ${id}: ${title}`),
+    ...shown.map(({ id, title }) => {
+      const asked = registry.command(id)?.embed === "once-asked";
+      return `- ${id}: ${title}${asked ? " (once the user chooses Show)" : ""}`;
+    }),
   ].join("\n");
 };
 

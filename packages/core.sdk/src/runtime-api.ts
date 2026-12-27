@@ -146,9 +146,9 @@ export interface ViewsApi {
     at?: CallPlace,
   ): Promise<string | undefined>;
   /** Shows in a slot what the slot's own call gives (`ViewSlot.call`), as `caller`: the page asks
-   * for it where it draws the slot. Only a command that reads is run, and one not declared
-   * `embed: "at-once"` only with `go`, once the reader asked; a line in the slot says what is not
-   * shown. What is there already stays, unless with `go`. False when there is no such slot, or it
+   * for it where it draws the slot. Only a command that reads and is declared to be embedded
+   * (`embed`) is run, one of `embed: "once-asked"` only with `go`, once the reader asked; a line in
+   * the slot says what is not shown. What is there already stays, unless with `go`. False when there is no such slot, or it
    * names no call. Absent where no hub keeps slots. */
   fill?(target: SlotTarget, o: { caller?: string; go?: boolean }): Promise<boolean>;
   /** Reloads it, and its copies in slots. */

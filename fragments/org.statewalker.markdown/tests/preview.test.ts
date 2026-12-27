@@ -3,7 +3,8 @@
 // the same text, and stay as they are while the text around them is typed.
 
 import type { ClientElement, ComponentRender, InstanceContext } from "@statewalker/core.sdk/client";
-import { callsIn, slotOf } from "@statewalker/system.files/embeds";
+import { callsIn } from "@statewalker/system.files/embedded-calls";
+import { slotOf } from "@statewalker/system.files/embeds";
 import { expect, test, vi } from "vitest";
 import { MARKDOWN_NOTE } from "../src/api.js";
 import { activate } from "../src/client.js";
@@ -109,6 +110,10 @@ test("a picture of another site is a link where none is to be loaded", () => {
   const link = createRenderer(undefined, { remote: false })(text);
   expect(link).not.toContain("<img");
   expect(link).toContain('href="https://example.org/a.png?q=1"');
+  // one of the project, in a text with no address of its own, is a link that opens it
+  expect(createRenderer(undefined)("![Roof](resource://notes/roof.png)")).toContain(
+    'data-file-uri="resource://notes/roof.png"',
+  );
 });
 
 test("a section ends at the next heading as high", () => {

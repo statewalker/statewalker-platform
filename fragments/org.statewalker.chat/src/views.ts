@@ -12,7 +12,7 @@ import { viewType } from "@statewalker/core.sdk";
 import type { ViewSlot } from "@statewalker/core.sdk/views";
 import { Suggested, streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
-import { slotsIn } from "@statewalker/system.files/embeds";
+import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,

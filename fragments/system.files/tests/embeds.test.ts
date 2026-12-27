@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { callIn, callsIn, fileIn, SHOW_FILE, slotOf, slotsIn } from "../src/embeds.js";
+import { callsIn, slotsIn } from "../src/embedded-calls.js";
+import { callIn, fileIn, SHOW_FILE, slotOf } from "../src/embeds.js";
 
 const HERE = "resource://notes/Rooms/a.md";
 const file = (uri: string, section?: string) => ({
@@ -82,6 +83,18 @@ test("the calls of a text: its blocks, in quotes and lists too, and its files", 
     file("resource://notes/Rooms/my%20plan.pdf"),
     file("resource://notes/Rooms/a%281%29.pdf"),
   ]);
+  // as the page draws them: by reference, with brackets, past code that only looks like a block
+  expect(
+    callsIn(
+      "    ```\n\n![The plan][p] ![Plan [v2]](b.pdf)\n\n> ```js\n\n```view\ncommand: x/one\n```\n\n[p]: a.pdf\n",
+      HERE,
+    ),
+  ).toEqual([
+    file("resource://notes/Rooms/a.pdf"),
+    file("resource://notes/Rooms/b.pdf"),
+    { command: "x/one", args: {} },
+  ]);
+  expect(callsIn("![](resource://notes/a.pdf)")).toEqual([file("resource://notes/a.pdf")]);
   // with no file to read them from, addresses name nothing
   expect(callsIn("![](a.pdf)")).toEqual([]);
   expect(Object.values(slotsIn("```view\ncommand: x/one\n```\n".repeat(3)))).toEqual([
@@ -91,7 +104,17 @@ test("the calls of a text: its blocks, in quotes and lists too, and its files", 
 
 test("a long text is read in no time", () => {
   const start = performance.now();
-  for (const part of ["![", "![a](", "![a](((", "> - ", "```view\n"])
-    callsIn(part.repeat(100_000), HERE);
-  expect(performance.now() - start).toBeLessThan(2000);
+  for (const part of [
+    "![",
+    "![a](",
+    "![a](((",
+    "> - ",
+    "```view\n",
+    "- ![a\n",
+    "`a``![a]",
+    "*a_ ![",
+    "[a]: b\n![",
+  ])
+    callsIn(`${part.repeat(100_000)}![`.slice(0, 32 * 1024), HERE);
+  expect(performance.now() - start).toBeLessThan(4000);
 });

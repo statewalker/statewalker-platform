@@ -4,7 +4,8 @@
 // one that holds many; and what is written stays as it was.
 
 import type { ClientRenderer, InstanceContext } from "@statewalker/core.sdk/client";
-import { callsIn, slotOf } from "@statewalker/system.files/embeds";
+import { callsIn } from "@statewalker/system.files/embedded-calls";
+import { slotOf } from "@statewalker/system.files/embeds";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { activate } from "../client/client.js";

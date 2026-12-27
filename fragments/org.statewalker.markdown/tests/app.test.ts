@@ -8,8 +8,14 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
-import { OpenResource, ReadDocument, ReadFile, WriteFile } from "@statewalker/system.files/api";
-import { slotsIn } from "@statewalker/system.files/embeds";
+import {
+  Delete,
+  OpenResource,
+  ReadDocument,
+  ReadFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
+import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -167,7 +173,7 @@ test("a note shows other files, its own calls, and a section", async () => {
     "b",
     "data.csv",
     "Show a file: No resource://notes/gone.md",
-    expect.stringContaining("changes something"),
+    expect.stringContaining("can't be run from a text"),
   ]);
   const part = () =>
     tab
@@ -180,6 +186,9 @@ test("a note shows other files, its own calls, and a section", async () => {
   await run(WriteFile, { uri: "resource://notes/b.md", text: "# B\n\n## Costs\n\nTwelve.\n" });
   await tab.until(() => /Twelve/.test(part()?.text));
   expect(tab.model(surfaceId)?.text).toContain("b.md");
+  // nor does it stand there empty once its file is gone
+  await run(Delete, { uri: "resource://notes/b.md", confirm: false });
+  await tab.until(() => !part());
 }, 60_000);
 
 test("notes that show each other, or themselves, end", async () => {

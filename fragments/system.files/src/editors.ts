@@ -145,16 +145,28 @@ async function openEditorsOf(workspace: Workspace, uri: string) {
   );
 }
 
-/** Closes the editors of `uri` and of everything under it. */
+/** Closes the views that only show `uri` or what is under it (`fileRef`), in other views too: a page
+ * that still names it asks again, and is told that it is not there. */
+async function closeShown(workspace: Workspace, uri: string) {
+  const views = workspace.require(Views);
+  for (const id of await views.list()) {
+    const shown = /^(?:slot:[0-9a-z]+:)?file:([^#]*)/.exec(id)?.[1];
+    if (shown === uri || shown?.startsWith(`${uri}/`)) views.close(id);
+  }
+}
+
+/** Closes the editors of `uri` and of everything under it, and the views that only show them. */
 export async function closeEditors(workspace: Workspace, uri: string) {
   const views = workspace.require(Views);
   for (const id of await openEditorsOf(workspace, uri)) views.close(id);
+  await closeShown(workspace, uri);
 }
 
 /** The editors of a moved entry follow it: each opens again at the new URI, in the editor it was
  * open in, the tabs that showed it show that one, and the old one closes. */
 export async function followEditors(workspace: Workspace, from: string, to: string) {
   const views = workspace.require(Views);
+  await closeShown(workspace, from);
   for (const id of await openEditorsOf(workspace, from)) {
     const [old = "", kept] = id.slice("editor:".length).split("#");
     const resource = workspace.resource(old.replace(from, to));

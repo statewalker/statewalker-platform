@@ -161,7 +161,7 @@ const closedView: ViewType = {
       return;
     }
     // an answer kept from before is not had again by running its call
-    const opens = !params.kept && !["empty", "unknown", "refused"].includes(reason);
+    const opens = !params.kept && !["empty", "unknown", "refused", "running"].includes(reason);
     data.open = opens ? t("slot.open") : "";
     data.command = command;
     data.args = params.args;
@@ -510,10 +510,13 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     user: string | undefined,
     {
       go = false,
+      sees = () => true,
       known,
       run,
     }: {
       go?: boolean;
+      /** Whether they may see view `id`. */
+      sees?: (id: string) => boolean;
       known: (command: string) => Partial<Pick<Command, "title" | "access" | "embed">> | undefined;
       run: (command: string, args: unknown, target: SlotTarget) => Promise<unknown>;
     },
@@ -523,14 +526,17 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     if (!slot?.call) return false;
     this.#prune(host);
     const { command, args } = slot.call;
+    /** What they see there; not that it runs, which a runtime that slept leaves behind. */
     const there = () =>
-      this.#slots.in(host, name).some((id) => {
+      this.#slots.in(host, name).flatMap((id) => {
         const filling = this.#slots.get(id);
-        return this.hub.get(id) && (filling?.user === undefined || filling.user === user);
+        const theirs = filling?.user === undefined || filling.user === user;
+        const view = theirs && sees(id) ? this.hub.get(id) : undefined;
+        return view && this.get(id)?.params.reason !== "running" ? [filling] : [];
       });
-    // another page of theirs may be asking too
+    // another page of theirs may be asking too, or a second click
     const key = fillKey(target, user);
-    if (!go && (there() || this.#filled.has(key))) return true;
+    if (this.#filled.has(key) || (!go && there().length)) return true;
     const title = known(command)?.title ?? command;
     const say = async (reason: Closed, message?: string) => {
       const now = this.#slot(target, user);
@@ -542,22 +548,25 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     const { access, embed } = known(command) ?? {};
     const why: Closed | undefined = !access
       ? "unknown"
-      : access !== "read"
+      : access !== "read" || !embed
         ? "refused"
-        : embed !== "at-once" && !go
+        : embed === "once-asked" && !go
           ? "asks"
           : undefined;
     this.#filled.add(key);
     try {
       if (why) await say(why);
       else {
+        // in the place of a line; a view stays until the new one comes
+        if (go && there().every((filling) => filling?.closed)) await say("running");
         await run(command, args, target);
-        if (!there()) await say("empty");
+        if (!there().length) await say("empty");
       }
     } catch (e) {
       await say("failed", String((e as Error)?.message ?? e));
     } finally {
       this.#filled.delete(key);
+      this.#prune(host);
     }
     return true;
   }
@@ -682,6 +691,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
    * its parts apart (`ViewSlot.part`), whether the part `target` is in does. */
   #full(target: SlotTarget, user: string | undefined, except: readonly string[]): boolean {
     const top = this.#slots.outermostSlot(target);
+    // a text shown in it may have changed, and its page asked for nothing since
+    for (const host of this.#slots.hostsUnder(top.in)) this.#prune(host);
     const slots = this.#slotsOf(top.in);
     const part = (at: SlotTarget) => slots(at.slot)?.part;
     const here = part(top);

@@ -4,6 +4,7 @@
     "id": "org.statewalker.wiki/ask",
     "title": "Ask the Wikis",
     "access": "read",
+    "embed": "once-asked",
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",

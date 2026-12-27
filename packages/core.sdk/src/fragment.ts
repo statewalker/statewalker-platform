@@ -740,7 +740,7 @@ export interface CommandContribution {
   title?: string;
   access?: CommandAccess;
   expose?: readonly string[];
-  embed?: "at-once";
+  embed?: "at-once" | "once-asked";
   input?: JsonSchema;
   output?: JsonSchema;
   errors?: Readonly<Record<string, JsonSchema>>;

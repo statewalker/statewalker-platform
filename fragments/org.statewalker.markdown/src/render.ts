@@ -8,10 +8,11 @@
 // (and loads images through its `read`) instead of letting the browser follow a file:// URL.
 import { headingAt } from "@statewalker/system.files/addresses";
 import {
-  callIn,
+  callOfBlock,
   type EmbeddedCall,
   fileIn,
-  isViewBlock,
+  frontMatterOf,
+  isFence,
   slotOf,
 } from "@statewalker/system.files/embeds";
 import { Marked, type Tokens } from "marked";
@@ -61,17 +62,6 @@ export function resolveTarget(href: string, baseUri: string | undefined): Target
 const attr = (name: string, value: string | null | undefined) =>
   value ? ` ${name}="${escapeHtml(value)}"` : "";
 
-/** A document's properties (`---`, its keys, `---`), and the text after them. */
-export function frontMatterOf(text: string): { front: string; body: string } {
-  const [all = "", front = ""] =
-    /^---[ \t]*\r?\n((?:.*\r?\n)*?)---[ \t]*(?:\r?\n|$)/.exec(text) ?? [];
-  // a text between two lines is none: past the comments, properties begin with a key
-  const first = front.split("\n").find((line) => line.trim() && !line.startsWith("#")) ?? "";
-  return /^[^\s:#-][^:]*:(?:\s|$)/.test(first)
-    ? { front: front.trimEnd(), body: text.slice(all.length) }
-    : { front: "", body: text };
-}
-
 /** Where the page draws a call the text names, and what stands there where it can't. */
 const embed = (call: EmbeddedCall, instead: string) =>
   `<span class="block"${attr("data-embed-slot", slotOf(call))}>${instead}</span>`;
@@ -91,11 +81,15 @@ export function createRenderer(
       html({ text }: Tokens.HTML | Tokens.Tag): string {
         return escapeHtml(text);
       },
-      code({ text, lang, raw }: Tokens.Code): string | false {
-        // one with no end is still being written
-        const whole = embeds && isViewBlock(lang) && /\n[ \t]*(?:`{3,}|~{3,})\s*$/.test(raw);
-        const call = whole ? callIn(text) : undefined;
-        return call ? embed(call, `<code>${escapeHtml(text)}</code>`) : false;
+      code(token: Tokens.Code): string | false {
+        const call = embeds
+          ? callOfBlock(
+              token.lang,
+              token.text,
+              isFence(token.raw.trimEnd().split("\n").at(-1) ?? ""),
+            )
+          : undefined;
+        return call ? embed(call, `<code>${escapeHtml(token.text)}</code>`) : false;
       },
       link(token: Tokens.Link): string {
         const inner = this.parser.parseInline(token.tokens);
@@ -113,7 +107,7 @@ export function createRenderer(
         }
       },
       image(token: Tokens.Image): string {
-        const file = embeds && baseUri ? fileIn(token.href, baseUri) : undefined;
+        const file = embeds ? fileIn(token.href, baseUri) : undefined;
         if (file) return embed(file, escapeHtml(token.text || token.href));
         const target = resolveTarget(token.href, baseUri);
         const alt = attr("alt", token.text);
@@ -122,6 +116,9 @@ export function createRenderer(
           return `<a${attr("href", target.href)}${title} target="_blank" rel="noopener noreferrer">${escapeHtml(token.text || target.href)}</a>`;
         if (target.kind === "external" && !target.href.startsWith("mailto:"))
           return `<img${attr("src", target.href)}${alt}${title} loading="lazy" referrerpolicy="no-referrer">`;
+        // where nothing reads the files of a text (it has no address), a link opens one
+        if (target.kind === "file" && !baseUri)
+          return `<a href="#"${attr("data-file-uri", target.uri)}${title}>${escapeHtml(token.text || target.uri)}</a>`;
         if (target.kind === "file")
           return `<img${attr("data-file-src", target.uri)}${alt}${title}>`;
         return escapeHtml(token.text);

@@ -3836,6 +3836,7 @@ export class RuntimeCell {
           const as = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller);
           return hub.fill(seen(target, caller) as SlotTarget, userOf(caller), {
             go,
+            sees: (id) => this.#shows(id, caller ? this.#frameAccess(caller) : undefined),
             known: (id) => registry.command(id),
             run: (id, args, target) => as.runtime.run({ id } as never, args as never, { target }),
           });

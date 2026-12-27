@@ -206,6 +206,8 @@ export const Reindex = command("reindex", {
 export const Ask = command("ask", {
   title: "Ask the Wikis",
   access: "read",
+  // a model answers: not each time a page is opened
+  embed: "once-asked",
   expose: ["agent", "mcp"],
   input: {
     question: s.string({ description: "The question" }),
