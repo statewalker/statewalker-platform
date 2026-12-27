@@ -69,7 +69,7 @@ file ─▶ extractor ─▶ picture ─▶ server part ─┬▶ lane-1 ─▶ 
 
 - PDFs up to 2 GB, and picture files up to 30 MB, which are held whole; pictures up to 40 million pixels, and 1,000 pages of a PDF. Pictures under 40 pixels either way are icons and lines, and a page of so many pictures that they take over a minute is read as far as it got. A picture of more than 12 million pixels (a Letter or A4 page at 350 dpi) is halved first.
 - A page of 300 dpi takes about 4 seconds of a processor. With three lanes on four processors, CellB on Node reads about 30 such pages a minute; it takes some 200 MB for each lane.
-- `workerd` run by yourself answers nobody while a page is read: another request may wait those 4 or 5 seconds.
+- `workerd` run by yourself answers nobody while a page is read: another request may wait those 4 or 5 seconds. It can't stop a file made to keep its reader busy, which blocks the server: give it no `LOADER` when its projects have writers you don't trust.
 - A PDF over 30 MB is known by its size, its date and 16 samples of it, not by all its bytes: a copy with another date is read anew.
 - A damaged PDF that has lost its table of objects is looked through whole, up to 128 MB.
 - Handwriting is not read, and neither are TIFF, WebP and GIF pictures. Pictures inside a page that has text of its own are left out.

@@ -26,7 +26,7 @@ The detail behind [`@statewalker/core.host.workerd`](../../packages/core.host.wo
 | --- | --- |
 | `RUNTIME`, `FRAGMENT`, `PROFILE` | The Durable Object namespaces |
 | `AUTH_PUBLIC_KEY`, `AUTH_SECRET_KEY` | The keys that check and sign session tokens |
-| `LOADER` | A Worker Loader, when a fragment declares `bindings: { loader: true }` |
+| `LOADER` | A Worker Loader, when a fragment declares `bindings: { loader: true }`. A workerd run by yourself never stops a loaded Worker that keeps busy: see [Serve it with workerd](../../packages/core.host.workerd/README.md#serve-it-with-workerd) |
 | `SHIPPED` | The application's [shipped files](core.sdk.md#shipped-files): a static assets binding, or a disk on workerd |
 | `SHIPPED_URL` | Where they are served instead, for a page that runs in the tab |
 | `STORE` | The archive store, when fragments are installed at run time |
