@@ -511,7 +511,7 @@ overrides:
 
 patchedDependencies:
   unpdf:
-    hash: 1a3b0702d74be9fe1dd8ef49f980c6f2aa4fdf9e5f6924833209bcbe0abb9b1f
+    hash: fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630
     path: patches/unpdf.patch
 
 importers:
@@ -3091,7 +3091,7 @@ importers:
         version: 0.11.0
       unpdf:
         specifier: 'catalog:'
-        version: 3.1.0(patch_hash=1a3b0702d74be9fe1dd8ef49f980c6f2aa4fdf9e5f6924833209bcbe0abb9b1f)
+        version: 3.1.0(patch_hash=fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3285,7 +3285,7 @@ importers:
         version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
       unpdf:
         specifier: 'catalog:'
-        version: 3.1.0(patch_hash=1a3b0702d74be9fe1dd8ef49f980c6f2aa4fdf9e5f6924833209bcbe0abb9b1f)
+        version: 3.1.0(patch_hash=fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -3317,6 +3317,9 @@ importers:
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.4.0
@@ -19610,7 +19613,7 @@ snapshots:
 
   unlimited-timeout@0.1.0: {}
 
-  unpdf@3.1.0(patch_hash=1a3b0702d74be9fe1dd8ef49f980c6f2aa4fdf9e5f6924833209bcbe0abb9b1f): {}
+  unpdf@3.1.0(patch_hash=fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630): {}
 
   urlpattern-polyfill@10.1.0: {}
 

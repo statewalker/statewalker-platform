@@ -11,15 +11,15 @@
 
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
 import { TextRecognition } from "@statewalker/fragment.ocr/api";
+import { answerRange, lending } from "@statewalker/fragment.ocr/ranges";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
-import { readBytes, Unreadable } from "@statewalker/system.files/content";
+import { Unreadable } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, PDF_VIEWER, PdfReader, type PdfReaderApi } from "./api.js";
 import { pdfDocument } from "./document.js";
 import { fileInfo } from "./file-info.js";
 import { pdfHelp } from "./help.js";
-import { LIMITS } from "./pages.js";
 import type { server } from "./server.js";
 import { views } from "./views.js";
 
@@ -28,34 +28,38 @@ export default defineFragment({
   title: "PDF",
   requires: [FileContent, L10n],
   bindings: { loader: true },
+  // its server part reads the files by ranges
+  answer: answerRange,
   client: { source: "../client/client.tsx", components: [PDF_VIEWER] },
   contributes: [
     ...views(),
     ...fileInfo(),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => pdfHelp }) }),
-    // its server part, as the runtime: the file's bytes come from the resource
+    // its server part, as the runtime: it asks for ranges of the file
     adapter<PdfReaderApi, typeof server>(PdfReader, (f) => {
       const runtime = f.asRuntime();
-      return { read: (bytes, limits) => runtime.server.read(bytes, limits) };
+      return { read: (file, limits) => runtime.server.read(file, limits) };
     }),
     provide(MarkdownAdapter, {
       level: "resource",
       mime: ["application/pdf"],
       extensions: [".pdf"],
       // raised when a PDF is read otherwise: what was kept of each is then read again
-      facts: { version: 3 },
+      facts: { version: 4 },
       create: (resource) => ({
         async document() {
-          const bytes = await readBytes(resource.require(FileContent), LIMITS.size);
-          if (!bytes) return undefined;
-          const text = await resource.mount.workspace.requireFor(PdfReader, undefined).read(bytes);
+          const content = resource.require(FileContent);
+          const stats = await content.files.stats(content.path);
+          if (stats?.kind !== "file") return undefined;
+          const reader = resource.mount.workspace.requireFor(PdfReader, undefined);
+          const text = await lending(content, stats.size, (file) => reader.read(file));
           if ("reason" in text) throw new Unreadable(text.reason);
           // scanned pages are pictures: their text is recognized where the application can
           const pages = text.pages.flatMap((page, i) => (page.length ? [] : [i + 1]));
           const found = pages.length
             ? await resource.mount.workspace
                 .getFor(TextRecognition, undefined)
-                ?.read({ uri: resource.uri, bytes, kind: "pdf", pages })
+                ?.read({ uri: resource.uri, kind: "pdf", pages })
             : undefined;
           for (const [page, paragraphs] of found?.pages ?? [])
             text.pages[page - 1] = paragraphs.map((text) => ({ text, size: 0, recognized: true }));

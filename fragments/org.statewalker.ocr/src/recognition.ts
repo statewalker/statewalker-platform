@@ -8,14 +8,37 @@ import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, type PictureFile, type TextRecognitionApi } from "./api.js";
 import { LIMITS } from "./limits.js";
+import { lending, readRange } from "./ranges.js";
 import type { RecognizerApi } from "./server.js";
 import type { Part } from "./workflow.js";
 
 const TITLE = "Recognize the text of scanned pages and pictures";
 
-async function hashOf(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+/** A file so large is known by samples of it, its size and its date: reading it all takes long. */
+const LARGE = 30 * 1024 * 1024;
+const SAMPLES = 16;
+const SAMPLE = 64 * 1024;
+
+async function hashOf(...parts: BlobPart[]): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await new Blob(parts).arrayBuffer());
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** What tells a file's content from another's, and its size; undefined when it is not there. */
+export async function identify(
+  content: FileContent,
+): Promise<{ size: number; hash: string } | undefined> {
+  const stats = await content.files.stats(content.path);
+  if (stats?.kind !== "file") return undefined;
+  const { size, lastModified } = stats;
+  if (size <= LARGE) {
+    const bytes = await content.bytes();
+    return bytes && { size: bytes.length, hash: await hashOf(bytes as BlobPart) };
+  }
+  const parts: Uint8Array[] = [new TextEncoder().encode(`${size} ${lastModified}`)];
+  for (let i = 0; i < SAMPLES; i++)
+    parts.push(await readRange(content, Math.floor(((size - SAMPLE) * i) / (SAMPLES - 1)), SAMPLE));
+  return { size, hash: await hashOf(...(parts as BlobPart[])) };
 }
 
 /** Has the job go on, or started when there is none, or the last one was cancelled or failed. */
@@ -55,10 +78,16 @@ export async function resume(ws: Workspace, server: RecognizerApi): Promise<void
 export async function recognize(
   ws: Workspace,
   server: RecognizerApi,
-  { uri, bytes, kind, pages = [1] }: PictureFile,
+  { uri, kind, pages = [1] }: PictureFile,
 ): ReturnType<TextRecognitionApi["read"]> {
-  if (bytes.length > LIMITS.size || !ws.registry.has(Jobs.id)) return undefined;
-  const found = await server.find({ uri, hash: await hashOf(bytes), kind, pages });
+  const content = resourceAt(ws, uri)?.get(FileContent);
+  if (!content || !ws.registry.has(Jobs.id)) return undefined;
+  const stats = await content.files.stats(content.path);
+  if (stats?.kind !== "file" || stats.size > (kind === "pdf" ? LIMITS.size : LIMITS.picture))
+    return undefined;
+  const its = await identify(content);
+  if (!its) return undefined;
+  const found = await server.find({ uri, hash: its.hash, kind, pages });
   if (!found) return undefined;
   if (found.pending) await work(ws, server, found.job);
   return { pages: found.pages, pending: found.pending };
@@ -115,15 +144,20 @@ export async function part(ws: Workspace, server: RecognizerApi): Promise<Part> 
     }
     let failed: { uri: string; e: unknown } | undefined;
     for (const uri of uris) {
-      let bytes: Uint8Array | undefined;
+      const content = resourceAt(ws, uri)?.get(FileContent);
+      let its: Awaited<ReturnType<typeof identify>>;
       try {
-        bytes = await resourceAt(ws, uri)?.get(FileContent)?.bytes();
+        its = content && (await identify(content));
       } catch (e) {
         failed = { uri, e };
         continue;
       }
-      if (bytes && key.startsWith(`${await hashOf(bytes)}:`)) {
-        const count = await server.read(key, bytes);
+      if (content && its && key.startsWith(`${its.hash}:`)) {
+        const count = await lending(content, its.size, (file) => server.read(key, file));
+        if (count === "away") {
+          failed = { uri, e: "its ranges could not be read" };
+          continue;
+        }
         return { done: false, count, left: left - count, uri };
       }
       // it is gone, or another one now: read anew when it is asked for

@@ -1,6 +1,7 @@
 // The PDF fragment's public contract, shared by its halves.
 
 import { declare } from "@statewalker/core.sdk";
+import type { LentFile } from "@statewalker/fragment.ocr/ranges";
 import type { UnreadableReason } from "@statewalker/system.files/api";
 import type { Limits, PdfPages } from "./pages.js";
 
@@ -18,6 +19,6 @@ export type PdfText = PdfPages | { reason: UnreadableReason };
 
 /** The fragment's own gateway to its server part, reached as the runtime. */
 export interface PdfReaderApi {
-  read(bytes: Uint8Array, limits?: Partial<Limits>): Promise<PdfText>;
+  read(file: LentFile, limits?: Partial<Limits>): Promise<PdfText>;
 }
 export const PdfReader = adapter<PdfReaderApi>("reader");

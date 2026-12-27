@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // `node scripts/build-reader.mjs` (the fragment's `build`, and its tests' setup): the two Workers,
-// the one that takes the pictures out of a file (src/extractor.ts, with PDF.js and the picture
+// the one that takes the pictures out of a file (src/extractor-worker.ts, with PDF.js and the picture
 // decoders) and the one that recognizes the text of a picture (src/worker.ts, with Tesseract's
 // glue). Each is bundled into one ES module and written as a string into `src/generated/`, which the
 // server part gives the host's Worker Loader. Tesseract itself, a WebAssembly module, stays an import:
@@ -18,7 +18,7 @@ async function bundle(entry, name) {
   const build = await rolldown({
     input: join(root, entry),
     platform: "browser",
-    external: ["./tesseract-core.wasm"],
+    external: ["./tesseract-core.wasm", "cloudflare:workers"],
     resolve: { conditionNames: ["source", "workerd", "worker", "browser", "import", "default"] },
     transform: {
       define: {
@@ -42,5 +42,5 @@ async function bundle(entry, name) {
 }
 
 mkdirSync(join(root, "src/generated"), { recursive: true });
-await bundle("src/extractor.ts", "extractor");
+await bundle("src/extractor-worker.ts", "extractor");
 await bundle("src/worker.ts", "reader");

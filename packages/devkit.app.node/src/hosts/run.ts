@@ -652,6 +652,8 @@ async function runBrowser(app: HostApp, scenario: Scenario) {
   const browser = await launchChromium();
   const page = await (await browser.newContext()).newPage();
   page.on("pageerror", (e) => console.log("page error:", e.message));
+  /** How many times it was opened anew. */
+  let pages = 0;
   const open = async (query: string) => {
     // debug=1: the tab's Worker serves the debug routes the scenario inspects through
     await page.goto(`${origin}/?host=browser&debug=1&${query}`);
@@ -691,19 +693,30 @@ async function runBrowser(app: HostApp, scenario: Scenario) {
     await page.exposeFunction("pmFrame", (id: number, data: string) => {
       for (const l of listeners.get(id) ?? []) l({ data });
     });
+    // They end with the page they were opened in: like a closed socket's, a frame sent later is lost.
     let sent = Promise.resolve();
+    const reopen: typeof open = (...args) => {
+      pages++;
+      return open(...args);
+    };
     const connect = async (name: string, kind = "runtime"): Promise<Port> => {
       const id = (await page.evaluate(([n, k]) => (window as Json).pm.connect(n, k), [
         name,
         kind,
       ] as const)) as number;
       listeners.set(id, new Set());
+      const mine = pages;
       return {
         // one after another, so frames keep their order
         postMessage: (data) => {
-          sent = sent.then(() =>
-            page.evaluate(([i, d]) => (window as Json).pm.send(i, d), [id, data] as const),
-          );
+          sent = sent.then(async () => {
+            if (mine !== pages) return;
+            try {
+              await page.evaluate(([i, d]) => (window as Json).pm.send(i, d), [id, data] as const);
+            } catch (e) {
+              if (mine === pages) throw e;
+            }
+          });
         },
         addEventListener: (_, l) => listeners.get(id)?.add(l),
       } as Port;
@@ -713,9 +726,9 @@ async function runBrowser(app: HostApp, scenario: Scenario) {
       api,
       connect,
       mounts,
-      restart: () => open("boot=none"),
+      restart: () => reopen("boot=none"),
       s3: await s3Target("browser"),
-      page: { browser, page, origin, open },
+      page: { browser, page, origin, open: reopen },
     });
   } catch (e) {
     mkdirSync(`${app.root}data`, { recursive: true });
@@ -723,6 +736,7 @@ async function runBrowser(app: HostApp, scenario: Scenario) {
     console.log("   the page at the failure: data/browser-failure.png");
     throw e;
   } finally {
+    pages++;
     await browser.close();
     server.close();
   }

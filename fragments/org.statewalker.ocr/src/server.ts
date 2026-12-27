@@ -14,6 +14,7 @@ import { s } from "@statewalker/core.sdk/schema";
 import type { RecognizedPage } from "./api.js";
 import { type Answer, type Extract, LIMITS, type Limits } from "./limits.js";
 import type { Gray } from "./pixels.js";
+import { type LentFile, StorageFailed } from "./ranges.js";
 import { extract, type Failure, recognize } from "./workers.js";
 import { RecognizeFlow } from "./workflow.js";
 
@@ -46,7 +47,8 @@ export interface RecognizerApi {
   find(wanted: Wanted): Promise<Found>;
   start(title: string, ended?: string): Promise<null>;
   turn(): Promise<Turn | null>;
-  read(key: string, bytes: Uint8Array, limits?: Partial<Limits>): Promise<number>;
+  /** `away`: the file's storage failed. */
+  read(key: string, file: LentFile, limits?: Partial<Limits>): Promise<number | "away">;
   told(key: string): Promise<null>;
   later(key: string): Promise<null>;
   waits(): Promise<{ job?: string } | null>;
@@ -229,9 +231,9 @@ const methods = {
   async read(
     ctx: Ctx,
     key: string,
-    bytes: Uint8Array,
+    lent: LentFile,
     limits: Partial<Limits> = {},
-  ): Promise<number> {
+  ): Promise<number | "away"> {
     const { loader, shipped } = ctx;
     if (!loader || !shipped) throw new Error("This host recognizes no text");
     const sql = tables(ctx.storage);
@@ -270,12 +272,13 @@ const methods = {
     const ending: Promise<void>[] = [];
     const until = Date.now() + its.share;
 
+    let away = false;
     const stopped = await extract(
-      loader,
-      bytes,
+      { loader, ask: ctx.ask },
+      lent,
       { kind: file.kind as Extract["kind"], pages: alone === null ? pages : [Number(alone)] },
       its,
-      async ({ head, pixels }, ends) => {
+      async (head, pixels, ends) => {
         if ("end" in head) {
           const all = texts;
           texts = [];
@@ -291,9 +294,12 @@ const methods = {
               else keep(head.page, texts);
             }),
           );
-          if (!ends && !beside) await free(1);
-          // a page at a time where the server can't answer others meanwhile
-          return !failure && (ends || beside === true) && Date.now() < until;
+          if (!ends && !beside) {
+            // a page at a time, and the server is left to others after each
+            await free(1);
+            await new Promise((next) => setTimeout(next, REST));
+          }
+          return !failure && Date.now() < until;
         }
         // the rest of a page of very many pictures is left out
         since ??= Date.now();
@@ -324,14 +330,18 @@ const methods = {
         );
         return true;
       },
-    );
+    ).catch((e) => {
+      if (!(e instanceof StorageFailed)) throw e;
+      away = true;
+      return undefined;
+    });
     // a page cut off in the middle is read again
     await Promise.all(texts);
     await Promise.all(ending);
     if (stopped) failure ??= { page: alone ?? pages[given] ?? (pages[0] as number), why: stopped };
-    if (beside === false) await new Promise((next) => setTimeout(next, REST));
 
     if (count) sql("UPDATE file SET ended = 0, later = 0, alone = NULL WHERE key = ?", key);
+    if (away) return count || "away";
     if (!failure || failure.why === "busy") return count;
     if (alone === null) {
       sql("UPDATE file SET alone = ? WHERE key = ?", failure.page, key);

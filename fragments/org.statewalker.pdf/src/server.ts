@@ -3,6 +3,7 @@
 // so a PDF made to keep it busy is stopped with its Worker, and the host goes on.
 
 import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
+import { converse, type LentFile, StorageFailed, within } from "@statewalker/fragment.ocr/ranges";
 import { UNREADABLE, type UnreadableReason } from "@statewalker/system.files/api";
 import type { PdfReaderApi, PdfText } from "./api.js";
 import reader, { id } from "./generated/reader.js";
@@ -15,17 +16,16 @@ type Loaded = ReturnType<NonNullable<ServerContext["loader"]>["get"]> & {
   [Symbol.dispose]?(): void;
 };
 
-/** How long the host waits after the reader's own limit, and the longest answer it takes. */
+/** How long the host waits after the reader's own limit. */
 const GRACE = 2000;
-const MAX_ANSWER = 64 * 1024 * 1024;
 
 async function readAlone(
   loader: NonNullable<ServerContext["loader"]>,
-  bytes: Uint8Array,
+  ask: ServerContext["ask"],
+  file: LentFile,
   limits: Limits,
 ): Promise<PdfText> {
   let worker: Loaded | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     // under one name: CellB loads it anew once it is ended, and workerd, which ends none and keeps
     // each name in memory, keeps this one
@@ -41,27 +41,30 @@ async function readAlone(
         }) as never,
     ) as Loaded;
     worker = its;
-    const answer = (async (): Promise<PdfText> => {
-      const response = await its.getEntrypoint().fetch("http://pdf/", {
-        method: "POST",
-        headers: { "x-limits": JSON.stringify(limits) },
-        body: bytes as BodyInit,
-      });
-      const text = await response.text();
-      if (response.ok && text.length <= MAX_ANSWER) return JSON.parse(text);
-      return { reason: UNREADABLE.find((r) => r === text) ?? "damaged" };
-    })();
-    // its Worker is ended with the call still open
-    answer.catch(() => undefined);
-    const late = new Promise<PdfText>((resolve) => {
-      timer = setTimeout(() => resolve({ reason: "too-large" }), limits.time + GRACE);
-    });
-    return await Promise.race([answer, late]);
-  } catch {
+    let text: PdfText | undefined;
+    const reading = converse<{ reason?: UnreadableReason }>(
+      { ask },
+      its.getEntrypoint(),
+      limits,
+      file,
+      limits.time + GRACE,
+      async ({ reason }, body) => {
+        text = reason
+          ? refused(UNREADABLE.find((r) => r === reason) ?? "damaged")
+          : JSON.parse(new TextDecoder().decode(body));
+        return false;
+      },
+    );
+    // one that takes too long by itself is late long before
+    if (!(await within(reading, limits.time + limits.storage + GRACE, undefined)))
+      throw new StorageFailed("The file's storage is too slow");
+    return text ?? refused("too-large");
+  } catch (e) {
+    // it may be read another time
+    if (e instanceof StorageFailed) throw e;
     // the Worker ended: out of memory, or stopped by the host's own limit
-    return { reason: "too-large" };
+    return refused("too-large");
   } finally {
-    clearTimeout(timer);
     if (worker?.dispose) worker.dispose();
     else worker?.[Symbol.dispose]?.();
   }
@@ -70,16 +73,22 @@ async function readAlone(
 const refused = (reason: UnreadableReason): PdfText => ({ reason });
 
 const methods = {
-  /** The text of the PDF in `bytes`, or why there is none. */
+  /** The text of a PDF, or why there is none. */
   async read(
-    { loader, appRuntime }: ServerContext,
-    bytes: Uint8Array,
+    { loader, appRuntime, ask }: ServerContext,
+    file: LentFile,
     limits: Partial<Limits> = {},
   ): Promise<PdfText> {
     const its = { ...LIMITS, ...limits };
     if (!loader) return refused("not-on-this-host");
-    if (bytes.length > its.size) return refused("too-large");
-    const answer = await inTurn(appRuntime, its.time + GRACE, () => readAlone(loader, bytes, its));
+    if (file.size > its.size) return refused("too-large");
+    its.time = Math.max(
+      its.time,
+      Math.min(its.longest, its.time + (its.perMB * file.size) / (1024 * 1024)),
+    );
+    const answer = await inTurn(appRuntime, its.time + its.storage + GRACE, () =>
+      readAlone(loader, ask, file, its),
+    );
     return answer ?? refused("busy");
   },
 } satisfies ServerOf<PdfReaderApi>;

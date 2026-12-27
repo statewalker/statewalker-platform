@@ -21,7 +21,7 @@ function standIns(turn: Partial<Turn>, files: Files, ready: () => Promise<void>)
     start: vi.fn(async () => null),
     waits: vi.fn(async (): Promise<{ job?: string } | null> => null),
     turn: vi.fn(async () => turns.shift() ?? null),
-    read: vi.fn(async () => 1),
+    read: vi.fn(async (): Promise<number | "away"> => 1),
     told: vi.fn(async () => null),
     later: vi.fn(async () => null),
     forget: vi.fn(async () => null),
@@ -32,14 +32,22 @@ function standIns(turn: Partial<Turn>, files: Files, ready: () => Promise<void>)
     resource(uri: string) {
       const bytes = files[uri];
       if (!bytes) throw new Error("No mount");
-      return { get: () => ({ bytes }), mount: { root: "resource://m" } };
+      const stats = async () => {
+        const its = await bytes();
+        return its && { kind: "file", size: its.length, lastModified: 0 };
+      };
+      return {
+        get: () => ({ bytes, files: { stats }, path: uri }),
+        mount: { root: "resource://m" },
+      };
     },
   };
   return { ws: ws as unknown as Workspace, server };
 }
 const fails = () => Promise.reject(new Error("the storage is away"));
-function step(turn: Partial<Turn>, files: Files) {
+function step(turn: Partial<Turn>, files: Files, read: number | "away" = 1) {
   const { ws, server } = standIns(turn, files, fails);
+  server.read.mockResolvedValue(read);
   return { server, part: part(ws, server as unknown as RecognizerApi) };
 }
 
@@ -47,6 +55,13 @@ test("a file whose storage fails is put off, and stays", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   const its = step({}, { "resource://m/a.png": fails });
   expect(await its.part).toEqual({ done: false, count: 0, left: 1, away: true });
+  expect(its.server.later).toHaveBeenCalledWith(KEY);
+  expect(its.server.forget).not.toHaveBeenCalled();
+});
+
+test("so is one whose storage fails while its ranges are read", async () => {
+  const its = step({}, { "resource://m/a.png": async () => BYTES }, "away");
+  expect(await its.part).toMatchObject({ count: 0, away: true });
   expect(its.server.later).toHaveBeenCalledWith(KEY);
   expect(its.server.forget).not.toHaveBeenCalled();
 });

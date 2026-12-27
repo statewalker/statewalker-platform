@@ -12,8 +12,10 @@ catalog:
   # @cfworker/json-schema behind core.sdk's `validate`.
   "@cfworker/json-schema": ^4.1.9
   "@valibot/to-json-schema": ^1.8.1
-  # PDF.js for every host. patches/unpdf.patch limits what one stream of a PDF unpacks to
-  # (32 MB), which PDF.js does not: a new version needs the patch again.
+  # PDF.js for every host. patches/unpdf.patch does what PDF.js does not: it limits what one stream
+  # of a PDF unpacks to (32 MB), keeps only the ranges of a file that were read (PDF.js takes memory
+  # for the whole file), and leaves pictures where they are for `maxImageSize: 0`. A new version
+  # needs the patch again.
   unpdf: 3.1.0
   # Text recognition (fragments/org.statewalker.ocr): Tesseract as WebAssembly, and PNG decoding.
   # A new version of Tesseract has to be shipped again (its scripts/ship-ocr.ts).
