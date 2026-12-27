@@ -11,6 +11,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ID, PARTS, Reindex, Search, Status } from "../src/api.js";
 import { around, partsOf, patternOf } from "../src/parts.js";
 import { type Json, RT, start } from "./app.js";
+import { shipModel } from "./model.js";
 
 type App = Awaited<ReturnType<typeof start>>;
 let app: App | undefined;
@@ -57,6 +58,20 @@ test("what is typed is found inside longer words, after the whole ones", async (
   expect(await find(a, "martph", a.alice, { under: "resource://notes/shop.md" })).toHaveLength(1);
 });
 
+/** The tables of the indexes of parts, in the objects' files. */
+function gramTables(data: string): string[] {
+  const files = readdirSync(data, { recursive: true, encoding: "utf8" }).filter((f) =>
+    /FragmentDO[/\\_][0-9a-f]{64}\.sqlite$/.test(f),
+  );
+  expect(files).not.toEqual([]);
+  return files.flatMap((f) => {
+    const db = new DatabaseSync(join(data, f), { readOnly: true });
+    const names = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'idx_g%'").all();
+    db.close();
+    return names.map(({ name }) => String(name));
+  });
+}
+
 test("a caller gets only what they may read", async () => {
   const a = await seeded(DOCS);
   await a.owner("setRules", [
@@ -74,19 +89,7 @@ test("off until it is turned on in Settings", async () => {
   const a = app;
   await a.ok(a.alice, WriteFile, { uri: "resource://notes/shop.md", text: DOCS["shop.md"] });
   expect(await find(a, "martph")).toEqual([]);
-  /** The tables of the indexes of parts, in the objects' files. */
-  const tables = () => {
-    const files = readdirSync(data, { recursive: true, encoding: "utf8" }).filter((f) =>
-      /FragmentDO[/\\_][0-9a-f]{64}\.sqlite$/.test(f),
-    );
-    expect(files).not.toEqual([]);
-    return files.flatMap((f) => {
-      const db = new DatabaseSync(join(data, f), { readOnly: true });
-      const names = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'idx_g%'").all();
-      db.close();
-      return names;
-    }).length;
-  };
+  const tables = () => gramTables(data).length;
   expect(tables()).toBe(0);
   await turn(a, true);
   await vi.waitFor(async () => expect(await find(a, "martph")).toHaveLength(1), 10_000);
@@ -94,6 +97,27 @@ test("off until it is turned on in Settings", async () => {
   await turn(a, false);
   expect(await find(a, "martph")).toEqual([]);
   await vi.waitFor(() => expect(tables()).toBe(0), 10_000);
+}, 30_000);
+
+test("a new project, read before anyone searches it, leaves the index of the others", async () => {
+  const data = mkdtempSync(join(tmpdir(), "search-parts-"));
+  app = await start(["notes"], { data, shipped: await shipModel() });
+  const a = app;
+  await a.ok(a.alice, WriteFile, { uri: "resource://notes/shop.md", text: DOCS["shop.md"] });
+  await turn(a, true);
+  await vi.waitFor(async () => expect(await find(a, "martph")).toHaveLength(1), 10_000);
+  const before = gramTables(data);
+  await a.h.sleep();
+  await a.ok(a.alice, WriteFile, {
+    uri: "resource://notes/site/.project/manifest.json",
+    text: '{"name":"site"}',
+  });
+  await vi.waitFor(async () => {
+    const { indexes } = await a.ok(a.alice, Status, {});
+    expect(indexes.every((i: Json) => i.indexed > 0) && indexes.length).toBe(2);
+  }, 5000);
+  // not dropped and made anew, which takes long in a large project
+  expect(gramTables(data)).toEqual(expect.arrayContaining(before));
 }, 30_000);
 
 test("the index follows the files, and its setting", async () => {

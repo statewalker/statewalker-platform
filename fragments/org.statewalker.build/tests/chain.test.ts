@@ -36,6 +36,7 @@ import steps, {
   Replaced,
   Rows,
   ran,
+  reader,
   State,
   stored,
   WORDS,
@@ -58,6 +59,7 @@ beforeEach(() => {
     batch: undefined,
     off: false,
   });
+  Object.assign(reader, { reads: 0, refused: 0, stuck: false, takes: 20 });
 });
 afterEach(async () => {
   Object.assign(LIMITS, limits);
@@ -116,6 +118,91 @@ test("each file is read through its adapter, cut into pieces, and given to the n
   ]);
   expect(pieces?.[1]).toMatchObject({ section: "two", part: 0, title: "Two" });
   expect(pieces?.[1]?.text).toContain("gamma");
+});
+
+test("a file refused as busy is read once there is room", async () => {
+  LIMITS.busyMs = 5;
+  const names = Array.from({ length: 12 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  await ready(a);
+  expect(reader.refused).toBeGreaterThan(0);
+  const read = await rows(a, CONTENT);
+  for (const name of names) expect(read[name]).toEqual({ hash: expect.any(String), sections: 1 });
+});
+
+test("files refused as busy for long are all read, as long as some are", async () => {
+  Object.assign(LIMITS, { busyMs: 5, busyFor: 150, batchMs: 50 });
+  reader.takes = 60;
+  const names = Array.from({ length: 10 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  await ready(a);
+  expect(Object.keys(await rows(a, CONTENT)).sort()).toEqual(names);
+  const { failures } = await a.ok<{ failures: unknown[] }>(a.alice, Failures, { project: PLACE });
+  expect(failures).toEqual([]);
+});
+
+test("one given up leaves the others their time", async () => {
+  Object.assign(LIMITS, { busyMs: 5, busyFor: 400 });
+  reader.stuck = true;
+  const names = Array.from({ length: 12 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  const done = ready(a);
+  await until(async () => reader.refused > 0);
+  await new Promise((next) => setTimeout(next, 500));
+  reader.stuck = false;
+  await done;
+  expect(Object.keys(await rows(a, CONTENT)).length).toBeGreaterThanOrEqual(names.length - 2);
+});
+
+test("files left for the next batch are not among those that failed", async () => {
+  Object.assign(LIMITS, { busyMs: 5, batchMs: 50 });
+  reader.takes = 60;
+  const names = Array.from({ length: 12 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  let read = false;
+  const done = ready(a).then(() => {
+    read = true;
+  });
+  const failed = new Set<string>();
+  while (!read) {
+    const { failures } = await a.ok<{ failures: { path: string }[] }>(a.alice, Failures, {
+      project: PLACE,
+    });
+    for (const { path } of failures) failed.add(path);
+    await new Promise((next) => setTimeout(next, 1));
+  }
+  await done;
+  expect([...failed]).toEqual([]);
+});
+
+test("files read one at a time are written as they come, not all at the end", async () => {
+  Object.assign(LIMITS, { busyMs: 5, batchMs: 50 });
+  reader.takes = 60;
+  const names = Array.from({ length: 16 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  const done = ready(a);
+  let some = 0;
+  await until(async () => {
+    some = Object.keys(await rows(a, CONTENT)).length;
+    return some > 0;
+  });
+  expect(some).toBeLessThan(names.length);
+  await done;
+  expect(Object.keys(await rows(a, CONTENT))).toHaveLength(names.length);
+});
+
+test("one that stays busy fails, and is read in the next wake", async () => {
+  Object.assign(LIMITS, { busyMs: 5, busyFor: 50 });
+  reader.stuck = true;
+  const a = await site({ "f.one": "x" }, mkdtempSync(join(tmpdir(), "chain-busy-")));
+  await ready(a);
+  expect(await rows(a, CONTENT)).toEqual({});
+  const { failures } = await a.ok<{ failures: unknown[] }>(a.alice, Failures, { project: PLACE });
+  expect(failures).toEqual([expect.objectContaining({ path: "f.one" })]);
+  reader.stuck = false;
+  await a.restart();
+  await ready(a);
+  expect(await rows(a, CONTENT)).toEqual({ "f.one": { hash: expect.any(String), sections: 1 } });
 });
 
 test("a change runs its own steps only; a removed file leaves nothing", async () => {

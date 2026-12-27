@@ -3,7 +3,7 @@
 // instance across the runtime's sleep, and filtered per caller, agents included.
 
 import { Delete, MoveTo, ReadFile, WriteFile } from "@statewalker/system.files/api";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { GetBlock, ID, Reindex, Search, Status, Unread } from "../src/api.js";
 import { type Json, RT, start } from "./app.js";
 
@@ -73,6 +73,48 @@ test("one index per project: a project's files are in its own index, not its mou
   expect(site.results.map((r: Json) => [r.project, r.path])).toEqual([
     ["resource://notes/site", "index.md"],
   ]);
+});
+
+test("after a sleep, files added, changed and removed are indexed with nobody searching", async () => {
+  const { h, ok, alice, write } = await seeded();
+  const index = async (project: string) =>
+    (await ok(alice, Status, {})).indexes.find((i: Json) => i.project === project);
+  await ok(alice, Search, { query: "rayleigh" });
+  expect(await index("resource://notes")).toMatchObject({ documents: 3 });
+  h.sleep();
+  await write("resource://notes/new.md", "# New\n\n## Two\nMore.\n\n## Three\nAnd more.");
+  await write("resource://notes/guide/setup.md", "# Changed\nOne block now.");
+  await ok(alice, Delete, { uri: "resource://notes/src/main.ts", confirm: false });
+  await vi.waitFor(
+    async () => expect(await index("resource://notes")).toMatchObject({ documents: 3, blocks: 5 }),
+    5000,
+  );
+});
+
+test("a project removed and put back is followed again with nobody searching", async () => {
+  const { ok, alice, write } = await seeded();
+  const uri = "resource://notes/site";
+  const documents = async () =>
+    (await ok(alice, Status, {})).indexes.find((i: Json) => i.project === uri)?.documents;
+  await ok(alice, Search, { query: "rayleigh" });
+  const before = await documents();
+  expect(before).toBeGreaterThan(0);
+  const manifest = `${uri}/.project/manifest.json`;
+  await ok(alice, Delete, { uri: manifest, confirm: false });
+  await vi.waitFor(async () => expect(await documents()).toBeUndefined());
+  await write(manifest, JSON.stringify({ name: "Site" }));
+  await vi.waitFor(async () => expect(await documents()).toBeDefined());
+  await write(`${uri}/new.md`, "# New\nText.");
+  await vi.waitFor(async () => expect(await documents()).toBe(before + 1), 5000);
+});
+
+test("a project nobody searched yet is not read for a change", async () => {
+  const { ok, alice, h, write } = await seeded();
+  h.sleep();
+  await write("resource://notes/new.md", "# New");
+  await new Promise((r) => setTimeout(r, 300));
+  const { indexes } = await ok(alice, Status, {});
+  expect(indexes.map((i: Json) => i.documents)).toEqual([0, 0]);
 });
 
 test("the indexes follow the change stream and are kept across the runtime's sleep", async () => {

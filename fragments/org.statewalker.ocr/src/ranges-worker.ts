@@ -102,6 +102,8 @@ export interface PdfFile {
   fresh(): Promise<Pdf>;
   /** What `work` gives, or an error when the file can't be read any more. */
   guarded<T>(work: Promise<T>): Promise<T>;
+  /** Whether its storage failed, or gave too much at once: no page can be read any more. */
+  lost(): boolean;
   close(): Promise<void>;
 }
 
@@ -113,8 +115,12 @@ export function openPdf(stored: RangeFile, options: object = {}): PdfFile {
   /** What was held when the PDF was open, and at the last page. */
   let [opened, before] = [0, 0];
   let fail: (e: unknown) => void = () => {};
+  let lost = false;
   const failed = new Promise<never>((_, reject) => {
-    fail = reject;
+    fail = (e) => {
+      lost = true;
+      reject(e);
+    };
   });
   failed.catch(() => undefined);
   const guarded = <T>(work: Promise<T>) => {
@@ -171,6 +177,7 @@ export function openPdf(stored: RangeFile, options: object = {}): PdfFile {
       return pdf;
     },
     guarded,
+    lost: () => lost,
     close,
   };
 }

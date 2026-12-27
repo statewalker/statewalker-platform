@@ -72,8 +72,18 @@ export interface ChainStore {
 /** A place used after its last scan is this old (ms) is scanned again: what changed outside the
  * runtime with no watcher reporting it. The most files a place holds (those that never have text,
  * as pictures, don't count), how long the runtime works
- * before a job goes on, and how long one step of that job does (a test changes them). */
-export const LIMITS = { rescanMs: 60_000, files: 5000, budgetMs: 3000, stepMs: 2000 };
+ * before a job goes on, and how long one step of that job does. How often a file refused as busy is
+ * asked for again, and for how long while no other file of the place is read either. How long a
+ * batch of files is read before it is written (a test changes them). */
+export const LIMITS = {
+  rescanMs: 60_000,
+  files: 5000,
+  budgetMs: 3000,
+  stepMs: 2000,
+  busyMs: 200,
+  busyFor: 120_000,
+  batchMs: 10_000,
+};
 /** Tasks committed together. */
 const BATCH = 32;
 /** How many names a scan looks at, for each file a place may hold. */
@@ -193,6 +203,11 @@ interface Entry {
   batches: Map<string, number>;
   /** What to sync before the next batch: every file, or these paths. */
   dirty: Set<string> | "all";
+  /** The files the batch that runs left for the next one, and when it takes no more. */
+  later: Set<string>;
+  batchEnd: number;
+  /** Since when each file read was refused as busy; none: the last one was read. */
+  refused?: number;
   /** The files to run every step on again: those at or under these paths. */
   forced: Set<string>;
   /** Its steps are to be asked for again. */
@@ -307,11 +322,13 @@ export class Chain {
 
   failures(project: string): Promise<StepFailure[]> {
     return this.#read(project, async (engine, entry) =>
-      (await engine.deadLetters()).map(({ builder, key, error }) => ({
-        step: entry.stepOf.get(builder) ?? builder,
-        path: key === "*" ? "" : key,
-        error,
-      })),
+      (await engine.deadLetters())
+        .filter(({ builder, key }) => builder !== EXTRACT || !entry.later.has(key))
+        .map(({ builder, key, error }) => ({
+          step: entry.stepOf.get(builder) ?? builder,
+          path: key === "*" ? "" : key,
+          error,
+        })),
     );
   }
 
@@ -384,6 +401,8 @@ export class Chain {
         stepOf: new Map(),
         batches: new Map(),
         dirty: "all",
+        later: new Set(),
+        batchEnd: 0,
         forced: new Set(),
         scanned: 0,
         partial: false,
@@ -583,16 +602,19 @@ export class Chain {
       if (!queued.size) return { more: this.#left(entry), count: 0, queued: 0 };
       const steps = engine.steps({ maxTasks: await this.#batchOf(entry) });
       let count = 0;
+      entry.later.clear();
+      entry.batchEnd = Date.now() + LIMITS.batchMs;
       try {
         const next = await steps.next();
         if (!next.done) {
-          count = next.value.tasks - next.value.released;
-          if (next.value.failed)
-            console.warn(`${next.value.builder}: ${next.value.failed} files failed in a project`);
+          const failed = next.value.failed - entry.later.size;
+          count = next.value.tasks - next.value.released - entry.later.size;
+          if (failed) console.warn(`${next.value.builder}: ${failed} files failed in a project`);
         }
       } finally {
         await steps.return(undefined as never);
       }
+      if (entry.later.size) await this.#putBack(entry, engine);
       queued = await this.#settle(entry, engine);
       if (count)
         for (const listener of [...this.#listeners])
@@ -604,6 +626,19 @@ export class Chain {
       const left = [...queued.values()].reduce((n, q) => n + q, 0);
       return { more: left > 0 || this.#left(entry), count, queued: left };
     });
+  }
+
+  /** Queues the files that the batch left for the next one. */
+  async #putBack(entry: Entry, engine: BuildEngine): Promise<void> {
+    const kv = entry.kv as HeldKV;
+    kv.held = true;
+    try {
+      for (const path of entry.later) await engine.requeue(EXTRACT, path);
+    } finally {
+      entry.later.clear();
+      kv.held = false;
+      await kv.flush();
+    }
   }
 
   /** Queues every step for the files at or under `paths`. */
@@ -748,8 +783,8 @@ export class Chain {
 
   /** Reads each file as a document, whatever its type. */
   #extract(entry: Entry): StepSpec {
-    const ws = this.#ws;
     const kept = entry.kept as Kept;
+    const extract = (uri: string) => this.#readFile(entry, uri);
     return {
       id: EXTRACT,
       version: "1",
@@ -760,7 +795,12 @@ export class Chain {
           outputs: [CONTENT],
           async run(ctx) {
             await ctx.get(SOURCES, ctx.key);
-            const read = await extract(ws, addressOf(`${project.uri}/${ctx.key}`));
+            const read = await extract(addressOf(`${project.uri}/${ctx.key}`));
+            if (read === "later") {
+              // the engine knows only failed tasks: the batch queues it again
+              entry.later.add(ctx.key);
+              throw new Error("Read in a later batch");
+            }
             if (read.sections) {
               const { hash, count } = kept.write(CONTENT, ctx.key, read.sections);
               ctx.emit(CONTENT, ctx.key, { hash, sections: count } satisfies ContentRow);
@@ -773,6 +813,32 @@ export class Chain {
         },
       ],
     };
+  }
+
+  /** A file's sections, or why it has none. One refused because too many are being read now is
+   * asked for again, the chain itself asking for several at once; "later": in the next batch, so
+   * that this one is written, and holds up nobody who waits for the place. */
+  async #readFile(entry: Entry, uri: string): Promise<Extracted | "later"> {
+    for (;;) {
+      if (this.#over(entry) || Date.now() >= entry.batchEnd) return "later";
+      const read = await extractNow(this.#ws, uri).catch((e) => {
+        // it had its turn
+        entry.refused = undefined;
+        throw e;
+      });
+      if (read.unread !== "busy") {
+        entry.refused = undefined;
+        return read;
+      }
+      entry.refused ??= Date.now();
+      if (Date.now() - entry.refused >= LIMITS.busyFor) {
+        // the next ones have their time too
+        entry.refused = undefined;
+        // no fact about the file, so not kept as one: a failed task runs again in the next wake
+        throw new Error(`${uri} was not read: too many files are being read`);
+      }
+      await new Promise((next) => setTimeout(next, LIMITS.busyMs));
+    }
   }
 
   /** Cuts what "extract" read into pieces. */
@@ -1002,10 +1068,9 @@ class Kept {
 }
 
 /** A file's sections, or why it has none (neither: the file is gone). */
-async function extract(
-  ws: Workspace,
-  uri: string,
-): Promise<{ sections?: StoredSection[]; unread?: Unread }> {
+type Extracted = { sections?: StoredSection[]; unread?: Unread };
+
+async function extractNow(ws: Workspace, uri: string): Promise<Extracted> {
   const reader = ws.resource(uri).get(MarkdownAdapter);
   if (!reader) return { unread: "kind" };
   try {

@@ -1,0 +1,8 @@
+data/
+workerd/
+web/build/
+cloudflare/
+shipped/
+# the PDFs: they have their own authors and licenses
+set/
+reports/

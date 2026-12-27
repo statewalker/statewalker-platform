@@ -17,6 +17,8 @@ export class Refused extends Error {
 /** The most entries of the outline looked at, for the pages' titles. */
 const OUTLINE = 1000;
 
+type Page = Awaited<ReturnType<Awaited<ReturnType<PdfFile["fresh"]>>["getPage"]>>;
+
 /** A piece of text as PDF.js gives it. */
 interface Piece {
   str: string;
@@ -164,16 +166,15 @@ export async function pagesOf(stored: RangeFile, limits: Limits): Promise<PdfPag
     let items = 0;
     let size = 0;
     let paragraphs = 0;
-    for (let n = 1; n <= numPages; n++) {
-      const pdf = await file.fresh();
-      const page = await file.guarded(pdf.getPage(n));
+    /** The pieces of text of a page. */
+    const piecesOf = async (page: Page): Promise<Piece[]> => {
       const reader = page.streamTextContent().getReader();
       const pieces: Piece[] = [];
       try {
         for (;;) {
           onTime();
           const { value, done } = await file.guarded(reader.read());
-          if (done) break;
+          if (done) return pieces;
           for (const item of value.items) {
             if (!("str" in item)) continue;
             size += item.str.length;
@@ -185,12 +186,29 @@ export async function pagesOf(stored: RangeFile, limits: Limits): Promise<PdfPag
         reader.cancel(e).catch(() => {});
         throw e;
       }
-      const found = paragraphsOf(linesOf(pieces, page.getViewport({ scale: 1 }).transform));
-      paragraphs += found.length;
-      if (paragraphs > limits.paragraphs) throw new Refused("too-large");
-      pages.push(found);
-      page.cleanup();
+    };
+    let damaged: unknown;
+    let read = 0;
+    for (let n = 1; n <= numPages; n++) {
+      onTime();
+      const pdf = await file.fresh();
+      try {
+        const page = await file.guarded(pdf.getPage(n));
+        const pieces = await piecesOf(page);
+        const found = paragraphsOf(linesOf(pieces, page.getViewport({ scale: 1 }).transform));
+        paragraphs += found.length;
+        if (paragraphs > limits.paragraphs) throw new Refused("too-large");
+        pages.push(found);
+        page.cleanup();
+        read++;
+      } catch (e) {
+        if (e instanceof Refused || file.lost()) throw e;
+        // the other pages can be read: this one has no text
+        damaged = e;
+        pages.push([]);
+      }
     }
+    if (damaged && !read) throw damaged;
     const titles = await outlineTitles(file, onTime);
     return { pages, titles: [...titles] };
   } catch (e) {

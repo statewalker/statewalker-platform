@@ -27,13 +27,13 @@ const documentIn = async (bytes: Uint8Array, limits = LIMITS) =>
 /** A PDF of pages drawn by `contents`, and an outline entry for the last. */
 function pdfOf(
   contents: (string | Buffer)[],
-  { trailer = "", outline = "", page = "" } = {},
+  { trailer = "", outline = "", page = "", font = "" } = {},
 ): Uint8Array {
   const kids = contents.map((_, i) => `${5 + i * 2} 0 R`).join(" ");
   const objects: (string | Buffer)[] = [
     `<</Type/Catalog/Pages 2 0 R/Outlines 4 0 R>>`,
     `<</Type/Pages/Kids[${kids}]/Count ${contents.length}>>`,
-    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    font || "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
     outline
       ? `<</First ${5 + contents.length * 2} 0 R/Last ${5 + contents.length * 2} 0 R>>`
       : "<<>>",
@@ -156,6 +156,37 @@ test("many lines and many sizes are put together in time", async () => {
   await documentIn(pdfOf([`BT /F 10 Tf 50 700 Td ${lines} ET`, `BT 50 700 Td ${sizes} ET`]));
   expect(performance.now() - start).toBeLessThan(10_000);
 }, 30_000);
+
+test("a page that is damaged leaves the others to read", async () => {
+  const drawn = [line("One", 700), line("Two", 700), line("Three", 700)];
+  const parts = Buffer.from(pdfOf(drawn)).toString("latin1").split("/MediaBox[");
+  /** What stands in a page's own object is no PDF. */
+  const broken = (...pages: number[]) =>
+    new Uint8Array(
+      Buffer.from(
+        parts.reduce(
+          (all, part, n) => `${all}${pages.includes(n) ? ")MediaBox[" : "/MediaBox["}${part}`,
+        ),
+        "latin1",
+      ),
+    );
+  const { pages } = await pagesOf(inMemory(broken(2)), LIMITS);
+  expect(pages.map((page) => page.map((p) => p.text))).toEqual([["One"], [], ["Three"]]);
+  expect(await reasonOf(broken(1, 2, 3))).toBe("damaged");
+});
+
+test("widths for more characters than a font can have don't keep the reader busy", async () => {
+  // where 2^53 begins, adding one changes nothing; one from 0, or before it, is only very long
+  for (const from of [2 ** 53, 0, -(2 ** 53)])
+    for (const widths of [`/W[${from} ${2 ** 53} 500]`, `/W2[${from} ${2 ** 53} -1000 500 880]`]) {
+      const font = `<</Type/Font/Subtype/Type0/BaseFont/A/Encoding/Identity-V/DescendantFonts[<</Type/Font/Subtype/CIDFontType2/BaseFont/A/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>${widths}/CIDToGIDMap/Identity/FontDescriptor<</Type/FontDescriptor/FontName/A/Flags 4/FontBBox[0 0 1 1]/ItalicAngle 0/Ascent 1/Descent 0/CapHeight 1/StemV 1>>>>]>>`;
+      const { pages } = await pagesOf(inMemory(pdfOf([line("One", 700)], { font })), {
+        ...LIMITS,
+        time: 5000,
+      });
+      expect(pages).toHaveLength(1);
+    }
+});
 
 test("no PDF, and one that is locked", async () => {
   expect(await reasonOf(Buffer.from("text"))).toBe("damaged");

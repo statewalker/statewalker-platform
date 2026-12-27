@@ -514,7 +514,7 @@ overrides:
 
 patchedDependencies:
   unpdf:
-    hash: fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630
+    hash: 17da2ac27c971b60206803846dea4146056463d706a6e38edb5da10c3c1e6fce
     path: patches/unpdf.patch
 
 importers:
@@ -3094,7 +3094,7 @@ importers:
         version: 0.11.0
       unpdf:
         specifier: 'catalog:'
-        version: 3.1.0(patch_hash=fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630)
+        version: 3.1.0(patch_hash=17da2ac27c971b60206803846dea4146056463d706a6e38edb5da10c3c1e6fce)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3288,8 +3288,11 @@ importers:
         version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
       unpdf:
         specifier: 'catalog:'
-        version: 3.1.0(patch_hash=fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630)
+        version: 3.1.0(patch_hash=17da2ac27c971b60206803846dea4146056463d706a6e38edb5da10c3c1e6fce)
     devDependencies:
+      '@embedpdf/pdfium':
+        specifier: 'catalog:'
+        version: 2.15.1
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
@@ -3305,6 +3308,9 @@ importers:
       '@statewalker/core.host.workerd':
         specifier: workspace:^
         version: link:../../packages/core.host.workerd
+      '@statewalker/db-sqlite-do':
+        specifier: 'catalog:'
+        version: 0.1.4
       '@statewalker/devkit.app.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app.node
@@ -3314,6 +3320,24 @@ importers:
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
+      '@statewalker/indexer-api':
+        specifier: 'catalog:'
+        version: 0.1.5
+      '@statewalker/indexer-fulltext':
+        specifier: 'catalog:'
+        version: 0.1.6
+      '@statewalker/indexer-model2vec':
+        specifier: file:../../vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
+        version: file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
+      '@statewalker/indexer-ngram':
+        specifier: 'catalog:'
+        version: 0.2.0
+      '@statewalker/indexer-sqlite':
+        specifier: 'catalog:'
+        version: 0.4.0
+      '@statewalker/indexer-vector':
+        specifier: 'catalog:'
+        version: 0.1.6
       '@statewalker/system.jobs':
         specifier: workspace:^
         version: link:../system.jobs
@@ -3341,6 +3365,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.0)
+      jpeg-js:
+        specifier: 'catalog:'
+        version: 0.4.4
       jsdom:
         specifier: 'catalog:'
         version: 31.0.1(@noble/hashes@2.4.0)
@@ -19643,7 +19670,7 @@ snapshots:
 
   unlimited-timeout@0.1.0: {}
 
-  unpdf@3.1.0(patch_hash=fad7dc175fa403bedb8e99d335eaefde7428f2998d06c16ebc658e4c753d3630): {}
+  unpdf@3.1.0(patch_hash=17da2ac27c971b60206803846dea4146056463d706a6e38edb5da10c3c1e6fce): {}
 
   urlpattern-polyfill@10.1.0: {}
 

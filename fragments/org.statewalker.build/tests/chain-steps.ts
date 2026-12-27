@@ -7,7 +7,7 @@ import { command, defineFragment, provide, type Workspace } from "@statewalker/c
 import { declare, s } from "@statewalker/core.sdk/schema";
 import { PIECES, Products, Step } from "@statewalker/fragment.build/api";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
-import { markdownDocument } from "@statewalker/system.files/content";
+import { markdownDocument, Unreadable } from "@statewalker/system.files/content";
 import { Chain, ChainStorage } from "../src/chain.js";
 
 export const WORDS = "org.statewalker.build.words";
@@ -23,6 +23,8 @@ export const gate = {
   batch: undefined as number | undefined,
   off: false,
 };
+/** What reads the `.one` files takes one at a time, and refuses the others as busy. */
+export const reader = { reads: 0, refused: 0, stuck: false, takes: 20 };
 /** What "words" finds in its storage, and the projects `Listen`'s caller heard of. */
 export const stored = new Set<string>();
 export const heard: string[] = [];
@@ -99,6 +101,22 @@ export default defineFragment({
         document: async () => {
           const text = await resource.require(FileContent).text();
           return text === undefined ? undefined : markdownDocument(resource.path, text);
+        },
+      }),
+    }),
+    provide(MarkdownAdapter, {
+      level: "resource",
+      extensions: [".one"],
+      create: (resource) => ({
+        document: async () => {
+          if (reader.reads || reader.stuck) {
+            reader.refused++;
+            throw new Unreadable("busy");
+          }
+          reader.reads++;
+          await new Promise((r) => setTimeout(r, reader.takes));
+          reader.reads--;
+          return markdownDocument(resource.path, "one at a time");
         },
       }),
     }),

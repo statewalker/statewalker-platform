@@ -127,6 +127,13 @@ jobs:
           - { app: scans, host: bun, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
           - { app: scans, host: browser, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
           - { app: scans, host: cloudflare, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
+          # a few PDFs of a public set read, recognized, indexed three ways and searched: every host
+          # gives the same texts and answers (fragments/org.statewalker.pdf/tests/set/)
+          - { app: PDF set, host: workerd, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
+          - { app: PDF set, host: cellb, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
+          - { app: PDF set, host: bun, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
+          - { app: PDF set, host: browser, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
+          - { app: PDF set, host: cloudflare, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
           # agents on statewalker-ai's harness (statewalker/statewalker-root#942): the hosts the `ci`
           # job's vitest run does not cover (CellB on Node and workerd), by `vitest` and AGENTS_HOSTS
           - { app: assistant agents, host: bun, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
@@ -181,7 +188,7 @@ jobs:
 
       - name: Host ${{ matrix.host }}
         if: ${{ !matrix.vitest }}
-        run: node ${{ matrix.script || 'scripts/run.ts' }} ${{ matrix.host }}
+        run: node ${{ matrix.script || 'scripts/run.ts' }} ${{ matrix.host }} ${{ matrix.args }}
 
       - name: Host ${{ matrix.host }} (vitest)
         if: ${{ matrix.vitest }}
