@@ -51,6 +51,7 @@ import {
 import { ignoreOf, openEngine, problemsOf, readText, syncSources, writeBytes } from "./builder.js";
 import { NOTICES } from "./texts.js";
 import type { Begun, BuildParams, TaskDone } from "./workflow.js";
+import { Writing } from "./writing.js";
 
 /** A promise and what settles it. */
 interface Deferred {
@@ -102,6 +103,8 @@ interface Entry {
   /** The paths in the output folder this builder wrote ("a/b.js"), kept in its instance: the only
    * ones a build may overwrite or remove, and Clean removes. */
   outputs: Set<string>;
+  /** Those being written now, kept there too: a host may stop before `outputs` names them. */
+  writing?: Writing;
   /** The job that runs its build now, and the submissions waiting for the next one (with the
    * caller of the first: whose job it is). */
   run?: Run;
@@ -221,6 +224,7 @@ function guarded(
   files: FilesApi,
   known: Set<string>,
   kept: Set<string>,
+  writing: Writing,
   heard: (path: string) => void,
   /** Throws unless the build may change this path (its starter's write access). */
   mayChange: (path: string) => void = () => {},
@@ -237,6 +241,19 @@ function guarded(
     }
     kept.delete(p);
     return p;
+  };
+  /** Runs `write`, which makes the output `p`: the build's own from before it is there. */
+  const making = <T>(
+    p: string,
+    write: () => Promise<T>,
+    made: (done: T) => boolean = () => true,
+  ) => {
+    const run = async () => {
+      const done = await write();
+      if (made(done)) known.add(p);
+      return done;
+    };
+    return known.has(p) ? run() : writing.during(p, run);
   };
   const removeKnown = async (path: string) => {
     const p = norm(path);
@@ -259,18 +276,17 @@ function guarded(
         return async (path: string, content: unknown) => {
           const p = await mayWrite(path);
           if (p === undefined) return;
-          await value.call(target, path, content);
-          known.add(p);
+          await making(p, async () => value.call(target, path, content));
           heard(p);
         };
       if (prop === "createExclusive")
         return async (path: string, content: unknown) => {
-          mayChange(norm(path));
-          const done = await value.call(target, path, content);
-          if (done) {
-            known.add(norm(path));
-            heard(norm(path));
-          }
+          const p = norm(path);
+          mayChange(p);
+          if (await files.exists(`/${p}`)) return false;
+          const create = async (): Promise<boolean> => value.call(target, path, content);
+          const done = await making(p, create, (made) => made);
+          if (done) heard(p);
           return done;
         };
       if (prop === "remove") return removeKnown;
@@ -279,8 +295,7 @@ function guarded(
           if (prop === "move" && !known.has(norm(from))) throw refuse(norm(from));
           const p = await mayWrite(to);
           if (p === undefined) return false;
-          const done = await value.call(target, from, to);
-          known.add(p);
+          const done = await making(p, async () => value.call(target, from, to));
           heard(p);
           if (prop === "move") {
             known.delete(norm(from));
@@ -518,7 +533,10 @@ export class Builds {
     if (!outputPath) entry.outputs = new Set();
     else if (!entry.engine || entry.target?.outputPath !== outputPath)
       entry.outputs = await this.#loadOutputs(entry, outputPath)
-        .then((r) => r.outputs)
+        .then(({ outputs, writing }) => {
+          entry.writing = writing;
+          return outputs;
+        })
         .catch(() => new Set<string>());
     let removed = false;
     const folder = outputPath
@@ -915,7 +933,8 @@ export class Builds {
     const { files: mountFiles, path } = this.#filesOf(project);
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;
     const written = new Set<string>();
-    ({ outputs: entry.outputs, kept: entry.kept } = await this.#loadOutputs(entry, outputPath));
+    const loaded = await this.#loadOutputs(entry, outputPath);
+    Object.assign(entry, loaded);
     // a build's step acts as its job's starter (statewalker/statewalker-root#882): a source hidden
     // from them is no source of theirs, and the output is written only where they may write (a
     // step reads `entry.callers` as it runs; a job of the runtime's own has none)
@@ -936,6 +955,7 @@ export class Builds {
       new CompositeFilesApi(files, `/${outputPath}`),
       entry.outputs,
       entry.kept,
+      loaded.writing,
       (p) => written.add(p),
       (p) => {
         const caller = this.#callerOf(entry);
@@ -1059,13 +1079,23 @@ export class Builds {
   async #loadOutputs(
     entry: Entry,
     outputPath: string,
-  ): Promise<{ outputs: Set<string>; kept: Set<string> }> {
+  ): Promise<{ outputs: Set<string>; kept: Set<string>; writing: Writing }> {
+    const { storage } = entry.spec;
+    const writing = new Writing(storage, `${this.#outputsFile(entry)}.writing`, outputPath);
+    const { files, path } = this.#filesOf(entry.project);
+    const left = await writing.left(
+      new CompositeFilesApi(files, `/${path ? `${path}/` : ""}${outputPath}`),
+    );
     const raw = await readText(entry.spec.storage, this.#outputsFile(entry));
     const record = raw
       ? (JSON.parse(raw) as { output?: string; paths?: string[]; kept?: string[] })
       : undefined;
     if (record?.output === outputPath)
-      return { outputs: new Set(record.paths ?? []), kept: new Set(record.kept ?? []) };
+      return {
+        outputs: new Set([...(record.paths ?? []), ...left]),
+        kept: new Set(record.kept ?? []),
+        writing,
+      };
     if (record?.output) {
       const old = ownedRecord(`${entry.project.uri}/${record.output}`);
       if (await entry.spec.storage.exists(old)) await entry.spec.storage.remove(old);
@@ -1075,21 +1105,23 @@ export class Builds {
       this.#outputsFile(entry),
       JSON.stringify({ output: outputPath, paths: [] }),
     );
-    return { outputs: new Set(), kept: new Set() };
+    return { outputs: new Set(left), kept: new Set(), writing };
   }
 
   /** Keeps the paths the builder wrote, and those it left unbuilt (#411), with their output
    * folder, in its instance. */
   async #saveOutputs(entry: Entry): Promise<void> {
-    await writeBytes(
-      entry.spec.storage,
-      this.#outputsFile(entry),
-      JSON.stringify({
-        output: entry.target?.outputPath ?? outputOf(entry.project),
-        paths: [...entry.outputs].sort(),
-        kept: [...entry.kept].sort(),
-      }),
-    );
+    const save = () =>
+      writeBytes(
+        entry.spec.storage,
+        this.#outputsFile(entry),
+        JSON.stringify({
+          output: entry.target?.outputPath ?? outputOf(entry.project),
+          paths: [...entry.outputs].sort(),
+          kept: [...entry.kept].sort(),
+        }),
+      );
+    await (entry.writing ? entry.writing.saved(save) : save());
   }
 
   #folderOf(entry: Entry): string {

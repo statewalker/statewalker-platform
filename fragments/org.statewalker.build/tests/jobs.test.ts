@@ -39,13 +39,13 @@ afterEach(async () => {
   app = undefined;
 });
 
-/** A project of four sources, each task waiting `delay` ms. */
-async function site(delay = 0, data?: string) {
+/** A project of four sources, each task waiting `delay` ms, and `after` ms once it wrote. */
+async function site(delay = 0, data?: string, after = 0) {
   // with system.jobs, where people follow jobs (it tells a starter when theirs ends), and a
   // fragment offered to install while a build runs
   app = await start(["w"], [jobsFragment], { ...(data ? { data } : {}), offered: [extra] });
   const { alice, write } = app;
-  const builders = [delay ? { id: UPPER, delay } : UPPER];
+  const builders = [delay || after ? { id: UPPER, delay, after } : UPPER];
   await write(alice, `${SITE}/.project/manifest.json`, JSON.stringify({ name: "site", builders }));
   for (const f of FILES) await write(alice, `${SITE}/${f}`, `${f}\n`);
   return app;
@@ -115,6 +115,22 @@ test("a build interrupted by a host restart resumes from its last completed task
   // read back from the builder's instance: no problems (its state, "idle" or "ok", is the wake's)
   expect(builds[0]).toMatchObject({ problems: 0, errors: 0 });
   expect(builds[0]?.state).not.toBe("failed");
+}, 90_000);
+
+test("an output written right before the host stopped is the build's own after it (#629)", async () => {
+  const data = mkdtempSync(join(tmpdir(), "build-jobs-"));
+  const a = await site(0, data, 1500);
+  void a.run(a.alice, Build, { project: "site" }).catch(() => {});
+  await until(() => builtAt(a, "b.txt"), 20_000);
+  await a.restart();
+  await until(async () => (await jobs(a))[0]?.status === "complete", 30_000);
+  const { problems } = await a.ok<{ problems: ProjectProblem[] }>(a.alice, ListProblems, {
+    project: "site",
+  });
+  expect(problems).toEqual([]);
+  // and Clean removes it with the others
+  await a.ok(a.alice, CleanBuild, { project: "site" });
+  for (const f of FILES) expect(await builtAt(a, f)).toBe(false);
 }, 90_000);
 
 test("Clean cancels the running build", async () => {
