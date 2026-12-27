@@ -245,19 +245,19 @@ catalogs:
       version: 0.10.2
     '@statewalker/indexer-api':
       specifier: ^0.1.5
-      version: 0.1.5
+      version: 0.1.6
     '@statewalker/indexer-fulltext':
       specifier: ^0.1.6
-      version: 0.1.6
+      version: 0.1.7
     '@statewalker/indexer-ngram':
       specifier: ^0.2.0
-      version: 0.2.0
+      version: 0.2.1
     '@statewalker/indexer-sqlite':
       specifier: ^0.4.0
-      version: 0.4.0
+      version: 0.4.1
     '@statewalker/indexer-vector':
       specifier: ^0.1.6
-      version: 0.1.6
+      version: 0.1.7
     '@statewalker/notebook-build':
       specifier: ^0.6.0
       version: 0.6.0
@@ -498,7 +498,7 @@ catalogs:
   platform:
     '@statewalker/cellb':
       specifier: ^0.31.2
-      version: 0.31.2
+      version: 0.31.3
     '@statewalker/webrun-biscuit':
       specifier: ^0.3.1
       version: 0.3.1
@@ -3322,22 +3322,22 @@ importers:
         version: link:../org.statewalker.search
       '@statewalker/indexer-api':
         specifier: 'catalog:'
-        version: 0.1.5
+        version: 0.1.6
       '@statewalker/indexer-fulltext':
         specifier: 'catalog:'
-        version: 0.1.6
+        version: 0.1.7
       '@statewalker/indexer-model2vec':
         specifier: file:../../vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
         version: file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
       '@statewalker/indexer-ngram':
         specifier: 'catalog:'
-        version: 0.2.0
+        version: 0.2.1
       '@statewalker/indexer-sqlite':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
       '@statewalker/indexer-vector':
         specifier: 'catalog:'
-        version: 0.1.6
+        version: 0.1.7
       '@statewalker/system.jobs':
         specifier: workspace:^
         version: link:../system.jobs
@@ -3770,7 +3770,7 @@ importers:
     dependencies:
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.31.3(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -3864,22 +3864,22 @@ importers:
         version: link:../org.statewalker.build
       '@statewalker/indexer-api':
         specifier: 'catalog:'
-        version: 0.1.5
+        version: 0.1.6
       '@statewalker/indexer-fulltext':
         specifier: 'catalog:'
-        version: 0.1.6
+        version: 0.1.7
       '@statewalker/indexer-model2vec':
         specifier: file:../../vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
         version: file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
       '@statewalker/indexer-ngram':
         specifier: 'catalog:'
-        version: 0.2.0
+        version: 0.2.1
       '@statewalker/indexer-sqlite':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
       '@statewalker/indexer-vector':
         specifier: 'catalog:'
-        version: 0.1.6
+        version: 0.1.7
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -4539,13 +4539,13 @@ importers:
         version: 0.1.4
       '@statewalker/indexer-api':
         specifier: 'catalog:'
-        version: 0.1.5
+        version: 0.1.6
       '@statewalker/indexer-fulltext':
         specifier: 'catalog:'
-        version: 0.1.6
+        version: 0.1.7
       '@statewalker/indexer-sqlite':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
@@ -4934,7 +4934,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.31.3(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../core.host
@@ -4968,7 +4968,7 @@ importers:
     dependencies:
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.31.3(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../core.host
@@ -5300,7 +5300,7 @@ importers:
         version: 3.1186.0
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
+        version: 0.31.3(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../core.host
@@ -8672,8 +8672,8 @@ packages:
     resolution: {integrity: sha512-HvS41TeaOeeiwzun+LLRcoqa2RzgtQrm38TT6iqJGQ6Y71W9Y+/U7KuGMbZMUAnLTrKZDVUPQeb3UZEw4TGB4Q==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/cellb@0.31.2':
-    resolution: {integrity: sha512-oQsIJ+c6SVesDIo+84PALUHKTLRkfByJd6S3r6ouuRCmdt+f6ivscpEhbO6/cUG1wjrEjT5XQ36C+jraYLhO8A==}
+  '@statewalker/cellb@0.31.3':
+    resolution: {integrity: sha512-hQVIfdbrN5XH6lUf6b1qeXz7JY7WEkl8rSHBe/jYFxvVI69kRV9OKbknRyzTjPOknDPcJsLsvJrCaOuG8iZGyQ==}
     engines: {node: '>=22.13'}
     hasBin: true
     peerDependencies:
@@ -8800,27 +8800,27 @@ packages:
   '@statewalker/httpeers-share@0.10.2':
     resolution: {integrity: sha512-/6erQSeStLblW6UB8l66b31QTODoxOiVPWR9HGOwP7kQucwoea/qGEcZ0lSSkDTc7I2db6gU0AIxIcuItVsSsw==}
 
-  '@statewalker/indexer-api@0.1.5':
-    resolution: {integrity: sha512-tHI2TUYhr9DssFC3C7EWLP4ZDk1NSoK5nEwM8XJJx+yIKZN5Rrp3KmwRvqO9dN9OimhfjE/hkj/Y3deEZvL7Uw==}
+  '@statewalker/indexer-api@0.1.6':
+    resolution: {integrity: sha512-GngMuOd9h7DF/Zo3BTTyjQ+7mp6SPsZmYzGMya921FlqEZdWcdxYSmJ98PWzKGICTUgE8CwQ/BdQyFNhmn+VqQ==}
 
-  '@statewalker/indexer-core@0.4.0':
-    resolution: {integrity: sha512-aoacO9/wMGBCCQFA0ZHBxQVBCIRLOaHh50BWlWm9w5JhCvKiZLEvlWlLGLSJ5I0yuQvUxzFAspINScTO3zkcHw==}
+  '@statewalker/indexer-core@0.4.1':
+    resolution: {integrity: sha512-vPCHe2qxcwIFKRrxd5k6bUl1Q9SnZyRvSp7dmEPsG9KFyZOwP5lma+xTXcNd5KiDFiQbHJNxLPNZ8P5iSKF3Aw==}
 
-  '@statewalker/indexer-fulltext@0.1.6':
-    resolution: {integrity: sha512-zDLvig3WLax7QcMzHAVXpfqPFo+QrTo5SZLLwUk5BG4j/pRcGMURmRcF6seYPnzonyOq0ddof3MOnmFiIhCIbg==}
+  '@statewalker/indexer-fulltext@0.1.7':
+    resolution: {integrity: sha512-dLcR2lL06/Zl8Gl/kmM65fNffbtX5YMuwvgyaOo79sGpvNK3+8buA/oF1rMvOOA0iWUTbNdvIQ2tUduqeRdI9g==}
 
   '@statewalker/indexer-model2vec@file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz':
     resolution: {integrity: sha512-uegvQyXgQgPXbKo5JHikzj/zJNRHF95fvoDXDZZ6Q0iWMkfeLrza4CjBjOxwLtqsiH7vBagzeMm0FSXzuLTvDA==, tarball: file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz}
     version: 0.0.0
 
-  '@statewalker/indexer-ngram@0.2.0':
-    resolution: {integrity: sha512-ZoKbhaWZNqt4INvts2liM9dAx4WuxijU880AHTMVJzDJcmFHQU0X9+MiPWRjKDYX6jnm/OiENBHQNOwXn6oPlQ==}
+  '@statewalker/indexer-ngram@0.2.1':
+    resolution: {integrity: sha512-IhnM5rGEsawj3Kv5AwpvFbN8lvL9aLeDiewNRvLix6C068BR3lpkmSxPu6ZzEcFYHVe9S+zEazB3rFk6PB7Fpg==}
 
-  '@statewalker/indexer-sqlite@0.4.0':
-    resolution: {integrity: sha512-5SKE5p4NunrUNjUTqS/LY6tFx5VonETOv9MJBqUBKhn80UjoVvRiPGcQNdK9pjqrTRyS6hU0uBvMlSf+lkkwNA==}
+  '@statewalker/indexer-sqlite@0.4.1':
+    resolution: {integrity: sha512-tafTvQXa/WvPVb3GSqfCuI+bVwGZzyznYRUX1V/jFl1YCmlsFJ/PxmlaEhiFUINVmOhW6Qb/ZRE7TVftmm1xig==}
 
-  '@statewalker/indexer-vector@0.1.6':
-    resolution: {integrity: sha512-/ZLcaeF4XnaJXy/+gMS/pRDk7AENMYZpjUJctLXJqS7mUP9tHIKuoUHqspxiXBLCGBAnHNeoviAW5TfvwBCF4A==}
+  '@statewalker/indexer-vector@0.1.7':
+    resolution: {integrity: sha512-4mE2AQAy4yHaOD1htom3S0GKjfGCrIcUxbPM0M5KLfRcDRKfR6/3HJTyGnMh7Cj/1jN6CGZW67CDGjFaSlGfCg==}
 
   '@statewalker/notebook-build@0.6.0':
     resolution: {integrity: sha512-RfU0ATiB7YRvx9Itq4cb7SUHeIm1jBVdwgcxGnVGl8cbkZmH2bDsZZLhVgyNpQ5vyuzp6GdYjUaglN5OU/0EMg==}
@@ -16100,7 +16100,7 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/cellb@0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)':
+  '@statewalker/cellb@0.31.3(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)':
     dependencies:
       '@noble/hashes': 2.4.0
       '@rivet-dev/durable-object-migrator': 1.0.3
@@ -16144,7 +16144,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@statewalker/cellb@0.31.2(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
+  '@statewalker/cellb@0.31.3(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
     dependencies:
       '@noble/hashes': 2.4.0
       '@rivet-dev/durable-object-migrator': 1.0.3
@@ -16345,42 +16345,42 @@ snapshots:
       - react-native-webrtc
       - utf-8-validate
 
-  '@statewalker/indexer-api@0.1.5': {}
+  '@statewalker/indexer-api@0.1.6': {}
 
-  '@statewalker/indexer-core@0.4.0':
+  '@statewalker/indexer-core@0.4.1':
     dependencies:
       '@statewalker/db-sqlite-index': 0.1.4
-      '@statewalker/indexer-api': 0.1.5
-      '@statewalker/indexer-fulltext': 0.1.6
-      '@statewalker/indexer-ngram': 0.2.0
-      '@statewalker/indexer-vector': 0.1.6
+      '@statewalker/indexer-api': 0.1.6
+      '@statewalker/indexer-fulltext': 0.1.7
+      '@statewalker/indexer-ngram': 0.2.1
+      '@statewalker/indexer-vector': 0.1.7
 
-  '@statewalker/indexer-fulltext@0.1.6':
+  '@statewalker/indexer-fulltext@0.1.7':
     dependencies:
-      '@statewalker/indexer-api': 0.1.5
+      '@statewalker/indexer-api': 0.1.6
 
   '@statewalker/indexer-model2vec@file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz':
     dependencies:
-      '@statewalker/indexer-api': 0.1.5
+      '@statewalker/indexer-api': 0.1.6
 
-  '@statewalker/indexer-ngram@0.2.0':
+  '@statewalker/indexer-ngram@0.2.1':
     dependencies:
-      '@statewalker/indexer-api': 0.1.5
+      '@statewalker/indexer-api': 0.1.6
 
-  '@statewalker/indexer-sqlite@0.4.0':
+  '@statewalker/indexer-sqlite@0.4.1':
     dependencies:
       '@statewalker/db-api': 0.1.7
       '@statewalker/db-sqlite': 0.1.4
       '@statewalker/db-sqlite-index': 0.1.4
-      '@statewalker/indexer-api': 0.1.5
-      '@statewalker/indexer-core': 0.4.0
-      '@statewalker/indexer-fulltext': 0.1.6
-      '@statewalker/indexer-ngram': 0.2.0
-      '@statewalker/indexer-vector': 0.1.6
+      '@statewalker/indexer-api': 0.1.6
+      '@statewalker/indexer-core': 0.4.1
+      '@statewalker/indexer-fulltext': 0.1.7
+      '@statewalker/indexer-ngram': 0.2.1
+      '@statewalker/indexer-vector': 0.1.7
 
-  '@statewalker/indexer-vector@0.1.6':
+  '@statewalker/indexer-vector@0.1.7':
     dependencies:
-      '@statewalker/indexer-api': 0.1.5
+      '@statewalker/indexer-api': 0.1.6
 
   '@statewalker/notebook-build@0.6.0(@statewalker/webrun-builder@0.5.1)(@statewalker/webrun-files@0.12.1)(@statewalker/webrun-modules@0.5.2)(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)':
     dependencies:
