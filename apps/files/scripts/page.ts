@@ -212,6 +212,18 @@ export async function filesPageChecks(
     .waitFor();
   console.log("   Ctrl+C: a notification");
   await page.screenshot({ path: `${root}data/browser.png` });
+  // a floating window's edge reaches out of the dock, as the dock itself does by a fraction of a
+  // pixel at a fractional scale: a page that scrolled for it got a scrollbar, which resized the
+  // dock, which took the scrollbar away, without end
+  await page.locator("body").press("F1");
+  await page.locator(".dv-resize-container").waitFor();
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.waitForTimeout(400);
+  const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (tall > 600) throw new Error(`The page scrolls: ${tall}px high in a window of 600px`);
+  await closeAside("Help");
+  await page.locator(".dv-resize-container").waitFor({ state: "detached" });
+  console.log("   Help floating in a low window: the page has no scrollbar");
   await page.setViewportSize({ width: 390, height: 800 });
   await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await row("welcome.md").waitFor();
