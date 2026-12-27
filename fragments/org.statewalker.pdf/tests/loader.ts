@@ -30,8 +30,9 @@ interface Message {
 }
 
 /** The loader, and those of its Workers that run. As CellB's, it keeps a Worker under its name until
- * that ends; each works on one file at a time. */
-export function threads() {
+ * that ends; each works on one file at a time. Nor does CellB's say that a Worker ended by itself:
+ * its call goes on for ever. `tells`: this one does. */
+export function threads({ tells = true } = {}) {
   const running = new Set<Worker>();
   const named = new Map<string, Worker>();
   const start = (
@@ -59,7 +60,7 @@ export function threads() {
         const its = named.get(id) ?? start(id, code);
         thread = its;
         return new Promise((resolve, reject) => {
-          const ended = () => reject(new Error("The Worker ended"));
+          const ended = () => tells && reject(new Error("The Worker ended"));
           const heard = async ({ call, worked }: Message) => {
             if (worked) {
               its.off("message", heard).off("error", reject).off("exit", ended);

@@ -21,6 +21,8 @@ async function readAlone(
   ask: ServerContext["ask"],
   file: LentFile,
   limits: Limits,
+  /** When its turn ends. */
+  until: number,
 ): Promise<PdfText> {
   const kept = takeKept(loader, owner);
   let worker = kept?.worker;
@@ -54,10 +56,12 @@ async function readAlone(
       },
     );
     // one that takes too long by itself is late long before
-    if (!(await within(reading, limits.time + limits.storage + GRACE, undefined)))
+    const longest = Math.min(limits.time + limits.storage + GRACE, until - Date.now());
+    if (!(await within(reading, longest, undefined)))
       throw new StorageFailed("The file's storage is too slow");
     well = !!text && !("reason" in text);
-    return text ?? refused("too-large");
+    // late; CellB doesn't say either when a Worker ended by itself
+    if (text || !kept) return text ?? refused("too-large");
   } catch (e) {
     // it may be read another time
     if (e instanceof StorageFailed) throw e;
@@ -69,7 +73,7 @@ async function readAlone(
     else if (worker) end(worker);
   }
   // the files before may be why: once more, in a Worker of its own
-  return readAlone(loader, owner, ask, file, limits);
+  return readAlone(loader, owner, ask, file, limits, until);
 }
 
 const refused = (reason: UnreadableReason): PdfText => ({ reason });
@@ -88,8 +92,10 @@ const methods = {
       its.time,
       Math.min(its.longest, its.time + (its.perMB * file.size) / (1024 * 1024)),
     );
-    const answer = await inTurn(appRuntime, its.time + its.storage + GRACE, () =>
-      readAlone(loader, appRuntime, ask, file, its),
+    // it may be read twice, by a kept Worker first
+    const turn = 2 * (its.time + GRACE) + its.storage;
+    const answer = await inTurn(appRuntime, turn, () =>
+      readAlone(loader, appRuntime, ask, file, its, Date.now() + turn),
     );
     return answer ?? refused("busy");
   },

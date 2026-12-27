@@ -324,20 +324,27 @@ test("a Worker reads one PDF after the other, of one app runtime, until it refus
   await vi.waitFor(() => expect(running.size).toBe(0));
 }, 30_000);
 
-test("a Worker that ends at a later PDF is not that PDF's fault: it is read by another", async () => {
-  const { loader, running } = threads();
-  await server.read(...lent(loader, report()));
-  const [context, file] = lent(loader, report());
-  const { ask } = context as { ask: (op: string, args: unknown[]) => Promise<Uint8Array> };
-  let ended = 0;
-  const ending = async (op: string, args: unknown[]) => {
-    if (!ended++) for (const worker of running) await worker.terminate();
-    return ask(op, args);
-  };
-  const read = await server.read({ ...(context as object), ask: ending } as never, file);
-  expect(read).toHaveProperty("pages");
-  expect(ended).toBe(2);
-}, 30_000);
+test.each([true, false])(
+  "a Worker that ends at a later PDF is not that PDF's fault: another reads it (told: %s)",
+  async (tells) => {
+    const { loader, running } = threads({ tells });
+    await server.read(...lent(loader, report()));
+    const [context, file] = lent(loader, report());
+    const { ask } = context as { ask: (op: string, args: unknown[]) => Promise<Uint8Array> };
+    let ended = 0;
+    const ending = async (op: string, args: unknown[]) => {
+      if (!ended++) for (const worker of running) await worker.terminate();
+      return ask(op, args);
+    };
+    const read = await server.read({ ...(context as object), ask: ending } as never, file, {
+      time: 500,
+      perMB: 0,
+    });
+    expect(read).toHaveProperty("pages");
+    expect(ended).toBe(2);
+  },
+  30_000,
+);
 
 test("a host without a Worker Loader says that it reads no PDF", async () => {
   const { run, uri, write } = await application();
