@@ -14,8 +14,11 @@ const KEYS = [
   ...Object.keys(NOTICES),
   "menus.view.org.statewalker.build/show",
   "menus.system.workbench/statusbar.org.statewalker.build/show",
-  // the declared error and the view type's tab title (statewalker/statewalker-root#1011)
+  // the declared errors and the view type's tab title (statewalker/statewalker-root#1011)
   "error.not-found",
+  "error.no-builder",
+  "error.several-projects",
+  "error.bad-manifest",
   "views.problems",
   "settings.notify.title",
   "settings.notify.choices.toast",

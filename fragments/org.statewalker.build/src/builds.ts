@@ -23,6 +23,7 @@ import {
   type JobInfo,
   Jobs,
   type ProjectData,
+  type ProjectManifest,
   Projects,
   type Workspace,
 } from "@statewalker/core.sdk";
@@ -160,17 +161,41 @@ function hiding(files: FilesApi, hidden: (path: string) => boolean): FilesApi {
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
-/** The manifest's entry for a builder: `builders: ["<id>"]` or `[{ id: "<id>", … }]`. */
-export function configOf(project: ProjectData, id: string): Record<string, unknown> | undefined {
-  const list = Array.isArray(project.manifest?.builders) ? project.manifest.builders : [];
-  for (const b of list) {
-    if (b === id) return {};
-    if (b && typeof b === "object" && (b as { id?: unknown }).id === id) {
-      const { id: _, ...config } = b as Record<string, unknown>;
-      return config;
-    }
-  }
-  return undefined;
+const isEntryOf = (id: string) => (b: unknown) =>
+  b === id || (!!b && typeof b === "object" && (b as { id?: unknown }).id === id);
+
+const buildersOf = (manifest: ProjectManifest | undefined): unknown[] =>
+  Array.isArray(manifest?.builders) ? manifest.builders : [];
+
+/** What a manifest says of a builder: `builders: ["<id>"]` or `[{ id: "<id>", on?, … }]`, the rest
+ * its config. `on: false` turns off a builder that the project's nature brings. */
+export function entryIn(
+  manifest: ProjectManifest | undefined,
+  id: string,
+): { on: boolean; config: Record<string, unknown> } | undefined {
+  const entry = buildersOf(manifest).find(isEntryOf(id));
+  if (entry === undefined) return undefined;
+  if (typeof entry === "string") return { on: true, config: {} };
+  const { id: _, on, ...config } = entry as Record<string, unknown>;
+  return { on: on !== false, config };
+}
+
+/** `manifest` with a builder turned on or off, or given another config; what is not said stays,
+ * and so does the builder's place among the others. */
+export function configured(
+  manifest: ProjectManifest,
+  id: string,
+  change: { on?: boolean; config?: Record<string, unknown> },
+): ProjectManifest {
+  const now = entryIn(manifest, id);
+  // a config alone turns nothing off or on: a builder that is off stays so
+  const on = change.on ?? now?.on ?? true;
+  const { id: _, on: __, ...config } = change.config ?? now?.config ?? {};
+  const entry =
+    on && !Object.keys(config).length ? id : { id, ...(on ? {} : { on: false }), ...config };
+  const list = buildersOf(manifest);
+  const at = list.findIndex(isEntryOf(id));
+  return { ...manifest, builders: at < 0 ? [...list, entry] : list.with(at, entry) };
 }
 
 /** The output folder, relative to the project (the api's `outputFolder`). */
@@ -318,8 +343,8 @@ export class Builds {
 
   /** Whether `spec` builds `project`, and with which config. */
   applies(spec: BuilderSpec, project: ProjectData): Record<string, unknown> | undefined {
-    const config = configOf(project, spec.id);
-    if (config) return config;
+    const entry = entryIn(project.manifest, spec.id);
+    if (entry) return entry.on ? entry.config : undefined;
     return project.natures.includes(spec.nature ?? spec.id) ? {} : undefined;
   }
 

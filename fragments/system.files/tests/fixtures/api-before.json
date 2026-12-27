@@ -3742,5 +3742,135 @@
         "description": "Not a file: {uri}"
       }
     }
+  },
+  "SetNatures": {
+    "kind": "command",
+    "id": "system.files/set-natures",
+    "title": "Set the Kinds of a Project",
+    "description": "Says what kind of project a project is, over what its files show. The kinds decide which builders and tools it gets.",
+    "categories": ["Projects"],
+    "tags": ["projects.organize"],
+    "keywords": ["nature", "type", "enable", "disable", "configure"],
+    "access": "write",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The project's folder"
+        },
+        "natures": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Each kind to change, by its id: true or false whatever the files show, null to let them decide again"
+        }
+      },
+      "required": ["uri", "natures"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "object",
+          "properties": {
+            "uri": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "declared": {
+              "type": "boolean"
+            },
+            "manifest": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "damaged": {
+              "type": "boolean",
+              "description": "Its manifest is not a JSON object: a person is to put it right"
+            },
+            "natures": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "settings": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": ["uri", "name", "declared", "natures", "missing", "settings"]
+        }
+      },
+      "required": ["project"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "not-a-project": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "There is no such project"
+      },
+      "bad-manifest": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The project's manifest is damaged: it is to be put right by hand"
+      },
+      "declared": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The workspace's configuration says what kind of project this is"
+      }
+    }
   }
 }

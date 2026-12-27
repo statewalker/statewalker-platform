@@ -6,7 +6,15 @@
 
 import { defineFragment, type InstallProposal, provide } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
-import { Nature, Natures, ProjectOf, Projects, WriteFile } from "../src/api.js";
+import {
+  Nature,
+  Natures,
+  ProjectOf,
+  Projects,
+  ReadFile,
+  SetNatures,
+  WriteFile,
+} from "../src/api.js";
 import { testRuntime } from "./app.js";
 
 let detections = 0;
@@ -164,4 +172,57 @@ test("a caller's detection is kept too, in a runtime with no path rules", async 
   await request(Projects, {}, alice);
   await request(ProjectOf, { uri: "resource://notes/site" }, alice);
   expect(detections).toBe(before);
+});
+
+test("natures are turned on and off over what the files show, or left to them again", async () => {
+  const { run, api } = await setup();
+  const uri = "resource://notes/site";
+  await run(WriteFile, manifest(uri, { name: "Site", theme: "dark" }));
+  await run(WriteFile, { uri: `${uri}/package.json`, text: "{}" });
+  const kept = async () =>
+    JSON.parse((await run(ReadFile, { uri: `${uri}/.project/manifest.json` })).text ?? "");
+  const [WEB, ASTRO] = ["org.example.web", "org.example.web/astro"];
+
+  // what it answers is the project as it is now; the fragment a nature brings is proposed
+  const on = await run(SetNatures, {
+    uri: `${uri}/`,
+    natures: { [ASTRO]: true, "org.example.other/kind": true },
+  });
+  expect(on.project.natures).toEqual(["org.example.other/kind", WEB, ASTRO]);
+  expect((await kept()).natures).toEqual([ASTRO, "org.example.other/kind"]);
+  expect((await proposals(api)).map((p) => p.id)).toContain("org.example.other");
+
+  const off = await run(SetNatures, {
+    uri,
+    natures: { [WEB]: false, "org.example.other/kind": null },
+  });
+  expect(off.project.natures).toEqual([ASTRO]);
+  expect((await kept()).natures).toEqual({ [ASTRO]: true, [WEB]: false });
+
+  const auto = await run(SetNatures, { uri, natures: { [WEB]: null, [ASTRO]: null } });
+  expect(auto.project.natures).toEqual([WEB]);
+  expect(await kept()).toEqual({ name: "Site", theme: "dark" });
+});
+
+test("whose natures are not set: no project's, a declared one's, a damaged one's, a viewer's", async () => {
+  const { h, run, request, api } = await testRuntime({
+    fragments: [web],
+    projects: [{ path: "resource://notes/declared", natures: ["org.example.web"] }],
+  });
+  const natures = { "org.example.web": true };
+  const uri = "resource://notes/site";
+  await run(WriteFile, manifest(uri, { name: "Site" }));
+  await run(WriteFile, { uri: `${uri}/docs/a.md`, text: "a" });
+  await run(WriteFile, { uri: "resource://notes/bad/.project/manifest.json", text: "[]" });
+  const refused = (at: string) =>
+    run(SetNatures, { uri: at, natures }).catch((e: Error) => e.message);
+  // a folder inside a project is not it
+  expect(await refused(`${uri}/docs`)).toBe("There is no such project");
+  expect(await refused("resource://notes/none")).toBe("There is no such project");
+  expect(await refused("resource://notes/bad")).toContain("damaged");
+  expect(await refused("resource://notes/declared")).toContain("configuration");
+  await api("share", "carol", "viewer");
+  expect((await request(SetNatures, { uri, natures }, await h.login("carol"))).status).toBe(403);
+  await api("share", "bob", "editor");
+  expect((await request(SetNatures, { uri, natures }, await h.login("bob"))).status).toBe(200);
 });
