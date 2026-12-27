@@ -322,11 +322,13 @@ export class Chain {
 
   failures(project: string): Promise<StepFailure[]> {
     return this.#read(project, async (engine, entry) =>
-      (await engine.deadLetters()).map(({ builder, key, error }) => ({
-        step: entry.stepOf.get(builder) ?? builder,
-        path: key === "*" ? "" : key,
-        error,
-      })),
+      (await engine.deadLetters())
+        .filter(({ builder, key }) => builder !== EXTRACT || !entry.later.has(key))
+        .map(({ builder, key, error }) => ({
+          step: entry.stepOf.get(builder) ?? builder,
+          path: key === "*" ? "" : key,
+          error,
+        })),
     );
   }
 
@@ -600,6 +602,7 @@ export class Chain {
       if (!queued.size) return { more: this.#left(entry), count: 0, queued: 0 };
       const steps = engine.steps({ maxTasks: await this.#batchOf(entry) });
       let count = 0;
+      entry.later.clear();
       entry.batchEnd = Date.now() + LIMITS.batchMs;
       try {
         const next = await steps.next();
@@ -611,8 +614,7 @@ export class Chain {
       } finally {
         await steps.return(undefined as never);
       }
-      for (const path of entry.later) await engine.requeue(EXTRACT, path);
-      entry.later.clear();
+      if (entry.later.size) await this.#putBack(entry, engine);
       queued = await this.#settle(entry, engine);
       if (count)
         for (const listener of [...this.#listeners])
@@ -624,6 +626,19 @@ export class Chain {
       const left = [...queued.values()].reduce((n, q) => n + q, 0);
       return { more: left > 0 || this.#left(entry), count, queued: left };
     });
+  }
+
+  /** Queues the files that the batch left for the next one. */
+  async #putBack(entry: Entry, engine: BuildEngine): Promise<void> {
+    const kv = entry.kv as HeldKV;
+    kv.held = true;
+    try {
+      for (const path of entry.later) await engine.requeue(EXTRACT, path);
+    } finally {
+      entry.later.clear();
+      kv.held = false;
+      await kv.flush();
+    }
   }
 
   /** Queues every step for the files at or under `paths`. */
@@ -806,15 +821,22 @@ export class Chain {
   async #readFile(entry: Entry, uri: string): Promise<Extracted | "later"> {
     for (;;) {
       if (this.#over(entry) || Date.now() >= entry.batchEnd) return "later";
-      const read = await extractNow(this.#ws, uri);
+      const read = await extractNow(this.#ws, uri).catch((e) => {
+        // it had its turn
+        entry.refused = undefined;
+        throw e;
+      });
       if (read.unread !== "busy") {
         entry.refused = undefined;
         return read;
       }
       entry.refused ??= Date.now();
-      // no fact about the file, so not kept as one: a failed task runs again in the next wake
-      if (Date.now() - entry.refused >= LIMITS.busyFor)
+      if (Date.now() - entry.refused >= LIMITS.busyFor) {
+        // the next ones have their time too
+        entry.refused = undefined;
+        // no fact about the file, so not kept as one: a failed task runs again in the next wake
         throw new Error(`${uri} was not read: too many files are being read`);
+      }
       await new Promise((next) => setTimeout(next, LIMITS.busyMs));
     }
   }

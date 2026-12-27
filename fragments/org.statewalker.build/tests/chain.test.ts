@@ -141,6 +141,40 @@ test("files refused as busy for long are all read, as long as some are", async (
   expect(failures).toEqual([]);
 });
 
+test("one given up leaves the others their time", async () => {
+  Object.assign(LIMITS, { busyMs: 5, busyFor: 400 });
+  reader.stuck = true;
+  const names = Array.from({ length: 12 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  const done = ready(a);
+  await until(async () => reader.refused > 0);
+  await new Promise((next) => setTimeout(next, 500));
+  reader.stuck = false;
+  await done;
+  expect(Object.keys(await rows(a, CONTENT)).length).toBeGreaterThanOrEqual(names.length - 2);
+});
+
+test("files left for the next batch are not among those that failed", async () => {
+  Object.assign(LIMITS, { busyMs: 5, batchMs: 50 });
+  reader.takes = 60;
+  const names = Array.from({ length: 12 }, (_, i) => `f${i}.one`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, "x"])));
+  let read = false;
+  const done = ready(a).then(() => {
+    read = true;
+  });
+  const failed = new Set<string>();
+  while (!read) {
+    const { failures } = await a.ok<{ failures: { path: string }[] }>(a.alice, Failures, {
+      project: PLACE,
+    });
+    for (const { path } of failures) failed.add(path);
+    await new Promise((next) => setTimeout(next, 1));
+  }
+  await done;
+  expect([...failed]).toEqual([]);
+});
+
 test("files read one at a time are written as they come, not all at the end", async () => {
   Object.assign(LIMITS, { busyMs: 5, batchMs: 50 });
   reader.takes = 60;

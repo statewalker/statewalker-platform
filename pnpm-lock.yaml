@@ -511,7 +511,7 @@ overrides:
 
 patchedDependencies:
   unpdf:
-    hash: 386014e0ca31b3c63feb93df595c23308318f0480c457bd2fd613569908a8ad7
+    hash: 0f7abbc9ab8f4aa7fb2914225d2e347a9b6bb7eb3cb1e4972d13966c237ca8f9
     path: patches/unpdf.patch
 
 importers:
@@ -3088,7 +3088,7 @@ importers:
         version: 0.11.0
       unpdf:
         specifier: 'catalog:'
-        version: 3.1.0(patch_hash=386014e0ca31b3c63feb93df595c23308318f0480c457bd2fd613569908a8ad7)
+        version: 3.1.0(patch_hash=0f7abbc9ab8f4aa7fb2914225d2e347a9b6bb7eb3cb1e4972d13966c237ca8f9)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3282,7 +3282,7 @@ importers:
         version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
       unpdf:
         specifier: 'catalog:'
-        version: 3.1.0(patch_hash=386014e0ca31b3c63feb93df595c23308318f0480c457bd2fd613569908a8ad7)
+        version: 3.1.0(patch_hash=0f7abbc9ab8f4aa7fb2914225d2e347a9b6bb7eb3cb1e4972d13966c237ca8f9)
     devDependencies:
       '@embedpdf/pdfium':
         specifier: 'catalog:'
@@ -19637,7 +19637,7 @@ snapshots:
 
   unlimited-timeout@0.1.0: {}
 
-  unpdf@3.1.0(patch_hash=386014e0ca31b3c63feb93df595c23308318f0480c457bd2fd613569908a8ad7): {}
+  unpdf@3.1.0(patch_hash=0f7abbc9ab8f4aa7fb2914225d2e347a9b6bb7eb3cb1e4972d13966c237ca8f9): {}
 
   urlpattern-polyfill@10.1.0: {}
 
