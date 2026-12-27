@@ -102,8 +102,10 @@ export interface HostRun {
   /** A Durable Object's `call`, through the host's edge (or the page's, in the browser). */
   api: Api;
   /** A subscriber connection to a runtime's view hub (a WebSocket, a MessagePort), or, `storage`,
-   * a page's storage connection to it, or `events`, its runtime events. */
-  connect(runtime: string, kind?: "runtime" | "events" | "storage"): Promise<Port>;
+   * a page's storage connection to it, or `events`, its runtime events. As the runtime's user, or
+   * as `token`'s (a session token: `edge.login`, or a `devLogin` of its own per session); rejects
+   * when the runtime does not let them in. In the browser only the tab's own user connects. */
+  connect(runtime: string, kind?: "runtime" | "events" | "storage", token?: string): Promise<Port>;
   /** Puts every object to sleep: the host restarts. */
   restart(): Promise<unknown>;
   /** The host's extra storages to try; their files are checked on the host's own disk. */
@@ -231,7 +233,8 @@ async function runNode(app: HostApp, scenario: Scenario) {
     await scenario({
       host: "node",
       api: viaFetch(h.fetch, login),
-      connect: async (name, kind) => h.connectWith(await login(userOf(name)), name, kind),
+      connect: async (name, kind, token) =>
+        h.connectWith(token ?? (await login(userOf(name))), name, kind),
       restart: async () => h.sleep(),
       mounts: [nodeMount(`${app.root}data/node-folder`)],
       s3: await s3Target("node"),
@@ -405,8 +408,8 @@ export async function runServer(
       await stop();
       await start();
     };
-    const connect = async (name: string, kind = "runtime") => {
-      const token = await login(userOf(name));
+    const connect = async (name: string, kind = "runtime", as?: string) => {
+      const token = as ?? (await login(userOf(name)));
       return new Promise<Port>((resolve, reject) => {
         const ws = new WebSocket(
           `ws://${base}${connectionPath(kind as ConnectionKind, name)}?token=${token}`,
@@ -571,8 +574,8 @@ async function runCellb(app: HostApp, scenario: Scenario) {
   try {
     const fetcher: Fetcher = (req) => project.fetch(req);
     const login = devLogin(fetcher);
-    const connect = async (name: string, kind = "runtime") => {
-      const ws = await cellbSocket(fetcher, name, kind, await login(userOf(name)));
+    const connect = async (name: string, kind = "runtime", token?: string) => {
+      const ws = await cellbSocket(fetcher, name, kind, token ?? (await login(userOf(name))));
       sockets.push(ws);
       return socketPort(ws);
     };
@@ -708,7 +711,8 @@ async function runBrowser(app: HostApp, scenario: Scenario) {
       pages++;
       return open(...args);
     };
-    const connect = async (name: string, kind = "runtime"): Promise<Port> => {
+    const connect = async (name: string, kind = "runtime", token?: string): Promise<Port> => {
+      if (token) throw new Error("The browser host connects as its tab's user only");
       const id = (await page.evaluate(([n, k]) => (window as Json).pm.connect(n, k), [
         name,
         kind,

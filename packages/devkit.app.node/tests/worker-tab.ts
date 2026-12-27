@@ -147,8 +147,8 @@ export async function runOnWorkerTab(
     await scenario({
       host: "browser",
       api: viaFetch(fetcher, login),
-      connect: async (name, kind = "runtime") => {
-        const token = await login(userOf(name));
+      connect: async (name, kind = "runtime", as) => {
+        const token = as ?? (await login(userOf(name)));
         const id = (await page.evaluate(([n, k, t]) => (window as Json).tabConnect(n, k, t), [
           name,
           kind,

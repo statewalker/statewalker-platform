@@ -121,6 +121,12 @@ jobs:
           - { app: build on hosts, host: cellb, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
           - { app: build on hosts, host: bun, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
           - { app: build on hosts, host: browser, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
+          # 100 sessions of 4 users with different roles at once on one server, nothing leaking
+          # between users (statewalker-platform#742)
+          - { app: many sessions, host: workerd, dir: apps/notes, package: "@statewalker/notes.app", script: scripts/run.ts sessions }
+          - { app: many sessions, host: cellb, dir: apps/notes, package: "@statewalker/notes.app", script: scripts/run.ts sessions }
+          - { app: many sessions, host: bun, dir: apps/notes, package: "@statewalker/notes.app", script: scripts/run.ts sessions }
+          - { app: many sessions, host: cloudflare, dir: apps/notes, package: "@statewalker/notes.app", script: scripts/run.ts sessions }
           # scanned PDF pages and pictures found by their text, on the hosts that load Workers
           - { app: scans, host: workerd, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
           - { app: scans, host: cellb, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
