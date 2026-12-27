@@ -28,6 +28,18 @@ import { views } from "./views.js";
 /** The setting: a chat about the file, under its editor. */
 const UNDER_PAGES = "under-pages";
 
+/** What a command takes, by name (" { uri, section? }"), but `own`, which only a page fills. */
+const argsOf = (input: unknown, own?: string): string => {
+  const { properties = {}, required = [] } = (input ?? {}) as {
+    properties?: object;
+    required?: readonly string[];
+  };
+  const names = Object.keys(properties)
+    .filter((name) => name !== own)
+    .map((name) => (required.includes(name) ? name : `${name}?`));
+  return names.length ? ` { ${names.join(", ")} }` : "";
+};
+
 /** What the agent is told of `view` blocks, with the commands that run as they are drawn. */
 const viewsToShow = (workspace: Workspace): string => {
   const { registry } = workspace;
@@ -49,8 +61,11 @@ const viewsToShow = (workspace: Workspace): string => {
     "It runs as the user who reads it, so do not copy its result into your answer. Show only what",
     "helps to answer. Commands that can be shown:",
     ...shown.map(({ id, title }) => {
-      const asked = registry.command(id)?.embed === "once-asked";
-      return `- ${id}: ${title}${asked ? " (once the user chooses Show)" : ""}`;
+      const { embed, embedIn, description, input } = registry.command(id) ?? {};
+      return [
+        `- ${id}${argsOf(input, embedIn)}: ${description ?? title}`,
+        ...(embed === "once-asked" ? ["(once the user chooses Show)"] : []),
+      ].join(" ");
     }),
   ].join("\n");
 };

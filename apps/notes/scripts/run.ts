@@ -269,12 +269,17 @@ async function viewsCheck(tab: Json) {
   });
   await paper.close();
   await write("resource://notes/wool.md", { text: "# Wool\n\nRoof insulation of sheep's wool.\n" });
+  await write("resource://notes/costs.csv", {
+    text: "room,cost\nKitchen,6100\nBath,4700\nRoof,9300\n",
+  });
   const uri = "resource://notes/house.md";
   await write(uri, {
     text: [
       "# House",
       "What my notes say of insulation:",
       '```view\ncommand: org.statewalker.search/search\nargs: { query: "sheep wool insulation", limit: 3 }\n```',
+      "What it costs:",
+      "```view\ncommand: org.statewalker.charts/chart\nargs: { file: costs.csv, title: Costs by room }\n```",
       "The plan it follows:",
       "![The plan](plan.pdf)",
       "",
@@ -285,6 +290,9 @@ async function viewsCheck(tab: Json) {
   const shown = note.locator("[data-embed]");
   await shown.first().getByText("wool.md").first().waitFor();
   if (process.env.SHOTS) await tab.screenshot({ path: `${process.env.SHOTS}/note-top.png` });
+  await shown.nth(1).scrollIntoViewIfNeeded();
+  await shown.nth(1).getByRole("figure", { name: "Costs by room" }).locator("svg").last().waitFor();
+  if (process.env.SHOTS) await tab.screenshot({ path: `${process.env.SHOTS}/note-chart.png` });
   await shown.last().scrollIntoViewIfNeeded();
   await shown.last().locator('[data-page="1"]').waitFor();
   if (process.env.SHOTS) {

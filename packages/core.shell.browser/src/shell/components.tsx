@@ -30,6 +30,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { notifyError } from "../connection/index.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
+import { Chart } from "./chart.js";
 import { CopyValue } from "./copy-value.js";
 import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
@@ -256,6 +257,11 @@ export function pageRegistry(
     ClosedView: { render: ClosedView, schema: schema("ClosedView", {}) },
     // what a command answered, when its fragment draws it in no way of its own
     ResultView: { render: ResultView, schema: schema("ResultView", {}) },
+    // rows as a chart, and as their table
+    Chart: {
+      render: Chart,
+      schema: schema("Chart", { spec: bindable({ type: "object" }) }, ["spec"]),
+    },
     // … and those that draw what only this page knows (no data)
     Outline: { render: Outline, schema: schema("Outline", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },

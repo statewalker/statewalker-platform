@@ -10,9 +10,10 @@ import {
 import type { DocumentPlace } from "@statewalker/core.sdk/client";
 import { useDocument } from "@statewalker/core.shell.browser";
 import { Tabs, TabsList, TabsTrigger } from "@statewalker/core.ui.view-shadcn";
+import { decodeText, parseCsv } from "@statewalker/system.files/csv";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useMemo, useRef } from "react";
-import { decodeText, parseCsv, rowOfLine, workbookOf } from "./csv.js";
+import { rowOfLine, workbookOf } from "./csv.js";
 import {
   Failed,
   Frame,

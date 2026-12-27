@@ -3,6 +3,7 @@
 
 import type { Application } from "@statewalker/core.sdk";
 import { ID as BUILD } from "@statewalker/fragment.build/api";
+import { ID as CHARTS } from "@statewalker/fragment.charts/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as NOTES, ShowNotes } from "@statewalker/fragment.notes/api";
 import { ID as OCR } from "@statewalker/fragment.ocr/api";
@@ -34,6 +35,8 @@ export const notesApp: Application = {
     SEARCH,
     EXPLORER,
     PDF,
+    // a table of a file as a chart, in a page or an answer
+    CHARTS,
     // the text of scanned pages and pictures, for the search
     OCR,
     NOTES,

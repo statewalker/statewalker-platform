@@ -60,7 +60,8 @@ function Rows({ rows }: { rows: Row[] }) {
   );
 }
 
-function Value({ value }: { value: unknown }) {
+/** A value as a person reads it: rows as a table, an object as its properties. */
+export function Value({ value }: { value: unknown }) {
   if (Array.isArray(value)) {
     const shown = value.slice(0, MAX_ROWS);
     const more = value.length - shown.length;

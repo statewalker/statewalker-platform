@@ -37,6 +37,12 @@
       "import": "./dist/addresses.js",
       "default": "./dist/addresses.js"
     },
+    "./csv": {
+      "source": "./src/csv.ts",
+      "types": "./dist/csv.d.ts",
+      "import": "./dist/csv.js",
+      "default": "./dist/csv.js"
+    },
     "./embeds": {
       "source": "./src/embeds.ts",
       "types": "./dist/embeds.d.ts",

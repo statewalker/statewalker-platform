@@ -224,6 +224,7 @@ webrun-views' `ui`:
 | `act(id, label, action, context)` | a button that runs an action of this object |
 | `button(id, label, Token, context)` | a button that runs a command; `context` is type-checked against its arguments |
 | `image(id, url)`, `divider(id)` | an image, a divider |
+| `chart(id, spec)` | a chart of rows, with their table ([a chart](#a-chart)) |
 | `slot(id, name)` | what other calls showed in this view ([a view in another view](#a-view-in-another-view)) |
 | `bind(path)` | a binding: `{ "@path": "/pointer" }`, relative inside a list's template |
 
@@ -523,6 +524,26 @@ The rules against views without end hold for these as for any other
 call. A text over 256 K characters shows none.
 The text stays what is indexed and what an agent reads, never what is shown in it.
 
+### A chart
+
+**Status: today.** `chart(id, bind("/costs"))` of `@statewalker/core.sdk/a2ui` draws a `ChartSpec` in the
+view's data: `{ rows, kind?, x?, y?, by?, stack?, title? }`. The rows are objects, as a command
+answers them. `x` is the first column and `y` the first column of numbers when they are absent; `by`
+names the column whose values are the series. Names get bars, dates and numbers a line, unless `kind`
+says `bar`, `line`, `area` or `dot`. The page's `Chart` draws it, and shows the same rows as a table;
+rows with nothing to draw are that table alone. `chartData(spec)` gives what is drawn, or why nothing
+can be, so a command can refuse rows before a page gets them.
+
+A text needs no view for a chart: `org.statewalker.charts/chart` reads a CSV, TSV or JSON file, or
+rows given with the call, as the member who reads.
+
+````md
+```view
+command: org.statewalker.charts/chart
+args: { file: data/costs.csv, x: month, y: cost, by: room }
+```
+````
+
 ### Filling a slot of another fragment's view
 
 **Status: today.** A fragment can show something in every view that has a slot of a given name, as it
@@ -613,7 +634,8 @@ The second tab, after the first typed "Grace" and pressed Greet; it typed and pr
 | `changed` | `emit(changed(Token, payload))` in the server part | `packages/core.sdk/src/errors.ts` | today |
 | `Views` | adapter `runtime/views`: `open(ref)`, `reload(id)`, `close(id)`, `list()`, `get(id)`, `update(id, fields)` | `packages/core.sdk/src/runtime-api.ts` | today |
 | `ViewRef` | `{ id, type, params }`; `params.user` for one member; `of`, `client` for one connection | `@statewalker/webrun-views/declarative` | today |
-| A2UI builders | `column`, `row`, `text`, `field`, `list`, `act`, `button`, `image`, `divider`, `slot`, `bind` | `packages/core.sdk/src/a2ui-messages.ts` | today |
+| A2UI builders | `column`, `row`, `text`, `field`, `list`, `act`, `button`, `image`, `divider`, `chart`, `slot`, `bind` | `packages/core.sdk/src/a2ui-messages.ts` | today |
+| Charts | `chart`, `chartData`, `ChartSpec`, `MAX_SERIES` | `packages/core.sdk/src/a2ui-chart.ts` | today |
 | Editor helpers | `Editor`, `editorRef`, `watchesOwn`, `editorHead`, `editorConflict` | `packages/core.sdk/src/a2ui-views.ts` | today |
 | View hub | `RuntimeViews`, `audienceOf` | `packages/core.host/src/runtime-views.ts` | today |
 | Targets | `runtime.run(Token, args, { target })`, `ctx.target`: `{ slot, in }` or a `ViewPlace` | `packages/core.sdk/src/views.ts` | today |

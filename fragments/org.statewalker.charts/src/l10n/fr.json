@@ -1,0 +1,14 @@
+{
+  "error.bad-address": "Aucun fichier d'un projet : {file}",
+  "error.no-column": "Il n'y a pas de colonne {column}. Les colonnes : {columns}",
+  "error.no-numbers": "Un graphique a besoin d'une colonne de nombres, sans rien d'autre : {column}",
+  "error.not-found": "Il n'y a pas de fichier {file}",
+  "error.not-rows": "Pas de lignes dans {file} : un graphique lit .csv, .tsv et .json (une liste d'objets)",
+  "error.nothing-given": "Nommez un fichier (`file`) ou donnez des lignes (`rows`)",
+  "error.too-large": "Trop pour un graphique : au plus {rows} lignes, et {bytes} octets d'un fichier",
+  "error.too-many-series": "Plus de séries qu'on ne peut en distinguer : au plus {most}",
+  "help.charts.keywords": "graphique, courbe, diagramme, csv, barres, ligne",
+  "help.charts.text": "Une page, une note et une réponse de l'assistant peuvent montrer le graphique d'un tableau : un fichier CSV, TSV ou JSON du projet. Dans une page, ajoutez un bloc de code, donnez-lui le langage **view** et écrivez-y :\n\n```\ncommand: org.statewalker.charts/chart\nargs: { file: data/costs.csv, x: month, y: cost, by: room }\n```\n\n- **file** : le fichier, à partir du dossier de la page. L'assistant le nomme en entier : resource://notes/data/costs.csv.\n- **x** : la colonne le long du graphique ; **y** : la colonne de nombres, ou une liste de colonnes : [cost, budget].\n- **by** : la colonne dont les valeurs deviennent les séries, par exemple une ligne par pièce.\n- **kind** : bar (barres), line (ligne), area (aires) ou dot (points). Sans lui, les noms donnent des barres, les dates et les nombres une ligne.\n- **stack: true** empile les barres ; **title** s'écrit au-dessus du graphique.\n\nSeul **file** est nécessaire. À sa place, **rows** prend quelques lignes telles quelles : [{ room: Kitchen, cost: 40 }, { room: Bath, cost: 25 }].\n\nPointez le graphique, ou parcourez-le avec les flèches du clavier, pour lire ses nombres. Le bouton au-dessus les montre en tableau. **Actualiser** relit le fichier. Un graphique prend au plus 5 000 lignes et 8 séries, et les lignes de même **x** sont additionnées, sauf en points.",
+  "help.charts.title": "Des graphiques dans une page",
+  "views.chart-result": "Graphique"
+}
