@@ -11,6 +11,8 @@ The workbench every application's page shows: the menu bar, the status and activ
 | --- | --- | --- | --- | --- |
 | `show` | Show the workbench | read |  |  |
 | `page-tabs` | A page's tabs | read |  |  |
+| `keep-view-state` | Keep a view's state | read |  |  |
+| `open-view-states` | The states of the views | read |  |  |
 | `set-setting` | Set a setting | write |  |  |
 | `notify` | Notify | write |  |  |
 | `toggle-theme` | Toggle dark mode | write |  |  |

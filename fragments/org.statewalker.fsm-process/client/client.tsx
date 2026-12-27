@@ -8,7 +8,7 @@
 // the engine's renderer is on npm (#785).
 
 import type { ClientContext, ClientRenderer, SurfaceGroup } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -286,12 +286,14 @@ const base64Of = async (file: File) => {
  * drawn from the answer's schema; a files request uploads its files, then submits them; any other
  * kind is answered with what is typed. Any request may be declined with a reason. */
 function Request({
+  surfaceId,
   request,
   labels,
   run,
   staged,
   open,
 }: {
+  surfaceId: string;
   request: FormRequest;
   labels: Labels;
   run: Run;
@@ -299,9 +301,15 @@ function Request({
   /** Opens the request as a view of its own (on the run's view). */
   open?: () => void;
 }) {
-  const [value, setValue] = useState("");
-  const [answers, setAnswers] = useState<Record<string, unknown>>({});
-  const [reason, setReason] = useState("");
+  // what is typed and not sent yet, of this request
+  const typed = `request ${request.instance}/${request.key}`;
+  const [value, setValue] = useViewState(surfaceId, `${typed} value`, "");
+  const [answers, setAnswers] = useViewState<Record<string, unknown>>(
+    surfaceId,
+    `${typed} answers`,
+    {},
+  );
+  const [reason, setReason] = useViewState(surfaceId, `${typed} reason`, "");
   const answerId = useId();
   const reasonId = useId();
   const { key, instance } = request;
@@ -515,6 +523,7 @@ export function RunView(props: ComponentProps) {
           <ul className="flex flex-col gap-2">
             {requests.map((q) => (
               <Request
+                surfaceId={props.surfaceId}
                 key={`${q.instance}/${q.key}`}
                 request={q as FormRequest}
                 labels={labels}
@@ -604,7 +613,13 @@ export function RequestView(props: ComponentProps) {
           <CardContent className="p-3 pt-0">
             {request && can.answer ? (
               <ul className="flex flex-col gap-2">
-                <Request request={request} labels={labels} run={run} staged={staged} />
+                <Request
+                  surfaceId={props.surfaceId}
+                  request={request}
+                  labels={labels}
+                  run={run}
+                  staged={staged}
+                />
               </ul>
             ) : (
               <CardDescription className="text-sm">

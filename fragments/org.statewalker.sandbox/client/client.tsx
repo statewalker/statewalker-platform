@@ -5,7 +5,7 @@
 // (broker.ts), whose token the page narrows to the grant and narrows again on every change.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Badge,
   Button,
@@ -225,11 +225,11 @@ export function SandboxScript({ client, surfaceId }: ComponentProps) {
   const sandbox = useRef<{ broker: SandboxBroker; frame: SandboxFrame } | undefined>(undefined);
   const [origin, setOrigin] = useState("");
   const [failure, setFailure] = useState("");
-  const [code, setCode] = useState(EXAMPLE);
+  const [code, setCode] = useViewState(surfaceId, "code", EXAMPLE);
   const [answer, setAnswer] = useState("");
   const [running, setRunning] = useState(false);
   // an example from the guide replaces the script; Run stays the person's
-  useEffect(() => onPick((example) => setCode(example.script)), []);
+  useEffect(() => onPick((example) => setCode(example.script)), [setCode]);
   useEffect(() => {
     const narrow = page?.narrow;
     if (!container.current) return;

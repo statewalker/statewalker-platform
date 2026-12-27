@@ -3,7 +3,7 @@
 // notes view places to write a note. The view's tab is its view type's (title and icon).
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { runOn, useInstanceState, useModel, useViewState } from "@statewalker/core.shell.browser";
 import { Button } from "@statewalker/core.ui.view-shadcn";
 import {
   type CodeEditor,
@@ -11,7 +11,7 @@ import {
   languageOf,
 } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { LINKS_OF, LINKS_PANEL, MAP_PANEL, TAGS_PANEL } from "../src/api.js";
 import { LinksOfNote, NoteLinks } from "./links.js";
 import { NoteMap } from "./map.js";
@@ -24,7 +24,9 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
   const labels = (useModel(client, surfaceId).labels ?? {}) as Record<string, string>;
   const parent = useRef<HTMLDivElement>(null);
   const editor = useRef<CodeEditor | undefined>(undefined);
-  const [text, setText] = useState("");
+  const state = useInstanceState(surfaceId);
+  const [text, setText] = useViewState(surfaceId, "text", "");
+  const started = useRef(text);
   const add = () => {
     const value = editor.current?.view.state.doc.toString() ?? "";
     if (!value.trim()) return;
@@ -37,16 +39,19 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
   addRef.current = add;
   useEffect(() => {
     if (!parent.current) return;
-    const created = createCodeEditor(parent.current, "", languageOf("note.md"), {
-      onChange: setText,
-      onSave: () => addRef.current(),
-    });
+    const created = createCodeEditor(
+      parent.current,
+      started.current,
+      languageOf("note.md"),
+      { onChange: setText, onSave: () => addRef.current() },
+      { state },
+    );
     editor.current = created;
     return () => {
       created.dispose();
       editor.current = undefined;
     };
-  }, []);
+  }, [state, setText]);
   return (
     <div className="flex flex-col gap-2">
       <div

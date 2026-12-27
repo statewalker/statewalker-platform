@@ -25,6 +25,8 @@
 //   - slots (`ViewType.slots`): a view a call opens in another view's slot is a copy of its own,
 //     named in its `/surface` (`in`), seen by whoever sees the view it is in and removed with it;
 //     what is in what, and how views are kept from being shown inside themselves, is view-slots.ts;
+//   - what a member's pages keep of the views they draw (`keepState`): a view object of theirs per
+//     view, out of the list and the snapshot, stored apart (view-states.ts);
 //   - `socketPort`, a WebSocket as the hub's `Port`.
 
 import {
@@ -41,14 +43,17 @@ import type { Component } from "@statewalker/core.sdk/a2ui";
 import {
   type Filled,
   isSlotTarget,
+  isViewStateId,
   reloadsOn,
   type SlotTarget,
   type View,
   type ViewPlace,
   type ViewRef,
   type ViewSlot,
+  type ViewState,
   type ViewTarget,
   type ViewType,
+  viewStateId,
 } from "@statewalker/core.sdk/views";
 import { serve } from "@statewalker/webrun-views";
 import {
@@ -76,6 +81,7 @@ import {
   viewKey,
   Within,
 } from "./view-slots.js";
+import { memoryKv, ViewStateStore } from "./view-states.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's values are whatever JSON its type keeps
 type Json = Record<string, any>;
@@ -188,6 +194,19 @@ const plainResult: ViewType = {
   },
   components: () => [{ id: "root", component: "ResultView" }],
 };
+/** A member's state of a view (`viewStateId`), read by their pages as they draw it. */
+const STATE_TYPE = "runtime/view-state";
+const stateView = (states: ViewStateStore): ViewType => ({
+  type: STATE_TYPE,
+  data: ["view", "state", "page"],
+  async load({ data, params }) {
+    const kept = states.get(String(params.user ?? ""), String(params.view));
+    data.view = params.view;
+    data.state = kept?.state ?? {};
+    data.page = kept?.page ?? "";
+  },
+  components: () => [],
+});
 const OWN_TYPES: Record<string, ViewType> = {
   [CLOSED_TYPE]: closedView,
   [RESULT_TYPE]: plainResult,
@@ -384,8 +403,15 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** Where the views are that a call placed, by id: those in slots are in `#slots` too. */
   readonly #placed: Map<string, Placed>;
   readonly #slots = new Slots();
+  readonly #states: ViewStateStore;
 
-  constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
+  /** `states`: where the members' states of their views are kept (default: in memory). */
+  constructor(
+    types: (type: string) => ViewType | undefined,
+    scope: CommandScope,
+    states = new ViewStateStore(memoryKv()),
+  ) {
+    const own: Record<string, ViewType> = { ...OWN_TYPES, [STATE_TYPE]: stateView(states) };
     const readOnly = new Set<string>();
     const tokens: Tokens = new Map();
     const users = new Map<string, string>();
@@ -395,7 +421,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     super({
       // Looked up live: the types come and go with the runtime's fragments.
       types: (name) => {
-        const type = Object.hasOwn(OWN_TYPES, name) ? OWN_TYPES[name] : types(name);
+        const type = Object.hasOwn(own, name) ? own[name] : types(name);
         return type && declarative(type, declared, placed, (id) => this.#loaded(id));
       },
       context: scope,
@@ -410,6 +436,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     this.#clients = clients;
     this.#types = types;
     this.#placed = placed;
+    this.#states = states;
     // what is in a view's slots goes with it
     this.hub.subscribe((event) => {
       if (event.kind !== "removed") return;
@@ -431,9 +458,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     // sent to another member, and their writes and actions on it are refused as for a view that
     // does not exist (webrun-views' `canSee`; DeclarativeViews takes no option for it).
     // A connection view stays its connection's alone (webrun-views' own `canSee`).
-    const own = this.hub.access.canSee;
+    const theirs = this.hub.access.canSee;
     this.hub.access.canSee = (clientId, object) => {
-      if (own && !own(clientId, object)) return false;
+      if (theirs && !theirs(clientId, object)) return false;
       // a view in a slot is seen by whoever sees the view it is in
       const filling = this.#slots.get(object.id);
       if (filling) {
@@ -457,6 +484,51 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         !!types(object.type)?.readerActions?.includes(action)
       );
     };
+  }
+
+  // ---- what pages keep of the views they draw ----------------------------------------------
+
+  /** `ViewsApi.keepState`, for `user` (none: where nobody signs in). */
+  async keepState(
+    view: string,
+    state: ViewState,
+    user: string | undefined,
+    page?: string,
+  ): Promise<boolean> {
+    const gone = this.#states.put(user ?? "", view, state, page);
+    if (!gone) return false;
+    for (const each of gone) this.hub.remove(viewStateId(user ?? "", each));
+    const id = viewStateId(user ?? "", view);
+    if (this.hub.get(id)) await this.reload(id);
+    // a page that closes tells its last after its connection ended: nobody is there to see it
+    else if (this.#here(user)) await this.#openState(view, user);
+    return true;
+  }
+
+  /** `ViewsApi.openStates`, for `user`. */
+  openStates(user: string | undefined): Promise<string[]> {
+    const views = this.#states.views(user ?? "");
+    return Promise.all(views.map((view) => this.#openState(view, user)));
+  }
+
+  /** `ViewsApi.moveStates`. */
+  async moveStates(from: string, to: string): Promise<void> {
+    for (const name of this.#states.moved(from, to)) {
+      const user = name || undefined;
+      this.hub.remove(viewStateId(name, from));
+      if (this.#here(user)) await this.#openState(to, user);
+    }
+  }
+
+  #openState(view: string, user: string | undefined): Promise<string> {
+    const params = { view, ...(user === undefined ? {} : { user }) };
+    return this.open({ id: viewStateId(user ?? "", view), type: STATE_TYPE, params });
+  }
+
+  /** Whether a page of `user`'s is connected (none: any). */
+  #here(user: string | undefined): boolean {
+    if (user === undefined) return this.connections > 0;
+    return [...this.#served.values()].some((who) => who?.user === user);
   }
 
   // ---- slots ------------------------------------------------------------------------------
@@ -918,6 +990,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       .snapshot()
       .reverse()
       .filter(({ id, params }) => {
+        if (isViewStateId(id)) return false;
         if (!isResultId(id)) return true;
         const size = this.#sizeOf(id, params);
         if (size > left) return false;
@@ -1009,7 +1082,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   }
 
   list(): string[] {
-    return this.hub.list().map((o) => o.id);
+    // what a page keeps of a view is no view to anyone else
+    return this.hub.list().flatMap(({ id }) => (isViewStateId(id) ? [] : [id]));
   }
 
   /** A typed change was announced (`Workspace.publish`): every open object whose type declares
@@ -1120,6 +1194,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       if (!stopped) this.connections--;
       if (!stopped) for (const id of ids) this.#forget(id, connection);
       if (this.#served.delete(connection)) this.onServed?.();
+      if (!stopped && !this.#here(as?.user))
+        for (const { id, params } of this.hub.list() as unknown as View[])
+          if (isViewStateId(id) && audienceOf({ params }) === as?.user) this.hub.remove(id);
       stopped = true;
       stop();
     };

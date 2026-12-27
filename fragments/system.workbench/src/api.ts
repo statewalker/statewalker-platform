@@ -6,6 +6,7 @@
 // `@statewalker/core.sdk`), the workbench shows them.
 
 import { declare, s } from "@statewalker/core.sdk/schema";
+import type { ViewState } from "@statewalker/core.sdk/views";
 
 export const ID = "system.workbench";
 const { adapter, change, command, key } = declare(ID);
@@ -294,6 +295,27 @@ export const PageTabs = command("page-tabs", {
     free: s.array(s.string()),
     asked: s.number(),
   }),
+});
+/** A page says what it keeps of a view it draws (`ViewState`: its scroll, an editor's cursor), soon
+ * after it changes, and as the view goes. It is the caller's own: their pages alone start from it when
+ * they draw the view. An empty one is forgotten. `kept` is false when it is too long. */
+export const KeepViewState = command("keep-view-state", {
+  title: "Keep a view's state",
+  access: "read", // of the caller's own pages: a member who only reads has it too
+  input: {
+    view: s.string({ description: "The view's id" }),
+    state: s.json<ViewState>({ type: "object", description: "Its parts, by name" }),
+    page: s.optional(s.string({ description: "The page, by the id its connection claims" })),
+  },
+  output: s.object({ kept: s.boolean() }),
+});
+/** A page that starts asks for the states kept for its member, each in a view object of its own
+ * (`viewStateId`), before it draws their views. */
+export const OpenViewStates = command("open-view-states", {
+  title: "The states of the views",
+  access: "read",
+  input: {},
+  output: s.object({ opened: s.array(s.string()) }),
 });
 /**
  * Sets a setting: `key` is "<fragment-id>/<key>"; `scope` "workspace" (this runtime, the default)

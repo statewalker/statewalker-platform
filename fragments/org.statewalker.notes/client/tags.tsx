@@ -1,7 +1,7 @@
 // The Tags panel: the tags of the project worked in, the narrower ones under the wider, and the
 // notes with each. A tag's notes are asked for once it is opened.
 
-import { openFile, useWorkedFile } from "@statewalker/core.shell.browser";
+import { openFile, useViewState, useWorkedFile } from "@statewalker/core.shell.browser";
 import { Tree, TreeGroup, TreeItem, TreeItemContent } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -35,7 +35,7 @@ export function TagsOf(props: PanelProps) {
   }, [props.file]);
   // another file of the same project has the same tags: they stay while they are asked for again
   const uri = file && /^resource:\/\/[^/]+/.exec(file)?.[0];
-  const [open, setOpen] = useState<readonly string[]>([]);
+  const [open, setOpen] = useViewState<readonly string[]>(props.surfaceId, "open", []);
   const { value, error } = useAsked<{ tags: NoteTag[]; more: boolean }>(
     ListTags,
     file ? { uri: file } : undefined,

@@ -32,6 +32,7 @@ import {
 } from "@statewalker/core.sdk";
 import { deviceLinkIn, inviteIn } from "@statewalker/core.sdk/access/sign-in";
 import type { ClientModule } from "@statewalker/core.sdk/client";
+import { isViewStateId } from "@statewalker/core.sdk/views";
 import type { PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
 import {
   Alert,
@@ -48,6 +49,8 @@ import {
   DIALOGS_VIEW_PREFIX,
   type FileMoved,
   isEditor,
+  KeepViewState,
+  OpenViewStates,
   ShowWorkbench,
 } from "@statewalker/system.workbench/api";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
@@ -149,6 +152,8 @@ import { keptTabs } from "./tabs.js";
 import { Toolbox } from "./toolbox.js";
 import { pageTools } from "./tools.js";
 import { VaultDialog } from "./vault-dialog.js";
+import { useKeptScroll } from "./view-scroll.js";
+import { viewStates } from "./view-states.js";
 import {
   ActivityBar,
   argsOf,
@@ -176,13 +181,15 @@ const YOU = "you";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
  * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
- * read by its view's components; a view in another's slot is drawn there. */
+ * read by its view's components; what the member's pages keep of a view (`viewStateId`) by the page
+ * as it draws it; a view in another's slot is drawn there. */
 const notPanel = (id: string) =>
   id === WORKBENCH ||
   (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
   id === BROWSER_DATA ||
   id === YOU ||
+  isViewStateId(id) ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings" ||
   !!pageSurfaces.slot(pageClient?.model(id));
@@ -393,8 +400,22 @@ function SurfacePanel({ api, params }: IDockviewPanelProps<{ surfaceId: string }
   const mirror = useContext(MirrorCtx);
   // the dock is left-to-right (statewalker-root#912); a panel's contents follow the document
   const dir = textDirection(useContext(PageTexts).locale);
+  const root = useRef<HTMLDivElement>(null);
+  const moves = useCallback(
+    (moved: () => void) => {
+      // docked in another group, or floating: once its element is there
+      const later = () => void requestAnimationFrame(moved);
+      const offs = [api.onDidGroupChange(later), api.onDidLocationChange(later)];
+      return () => {
+        for (const off of offs) off.dispose();
+      };
+    },
+    [api],
+  );
+  useKeptScroll(root, params.surfaceId, moves);
   return (
     <div
+      ref={root}
       dir={dir}
       // a file has the whole of its tab
       className={cn("h-full overflow-auto bg-background", !isEditor(params.surfaceId) && "p-4")}
@@ -431,7 +452,9 @@ function useTabsOf(client: ClientStub) {
       );
       for (const { from, to, n } of moves) {
         followed = Math.max(followed, n);
-        if (now) pageTabs.moved(from, to);
+        if (!now) continue;
+        viewStates.moved(from, to);
+        pageTabs.moved(from, to);
       }
     };
     // what moved before this page started is not in its tabs
@@ -783,6 +806,30 @@ function Dock({
   );
 }
 
+/** A view on a phone. */
+function StackPanel({
+  className,
+  ...view
+}: {
+  className?: string | undefined;
+  mirror: SurfaceMirror;
+  panelId: string;
+  surfaceId: string;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  useKeptScroll(root, view.surfaceId);
+  return (
+    <div
+      ref={root}
+      className={cn("min-h-0 flex-1 overflow-auto", className)}
+      data-panel={view.surfaceId}
+      data-panel-id={view.panelId}
+    >
+      <PanelView {...view} />
+    </div>
+  );
+}
+
 /** Phones: a file at a time, a new one in front; the views of the sides in drawers. While no file
  * is open the page shows them itself, the home view first. */
 function Stack({
@@ -962,13 +1009,13 @@ function Stack({
             })}
           </nav>
         ) : null}
-        <div
-          className={cn("min-h-0 flex-1 overflow-auto", !isEditor(surfaceId) && "p-3")}
-          data-panel={surfaceId}
-          data-panel-id={active}
-        >
-          <PanelView key={active} mirror={mirror} panelId={active} surfaceId={surfaceId} />
-        </div>
+        <StackPanel
+          key={active}
+          className={isEditor(surfaceId) ? undefined : "p-3"}
+          mirror={mirror}
+          panelId={active}
+          surfaceId={surfaceId}
+        />
         {drawer && drawn ? (
           <Drawer
             side={drawer}
@@ -983,13 +1030,13 @@ function Stack({
               run: () => show(id),
             }))}
           >
-            <div
-              className="min-h-0 flex-1 overflow-auto p-3"
-              data-panel={drawn}
-              data-panel-id={drawn}
-            >
-              <PanelView key={drawn} mirror={mirror} panelId={drawn} surfaceId={drawn} />
-            </div>
+            <StackPanel
+              key={drawn}
+              className="p-3"
+              mirror={mirror}
+              panelId={drawn}
+              surfaceId={drawn}
+            />
           </Drawer>
         ) : null}
       </div>
@@ -1331,6 +1378,41 @@ async function startTabs(
   for (const id of new Set([...first, ...free])) pageTabs.show(id);
 }
 
+/** How long a page that starts waits for what was kept of its views. */
+const STATES = 2000;
+
+/** Reads what the member's pages kept of their views, before any is drawn, and tells the runtime
+ * what this one keeps from now on. */
+async function startStates(client: ClientStub) {
+  viewStates.connect({
+    page: PAGE,
+    client,
+    keep: (view, state) => rt("run", KeepViewState.id, { view, state, page: PAGE }),
+  });
+  addEventListener("pagehide", () => viewStates.tellAll());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") viewStates.tellAll();
+  });
+  try {
+    const { opened } = (await rt("run", OpenViewStates.id, {})) as { opened: string[] };
+    // with what it holds: an object arrives before its values
+    const here = () => opened.every((id) => client.surface(id) && client.model(id)?.state);
+    if (here()) return;
+    await new Promise<void>((resolve) => {
+      const end = () => {
+        clearTimeout(timer);
+        off();
+        resolve();
+      };
+      const timer = setTimeout(end, STATES);
+      const off = client.onChange(() => here() && end());
+    });
+  } catch (e) {
+    // the views start afresh
+    console.warn("What was kept of the views was not read", e);
+  }
+}
+
 async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["afterStart"]) {
   const start = (): PageStart => ({
     rt,
@@ -1456,6 +1538,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
         .reopen()
         .then(() => pageTabs.tell())
         .catch(() => undefined);
+    if (again) viewStates.tellAll();
   });
   // closed or loaded again, it says so; one shown again from the browser's memory is back
   addEventListener("pagehide", () => pageTabs.leave());
@@ -1474,6 +1557,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   );
   pageSurfaces.laidOut(laidOut);
   await startTabs(client, close, laidOut.filter(isEditor));
+  await startStates(client);
   // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
   // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
   // `narrow`) before any of its views mounts

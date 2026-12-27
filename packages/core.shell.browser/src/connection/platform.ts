@@ -99,9 +99,24 @@ const worker = () => {
   if (!started) started = workerTransport();
   return started;
 };
+/** The page goes: what it tells last reaches the host only if the browser is asked to finish it. */
+let leaving = false;
+if (typeof addEventListener === "function") {
+  addEventListener("pagehide", () => {
+    leaving = true;
+  });
+  addEventListener("pageshow", () => {
+    leaving = false;
+  });
+}
 const send: Send = (path, init) =>
   worker()?.send(path, init) ??
-  fetch(path, { method: init.method, body: init.body as BodyInit, headers: init.headers });
+  fetch(path, {
+    method: init.method,
+    body: init.body as BodyInit,
+    headers: init.headers,
+    ...(leaving ? { keepalive: true } : {}),
+  });
 
 /** The person of this browser, on a host where people sign in with their key. */
 export const person = personAt((path, body) =>

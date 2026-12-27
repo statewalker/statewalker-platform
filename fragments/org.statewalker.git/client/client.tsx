@@ -5,7 +5,7 @@
 // are the view's `labels`, in the interface language.
 
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { PAGE, runOn, useModel } from "@statewalker/core.shell.browser";
+import { PAGE, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -81,8 +81,8 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
   const t = (key: string, english: string) => l[key] ?? english;
   const act = (name: string, input: Record<string, unknown> = {}) =>
     runOn(client, surfaceId, name, input as never);
-  const [message, setMessage] = useState("");
-  const [branch, setBranch] = useState("");
+  const [message, setMessage] = useViewState(surfaceId, "message", "");
+  const [branch, setBranch] = useViewState(surfaceId, "branch", "");
   const [restoring, setRestoring] = useState<string | undefined>();
   const entries = m.status?.entries ?? [];
   // the project's files changed (the runtime marks the view stale): read it again, as this member

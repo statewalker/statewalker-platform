@@ -168,6 +168,7 @@ import {
   isSlotTarget,
   type SlotTarget,
   type ViewRef,
+  type ViewState,
   type ViewTarget,
 } from "@statewalker/core.sdk/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
@@ -203,6 +204,7 @@ import {
   type ToolInput,
   type ToolReply,
 } from "./tool-input.js";
+import { ViewStateStore } from "./view-states.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
 
@@ -1170,16 +1172,27 @@ export class RuntimeCell {
 
   // ---- the view hub -----------------------------------------------------------------------
 
+  /** What the members' pages keep of the views they draw. */
+  #viewStates(): ViewStateStore {
+    this.#states ??= new ViewStateStore(this.kv);
+    return this.#states;
+  }
+  #states: ViewStateStore | undefined;
+
   /** The hub, reopened from the stored snapshot on first use after a wake. */
   #views(): Promise<RuntimeViews> {
     this.#hub ??= (async () => {
       const self = this;
-      const hub = new RuntimeViews((type) => this.#active?.registry.viewType(type), {
-        get workspace() {
-          return self.#ws;
+      const hub = new RuntimeViews(
+        (type) => this.#active?.registry.viewType(type),
+        {
+          get workspace() {
+            return self.#ws;
+          },
+          runtime: this.#runtime,
         },
-        runtime: this.#runtime,
-      });
+        this.#viewStates(),
+      );
       this.#hubObject = hub;
       hub.onServed = () => this.#membersChanged();
       await this.#ready(); // the user's mounts, before the views reopen on them
@@ -3005,6 +3018,8 @@ export class RuntimeCell {
     if (rulesMoved) this.#rulesChanged(config.rules ?? []);
     this.#recheckConnections();
     for (const p of dropped) if (p !== config.owner) await this.#index(p, false);
+    // not the owner's: named back by their key, they are a member still
+    for (const p of dropped) if (p !== config.owner) this.#viewStates().forget(p);
     if (level && who !== config.owner) await this.#index(principal ?? who, true);
     // a link still waiting would bring back whoever is removed
     if (!level) this.#endInvitesOf(people[who] ?? who);
@@ -3893,6 +3908,14 @@ export class RuntimeCell {
           fields: Record<string, unknown>,
           options?: { copies?: boolean },
         ) => this.#hubNow().update(id, fields, options),
+        keepState: async (
+          view: string,
+          state: ViewState,
+          { caller, page }: { caller?: string; page?: string },
+        ) => (await this.#views()).keepState(view, state, userOf(caller), page),
+        openStates: async ({ caller }: { caller?: string }) =>
+          (await this.#views()).openStates(userOf(caller)),
+        moveStates: async (from: string, to: string) => (await this.#views()).moveStates(from, to),
         connections: (user?: string) => this.#hubObject?.connectionsOf(user) ?? 0,
         serves: (page: string, user?: string) => this.#hubObject?.serves(page, user) ?? false,
         // what each member may see, under every token their connections hold: the tokens stay

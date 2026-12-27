@@ -29,6 +29,7 @@ export function activate(renderer: ClientRenderer): void {
         },
         {
           outline: (o) => context.outline?.(o),
+          state: context.state,
           tools: (tools) => context.tools?.(tools),
           places: (go) => context.places?.(go),
         },

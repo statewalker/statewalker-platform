@@ -74,7 +74,9 @@ The state is sealed by the runtime. It belongs to one user, one agent, one tool 
 
 ## Views
 
-`RuntimeViews`, the view hub, keeps every open view and speaks A2UI to the connections.
+`RuntimeViews`, the view hub, keeps every open view and speaks A2UI to the connections. What a
+member's pages keep of the views they draw (`ViewsApi.keepState`) is a view object of that member's
+alone, in the runtime's storage: at most 100 of them and 1 MiB, the oldest dropped first.
 
 - One view is one surface, whoever looks at it. A change by one page reaches the others.
 - Values the application computes are read-only for a page. Fields are written by the page.

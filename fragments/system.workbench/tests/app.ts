@@ -87,6 +87,8 @@ const notifier = defineFragment({
 /** The test application as its tests drive it. */
 export interface App {
   run(command: { id: string } | string, args?: object): Promise<unknown>;
+  /** `run`, as another member. */
+  runAs(user: string, command: { id: string } | string, args?: object): Promise<unknown>;
   call(method: string, ...args: unknown[]): Promise<unknown>;
   /** A subscriber connection to the view hub, as `user` (core.host/testing's Port). */
   connect(user?: string): Promise<Port>;

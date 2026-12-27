@@ -3,13 +3,14 @@
 
 import { ReactPptxViewer, usePptxViewer, usePptxViewerThumbnails } from "@extend-ai/react-pptx";
 import type { DocumentPlace } from "@statewalker/core.sdk/client";
-import { useDocument } from "@statewalker/core.shell.browser";
+import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import type { ComponentProps as ComponentPropsOf } from "react";
 import { useCallback, useMemo, useState } from "react";
 import {
   Failed,
   Frame,
+  isZoom,
   Loading,
   type OfficeFile,
   PageControl,
@@ -61,9 +62,9 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   // before its first slide is drawn, the engine goes nowhere
   const [drawn, setDrawn] = useState<OfficeFile>();
   const [slide, setSlide] = useState(1);
-  const [zoom, setZoom] = useState<Zoom>("fit-width");
+  const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "fit-width", isZoom);
   const [percent, setPercent] = useState(100);
-  const [strip, setStrip] = useState(true);
+  const [strip, setStrip] = useViewState(surfaceId, "strip", true);
   const [inSight, setInSight] = useState<number[]>([]);
   const { thumbnails } = usePptxViewerThumbnails(controller, {
     resolution: { maxWidth: THUMBNAIL.width, maxHeight: THUMBNAIL.height },
