@@ -647,6 +647,19 @@ export const ShowSearch = command("show", {
   input: {},
   output: s.object({ surfaceId: s.string() }),
 });
+/** Opens the panel of the indexes: what each project's is made of, how it stands, and its choices. */
+export const ShowIndexes = command("show-indexes", {
+  title: "Indexes",
+  description:
+    "Opens the panel of the search indexes for the person: how each stands, what it is made of, and buttons to change it.",
+  categories: ["Indexes"],
+  tags: ["indexes.inspect"],
+  keywords: ["panel", "open", "manage", "progress"],
+  access: "read",
+  expose: ["agent"],
+  input: {},
+  output: s.object({ surfaceId: s.string() }),
+});
 
 /** The search view: one per member (`params.user`). */
 export const SEARCH_VIEW_PREFIX = "search-";
@@ -655,6 +668,11 @@ export const searchView = (user: string) =>
 export const SEARCH_TYPE = key("view");
 /** The client half's component, which draws the view's whole data model. */
 export const SEARCH_PANEL = "SearchPanel";
+/** The panel of the indexes: one per member, drawn whole by its component. */
+export const indexesView = (user: string) =>
+  `indexes-${user.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}`;
+export const INDEXES_TYPE = key("indexes");
+export const INDEXES_PANEL = "IndexesPanel";
 /** The component that lists what a search found: `result` (`Search`'s output), `labels` (as `HitLabels`
  * names them) and `reader` of its view's data. */
 export const SEARCH_HITS = "SearchHits";

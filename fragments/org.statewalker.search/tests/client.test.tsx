@@ -9,7 +9,15 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, SearchHits, SearchPanel, start } from "../client/client.js";
-import { SEARCH_HITS, SEARCH_PANEL, SEARCH_TYPE, Status, searchView, Unread } from "../src/api.js";
+import {
+  INDEXES_PANEL,
+  SEARCH_HITS,
+  SEARCH_PANEL,
+  SEARCH_TYPE,
+  Status,
+  searchView,
+  Unread,
+} from "../src/api.js";
 import fragment from "../src/index.js";
 
 let VIEW = searchView("alice");
@@ -83,7 +91,7 @@ it("is the client half the fragment declares; registers SearchPanel, the view ty
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(SEARCH_PANEL, SearchPanel);
   expect(component).toHaveBeenCalledWith(SEARCH_HITS, SearchHits);
-  expect(fragment.client?.components).toEqual([SEARCH_PANEL, SEARCH_HITS]);
+  expect(fragment.client?.components).toEqual([SEARCH_PANEL, SEARCH_HITS, INDEXES_PANEL]);
   expect(surface).not.toHaveBeenCalled();
   const type = fragment.contributes?.find((c) => c.kind === "viewType" && c.type === SEARCH_TYPE);
   expect(type).toMatchObject({ title: "Search", icon: "search" });

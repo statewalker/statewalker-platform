@@ -7,7 +7,7 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 import { WriteFile } from "@statewalker/system.files/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { ShowSearch, searchView } from "../src/api.js";
+import { indexesView, ShowIndexes, ShowSearch, searchView } from "../src/api.js";
 import { fragments, type Json } from "./app.js";
 
 test("the search view searches as its member and opens a result", async () => {
@@ -87,5 +87,20 @@ test("a viewer searches in their own view, and does nothing else there", async (
   await again.until(() => again.model(surfaceId)?.labels);
   await again.act(surfaceId, "search", { query: "plan" });
   await again.until(() => again.model(surfaceId).reader === false);
+  app.sleep();
+});
+
+test("the panel of the indexes is its member's own, and holds only its texts", async () => {
+  const app = await testApplication(fragments, { owner: "alice" });
+  await app.run(WriteFile, { uri: "resource://notes/site/.project/manifest.json", text: "{}" });
+  await app.call("share", "bob", "viewer");
+  const bob = new Subscriber("bob", await app.connect("bob"));
+  const { surfaceId } = await app.runAs("bob", ShowIndexes);
+  expect(surfaceId).toBe(indexesView("bob"));
+  await bob.until(() => bob.model(surfaceId)?.labels);
+  expect(bob.model(surfaceId).reader).toBe(true);
+  expect(JSON.stringify(bob.model(surfaceId))).not.toContain("site");
+  const alice = await app.run(ShowIndexes);
+  expect(alice.surfaceId).toBe(indexesView("alice"));
   app.sleep();
 });

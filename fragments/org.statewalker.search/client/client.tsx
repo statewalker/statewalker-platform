@@ -7,19 +7,12 @@
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
-import {
-  Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  Icon,
-  Input,
-  ScrollArea,
-} from "@statewalker/core.ui.view-shadcn";
+import { Button, Icon, Input, ScrollArea } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   type Hit,
+  INDEXES_PANEL,
   type IndexStatus,
   SEARCH_HITS,
   SEARCH_PANEL,
@@ -27,17 +20,14 @@ import {
   Unread,
   type UnreadFiles,
 } from "../src/api.js";
-
-type Labels = Record<string, string>;
+import { IndexesPanel } from "./indexes.js";
+import { asMember, fill, type Labels, LeftOut, startAsking } from "./shared.js";
 
 type Reading = UnreadFiles & { documents: number; indexed?: number; meaning?: number };
 
 /** How often the page asks again while search by meaning is being prepared (ms). */
 const PREPARING_MS = 2000;
 const preparing = (r: Reading) => r.meaning !== undefined && r.meaning < r.documents;
-
-/** Runs a command as the page's member; held from the page's start. */
-let runCommand: ClientContext["run"] | undefined;
 
 /** What a search reads, project by project, as the member sees it. */
 async function readingOf(run: ClientContext["run"]): Promise<Reading[]> {
@@ -59,12 +49,6 @@ async function readingOf(run: ClientContext["run"]): Promise<Reading[]> {
     };
   });
 }
-
-/** `{name}` in a label, filled. */
-const fill = (label: string | undefined, params: Record<string, unknown>) =>
-  String(label ?? "").replace(/\{(\w+)\}/g, (whole, name: string) =>
-    name in params ? String(params[name]) : whole,
-  );
 
 /** Where a section is in its file: its lines, its page, its slide, or its sheet and rows. */
 function placeOf(hit: Hit, labels: Labels): string[] {
@@ -122,34 +106,7 @@ function ReadingItem({
           </Button>
         )}
       </div>
-      {(item.total > 0 || item.partial) && (
-        <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-          {item.partial && <p>{labels.partial}</p>}
-          {item.total > 0 && (
-            <Collapsible>
-              <CollapsibleTrigger asChild>
-                <Button type="button" size="sm" variant="outline">
-                  {fill(labels.unread, { count: item.total })}
-                  <Icon name="chevron-down" plain />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <ul className="flex flex-col gap-1 pt-2">
-                  {item.files.map((f) => (
-                    <li key={f.path} className="flex flex-wrap justify-between gap-x-3">
-                      <span className="min-w-0 break-all text-foreground">{f.path}</span>
-                      <span>{labels[f.reason]}</span>
-                    </li>
-                  ))}
-                  {item.total > item.files.length && (
-                    <li>{fill(labels.more, { count: item.total - item.files.length })}</li>
-                  )}
-                </ul>
-              </CollapsibleContent>
-            </Collapsible>
-          )}
-        </div>
-      )}
+      <LeftOut {...item} labels={labels} />
     </div>
   );
 }
@@ -243,10 +200,11 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   // asked by the page, as its member, each time the words are cleared and after a project was read
   // again; never in the view's data, which an agent of the member may receive too
   useEffect(() => {
-    if (!idle || !runCommand) return;
+    const ask = asMember();
+    if (!idle || !ask) return;
     const turn = ++asked.current;
     const latest = (then: () => void) => turn === asked.current && then();
-    readingOf(runCommand).then(
+    readingOf(ask).then(
       (found) =>
         latest(() => {
           setReading(found);
@@ -328,13 +286,14 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   );
 }
 
-/** Registers SearchPanel and SearchHits; the view's tab (its title and icon) comes with its view type. */
+/** Registers the components; a view's tab (its title and icon) comes with its view type. */
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SEARCH_PANEL, SearchPanel);
   renderer.component?.(SEARCH_HITS, SearchHits);
+  renderer.component?.(INDEXES_PANEL, IndexesPanel);
 }
 
-/** Keeps how to run a command, for what the panel asks as its member. */
+/** Keeps how to run a command, for what the panels ask as their member. */
 export function start(context: ClientContext): void {
-  runCommand = context.run;
+  startAsking(context.run);
 }

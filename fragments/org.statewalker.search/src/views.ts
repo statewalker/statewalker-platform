@@ -9,7 +9,16 @@
 import { type Ctx, resultView, viewType } from "@statewalker/core.sdk";
 import { OpenResource } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { FindSimilar, Reindex, SEARCH_HITS, SEARCH_PANEL, SEARCH_TYPE, Search } from "./api.js";
+import {
+  FindSimilar,
+  INDEXES_PANEL,
+  INDEXES_TYPE,
+  Reindex,
+  SEARCH_HITS,
+  SEARCH_PANEL,
+  SEARCH_TYPE,
+  Search,
+} from "./api.js";
 import { addressOf } from "./names.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
@@ -34,6 +43,23 @@ const hitLabels = async (ctx: Ctx) => ({
   byWords: await ctx.t("view.byWords", "Words"),
   byParts: await ctx.t("view.byParts", "Parts"),
   byMeaning: await ctx.t("view.byMeaning", "Meaning"),
+});
+
+/** The texts that say which files an index left out, and why. */
+const leftOutLabels = async (ctx: Ctx) => ({
+  unread: await ctx.t("view.unread", "Files not read: {count}"),
+  more: await ctx.t("view.more", "and {count} more"),
+  partial: await ctx.t(
+    "view.partial",
+    "This project has too many files: some are not read and not listed here.",
+  ),
+  kind: await ctx.t("view.kind", "holds no text"),
+  scanned: await ctx.t("view.scanned", "its pages hold no text: scanned?"),
+  recognizing: await ctx.t("view.recognizing", "its text is being recognized"),
+  size: await ctx.t("view.size", "too large"),
+  protected: await ctx.t("view.protected", "protected by a password"),
+  unreadable: await ctx.t("view.unreadable", "its text can't be read here"),
+  failed: await ctx.t("view.failed", "could not be put into an index"),
 });
 
 export const views = () => [
@@ -104,19 +130,7 @@ export const views = () => [
         notYet: await ctx.t("view.notYet", "Not read yet: the first search reads it"),
         meaning: await ctx.t("view.meaning", "found by meaning: {count} of {total}"),
         checked: await ctx.t("view.checked", "checked {when}"),
-        unread: await ctx.t("view.unread", "Files not read: {count}"),
-        more: await ctx.t("view.more", "and {count} more"),
-        partial: await ctx.t(
-          "view.partial",
-          "This project has too many files: some are not read and not listed here.",
-        ),
-        kind: await ctx.t("view.kind", "holds no text"),
-        scanned: await ctx.t("view.scanned", "its pages hold no text: scanned?"),
-        recognizing: await ctx.t("view.recognizing", "its text is being recognized"),
-        size: await ctx.t("view.size", "too large"),
-        protected: await ctx.t("view.protected", "protected by a password"),
-        unreadable: await ctx.t("view.unreadable", "its text can't be read here"),
-        failed: await ctx.t("view.failed", "could not be put into an index"),
+        ...(await leftOutLabels(ctx)),
         again: await ctx.t("view.again", "Read again"),
       };
     },
@@ -175,5 +189,54 @@ export const views = () => [
         }
       },
     },
+  }),
+  // the indexes and their choices: the page asks for them, and changes them, with commands as its
+  // member; the view's data holds only its texts
+  viewType({
+    type: INDEXES_TYPE,
+    title: "Indexes",
+    icon: "database",
+    place: [
+      { beside: SEARCH_TYPE, side: "tab" },
+      { beside: "system.explorer/explorer", side: "tab" },
+      { zone: "side", width: 340 },
+    ],
+    data: ["reader", "labels"],
+    async load(object, ctx) {
+      object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      object.data.labels = {
+        hint: await ctx.t(
+          "indexes.hint",
+          "An index is what a search looks in. It follows the files on its own; here you choose what it is made of.",
+        ),
+        none: await ctx.t("indexes.none", "There are no projects here."),
+        on: await ctx.t("indexes.on", "Index"),
+        off: await ctx.t("indexes.off", "No index: a search does not look here."),
+        files: await ctx.t("indexes.files", "Files: {count} · sections: {blocks}"),
+        checked: await ctx.t("view.checked", "checked {when}"),
+        waiting: await ctx.t("indexes.waiting", "Not filled yet"),
+        working: await ctx.t("indexes.working", "Updating…"),
+        words: await ctx.t("indexes.words", "Words"),
+        always: await ctx.t("indexes.always", "always"),
+        meaning: await ctx.t("indexes.meaning", "Meaning"),
+        parts: await ctx.t("indexes.parts", "Parts of words"),
+        progress: await ctx.t("indexes.progress", "{count} of {total} files"),
+        noModel: await ctx.t("indexes.noModel", "this application has no model for it"),
+        all: await ctx.t("indexes.all", "Takes every file with a text"),
+        only: await ctx.t("indexes.only", "Takes only: {list}"),
+        without: await ctx.t("indexes.without", "leaves out: {list}"),
+        choose: await ctx.t("indexes.choose", "Choose files"),
+        extensions: await ctx.t("indexes.extensions", "Only these extensions (md, pdf)"),
+        exclude: await ctx.t("indexes.exclude", "Not these folders (drafts, old/2019)"),
+        save: await ctx.t("indexes.save", "Save"),
+        refresh: await ctx.t("indexes.refresh", "Update now"),
+        notProject: await ctx.t(
+          "indexes.notProject",
+          "These files belong to no project: the application's settings decide.",
+        ),
+        ...(await leftOutLabels(ctx)),
+      };
+    },
+    components: () => [{ id: "root", component: INDEXES_PANEL }],
   }),
 ];

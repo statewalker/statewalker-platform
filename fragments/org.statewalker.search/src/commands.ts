@@ -24,7 +24,9 @@ import {
   FindCommands,
   FindSimilar,
   GetBlock,
+  INDEXES_TYPE,
   type IndexReport,
+  indexesView,
   LIMIT,
   LINES_LIMIT,
   MAX_UNREAD,
@@ -33,6 +35,7 @@ import {
   SEARCH_TYPE,
   Search,
   SearchPattern,
+  ShowIndexes,
   ShowSearch,
   Status,
   searchView,
@@ -392,5 +395,16 @@ export const commands = () => [
       return { surfaceId };
     },
     { menu: { menu: "view", group: "files", order: 3, icon: "search" } },
+  ),
+  command(
+    ShowIndexes,
+    async (ctx) => {
+      const user = whose(ctx);
+      const surfaceId = await ctx
+        .get(Views)
+        .open({ id: indexesView(user), type: INDEXES_TYPE, params: { user } });
+      return { surfaceId };
+    },
+    { menu: { menu: "view", group: "files", order: 4, icon: "database" } },
   ),
 ];

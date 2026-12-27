@@ -2,7 +2,7 @@
 // `help.*`.
 
 import type { HelpContribution } from "@statewalker/system.workbench/api";
-import { SEARCH_TYPE } from "./api.js";
+import { INDEXES_TYPE, SEARCH_TYPE } from "./api.js";
 
 export const searchHelp: HelpContribution = {
   topics: [
@@ -16,9 +16,11 @@ export const searchHelp: HelpContribution = {
 - **By meaning**: "car" finds a text on automobiles, in other languages too, where the application has a model for it. The texts stay here.
 - **By parts of words**: "phone" finds "smartphones", and "fooBar(" what holds exactly that. It is off at first, as it needs more room: turn it on in File › Settings… › Search. A part has three letters or more.
 
-When there are several ways to find, each result says which found it. With no words typed, the view lists what is read in each project, and which files are left out.`,
+When there are several ways to find, each result says which found it. With no words typed, the view lists what is read in each project, and which files are left out.
+
+**View › Indexes** shows what the search looks in, project by project, and how far it is: there you turn a project's index on or off, choose how it finds, and which files it takes.`,
       keywords: ["search", "find", "words", "meaning", "parts of words", "index"],
-      views: [SEARCH_TYPE],
+      views: [SEARCH_TYPE, INDEXES_TYPE],
       order: 70,
     },
   ],

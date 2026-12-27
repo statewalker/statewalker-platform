@@ -49,6 +49,7 @@ test("the views that find, follow or describe the work open beside it, not over 
   expect(zones).toMatchObject({
     "org.statewalker.git/history": "side",
     "org.statewalker.search/view": "side",
+    "org.statewalker.search/indexes": "side",
     "system.jobs/jobs": "aside",
     "system.jobs/job": "aside",
     "org.statewalker.doc-versions/versions": "aside",

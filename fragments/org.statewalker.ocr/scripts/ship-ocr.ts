@@ -36,8 +36,9 @@ if (!app) throw new Error("usage: ship-ocr <the application's folder> [languageâ
 const languages = [...new Set(asked.length ? asked : ["eng"])];
 const out = join(resolve(app), "shipped", ID);
 
-/** The file at `url`; asked for again, a little later each time, when its server is busy or away. */
-async function download(url: string, tries = 5): Promise<Uint8Array> {
+/** The file at `url`; asked for again, a little later each time and for about two minutes in
+ * all, when its server is busy or away. */
+async function download(url: string, tries = 8): Promise<Uint8Array> {
   for (let n = 1; ; n++) {
     let failed: Error;
     try {
