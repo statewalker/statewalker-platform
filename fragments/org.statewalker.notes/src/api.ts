@@ -66,6 +66,7 @@ export const NOTES_TYPE = NotesView.type;
 export const ListNotes = command("list", {
   title: "List Notes",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {},
   output: s.object({ notes: s.array(NoteSchema) }),
@@ -139,6 +140,7 @@ const NoIndex = s.object({}, { description: "This application keeps no index of 
 export const ListLinks = command("links", {
   title: "Links of a Note",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: { uri: NoteUri },
   output: s.object({
@@ -152,6 +154,7 @@ export const ListLinks = command("links", {
 export const ListMentions = command("mentions", {
   title: "Mentions of a Note",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: { uri: NoteUri },
   output: s.object({
@@ -182,6 +185,7 @@ export type NoteTag = Infer<typeof NoteTagSchema>;
 export const ListTags = command("tags", {
   title: "Tags of the Notes",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: { uri: Project },
   output: s.object({
@@ -194,6 +198,7 @@ export const ListTags = command("tags", {
 export const ListTagged = command("tagged", {
   title: "Notes with a Tag",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {
     uri: Project,
@@ -235,6 +240,7 @@ export type NoteMap = Infer<typeof NoteMapSchema>;
 export const MapLinks = command("map", {
   title: "Map of a Note's Links",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: { uri: NoteUri },
   output: NoteMapSchema,

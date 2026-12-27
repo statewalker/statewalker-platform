@@ -62,12 +62,14 @@ export const views = () =>
     }),
     viewType({
       type: view.id,
-      data: ["title", "uri", "rev", "labels"],
+      data: ["title", "uri", "rev", "labels", "reading"],
       async load(object, ctx) {
         const resource = ctx.workspace.resource(object.params.uri);
         const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
         object.data.title = resource.path;
         object.data.uri = resource.uri;
+        // shown inside another view (`system.files/show-file`): not edited there
+        object.data.reading = object.params.reading ?? "";
         object.data.rev = revisionOf(bytes);
         object.data.labels = Object.fromEntries(
           await Promise.all(

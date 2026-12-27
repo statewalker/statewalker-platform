@@ -162,7 +162,12 @@ import {
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
 import { filesBackends } from "@statewalker/core.sdk/files";
-import { isSlotTarget, type ViewRef, type ViewTarget } from "@statewalker/core.sdk/views";
+import {
+  isSlotTarget,
+  type SlotTarget,
+  type ViewRef,
+  type ViewTarget,
+} from "@statewalker/core.sdk/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import {
@@ -3825,6 +3830,16 @@ export class RuntimeCell {
           const hub = await this.#views();
           const call = { command, args, title: known.title };
           return hub.show(call, result, seen(target, caller), userOf(caller), at);
+        },
+        fill: async (target: SlotTarget, { caller, go }: { caller?: string; go?: boolean }) => {
+          const hub = await this.#views();
+          const as = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller);
+          return hub.fill(seen(target, caller) as SlotTarget, userOf(caller), {
+            go,
+            sees: (id) => this.#shows(id, caller ? this.#frameAccess(caller) : undefined),
+            known: (id) => registry.command(id),
+            run: (id, args, target) => as.runtime.run({ id } as never, args as never, { target }),
+          });
         },
         reload: async (id: string) => this.#hubNow().reloadAll(id),
         close: (id: string) => this.#hubNow().remove(id),

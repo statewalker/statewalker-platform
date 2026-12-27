@@ -27,6 +27,7 @@ import {
   useClientChanges,
 } from "@statewalker/webrun-views-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { notifyError } from "../connection/index.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
 import { CopyValue } from "./copy-value.js";
@@ -39,7 +40,7 @@ import { ResultView } from "./result-view.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
-import { ClosedView, Slot } from "./view-slot.js";
+import { ClosedView, Embed, Slot } from "./view-slot.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
 import { YouSettings } from "./you-settings.js";
 
@@ -147,6 +148,11 @@ function domComponent(
       ),
     );
     const key = JSON.stringify(values);
+    /** The slots it draws in elements of its own (`InstanceContext.embed`). */
+    const [embeds, setEmbeds] = useState<
+      readonly { id: number; at: HTMLElement; name: string; instead: string }[]
+    >([]);
+    const made = useRef(0);
     const instance = useMemo(
       () => ({
         ...context,
@@ -168,6 +174,13 @@ function domComponent(
             host,
             go,
           ),
+        embed: (at: HTMLElement, name: string) => {
+          const id = ++made.current;
+          const instead = at.textContent ?? "";
+          at.replaceChildren();
+          setEmbeds((all) => [...all, { id, at, name, instead }]);
+          return () => setEmbeds((all) => all.filter((e) => e.id !== id));
+        },
       }),
       [],
     );
@@ -189,7 +202,20 @@ function domComponent(
       },
       [],
     );
-    return <div ref={host} className="h-full min-w-0" />;
+    return (
+      <>
+        <div ref={host} className="h-full min-w-0" />
+        {embeds.map(({ id, at, name, instead }) =>
+          createPortal(
+            <Embed client={p.client} surfaceId={p.surfaceId} name={name}>
+              <pre className="whitespace-pre-wrap text-muted-foreground text-xs">{instead}</pre>
+            </Embed>,
+            at,
+            id,
+          ),
+        )}
+      </>
+    );
   };
 }
 

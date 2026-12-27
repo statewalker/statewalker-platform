@@ -2,7 +2,8 @@
 // stands for one it did not.
 
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { usePanelId } from "../../src/shell/panel.js";
 
@@ -17,7 +18,7 @@ vi.mock("@statewalker/webrun-views-react", async (original) => {
   };
 });
 
-const { ClosedView, Slot } = await import("../../src/shell/view-slot.js");
+const { ClosedView, Embed, Slot } = await import("../../src/shell/view-slot.js");
 const { pageSurfaces } = await import("../../src/shell/surfaces.js");
 
 afterEach(cleanup);
@@ -89,4 +90,89 @@ it("the link says why, and opens the view by itself", () => {
   models.link = { reason: "Too large", open: "" };
   render(<ClosedView {...props("link")} />);
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+/** Sees what it observes when `show` is called. */
+class Sees {
+  static all: Sees[] = [];
+  constructor(readonly seen: (entries: { isIntersecting: boolean }[]) => void) {
+    Sees.all.push(this);
+  }
+  observe() {}
+  disconnect() {
+    Sees.all = Sees.all.filter((other) => other !== this);
+  }
+  static show() {
+    for (const { seen } of Sees.all) seen([{ isIntersecting: true }]);
+  }
+}
+const embed = (name: string, children?: ReactNode) => (
+  <Embed client={client as never} surfaceId="host" name={name}>
+    {children}
+  </Embed>
+);
+const filled = (go = false) => [
+  "workbench",
+  { name: "fill", context: { view: "host", slot: "call x", ...(go ? { go } : {}) } },
+];
+
+it("asks for a slot's own call once it is seen, again while it is empty, then shows what stands there", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("IntersectionObserver", Sees);
+  run.mockClear();
+  try {
+    const { unmount } = render(embed("call x", "its source"));
+    expect(run).not.toHaveBeenCalled();
+    act(() => Sees.show());
+    expect(run.mock.calls).toEqual([filled()]);
+    expect(screen.queryByText("its source")).toBeNull();
+    act(() => vi.advanceTimersByTime(2000));
+    expect(run.mock.calls.length).toBeGreaterThan(2);
+    screen.getByText("its source");
+    act(() => vi.advanceTimersByTime(60_000));
+    const asked = run.mock.calls.length;
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(run).toHaveBeenCalledTimes(asked);
+    unmount();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it("draws what is there without asking; Refresh and Show run it again, as the page's own member", () => {
+  vi.stubGlobal("IntersectionObserver", Sees);
+  run.mockClear();
+  models.shown = at("host", "call x");
+  try {
+    const { unmount } = render(embed("call x"));
+    act(() => Sees.show());
+    screen.getByText("view shown");
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(run.mock.calls).toEqual([filled(true)]);
+    unmount();
+    // a line that stands for the view has its own button
+    models.shown = {
+      ...at("host", "call x"),
+      reason: "Runs once asked",
+      open: "Show",
+      fill: { in: "host", slot: "call x" },
+    };
+    models["workbench-dialogs-ann"] = {};
+    const { unmount: gone } = render(
+      <>
+        {embed("call x")}
+        <ClosedView {...props("shown")} />
+      </>,
+    );
+    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(run).toHaveBeenLastCalledWith("workbench-dialogs-ann", filled(true)[1]);
+    gone();
+  } finally {
+    vi.unstubAllGlobals();
+    delete models.shown;
+    delete models["workbench-dialogs-ann"];
+  }
 });

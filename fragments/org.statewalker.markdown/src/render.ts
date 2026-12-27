@@ -6,6 +6,15 @@
 // paths relative to the document). Relative links and images are resolved against the document's
 // URI and marked with data attributes, so the preview opens them through the runtime
 // (and loads images through its `read`) instead of letting the browser follow a file:// URL.
+import { headingAt } from "@statewalker/system.files/addresses";
+import {
+  callOfBlock,
+  type EmbeddedCall,
+  fileIn,
+  frontMatterOf,
+  isFence,
+  slotOf,
+} from "@statewalker/system.files/embeds";
 import { Marked, type Tokens } from "marked";
 
 const ESCAPES: Record<string, string> = {
@@ -53,25 +62,34 @@ export function resolveTarget(href: string, baseUri: string | undefined): Target
 const attr = (name: string, value: string | null | undefined) =>
   value ? ` ${name}="${escapeHtml(value)}"` : "";
 
-/** A document's properties (`---`, its keys, `---`), and the text after them. */
-export function frontMatterOf(text: string): { front: string; body: string } {
-  const [all = "", front = ""] =
-    /^---[ \t]*\r?\n((?:.*\r?\n)*?)---[ \t]*(?:\r?\n|$)/.exec(text) ?? [];
-  // a text between two lines is none: past the comments, properties begin with a key
-  const first = front.split("\n").find((line) => line.trim() && !line.startsWith("#")) ?? "";
-  return /^[^\s:#-][^:]*:(?:\s|$)/.test(first)
-    ? { front: front.trimEnd(), body: text.slice(all.length) }
-    : { front: "", body: text };
-}
+/** Where the page draws a call the text names, and what stands there where it can't. */
+const embed = (call: EmbeddedCall, instead: string) =>
+  `<span class="block"${attr("data-embed-slot", slotOf(call))}>${instead}</span>`;
 
-/** A renderer of Markdown for a document at `baseUri`; its properties are shown as they are. */
-export function createRenderer(baseUri: string | undefined): (text: string) => string {
+/** A renderer of Markdown for a document at `baseUri`; its properties are shown as they are.
+ * `embeds`: the calls it names (`view` blocks, pictures that are files) are places the page fills
+ * (`InstanceContext.embed`, `ViewSlot.call`). `remote: false`: pictures of other sites are links,
+ * for loading one tells its site that the text was read, and what its address says. */
+export function createRenderer(
+  baseUri: string | undefined,
+  { embeds = false, remote = true }: { embeds?: boolean; remote?: boolean } = {},
+): (text: string) => string {
   const marked = new Marked({
     gfm: true,
     breaks: false,
     renderer: {
       html({ text }: Tokens.HTML | Tokens.Tag): string {
         return escapeHtml(text);
+      },
+      code(token: Tokens.Code): string | false {
+        const call = embeds
+          ? callOfBlock(
+              token.lang,
+              token.text,
+              isFence(token.raw.trimEnd().split("\n").at(-1) ?? ""),
+            )
+          : undefined;
+        return call ? embed(call, `<code>${escapeHtml(token.text)}</code>`) : false;
       },
       link(token: Tokens.Link): string {
         const inner = this.parser.parseInline(token.tokens);
@@ -89,11 +107,18 @@ export function createRenderer(baseUri: string | undefined): (text: string) => s
         }
       },
       image(token: Tokens.Image): string {
+        const file = embeds ? fileIn(token.href, baseUri) : undefined;
+        if (file) return embed(file, escapeHtml(token.text || token.href));
         const target = resolveTarget(token.href, baseUri);
         const alt = attr("alt", token.text);
         const title = attr("title", token.title);
+        if (target.kind === "external" && !target.href.startsWith("mailto:") && !remote)
+          return `<a${attr("href", target.href)}${title} target="_blank" rel="noopener noreferrer">${escapeHtml(token.text || target.href)}</a>`;
         if (target.kind === "external" && !target.href.startsWith("mailto:"))
           return `<img${attr("src", target.href)}${alt}${title} loading="lazy" referrerpolicy="no-referrer">`;
+        // where nothing reads the files of a text (it has no address), a link opens one
+        if (target.kind === "file" && !baseUri)
+          return `<a href="#"${attr("data-file-uri", target.uri)}${title}>${escapeHtml(token.text || target.uri)}</a>`;
         if (target.kind === "file")
           return `<img${attr("data-file-src", target.uri)}${alt}${title}>`;
         return escapeHtml(token.text);
@@ -112,3 +137,51 @@ export const headingSources = (text: string): string[] =>
   new Marked({ gfm: true })
     .lexer(frontMatterOf(text).body)
     .flatMap((token) => (token.type === "heading" ? [(token as Tokens.Heading).text] : []));
+
+/** The places of the calls in what `createRenderer` drew (`embeds`), each filled by `embed` until
+ * the function it gives is called. A text drawn anew keeps the places it had, as they are. */
+export function placesOf(embed: (place: HTMLElement, slot: string) => () => void) {
+  let places = new Map<string, { at: HTMLElement; stop: () => void }[]>();
+  const stop = (all: typeof places) => {
+    for (const place of [...all.values()].flat()) place.stop();
+  };
+  return {
+    /** After `element`'s HTML was set. */
+    drawn(element: HTMLElement) {
+      const before = places;
+      places = new Map();
+      for (const at of element.querySelectorAll<HTMLElement>("[data-embed-slot]")) {
+        const slot = at.dataset.embedSlot ?? "";
+        const kept = before.get(slot)?.shift();
+        if (kept) at.replaceWith(kept.at);
+        const place = kept ?? { at, stop: embed(at, slot) };
+        places.set(slot, [...(places.get(slot) ?? []), place]);
+      }
+      stop(before);
+    },
+    dispose: () => stop(places),
+  };
+}
+
+/** The part of a text under the heading of the section `key`, with it, to the next heading as high;
+ * undefined when it has none. */
+export function sectionOf(text: string, key: string): string | undefined {
+  const tokens = new Marked({ gfm: true }).lexer(frontMatterOf(text).body);
+  const headings = tokens.filter((token): token is Tokens.Heading => token.type === "heading");
+  const first =
+    headings[
+      headingAt(
+        key.toLowerCase(),
+        headings.map((h) => h.text),
+      )
+    ];
+  if (!first) return;
+  const from = tokens.indexOf(first);
+  const to = tokens.findIndex(
+    (token, i) => i > from && token.type === "heading" && token.depth <= first.depth,
+  );
+  return tokens
+    .slice(from, to < 0 ? undefined : to)
+    .map(({ raw }) => raw)
+    .join("");
+}

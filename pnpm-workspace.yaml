@@ -25,6 +25,7 @@ catalog:
   markdown-it: ^15.0.3
   valibot: ^1.6.0
   zod: ^4.6.6
+  yaml: ^2.9.1
   # React packages (only the `*.view-*` packages and fragments' client halves: scripts/check-no-react.mjs).
   "@radix-ui/react-alert-dialog": "^1.1.23"
   "@radix-ui/react-dialog": "^1.1.23"
