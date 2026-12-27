@@ -52,6 +52,15 @@ export interface CommandToken<A, R, E extends object = NoErrors> {
   /** What agents, `api.json` and the page call it (ADR point 1, the human's answer of
    * 2026-12-20): an MCP tool's title. The page's wording may differ (`command(…, { title })`). */
   readonly title?: string;
+  /** What it does and when to use it, in English, for who chooses a command: an agent, a search
+   * (`CommandLabels`). */
+  readonly description?: string;
+  /** What it is about, broadly, as people read it ("Files"). */
+  readonly categories?: readonly string[];
+  /** The groups of commands it belongs to, as dot hierarchies ("files.organize"). */
+  readonly tags?: readonly string[];
+  /** Other words it is looked for by ("trash", "directory"). */
+  readonly keywords?: readonly string[];
   /** What running it needs (the authorizer's `class`, @statewalker/core.sdk/access): "write" when absent. */
   readonly access?: CommandAccess;
   /** Who may run it besides a person's page (ADR commands-exposures-and-agents): "agent",
@@ -92,13 +101,48 @@ export const adapterToken = <T>(id: string): AdapterToken<T> => ({ kind: "adapte
 
 export type CommandAccess = "read" | "write" | "admin";
 
+/** What a command is found and grouped by, beside its title: optional, and in English. None of it
+ * says who may run it (`access`, `expose`). */
+export interface CommandLabels {
+  /** What it does and when to use it, in a sentence or two. */
+  description?: string;
+  /** What it is about, broadly, as people read it ("Files", "Notes"). */
+  categories?: readonly string[];
+  /** The groups of commands it belongs to, as dot hierarchies: "files.organize" is under "files"
+   * (ADR tokens-for-external-agents, 3). `fragment.…` and `level.…` are reserved. */
+  tags?: readonly string[];
+  /** Other words it is looked for by ("trash", "directory"). */
+  keywords?: readonly string[];
+}
+
+/** The labels of `of` alone: those it has. */
+export const labelsOf = ({
+  description,
+  categories,
+  tags,
+  keywords,
+}: CommandLabels): CommandLabels => ({
+  ...(description ? { description } : {}),
+  ...(categories?.length ? { categories } : {}),
+  ...(tags?.length ? { tags } : {}),
+  ...(keywords?.length ? { keywords } : {}),
+});
+
+/** Whether `tag` is one a command may declare. */
+export const isTag = (tag: string): boolean =>
+  /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/.test(tag) && !/^(fragment|level)(\.|$)/.test(tag);
+
+/** Whether `tag` is `group`, or under it. */
+export const isUnderTag = (group: string, tag: string): boolean =>
+  tag === group || tag.startsWith(`${group}.`);
+
 /** A command token's declaration (ADR fragment-declaration-api): each schema is plain JSON Schema
  * or a Standard JSON Schema object (Valibot's `toStandardJsonSchema`, zod 4, TypeBox, ArkType). */
 export interface CommandDeclaration<
   I extends Schema | undefined,
   O extends Schema | undefined,
   E extends Readonly<Record<string, Schema>>,
-> {
+> extends CommandLabels {
   title: string;
   access?: CommandAccess;
   expose?: readonly string[];
@@ -141,7 +185,7 @@ export function commandToken(
     input?: Schema;
     output?: Schema;
     errors?: Readonly<Record<string, Schema>>;
-  } = {},
+  } & CommandLabels = {},
 ): CommandToken<unknown, unknown, object> {
   const { input, output, errors, ...meta } = o;
   return {

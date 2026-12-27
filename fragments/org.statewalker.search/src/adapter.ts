@@ -4,7 +4,7 @@
 // them); its indexes act as the runtime, an explicit choice: files are read as the runtime, so an
 // index is the same whoever used it last.
 
-import { adapter } from "@statewalker/core.sdk";
+import { adapter, type Workspace } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
 import { Products } from "@statewalker/fragment.build/api";
 import {
@@ -17,6 +17,7 @@ import {
   PARTS,
 } from "./api.js";
 import { sectionText, textsOf, untabled } from "./blocks.js";
+import { type CommandQuery, commandText, type FoundCommand } from "./commands-index.js";
 import { type Indexes, indexesOf, type ProjectScope } from "./indexing.js";
 import { addressOf } from "./names.js";
 import { around } from "./parts.js";
@@ -54,6 +55,45 @@ export interface SearchIndexApi {
 
 /** Internal to the fragment: other fragments run its commands. */
 export const SearchIndex = declare(ID).adapter<SearchIndexApi>("index");
+
+/** The index of the runtime's commands, as the runtime: it holds the commands' own words. */
+export interface CommandIndexApi {
+  /** Puts the commands there are now into the index, when they are not in it as they are. */
+  ready(): Promise<void>;
+  /** Those that match, the best first, whoever may run them. */
+  find(query: CommandQuery): Promise<FoundCommand[]>;
+}
+/** Internal to the fragment: `FindCommands` answers only what its caller may ask for. */
+export const CommandIndex = declare(ID).adapter<CommandIndexApi>("command-index");
+
+/** What each workspace's index was last given: its commands (the registry's revision) and whether
+ * they are found by meaning. */
+const given = new WeakMap<Workspace, { as: string; done: Promise<void> }>();
+
+export const commandIndex = () =>
+  adapter<CommandIndexApi, typeof server, Record<Way, boolean>>(CommandIndex, (f) => {
+    const { workspace } = f;
+    const { registry } = workspace;
+    const { server } = f.asRuntime();
+    const ready = async () => {
+      const { meaning } = await waysOf(f);
+      const as = `${registry.revision} ${meaning}`;
+      const last = given.get(workspace);
+      if (last?.as === as) return last.done;
+      const done = server.putCommands(registry.commandsFor().map(commandText), meaning);
+      given.set(workspace, { as, done });
+      // a failed one is tried again
+      done.catch(() => given.delete(workspace));
+      return done;
+    };
+    return {
+      ready,
+      find: async (query) => {
+        await ready();
+        return server.findCommands(query);
+      },
+    };
+  });
 
 /** The ways to find, beside the words, that are on (the settings). */
 async function waysOf(f: { setting(key: Way): Promise<unknown> }): Promise<Ways> {

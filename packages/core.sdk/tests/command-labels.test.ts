@@ -1,0 +1,56 @@
+// What a command is found by (`CommandLabels`): optional, plain data on its token, kept by the
+// registry; its tags are dot hierarchies. And the commands a caller may ask for.
+
+import { expect, test } from "vitest";
+import { command, contribute, defineFragment } from "../src/index.js";
+import { Registry } from "../src/registry.js";
+import { declare } from "../src/schema.js";
+import { isTag, isUnderTag } from "../src/tokens.js";
+
+const ID = "org.example.garage";
+const { command: declared } = declare(ID);
+const labels = {
+  description: "Puts the car away.",
+  categories: ["Garage"],
+  tags: ["garage.places"],
+  keywords: ["wheels"],
+};
+const Park = declared("park", { title: "Park", ...labels, access: "read", expose: ["agent"] });
+const Wash = declared("wash", { title: "Wash" });
+const Sell = declared("sell", { title: "Sell", access: "admin", expose: ["agent"] });
+
+const garage = (...tokens: (typeof Park)[]) =>
+  defineFragment({ id: ID, contributes: tokens.map((t) => command(t, async () => ({}))) });
+const registryOf = (...tokens: (typeof Park)[]) => {
+  const registry = new Registry();
+  contribute(registry, garage(...tokens), async () => undefined, {} as never);
+  return registry;
+};
+
+test("a command keeps its labels; one without any has none", () => {
+  const registry = registryOf(Park, Wash);
+  expect(registry.command(Park.id)).toMatchObject(labels);
+  expect(Object.keys(registry.command(Wash.id) ?? {})).not.toContain("tags");
+  expect(JSON.parse(JSON.stringify(Park))).toMatchObject(labels);
+});
+
+test("a tag is a dot hierarchy, and none of the reserved ones", () => {
+  for (const tag of ["files", "files.organize", "a.b-2.c"]) expect(isTag(tag), tag).toBe(true);
+  for (const tag of ["Files", "files.", "a b", "level.read", "fragment", ""])
+    expect(isTag(tag), tag).toBe(false);
+  expect(isUnderTag("files", "files.organize")).toBe(true);
+  expect(isUnderTag("files", "filesystem")).toBe(false);
+  const Odd = declared("odd", { title: "Odd", tags: ["Not a tag"] });
+  expect(() => registryOf(Odd)).toThrow(/"Not a tag" is not a tag/);
+});
+
+test("a caller may ask for the commands of their level, their agent for those exposed to agents", () => {
+  const registry = registryOf(Park, Wash, Sell);
+  const ids = (...who: Parameters<Registry["commandsFor"]>) =>
+    registry.commandsFor(...who).map((c) => c.id);
+  expect(ids()).toEqual([Park.id, Wash.id, Sell.id]);
+  expect(ids({ level: "read" })).toEqual([Park.id]);
+  expect(ids({ level: "write" })).toEqual([Park.id, Wash.id]);
+  expect(ids({ level: "write", agent: "assistant" })).toEqual([Park.id]);
+  expect(ids({ level: "admin", agent: "assistant" })).toEqual([Park.id, Sell.id]);
+});
