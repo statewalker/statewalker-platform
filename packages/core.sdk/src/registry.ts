@@ -17,8 +17,8 @@
 import type { Adaptable, Level } from "./adaptable.js";
 import type { AskCaller, MenuGroup, MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
 import type { JsonSchema } from "./json-schema.js";
-import type { CallPlace } from "./runtime-api.js";
-import type { CommandAccess, HttpRoute } from "./tokens.js";
+import type { CallPlace, Principal } from "./runtime-api.js";
+import type { CommandAccess, CommandLabels, HttpRoute } from "./tokens.js";
 import type { ViewType } from "./views.js";
 
 /** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
@@ -75,7 +75,7 @@ export interface Provider {
   create: (handle: Adaptable, o?: { caller?: string }) => unknown;
 }
 
-export interface Command {
+export interface Command extends CommandLabels {
   id: string;
   source: string;
   title?: string;
@@ -99,6 +99,27 @@ export interface Command {
     at?: CallPlace,
   ) => Promise<unknown>;
 }
+
+/** What it takes to choose a command and to call it, as plain data. */
+export interface CommandCard {
+  id: string;
+  title?: string;
+  description?: string;
+  categories?: string[];
+  tags?: string[];
+  access: CommandAccess;
+  /** The JSON Schema of its arguments. */
+  input?: JsonSchema;
+}
+export const commandCard = (c: Command): CommandCard => ({
+  id: c.id,
+  ...(c.title ? { title: c.title } : {}),
+  ...(c.description ? { description: c.description } : {}),
+  ...(c.categories ? { categories: [...c.categories] } : {}),
+  ...(c.tags ? { tags: [...c.tags] } : {}),
+  access: c.access,
+  ...(c.input ? { input: c.input } : {}),
+});
 
 export class Registry {
   #providers: Provider[] = [];
@@ -138,6 +159,7 @@ export class Registry {
   addCommand(command: Command): void {
     if (this.#commands.has(command.id)) throw new Error(`Command "${command.id}" is taken`);
     this.#commands.set(command.id, command);
+    this.revision++;
   }
 
   addViewType(type: ViewType & { source: string }): void {
@@ -266,6 +288,19 @@ export class Registry {
 
   command(id: string): Command | undefined {
     return this.#commands.get(id);
+  }
+
+  /** The commands `principal` may ask for, by id: those of their level and, for their agent, those
+   * exposed to agents. Every command without one (the runtime's own work). What may run is checked
+   * at each call, with their token. */
+  commandsFor(principal?: Pick<Principal, "level" | "agent">): Command[] {
+    const levels = ["read", "write", "admin"];
+    return [...this.#commands.values()].filter(
+      (c) =>
+        !principal ||
+        (levels.indexOf(c.access) <= levels.indexOf(principal.level) &&
+          (principal.agent === undefined || c.expose.includes("agent"))),
+    );
   }
 
   commands(): { id: string; source: string; title?: string }[] {

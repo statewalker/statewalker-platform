@@ -3289,7 +3289,7 @@ export class RuntimeCell {
         name: toolName(c.id),
         ...(c.title ? { title: c.title } : {}),
         description: [
-          c.title ?? c.id,
+          c.description ?? c.title ?? c.id,
           ...(codes.length ? [`Errors: ${codes.join(", ")}.`] : []),
         ].join(" "),
         inputSchema: c.input ?? { type: "object" },
