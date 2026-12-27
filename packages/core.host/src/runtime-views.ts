@@ -39,9 +39,11 @@ import {
 } from "@statewalker/core.sdk";
 import type { Component } from "@statewalker/core.sdk/a2ui";
 import {
+  type Filled,
   isSlotTarget,
   reloadsOn,
   type SlotTarget,
+  type View,
   type ViewPlace,
   type ViewRef,
   type ViewSlot,
@@ -119,6 +121,8 @@ export interface SurfaceTab {
     /** The slot is for one: only the last is drawn (each member sees the last of theirs). */
     one?: true;
   };
+  /** What fragments show in its slots (`filling()`). */
+  filled?: readonly Filled[];
 }
 
 /** A call whose result is shown: its command, with its title, and its arguments. */
@@ -145,7 +149,7 @@ export type RuntimeSnapshot = (DeclarativeSnapshot[number] & Placed)[];
 const CLOSED_TYPE = "runtime/closed";
 const closedView: ViewType = {
   type: CLOSED_TYPE,
-  data: ["reason", "open", "command", "args", "fill"],
+  data: ["why", "reason", "open", "command", "args", "fill"],
   async load({ data, params }, { workspace }) {
     const texts = await workspace.get(Texts)?.translator(RUNTIME_TEXTS);
     const { command, title = command, message = "" } = params;
@@ -153,6 +157,7 @@ const closedView: ViewType = {
     const t = (key: keyof typeof RUNTIME_MESSAGES) =>
       texts ? texts(key, RUNTIME_MESSAGES[key], said) : fillParams(RUNTIME_MESSAGES[key], said);
     const reason = params.reason as Closed;
+    data.why = reason;
     data.reason = t(`slot.${reason}`);
     if (reason === "asks" || reason === "failed") {
       // shown in the same place
@@ -215,6 +220,42 @@ const UNKNOWN = Symbol("unknown");
 /** The token each action was asked with, by its input (an object of that action's alone). */
 const askers = new WeakMap<object, string | undefined | typeof UNKNOWN>();
 
+/** The slots of a view of `type`: its own, and one for each thing fragments show in them, which is
+ * a part of the view apart: it takes no room from what the view's own text shows. */
+function slotsOf(type: ViewType | undefined, view: View): Readonly<Record<string, ViewSlot>> {
+  const { slots } = type ?? {};
+  const own = typeof slots === "function" ? slots(view) : slots;
+  const { filled } = (view.data.surface ?? {}) as Partial<SurfaceTab>;
+  if (!filled?.length) return own ?? {};
+  return {
+    ...Object.fromEntries(filled.map(({ name, call }) => [name, { call, part: name }])),
+    ...own,
+  };
+}
+
+/** What fragments show in the slots of `view`, as it is now. One that fails to say so shows
+ * nothing: the view is another fragment's. */
+async function filledIn(type: ViewType, view: View, scope: CommandScope): Promise<Filled[]> {
+  const { slots } = type;
+  const names = Object.keys((typeof slots === "function" ? slots(view) : slots) ?? {});
+  const all = names.flatMap((slot) => scope.workspace.registry.fillings(slot));
+  const filled = await Promise.all(
+    all.map(async ({ slot, command, source, args: argsFor, titled }) => {
+      try {
+        const { id, params } = view;
+        const args = await argsFor({ id, type: type.type, params }, scope);
+        if (args === undefined) return [];
+        const name = `${slot} ${source} ${command}`;
+        return [{ slot, name, title: await titled(scope), call: { command, args } }];
+      } catch (e) {
+        console.error(`"${source}" fills slot "${slot}" of ${view.id}:`, e);
+        return [];
+      }
+    }),
+  );
+  return filled.flat();
+}
+
 /** A fragment's view type as a declarative one: its actions get `scope`, its components valid
  * ids, its objects their tab (`/surface`), with where each is (`placed`). Made once per type
  * (`declared`, a hub's own), so the hub sees one object per type. */
@@ -237,6 +278,7 @@ function declarative(
         const named = title !== undefined || icon !== undefined;
         const loaded = named && typeof view.data.title === "string" ? view.data.title : title;
         const at = placed.get(view.id);
+        const filled = type.slots ? await filledIn(type, view, scope) : [];
         const places = [...(at?.place ? [at.place] : []), ...(place ?? [])];
         view.data.surface = {
           type: type.type,
@@ -244,6 +286,7 @@ function declarative(
           ...(icon !== undefined ? { icon } : {}),
           ...(places.length ? { place: places } : {}),
           ...(at?.filling ? { in: slotOf(at.filling) } : {}),
+          ...(filled.length ? { filled } : {}),
         } satisfies SurfaceTab;
       },
       components: (view) => {
@@ -438,9 +481,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The slots of the open view `host`, by name. */
   #slotsOf(host: string): (slot: string) => ViewSlot | undefined {
     const view = this.get(host);
-    const slots = view && this.#types(view.type)?.slots;
-    const all = view && typeof slots === "function" ? slots(view) : slots;
-    const known = new Map(Object.entries(all ?? {}));
+    const known = new Map(Object.entries(view ? slotsOf(this.#types(view.type), view) : {}));
     return (slot) => known.get(slot);
   }
 
@@ -576,9 +617,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** Closes what is in the slots `host` no longer has: its text names other calls now. */
   #prune(host: string): void {
     const view = this.get(host);
-    const slots = view && this.#types(view.type)?.slots;
-    if (!view || typeof slots !== "function") return;
-    const has = slots(view);
+    if (!view) return;
+    const has = slotsOf(this.#types(view.type), view);
     for (const id of this.#slots.in(host))
       if (!Object.hasOwn(has, this.#slots.get(id)?.slot ?? "")) this.hub.remove(id);
   }

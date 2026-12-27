@@ -274,11 +274,19 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     },
     beforeTools: () => beforeRun(scope, text),
     async instructions() {
-      const all = pluginsOf(scope).flatMap(({ name, instructions }) => {
-        const own = typeof instructions === "function" ? instructions({ thread }) : instructions;
-        return own ? [`${name}: ${own}`] : [];
-      });
-      return all.length ? all.join("\n\n") : undefined;
+      const { caller } = scope;
+      const turn = {
+        user: caller ? (scope.runtime.principal().user ?? "") : "",
+        ...(caller ? { caller } : {}),
+        ...(thread === undefined ? {} : { thread }),
+      };
+      const all = await Promise.all(
+        pluginsOf(scope).map(async ({ name, instructions }) => {
+          const own = typeof instructions === "function" ? await instructions(turn) : instructions;
+          return own ? [`${name}: ${own}`] : [];
+        }),
+      );
+      return all.flat().join("\n\n") || undefined;
     },
     approve: (approval) =>
       ask(

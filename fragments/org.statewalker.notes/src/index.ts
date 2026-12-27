@@ -12,6 +12,7 @@ import {
   command,
   defineFragment,
   fail,
+  filling,
   forward,
   isFailed,
   provide,
@@ -20,6 +21,8 @@ import {
   Views,
   via,
 } from "@statewalker/core.sdk";
+import { isNote } from "@statewalker/system.files/addresses";
+import { BELOW_FILE } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ACTIVITYBAR, HelpSource, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -27,6 +30,8 @@ import {
   CopyNote,
   DailyNote,
   ID,
+  LINKS_OF,
+  LINKS_OF_TYPE,
   LINKS_PANEL,
   ListLinks,
   ListMentions,
@@ -41,6 +46,7 @@ import {
   NotesView,
   RemoveNote,
   ShowLinks,
+  ShowLinksOf,
   ShowMap,
   ShowNotes,
   ShowTags,
@@ -59,7 +65,19 @@ import {
 } from "./links.js";
 import { mapOf } from "./map.js";
 import { taggedWith, tagsOf, tagsStep } from "./tags.js";
-import { linksView, mapView, notesView, showLinks, showMap, showTags, tagsView } from "./views.js";
+import {
+  linksOfView,
+  linksView,
+  mapView,
+  notesView,
+  showLinks,
+  showMap,
+  showTags,
+  tagsView,
+} from "./views.js";
+
+/** The setting: the links of a note under its text. */
+const LINKS_BELOW = "links-below";
 
 export default defineFragment({
   id: ID,
@@ -68,6 +86,7 @@ export default defineFragment({
     sort: "added",
     "copy-buttons": true,
     [UPDATE_LINKS]: true,
+    [LINKS_BELOW]: false,
     [DAILY_FOLDER]: "Daily",
     [DAILY_TEMPLATE]: "",
   },
@@ -77,7 +96,7 @@ export default defineFragment({
   // its client half: NoteEditor (client/client.tsx) and the panels that follow the note worked in
   client: {
     source: "../client/client.tsx",
-    components: ["NoteEditor", LINKS_PANEL, TAGS_PANEL, MAP_PANEL],
+    components: ["NoteEditor", LINKS_PANEL, LINKS_OF, TAGS_PANEL, MAP_PANEL],
   },
   contributes: [
     // the notes, as the caller: forwards these methods to the server part
@@ -172,6 +191,27 @@ export default defineFragment({
       menu: { menu: "view", group: "files", order: 3, icon: "link" },
     }),
     linksView,
+    command(ShowLinksOf, async (ctx, { uri }) =>
+      indexed(ctx.workspace)
+        ? {
+            surfaceId: await ctx.get(Views).open({
+              id: `links-of:${uri}`,
+              type: LINKS_OF_TYPE,
+              params: { uri },
+            }),
+          }
+        : fail(ShowLinksOf, "no-index", {}),
+    ),
+    linksOfView,
+    // under each note in its editor, when the setting says so
+    filling(ShowLinksOf, {
+      slot: BELOW_FILE,
+      args: async ({ params }, ctx) => {
+        const uri = String(params.uri);
+        const shown = isNote(uri) && indexed(ctx.workspace);
+        return shown && (await ctx.setting<boolean>(LINKS_BELOW)) ? { uri } : undefined;
+      },
+    }),
 
     tagsStep,
     command(ListTags, (ctx, { uri }) =>
@@ -223,6 +263,13 @@ export default defineFragment({
       title: "Update links when files move",
       description:
         "Changes the links to a file, in the notes you may write, when you rename or move it",
+      type: "boolean",
+    }),
+    setting({
+      key: LINKS_BELOW,
+      group: "notes",
+      title: "Links under each note",
+      description: "Shows under a note's text what links to it, what it links to and who names it",
       type: "boolean",
     }),
     setting({

@@ -82,6 +82,10 @@
               "updated": {
                 "type": "number",
                 "description": "When it last changed (ms since the epoch)"
+              },
+              "about": {
+                "type": "string",
+                "description": "The file it is about, whose page it is shown in: its resource URI"
               }
             },
             "required": ["id", "title", "created", "updated"]
@@ -198,6 +202,10 @@
         "updated": {
           "type": "number",
           "description": "When it last changed (ms since the epoch)"
+        },
+        "about": {
+          "type": "string",
+          "description": "The file it is about, whose page it is shown in: its resource URI"
         }
       },
       "required": ["id", "title", "created", "updated"]
@@ -440,6 +448,193 @@
         }
       },
       "required": ["surfaceId"]
+    }
+  },
+  "FindFiles": {
+    "kind": "command",
+    "id": "org.statewalker.chat/find-files",
+    "title": "Find a File to Name",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "A part of the name; empty, the topmost"
+        }
+      },
+      "required": ["query"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The project, then the path in it: \"/notes/plan.md\""
+              },
+              "folder": {
+                "const": true,
+                "description": "A folder"
+              }
+            },
+            "required": ["path"]
+          },
+          "description": "The first few, the best match first"
+        }
+      },
+      "required": ["files"]
+    }
+  },
+  "FindSessions": {
+    "kind": "command",
+    "id": "org.statewalker.chat/find",
+    "title": "Find in Chats",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "What was said, or a part of a title"
+        }
+      },
+      "required": ["query"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "found": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The session's id"
+              },
+              "passage": {
+                "type": "string",
+                "description": "What was said there (none: only its title matches)"
+              }
+            },
+            "required": ["id"]
+          },
+          "description": "The sessions found, the last changed first; case and accents are ignored"
+        }
+      },
+      "required": ["found"]
+    }
+  },
+  "PageChat": {
+    "kind": "command",
+    "id": "org.statewalker.chat/page",
+    "title": "Ask About This Page",
+    "access": "read",
+    "embed": "at-once",
+    "input": {
+      "type": "object",
+      "properties": {
+        "about": {
+          "type": "string",
+          "description": "The page's file (resource://<project>/<path>): the one it is in"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "no-page": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Name the page's file as `about`"
+      }
+    }
+  },
+  "ShowAnswer": {
+    "kind": "command",
+    "id": "org.statewalker.chat/show-answer",
+    "title": "Show a Tool's Answer",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "description": "The session's view (its surface)"
+        },
+        "call": {
+          "type": "string",
+          "description": "The call there (its slot)"
+        }
+      },
+      "required": ["view", "call"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "shown": {
+          "type": "boolean",
+          "description": "Whether it can be drawn: its text is all there is, else"
+        }
+      },
+      "required": ["shown"]
+    }
+  },
+  "StopSession": {
+    "kind": "command",
+    "id": "org.statewalker.chat/stop",
+    "title": "Stop the Chat",
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The session's id (from list)"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "stopped": {
+          "type": "boolean",
+          "description": "Whether a turn was running"
+        }
+      },
+      "required": ["stopped"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "No session \"{id}\""
+      }
     }
   }
 }

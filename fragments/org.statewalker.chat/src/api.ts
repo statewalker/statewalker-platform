@@ -28,6 +28,9 @@ const SessionSchema = s.object({
   title: s.string({ description: "Its title (empty until its first message)" }),
   created: s.number({ description: "When it was created (ms since the epoch)" }),
   updated: s.number({ description: "When it last changed (ms since the epoch)" }),
+  about: s.optional(
+    s.string({ description: "The file it is about, whose page it is shown in: its resource URI" }),
+  ),
 });
 /** A session, as the list shows it. */
 export type ChatSession = Infer<typeof SessionSchema>;
@@ -154,6 +157,22 @@ export const OpenSession = command("open", {
   output: Surface,
   errors: { "not-found": NotFound },
 });
+/** The caller's own conversation about a page, to show in it (`embed`): another reader of the page has
+ * another. It is a session like the others from its first message on. */
+export const PageChat = command("page", {
+  title: "Ask About This Page",
+  access: "read",
+  embed: "at-once",
+  input: {
+    about: s.optional(
+      s.string({ description: "The page's file (resource://<project>/<path>): the one it is in" }),
+    ),
+  },
+  output: Surface,
+  errors: {
+    "no-page": s.object({}, { description: "Name the page's file as `about`" }),
+  },
+});
 /** Shows what a tool of a session answered, in the session's view: as its command's results are drawn
  * (`resultView`). The command is not run again. */
 export const ShowAnswer = command("show-answer", {
@@ -188,7 +207,8 @@ export interface ChatsApi {
   list(user: string): Promise<ChatSession[]>;
   /** The member's sessions that hold `query`, each with the newest passage that does. */
   search(user: string, query: string): Promise<FoundSession[]>;
-  create(user: string, title: string, now: number): Promise<ChatSession>;
+  /** A new session; with `about`, the member's one about that file, made when there is none. */
+  create(user: string, title: string, now: number, about?: string): Promise<ChatSession>;
   /** A member's session; null for none of theirs with that id. */
   find(user: string, id: string): Promise<ChatSession | null>;
   rename(user: string, id: string, title: string, now: number): Promise<ChatSession>;
@@ -220,6 +240,11 @@ export const SESSION_TYPE = key("session");
 export const SESSION_VIEW_PREFIX = "chat-session-";
 export const sessionView = (user: string, id: string) =>
   `${SESSION_VIEW_PREFIX}${part(user)}-${part(id)}`;
+
+/** The view of a member's conversation about a file (`params.user`, `params.about`), there before its
+ * session is. */
+export const pageChatView = (user: string, uri: string) =>
+  `${SESSION_VIEW_PREFIX}about-${encodeURIComponent(user)}-${uri}`;
 
 /** The client half's components: each draws its view object's whole data model. */
 export const CHAT_SESSION = "ChatSession";

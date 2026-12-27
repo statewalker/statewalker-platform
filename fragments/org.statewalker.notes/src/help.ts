@@ -9,6 +9,7 @@ import {
   NewNote,
   NOTES_TYPE,
   ShowLinks,
+  ShowLinksOf,
   ShowMap,
   ShowNotes,
   ShowTags,
@@ -45,12 +46,12 @@ Settings › Notes sorts the list as added or by the alphabet, and hides the Cop
 - **Links in this note**: where it leads. A file that isn't there is marked.
 - **Named without a link**: the lines that hold its name.
 
-Choose an entry to open its note.
+Choose an entry to open its note. Settings › Notes › **Links under each note** shows the same under the text of every note.
 
 When you rename or move a file or a folder, the links to it change in the notes you may write, and a message says how many. Settings › Notes turns this off.`,
       keywords: ["backlinks", "wiki", "mention", "rename", "move", "reference"],
       views: [LINKS_TYPE],
-      commands: [ShowLinks.id],
+      commands: [ShowLinks.id, ShowLinksOf.id],
     },
     {
       id: "map",

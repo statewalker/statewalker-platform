@@ -374,10 +374,17 @@ export const FirstQuestions = command("first-questions", {
 });
 
 /** An agent plugin a fragment carries (A6): instructions every session gets (as a function, those
- * for the turns of `thread`, `RunTurn`'s: none for the others), the skills it names. A fragment provides one on the workspace; it joins while the fragment is installed. */
+ * for a turn in `thread`, `RunTurn`'s: none for the others), the skills it names. A fragment provides one on the workspace; it joins while the fragment is installed. */
 export interface AgentPluginApi {
   name: string;
-  instructions: string | ((turn: { thread?: string }) => string | undefined);
+  instructions:
+    | string
+    | ((turn: {
+        thread?: string;
+        /** Whose turn it is ("": the runtime's own), and their token, to read as them. */
+        user: string;
+        caller?: string;
+      }) => string | undefined | Promise<string | undefined>);
   skills?: string[];
   agents?: string[];
 }

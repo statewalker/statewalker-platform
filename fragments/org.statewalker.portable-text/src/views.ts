@@ -11,11 +11,12 @@ import {
   Editor,
   editorConflict,
   editorRef,
+  slot,
   text,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
-import { FileContent } from "@statewalker/system.files/api";
+import { BELOW_FILE, FileContent } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { LINKS_FROM_TOP, ID as PORTABLE_TEXT, RICH_TEXT_EDITOR, RUN_CELLS } from "./api.js";
 
@@ -60,10 +61,13 @@ export const views = () => [
     watches: watchesOwn,
     autosave: "save",
     // its `view` blocks and the files it shows (a note in it is drawn by the page)
-    slots: ({ fields, params }) => slotsIn(String(fields.text ?? ""), params.uri),
+    slots: ({ fields, params }) => ({
+      ...slotsIn(String(fields.text ?? ""), params.uri),
+      [BELOW_FILE]: { many: true },
+    }),
     components: (object) => [
       // its tab has the file's name and its Close
-      column("root", ["conflict", "body", "status"]),
+      column("root", ["conflict", "body", "status", "below"]),
       ...editorConflict(),
       {
         id: "body",
@@ -75,6 +79,7 @@ export const views = () => [
         cells: bind("/options/cells"),
       },
       text("status", bind("/status"), "caption"),
+      slot("below", BELOW_FILE),
     ],
     actions: {
       async save({ object, ctx }) {

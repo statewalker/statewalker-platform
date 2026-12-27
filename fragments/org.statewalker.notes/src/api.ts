@@ -12,7 +12,7 @@ import type { AdapterToken, Failed } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.notes";
-const { command, adapter, change, viewObject } = declare(ID);
+const { command, adapter, change, key, viewObject } = declare(ID);
 
 const NoteSchema = s.object({
   id: s.string({ description: "The note's id" }),
@@ -171,6 +171,16 @@ export const ShowLinks = command("show-links", {
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });
 
+/** Shows the links and mentions of one note, for the page of the note itself or another one. */
+export const ShowLinksOf = command("show-links-of", {
+  title: "Links and Mentions",
+  access: "read",
+  embed: "at-once",
+  input: { uri: NoteUri },
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
+  errors: { "no-index": NoIndex },
+});
+
 // ---- tags ----
 
 const Project = s.string({
@@ -284,3 +294,6 @@ export const LinksChanged = change<{ version: number }>("links-changed");
 /** The Links view's type (one object per member) and the client half's component that draws it. */
 export const LINKS_TYPE = viewObject("links-panel").type;
 export const LINKS_PANEL = "NoteLinks";
+/** The same of one note (its view's `params.uri`), and what draws it. */
+export const LINKS_OF_TYPE = key("links-of");
+export const LINKS_OF = "LinksOfNote";

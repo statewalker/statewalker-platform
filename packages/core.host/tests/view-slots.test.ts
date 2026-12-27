@@ -9,6 +9,7 @@ import {
   commandToken,
   contribute,
   defineFragment,
+  filling,
   type Principal,
   Registry,
   resultView,
@@ -21,7 +22,7 @@ import {
 import { column, editorHead, slot, text } from "@statewalker/core.sdk/a2ui";
 import { s } from "@statewalker/core.sdk/schema";
 import type { ViewTarget } from "@statewalker/core.sdk/views";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { RuntimeViews } from "../src/index.js";
 import { Subscriber } from "../src/testing.js";
 import {
@@ -62,7 +63,13 @@ const Find = commandToken("test/find", {
 });
 const Count = token("count");
 /** As `Count`, run as a text that names it is shown; and one that writes. */
-const Quick = commandToken("test/quick", { title: "Quick", access: "read", embed: "at-once" });
+const Quick = commandToken("test/quick", {
+  title: "Quick",
+  access: "read",
+  embed: "at-once",
+  input: Any,
+  output: Any,
+});
 const Headed = commandToken("test/headed", { title: "Headed", access: "read", embed: "at-once" });
 /** Marked as one that reads, though it leaves something behind: no text may run it. */
 const Leaves = commandToken("test/leaves", { title: "Leaves", access: "read" });
@@ -966,6 +973,145 @@ test("what a slot's own call shows has no Close in its head", async () => {
   expect(await parts(shown?.id as string)).toEqual(["root", "head", "head_title"]);
   await run(Headed, {});
   expect(await parts("headed")).toContain("head_close");
+});
+
+/** What fragments show in slot `side` of a `test/noted` view of `of`, and how a page has it run. */
+async function notedBy(
+  args: (of: Json) => Json | undefined,
+  { command: shown = Quick as typeof Quick | typeof Noted, twice = false } = {},
+) {
+  const made = await setup();
+  const { registry, scope, hub, run } = made;
+  let told = 0;
+  const add = (id: string, contributes: Json[]) =>
+    contribute(
+      registry,
+      defineFragment({ id, contributes }) as AnyFragment,
+      async () => undefined,
+      scope,
+    );
+  add("host", [
+    viewType({
+      type: "host/noted",
+      data: [],
+      slots: () => ({ side: {} }),
+      async load() {},
+      components: () => [slot("root", "side")],
+    }),
+    command(Noted, async (ctx, { of }) => ({
+      surfaceId: await ctx
+        .get(Views)
+        .open({ id: `noted:${JSON.stringify(of)}`, type: "host/noted", params: { of } }),
+    })),
+  ]);
+  add("later", [filling(Quick, { slot: "side", title: "Last", order: 9, args: () => undefined })]);
+  add("guest", [
+    filling(shown as typeof Quick, {
+      slot: "side",
+      args: ({ params }) => {
+        told++;
+        return args(params.of);
+      },
+    }),
+  ]);
+  if (twice)
+    add("other", [
+      filling(Quick, { slot: "side", title: "Second", args: () => ({ of: { b: 1 } }) }),
+    ]);
+  const filled = (id: string): Json[] => (hub.get(id)?.data.surface as Json)?.filled ?? [];
+  const fillAll = async (id: string) => {
+    for (const { name } of filled(id))
+      await hub.fill({ slot: name, in: id }, "ann", {
+        known: (c) => registry.command(c),
+        run: (c, a, target) => run({ id: c }, a, target),
+      });
+  };
+  return { ...made, filled, fillAll, told: () => told };
+}
+const Noted = commandToken("host/show", {
+  title: "Noted",
+  access: "read",
+  embed: "at-once",
+  input: Any,
+  output: Any,
+});
+
+test("fragments show what they like in a slot of another's view, each in its own", async () => {
+  const { hub, run, runs, filled, fillAll } = await notedBy((of) => ({ of: { a: of } }), {
+    twice: true,
+  });
+  await run(Noted, { of: 1 });
+  expect(filled("noted:1").map(({ slot: at, title, call }) => [at, title, call.args])).toEqual([
+    ["side", "Quick", { of: { a: 1 } }],
+    ["side", "Second", { of: { b: 1 } }],
+  ]);
+  // nothing runs until a page draws it
+  expect(runs).toEqual([]);
+  await fillAll("noted:1");
+  expect(held(hub, "noted:1").map(({ data }) => data.result)).toEqual([{ a: 1 }, { b: 1 }]);
+});
+
+test("a fragment shows nothing where it says so or fails to say, asked again as the view loads", async () => {
+  let shows = false;
+  const silent = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const { hub, run, filled, fillAll } = await notedBy((of) => {
+    if (of === "bad") throw new Error("no");
+    return shows ? { of: { a: 1 } } : undefined;
+  });
+  await run(Noted, { of: "bad" });
+  expect(filled('noted:"bad"')).toEqual([]);
+  expect(silent).toHaveBeenCalled();
+  silent.mockRestore();
+  await run(Noted, { of: 1 });
+  expect(filled("noted:1")).toEqual([]);
+  shows = true;
+  await hub.reload("noted:1");
+  await fillAll("noted:1");
+  expect(held(hub, "noted:1")).toHaveLength(1);
+});
+
+test("a view that a fragment shows in itself: a line, and no more than so many deep", async () => {
+  // the same again
+  const same = await notedBy((of) => ({ of }), { command: Noted });
+  await same.run(Noted, { of: 1 });
+  await same.fillAll("noted:1");
+  expect(same.inside("noted:1")).toEqual(["(repeated)"]);
+  // another each time
+  const { hub, run, inside, fillAll } = await notedBy((of) => ({ of: of + 1 }), { command: Noted });
+  await run(Noted, { of: 1 });
+  let at = ["noted:1"];
+  let deep = 0;
+  while (at.length && !at[0]?.startsWith("(") && deep < 10) {
+    await fillAll(at[0] as string);
+    at = inside(at[0] as string);
+    deep++;
+  }
+  expect(at).toEqual(["(deep)"]);
+  expect(hub.list()).toHaveLength(MAX_DEPTH + 2);
+});
+
+test("what a fragment shows takes no room from what the view's own calls show", async () => {
+  const { hub, run, filled, fillAll } = await notedBy(() => ({ of: { a: 1 } }));
+  await run(Noted, { of: 1 });
+  const [guest] = filled("noted:1");
+  expect(guest).toBeDefined();
+  await fillAll("noted:1");
+  await run(ShowPage, { page: "a" }, { slot: "side", in: "noted:1" });
+  // one in the view's own slot, one in the guest's
+  expect(held(hub, "noted:1")).toHaveLength(2);
+});
+
+test("a fragment fills a slot with a command once", () => {
+  const twice = () => {
+    const it = filling(Quick, { slot: "side", args: () => ({}) });
+    contribute(
+      new Registry(),
+      defineFragment({ id: "x", contributes: [it, it] }) as AnyFragment,
+      async () => undefined,
+      {} as CommandScope,
+    );
+  };
+  expect(twice).toThrow(/fills slot "side" twice/);
 });
 
 test("a file is the same one in its editor and where it is only shown", () => {

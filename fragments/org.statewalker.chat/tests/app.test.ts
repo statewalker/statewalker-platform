@@ -12,15 +12,18 @@ import { s } from "@statewalker/core.sdk/schema";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { Questions } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import markdownRuntime from "@statewalker/fragment.markdown";
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import agentsRuntime from "@statewalker/system.agents";
 import { Agents } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import filesRuntime from "@statewalker/system.files";
-import { WriteFile } from "@statewalker/system.files/api";
+import { BELOW_FILE, OpenResource, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   DeleteSession,
@@ -29,6 +32,7 @@ import {
   ListSessions,
   NewSession,
   OpenSession,
+  PageChat,
   RenameSession,
   SendMessage,
   SessionHistory,
@@ -364,4 +368,134 @@ test("a message can name the files the member's agent may read, by their names",
   // where no files are, none
   const bare = await chatRuntime();
   expect(await bare.run(FindFiles, { query: "" })).toEqual({ files: [] });
+});
+
+/** The notes project with a page, on a harness whose turns answer `answers` one after another. */
+async function pageRuntime(text: string, answers: (() => string)[] = []) {
+  const turns: { text: string; thread?: string; told?: string }[] = [];
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            clear: async () => undefined,
+            send: async (_: Json, said: string, __: Json, host: Json, thread?: string) => {
+              turns.push({ text: said, thread, told: await host.instructions() });
+              const answer = answers[turns.length - 1]?.() ?? "yes";
+              const at = turns.length;
+              return [
+                { role: "user", text: said, at },
+                { role: "agent", text: answer, at },
+              ];
+            },
+          }) as never,
+      }),
+    ],
+  });
+  const markdown = withServer(markdownRuntime, markdownServer);
+  const app = await testApplication(
+    [l10n, workbench, files, markdown, harness, assistant, chat] as never,
+    { owner: "alice" },
+  );
+  await app.call("share", "bob", "write");
+  const uri = "resource://notes/Lamp room.md";
+  const run = (user: string, token: { id: string }, args: object = {}) =>
+    app.runAs(user, token, args) as Promise<Json>;
+  await run("alice", WriteFile, { uri, text });
+  const { surfaceId: page } = await run("alice", OpenResource, { uri });
+  const tab = new Subscriber("tab", await app.connect());
+  await tab.until(() => tab.model(page)?.surface);
+  /** The chats in the page, of whom. */
+  const chats = () => tab.surfaces().filter((s) => /^slot:.*:chat-session-about-/.test(s));
+  return { app, run, page, tab, uri, turns, chats };
+}
+
+const BLOCK = "# Lamp\n\n```view\ncommand: org.statewalker.chat/page\n```\n";
+
+test("a page holds a chat about itself, each reader's own, kept from its first message on", async () => {
+  const { app, run, page, tab, uri, turns, chats } = await pageRuntime(BLOCK);
+  const { slotsIn } = await import("@statewalker/system.files/embedded-calls");
+  const [slot] = Object.keys(slotsIn(BLOCK, uri));
+  await tab.act(dialogsView("alice"), "fill", { view: page, slot });
+  await tab.until(() => tab.model(chats()[0] ?? "")?.labels);
+  const [own] = chats() as [string];
+  expect(tab.model(own)).toMatchObject({ about: uri, session: "", events: [] });
+  // shown, it keeps nothing
+  expect((await run("alice", ListSessions)).sessions).toEqual([]);
+  await tab.act(own, "send", { text: "  " });
+  expect((await run("alice", ListSessions)).sessions).toEqual([]);
+  await tab.act(own, "send", { text: "what is it?" });
+  await tab.until(() => tab.model(own)?.events.length === 2);
+  await tab.act(own, "send", { text: "and why?" });
+  await tab.until(() => tab.model(own)?.events.length === 4);
+  const { sessions } = await run("alice", ListSessions);
+  expect(sessions).toMatchObject([{ title: "what is it?", about: uri }]);
+  // the agent is told which page it is in, as its tools name it
+  expect(turns.map((t) => t.thread)).toEqual(
+    Array(2).fill(`org.statewalker.chat/${sessions[0].id}`),
+  );
+  expect(turns[0]?.told).toContain('"/notes/Lamp room.md"');
+  // deleted from the list, the page's chat starts over
+  await run("alice", DeleteSession, { id: sessions[0].id });
+  await tab.until(() => tab.model(own)?.events.length === 0);
+  await tab.act(own, "send", { text: "again" });
+  await tab.until(() => tab.model(own)?.events.length === 2);
+  app.sleep();
+});
+
+test("two readers of a page have two chats: neither sees nor finds the other's", async () => {
+  const { app, run, uri } = await pageRuntime("# Lamp");
+  const alice = (await run("alice", PageChat, { about: uri })).surfaceId;
+  const bob = (await run("bob", PageChat, { about: uri })).surfaceId;
+  expect(alice).not.toBe(bob);
+  const { id } = await run("alice", NewSession);
+  await run("alice", SendMessage, { id, text: "hi" });
+  // a session that is about no page tells the agent of none
+  const { turns, run: runs } = await pageRuntime("# Lamp");
+  const other = await runs("alice", NewSession);
+  await runs("alice", SendMessage, { id: other.id, text: "hi" });
+  expect(turns[0]?.told ?? "").not.toContain("inside a page");
+  app.sleep();
+});
+
+test("a chat that names no page says so; under every page's editor when the setting says so", async () => {
+  const { run, page, tab, uri, chats } = await pageRuntime("# Lamp");
+  await expect(run("alice", PageChat)).rejects.toMatchObject({ code: "no-page" });
+  await expect(run("alice", PageChat, { about: "https://a.b" })).rejects.toMatchObject({
+    code: "no-page",
+  });
+  const filled = () => tab.model(page)?.surface?.filled ?? [];
+  expect(filled()).toEqual([]);
+  await run("alice", SetSetting, {
+    key: "org.statewalker.chat/under-pages",
+    value: true,
+    scope: "workspace",
+  });
+  await tab.until(() => filled().length === 1);
+  expect(filled()[0]).toMatchObject({ slot: BELOW_FILE, call: { args: { about: uri } } });
+  await tab.act(dialogsView("alice"), "fill", { view: page, slot: filled()[0].name });
+  await tab.until(() => chats().length === 1);
+});
+
+test("a page's chat whose answer shows the page: a line the second time", async () => {
+  const { page, tab, uri, chats } = await pageRuntime(BLOCK, [
+    () => `Here:\n\n\`\`\`view\ncommand: system.files/show-file\nargs: { uri: "${uri}" }\n\`\`\``,
+  ]);
+  const { slotsIn } = await import("@statewalker/system.files/embedded-calls");
+  const fill = async (view: string, text: string, from?: string) => {
+    for (const slot of Object.keys(slotsIn(text, from)))
+      await tab.act(dialogsView("alice"), "fill", { view, slot });
+  };
+  await fill(page, BLOCK, uri);
+  await tab.until(() => tab.model(chats()[0] ?? "")?.labels);
+  const [own] = chats() as [string];
+  await tab.act(own, "send", { text: "show it" });
+  await tab.until(() => tab.model(own)?.events.length === 2);
+  await fill(own, tab.model(own)?.events[1].text);
+  const inside = () => tab.surfaces().filter((s) => tab.model(s)?.surface?.in?.view === own);
+  await tab.until(() => inside().length === 1);
+  expect(tab.model(inside()[0] as string).why).toBe("repeated");
 });

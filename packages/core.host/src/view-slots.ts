@@ -7,7 +7,8 @@
 //   - a call, or a view, already in the chain from the outermost view down is not shown again;
 //   - a chain is at most MAX_DEPTH slots deep: a call whose arguments change each time ends there;
 //   - an outermost view holds at most MAX_FILLINGS of them, for each member; one that goes on
-//     growing (a chat) says of what part each slot is (`ViewSlot.part`), and each part holds that.
+//     growing (a chat) says of what part each slot is (`ViewSlot.part`), and each part holds that;
+//     so does each thing a fragment shows in it unasked (`filling()`).
 // A link stands in the place of what is not shown.
 
 import type { SlotTarget, ViewRef } from "@statewalker/core.sdk/views";

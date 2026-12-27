@@ -19,7 +19,7 @@ import type { AskCaller, MenuGroup, MenuItem, SettingSpec, SettingsGroup } from 
 import type { JsonSchema } from "./json-schema.js";
 import type { CallPlace } from "./runtime-api.js";
 import type { CommandAccess, HttpRoute } from "./tokens.js";
-import type { ViewType } from "./views.js";
+import type { SlotFilling, ViewType } from "./views.js";
 
 /** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
  * whether the namespace's owner gave it (the fragment or a sidecar of it) or a pack. */
@@ -109,6 +109,7 @@ export class Registry {
   #viewTypes = new Map<string, ViewType & { source: string }>();
   #menus: (MenuItem & { source: string })[] = [];
   #menuGroups: (MenuGroup & { source: string })[] = [];
+  #fillings: (SlotFilling & { source: string })[] = [];
   #settingsGroups: (SettingsGroup & { source: string })[] = [];
   #settings: (SettingSpec & { source: string })[] = [];
   #bundles: Bundle[] = [];
@@ -172,6 +173,17 @@ export class Registry {
     })[])
       if (g.menu === menu && !byId.has(g.id)) byId.set(g.id, g);
     return [...byId.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
+  addFilling(filling: SlotFilling & { source: string }): void {
+    this.#fillings.push(filling);
+  }
+
+  /** What fragments show in `slot`, by order; what runs a command that is not there is left out. */
+  fillings(slot: string): (SlotFilling & { source: string })[] {
+    return this.#fillings
+      .filter((f) => f.slot === slot && this.#commands.has(f.command))
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }
 
   addMessages(bundle: Bundle): void {

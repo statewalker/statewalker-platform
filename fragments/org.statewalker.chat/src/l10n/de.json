@@ -36,5 +36,11 @@
   "session.files": "Dateien und Ordner",
   "session.noFiles": "Keine Datei mit diesem Namen",
   "session.placeholderFiles": "Fragen Sie etwas, @ nennt eine Datei",
-  "session.failed": "Fehlgeschlagen"
+  "session.failed": "Fehlgeschlagen",
+  "session.placeholderPage": "Fragen Sie etwas zu dieser Seite",
+  "settings.under-pages.title": "Unter einer Seite Fragen zu ihr stellen",
+  "settings.under-pages.description": "Zeigt unter dem Editor einer Datei einen Chat über sie: für jede Person einen eigenen",
+  "error.no-page": "Geben Sie die Datei der Seite als `about` an",
+  "fillings.file.below.org.statewalker.chat/page": "Fragen Sie etwas zu dieser Seite",
+  "settingsGroups.chat.title": "Chat"
 }

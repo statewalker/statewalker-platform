@@ -30,9 +30,16 @@ export function isOwnConnectionView(
 
 /** What the hub sent with a surface (core.host's `SurfaceTab`): its view type, the type's title,
  * translated, and icon, where it would like to open, and the slot it is shown in. */
-function tabOf(
-  model: unknown,
-): { type?: unknown; title?: unknown; icon?: unknown; place?: unknown; in?: unknown } | undefined {
+function tabOf(model: unknown):
+  | {
+      type?: unknown;
+      title?: unknown;
+      icon?: unknown;
+      place?: unknown;
+      in?: unknown;
+      filled?: unknown;
+    }
+  | undefined {
   const tab = (model as { surface?: unknown } | undefined)?.surface;
   return tab && typeof tab === "object" ? tab : undefined;
 }
@@ -79,6 +86,11 @@ export const pageSurfaces = {
   ): { view?: string | null; slot?: string; order?: number; one?: boolean } | undefined {
     const at = tabOf(model)?.in;
     return at && typeof at === "object" ? at : undefined;
+  },
+  /** What fragments show in a surface's slots (`/surface`). */
+  filled(model: unknown): readonly { slot?: string; name: string; title: string }[] {
+    const filled = tabOf(model)?.filled;
+    return Array.isArray(filled) ? filled : [];
   },
   /** The outermost view a surface is in: itself, when it is in no slot. */
   outermost(surfaceId: string, model: (surfaceId: string) => unknown): string {
