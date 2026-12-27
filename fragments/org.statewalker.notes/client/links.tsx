@@ -1,11 +1,11 @@
 // The Links panel: what links to the note worked in, what it links to, and who names it without a
 // link. It follows the editor in front, as the Outline does. The mentions are looked for only once they are opened.
 
-import { openFile, useModel, useWorkedFile } from "@statewalker/core.shell.browser";
+import { openFile, useModel, useViewState, useWorkedFile } from "@statewalker/core.shell.browser";
 import { Tree, TreeGroup, TreeItem, TreeItemContent } from "@statewalker/core.ui.view-shadcn";
 import { isNote } from "@statewalker/system.files/addresses";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { type LinkPlace, ListLinks, ListMentions, type NoteLink } from "../src/api.js";
 import { entry, nameAt, type PanelProps, Place, Said, uriIn, useAsked, usePanel } from "./panel.js";
 
@@ -49,7 +49,10 @@ export function LinksOf(props: PanelProps) {
   const { file } = props;
   const { rev, t } = usePanel(props);
   const uri = file && isNote(file) ? file : undefined;
-  const [open, setOpen] = useState<readonly string[]>(["backlinks", "links"]);
+  const [open, setOpen] = useViewState<readonly string[]>(props.surfaceId, "open", [
+    "backlinks",
+    "links",
+  ]);
   const { value, error } = useAsked<{ backlinks: LinkPlace[]; links: NoteLink[]; more?: boolean }>(
     ListLinks,
     uri ? { uri } : undefined,

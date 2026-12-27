@@ -148,6 +148,22 @@ export type ViewChange =
   // biome-ignore lint/suspicious/noExplicitAny: each change's filter takes that change's payload
   | { readonly change: string; readonly when: ChangeFilter<any> };
 
+/** What a page keeps of a view it draws, beside the view object's own values: where it is scrolled,
+ * an editor's cursor and folds, a zoom. By part (`InstanceContext.state`, the page's `useViewState`),
+ * each any JSON. */
+export type ViewState = Readonly<Record<string, unknown>>;
+
+const VIEW_STATE = "view-state:";
+
+/** The id of the view object that holds `user`'s state of the view `view` ("" where nobody signs
+ * in): `{ view, state, page }`, sent to that member's pages alone. It ends with the view's id, so an
+ * address in it is still seen where the runtime hides what a member may not read. */
+export const viewStateId = (user: string, view: string): string =>
+  `${VIEW_STATE}${encodeURIComponent(user)}:${view}`;
+
+/** Whether `id` is of such an object: read by the page, never a panel. */
+export const isViewStateId = (id: string): boolean => id.startsWith(VIEW_STATE);
+
 /** Whether `on` (`ViewType.on`) reloads an open object for `change`, announced with `payload`.
  * `params` is the object's, or the function that reads them: called only for a filter. */
 export function reloadsOn(

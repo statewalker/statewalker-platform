@@ -12,7 +12,7 @@ import { activate, SearchHits, SearchPanel, start } from "../client/client.js";
 import { SEARCH_HITS, SEARCH_PANEL, SEARCH_TYPE, Status, searchView, Unread } from "../src/api.js";
 import fragment from "../src/index.js";
 
-const VIEW = searchView("alice");
+let VIEW = searchView("alice");
 
 const opened = vi.hoisted(() => vi.fn());
 vi.mock("@statewalker/core.shell.browser", async (original) => ({
@@ -20,7 +20,10 @@ vi.mock("@statewalker/core.shell.browser", async (original) => ({
   openFile: opened,
 }));
 
+let member = 0;
 afterEach(() => {
+  // what a view keeps is its member's: the next test is of another
+  VIEW = searchView(`alice${++member}`);
   document.body.innerHTML = "";
 });
 

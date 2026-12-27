@@ -4,6 +4,8 @@
 
 import type { DocumentPlace, GoToPlace } from "@statewalker/core.sdk/client";
 
+import { viewStates } from "./view-states.js";
+
 /** A document as a panel of this page shows it: a tab shows one after another. */
 export interface ShownDocument {
   panelId: string;
@@ -40,6 +42,7 @@ export class Places {
 
   /** Shows `place` in the document `at`, at once or as soon as it can. */
   go(at: ShownDocument, place: DocumentPlace): void {
+    viewStates.going(at.surfaceId);
     const shown = [...this.#told.values()].find((told) => same(told, at));
     this.#asked = shown ? undefined : { ...at, place };
     shown?.go(place);

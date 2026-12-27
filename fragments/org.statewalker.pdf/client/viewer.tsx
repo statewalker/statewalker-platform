@@ -5,7 +5,12 @@
 
 import { createPluginRegistration } from "@embedpdf/core";
 import { EmbedPDF } from "@embedpdf/core/react";
-import { type PdfDocumentObject, PdfErrorCode, type PdfErrorReason } from "@embedpdf/models";
+import {
+  type PdfDocumentObject,
+  PdfErrorCode,
+  type PdfErrorReason,
+  type Rotation,
+} from "@embedpdf/models";
 import {
   DocumentManagerPluginPackage,
   useDocumentManagerCapability,
@@ -39,7 +44,12 @@ import {
   ZoomPluginPackage,
 } from "@embedpdf/plugin-zoom/react";
 import { type DocumentPlace, type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
-import { useDocument, useModel } from "@statewalker/core.shell.browser";
+import {
+  useDocument,
+  useInstanceState,
+  useModel,
+  useViewState,
+} from "@statewalker/core.shell.browser";
 import { Button, Input } from "@statewalker/core.ui.view-shadcn";
 import {
   Failed,
@@ -77,11 +87,18 @@ const AUTOMATIC = "automatic" as ZoomLevel;
 export type T = (key: LabelKey) => string;
 /** The frame's texts: it asks for keys of the viewers it serves, and those it uses here are ours. */
 const frameText = (t: T) => t as Translate;
-/** Where the reader is, kept while a changed file is opened again. */
+/** Where the reader is: a changed file is opened there again, and so is the view drawn anew. */
 interface Reading {
+  /** The first page in sight, and how far down it. */
   page: number;
+  y?: number;
   zoom: ZoomLevel;
+  rotation?: Rotation;
 }
+const isReading = (v: unknown): v is Reading => {
+  const { page, y = 0, zoom } = (v ?? {}) as Partial<Reading>;
+  return Number.isInteger(page) && Number.isFinite(y) && /^(string|number)$/.test(typeof zoom);
+};
 
 const plugins = () => [
   createPluginRegistration(DocumentManagerPluginPackage),
@@ -107,7 +124,13 @@ export default function PdfViewer(props: ComponentProps) {
     labels?: Partial<Record<LabelKey, string>>;
   };
   const t = useCallback((key: LabelKey) => labels?.[key] ?? LABELS[key] ?? key, [labels]) as T;
-  const at = useRef<Reading>({ page: 1, zoom: AUTOMATIC });
+  const state = useInstanceState(props.surfaceId);
+  const [first] = useState((): Reading => {
+    const kept = state.get("reading");
+    return isReading(kept) ? kept : { page: 1, zoom: AUTOMATIC };
+  });
+  const at = useRef(first);
+  useEffect(() => state.keep("reading", () => at.current), [state]);
   /** One key per file read: a changed file is opened from the start, by an engine of its own. */
   const file = reading.status === "read" ? reading.file : undefined;
   const opened = useRef({ file, n: 0 });
@@ -242,7 +265,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   const { state: zoomed, provides: zoom } = useZoom(DOCUMENT);
   const { rotation, provides: rotate } = useRotate(DOCUMENT);
   const { provides: selection } = useSelectionCapability();
-  const [strip, setStrip] = useState(false);
+  const [strip, setStrip] = useViewState(surfaceId, "strip", false);
   const [finding, setFinding] = useState(false);
   const [selected, setSelected] = useState(false);
   const [bookmarks, setBookmarks] = useState<readonly Bookmark[]>([]);
@@ -258,7 +281,9 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     [scroll],
   );
 
-  // a changed file is opened where the reader was
+  // turned pages are laid out anew: the reader stays on the page
+  const turning = useRef<number>(undefined);
+  // the file is opened where the reader was
   const from = useRef<Reading | undefined>(at.current);
   const { provides: scrolling } = useScrollCapability();
   useEffect(
@@ -268,26 +293,45 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         if (!isInitial || !to) return;
         from.current = undefined;
         if (to.zoom !== AUTOMATIC) zoom?.requestZoom(to.zoom);
-        if (to.page > 1) go({ page: Math.min(to.page, pdf.pageCount), y: 0 });
+        const page = Math.min(to.page, pdf.pageCount);
+        if (to.rotation) {
+          turning.current = page;
+          rotate?.setRotation(to.rotation);
+        } else if (page > 1 || to.y) go({ page, y: page === to.page ? (to.y ?? 0) : 0 });
       }),
-    [scrolling, zoom, go, pdf],
+    [scrolling, zoom, rotate, go, pdf],
   );
   const goTo = useCallback(
     ({ page: to }: DocumentPlace) => {
       if (!to) return;
       const there = Math.min(to, pdf.pageCount);
       // the pages are not laid out yet
-      if (from.current) from.current = { ...from.current, page: there };
+      if (from.current) from.current = { ...from.current, page: there, y: 0 };
       else go({ page: there, y: 0 });
     },
     [go, pdf],
   );
+  const { zoomLevel } = zoomed;
+  const state = useInstanceState(surfaceId);
   useEffect(() => {
-    if (!from.current) at.current = { page, zoom: zoomed.zoomLevel };
-  }, [page, zoomed.zoomLevel, at]);
+    if (from.current) return;
+    at.current = { ...at.current, zoom: zoomLevel, rotation };
+    state.changed();
+  }, [zoomLevel, rotation, at, state]);
+  useEffect(
+    () =>
+      scrolling?.onScroll(({ metrics }) => {
+        const [first] = metrics.pageVisibilityMetrics;
+        if (from.current || !first) return;
+        // the plugin counts from the page's top without the gap above the first one
+        const { scaled, viewportY } = first;
+        const y = (scaled.pageY - viewportY - GAP) / scaled.scale;
+        at.current = { ...at.current, page: first.pageNumber, y };
+        state.changed();
+      }),
+    [scrolling, at, state],
+  );
 
-  // turned pages are laid out anew: the reader stays on the page
-  const turning = useRef<number>(undefined);
   useEffect(() => {
     const to = turning.current;
     if (to === undefined) return;
@@ -444,6 +488,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         {/* the pages are placed by the plugin: the browser would follow a clicked link instead */}
         <Viewport
           documentId={DOCUMENT}
+          data-keeps-scroll=""
           className="size-full overflow-auto bg-muted/40 [overflow-anchor:none]"
         >
           <ZoomGestureWrapper documentId={DOCUMENT}>

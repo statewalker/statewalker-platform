@@ -35,6 +35,7 @@ import { blocksToMarkdown } from "./markdown.js";
 import { nodes, Page } from "./nodes.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
+import { type KeptSelection, keptSelection, selectionOf } from "./selection.js";
 import { Content, DocumentUri, Embeds, MAX_EMBEDS } from "./static.js";
 import {
   type Shown as Card,
@@ -115,6 +116,7 @@ function RichText({
   setReading,
   context,
   leaving,
+  cursor,
   onChange,
   onSave,
 }: {
@@ -122,6 +124,8 @@ function RichText({
   setReading(on: boolean): void;
   /** Given what writes at once the edit still waiting for its pause: called as the editor closes. */
   leaving: { flush?(): void };
+  /** Where the cursor is, in this text; the editor starts there. */
+  cursor: { at?: KeptSelection | undefined };
   context: InstanceContext;
   onChange(markdown: string): void;
   onSave(): void;
@@ -165,6 +169,8 @@ function RichText({
   // An editor belongs to the document it was started with (RichText's key): once another writer's
   // text has replaced it, what it still reports is dropped, never saved over that text.
   const gone = useRef(false);
+  /** The pointer is down: it says where the cursor goes. */
+  const pressed = useRef(false);
   useEffect(() => {
     gone.current = false;
     return () => {
@@ -199,6 +205,10 @@ function RichText({
       className="sw-fill flex min-h-64 flex-col overflow-hidden bg-background"
       data-testid="portable-text-editor"
       data-reading={reading || undefined}
+      onPointerDownCapture={() => {
+        pressed.current = true;
+        addEventListener("pointerup", () => (pressed.current = false), { once: true });
+      }}
       onKeyDownCapture={(e) => {
         // the page runs the keys pressed elsewhere in the view
         const where = typedIn(e.target);
@@ -222,6 +232,21 @@ function RichText({
                 <EventListenerPlugin
                   on={(event) => {
                     if (gone.current) return;
+                    if (event.type === "ready" && editor.current) {
+                      const { value } = editor.current.getSnapshot().context;
+                      const at = selectionOf(cursor.at, value);
+                      // not the focus: a view that is drawn does not take it
+                      if (at) editor.current.send({ type: "select", at });
+                    } else if (event.type === "focused" && !pressed.current && editor.current) {
+                      // by the keyboard or the page: the browser puts the cursor at the start
+                      const { value } = editor.current.getSnapshot().context;
+                      const at = selectionOf(cursor.at, value);
+                      if (at) editor.current.send({ type: "select", at });
+                    } else if (event.type === "selection" && editor.current) {
+                      const { value, selection } = editor.current.getSnapshot().context;
+                      if (selection) cursor.at = keptSelection(selection, value);
+                      context.state?.changed();
+                    }
                     if (/^(ready|operation|mutation|selection|value changed)$/.test(event.type))
                       outline();
                     if (event.type === "mutation") changed();
@@ -382,13 +407,19 @@ export function activate(renderer: ClientRenderer): void {
         placeholder: props.placeholder,
         fromTop: !!props.fromTop,
         ask: props.cells === "ask",
-        reading: false,
+        reading: context.state?.get("reading") === true,
       };
+      const cursor = { at: context.state?.get("cursor") as KeptSelection | undefined };
+      const unkeep = [
+        context.state?.keep("reading", () => shown.reading || undefined),
+        context.state?.keep("cursor", () => cursor.at),
+      ];
       // the Markdown these blocks save as
       let current = props.text ?? "";
       const draft = draftText(context, "text", props.text ?? "", (text) => {
         if (text === current) return;
         current = text;
+        cursor.at = undefined;
         shown = { ...shown, document: readDocument(text), revision: shown.revision + 1 };
         render();
       });
@@ -401,9 +432,11 @@ export function activate(renderer: ClientRenderer): void {
             setReading={(reading) => {
               leaving.flush?.();
               shown = { ...shown, reading };
+              context.state?.changed();
               render();
             }}
             leaving={leaving}
+            cursor={cursor}
             context={context}
             onChange={(markdown) => {
               if (markdown === current) return;
@@ -432,6 +465,7 @@ export function activate(renderer: ClientRenderer): void {
           leaving.flush?.();
           draft.flush();
           draft.dispose();
+          for (const off of unkeep) off?.();
           // not while React renders the page (a surface's update): after it
           queueMicrotask(() => root.unmount());
         },

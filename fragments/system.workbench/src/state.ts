@@ -194,6 +194,7 @@ export class WorkbenchState implements WorkbenchApi {
 
   async moved(from: string, to: string): Promise<void> {
     const views = this.#workspace.require(Views);
+    await views.moveStates?.(from, to);
     // shown before `from` closes: a page is told of the move first
     for (const user of this.#tabs.moved(from, to)) {
       const id = await views.open(

@@ -6,7 +6,7 @@
 // icon), not the client half's.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
+import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Button,
   Collapsible,
@@ -221,8 +221,18 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const results = (model.results ?? null) as Hit[] | null;
   const busy = model.busy === true;
   const reader = model.reader === true;
-  const [query, setQuery] = useState(String(model.query ?? ""));
-  const [under, setUnder] = useState(String(model.under ?? ""));
+  // what is typed, until another search was asked for meanwhile
+  const asks = { query: String(model.query ?? ""), under: String(model.under ?? "") };
+  const of = JSON.stringify(asks);
+  const [typed, setTyped] = useViewState(
+    surfaceId,
+    "typed",
+    { ...asks, of },
+    (kept) => (kept as { of?: string } | null)?.of === of,
+  );
+  const { query, under } = typed;
+  const setQuery = (query: string) => setTyped((last) => ({ ...last, query, of }));
+  const setUnder = (under: string) => setTyped((last) => ({ ...last, under, of }));
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
   const [reading, setReading] = useState<Reading[] | null>(null);
   const [turned, setTurned] = useState(0);

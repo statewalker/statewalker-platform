@@ -93,6 +93,8 @@ function Drawn({ map, label }: { map: Links; label: string }) {
     const el = frame.current;
     if (!el || !size) return;
     const seen = new ResizeObserver(() => {
+      // its reader moved it: it stays there
+      if (el.scrollLeft || el.scrollTop) return;
       el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
       el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
     });

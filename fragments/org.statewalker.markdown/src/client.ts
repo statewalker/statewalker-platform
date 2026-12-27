@@ -313,6 +313,7 @@ export function activate(renderer: ClientRenderer): void {
           },
         },
         {
+          state: context.state,
           tools: (tools) => context.tools?.(tools),
           more: formatting(() => editor.view),
           places: (go) =>

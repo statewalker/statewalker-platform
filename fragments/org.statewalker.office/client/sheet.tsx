@@ -8,10 +8,10 @@ import {
   XlsxViewerProvider,
 } from "@extend-ai/react-xlsx";
 import type { DocumentPlace } from "@statewalker/core.sdk/client";
-import { useDocument } from "@statewalker/core.shell.browser";
+import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import { Tabs, TabsList, TabsTrigger } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { decodeText, parseCsv, rowOfLine, workbookOf } from "./csv.js";
 import {
   Failed,
@@ -65,7 +65,7 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
         surfaceId={surfaceId}
         t={t}
         uri={file.uri}
-        bar={<SheetZoom t={t} />}
+        bar={<SheetZoom surfaceId={surfaceId} t={t} />}
         foot={<SheetTabs />}
       >
         <SheetOutline surfaceId={surfaceId} rows={book.rows} />
@@ -87,14 +87,30 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
   );
 }
 
-function SheetZoom({ t }: { t: Translate }) {
+function SheetZoom({ surfaceId, t }: { surfaceId: string; t: Translate }) {
   const { zoomScale, setZoomScale } = useXlsxViewerZoom();
+  const { tabs } = useXlsxViewer();
+  const [kept, keep] = useViewState(surfaceId, "zoom", 0);
+  const read = tabs.length > 0;
+  const wanted = useRef(kept);
+  const set = useRef(setZoomScale);
+  set.current = setZoomScale;
+  // the zoom it was left at, once the engine read the workbook
+  useEffect(() => {
+    if (!read || !wanted.current) return;
+    set.current(wanted.current);
+    wanted.current = 0;
+  }, [read]);
   return (
     <ZoomControl
       t={t}
       zoom={zoomScale}
       percent={zoomScale}
-      onZoom={(zoom) => typeof zoom === "number" && setZoomScale(zoom)}
+      onZoom={(zoom) => {
+        if (typeof zoom !== "number") return;
+        setZoomScale(zoom);
+        keep(zoom);
+      }}
     />
   );
 }
@@ -109,6 +125,17 @@ function SheetOutline({ surfaceId, rows }: { surfaceId: string; rows?: string[][
   show.current = setActiveTabIndex;
   const highlight = useRef(highlightRanges);
   highlight.current = highlightRanges;
+  // the sheet it was left on, once the engine read the workbook; before a place asked for
+  const [sheet, keepSheet] = useViewState(surfaceId, "sheet", "");
+  const wanted = useRef<string | undefined>(sheet);
+  useEffect(() => {
+    if (!names) return;
+    const all = names.split("\n");
+    const left = wanted.current ? all.indexOf(wanted.current) : -1;
+    wanted.current = undefined;
+    if (left >= 0 && left !== activeTabIndex) show.current(left);
+    else keepSheet(all[activeTabIndex] ?? "");
+  }, [names, activeTabIndex, keepSheet]);
   const outline = useMemo(
     () => ({
       entries: names ? names.split("\n").map((label, i) => ({ id: String(i), label })) : [],

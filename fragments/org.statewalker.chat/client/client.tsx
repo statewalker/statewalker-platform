@@ -4,7 +4,15 @@
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { Embed, openFile, runOn, Slot, useInSlot, useModel } from "@statewalker/core.shell.browser";
+import {
+  Embed,
+  openFile,
+  runOn,
+  Slot,
+  useInSlot,
+  useModel,
+  useViewState,
+} from "@statewalker/core.shell.browser";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -321,9 +329,8 @@ export function ChatSession(view: ComponentProps) {
   const current = (Array.isArray(model.current) ? model.current : []) as SessionEvent[];
   const steps = stepsOf([...events, ...current]);
   // the tool calls folded or unfolded here, by name: they stay so when their turn ends
-  const [unfolded, setUnfolded] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const unfold = (call: string, open: boolean) =>
-    setUnfolded((all) => new Map(all).set(call, open));
+  const [unfolded, setUnfolded] = useViewState<Record<string, boolean>>(surfaceId, "unfolded", {});
+  const unfold = (call: string, open: boolean) => setUnfolded((all) => ({ ...all, [call]: open }));
   const questions = (model.questions ?? []) as string[];
   const busy = model.busy === true;
   // the agent's text of the running turn, once it starts to come
@@ -331,7 +338,10 @@ export function ChatSession(view: ComponentProps) {
   const streamed = current.map((e) => e.text).join("\n").length;
   const stopped = model.stopped === true;
   const unsent = (model.unsent ?? []) as Unsent[];
-  const [text, setText] = useState("");
+  // what is typed and not sent; and, for a view drawn again, what waited to be: it is not sent by
+  // itself then, as another page of its member may start from it too
+  const [draft, keepDraft] = useViewState(surfaceId, "text", "");
+  const [text, setText] = useState(draft);
   const [failed, setFailed] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(0);
@@ -358,6 +368,10 @@ export function ChatSession(view: ComponentProps) {
   // what the runtime did not take: refused, or (`since`: the last event then) the connection was
   // lost before its outcome came, and it may have been sent
   const [lost, setLost] = useState<{ id: number; text: string; since?: number }[]>([]);
+  useEffect(() => {
+    const refused = lost.filter((m) => m.since === undefined);
+    keepDraft([...[...refused, ...queue].map((m) => m.text), text].filter(Boolean).join("\n\n"));
+  }, [text, queue, lost, keepDraft]);
   const sent = (m: { text: string; since?: number }) => {
     const { text: said, since } = m;
     if (since === undefined) return false;
@@ -498,7 +512,7 @@ export function ChatSession(view: ComponentProps) {
                 key={step.call ?? `tool-${i}`}
                 step={step}
                 labels={labels}
-                chosen={unfolded.get(step.call ?? `tool-${i}`)}
+                chosen={unfolded[step.call ?? `tool-${i}`]}
                 toggle={(open) => unfold(step.call ?? `tool-${i}`, open)}
                 view={view}
               />
@@ -754,7 +768,7 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
   const labels = (model.labels ?? {}) as Labels;
   const sessions = (model.sessions ?? []) as Session[];
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useViewState(surfaceId, "find", "");
   const query = typed.trim();
   // asked again when the sessions change: a chat may say it now, or be gone
   const changed = sessions.map((s) => `${s.id}@${s.updated}`).join();

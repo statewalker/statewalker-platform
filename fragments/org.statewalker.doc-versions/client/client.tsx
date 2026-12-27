@@ -6,7 +6,7 @@
 
 import { fromBase64 } from "@statewalker/core.sdk";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { PAGE, runOn, useModel } from "@statewalker/core.shell.browser";
+import { PAGE, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -111,7 +111,7 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
     runOn(client, surfaceId, name, input as never);
   };
   const versions = m.versions ?? [];
-  const [name, setName] = useState("");
+  const [name, setName] = useViewState(surfaceId, "name", "");
   const [naming, setNaming] = useState<string>();
   const [restoring, setRestoring] = useState<Version>();
   /** The first version of a comparison, while the second is chosen. */

@@ -243,6 +243,8 @@ export function PageControl(p: {
 }
 
 export type Zoom = number | "automatic" | "fit-width" | "fit-page";
+export const isZoom = (v: unknown): v is Zoom =>
+  typeof v === "number" ? v > 0 : ["automatic", "fit-width", "fit-page"].includes(v as string);
 const STEPS = [25, 50, 75, 100, 125, 150, 200, 300, 400];
 
 /** Zoom out, the level, zoom in. `percent` is the level in force (a fitted one's too). */

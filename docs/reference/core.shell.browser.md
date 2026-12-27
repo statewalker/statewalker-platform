@@ -77,6 +77,8 @@ A notification shows for six seconds, then stays in the list behind the bell in 
 | Name | Does |
 | --- | --- |
 | `useModel` | Reads a view's data and follows its changes |
+| `useViewState` | `useState` whose value a view drawn again starts from, on this page and the member's others |
+| `useInstanceState` | The view's state itself (`InstanceState`): what is read when it is stored |
 | `useT` | Translates a text |
 | `runOn` | Runs an action of a view. For a command, use `run` of `./connection` |
 | `useContextMenu`, `MenuItem` | Opens a resource's menu |
