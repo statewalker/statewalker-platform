@@ -77,6 +77,8 @@ export class Indexes {
   /** When each project's files were looked at, as far as its index was compared with them. */
   #compared = new Map<string, number>();
   #ways: string | undefined;
+  /** The projects the chain works on since this wake: it follows their files by itself. */
+  #followed = new Set<string>();
   #tidied = false;
 
   constructor(ws: Workspace, server: ServerPart) {
@@ -109,8 +111,7 @@ export class Indexes {
   async ready(scopes: readonly ProjectScope[], ways: Ways): Promise<void> {
     await this.heed(ways);
     for (const scope of scopes) {
-      await this.#products.ready(scope.project, [WORDS_STEP]);
-      await this.#compare(scope);
+      await this.#bring(scope);
       if (!ways.parts) continue;
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([
@@ -121,6 +122,19 @@ export class Indexes {
           timer = setTimeout(r, PARTS_WAIT_MS);
         }),
       ]).finally(() => clearTimeout(timer));
+    }
+  }
+
+  /** The index of words up to date with its files; the slower ones go on by themselves. */
+  async #bring(scope: ProjectScope): Promise<void> {
+    this.#followed.add(scope.project);
+    try {
+      await this.#products.ready(scope.project, [WORDS_STEP]);
+      await this.#compare(scope);
+    } catch (e) {
+      // the next change tries again
+      this.#followed.delete(scope.project);
+      throw e;
     }
   }
 
@@ -156,8 +170,20 @@ export class Indexes {
         // a change there may make a project
         if (uris.some((u) => u.split("/").includes(".project")))
           void this.#first().catch((e) => console.error("indexing a new project failed:", e));
+        void this.#follow(uris).catch((e) => console.error("indexing a change failed:", e));
       });
     await this.#first();
+  }
+
+  /** Has the chain work on the projects of the files that changed, where there is an index: it
+   * follows only those that someone asked it for since the runtime woke. */
+  async #follow(uris: readonly string[]): Promise<void> {
+    const scopes = await scopesOf(this.#ws);
+    const changed = uris.flatMap((uri) => scopeOf(scopes, uri)?.scope ?? []);
+    const asleep = [...new Set(changed)].filter((s) => !this.#followed.has(s.project));
+    if (!asleep.length) return;
+    const indexed = new Set(await this.#server.indexed());
+    for (const scope of asleep) if (indexed.has(scope.project)) await this.#bring(scope);
   }
 
   async #first(): Promise<void> {
@@ -168,8 +194,7 @@ export class Indexes {
       scopes.map((s) => s.project),
       ways,
     );
-    for (const scope of scopes)
-      if (late.includes(scope.project)) await this.ready([scope], { ...ways, parts: false });
+    for (const scope of scopes) if (late.includes(scope.project)) await this.#bring(scope);
   }
 
   /** Looks at the files at or under `prefix` now (all: a scan), and says what changed. */

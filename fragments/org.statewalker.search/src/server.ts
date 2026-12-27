@@ -563,6 +563,8 @@ export const server = defineServer(
     /** Notes when a project's files were last looked at. */
     scanned: (ctx: Ctx, project: string, at: number): Promise<void> =>
       serial(ctx, async () => ctx.state.map("scanned").put(project, at)),
+    /** The projects that have an index. */
+    indexed: (ctx: Ctx): string[] => indexNames(ctx).map(([project]) => project),
     /** Which of `projects` have files that `ways` don't find yet, or none that was ever looked for. */
     late: async (ctx: Ctx, projects: string[], ways: Ways): Promise<string[]> => {
       const { state } = ctx;
