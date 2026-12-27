@@ -1,0 +1,93 @@
+{
+  "states": {
+    "files/pikepdf/00/blank.pdf": "no-text",
+    "files/pikepdf/00/c03-29.pdf": "read",
+    "files/pikepdf/00/ccitt.pdf": "read",
+    "files/pikepdf/00/congress.pdf": "read",
+    "files/pikepdf/00/francais.pdf": "read",
+    "files/pypdf/00/crazyones.pdf": "read",
+    "files/pypdf/00/encrypted-file.pdf": "protected",
+    "files/pypdf/00/example.pdf": "read",
+    "files/pypdf/00/hello-world.pdf": "read",
+    "files/pypdf/00/inkscape-abc.pdf": "read",
+    "files/pypdf/00/outline-without-title.pdf": "read",
+    "files/pypdf/00/test Orient.pdf": "read",
+    "files/tabula/00/data.pdf": "read",
+    "scans/00/pypdf-example.pdf": "read"
+  },
+  "texts": {
+    "files/pikepdf/00/c03-29.pdf": "1360 6ddf478a28946760",
+    "files/pikepdf/00/ccitt.pdf": "4457 3b2b7ee932355d6e",
+    "files/pikepdf/00/congress.pdf": "1662 0dec9d6dca66c299",
+    "files/pikepdf/00/francais.pdf": "322 9652c65d9a27e25d",
+    "files/pypdf/00/crazyones.pdf": "913 fd941495804cb3ec",
+    "files/pypdf/00/example.pdf": "1111 f9111bb398c6011b",
+    "files/pypdf/00/hello-world.pdf": "133 449e3ba06cdc3c5f",
+    "files/pypdf/00/inkscape-abc.pdf": "7 d73a468ba0fef185",
+    "files/pypdf/00/outline-without-title.pdf": "7755 ee4a52fab124d2a9",
+    "files/pypdf/00/test Orient.pdf": "229 c94c6598d7abab75",
+    "files/tabula/00/data.pdf": "2421 05143297674e59e0",
+    "scans/00/pypdf-example.pdf": "939 c898e1dfb9252ee1"
+  },
+  "index": {
+    "documents": 12,
+    "blocks": 17,
+    "meaning": 12
+  },
+  "found": {
+    "text: MIDI sequencer tempo": ["files/pikepdf/00/ccitt.pdf#page-1 words+meaning"],
+    "text: consular regulations Japan": ["files/pikepdf/00/congress.pdf#page-1 words+meaning"],
+    "text: Watson clothes": ["files/pikepdf/00/c03-29.pdf#page-1 words+meaning"],
+    "text: whisky juge blond": ["files/pikepdf/00/francais.pdf#page-1 words+meaning"],
+    "parts: equence": ["files/pikepdf/00/ccitt.pdf#page-1 parts"],
+    "parts: onsula": ["files/pikepdf/00/congress.pdf#page-1 parts"],
+    "similarity: a letter of the President to the Senate about courts of law in another country": [
+      "files/pikepdf/00/congress.pdf#page-1 words+meaning",
+      "files/pikepdf/00/ccitt.pdf#page-1 words",
+      "files/pypdf/00/outline-without-title.pdf#page-4 words",
+      "files/pypdf/00/outline-without-title.pdf#page-2 words",
+      "files/pypdf/00/outline-without-title.pdf#page-3 words"
+    ],
+    "similarity: software to record and play music": [
+      "files/pikepdf/00/ccitt.pdf#page-1 words+meaning",
+      "scans/00/pypdf-example.pdf#page-1 words",
+      "files/pikepdf/00/congress.pdf#page-1 words",
+      "files/pypdf/00/example.pdf#page-1 words",
+      "files/pypdf/00/test Orient.pdf#page-1 words"
+    ]
+  },
+  "followed": {
+    "states": {
+      "files/pikepdf/00/blank.pdf": "no-text",
+      "files/pikepdf/00/c03-29.pdf": "read",
+      "files/pikepdf/00/ccitt.pdf": "read",
+      "files/pikepdf/00/congress.pdf": "read",
+      "files/pikepdf/00/francais.pdf": "read",
+      "files/pikepdf/00/jbig2.pdf": "read",
+      "files/pypdf/00/encrypted-file.pdf": "protected",
+      "files/pypdf/00/example.pdf": "read",
+      "files/pypdf/00/hello-world.pdf": "read",
+      "files/pypdf/00/inkscape-abc.pdf": "read",
+      "files/pypdf/00/outline-without-title.pdf": "read",
+      "files/pypdf/00/test Orient.pdf": "read",
+      "files/tabula/00/campaign_donors.pdf": "read",
+      "files/tabula/00/renamed.pdf": "read",
+      "scans/00/pypdf-example.pdf": "read"
+    },
+    "added": ["files/tabula/00/campaign_donors.pdf"],
+    "added, scanned": ["files/pikepdf/00/congress.pdf", "files/pikepdf/00/jbig2.pdf"],
+    "changed": ["files/pypdf/00/hello-world.pdf"],
+    "renamed": ["files/tabula/00/renamed.pdf"],
+    "removed": []
+  },
+  "after a restart": {
+    "added": [
+      "files/pypdf/00/commented.pdf",
+      "files/pypdf/00/crazyones.pdf",
+      "files/pypdf/00/test Orient.pdf",
+      "scans/00/pypdf-example.pdf",
+      "files/pypdf/00/example.pdf"
+    ],
+    "removed": []
+  }
+}

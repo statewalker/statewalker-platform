@@ -34,8 +34,10 @@ interface Picture {
 export async function scanned(pdf: Uint8Array, numbers: number[]): Promise<Uint8Array | undefined> {
   const m = await opened();
   const { malloc, free } = m.pdfium.wasmExports;
+  // its memory, anew each time: it moves as it grows. The package's types leave it out
+  const heap = () => (m.pdfium as unknown as { HEAPU8: Uint8Array }).HEAPU8;
   const at = malloc(pdf.length);
-  m.pdfium.HEAPU8.set(pdf, at);
+  heap().set(pdf, at);
   const doc = m.FPDF_LoadMemDocument(at, pdf.length, "");
   try {
     if (!doc) return undefined;
@@ -52,7 +54,7 @@ export async function scanned(pdf: Uint8Array, numbers: number[]): Promise<Uint8
       m.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff);
       // with its annotations, in gray
       m.FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, 0x01 | 0x08);
-      const data = m.pdfium.HEAPU8.slice(pixels, pixels + width * height * 4);
+      const data = heap().slice(pixels, pixels + width * height * 4);
       m.FPDFBitmap_Destroy(bitmap);
       free(pixels);
       m.FPDF_ClosePage(page);
@@ -104,8 +106,6 @@ function bound(pictures: Picture[]): Uint8Array {
   const xref = length;
   add(`xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n`);
   for (const at of offsets) add(`${String(at).padStart(10, "0")} 00000 n \n`);
-  add(
-    `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`,
-  );
+  add(`trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   return new Uint8Array(Buffer.concat(parts));
 }

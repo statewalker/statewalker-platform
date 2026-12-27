@@ -27,7 +27,8 @@ const read = (path: string) => {
 /** The processes whose command line holds `mark`, except this one. */
 const processes = (mark: string) =>
   readdirSync("/proc").filter(
-    (id) => /^\d+$/.test(id) && Number(id) !== process.pid && read(`/proc/${id}/cmdline`).includes(mark),
+    (id) =>
+      /^\d+$/.test(id) && Number(id) !== process.pid && read(`/proc/${id}/cmdline`).includes(mark),
   );
 
 export function usage(mark: string): Usage {
@@ -44,31 +45,87 @@ export function usage(mark: string): Usage {
   return total;
 }
 
-/** What the databases under `data` hold, in bytes, by what it is for. */
-export type Volume = Record<"files" | "texts" | "recognized" | "words" | "parts" | "vectors", number>;
+/** What the databases hold, in bytes, by what it is for. */
+export interface Volume {
+  /** The project's files. */
+  files: number;
+  /** Their texts as the chain keeps them, and where it stands with each. */
+  texts: number;
+  /** The recognized pages. */
+  recognized: number;
+  /** The three indexes. */
+  words: number;
+  vectors: number;
+  parts: number;
+  /** All databases, as large as their files are. */
+  disk: number;
+}
+
+const KINDS: [prefix: RegExp, kind: keyof Volume][] = [
+  [/^fs_set_/, "files"],
+  [/^fs_chain_/, "texts"],
+  [/^(page|file|address)$/, "recognized"],
+  [/^idx_i\d/, "words"],
+  [/^idx_v\d/, "vectors"],
+  [/^idx_g\d/, "parts"],
+];
 
 const databases = (data: string) =>
   readdirSync(data, { recursive: true, encoding: "utf8" })
     .filter((f) => f.endsWith(".sqlite"))
     .map((f) => join(data, f));
 
-/** The database that holds the search's indexes. */
-export const searchDatabase = (data: string): string | undefined =>
-  databases(data).find((path) => tables(path).some(([name]) => name.startsWith("idx_i")));
-
-function tables(path: string): [name: string, bytes: number][] {
+function asked<T>(path: string, query: string): T[] {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    return db
-      .prepare(
-        "SELECT m.tbl_name AS name, sum(s.pgsize) AS bytes FROM dbstat s JOIN sqlite_master m ON m.name = s.name GROUP BY 1",
-      )
-      .all()
-      .map(({ name, bytes }) => [String(name), Number(bytes)]);
+    return db.prepare(query).all() as T[];
   } finally {
     db.close();
   }
 }
 
-export const allTables = (data: string) =>
-  databases(data).map((path) => ({ path, size: statSync(path).size, tables: tables(path) }));
+/** The tables of a database, with the bytes each takes with its indexes. */
+const tables = (path: string) =>
+  asked<{ name: string; bytes: number }>(
+    path,
+    "SELECT m.tbl_name AS name, sum(s.pgsize) AS bytes FROM dbstat s JOIN sqlite_master m ON m.name = s.name GROUP BY 1",
+  );
+
+export function volume(data: string): Volume {
+  const total: Volume = {
+    files: 0,
+    texts: 0,
+    recognized: 0,
+    words: 0,
+    vectors: 0,
+    parts: 0,
+    disk: 0,
+  };
+  for (const path of databases(data)) {
+    total.disk += statSync(path).size;
+    for (const { name, bytes } of tables(path)) {
+      const kind = KINDS.find(([prefix]) => prefix.test(name))?.[1];
+      if (kind) total[kind] += bytes;
+    }
+  }
+  return total;
+}
+
+/** How many pages were recognized, with or without text. */
+export function recognizedPages(data: string): number {
+  for (const path of databases(data))
+    if (tables(path).some(({ name }) => name === "address"))
+      return asked<{ n: number }>(path, "SELECT count(*) AS n FROM page")[0]?.n ?? 0;
+  return 0;
+}
+
+/** The database that holds the search's indexes, and the name of each. */
+export function indexesIn(data: string) {
+  for (const path of databases(data)) {
+    const names = new Set(
+      tables(path).flatMap(({ name }) => /^idx_([ivg]\d+)_/.exec(name)?.[1] ?? []),
+    );
+    if (names.size) return { path, names: [...names] };
+  }
+  throw new Error(`No index in ${data}`);
+}

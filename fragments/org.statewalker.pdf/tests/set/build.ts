@@ -22,6 +22,8 @@ const { buildWorkerd, buildWeb, buildCloudflare } = appBuilder({
   root,
   catalog,
   fragmentFolder: (id) => `${fragments}/${id}/src`,
+  // SQLite for CellB in a tab
+  vendor: [{ from: "@sqlite.org/sqlite-wasm", files: /^sqlite3\.wasm$/, to: "." }],
 });
 
 export const app: HostApp = {

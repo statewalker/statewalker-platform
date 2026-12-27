@@ -45,7 +45,9 @@ export const Read = declared.command("read", {
   title: "The files read",
   access: "read",
   input: Project,
-  output: s.object({ files: s.array(s.object({ path: s.string(), unread: s.optional(s.string()) })) }),
+  output: s.object({
+    files: s.array(s.object({ path: s.string(), unread: s.optional(s.string()) })),
+  }),
 });
 
 /** How long `Work` waits: a request of minutes would be given up. */
