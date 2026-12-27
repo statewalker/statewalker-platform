@@ -294,6 +294,11 @@ export const CHAT_TYPE = key("chat");
  * `unavailable`. Exposed to agents as a read: it only asks. */
 export const AskUser = command("ask-user", {
   title: "Ask the User",
+  description:
+    "Asks the person a question in a dialog and waits for the answer. Use it when a choice is theirs or something needed is missing.",
+  categories: ["Conversation"],
+  tags: ["conversation.ask"],
+  keywords: ["question", "dialog", "form", "confirm", "input"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {
@@ -329,6 +334,10 @@ export const AgentContext = adapter<AgentContextApi>("context");
 /** What the open views describe (A7): an agent's read. */
 export const GetContext = command("get-context", {
   title: "What the Views Show",
+  description: "Tells what the open views show the person now, such as the document they look at.",
+  categories: ["Conversation"],
+  tags: ["conversation.context"],
+  keywords: ["screen", "open", "current", "view", "looking"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},

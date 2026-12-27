@@ -69,6 +69,10 @@ export const ExportsChanged = change<{ id: string }>("changed");
 /** Exports the notes now. */
 export const ExportNotes = command("export", {
   title: "Export Notes",
+  description: "Exports all quick notes to one file now.",
+  categories: ["Notes"],
+  tags: ["notes.export"],
+  keywords: ["download", "save"],
   expose: ["agent", "mcp"],
   input: {},
   output: Made,
@@ -76,6 +80,10 @@ export const ExportNotes = command("export", {
 /** Every export, oldest first. */
 export const ListExports = command("list", {
   title: "List Exports",
+  description: "Lists the exports of notes made so far.",
+  categories: ["Notes"],
+  tags: ["notes.inspect"],
+  keywords: ["history", "download"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},
@@ -94,6 +102,10 @@ export const ShowExports = command("show", {
  * once; system.jobs lists, follows and cancels it. */
 export const ExportSlowly = command("export-slowly", {
   title: "Export Notes as a Job",
+  description: "Exports all quick notes as a background job.",
+  categories: ["Notes"],
+  tags: ["notes.export"],
+  keywords: ["download", "save", "job"],
   expose: ["agent", "mcp"],
   input: {
     batch: s.optional(

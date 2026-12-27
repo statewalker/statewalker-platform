@@ -72,6 +72,10 @@
     "kind": "command",
     "id": "org.statewalker.typescript/definition",
     "title": "Go to Definition",
+    "description": "Finds where the name at a place in a TypeScript or JavaScript file is declared.",
+    "categories": ["Code"],
+    "tags": ["code.inspect"],
+    "keywords": ["declaration", "jump", "javascript"],
     "access": "read",
     "expose": ["agent", "mcp"],
     "input": {
@@ -155,6 +159,10 @@
     "kind": "command",
     "id": "org.statewalker.typescript/diagnostics",
     "title": "Problems",
+    "description": "Lists the errors and warnings of a TypeScript or JavaScript file.",
+    "categories": ["Code"],
+    "tags": ["code.problems"],
+    "keywords": ["errors", "types", "javascript", "check"],
     "access": "read",
     "expose": ["agent", "mcp"],
     "input": {
@@ -240,6 +248,10 @@
     "kind": "command",
     "id": "org.statewalker.typescript/quick-info",
     "title": "Quick Info",
+    "description": "Tells the type and the documentation of the name at a place in a TypeScript or JavaScript file.",
+    "categories": ["Code"],
+    "tags": ["code.inspect"],
+    "keywords": ["type", "hover", "javascript"],
     "access": "read",
     "expose": ["agent", "mcp"],
     "input": {
@@ -313,6 +325,10 @@
     "kind": "command",
     "id": "org.statewalker.typescript/symbols",
     "title": "Symbols",
+    "description": "Lists the functions, classes and other declarations in a TypeScript or JavaScript file.",
+    "categories": ["Code"],
+    "tags": ["code.inspect"],
+    "keywords": ["outline", "javascript", "declarations"],
     "access": "read",
     "expose": ["agent", "mcp"],
     "input": {

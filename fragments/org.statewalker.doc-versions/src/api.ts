@@ -133,6 +133,10 @@ const name = (description: string) => s.string({ maxLength: MAX_NAME, descriptio
  * newest version's already (its id), which `name` then names. */
 export const SaveVersion = command("save", {
   title: "Versions: Save a Version",
+  description: "Keeps an Office document as it is now as a new version.",
+  categories: ["Versions"],
+  tags: ["versions.keep"],
+  keywords: ["snapshot", "backup", "word", "excel", "powerpoint"],
   ...tools,
   input: {
     uri,
@@ -145,6 +149,11 @@ export const SaveVersion = command("save", {
 /** Names a version, or takes its name away (an empty one). A named version is never dropped. */
 export const NameVersion = command("name", {
   title: "Versions: Name a Version",
+  description:
+    "Gives a version of an Office document a name, or takes it away. A named version is never dropped.",
+  categories: ["Versions"],
+  tags: ["versions.keep"],
+  keywords: ["label", "tag"],
   ...tools,
   input: { uri, id: version(), name: name("Its name; empty to take the name away") },
   output: s.object({ id: s.string(), number: s.number() }),
@@ -154,6 +163,10 @@ export const NameVersion = command("name", {
  * `unreadable`: there is a file, and it cannot be taken apart now. */
 export const ListVersions = command("versions", {
   title: "Versions: List",
+  description: "Lists the kept versions of an Office document, the newest first.",
+  categories: ["Versions"],
+  tags: ["versions.inspect"],
+  keywords: ["history", "word", "excel", "powerpoint"],
   access: "read",
   ...tools,
   input: {
@@ -176,6 +189,10 @@ export const ListVersions = command("versions", {
 /** A version's parts (the file as it is now without `id`). */
 export const ListParts = command("parts", {
   title: "Versions: Parts",
+  description: "Lists the parts inside a version of an Office document.",
+  categories: ["Versions"],
+  tags: ["versions.inspect"],
+  keywords: ["xml", "word", "excel", "powerpoint"],
   access: "read",
   ...tools,
   input: { uri, id: s.optional(version("A version's id (the file as it is now if none)")) },
@@ -186,6 +203,10 @@ export const ListParts = command("parts", {
  * part's change as unified diff text (an XML part a tag per line). */
 export const CompareVersions = command("compare", {
   title: "Versions: Compare",
+  description: "Tells how two versions of an Office document differ, part by part.",
+  categories: ["Versions"],
+  tags: ["versions.compare"],
+  keywords: ["diff", "changes", "word", "excel", "powerpoint"],
   access: "read",
   ...tools,
   input: {
@@ -201,6 +222,11 @@ export const CompareVersions = command("compare", {
  * not overwritten. */
 export const ReconstructVersion = command("reconstruct", {
   title: "Versions: Reconstruct",
+  description:
+    "Makes a new document from an old version of an Office document, beside the present one.",
+  categories: ["Versions"],
+  tags: ["versions.restore"],
+  keywords: ["recover", "export", "copy"],
   ...tools,
   input: {
     uri,
@@ -226,6 +252,10 @@ export const DownloadVersion = command("download", {
  * replaced (restore it to undo). */
 export const RestoreVersion = command("restore", {
   title: "Versions: Restore",
+  description: "Puts an Office document back as it was in an old version.",
+  categories: ["Versions"],
+  tags: ["versions.restore"],
+  keywords: ["undo", "revert", "rollback"],
   ...tools,
   input: { uri, id: version() },
   output: s.object({ before: s.string(), id: s.string() }),
