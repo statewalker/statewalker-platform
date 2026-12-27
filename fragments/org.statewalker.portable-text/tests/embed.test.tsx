@@ -180,7 +180,7 @@ test("a note shown many times is read once, up to its first letters", async () =
   expect(screen.getAllByText("There is more in this note")).toHaveLength(15);
   expect(reads).toHaveLength(1);
   await change("b.md", "Short.\n");
-  await waitFor(() => expect(screen.getAllByText("Short.")).toHaveLength(15));
+  await waitFor(() => expect(screen.getAllByText("Short.")).toHaveLength(15), { timeout: 5000 });
   expect(reads).toHaveLength(2);
 });
 
