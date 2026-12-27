@@ -5,6 +5,8 @@ export default defineConfig({
   unbundle: true,
   format: ["esm"],
   dts: true,
+  // without the tests: the types of the fragments they use would be written into those' src/
+  tsconfig: "tsconfig.build.json",
   sourcemap: true,
   clean: true,
   // `.js` / `.d.ts` to match the `exports` of package.json.
