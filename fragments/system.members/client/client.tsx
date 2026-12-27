@@ -13,6 +13,7 @@ import {
   QrCode,
   runOn,
   useModel,
+  useViewState,
 } from "@statewalker/core.shell.browser";
 import {
   Alert,
@@ -265,9 +266,14 @@ interface InvitationsModel {
 export function InvitationsPanel({ client, surfaceId }: ComponentProps) {
   const m = useModel(client, surfaceId) as InvitationsModel;
   const say = sayer(m?.labels ?? {});
-  const [query, setQuery] = useState("");
-  const [period, setPeriod] = useState(30);
-  const [only, setOnly] = useState<(typeof STATES)[number]>();
+  const [query, setQuery] = useViewState(surfaceId, "query", "");
+  const [period, setPeriod] = useViewState(surfaceId, "period", 30);
+  const [only, setOnly] = useViewState<(typeof STATES)[number] | undefined>(
+    surfaceId,
+    "only",
+    undefined,
+    (value) => (STATES as readonly unknown[]).includes(value),
+  );
   if (!m?.labels) return null;
   const all = m.invitations ?? [];
   const since = period ? Date.now() - period * DAY : 0;

@@ -150,6 +150,29 @@ the page's tree calls `useDocument(surfaceId, { tools, outline, goTo })` instead
 are more than buttons (a zoom, a page number) in `<ToolControls surfaceId={surfaceId}>`, both from
 `@statewalker/core.shell.browser`.
 
+### What a view keeps
+
+A component may be drawn anew at any time: Back, a phone's tabs, a page loaded again, a second page.
+The page keeps where every view is scrolled by itself. What else a person would lose is a part of
+the view's state:
+
+- A React component uses `useViewState(surfaceId, "zoom", 1)` in place of `useState`. For a value
+  that changes too often to draw, `useInstanceState(surfaceId)` gives the state itself.
+- A component of `define` has it as `context.state`: `get(part)` is what was kept,
+  `keep(part, read)` says how to read it from now on and returns what stops, `changed()` says there
+  is something to store.
+
+The page tells the runtime about a second after a change, and at once when the view loses the focus,
+is hidden or closes. The runtime holds it in a view object that only that member's pages see, so each
+of them starts a view where it was left. Pages that show the same view do not follow each other: the
+state is read as the view is drawn, and the last one told is the one kept.
+
+A state is JSON, at most 60 KiB for a view: beyond, the longest parts stay on the page. It is an
+extra: check what `get` returns, as the document may have changed since. Leave out secrets, and the
+text itself, which is a field of the view object. A scroller whose component finds its place by
+itself, by a line or a page, has the attribute `data-keeps-scroll`. `createCodeEditor` takes
+`context.state` as its `state` option, and keeps its selection, its folds and what can be undone.
+
 From `fragments/org.statewalker.markdown/src/client.ts`:
 
 ```ts
@@ -287,10 +310,11 @@ builds the application's web code.
 | `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)`, `thumbnail?(mime, draw)` | `packages/core.sdk/src/client-half.ts` | today |
 | `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home?, embeds? }` | `packages/core.sdk/src/client-half.ts` | today |
 | `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `narrow?(code, params)` | `packages/core.sdk/src/client-half.ts` | today |
-| `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)`, `outline(outline)`, `tools(tools)` | `packages/core.sdk/src/client-half.ts` | today |
+| `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)`, `outline(outline)`, `tools(tools)`, `state` | `packages/core.sdk/src/client-half.ts` | today |
 | `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.sdk/src/client-half.ts` | today |
 | `proxyCommand` | `proxyCommand(link, Token)`: a command as a typed function | `packages/core.sdk/src/client.ts` | today |
 | `useModel`, `runOn` | a view object's data model; run its action | `packages/core.shell.browser` | today |
+| `useViewState`, `useInstanceState` | what a view keeps when it is drawn again | `packages/core.shell.browser/src/shell/view-states.ts` | today |
 | `pageRegistry` | the page's component registry | `packages/core.shell.browser/src/shell/components.tsx` | today |
 | Tab title and icon from `viewType` | no client half for A2UI-only fragments | `packages/core.host/src/runtime-views.ts` | today |
 | Shared modules by import map, CSS per fragment | client halves built and installed apart | not built | planned |

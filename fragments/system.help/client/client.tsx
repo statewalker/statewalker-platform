@@ -4,7 +4,7 @@
 // first; its links to other pages are made here.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { useModel } from "@statewalker/core.shell.browser";
+import { useModel, useViewState } from "@statewalker/core.shell.browser";
 import { Button, Icon, Input } from "@statewalker/core.ui.view-shadcn";
 import { type ComponentProps, renderMarkdown } from "@statewalker/webrun-views-react";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
@@ -80,7 +80,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const body = useRef<HTMLDivElement>(null);
   // the pages shown before this one; "" for the contents
-  const [trail, setTrail] = useState<string[]>([]);
+  const [trail, setTrail] = useViewState<string[]>(surfaceId, "trail", []);
   const shown = useRef<{ id: string; back?: boolean }>(undefined);
   const id = page?.id ?? "";
   const loaded = !!model.labels;

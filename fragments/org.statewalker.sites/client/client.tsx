@@ -3,7 +3,7 @@
 // which asks in the workbench's dialog for what it needs. A viewer's tree has no menus.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Button,
   DropdownMenu,
@@ -18,7 +18,7 @@ import {
   TreeItemContent,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import {
   SOURCES,
   type SourceRow,
@@ -63,8 +63,8 @@ export function SiteTopics({ client, surfaceId }: ComponentProps) {
     (model.labels?.[`contents.${key}`] ?? key).replace("{title}", title);
   const rows = model.topics ?? [];
   const acts = !!model.acts?.length;
-  const [closed, setClosed] = useState<readonly string[]>([]);
-  const [selected, setSelected] = useState<readonly string[]>([]);
+  const [closed, setClosed] = useViewState<readonly string[]>(surfaceId, "closed", []);
+  const [selected, setSelected] = useViewState<readonly string[]>(surfaceId, "selected", []);
   const root = useRef<HTMLDivElement>(null);
   const placeOf = (at: string) => {
     const i = rows.findIndex((row) => row.at === at);

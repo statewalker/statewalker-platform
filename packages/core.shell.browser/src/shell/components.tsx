@@ -41,6 +41,7 @@ import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
 import { ClosedView, Embed, Slot } from "./view-slot.js";
+import { instanceState } from "./view-states.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
 import { YouSettings } from "./you-settings.js";
 
@@ -174,6 +175,7 @@ function domComponent(
             host,
             go,
           ),
+        state: instanceState(() => latest.current.surfaceId),
         embed: (at: HTMLElement, name: string) => {
           const id = ++made.current;
           const instead = at.textContent ?? "";

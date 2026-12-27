@@ -12,7 +12,7 @@ import {
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
 import { type DocumentPlace, headingEntries } from "@statewalker/core.sdk/client";
-import { useDocument } from "@statewalker/core.shell.browser";
+import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import { Toggle } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { FileDiffIcon, MessageSquareIcon } from "lucide-react";
@@ -38,6 +38,7 @@ import {
 import {
   Failed,
   Frame,
+  isZoom,
   Loading,
   type OfficeFile,
   PageControl,
@@ -92,9 +93,9 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState<Zoom>("automatic");
+  const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "automatic", isZoom);
   const [percent, setPercent] = useState(100);
-  const [strip, setStrip] = useState(false);
+  const [strip, setStrip] = useViewState(surfaceId, "strip", false);
   const [inSight, setInSight] = useState<number[]>([]);
   const editor = useDocxEditor({ initialFileName: file.name });
   const { importDocxFile, setDocumentTheme } = editor;

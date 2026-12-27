@@ -68,6 +68,22 @@ export interface InstanceContext extends ClientContext {
    * `place`), once it can: the page goes to a place asked for before that. Undefined when it no
    * longer can. Optional: a page that opens no file at a place has none. */
   places?(go: GoToPlace | undefined): void;
+  /** What this instance keeps of the view beside its values: a cursor, folds, a zoom. An instance
+   * made later for the view starts from it: in another tab, after Back, on a page loaded again. The
+   * page keeps where everything is scrolled by itself. Optional: a page without it keeps nothing. */
+  state?: InstanceState;
+}
+
+/** The state of a view (`InstanceContext.state`), by part. It is its member's own, and the runtime
+ * stores it: no secrets. */
+export interface InstanceState {
+  /** The part as it was last kept, by this version of the component or an older one: check it. */
+  get(part: string): unknown;
+  /** `read` gives the part, as JSON (undefined: nothing to keep), each time the state is stored. The
+   * function returned reads it a last time and stops: call it as the instance is disposed. */
+  keep(part: string, read: () => unknown): () => void;
+  /** What a part's `read` gives changed: it is stored soon. */
+  changed(): void;
 }
 
 /** A place in a document, as what names it knows it (a search result): each kind of document reads

@@ -48,7 +48,13 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import type { DocumentOutline, EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
+import type {
+  DocumentOutline,
+  EditorTool,
+  GoToPlace,
+  InstanceState,
+} from "@statewalker/core.sdk/client";
+import { changesState, cursorFor, keepState, startState } from "./editor-state.js";
 import { outlineExtension } from "./outline.js";
 
 /** A language the editor knows: its id (picks the CodeMirror mode) and the name the status bar shows. */
@@ -309,6 +315,9 @@ export interface CodeEditorOptions {
   /** Hears how to go to a line of the text: what an editor passes to its page's
    * `context.places`. */
   places?(go: GoToPlace): void;
+  /** Where the editor keeps its cursor, its folds and what can be undone, and starts from: its
+   * page's `context.state`. */
+  state?: InstanceState | undefined;
 }
 
 /** A CodeMirror editor in `parent` holding `text`, in `language`'s mode. */
@@ -319,10 +328,16 @@ export function createCodeEditor(
   callbacks: { onChange(text: string): void; onSave?(): void; onCursor?(line: number): void },
   options: CodeEditorOptions = {},
 ): CodeEditor {
+  /** The cursor kept waits for the text. */
+  let pending = false;
   const listener = EditorView.updateListener.of((update) => {
-    if (update.docChanged && !update.transactions.some((tr) => tr.annotation(remote)))
+    if (update.docChanged && !update.transactions.some((tr) => tr.annotation(remote))) {
+      // typed in: the file is empty, no text of its own is on its way
+      pending = false;
       callbacks.onChange(update.state.doc.toString());
+    }
     if (update.docChanged) tellTools();
+    if (changesState(update)) options.state?.changed();
     if (update.selectionSet && callbacks.onCursor)
       callbacks.onCursor(update.state.doc.lineAt(update.state.selection.main.head).number);
   });
@@ -384,51 +399,53 @@ export function createCodeEditor(
     ]);
   };
   const mode = new Compartment();
-  const view = new EditorView({
-    parent,
-    state: EditorState.create({
-      doc: text,
-      extensions: [
-        lineNumbers(),
-        highlightActiveLineGutter(),
-        foldGutter(),
-        highlightSpecialChars(),
-        history(),
-        drawSelection(),
-        dropCursor(),
-        EditorState.allowMultipleSelections.of(true),
-        indentOnInput(),
-        bracketMatching(),
-        rectangularSelection(),
-        crosshairCursor(),
-        highlightActiveLine(),
-        highlightSelectionMatches(),
-        search({ top: true }),
-        keymap.of([
-          {
-            key: "Mod-s",
-            preventDefault: true,
-            run: () => {
-              callbacks.onSave?.();
-              return true;
-            },
+  const start = startState(
+    text,
+    [
+      lineNumbers(),
+      highlightActiveLineGutter(),
+      foldGutter(),
+      highlightSpecialChars(),
+      history(),
+      drawSelection(),
+      dropCursor(),
+      EditorState.allowMultipleSelections.of(true),
+      indentOnInput(),
+      bracketMatching(),
+      rectangularSelection(),
+      crosshairCursor(),
+      highlightActiveLine(),
+      highlightSelectionMatches(),
+      search({ top: true }),
+      keymap.of([
+        {
+          key: "Mod-s",
+          preventDefault: true,
+          run: () => {
+            callbacks.onSave?.();
+            return true;
           },
-          ...defaultKeymap,
-          ...historyKeymap,
-          ...searchKeymap,
-          ...foldKeymap,
-          indentWithTab,
-        ]),
-        syntaxHighlighting(highlight),
-        mode.of([]),
-        language.id === "markdown" ? EditorView.lineWrapping : [],
-        theme,
-        listener,
-        ...(options.extensions ?? []),
-        options.outline ? outlineExtension(language.id, options.outline) : [],
-      ],
-    }),
-  });
+        },
+        ...defaultKeymap,
+        ...historyKeymap,
+        ...searchKeymap,
+        ...foldKeymap,
+        indentWithTab,
+      ]),
+      syntaxHighlighting(highlight),
+      mode.of([]),
+      language.id === "markdown" ? EditorView.lineWrapping : [],
+      theme,
+      listener,
+      ...(options.extensions ?? []),
+      options.outline ? outlineExtension(language.id, options.outline) : [],
+    ],
+    options.state,
+  );
+  const view = new EditorView({ parent, state: start.state });
+  if (start.effects.length) view.dispatch({ effects: start.effects });
+  pending = start.pending;
+  const unkeep = options.state && keepState(view, options.state);
   tellTools();
   // the line asked for before its text came
   let wanted: number | undefined;
@@ -472,10 +489,14 @@ export function createCodeEditor(
         changes: { from, to: a, insert: next.slice(from, b) },
         annotations: [remote.of(true)],
       });
+      const back = pending && options.state ? cursorFor(view.state, options.state) : undefined;
+      pending = false;
+      if (back) view.dispatch(back);
       if (wanted) goTo(wanted);
     },
     dispose() {
       gone = true;
+      unkeep?.();
       view.destroy();
     },
   };

@@ -5,7 +5,7 @@
 // saved answers and reports.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
+import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Badge,
   Button,
@@ -365,8 +365,8 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
   const source = (model.source ?? null) as (Citation & { text: string }) | null;
   const busy = model.busy === true;
   const reader = model.reader === true;
-  const [question, setQuestion] = useState("");
-  const [wiki, setWiki] = useState(ALL);
+  const [question, setQuestion] = useViewState(surfaceId, "question", "");
+  const [wiki, setWiki] = useViewState(surfaceId, "wiki", ALL);
   const run: Run = (name, context = {}) => runOn(client, surfaceId, name, context);
   // the files changed (the runtime marks the view stale): the wikis read again, as this member
   const stale = model.stale as number | undefined;

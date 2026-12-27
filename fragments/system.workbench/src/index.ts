@@ -18,8 +18,10 @@ import {
 import { L10n, LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
   BROWSER_DATA_VIEW,
+  KeepViewState,
   NOTICES_GROUP,
   Notify,
+  OpenViewStates,
   OUTLINE_TYPE,
   outlineView,
   PageTabs,
@@ -60,6 +62,14 @@ export default defineFragment({
       const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
       return await (ctx.get(Workbench) as WorkbenchState).pageTabs(page, open, user, leaving);
     }),
+    command(KeepViewState, async (ctx, { view, state, page }) => ({
+      kept: !!(await ctx
+        .get(Views)
+        .keepState?.(view, state, { caller: ctx.caller, ...(page ? { page } : {}) })),
+    })),
+    command(OpenViewStates, async (ctx) => ({
+      opened: (await ctx.get(Views).openStates?.({ caller: ctx.caller })) ?? [],
+    })),
     // the runtime's `Settings` reloads every open view once it is set: any of them may read it
     // (the explorer's hidden files, the default editor)
     command(SetSetting, async (ctx, { key, value, scope = "workspace" }) => {

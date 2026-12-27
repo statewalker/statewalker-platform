@@ -4,7 +4,7 @@
 import type { CommandScope } from "./fragment.js";
 import type { FilesSpec, ProjectData } from "./storage.js";
 import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
-import type { SlotTarget, View, ViewRef, ViewTarget } from "./views.js";
+import type { SlotTarget, View, ViewRef, ViewState, ViewTarget } from "./views.js";
 import type { MountDeclaration } from "./workspace.js";
 
 /** Where a setting may be set: the user's profile (every runtime of theirs), this runtime's
@@ -181,6 +181,20 @@ export interface ViewsApi {
   /** Whether a page of `user`'s (`CommandScope.page`) is connected now. Absent where no hub
    * serves pages. */
   serves?(page: string, user?: string): boolean;
+  /** Keeps what a page tells of a view it draws (`ViewState`), as `caller`'s own: every page of
+   * theirs that draws the view later starts from it. An empty state is forgotten. False when it is
+   * too long to keep. Absent where no hub serves pages. */
+  keepState?(
+    view: string,
+    state: ViewState,
+    o: { caller?: string; page?: string },
+  ): Promise<boolean>;
+  /** Shows `caller`'s pages the states kept for them; returns the ids of the view objects that hold
+   * them (`viewStateId`). Absent where no hub serves pages. */
+  openStates?(o: { caller?: string }): Promise<string[]>;
+  /** The view `from` is `to` from now on (its file was moved): the states kept of it follow. Absent
+   * where no hub serves pages. */
+  moveStates?(from: string, to: string): Promise<void>;
 }
 
 export const Views = adapterToken<ViewsApi>("runtime/views");

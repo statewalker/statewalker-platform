@@ -699,12 +699,90 @@ export async function filesPageChecks(
   await row("images").click(); // a folder: nothing opens, the explorer is in front
   await panel("properties").getByText("URI: resource://notes/images").waitFor();
   console.log("   File Properties follows the editor in front, then the explorer's selection");
+  await viewStateChecks(connect, page, RT);
   console.log("\n23. On phones: iPhone 14 portrait and landscape, Pixel 7, with touch (#635)");
   await phoneChecks(browser, origin, `${root}data/`);
   await filesAppDataChecks(browser);
   console.log(
     "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
   );
+}
+
+/** An editor is where it was left (statewalker-platform#746): its scroll and its cursor, after
+ * another tab, at phone width, on the page loaded again and on a second page of the same member. */
+async function viewStateChecks(connect: HostRun["connect"], page: Json, runtime: string) {
+  console.log("\n22. A view is where it was left, wherever it is drawn again (#746)");
+  const LONG = "resource://notes/long.txt";
+  const run = (on: Json, id: string, args: object) =>
+    on.evaluate(
+      ([r, id, args]: [string, string, object]) =>
+        (window as Json).pm.call("runtime", r, "run", id, args),
+      [runtime, id, args],
+    );
+  const text = Array.from({ length: 400 }, (_, i) => `line ${i + 1}`).join("\n");
+  await run(page, "system.files/write", { uri: LONG, text });
+  const editor = (on: Json) => on.locator(`[data-panel="editor:${LONG}"]`);
+  const open = async (on: Json) => {
+    await run(on, "system.files/open", { uri: LONG });
+    await editor(on).locator(".cm-line").first().waitFor();
+  };
+  /** The first line in sight, once it is `line` or its neighbour. */
+  const at = (on: Json, line: number, where: string) =>
+    on
+      .waitForFunction(
+        ([panel, line]: [string, number]) => {
+          const scroller = document.querySelector(`[data-panel="${panel}"] .cm-scroller`);
+          if (!scroller?.clientHeight) return false;
+          const { top } = scroller.getBoundingClientRect();
+          const seen = [...scroller.querySelectorAll(".cm-line")].find(
+            (l) => l.getBoundingClientRect().bottom > top + 4,
+          );
+          return Math.abs(Number(seen?.textContent?.split(" ")[1]) - line) <= 1;
+        },
+        [`editor:${LONG}`, line],
+        { timeout: 10_000 },
+      )
+      .catch(() => {
+        throw new Error(`${where}: the editor is not at line ${line}`);
+      });
+  await open(page);
+  await editor(page).locator(".cm-line", { hasText: "line 7" }).first().click();
+  const line = await editor(page)
+    .locator(".cm-scroller")
+    .evaluate((scroller: HTMLElement) => {
+      const { height } = (scroller.querySelector(".cm-line") as Element).getBoundingClientRect();
+      scroller.scrollTop = height * 150;
+      return 151;
+    });
+  await at(page, line, "scrolled");
+  await run(page, "system.files/open", { uri: "resource://notes/welcome.md" });
+  await editor(page).waitFor({ state: "hidden" });
+  await page.locator(".dv-tab", { hasText: "long.txt" }).first().click();
+  await at(page, line, "another tab and back");
+  // told to the runtime: the member's next page reads it there
+  const agent = new Subscriber("states", await connect(runtime));
+  const told = () =>
+    agent
+      .surfaces()
+      .map((id) => agent.model(id))
+      .find((m) => m?.view === `editor:${LONG}`)?.state?.editor?.top;
+  await agent.until(told);
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 800 });
+  const views = page.locator('nav[aria-label="Views"]');
+  await views.getByRole("button", { name: "long.txt" }).first().click();
+  await at(page, line, "at phone width");
+  await page.setViewportSize(size);
+  await page.reload();
+  await page.evaluate(() => (window as Json).pm.booted);
+  await open(page);
+  await at(page, line, "loaded again");
+  await editor(page).locator(".cm-content").focus();
+  await page.keyboard.type("here ");
+  await editor(page).locator(".cm-line", { hasText: "here" }).waitFor();
+  const typed = await editor(page).locator(".cm-line", { hasText: "here" }).textContent();
+  if (!/7/.test(typed)) throw new Error(`the cursor was not kept: typed in "${typed}"`);
+  console.log("   long.txt: its line and its cursor, after a tab, at phone width and loaded again");
 }
 
 /** apps/files' data (statewalker-root#827): what the old files app left in a browser (its Browser
