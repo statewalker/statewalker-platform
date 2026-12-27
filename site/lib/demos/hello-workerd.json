@@ -131,6 +131,16 @@
               "title": "A page's tabs"
             },
             {
+              "id": "system.workbench/keep-view-state",
+              "source": "system.workbench",
+              "title": "Keep a view's state"
+            },
+            {
+              "id": "system.workbench/open-view-states",
+              "source": "system.workbench",
+              "title": "The states of the views"
+            },
+            {
               "id": "system.workbench/set-setting",
               "source": "system.workbench",
               "title": "Set a setting"
