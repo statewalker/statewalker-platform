@@ -105,16 +105,20 @@ function Told({
   );
 }
 
-function Drawn({ data, label }: { data: ChartData; label: string }) {
+function Drawn({ data, label, onFail }: { data: ChartData; label: string; onFail: () => void }) {
   const { locale } = useContext(PageTexts);
   const t = useT();
   const [element, width] = useWidth();
   const place = useRef<HTMLDivElement>(null);
+  const failed = useRef(onFail);
   const [plotter, setPlotter] = useState<Plotter>();
   const [told, setTold] = useState<number>();
   useEffect(() => {
     let here = true;
-    void import("./chart-plot.js").then((m) => here && setPlotter(m));
+    import("./chart-plot.js").then(
+      (m) => here && setPlotter(m),
+      () => here && failed.current(),
+    );
     return () => {
       here = false;
     };
@@ -194,8 +198,11 @@ export function Chart({ props }: ComponentProps) {
     return read && !("problem" in read) ? read : undefined;
   }, [spec]);
   const [table, setTable] = useState(false);
+  // the drawing can't be loaded: the table can be read
+  const [broken, setBroken] = useState(false);
+  const [rows, setRows] = useState(50);
   if (!spec) return null;
-  const asTable = !data || table;
+  const asTable = !data || table || broken;
   const label =
     spec.title || [data?.y || data?.series.join(", "), data?.x].filter(Boolean).join(", ");
   const other = asTable ? t("chart.chart", "Chart") : t("chart.table", "Table");
@@ -208,7 +215,7 @@ export function Chart({ props }: ComponentProps) {
         >
           {label}
         </span>
-        {data ? (
+        {data && !broken ? (
           <Button
             type="button"
             variant="ghost"
@@ -237,11 +244,16 @@ export function Chart({ props }: ComponentProps) {
               ))}
             </ul>
           ) : null}
-          <Drawn data={data} label={label} />
+          <Drawn data={data} label={label} onFail={() => setBroken(true)} />
         </>
       ) : (
         <div className="text-sm">
-          <Value value={spec.rows} />
+          <Value
+            value={spec.rows}
+            rows={rows}
+            columns={Number.POSITIVE_INFINITY}
+            onMore={() => setRows(rows + 500)}
+          />
         </div>
       )}
     </figure>

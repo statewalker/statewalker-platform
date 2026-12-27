@@ -20,6 +20,10 @@ test("the separator is the one the first line uses, outside quotes", () => {
     ["a,b,c", "d"],
     ["1", "2"],
   ]);
+  expect(parseCsv("a, b, c\td\n1\t2", "\t")).toEqual([
+    ["a, b, c", "d"],
+    ["1", "2"],
+  ]);
   expect(parseCsv("a\tb\n1\t2,5")[1]).toEqual(["1", "2,5"]);
   // decimal commas, on a first line with no header
   expect(parseCsv("1,5;2,5;3,5\r\n4,0;5,25;6,1")).toEqual([

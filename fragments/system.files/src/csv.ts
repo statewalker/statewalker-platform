@@ -32,9 +32,9 @@ function separatorOf(text: string): string {
   return [...counts].reduce((best, next) => (next[1] > best[1] ? next : best))[0];
 }
 
-/** The rows of a CSV text (RFC 4180: quoted fields, doubled quotes, line breaks in quotes). */
-export function parseCsv(text: string): string[][] {
-  const separator = separatorOf(text);
+/** The rows of a CSV text (RFC 4180: quoted fields, doubled quotes, line breaks in quotes), parted by
+ * `separator`, or by what its first line is. */
+export function parseCsv(text: string, separator = separatorOf(text)): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let i = 0;

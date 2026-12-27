@@ -9,7 +9,7 @@ import { addressOf, pathOf } from "@statewalker/system.files/addresses";
 import { ReadFile, StatFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { DrawChart, ID, MAX_BYTES, MAX_ROWS } from "./api.js";
+import { DrawChart, ID, MAX_BYTES, MAX_DRAWN, MAX_ROWS } from "./api.js";
 import { chartsHelp } from "./help.js";
 import { type Row, rowsOf } from "./rows.js";
 
@@ -35,11 +35,11 @@ export default defineFragment({
   requires: [L10n, Views],
   contributes: [
     command(DrawChart, async (ctx, { file, rows: given, page, ...how }) => {
+      const large = { rows: MAX_ROWS, bytes: MAX_BYTES, drawn: MAX_DRAWN };
       let rows = given as Row[] | undefined;
       if (file !== undefined) {
         const uri = fileFrom(file, page);
         if (!uri) return fail(DrawChart, "bad-address", { file });
-        const large = { rows: MAX_ROWS, bytes: MAX_BYTES };
         // both read it as the caller
         const at = await ctx.runtime.run(StatFile, { uri });
         if (!at.exists) return fail(DrawChart, "not-found", { file });
@@ -53,8 +53,7 @@ export default defineFragment({
         if (!rows) return fail(DrawChart, "not-rows", { file });
       }
       if (!rows) return fail(DrawChart, "nothing-given", {});
-      if (rows.length > MAX_ROWS)
-        return fail(DrawChart, "too-large", { rows: MAX_ROWS, bytes: MAX_BYTES });
+      if (rows.length > MAX_ROWS) return fail(DrawChart, "too-large", large);
       const read = chartData({ ...how, rows });
       if ("problem" in read) {
         const { problem, column = "" } = read;
@@ -68,11 +67,13 @@ export default defineFragment({
       // only what is drawn: the other columns stay in the file
       const { x, columns } = read;
       const kept = [x, ...(how.by ? [how.by] : []), ...columns];
-      return {
+      const answer = {
         ...how,
         x,
         rows: rows.map((row) => Object.fromEntries(kept.map((c) => [c, row[c]]))),
       };
+      if (JSON.stringify(answer).length > MAX_DRAWN) return fail(DrawChart, "too-large", large);
+      return answer;
     }),
     resultView(DrawChart, {
       icon: "chart-column",

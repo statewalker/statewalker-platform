@@ -9,6 +9,8 @@ const { command } = declare(ID);
 export const MAX_ROWS = 5000;
 /** The largest file read for one, in bytes. */
 export const MAX_BYTES = 2_000_000;
+/** The most that is answered, as JSON: the host draws no answer over 256 KiB. */
+export const MAX_DRAWN = 250_000;
 
 const Row = s.json<Record<string, unknown>>({ type: "object" });
 const Kind = s.enum(["bar", "line", "area", "dot"]);
@@ -56,6 +58,15 @@ export const DrawChart = command("chart", {
     title: s.optional(s.string()),
   }),
   errors: {
+    // what reading the file is refused with (system.files' `storage` errors), said as it says it
+    "bad-uri": s.object(
+      { uri: s.string() },
+      { description: "Not a resource URI of this workspace: {uri}" },
+    ),
+    "storage-unavailable": s.object(
+      { storage: s.string() },
+      { description: "This storage is kept by a browser ({storage}): open the app there" },
+    ),
     "nothing-given": s.object({}, { description: "Name a `file`, or give `rows`" }),
     "bad-address": s.object({ file: s.string() }, { description: "No file of a project: {file}" }),
     "not-found": s.object({ file: s.string() }, { description: "There is no file {file}" }),
@@ -64,8 +75,11 @@ export const DrawChart = command("chart", {
       { description: "No rows in {file}: a chart reads .csv, .tsv and .json (a list of objects)" },
     ),
     "too-large": s.object(
-      { rows: s.integer(), bytes: s.integer() },
-      { description: "Too much for a chart: at most {rows} rows, and {bytes} bytes of a file" },
+      { rows: s.integer(), bytes: s.integer(), drawn: s.integer() },
+      {
+        description:
+          "Too much for a chart: at most {rows} rows, {bytes} bytes of a file, and {drawn} characters in the columns drawn",
+      },
     ),
     "no-column": s.object(
       { column: s.string(), columns: s.string() },

@@ -85,6 +85,13 @@ test("what can't be drawn says why", async () => {
   const many = (n: number) => Array.from({ length: n }, (_, i) => ({ at: i, of: `s${i}`, n: 1 }));
   await refused({ rows: many(9), by: "of" }, { code: "too-many-series", data: { most: 8 } });
   await refused({ rows: many(MAX_ROWS + 1) }, { code: "too-large" });
+  const wide = many(MAX_ROWS).map((row) => ({
+    ...row,
+    at: `a name that is long enough to pass what is drawn ${row.at}`,
+  }));
+  await refused({ rows: wide, y: "n" }, { code: "too-large" });
+  // the refusals of the file's own commands
+  await refused({ file: "resource://nots/costs.csv" }, { code: "bad-uri" });
 }, 60_000);
 
 test("a stranger reads no file through it", async () => {

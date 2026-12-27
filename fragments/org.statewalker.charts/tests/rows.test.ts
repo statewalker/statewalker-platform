@@ -10,6 +10,9 @@ test("a table's lines by the names of its first one; empty lines are none", () =
     { room: "Bath; small", cost: "1,5" },
   ]);
   expect(read("a.csv", "2,\n1,5\n")).toEqual([{ "2": "1", "2'": "5" }]);
+  expect(read("a.tsv", "Room, floor, side\tCost\nKitchen, 1, N\t40\n")).toEqual([
+    { "Room, floor, side": "Kitchen, 1, N", Cost: "40" },
+  ]);
   expect(read("A.TSV", "a\tb\n1\t2\n")).toEqual([{ a: "1", b: "2" }]);
   // a column with no name, a name that comes twice, a line that is short
   expect(read("a.csv", "a,,a\n1,2,3\n4\n")).toEqual([

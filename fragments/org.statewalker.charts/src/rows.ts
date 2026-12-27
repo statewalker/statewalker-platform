@@ -18,7 +18,7 @@ export function rowsOf(name: string, bytes: Uint8Array): Row[] | undefined {
     }
   }
   if (!/\.(csv|tsv)$/i.test(name)) return;
-  const [head, ...lines] = parseCsv(decodeText(bytes));
+  const [head, ...lines] = parseCsv(decodeText(bytes), /\.tsv$/i.test(name) ? "\t" : undefined);
   if (!head) return;
   // a column without a name, or with one that is taken, goes by its number
   const names: string[] = [];

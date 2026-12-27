@@ -4,6 +4,7 @@
 import * as Plot from "@observablehq/plot";
 import type { ChartData } from "@statewalker/core.sdk/a2ui";
 import { colorOf, type formats } from "./chart-format.js";
+import { dateTicks, numberTicks, roundedAxis } from "./chart-ticks.js";
 
 /** A place the reader can point at: all that is there. */
 export interface Stop {
@@ -36,10 +37,12 @@ const LETTER = 6.6;
 
 /** Where the bars of a group stand in a band of `band` px: each at most `THICKEST`, a gap between. */
 function barsIn(band: number, count: number) {
-  const thick = Math.max(1, Math.min(THICKEST, (band - GAP * (count - 1)) / count));
-  const start = (band - thick * count - GAP * (count - 1)) / 2;
+  // many thin bars stand closer, and never out of their band
+  const gap = Math.min(GAP, band / count / 4);
+  const thick = Math.min(THICKEST, (band - gap * (count - 1)) / count);
+  const start = (band - thick * count - gap * (count - 1)) / 2;
   return (i: number) => {
-    const before = start + i * (thick + GAP);
+    const before = start + i * (thick + gap);
     return { before, after: band - before - thick, middle: before + thick / 2 };
   };
 }
@@ -60,19 +63,39 @@ export function draw(
   const longest = Math.max(...labels.map((l) => l.length)) * LETTER;
   const lying = kind === "bar" && type === "text" && xs.length <= 30 && longest > width / xs.length;
 
-  // what a stack comes to at each place
-  const totals = indexes.map((i) => {
-    const at = values.map((line) => line[i] ?? 0);
-    return stack
-      ? [at.filter((v) => v > 0), at.filter((v) => v < 0)].map((vs) =>
-          vs.reduce((a, b) => a + b, 0),
-        )
-      : at;
+  // the side of zero each value of a stack is on: with none there, that of the last one
+  const sides = values.map((of) => {
+    let side = (of.find((v) => v) ?? 0) < 0 ? 1 : 0;
+    return indexes.map((i) => {
+      if (of[i]) side = (of[i] as number) < 0 ? 1 : 0;
+      return side;
+    });
   });
-  // one by one: a call takes no hundred thousand arguments
-  let [least, most] = [0, 0];
-  for (const v of totals.flat()) [least, most] = [Math.min(least, v), Math.max(most, v)];
-  const digits = Math.max(...[most, least, most / 4].map((v) => format.axis(v).length)) * LETTER;
+  // where each series begins and ends at each place, for what stands on another
+  const spans = values.map((): [number, number][] => []);
+  for (const i of indexes) {
+    const ends = [0, 0];
+    values.forEach((of, s) => {
+      const value = of[i] ?? 0;
+      const side = sides[s]?.[i] ?? 0;
+      const from = stack ? (ends[side] as number) : 0;
+      ends[side] = from + value;
+      (spans[s] as [number, number][])[i] = [from, from + value];
+    });
+  }
+
+  // from zero where a length tells the value; one by one, for a call takes no hundred thousand numbers
+  const lengths = kind === "bar" || kind === "area";
+  let [least, most] = lengths ? [0, 0] : [Infinity, -Infinity];
+  values.forEach((of, s) => {
+    for (const i of indexes) {
+      const v = lengths ? spans[s]?.[i]?.[1] : of[i];
+      if (v !== undefined) [least, most] = [Math.min(least, v), Math.max(most, v)];
+    }
+  });
+  const standing = roundedAxis(least, most, 5);
+  const told = format.axis(standing.ticks);
+  const digits = Math.max(...standing.ticks.map((v) => told(v).length)) * LETTER;
 
   const perBand = (stack ? 1 : series.length) * (THICKEST + GAP) * 1.3;
   const height = lying ? 48 + xs.length * Math.max(28, Math.min(80, perBand)) : 260;
@@ -98,23 +121,30 @@ export function draw(
         ...(kind === "bar" ? { padding: PADDING } : {}),
       }
     : { type: type === "date" ? ("utc" as const) : ("linear" as const) };
-  const alongTicks = bands
-    ? {
-        ticks: lying ? places : places.filter((_, n) => n % every === 0),
-        tickFormat: (i: number) =>
-          type === "text"
-            ? cut(labels[i] ?? "", lying ? Math.floor(frame.left / LETTER) - 1 : Math.max(fits, 10))
-            : format.tick(xs[i] as number),
-      }
-    : {
-        ticks: Math.max(2, Math.floor(inner / 60)),
-        tickFormat: (v: number | Date) => format.tick(Number(v)),
-      };
-  const across = { nice: true };
-  const acrossTicks = {
-    ticks: lying ? Math.max(2, Math.floor((frame.right - frame.left) / 80)) : 5,
-    tickFormat: format.axis,
+  const alongTicks = () => {
+    if (bands) {
+      const ticks = lying ? places : places.filter((_, n) => n % every === 0);
+      const letters = lying ? Math.floor(frame.left / LETTER) - 1 : Math.max(fits, 10);
+      const dates = format.dates(type === "date" ? (xs as number[]) : [], format.unit);
+      const label = (i: number) =>
+        type === "date" ? dates(xs[i] as number) : cut(labels[i] ?? "", letters);
+      return { ticks, tickFormat: label };
+    }
+    const all = xs as number[];
+    let [from, to] = [Infinity, -Infinity];
+    for (const v of all) [from, to] = [Math.min(from, v), Math.max(to, v)];
+    if (type === "number") {
+      const ticks = numberTicks(from, to, inner / 60, all.every(Number.isInteger));
+      return { ticks, tickFormat: format.along };
+    }
+    const { ticks, unit } = dateTicks(from, to, inner / 76, format.unit);
+    const label = format.dates(ticks, unit);
+    return { ticks, tickFormat: (v: number | Date) => label(Number(v)) };
   };
+  const across = lying
+    ? roundedAxis(least, most, Math.max(2, (width - frame.left) / 80))
+    : standing;
+  const acrossTicks = { ticks: across.ticks, tickFormat: format.axis(across.ticks) };
   const at = (i: number) =>
     bands ? firsts.get(xs[i] as string) : type === "date" ? new Date(xs[i] as number) : xs[i];
 
@@ -126,33 +156,20 @@ export function draw(
     lying ? Plot.gridX({ ...line }) : Plot.gridY({ ...line }),
     Plot.axisX({
       ...axis,
-      ...((lying ? acrossTicks : alongTicks) as object),
+      ...((lying ? acrossTicks : alongTicks()) as object),
       label: (lying ? data.y : data.x) || null,
       labelAnchor: "center",
       labelArrow: "none",
     }),
     Plot.axisY({
       ...axis,
-      ...((lying ? alongTicks : acrossTicks) as object),
+      ...((lying ? alongTicks() : acrossTicks) as object),
       label: lying ? null : data.y || null,
       labelArrow: "none",
     }),
   );
   if (kind === "bar" || kind === "area" || least < 0)
     marks.push(lying ? Plot.ruleX([0], zero) : Plot.ruleY([0], zero));
-
-  // where each series begins and ends at each place, for what stands on another
-  const spans = values.map((): [number, number][] => []);
-  for (const i of indexes) {
-    const ends = [0, 0];
-    values.forEach((of, s) => {
-      const value = of[i] ?? 0;
-      const side = value < 0 ? 1 : 0;
-      const from = stack ? (ends[side] as number) : 0;
-      ends[side] = from + value;
-      (spans[s] as [number, number][])[i] = [from, from + value];
-    });
-  }
 
   values.forEach((of, s) => {
     const given = indexes.filter((i) => of[i] !== undefined);
@@ -229,8 +246,8 @@ export function draw(
     marginTop: frame.top,
     marginBottom: height - frame.bottom,
     style: { background: "none", fontSize: "12px", fontFamily: "inherit", overflow: "visible" },
-    x: (lying ? across : along) as Plot.ScaleOptions,
-    y: (lying ? along : across) as Plot.ScaleOptions,
+    x: (lying ? { domain: across.domain } : along) as Plot.ScaleOptions,
+    y: (lying ? along : { domain: across.domain }) as Plot.ScaleOptions,
     marks,
   });
 

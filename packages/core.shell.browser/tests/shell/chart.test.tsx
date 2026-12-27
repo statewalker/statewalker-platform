@@ -1,11 +1,13 @@
 // The page's `Chart`: its marks and names, what the arrows and the pointer tell, its table, and what
 // it says in the page's language.
 
-import type { ChartSpec } from "@statewalker/core.sdk/a2ui";
+import { type ChartData, type ChartSpec, chartData } from "@statewalker/core.sdk/a2ui";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Chart } from "../../src/shell/chart.js";
+import { formats } from "../../src/shell/chart-format.js";
+import { draw as plot } from "../../src/shell/chart-plot.js";
 import { PageTexts } from "../../src/shell/workbench.js";
 
 beforeEach(() => {
@@ -123,4 +125,61 @@ it("shows its rows as a table, and that alone when there is nothing to draw", as
   render(<Chart {...({ props: { spec: { rows: [{ a: "x" }] } } } as never as ComponentProps)} />);
   expect(screen.getByRole("table")).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("shows every column it draws in its table, and further rows when asked", async () => {
+  const ys = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const rows = Array.from({ length: 60 }, (_, i) => ({
+    at: i,
+    ...Object.fromEntries(ys.map((y) => [y, i])),
+  }));
+  await draw({ rows, y: ys });
+  fireEvent.click(screen.getByRole("button", { name: "Table" }));
+  expect(screen.getAllByRole("columnheader")).toHaveLength(9);
+  expect(screen.getAllByRole("row")).toHaveLength(51);
+  fireEvent.click(screen.getByRole("button", { name: "+ 10" }));
+  expect(screen.getAllByRole("row")).toHaveLength(61);
+});
+
+it("keeps the bars of a place in its band, and a series on its side of zero", async () => {
+  const spec = (s: object) => chartData({ ...s } as ChartSpec) as ChartData;
+  const at = (data: ChartData) => plot(data, { width: 640, format: formats(data, "en") }).stops;
+  const months = Array.from(
+    { length: 36 },
+    (_, i) => `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`,
+  );
+  const many = at(
+    spec({
+      rows: months.flatMap((m) =>
+        ["a", "b", "c", "d", "e", "f", "g", "h"].map((s) => ({ m, s, n: 1 })),
+      ),
+      by: "s",
+      kind: "bar",
+    }),
+  );
+  many.slice(1).forEach((stop, i) => {
+    expect(many[i]?.shown.at(-1)?.x).toBeLessThan(stop.shown[0]?.x as number);
+  });
+  const area = plot(
+    spec({
+      rows: [
+        { at: 1, b: 5, c: -2 },
+        { at: 2, b: 5, c: "" },
+        { at: 3, b: 5, c: -2 },
+      ],
+      y: ["b", "c"],
+      kind: "area",
+    }),
+    { width: 640, format: formats(spec({ rows: [{ at: 1, b: 1 }] }), "en") },
+  );
+  const line = area.svg.querySelector(
+    '[stroke="var(--chart-2)"] path, path[stroke="var(--chart-2)"]',
+  );
+  const heights = [...(line?.getAttribute("d") ?? "").matchAll(/,([\d.]+)/g)].map((m) =>
+    Number(m[1]),
+  );
+  expect(heights).toHaveLength(3);
+  expect(heights[1]).toBeLessThan(heights[0] as number);
+  // zero, under the five of the other series
+  expect(heights[1]).toBeGreaterThan(area.stops[0]?.shown[0]?.y as number);
 });
