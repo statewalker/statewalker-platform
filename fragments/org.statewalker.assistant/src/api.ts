@@ -14,13 +14,88 @@ import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 export const ID = "org.statewalker.assistant";
 const { command, adapter, change, key } = declare(ID);
 
-const EventSchema = s.object({
+const ToolSchema = s.object(
+  {
+    id: s.optional(s.string({ description: "The call's id, the same on its answer" })),
+    approval: s.optional(
+      s.string({ description: "The approval it waited on: its answer names it, not the id" }),
+    ),
+    name: s.optional(s.string({ description: "The tool's name" })),
+    command: s.optional(s.string({ description: "The command it runs, when it is one" })),
+    title: s.optional(s.string({ description: "The command's title" })),
+    ok: s.optional(s.boolean({ description: "On the answer: whether the call did not fail" })),
+  },
+  { description: "The tool's call it is, or whose answer it is" },
+);
+export const EventSchema = s.object({
   role: s.enum(["user", "agent", "tool"], { description: "Who: the user, the agent, a tool" }),
   text: s.string({ description: "What was said, or the tool's call" }),
   at: s.number({ description: "When (ms)" }),
+  tool: s.optional(ToolSchema),
 });
-/** One step of the session: what the user said, what the agent answered, a tool's call. */
+/** One step of the session: what the user said, what the agent answered, a tool's call or its
+ * answer. */
 export type SessionEvent = Infer<typeof EventSchema>;
+
+/** One thing a session shows: what was said, or a tool's call with its answer, once it has one. */
+export interface SessionStep {
+  event: SessionEvent;
+  /** A call's own name in its session. */
+  call?: string;
+  answer?: SessionEvent;
+}
+
+/** A session's events with each tool's answer put with its call: by the call's id, or by the approval
+ * it waited on. An answer whose call is not there stands by itself. */
+export function stepsOf(events: readonly SessionEvent[]): SessionStep[] {
+  const steps: SessionStep[] = [];
+  for (const event of events) {
+    const { tool } = event;
+    if (tool?.ok === undefined) {
+      const call = tool && `call:${event.at}:${tool.id ?? steps.length}`;
+      steps.push({ event, ...(call ? { call } : {}) });
+      continue;
+    }
+    const open = steps.filter((step) => step.call && !step.answer);
+    const waiting = open.filter((step) => step.event.tool?.approval !== undefined);
+    // the same call made twice waits on one approval; one that waited on a second approval has the
+    // first one's name, and is known when no other call waits
+    const same = waiting.filter((step) => step.event.tool?.approval === tool.approval);
+    const asked =
+      tool.id !== undefined
+        ? open.filter((step) => step.event.tool?.id === tool.id).slice(-1)
+        : tool.approval === undefined
+          ? []
+          : same.length || waiting.length > 1
+            ? same
+            : waiting;
+    for (const step of asked) step.answer = event;
+    if (!asked.length) steps.push({ event });
+  }
+  return steps;
+}
+
+/** The arguments of a tool's call: the JSON after its name. */
+export function argsOf({ text }: SessionEvent): unknown {
+  try {
+    return JSON.parse(text.slice(text.indexOf(" ") + 1));
+  } catch {
+    return undefined;
+  }
+}
+
+const ANSWERED = "answered: ";
+/** What the command a step ran answered; undefined for a tool that is no command, or that failed or
+ * has not answered. */
+export function answerOf({ event, answer }: SessionStep): unknown {
+  if (!event.tool?.command || !answer?.tool?.ok || !answer.text.startsWith(ANSWERED))
+    return undefined;
+  try {
+    return JSON.parse(answer.text.slice(ANSWERED.length));
+  } catch {
+    return undefined;
+  }
+}
 
 /** What the policy says for a command's access level. */
 export type Decision = "allow" | "ask" | "block";

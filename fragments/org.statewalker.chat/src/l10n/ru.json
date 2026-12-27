@@ -35,5 +35,6 @@
   "session.remove": "Убрать",
   "session.files": "Файлы и папки",
   "session.noFiles": "Нет файла с таким именем",
-  "session.placeholderFiles": "Спросите что угодно, @ — назвать файл"
+  "session.placeholderFiles": "Спросите что угодно, @ — назвать файл",
+  "session.failed": "Ошибка"
 }

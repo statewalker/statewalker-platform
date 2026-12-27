@@ -132,6 +132,7 @@ import {
   type VaultApi,
   type VaultHeader,
   Views,
+  validate,
   vaultRef,
   Workspace,
   withCaller,
@@ -3784,6 +3785,15 @@ export class RuntimeCell {
     });
 
     // The view hub, for fragments: publish, reload, close.
+    const userOf = (caller?: string) => (caller ? this.principal(caller).user : undefined);
+    /** `target` as `caller` may name it: a view whose id names what they may not read is not there
+     * for them. */
+    const seen = (target: ViewTarget, caller?: string): ViewTarget => {
+      const visible = caller ? this.#frameAccess(caller) : undefined;
+      return isSlotTarget(target) && !this.#shows(target.in, visible)
+        ? { ...target, in: "" }
+        : target;
+    };
     registry.add({
       id: Views.id,
       level: "workspace",
@@ -3796,15 +3806,25 @@ export class RuntimeCell {
           at?: CallPlace,
         ) => {
           const hub = await this.#views();
-          const visible = caller ? this.#frameAccess(caller) : undefined;
-          // a view whose id names what the caller may not read is not there for them
-          const hidden = isSlotTarget(target) && !this.#shows(target.in, visible);
-          return hub.admit(
-            hidden ? { ...target, in: "" } : target,
-            { command, args },
-            caller ? this.principal(caller).user : undefined,
-            at,
-          );
+          const { title } = registry.command(command) ?? {};
+          return hub.admit(seen(target, caller), { command, args, title }, userOf(caller), at);
+        },
+        show: async (
+          {
+            command,
+            args,
+            result,
+            caller,
+          }: { command: string; args: unknown; result: unknown; caller?: string },
+          target: ViewTarget,
+          at?: CallPlace,
+        ) => {
+          const known = registry.command(command);
+          // an answer of another shape (an older version's, cut on its way) can't be drawn
+          if (!known || (known.output && validate(known.output, result).length)) return undefined;
+          const hub = await this.#views();
+          const call = { command, args, title: known.title };
+          return hub.show(call, result, seen(target, caller), userOf(caller), at);
         },
         reload: async (id: string) => this.#hubNow().reloadAll(id),
         close: (id: string) => this.#hubNow().remove(id),

@@ -10,7 +10,7 @@ import { Search } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { adapters } from "./adapters.js";
-import { ID } from "./api.js";
+import { ID, WIKI_ANSWER, WIKI_VIEWER } from "./api.js";
 import { start } from "./background.js";
 import { commands } from "./commands.js";
 import { suggest } from "./questions.js";
@@ -31,7 +31,7 @@ export default defineFragment({
   requires: [L10n, ProjectFiles, Views, Search],
   // its server part (server.ts, the `./server` entry) is built apart; the host pairs the halves
   start,
-  client: { source: "../client/client.tsx", components: ["WikiViewer"] },
+  client: { source: "../client/client.tsx", components: [WIKI_VIEWER, WIKI_ANSWER] },
   contributes: [
     ...adapters(),
     ...views(),

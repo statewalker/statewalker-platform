@@ -35,5 +35,6 @@
   "session.remove": "Retirer",
   "session.files": "Fichiers et dossiers",
   "session.noFiles": "Aucun fichier de ce nom",
-  "session.placeholderFiles": "Posez une question, @ désigne un fichier"
+  "session.placeholderFiles": "Posez une question, @ désigne un fichier",
+  "session.failed": "Échec"
 }

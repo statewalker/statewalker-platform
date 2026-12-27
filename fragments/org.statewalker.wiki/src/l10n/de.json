@@ -45,5 +45,8 @@
   "viewer.size": "zu groß",
   "viewer.unread": "Nicht gelesene Dateien: {count}",
   "viewer.unreadable": "ihr Text kann hier nicht gelesen werden",
-  "viewer.notCovered": "Nicht gelesene Dokumente: {count}. Die Antwort berücksichtigt sie nicht."
+  "viewer.notCovered": "Nicht gelesene Dokumente: {count}. Die Antwort berücksichtigt sie nicht.",
+  "viewer.nothing": "Keine Treffer.",
+  "views.ask-result": "Antwort der Wikis",
+  "views.search-result": "Suche in den Wikis"
 }

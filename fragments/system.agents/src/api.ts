@@ -33,6 +33,19 @@ export interface AgentEvent {
   role: "user" | "agent" | "tool";
   text: string;
   at: number;
+  /** The tool call it is, or whose answer it is. */
+  tool?: AgentToolEvent;
+}
+
+/** A tool's call (its `name`; its arguments are in the event's text, as JSON after the name), or its
+ * answer (`ok`: whether it did not fail). */
+export interface AgentToolEvent {
+  /** The call's id, the same on its answer. */
+  id?: string;
+  /** The approval the call waited on: its answer then names this, not the call's id. */
+  approval?: string;
+  name?: string;
+  ok?: boolean;
 }
 
 /** Whether the harness runs here, and whether the owner has chosen a model and set its key. */

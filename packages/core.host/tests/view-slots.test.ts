@@ -11,6 +11,7 @@ import {
   defineFragment,
   type Principal,
   Registry,
+  resultView,
   Views,
   type ViewsApi,
   viewType,
@@ -23,7 +24,7 @@ import type { ViewTarget } from "@statewalker/core.sdk/views";
 import { expect, test } from "vitest";
 import { RuntimeViews } from "../src/index.js";
 import { Subscriber } from "../src/testing.js";
-import { MAX_DEPTH, MAX_FILLINGS } from "../src/view-slots.js";
+import { MAX_DEPTH, MAX_FILLINGS, MAX_RESULT, MAX_RESULTS_KEPT } from "../src/view-slots.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: view models are any JSON
 type Json = any;
@@ -39,14 +40,19 @@ const Again = token("again");
 const ShowMine = token("mine");
 const Editor = token("editor");
 const Fails = token("fails");
+/** Answers `of`, opening nothing: with a view of its result, and without. */
+const Find = token("find");
+const Count = token("count");
 /** Opens each of `ids`, `ms` later. */
 const Several = token("several");
 
 /** What the pages show in their slot, by page. */
 type Pages = Record<string, [ReturnType<typeof token>, Json][]>;
 
-/** What `Several` opens for a name: changes between runs of the same call. */
+/** What `Several` opens, and `Count` answers, for a name: changes between runs of the same call. */
 const latest: Record<string, string[]> = {};
+/** How long `Count` takes, by name. */
+const waits: Record<string, number> = {};
 
 async function setup(pages: Pages = {}) {
   const runs: string[] = [];
@@ -98,6 +104,23 @@ async function setup(pages: Pages = {}) {
       command(Fails, async (ctx) => ({
         surfaceId: await ctx.get(Views).open({ id: "fails", type: "test/fails" }),
       })),
+      command(Find, async (_, { of }) => {
+        runs.push("find");
+        return of;
+      }),
+      command(Count, async (_, { of, ms }) => {
+        const answer = typeof of === "string" ? latest[of] : of;
+        const wait = typeof ms === "string" ? waits[ms] : ms;
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        return answer;
+      }),
+      resultView(Find, {
+        data: ["words"],
+        load: (view, _, { args, result }) => {
+          view.data.words = `${args.q}: ${result.found}`;
+        },
+        components: () => [text("root", "")],
+      }),
       viewType({
         type: "test/page",
         slots: { body: { many: true }, one: {} },
@@ -132,6 +155,8 @@ async function setup(pages: Pages = {}) {
         open: (ref, at) => hub.openAt(ref, at),
         update: async (id, fields) => hub.update(id, fields),
         admit: (target, call, at) => hub.admit(target, call, user(call.caller), at),
+        show: ({ result, caller, ...call }, target, at) =>
+          hub.show(call, result, target, user(caller), at),
       }) as ViewsApi,
   });
   contribute(registry, fragment as AnyFragment, async () => undefined, scope);
@@ -578,4 +603,144 @@ test("two calls open one view at once and one fails: it is still known to be in 
   expect(inside("page:a")).toHaveLength(1);
   hub.remove("page:a");
   expect(hub.list()).toEqual([]);
+});
+
+/** What the views in the slots of `id` hold. */
+const held = (hub: RuntimeViews, id: string) =>
+  hub.list().flatMap((other) => {
+    const view = hub.get(other);
+    const at = (view?.data.surface as Json)?.in;
+    return at?.view === id ? [{ id: other, type: view?.type, data: view?.data as Json }] : [];
+  });
+
+test("a command that opens nothing shows what it answered: in its own view, or as a table", async () => {
+  const { hub, run } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  const answer = await run(Find, { q: "roof", of: { found: 3 } }, body(surfaceId));
+  expect(answer).toEqual({ found: 3 });
+  await run(Count, { of: { rows: [{ n: 1 }] } }, body(surfaceId));
+  expect(held(hub, surfaceId).map(({ type, data }) => [type, data.words ?? data.result])).toEqual([
+    ["test/find-result", "roof: 3"],
+    ["runtime/result", { rows: [{ n: 1 }] }],
+  ]);
+  // it is the caller's alone
+  for (const { id } of held(hub, surfaceId)) expect(hub.get(id)?.params.user).toBe("ann");
+  // again with another answer: in the place of the first
+  await run(Find, { q: "roof", of: { found: 3 } }, body(surfaceId));
+  expect(held(hub, surfaceId)).toHaveLength(2);
+  // nothing said, nothing shown; nor for a command whose own view is there
+  await run(Count, { of: {} }, body(surfaceId));
+  await run(ShowPage, { page: "b" }, body(surfaceId));
+  expect(held(hub, surfaceId).map(({ type }) => type)).toEqual([
+    "test/find-result",
+    "runtime/result",
+    "test/page",
+  ]);
+});
+
+test("a place on the page shows an answer in a tab of its own", async () => {
+  const { hub, run } = await setup();
+  await run(Find, { q: "roof", of: { found: 3 } }, { zone: "aside" });
+  const [id] = hub.list();
+  expect(hub.get(id as string)?.data.surface).toMatchObject({ place: [{ zone: "aside" }] });
+  await run(Find, { q: "roof", of: { found: 3 } });
+  expect(hub.list()).toEqual([id]);
+});
+
+test("an answer kept from before is shown without running its command, where there is room", async () => {
+  const { hub, run, runs, inside, scope } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  const views = scope.workspace.require(Views);
+  const kept = (n: number, target: ViewTarget = body(surfaceId)) =>
+    views.show?.(
+      { command: Find.id, args: { q: "roof", n }, result: { found: n }, caller: "token-ann" },
+      target,
+    );
+  expect(await kept(1)).toBe(inside(surfaceId)[0]);
+  expect(held(hub, surfaceId)[0]?.data.words).toBe("roof: 1");
+  // not where nothing is, nor in a tab instead
+  const before = hub.list();
+  expect(await kept(2, body("gone"))).toBeUndefined();
+  expect(hub.list()).toEqual(before);
+  for (let n = 2; n <= MAX_FILLINGS + 1; n++) await kept(n);
+  expect(inside(surfaceId).at(-1)).toBe("(full)");
+  // its link does not offer to run it
+  expect(held(hub, surfaceId).at(-1)?.data.open).toBe("");
+  expect(runs).not.toContain("find");
+});
+
+test("an answer too large to draw is said to be", async () => {
+  const { run, inside } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  await run(Count, { of: { text: "x".repeat(MAX_RESULT) } }, body(surfaceId));
+  expect(inside(surfaceId)).toEqual(["(large)"]);
+});
+
+test("a run that answers nothing takes away what the same call showed its caller before", async () => {
+  const { hub, run, inside } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  const jobs = (target: ViewTarget, caller?: string) => run(Count, { of: "jobs" }, target, caller);
+  latest.jobs = ["x", "y"];
+  for (const caller of ["token-ann", "token-bob"]) await jobs(body(surfaceId), caller);
+  await run(ShowPage, { page: "b" }, body(surfaceId));
+  latest.jobs = [];
+  await jobs(body(surfaceId));
+  expect(inside(surfaceId).map((id) => hub.get(id)?.params.user)).toEqual(["bob", undefined]);
+  // in a slot for one, whatever call was there; not what everyone sees
+  const one = { slot: "one", in: surfaceId };
+  await run(Count, { of: { n: 1 } }, one);
+  await jobs(one);
+  expect(inside(surfaceId, "one")).toEqual([]);
+  await run(ShowPage, { page: "b" }, one);
+  await jobs(one, "token-bob");
+  expect(inside(surfaceId, "one")).toHaveLength(1);
+});
+
+test("a slow run shows nothing once a later one of the same call answered nothing", async () => {
+  const { run, inside } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  latest.jobs = ["x"];
+  const args = { of: "jobs", ms: "slow" };
+  waits.slow = 30;
+  const slow = run(Count, args, body(surfaceId));
+  await new Promise((r) => setTimeout(r, 5));
+  latest.jobs = [];
+  waits.slow = 0;
+  await run(Count, args, body(surfaceId));
+  await slow;
+  expect(inside(surfaceId)).toEqual([]);
+});
+
+test("an answer that comes once the view it was for has closed is not shown", async () => {
+  const { hub, run } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  const slow = run(Count, { of: { n: 1 }, ms: 20 }, body(surfaceId));
+  await new Promise((r) => setTimeout(r, 5));
+  hub.remove(surfaceId);
+  expect(await slow).toEqual({ n: 1 });
+  expect(hub.list()).toEqual([]);
+});
+
+test("two members who get the same answer each see their own", async () => {
+  const { hub, run, inside } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  for (const caller of ["token-ann", "token-bob"]) {
+    await run(Count, { of: { n: 1 } }, body(surfaceId), caller);
+    await run(Count, { of: { n: 1 } }, { zone: "aside" }, caller);
+  }
+  const of = (ids: string[]) => ids.map((id) => hub.get(id)?.params.user).sort();
+  expect(of(inside(surfaceId))).toEqual(["ann", "bob"]);
+  expect(of(hub.list().filter((id) => id.startsWith("result:")))).toEqual(["ann", "bob"]);
+});
+
+test("the snapshot keeps the answers shown last, up to a size", async () => {
+  const { hub, run, inside } = await setup();
+  const { surfaceId } = await run(ShowPage, { page: "a" });
+  const text = "x".repeat(MAX_RESULT - 100);
+  for (let n = 1; n <= 4; n++) await run(Count, { of: { n, text } }, body(surfaceId));
+  const kept = hub.snapshot();
+  expect(JSON.stringify(kept).length).toBeLessThan(MAX_RESULTS_KEPT + 10_000);
+  const shown = inside(surfaceId);
+  expect(shown).toHaveLength(4);
+  expect(kept.map(({ id }) => id)).toEqual([surfaceId, ...shown.slice(-2)]);
 });

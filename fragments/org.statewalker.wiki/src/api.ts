@@ -301,3 +301,6 @@ export const wikiView = (user: string) =>
 export const WIKI_TYPE = key("viewer");
 /** The client half's component, which draws the viewer's whole data model. */
 export const WIKI_VIEWER = "WikiViewer";
+/** The component that draws one answer: `result` (`Ask`'s output), `source`, `labels` and `reader` of
+ * its view's data. */
+export const WIKI_ANSWER = "WikiAnswer";

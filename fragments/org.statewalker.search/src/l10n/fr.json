@@ -40,5 +40,6 @@
   "view.under": "Dans un dossier (resource://…), partout si vide",
   "view.unread": "Fichiers non lus : {count}",
   "view.unreadable": "son texte ne peut pas être lu ici",
-  "views.view": "Recherche"
+  "views.view": "Recherche",
+  "views.search-result": "Recherche"
 }

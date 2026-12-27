@@ -12,6 +12,7 @@ export { QrCode } from "./qr-code.js";
 export { recentFiles } from "./recent.js";
 export { pageThumbnails } from "./surfaces.js";
 export { ToolControls, useDocument, useWorkedFile } from "./tools.js";
+export { Slot, useInSlot } from "./view-slot.js";
 export {
   DRAG_TYPE,
   dragProps,
