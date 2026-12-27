@@ -49,7 +49,7 @@ import { type Change, changed } from "./choice.js";
 import type { FoundBy } from "./commands-index.js";
 import { type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
 import { addressOf, nameOf } from "./names.js";
-import { refusedPattern } from "./patterns.js";
+import { MAX_PATTERN, type Refusal, refusedPattern } from "./patterns.js";
 import type { Scope } from "./server.js";
 
 /** Whose view a command opens: its caller's; the runtime's own work has its own, "". */
@@ -208,6 +208,25 @@ function categoriesOf(commands: readonly Command[]) {
   });
 }
 
+/** Why a pattern is not taken, as whoever wrote it is told. */
+async function reasonOf(ctx: Ctx, refused: Refusal): Promise<string> {
+  switch (refused) {
+    case "long":
+      return ctx.t("pattern.long", "it is longer than {max} characters", { max: MAX_PATTERN });
+    case "escape":
+      return ctx.t("pattern.escape", "\\p and \\k are not taken");
+    case "invalid":
+      return ctx.t("pattern.invalid", "it is not a regular expression");
+    case "group":
+      return ctx.t(
+        "pattern.group",
+        "it has a group: write the choices apart, as in move|copy, and \\( for the character",
+      );
+    case "repeats":
+      return ctx.t("pattern.repeats", "it repeats too much: one of * + {} at most");
+  }
+}
+
 export const commands = () => [
   command(Search, async (ctx, { query, under, folders, limit, extensions, by, text }) => {
     const found = folders
@@ -242,8 +261,9 @@ export const commands = () => [
     return typeof results === "string" ? fail(FindSimilar, results, {}) : { results };
   }),
   command(SearchPattern, async (ctx, { pattern, under, limit, ignoreCase, extensions }) => {
-    const reason = refusedPattern(pattern);
-    if (reason) return fail(SearchPattern, "bad-pattern", { reason });
+    const refused = refusedPattern(pattern);
+    if (refused)
+      return fail(SearchPattern, "bad-pattern", { reason: await reasonOf(ctx, refused) });
     const found = await scopesFor(ctx, SearchPattern, under);
     const index = ctx.get(SearchIndex);
     await index.ready(found.map((s) => s.scope));
@@ -353,8 +373,8 @@ export const commands = () => [
     return block ? { block } : {};
   }),
   command(FindCommands, async (ctx, { query, pattern, category, tags, limit }) => {
-    const reason = pattern === undefined ? undefined : refusedPattern(pattern);
-    if (reason) fail(FindCommands, "bad-pattern", { reason });
+    const refused = pattern === undefined ? undefined : refusedPattern(pattern);
+    if (refused) fail(FindCommands, "bad-pattern", { reason: await reasonOf(ctx, refused) });
     const all = ctx.workspace.registry
       .commandsFor(ctx.caller ? ctx.runtime.principal() : undefined)
       .filter((c) => c.id !== FindCommands.id);

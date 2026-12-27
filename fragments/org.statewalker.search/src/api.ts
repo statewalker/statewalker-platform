@@ -676,6 +676,9 @@ export const INDEXES_PANEL = "IndexesPanel";
 /** The component that lists what a search found: `result` (`Search`'s output), `labels` (as `HitLabels`
  * names them) and `reader` of its view's data. */
 export const SEARCH_HITS = "SearchHits";
+/** The component that lists the lines a pattern matches: `args` and `result` (`SearchPattern`'s input
+ * and output), `labels` and `reader` of its view's data. */
+export const SEARCH_LINES = "SearchLines";
 
 // the hand-written types are the schemas' (other fragments import them)
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;

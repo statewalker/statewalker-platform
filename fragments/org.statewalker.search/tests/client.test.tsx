@@ -8,10 +8,11 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, SearchHits, SearchPanel, start } from "../client/client.js";
+import { activate, SearchHits, SearchLines, SearchPanel, start } from "../client/client.js";
 import {
   INDEXES_PANEL,
   SEARCH_HITS,
+  SEARCH_LINES,
   SEARCH_PANEL,
   SEARCH_TYPE,
   Status,
@@ -70,6 +71,12 @@ const labels = {
   byWords: "Words",
   byMeaning: "Meaning",
   byParts: "Parts",
+  pattern: "Pattern",
+  matchCase: "Match case",
+  patternQuery: "A regular expression",
+  patternHint: "Lines are matched one by one",
+  line: "line {line}",
+  mayBeMore: "There may be more",
 };
 const hit = {
   uri: "resource://notes/guide/setup.md",
@@ -91,7 +98,13 @@ it("is the client half the fragment declares; registers SearchPanel, the view ty
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(SEARCH_PANEL, SearchPanel);
   expect(component).toHaveBeenCalledWith(SEARCH_HITS, SearchHits);
-  expect(fragment.client?.components).toEqual([SEARCH_PANEL, SEARCH_HITS, INDEXES_PANEL]);
+  expect(component).toHaveBeenCalledWith(SEARCH_LINES, SearchLines);
+  expect(fragment.client?.components).toEqual([
+    SEARCH_PANEL,
+    SEARCH_HITS,
+    SEARCH_LINES,
+    INDEXES_PANEL,
+  ]);
   expect(surface).not.toHaveBeenCalled();
   const type = fragment.contributes?.find((c) => c.kind === "viewType" && c.type === SEARCH_TYPE);
   expect(type).toMatchObject({ title: "Search", icon: "search" });
@@ -187,6 +200,104 @@ it("shows how far search by meaning is prepared, until it is", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+const line = {
+  uri: hit.uri,
+  project: hit.project,
+  path: hit.path,
+  key: "vector-index",
+  title: "Vector index",
+  startLine: 4,
+  endLine: 60,
+  line: 9,
+  text: "  a TODO, and a todo",
+};
+
+it("searches by a pattern once turned to it, with the case when asked", () => {
+  const { props, run } = clientWith({ labels, results: null, lines: null });
+  render(<SearchPanel {...props} />);
+  expect(screen.queryByRole("button", { name: "Match case" })).toBeNull();
+  // nothing typed yet: nothing to search
+  fireEvent.click(screen.getByRole("button", { name: "Pattern" }));
+  expect(run).not.toHaveBeenCalled();
+  expect(screen.getByText("Lines are matched one by one")).toBeTruthy();
+  fireEvent.change(screen.getByPlaceholderText("A regular expression"), {
+    target: { value: "TO+DO " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const context = { query: "TO+DO ", under: "", byPattern: true, matchCase: false };
+  expect(run).toHaveBeenLastCalledWith(VIEW, { name: "search", context });
+  // with a pattern typed, a choice searches again at once
+  fireEvent.click(screen.getByRole("button", { name: "Match case" }));
+  expect(run).toHaveBeenLastCalledWith(VIEW, {
+    name: "search",
+    context: { ...context, matchCase: true },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Pattern" }));
+  expect(run).toHaveBeenLastCalledWith(VIEW, {
+    name: "search",
+    context: { query: "TO+DO ", under: "" },
+  });
+});
+
+it("draws the lines found by file, what matches marked; one opens its file at the line", () => {
+  const { line: _l, startLine: _s, endLine: _e, ...other } = line;
+  const { props } = clientWith({
+    labels,
+    query: "TODO|FIXME",
+    byPattern: true,
+    matchCase: false,
+    partial: true,
+    results: null,
+    lines: [
+      line,
+      { ...line, line: 12, text: "FIXME" },
+      { ...other, uri: "resource://notes/b.pdf", path: "b.pdf", page: 3, text: "TODO" },
+    ],
+  });
+  const { container } = render(<SearchPanel {...props} />);
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    "guide/setup.md",
+    "b.pdf",
+  ]);
+  expect([...container.querySelectorAll("mark")].map((m) => m.textContent)).toEqual([
+    "TODO",
+    "todo",
+    "FIXME",
+    "TODO",
+  ]);
+  expect(screen.getByText("There may be more")).toBeTruthy();
+  expect(screen.getByText("page 3")).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Open guide/setup.md, line 9: a TODO, and a todo" }),
+  );
+  expect(opened).toHaveBeenLastCalledWith("resource://notes/guide/setup.md", {
+    place: expect.objectContaining({ section: "vector-index", startLine: 9, endLine: 9 }),
+    newTab: false,
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^Open b.pdf/ }), { ctrlKey: true });
+  expect(opened.mock.lastCall).toMatchObject([
+    "resource://notes/b.pdf",
+    { place: { page: 3 }, newTab: true },
+  ]);
+});
+
+it("says when no line matches", () => {
+  const model = { labels, query: "x", byPattern: true, results: null, lines: [] };
+  const { props } = clientWith(model);
+  render(<SearchPanel {...props} />);
+  expect(screen.getByText("Nothing matches.")).toBeTruthy();
+});
+
+it("shows the lines a call answered, marked by the pattern it was given", () => {
+  const { props } = clientWith({
+    labels,
+    args: { pattern: "TODO" },
+    result: { lines: [line], partial: false },
+  });
+  const { container } = render(<SearchLines {...props} />);
+  expect([...container.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["TODO"]);
 });
 
 it("says when nothing matches, when it is searching, and why it failed", () => {

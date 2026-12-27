@@ -29,6 +29,7 @@ const KEYS = [
     "menus.view.org.statewalker.search/show-indexes",
     "views.search-result",
     "views.find-similar-result",
+    "views.search-pattern-result",
     "views.indexes",
     // the settings and their group
     "settingsGroups.search.title",
