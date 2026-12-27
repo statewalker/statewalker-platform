@@ -70,8 +70,10 @@
 import type {
   AccessApi,
   Adaptable,
+  AnyFragment,
   Application,
   Catalog,
+  ClientModuleInfo,
   CommandError,
   DeclaredProject,
   Envelope,
@@ -517,6 +519,7 @@ const NEEDS: Record<string, Level> = {
   commands: "read",
   tools: "read",
   clientModules: "read",
+  clientHalf: "read",
   readContent: "read",
   writeContent: "write",
   create: "admin",
@@ -1466,7 +1469,7 @@ export class RuntimeCell {
     return snapshotOf(this.#ws.registry, {
       id: this.config.id,
       mounts: this.#allMounts(),
-      clients: this.clientModules(),
+      clients: await this.clientModules(),
     });
   }
 
@@ -3594,15 +3597,55 @@ export class RuntimeCell {
     return this.httpCommand(found.command.id, { ...args, ...found.params }, caller);
   }
 
-  /** The client halves of this runtime's fragments: what the page imports (scripts/build.ts). */
-  clientModules() {
-    return this.fragmentIds()
+  /** The client halves of this runtime's fragments: what the page imports. A compiled-in
+   * fragment's is a file of the page's build (devkit build.ts); an installed archive's is read with
+   * `clientHalf`, at an address that names its hash, so an upgrade changes it. */
+  async clientModules(): Promise<ClientModuleInfo[]> {
+    const fragments = this.fragmentIds()
       .map((id) => this.#catalog.fragments.get(id))
-      .flatMap((f) =>
-        f?.client
-          ? [{ id: f.id, module: `fragments/${f.id}.js`, components: f.client.components }]
-          : [],
-      );
+      .filter((f) => f?.client);
+    return Promise.all(
+      fragments.map(async (fragment) => {
+        const { id, client } = fragment as AnyFragment;
+        const components = client?.components ?? [];
+        const hash = await this.#clientHash(id);
+        return hash
+          ? { id, module: `archives/${id}/${hash}.js`, hash, components }
+          : { id, module: `fragments/${id}.js`, components };
+      }),
+    );
+  }
+
+  /** The code of installed fragment `id`'s client half, whose hash is `hash`: only of an archive
+   * this runtime has installed now. */
+  async clientHalf(id: string, hash: string): Promise<string> {
+    const half = await this.#archivedClient(id);
+    if (!half || half.hash !== hash)
+      throw new BadRequest(`No client half ${id}@${hash} is installed in ${this.config.id}`);
+    return half.code;
+  }
+
+  /** The client half of the archive installed as `id`, on a host that runs archives' code. */
+  async #archivedClient(id: string) {
+    const { owner, resolved } = this.config;
+    const archive = Object.hasOwn(resolved ?? {}, id) ? resolved?.[id]?.archive : undefined;
+    if (!this.#repository || !archive) return undefined;
+    return (await this.#store()?.call("client", [owner, id, archive])) as
+      | { hash: string; code: string }
+      | undefined;
+  }
+
+  /** The hashes of installed client halves ("" for none), by archive: an archive never changes. */
+  #clientHashes = new Map<string, string>();
+
+  async #clientHash(id: string): Promise<string> {
+    const archive = this.config.resolved?.[id]?.archive;
+    if (!this.#repository || !archive) return "";
+    const known = this.#clientHashes.get(archive);
+    if (known !== undefined) return known;
+    const hash = (await this.#archivedClient(id))?.hash ?? "";
+    this.#clientHashes.set(archive, hash);
+    return hash;
   }
 
   async adapters(uri: string) {

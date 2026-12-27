@@ -15,6 +15,7 @@ The detail behind [`@statewalker/devkit.app.node`](../../packages/devkit.app.nod
 | `fragmentFolder(id)` | The folder with that fragment's `index.ts` |
 | `vendor` | Files of installed packages that the page loads at run time: `{ from, files, to }` |
 | `runtimeRelease` | `{ catalog, specifiers? }`, for an application that [installs fragments at run time](run-time-loading.md) |
+| `installedClients` | `true` lets the page run the [views of installed fragments](run-time-loading.md#views-of-installed-fragments), for the runtime's owner. Off by default |
 
 | Build | Writes |
 | --- | --- |

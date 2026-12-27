@@ -97,7 +97,7 @@ the hosts that support it and the configuration.
 | --- | --- | --- | --- |
 | runtime half | the runtime supervisor | one Worker per app runtime | bundled with the app Worker |
 | server part | the fragment supervisor, one per instance | one facet of its object | bundled (workerd, CellB); one Worker per fragment (Cloudflare) |
-| client half | the page | an ES module per fragment, `fragments/<id>.js` | built with the page |
+| client half | the page | an ES module per fragment, `fragments/<id>.js`; an installed archive's, `archives/<id>/<hash>.js` | built with the page; an archive's, when the page starts |
 
 A supervisor keeps what the platform owns (the alarm, the envelope and access checks, the list of
 keyed instances, erasing the data) and gives the facet only what the archive declares. On a new
@@ -109,20 +109,34 @@ The page loads client halves by name. The app runtime lists them; from
 `packages/core.host/src/runtime-cell.ts`:
 
 ```ts
-  /** The client halves of this runtime's fragments: what the page imports (scripts/build.ts). */
-  clientModules() {
-    return this.fragmentIds()
+  /** The client halves of this runtime's fragments: what the page imports. A compiled-in
+   * fragment's is a file of the page's build (devkit build.ts); an installed archive's is read with
+   * `clientHalf`, at an address that names its hash, so an upgrade changes it. */
+  async clientModules(): Promise<ClientModuleInfo[]> {
+    const fragments = this.fragmentIds()
       .map((id) => this.#catalog.fragments.get(id))
-      .flatMap((f) =>
-        f?.client
-          ? [{ id: f.id, module: `fragments/${f.id}.js`, components: f.client.components }]
-          : [],
-      );
+      .filter((f) => f?.client);
+    return Promise.all(
+      fragments.map(async (fragment) => {
+        const { id, client } = fragment as AnyFragment;
+        const components = client?.components ?? [];
+        const hash = await this.#clientHash(id);
+        return hash
+          ? { id, module: `archives/${id}/${hash}.js`, hash, components }
+          : { id, module: `fragments/${id}.js`, components };
+      }),
+    );
   }
 ```
 
 and the page's build makes one input per client half (`webInputs` in
 `packages/devkit.app.node/src/build.ts`), so a client half is a module of its own already.
+
+An installed archive's client half is not in that build. Its address names the hash of its code, and
+the page reads it with the public method `clientHalf(id, hash)`, which gives only what the runtime
+has installed. The page checks the hash, links the imports to its own shared modules and runs it, for
+the runtime's owner and only when the application was built with `installedClients`
+([loading fragments at run time](../reference/run-time-loading.md#views-of-installed-fragments)).
 
 Two kinds of code stay in the host: a fragment that declares its own Durable Object classes
 (`bindings.objects`; `system.agents` does), since a class must be in the Worker when the host
@@ -256,7 +270,7 @@ Installing there needs a catalog that offers more than the application, as the *
 | `newCatalog(applications, fragments)` | what a host can run | `packages/core.sdk/src/catalog.ts` | today |
 | `declaredContributions(fragment)` | contributions read without running | `packages/core.sdk/src/fragment.ts` | today |
 | `install`, `remove`, `upgrade`, `proposeInstall` | change the overlay | `packages/core.host/src/runtime-cell.ts` | today |
-| `clientModules()` | the page's client halves | `packages/core.host/src/runtime-cell.ts` | today |
+| `clientModules()`, `clientHalf()` | the page's client halves | `packages/core.host/src/runtime-cell.ts` | today |
 | archive, archive store | id, version, a module and hash per half | `packages/core.host/src/archive-store.ts` | today |
 | code id | `<fragment id>@<server hash>` | `packages/core.host.workerd/src/fragment-supervisor.ts` | today |
 | `runtimeSupervisor`, `runtimeWorker` | the supervisors | `packages/core.host.workerd/src/` | today |

@@ -1,0 +1,7 @@
+{
+  "name": "@statewalker/fragment.shown-example",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A fragment with a React view for tests/installed-views.test.ts, installed from the archive store only."
+}
