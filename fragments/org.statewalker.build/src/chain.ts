@@ -387,7 +387,13 @@ export class Chain {
     // what was written just before is reported in a microtask
     await Promise.resolve();
     await this.#following;
-    const place = (await this.#findPlaces()).get(trim(project));
+    const known = async () => (await this.#findPlaces()).get(trim(project));
+    let place = await known();
+    if (!place) {
+      // a mount added or moved is no change of a file, which would have them looked for again
+      this.#places = undefined;
+      place = await known();
+    }
     if (!place) throw new Error(`No project "${project}"`);
     return this.#entryOf(place);
   }

@@ -3,7 +3,7 @@
 
 import { defineFragment, provide } from "@statewalker/core.sdk";
 import { PIECES, Step } from "@statewalker/fragment.build/api";
-import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { EditMount, Mount, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { afterEach, expect, test, vi } from "vitest";
 import {
   CreateIndex,
@@ -289,3 +289,19 @@ test("vectors that the application's declaration keeps on are not dropped", asyn
   await write(`${SITE}/car.md`, "# Car");
   await expect.poll(async () => (await status()).meaning, WAIT).toBe(4);
 }, 30_000);
+
+test("a storage mounted, or moved, is in the status at once", async () => {
+  const { ok, alice } = await seeded();
+  await ok(alice, Search, { query: "roof" });
+  const projects = async () => {
+    const { indexes } = (await ok(alice, Status, {})) as Json;
+    await ok(alice, Unread, {});
+    return indexes.map((i: Json) => i.project);
+  };
+  await ok(alice, Mount, { name: "box", backend: "sqlite" });
+  expect(await projects()).toContain("resource://box");
+  await ok(alice, EditMount, { name: "box", mountPoint: "crate" });
+  const moved = await projects();
+  expect(moved).toContain("resource://crate");
+  expect(moved).not.toContain("resource://box");
+});
