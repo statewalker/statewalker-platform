@@ -179,8 +179,10 @@ export const operations = () => [
       if (!kind) return fail(ShowFile, "not-found", { uri: at.uri });
       if (kind === "directory") return fail(ShowFile, "not-a-file", { uri: at.uri });
       const ref = await inlineRef(ctx.workspace, at.uri);
-      const params = section ? { ...ref.params, section } : ref.params;
-      return { surfaceId: await ctx.get(Views).open({ ...ref, params }) };
+      const part = section
+        ? { id: `${ref.id}#${section}`, params: { ...ref.params, section } }
+        : {};
+      return { surfaceId: await ctx.get(Views).open({ ...ref, ...part }) };
     }),
   ),
 

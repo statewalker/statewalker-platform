@@ -208,7 +208,7 @@ async function ask(scope: CommandScope, title: string, message: string) {
  * (a command by its level; a file tool only when reads are allowed, and one that may change files
  * not when writes are blocked, the harness asking about changes unless writes are allowed); the run hooks before its
  * first tool call; the agent plugins' instructions; and its approvals asked of the member. */
-export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
+export function turnHost(scope: CommandScope, text: string, thread?: string): AgentTurnHost {
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   return {
     async tools() {
@@ -274,7 +274,10 @@ export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
     },
     beforeTools: () => beforeRun(scope, text),
     async instructions() {
-      const all = pluginsOf(scope).map((p) => `${p.name}: ${p.instructions}`);
+      const all = pluginsOf(scope).flatMap(({ name, instructions }) => {
+        const own = typeof instructions === "function" ? instructions({ thread }) : instructions;
+        return own ? [`${name}: ${own}`] : [];
+      });
       return all.length ? all.join("\n\n") : undefined;
     },
     approve: (approval) =>

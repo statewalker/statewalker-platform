@@ -78,10 +78,11 @@ const embed = (call: EmbeddedCall, instead: string) =>
 
 /** A renderer of Markdown for a document at `baseUri`; its properties are shown as they are.
  * `embeds`: the calls it names (`view` blocks, pictures that are files) are places the page fills
- * (`InstanceContext.embed`, `ViewSlot.call`). */
+ * (`InstanceContext.embed`, `ViewSlot.call`). `remote: false`: pictures of other sites are links,
+ * for loading one tells its site that the text was read, and what its address says. */
 export function createRenderer(
   baseUri: string | undefined,
-  { embeds = false }: { embeds?: boolean } = {},
+  { embeds = false, remote = true }: { embeds?: boolean; remote?: boolean } = {},
 ): (text: string) => string {
   const marked = new Marked({
     gfm: true,
@@ -117,6 +118,8 @@ export function createRenderer(
         const target = resolveTarget(token.href, baseUri);
         const alt = attr("alt", token.text);
         const title = attr("title", token.title);
+        if (target.kind === "external" && !target.href.startsWith("mailto:") && !remote)
+          return `<a${attr("href", target.href)}${title} target="_blank" rel="noopener noreferrer">${escapeHtml(token.text || target.href)}</a>`;
         if (target.kind === "external" && !target.href.startsWith("mailto:"))
           return `<img${attr("src", target.href)}${alt}${title} loading="lazy" referrerpolicy="no-referrer">`;
         if (target.kind === "file")

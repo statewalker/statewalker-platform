@@ -160,7 +160,9 @@ function Words({ text, view }: { text: string; view: ComponentProps }) {
   );
   const made = useRef(0);
   const [draw] = useState(() => ({
-    html: createRenderer(undefined, { embeds: true }),
+    // what an agent read may have it name a picture elsewhere, whose address tells what else it
+    // read: none is loaded by itself
+    html: createRenderer(undefined, { embeds: true, remote: false }),
     places: placesOf((at, slot) => {
       at.replaceChildren();
       const id = ++made.current;
@@ -181,7 +183,8 @@ function Words({ text, view }: { text: string; view: ComponentProps }) {
         className="sw-markdown min-w-0 break-words"
         onClick={(e) => {
           const uri = (e.target as HTMLElement).closest("a")?.dataset.fileUri;
-          if (!uri) return;
+          // a view among the words follows its own links
+          if (!uri || e.defaultPrevented) return;
           e.preventDefault();
           void openFile(uri);
         }}

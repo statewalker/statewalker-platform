@@ -9,6 +9,7 @@
 // view types' (the client half places the Sessions view in the aside column).
 
 import { viewType } from "@statewalker/core.sdk";
+import type { ViewSlot } from "@statewalker/core.sdk/views";
 import { Suggested, streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embeds";
@@ -126,14 +127,18 @@ export const views = () => [
     icon: "messages-square",
     on: [ChatsChanged],
     // one for each tool's call: what it answered is shown there (`ShowAnswer`); and one for each
-    // `view` block of the agent's messages, whose call runs as the page draws it
-    slots: ({ data }) =>
-      Object.assign(
-        {},
-        ...shownSteps(data).map(({ call, event }) =>
-          call ? { [call]: {} } : event.role === "agent" ? slotsIn(event.text) : {},
-        ),
-      ),
+    // `view` block of the agent's messages, whose call runs as the page draws it. A chat goes on
+    // growing: each message and each call has its own limit of views
+    slots: ({ data }) => {
+      const all: Record<string, ViewSlot> = {};
+      shownSteps(data).forEach(({ call, event }, i) => {
+        if (call) all[call] = { part: call };
+        else if (event.role === "agent")
+          for (const [name, slot] of Object.entries(slotsIn(event.text)))
+            all[name] ??= { ...slot, part: `message ${i}` };
+      });
+      return all;
+    },
     data: [
       "session",
       "events",

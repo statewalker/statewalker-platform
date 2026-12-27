@@ -15,6 +15,7 @@
   "settings.theme.title": "السمة",
   "settings.theme.choices.light": "فاتح",
   "settings.theme.choices.dark": "داكن",
+  "page.embed.refresh": "تحديث",
   "page.dialog.ok": "موافق",
   "page.dialog.cancel": "إلغاء",
   "page.notifications": "الإشعارات",

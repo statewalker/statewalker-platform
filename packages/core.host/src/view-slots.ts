@@ -6,7 +6,8 @@
 // shows the page):
 //   - a call, or a view, already in the chain from the outermost view down is not shown again;
 //   - a chain is at most MAX_DEPTH slots deep: a call whose arguments change each time ends there;
-//   - an outermost view holds at most MAX_FILLINGS of them, for each member.
+//   - an outermost view holds at most MAX_FILLINGS of them, for each member; one that goes on
+//     growing (a chat) says of what part each slot is (`ViewSlot.part`), and each part holds that.
 // A link stands in the place of what is not shown.
 
 import type { SlotTarget, ViewRef } from "@statewalker/core.sdk/views";
@@ -179,6 +180,12 @@ export class Slots {
   outermost(id: string): string {
     const at = this.#all.get(id);
     return at ? this.outermost(at.in) : id;
+  }
+
+  /** The slot of the outermost view that `at` is in. */
+  outermostSlot(at: SlotTarget): SlotTarget {
+    const above = this.#all.get(at.in);
+    return above ? this.outermostSlot(above) : at;
   }
 
   /** The calls and views from the outermost view down to `id`, and how many slots deep it is.

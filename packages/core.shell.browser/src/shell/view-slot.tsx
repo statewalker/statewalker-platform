@@ -94,7 +94,8 @@ export function Embed({
   const ids = useInSlot(p, name);
   const empty = !ids.length;
   const [late, setLate] = useState(false);
-  const closed = !empty && client.model(ids[0] as string)?.reason !== undefined;
+  // it says itself how it is asked for again
+  const asks = !empty && !!client.model(ids[0] as string)?.fill;
   useEffect(() => {
     const element = place.current;
     if (!empty || !element) return;
@@ -124,14 +125,14 @@ export function Embed({
   return (
     <div ref={place} className="group/embed relative min-h-px w-full min-w-0" data-embed={name}>
       {empty ? late && children : <Slot {...p} props={{ name }} />}
-      {empty || closed ? null : (
+      {empty || asks ? null : (
         <Button
           type="button"
           variant="ghost"
           size="icon"
           title={again}
           aria-label={again}
-          className="absolute top-0 right-0 size-6 bg-background/80 text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover/embed:opacity-100"
+          className="absolute end-0 top-0 size-6 bg-background/80 text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover/embed:opacity-100 [@media(hover:none)]:opacity-100"
           onClick={() => fill(client, { view: surfaceId, slot: name, go: true })}
         >
           <Icon name="refresh-cw" className="size-3.5" />

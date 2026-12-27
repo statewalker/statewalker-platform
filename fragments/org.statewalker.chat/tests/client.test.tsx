@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ViewTypeContribution } from "@statewalker/core.sdk";
+import { AgentPlugin, type AgentPluginApi } from "@statewalker/fragment.assistant/api";
 import { slotOf } from "@statewalker/system.files/embeds";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -23,6 +24,7 @@ import {
 
 const SESSIONS_VIEW = sessionsView("alice");
 
+import { threadOf } from "../src/commands.js";
 import fragment from "../src/index.js";
 
 afterEach(() => {
@@ -558,7 +560,11 @@ it("draws the agent's words as Markdown, its `view` blocks as the views they nam
     labels,
     events: [
       { role: "user", text: `**as typed** ${block}`, at: 1 },
-      { role: "agent", text: `It is **paid** <b>raw</b>.\n\n${block}\n`, at: 2 },
+      {
+        role: "agent",
+        text: `It is **paid** <b>raw</b> ![x](https://example.org/x.png).\n\n${block}\n`,
+        at: 2,
+      },
     ],
   });
   vi.stubGlobal(
@@ -575,6 +581,7 @@ it("draws the agent's words as Markdown, its `view` blocks as the views they nam
     const { container, unmount } = render(<ChatSession {...props} />);
     expect(screen.getByText("paid").tagName).toBe("STRONG");
     expect(screen.getByText(/<b>raw<\/b>/)).toBeTruthy();
+    expect(container.querySelector(".sw-markdown img")).toBeNull();
     expect(screen.getByText(/\*\*as typed\*\*/)).toBeTruthy();
     const slot = slotOf({ command: "x/find", args: { q: "roof" } });
     expect(container.querySelectorAll("[data-embed]")).toHaveLength(1);
@@ -590,10 +597,31 @@ it("draws the agent's words as Markdown, its `view` blocks as the views they nam
     );
     const slots = type?.slots as (view: object) => object;
     expect(slots({ data: props.client.model("v") })).toEqual({
-      [slot]: { call: { command: "x/find", args: { q: "roof" } } },
+      [slot]: { call: { command: "x/find", args: { q: "roof" } }, part: "message 1" },
     });
     unmount();
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("tells the agent of `view` blocks in its own sessions, whose views draw them", () => {
+  const known: Record<string, object> = {
+    "x/list": { access: "read", embed: "at-once" },
+    "x/ask": { access: "read" },
+  };
+  const registry = {
+    commands: () => Object.keys(known).map((id) => ({ id, title: id })),
+    command: (id: string) => known[id],
+  };
+  const plugin = (fragment.contributes ?? []).find(
+    (c) => c.kind === "adapter" && c.id === AgentPlugin.id,
+  ) as unknown as { create(workspace: object): AgentPluginApi };
+  const { instructions } = plugin.create({ registry });
+  const told = (thread?: string) =>
+    typeof instructions === "function" ? instructions({ thread }) : instructions;
+  expect(told()).toBeUndefined();
+  expect(told("org.example/1")).toBeUndefined();
+  expect(told(threadOf("s1"))).toContain("x/list");
+  expect(told(threadOf("s1"))).not.toContain("x/ask");
 });

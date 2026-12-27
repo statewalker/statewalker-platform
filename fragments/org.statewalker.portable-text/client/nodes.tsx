@@ -24,6 +24,7 @@ import {
   FileImage,
   HEADINGS,
   noteIn,
+  OWN_EVENTS,
   ShownCall,
   ShownPicture,
   StaticBlocks,
@@ -206,31 +207,35 @@ function CodeBlock({ node, path }: { node: PortableTextObject; path: unknown }) 
       />
     </>
   );
-  const call = isViewBlock(str(node.language)) ? callIn(str(node.code)) : undefined;
-  if (call) return <ViewBlock call={call} code={code} />;
+  if (isViewBlock(str(node.language)))
+    return <ViewBlock call={callIn(str(node.code))} code={code} />;
   if (!cell) return code;
   return <CellBlock id={node._key} empty={!str(node.code)} echo={cell.echo} code={code} />;
 }
 
-/** A block that names a call: the view it shows, its code behind a button. */
-function ViewBlock({ call, code }: { call: EmbeddedCall; code: ReactNode }) {
-  const [open, setOpen] = useState(false);
+/** A block that names a call: the view it shows, its code behind a button; its code alone while it
+ * names none. Code being written stays there when it comes to name one. */
+function ViewBlock({ call, code }: { call: EmbeddedCall | undefined; code: ReactNode }) {
+  const [open, setOpen] = useState(!call);
+  if (!call && !open) setOpen(true);
   const label = open ? t("cells.hide", {}, "Hide code") : t("cells.show", {}, "Show code");
   return (
     <div className="sw-pt-cell">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="sw-pt-cell-code size-6 text-muted-foreground"
-        aria-label={label}
-        aria-expanded={open}
-        title={label}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name="code-xml" className="size-4" />
-      </Button>
-      <ShownCall call={call}>{open ? null : code}</ShownCall>
+      {call ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="sw-pt-cell-code size-6 text-muted-foreground"
+          aria-label={label}
+          aria-expanded={open}
+          title={label}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name="code-xml" className="size-4" />
+        </Button>
+      ) : null}
+      {call ? <ShownCall call={call}>{open ? null : code}</ShownCall> : null}
       {open ? code : null}
     </div>
   );
@@ -411,22 +416,6 @@ function OwnField({
     <textarea {...props} className="sw-pt-pre sw-pt-source" rows={value.split("\n").length} />
   );
 }
-
-const OWN_EVENTS = [
-  "beforeinput",
-  "input",
-  "keydown",
-  "keyup",
-  "copy",
-  "cut",
-  "paste",
-  "mousedown",
-  "pointerdown",
-  "dragstart",
-  "drop",
-  "compositionstart",
-  "compositionend",
-];
 
 /** Markdown the editor has no blocks for, as its text. */
 function Source({ node, path }: { node: PortableTextObject; path: unknown }) {

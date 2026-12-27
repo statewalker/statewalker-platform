@@ -203,6 +203,10 @@ const slotOf = ({ in: view, slot, order, one }: Filling): SurfaceTab["in"] => ({
   ...(one ? { one } : {}),
 });
 
+/** What `user`'s run of a slot's own call goes by while it runs. */
+const fillKey = ({ in: host, slot }: SlotTarget, user: string | undefined): string =>
+  JSON.stringify([host, slot, user ?? null]);
+
 const GONE = "The page that asked for this is no longer connected";
 
 /** Who asked is unknown: no caller equals it. */
@@ -428,9 +432,16 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       const audience = audienceOf(this.hub.get(at) as { params?: unknown });
       if (user !== undefined && audience !== undefined && audience !== user) return undefined;
     }
-    const slots = this.#types(view.type)?.slots;
-    const all = typeof slots === "function" ? slots(view) : slots;
-    return all && Object.hasOwn(all, slot) ? all[slot] : undefined;
+    return this.#slotsOf(host)(slot);
+  }
+
+  /** The slots of the open view `host`, by name. */
+  #slotsOf(host: string): (slot: string) => ViewSlot | undefined {
+    const view = this.get(host);
+    const slots = view && this.#types(view.type)?.slots;
+    const all = view && typeof slots === "function" ? slots(view) : slots;
+    const known = new Map(Object.entries(all ?? {}));
+    return (slot) => known.get(slot);
   }
 
   /** `ViewsApi.admit`, for `user` (none: the runtime's own work): the place of a call that asks for
@@ -450,6 +461,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     // what is not shown, or no more, fills nothing in its turn
     if (this.#slots.get(target.in)?.closed || this.#left(target.in)) return undefined;
     const slot = this.#slot(target, user);
+    // the text changed since its slot was asked for: there is nowhere to show this
+    if (!slot && this.#filled.has(fillKey(target, user))) return undefined;
     const above = slot && this.#slots.chain(target.in, (id) => this.#keyOf(id));
     const chain = new Set([...(outer?.chain ?? []), ...(above?.keys ?? [])]);
     const depth = Math.max(outer?.depth ?? 0, above?.depth ?? 0) + 1;
@@ -516,7 +529,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         return this.hub.get(id) && (filling?.user === undefined || filling.user === user);
       });
     // another page of theirs may be asking too
-    const key = JSON.stringify([host, name, user ?? null]);
+    const key = fillKey(target, user);
     if (!go && (there() || this.#filled.has(key))) return true;
     const title = known(command)?.title ?? command;
     const say = async (reason: Closed, message?: string) => {
@@ -665,10 +678,16 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     return view && viewKey(view);
   }
 
-  /** Whether the outermost view of `target` holds all it may, beside those `except`. */
+  /** Whether the outermost view of `target` holds all it may, beside those `except`; where it counts
+   * its parts apart (`ViewSlot.part`), whether the part `target` is in does. */
   #full(target: SlotTarget, user: string | undefined, except: readonly string[]): boolean {
-    const root = this.#slots.outermost(target.in);
-    return this.#slots.count(root, user, (id) => except.includes(id)) >= MAX_FILLINGS;
+    const top = this.#slots.outermostSlot(target);
+    const slots = this.#slotsOf(top.in);
+    const part = (at: SlotTarget) => slots(at.slot)?.part;
+    const here = part(top);
+    const elsewhere = (id: string, f: Filling) =>
+      except.includes(id) || part(this.#slots.outermostSlot(f)) !== here;
+    return this.#slots.count(top.in, user, elsewhere) >= MAX_FILLINGS;
   }
 
   /** What the run at `within` shows in `target`, as the hub keeps it. */
@@ -699,7 +718,10 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   ): Promise<string> {
     const { call, user } = within;
     const key = reason === "full" ? FULL : call.key;
-    const id = fillingId(target, `${key} ${user ?? ""}`, CLOSED_TYPE);
+    // a slot's own call may say one thing after another: each is a view of its own, for an open one
+    // keeps the params it has
+    const says = more.fill ? ` ${reason} ${more.message ?? ""}` : "";
+    const id = fillingId(target, `${key} ${user ?? ""}${says}`, CLOSED_TYPE);
     const { command, args } = call;
     return this.#show(
       {
@@ -737,6 +759,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     const slot = this.#slot(target, user);
     const view = viewKey(ref);
     if (this.#left(target.in)) return fillingId(target, view, ref.id);
+    // nor is a view opened by itself that only a text asked for, which no longer does
+    if (!slot && this.#filled.has(fillKey(target, user))) return fillingId(target, view, ref.id);
     if (!(within instanceof Within) || !slot) return this.open(ref);
     if (within.chain.has(view)) return this.#close(target, slot, within, "repeated");
     const id = fillingId(target, view, ref.id);

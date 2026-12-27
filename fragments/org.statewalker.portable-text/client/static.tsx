@@ -146,12 +146,38 @@ export const noteIn = (src: unknown): string => {
   return !/^[a-z][a-z0-9+.-]*:/i.test(href) && isNote(splitHref(href)[0]) ? href : "";
 };
 
+/** What a field or a view inside the document keeps from the document's editor. */
+export const OWN_EVENTS = [
+  "beforeinput",
+  "input",
+  "keydown",
+  "keyup",
+  "copy",
+  "cut",
+  "paste",
+  "mousedown",
+  "pointerdown",
+  "dragstart",
+  "drop",
+  "compositionstart",
+  "compositionend",
+];
+
 /** The view that a call of the note shows (`ViewSlot.call`); `children` where the page can't. */
 export function ShownCall({ call, children }: { call: EmbeddedCall; children: ReactNode }) {
   const { embed } = useContext(Embeds);
   const place = useRef<HTMLDivElement>(null);
   const slot = slotOf(call);
   useEffect(() => (place.current ? embed?.(place.current, slot) : undefined), [embed, slot]);
+  // the document's editor listens above, and would take a view's clipboard and typing for its own
+  useEffect(() => {
+    const element = place.current;
+    const own = (event: Event) => event.stopPropagation();
+    for (const type of OWN_EVENTS) element?.addEventListener(type, own);
+    return () => {
+      for (const type of OWN_EVENTS) element?.removeEventListener(type, own);
+    };
+  }, [embed, slot]);
   // its own element for each call: what is in it is the page's
   return embed ? <div key={slot} ref={place} className="min-w-0" /> : children;
 }

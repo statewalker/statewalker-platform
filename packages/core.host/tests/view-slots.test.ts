@@ -59,7 +59,12 @@ const Quick = commandToken("test/quick", { title: "Quick", access: "read", embed
 const Headed = commandToken("test/headed", { title: "Headed", access: "read", embed: "at-once" });
 const Writes = commandToken("test/writes", { title: "Writes", access: "write" });
 /** Opens each of `ids`, `ms` later. */
-const Several = token("several");
+const Several = commandToken("test/several", {
+  title: "several",
+  access: "read",
+  input: Any,
+  output: Any,
+});
 
 /** What the pages show in their slot, by page. */
 type Pages = Record<string, [ReturnType<typeof token>, Json][]>;
@@ -164,7 +169,7 @@ async function setup(pages: Pages = {}) {
           Object.fromEntries(
             (data.calls as [string, Json][]).map(([c, args]) => [
               JSON.stringify([c, args]),
-              { call: { command: c, args } },
+              { call: { command: c, args }, part: (args as { part?: string }).part },
             ]),
           ),
         components: () => [text("root", "")],
@@ -852,6 +857,39 @@ test("a slot's own call never writes, and a line says what is not shown", async 
   expect(closed()[1]?.data.reason).toContain("test/none");
   // a slot the text does not name is not there
   expect(await fill([Quick, { of: { n: 2 } }])).toBe(false);
+});
+
+test("a call that fails once it is asked for says why, and says so again as its reason changes", async () => {
+  const call: Call = [Fails, {}];
+  const { fill, closed, inside } = await textOf([call]);
+  await fill(call);
+  expect(inside("text:a")).toEqual(["(asks)"]);
+  await fill(call, { go: true });
+  expect(inside("text:a")).toEqual(["(failed)"]);
+  expect(closed()[0]?.data.reason).toContain("no");
+});
+
+test("a call still running when the text no longer names it opens nothing by itself", async () => {
+  const slow: Call = [Several, { ids: ["late"], ms: 30 }];
+  const quick: Call = [Quick, { of: { n: 1 } }];
+  const { hub, fill, write, inside } = await textOf([slow]);
+  const before = hub.list();
+  const filling = fill(slow, { go: true });
+  await new Promise((r) => setTimeout(r, 5));
+  await write([quick]);
+  await filling;
+  expect(inside("text:a")).toEqual([]);
+  expect(hub.list()).toEqual(before);
+});
+
+test("where a view goes on growing, each of its parts has a limit of its own", async () => {
+  const of = (part: string, n: number): Call => [Quick, { of: { n }, part }];
+  const first = Array.from({ length: MAX_FILLINGS + 1 }, (_, n) => of("one", n));
+  const { fill, inside } = await textOf([...first, of("two", 0)]);
+  for (const call of first) await fill(call);
+  expect(inside("text:a").filter((id) => id === "(full)")).toHaveLength(1);
+  await fill(of("two", 0));
+  expect(inside("text:a").filter((id) => id !== "(full)")).toHaveLength(MAX_FILLINGS + 1);
 });
 
 test("what a changed text no longer names goes when its slots are next filled", async () => {

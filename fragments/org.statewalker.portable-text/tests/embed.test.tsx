@@ -208,11 +208,24 @@ test("a `view` block and a file are places the page fills; their code stays with
   expect(code()).toEqual(["not a call"]);
   fireEvent.click(screen.getByRole("button", { name: "Show code" }));
   expect(code()).toHaveLength(2);
+  // code that comes to name a call stays under the person's hands
+  const [, unnamed] = screen.getAllByLabelText("Code") as HTMLTextAreaElement[];
+  unnamed?.focus();
+  await act(async () => fireEvent.input(unnamed as Element, { target: { value: "command: x/o" } }));
+  await waitFor(() => expect(places.size).toBe(3));
+  expect(document.activeElement).toBe(unnamed);
+  // what is pasted in a view is not the note's
+  const heard = vi.fn();
+  document.body.addEventListener("paste", heard);
+  fireEvent.paste(places.get(names[1] as string) as Element);
+  document.body.removeEventListener("paste", heard);
+  expect(heard).not.toHaveBeenCalled();
+  written.length = 0;
   // among words, its name
   fireEvent.click(screen.getByText("that"));
   await waitFor(() => expect(open).toHaveBeenCalledWith(at("rooms/plan.pdf"), expect.anything()));
   expect(written).toEqual([]);
   close();
   dispose = undefined;
-  await waitFor(() => expect(stop).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(stop).toHaveBeenCalledTimes(3));
 });

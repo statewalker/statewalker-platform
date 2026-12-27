@@ -74,7 +74,15 @@ function preview(
   const render = createRenderer(uri, { embeds: !!context.embed });
   const places = placesOf((at, slot) => context.embed?.(at, slot) ?? (() => undefined));
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const boxes = () => [...element.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+  /** Whether `node` is of this text, and not of a view shown among it. */
+  const isOwn = (node: Element) => {
+    const at = node.closest("[data-embed-slot]");
+    return !at || !element.contains(at);
+  };
+  const own = <E extends HTMLElement>(selector: string) =>
+    [...element.querySelectorAll<E>(selector)].filter(isOwn);
+  const HEADINGS = "h1, h2, h3, h4, h5, h6";
+  const boxes = () => own<HTMLInputElement>("input[type=checkbox]");
   /** Each todo's box ticks its line; all stay read-only if they are not the todos found. */
   const live = (text: string) => {
     if (!onTick) return;
@@ -85,12 +93,12 @@ function preview(
       const line = lines[i];
       if (line === undefined) return;
       box.disabled = false;
-      const own = [...(box.closest("li")?.childNodes ?? [])].filter(
+      const said = [...(box.closest("li")?.childNodes ?? [])].filter(
         (n) => !/^(UL|OL)$/.test(n.nodeName),
       );
       box.setAttribute(
         "aria-label",
-        own
+        said
           .map((n) => n.textContent)
           .join("")
           .trim(),
@@ -106,9 +114,8 @@ function preview(
     live(text);
     places.drawn(element);
     if (focused >= 0) boxes()[focused]?.focus();
-    for (const h of element.querySelectorAll("h1, h2, h3, h4, h5, h6"))
-      h.id = slug(h.textContent ?? "");
-    for (const img of element.querySelectorAll<HTMLImageElement>("img[data-file-src]")) {
+    for (const h of own(HEADINGS)) h.id = slug(h.textContent ?? "");
+    for (const img of own<HTMLImageElement>("img[data-file-src]")) {
       const src = img.dataset.fileSrc ?? "";
       const type = IMAGE_TYPES[src.split(".").pop()?.toLowerCase() ?? ""] ?? "image/png";
       void context.content
@@ -121,7 +128,7 @@ function preview(
   };
   element.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest("a");
-    if (!a) return;
+    if (!a || !isOwn(a)) return;
     if (a.dataset.fileUri) {
       e.preventDefault();
       const uri = a.dataset.fileUri;
@@ -130,8 +137,9 @@ function preview(
       else void context.run(OpenResource.id, { uri });
     } else if (a.getAttribute("href")?.startsWith("#")) {
       e.preventDefault();
-      element
-        .querySelector(`[id="${CSS.escape(decodeURIComponent(a.hash.slice(1)))}"]`)
+      const id = decodeURIComponent(a.hash.slice(1));
+      own(HEADINGS)
+        .find((h) => h.id === id)
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
@@ -148,9 +156,7 @@ function preview(
     },
     /** Shows its heading `at`, counted from the last one. */
     heading(at: number) {
-      [...element.querySelectorAll("h1, h2, h3, h4, h5, h6")]
-        .at(at)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      own(HEADINGS).at(at)?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
     /** Shows the heading of the section `key`; the top for what is before the first. */
     section(key: string) {

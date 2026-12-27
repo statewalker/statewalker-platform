@@ -76,6 +76,41 @@ test("a note shown inside another keeps its views while its text changes, and le
   expect(stop).toHaveBeenCalledTimes(5);
 });
 
+test("a note's own links and headings are apart from those of a note shown in it", () => {
+  const made = new Map<string, ComponentRender<never>>();
+  activate({ define: (name: string, render: never) => made.set(name, render) } as never);
+  const open = vi.fn(async () => undefined);
+  const draw = (uri: string, text: string, embed: InstanceContext["embed"]) =>
+    made.get(MARKDOWN_NOTE)?.(
+      { title: "", uri, text } as never,
+      { embed, open, content: { read: async () => undefined } } as unknown as InstanceContext,
+    ) as ClientElement;
+  const inner = draw("resource://notes/b.md", "# Rest\n\n[c](c.md)\n", () => () => undefined);
+  const outer = draw(HERE, "![b](b.md)\n\n# Rest\n\n[to it](#rest)\n", (place) => {
+    place.replaceChildren(inner.element);
+    return () => undefined;
+  });
+  document.body.replaceChildren(outer.element);
+  const link = (name: string) =>
+    [...outer.element.querySelectorAll("a")].find((a) => a.textContent === name);
+  link("c")?.click();
+  expect(open).toHaveBeenCalledTimes(1);
+  const shown: Element[] = [];
+  Element.prototype.scrollIntoView = function () {
+    shown.push(this);
+  };
+  link("to it")?.click();
+  expect(shown.map((h) => inner.element.contains(h))).toEqual([false]);
+});
+
+test("a picture of another site is a link where none is to be loaded", () => {
+  const text = "![Plan](https://example.org/a.png?q=1)";
+  expect(createRenderer(HERE)(text)).toContain("<img");
+  const link = createRenderer(undefined, { remote: false })(text);
+  expect(link).not.toContain("<img");
+  expect(link).toContain('href="https://example.org/a.png?q=1"');
+});
+
 test("a section ends at the next heading as high", () => {
   const text = "---\nx: 1\n---\n# A\n\n## The *costs*\n\nTen.\n\n### More\n\nOne.\n\n## Rest\n";
   expect(sectionOf(text, "the-costs")).toBe("## The *costs*\n\nTen.\n\n### More\n\nOne.\n\n");

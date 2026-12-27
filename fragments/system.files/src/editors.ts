@@ -100,8 +100,8 @@ export async function openEditor(ctx: Ctx, uri: string, editor?: string, focus =
 }
 
 /** The view that shows a file inside another view, only to read: what a fragment provides for it
- * (`Inline`), else its best editor with nothing to type in (a viewer: images, PDF, Office), else its
- * name, which opens it. */
+ * (`Inline`), else its best editor with nothing to type in (a viewer: images, PDF, Office; one whose
+ * client half can edit is told not to by the param `reading`), else its name, which opens it. */
 export async function inlineRef(workspace: Workspace, uri: string): Promise<ViewRef> {
   const resource = resourceAt(workspace, uri);
   const { registry } = resource;
@@ -111,7 +111,7 @@ export async function inlineRef(workspace: Workspace, uri: string): Promise<View
     const ref = await resource.view<ViewRef>(Editor).openWith(id);
     const type = registry.viewType(ref.type);
     if (type && !type.fields?.length)
-      return { ...ref, ...fileRef(ref.type, resource.uri, ref.params) };
+      return fileRef(ref.type, resource.uri, { ...ref.params, reading: "yes" });
   }
   return fileRef(FILE_LINK, resource.uri);
 }

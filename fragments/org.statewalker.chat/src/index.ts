@@ -18,7 +18,7 @@ import {
 import { AgentPlugin, RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Chats, ID } from "./api.js";
-import { commands } from "./commands.js";
+import { commands, threadOf } from "./commands.js";
 import { views } from "./views.js";
 
 /** What the agent is told of `view` blocks, with the commands that run as they are drawn. */
@@ -55,10 +55,14 @@ export default defineFragment({
       Chats,
       forward("list", "search", "create", "find", "rename", "remove", "events", "append"),
     ),
-    // how the agent shows a view among its words
+    // how the agent shows a view among its words: in this fragment's sessions, which draw them
     provide(AgentPlugin, {
       level: "workspace",
-      create: (workspace) => ({ name: "views", instructions: viewsToShow(workspace) }),
+      create: (workspace) => ({
+        name: "views",
+        instructions: ({ thread }) =>
+          thread?.startsWith(threadOf("")) ? viewsToShow(workspace) : undefined,
+      }),
     }),
     ...views(),
     ...commands(),
