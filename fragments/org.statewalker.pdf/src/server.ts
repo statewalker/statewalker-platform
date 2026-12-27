@@ -1,35 +1,36 @@
 // The fragment's server part, the package's `./server` entry: reads a PDF in a Worker of its own,
 // which the host's Worker Loader loads (`bindings: { loader: true }`). PDF.js can't be interrupted,
-// so a PDF made to keep it busy is stopped with its Worker, and the host goes on.
+// so a PDF made to keep it busy is stopped with its Worker, and the host goes on. A Worker that read a
+// PDF well reads the next (kept.ts).
 
 import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { converse, type LentFile, StorageFailed, within } from "@statewalker/fragment.ocr/ranges";
 import { UNREADABLE, type UnreadableReason } from "@statewalker/system.files/api";
 import type { PdfReaderApi, PdfText } from "./api.js";
 import reader, { id } from "./generated/reader.js";
+import { end, keep, type Loaded, takeKept } from "./kept.js";
 import { LIMITS, type Limits } from "./pages.js";
 import { inTurn } from "./turns.js";
-
-/** A loaded Worker as its host gives it; `dispose` (CellB) ends it at once, whatever it does. */
-type Loaded = ReturnType<NonNullable<ServerContext["loader"]>["get"]> & {
-  dispose?(): void;
-  [Symbol.dispose]?(): void;
-};
 
 /** How long the host waits after the reader's own limit. */
 const GRACE = 2000;
 
 async function readAlone(
   loader: NonNullable<ServerContext["loader"]>,
+  owner: string,
   ask: ServerContext["ask"],
   file: LentFile,
   limits: Limits,
+  /** When its turn ends. */
+  until: number,
 ): Promise<PdfText> {
-  let worker: Loaded | undefined;
+  const kept = takeKept(loader, owner);
+  let worker = kept?.worker;
+  let well = false;
   try {
     // under one name: CellB loads it anew once it is ended, and workerd, which ends none and keeps
     // each name in memory, keeps this one
-    const its = loader.get(
+    worker ??= loader.get(
       id,
       () =>
         ({
@@ -40,11 +41,10 @@ async function readAlone(
           limits: { cpuMs: limits.time },
         }) as never,
     ) as Loaded;
-    worker = its;
     let text: PdfText | undefined;
     const reading = converse<{ reason?: UnreadableReason }>(
       { ask },
-      its.getEntrypoint(),
+      worker.getEntrypoint(),
       limits,
       file,
       limits.time + GRACE,
@@ -56,18 +56,24 @@ async function readAlone(
       },
     );
     // one that takes too long by itself is late long before
-    if (!(await within(reading, limits.time + limits.storage + GRACE, undefined)))
+    const longest = Math.min(limits.time + limits.storage + GRACE, until - Date.now());
+    if (!(await within(reading, longest, undefined)))
       throw new StorageFailed("The file's storage is too slow");
-    return text ?? refused("too-large");
+    well = !!text && !("reason" in text);
+    // late; CellB doesn't say either when a Worker ended by itself
+    if (text || !kept) return text ?? refused("too-large");
   } catch (e) {
     // it may be read another time
     if (e instanceof StorageFailed) throw e;
     // the Worker ended: out of memory, or stopped by the host's own limit
-    return refused("too-large");
+    if (!kept) return refused("too-large");
   } finally {
-    if (worker?.dispose) worker.dispose();
-    else worker?.[Symbol.dispose]?.();
+    // after a refusal PDF.js may still be at work
+    if (worker && well) keep(kept ?? { worker, loader, owner, files: 0, bytes: 0 }, file.size);
+    else if (worker) end(worker);
   }
+  // the files before may be why: once more, in a Worker of its own
+  return readAlone(loader, owner, ask, file, limits, until);
 }
 
 const refused = (reason: UnreadableReason): PdfText => ({ reason });
@@ -86,8 +92,10 @@ const methods = {
       its.time,
       Math.min(its.longest, its.time + (its.perMB * file.size) / (1024 * 1024)),
     );
-    const answer = await inTurn(appRuntime, its.time + its.storage + GRACE, () =>
-      readAlone(loader, ask, file, its),
+    // it may be read twice, by a kept Worker first
+    const turn = 2 * (its.time + GRACE) + its.storage;
+    const answer = await inTurn(appRuntime, turn, () =>
+      readAlone(loader, appRuntime, ask, file, its, Date.now() + turn),
     );
     return answer ?? refused("busy");
   },
