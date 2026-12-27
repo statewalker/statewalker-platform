@@ -436,7 +436,10 @@ optional: `description` (what it does and when to use it, a sentence or two), `c
 names people read: `"Files"`), `tags` (groups in a dot hierarchy: `files.organize` is under
 `files`) and `keywords` (other words people use for it). `org.statewalker.search/find-commands`
 finds the commands exposed to agents by all of them, by words, parts of words, meaning, a regular
-expression, a category or a tag; the index follows the fragments as they come and go. Labels give no rights: `access` and
+expression, a category or a tag; the index follows the fragments as they come and go. The assistant
+gets that command, a helper that chooses commands for a whole request
+(`org.statewalker.assistant/choose-commands`) and a tool that runs what was found, instead of every
+command as a tool, once there are more than about twenty. Labels give no rights: `access` and
 `expose` alone decide who may call. It is planned that an external agent's OAuth scopes select
 commands by id, tag or tag prefix; admin commands only by exact id.
 

@@ -2,8 +2,16 @@
 // get-context for agents too. Each in one declaration (ADR fragment-declaration-api), its
 // adapters reached through `ctx.get`, acting as its caller.
 
-import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
-import { type AgentMember, Agents, type AgentsApi } from "@statewalker/system.agents/api";
+import {
+  type CommandScope,
+  type Ctx,
+  command,
+  commandCard,
+  fail,
+  Views,
+} from "@statewalker/core.sdk";
+import { FindCommands, MAX_COMMANDS } from "@statewalker/fragment.search/api";
+import { type AgentMember, Agents, type AgentsApi, Model } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AgentContext,
@@ -12,6 +20,7 @@ import {
   Approvals,
   AskUser,
   CHAT_TYPE,
+  ChooseCommands,
   ClearSession,
   chatView,
   FirstQuestions,
@@ -26,7 +35,9 @@ import {
   Suggested,
   Transcripts,
 } from "./api.js";
+import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
 import { modeOf, progressOf, turnHost, withCommands } from "./session.js";
+import { GIVEN } from "./tools.js";
 
 /** Whose session a command works on: its caller's. The runtime's own work (no caller: an
  * in-process call) has its own, "". */
@@ -153,6 +164,36 @@ export const commands = () => [
       );
     if (answer.choice !== "ok") return { cancelled: true as const };
     return { answers: answersOf(names, answer.values) };
+  }),
+  command(ChooseCommands, async (ctx, { task }) => {
+    const { registry } = ctx.workspace;
+    const no = (reason: string) => fail(ChooseCommands, "unavailable", { reason });
+    if (!registry.has(Model.id)) no("No model in this application");
+    const model = ctx.get(Model);
+    if (!(await model.ready())) no("The owner has not chosen a model provider and set its key");
+    // those the agent has already are no answer
+    let commands = registry
+      .commandsFor(ctx.caller ? ctx.runtime.principal() : undefined)
+      .filter((c) => c.expose.includes("agent") && !GIVEN.includes(c.id));
+    if (commands.length > MAX_READ && registry.has(FindCommands.id)) {
+      const near = await ctx.runtime.run(FindCommands, {
+        query: task.trim().slice(0, 1000),
+        limit: MAX_COMMANDS,
+      });
+      const ids = new Set(near.commands.map((c) => c.id));
+      commands = commands.filter((c) => ids.has(c.id));
+    }
+    commands = commands.slice(0, MAX_READ);
+    if (!commands.length) return { commands: [] };
+    const { text = "" } = await model
+      .step(chooseStep(task.trim(), commands), { caller: whose(ctx) })
+      .catch((e: unknown) => no(String((e as Error)?.message ?? e)));
+    return {
+      commands: chosenOf(text, commands).map(({ command, why }) => ({
+        command: commandCard(command),
+        ...(why ? { why } : {}),
+      })),
+    };
   }),
   command(GetContext, async (ctx) => {
     const { workspace } = ctx;
