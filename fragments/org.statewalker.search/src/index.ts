@@ -14,7 +14,15 @@ import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { CommandIndex, commandIndex, indexStore, SearchIndex, searchIndex } from "./adapter.js";
-import { ID, INDEXES_PANEL, MEANING, PARTS, SEARCH_HITS, SEARCH_PANEL } from "./api.js";
+import {
+  ID,
+  INDEXES_PANEL,
+  MEANING,
+  PARTS,
+  SEARCH_HITS,
+  SEARCH_LINES,
+  SEARCH_PANEL,
+} from "./api.js";
 import { commands } from "./commands.js";
 import { searchHelp } from "./help.js";
 import { MEANING_STEP, PARTS_STEP, searchSteps, WORDS_STEP } from "./steps.js";
@@ -26,7 +34,7 @@ export default defineFragment({
   requires: [L10n, Products, ProjectFiles, Views],
   client: {
     source: "../client/client.tsx",
-    components: [SEARCH_PANEL, SEARCH_HITS, INDEXES_PANEL],
+    components: [SEARCH_PANEL, SEARCH_HITS, SEARCH_LINES, INDEXES_PANEL],
   },
   // its server part is the `./server` entry (src/server.ts), paired by the host
   // the model of search by meaning, where the application ships one (meaning.ts)

@@ -6,22 +6,25 @@ import type { StoredSection } from "@statewalker/fragment.build/api";
 import { unfenced } from "./blocks.js";
 
 /** The longest pattern taken. */
-const MAX_PATTERN = 200;
+export const MAX_PATTERN = 200;
 
-/** Why `pattern` is not taken, in English; undefined when it is. */
-export function refusedPattern(pattern: string): string | undefined {
-  if (pattern.length > MAX_PATTERN) return `it is longer than ${MAX_PATTERN} characters`;
-  if (/\\[pPk]/.test(pattern)) return "\\p and \\k are not taken";
+/** Why a pattern is not taken. */
+export type Refusal = "long" | "escape" | "invalid" | "group" | "repeats";
+
+/** Why `pattern` is not taken; undefined when it is. */
+export function refusedPattern(pattern: string): Refusal | undefined {
+  if (pattern.length > MAX_PATTERN) return "long";
+  if (/\\[pPk]/.test(pattern)) return "escape";
   try {
     new RegExp(pattern);
   } catch {
-    return "it is not a regular expression";
+    return "invalid";
   }
   // without what is escaped and the classes, which each stand for one character
   const bare = pattern.replace(/\\./g, "x").replace(/\[[^\]]*\]/g, "x");
-  if (/[()]/.test(bare)) return "it has a group: write the choices apart, as in move|copy";
+  if (/[()]/.test(bare)) return "group";
   if ((bare.match(/[*+{]/g) ?? []).length > 1 || (bare.match(/\?/g) ?? []).length > 3)
-    return "it repeats too much: one of * + {} at most";
+    return "repeats";
   return undefined;
 }
 

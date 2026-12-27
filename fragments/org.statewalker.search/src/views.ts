@@ -1,5 +1,5 @@
 // The search view, one per member (`params.user`): a query field (everywhere, or under a folder)
-// and the blocks found, each opening its document in its editor. Its actions run the fragment's
+// and the blocks found, or the lines that a pattern matches, each opening its document in its editor. Its actions run the fragment's
 // commands as their caller, so it shows only what that member may read; a failure shows as
 // `status`. What a search reads and leaves out is not in its data, which an agent of the member may
 // receive too: the page asks for it with commands, as the member (../client/client.tsx); `reread`
@@ -13,11 +13,14 @@ import {
   FindSimilar,
   INDEXES_PANEL,
   INDEXES_TYPE,
+  MAX_LINES,
   Reindex,
   SEARCH_HITS,
+  SEARCH_LINES,
   SEARCH_PANEL,
   SEARCH_TYPE,
   Search,
+  SearchPattern,
 } from "./api.js";
 import { addressOf } from "./names.js";
 
@@ -43,6 +46,16 @@ const hitLabels = async (ctx: Ctx) => ({
   byWords: await ctx.t("view.byWords", "Words"),
   byParts: await ctx.t("view.byParts", "Parts"),
   byMeaning: await ctx.t("view.byMeaning", "Meaning"),
+});
+
+/** The texts of a list of the lines found (`SEARCH_LINES`). */
+const lineLabels = async (ctx: Ctx) => ({
+  ...(await hitLabels(ctx)),
+  line: await ctx.t("view.line", "line {line}"),
+  mayBeMore: await ctx.t(
+    "view.mayBeMore",
+    "There may be more: make the pattern more exact, or search under a folder.",
+  ),
 });
 
 /** The texts that say which files an index left out, and why. */
@@ -85,6 +98,16 @@ export const views = () => [
     },
     components: () => [{ id: "root", component: SEARCH_HITS }],
   }),
+  resultView(SearchPattern, {
+    icon: "search",
+    data: ["labels", "reader"],
+    async load(object, ctx, { args }) {
+      object.data.title = args.pattern;
+      object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      object.data.labels = await lineLabels(ctx);
+    },
+    components: () => [{ id: "root", component: SEARCH_LINES }],
+  }),
   viewType({
     type: SEARCH_TYPE,
     title: "Search",
@@ -97,7 +120,11 @@ export const views = () => [
     data: [
       "query",
       "under",
+      "byPattern",
+      "matchCase",
       "results",
+      "lines",
+      "partial",
       "busy",
       "status",
       "reread",
@@ -108,7 +135,11 @@ export const views = () => [
     async load(object, ctx) {
       object.data.query ??= "";
       object.data.under ??= "";
+      object.data.byPattern ??= false;
+      object.data.matchCase ??= false;
       object.data.results ??= null;
+      object.data.lines ??= null;
+      object.data.partial ??= false;
       object.data.busy ??= false;
       object.data.status ??= "";
       object.data.reread ??= 0;
@@ -119,7 +150,14 @@ export const views = () => [
         under: await ctx.t("view.under", "Under a folder (resource://…), everywhere when empty"),
         search: await ctx.t("view.search", "Search"),
         searching: await ctx.t("view.searching", "Searching…"),
-        ...(await hitLabels(ctx)),
+        pattern: await ctx.t("view.pattern", "Pattern"),
+        matchCase: await ctx.t("view.matchCase", "Match case"),
+        patternQuery: await ctx.t("view.patternQuery", "A regular expression: TODO|FIXME"),
+        patternHint: await ctx.t(
+          "view.patternHint",
+          "Finds each line that matches. Without groups, and with one repetition: import .*react",
+        ),
+        ...(await lineLabels(ctx)),
         empty: await ctx.t("view.empty", "Type words to find them in the projects' files."),
         reading: await ctx.t("view.reading", "What search reads"),
         readingHint: await ctx.t(
@@ -140,19 +178,37 @@ export const views = () => [
       async search({ object, input, ctx }) {
         const query = String(input.query ?? "");
         const under = String(input.under ?? "").trim();
+        const byPattern = input.byPattern === true;
+        const matchCase = input.matchCase === true;
         object.data.query = query;
+        object.data.byPattern = byPattern;
+        object.data.matchCase = matchCase;
         object.data.busy = true;
         // their role may have changed since the view was loaded
         object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
         try {
-          object.data.results = (
-            await ctx.runtime.run(Search, { query, ...(under ? { under } : {}), limit: 50 })
-          ).results;
+          const where = under ? { under } : {};
+          if (byPattern) {
+            const found = await ctx.runtime.run(SearchPattern, {
+              pattern: query,
+              ...where,
+              ...(matchCase ? {} : { ignoreCase: true }),
+              limit: MAX_LINES,
+            });
+            object.data.results = null;
+            object.data.lines = found.lines;
+            object.data.partial = found.partial;
+          } else {
+            const found = await ctx.runtime.run(Search, { query, ...where, limit: 50 });
+            object.data.results = found.results;
+            object.data.lines = null;
+          }
           // only a folder they may search: the view never holds a URI hidden from its member
           object.data.under = under;
           object.data.status = "";
         } catch (e) {
           object.data.results = null;
+          object.data.lines = null;
           object.data.status = failure(e);
         } finally {
           object.data.busy = false;

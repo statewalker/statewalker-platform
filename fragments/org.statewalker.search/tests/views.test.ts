@@ -59,6 +59,41 @@ test("the search view searches as its member and opens a result", async () => {
   app.sleep();
 });
 
+test("the search view finds lines by a pattern, as its member, and words again after", async () => {
+  const app = await testApplication(fragments, { owner: "alice" });
+  await app.run(WriteFile, { uri: "resource://notes/a/open.md", text: "# Plan\nOne TODO.\ntodo" });
+  await app.run(WriteFile, { uri: "resource://notes/b/plan.md", text: "# Plan\nA hidden TODO." });
+  await app.call("share", "bob", "viewer");
+  await app.call("setRules", [{ path: "resource://notes/b", mode: "hidden", role: "viewer" }]);
+  const bob = new Subscriber("bob", await app.connect("bob"));
+  const { surfaceId } = await app.runAs("bob", ShowSearch);
+  await bob.until(() => bob.model(surfaceId)?.labels);
+  const model = () => bob.model(surfaceId);
+  const shown = () => model().lines?.map((l: Json) => [l.uri, l.line, l.text]);
+
+  await bob.act(surfaceId, "search", { query: "TO+DO", byPattern: true });
+  await bob.until(() => model().lines?.length === 2);
+  expect(shown()).toEqual([
+    ["resource://notes/a/open.md", 2, "One TODO."],
+    ["resource://notes/a/open.md", 3, "todo"],
+  ]);
+  expect(model()).toMatchObject({ byPattern: true, matchCase: false, partial: false });
+  expect(model().results ?? null).toBeNull();
+  await bob.act(surfaceId, "search", { query: "TODO", byPattern: true, matchCase: true });
+  await bob.until(() => model().lines?.length === 1);
+
+  await bob.act(surfaceId, "search", { query: "(a|b)", byPattern: true });
+  await bob.until(() => model().status);
+  expect(model().status).toMatch(/not taken: it has a group/);
+  expect(model().lines ?? null).toBeNull();
+
+  await bob.act(surfaceId, "search", { query: "plan" });
+  await bob.until(() => model().results?.length === 1);
+  expect(model()).toMatchObject({ byPattern: false, status: "" });
+  expect(model().lines ?? null).toBeNull();
+  app.sleep();
+});
+
 test("a viewer searches in their own view, and does nothing else there", async () => {
   const app = await testApplication(fragments, { owner: "alice" });
   await app.run(WriteFile, { uri: "resource://notes/a/open.md", text: "# Plan\nOpen plan." });

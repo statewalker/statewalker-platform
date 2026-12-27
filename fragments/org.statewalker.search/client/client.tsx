@@ -1,27 +1,32 @@
 // The search fragment's client half (statewalker/statewalker-root#862): SearchPanel, a component
 // of webrun-views-react's tree that draws the search view's data model with the shadcn kit: the
 // query (everywhere, or under a folder), and the blocks found, each with its document, its lines
-// and its snippet, opening the document in its editor. With no words typed it lists what a search
+// and its snippet, opening the document in its editor; or, by a pattern, the lines that it matches. With no words typed it lists what a search
 // reads: each project, its files read, and those left out with why. The tab is the view type's (its title and
 // icon), not the client half's.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
-import { Button, Icon, Input, ScrollArea } from "@statewalker/core.ui.view-shadcn";
+import { Button, Icon, Input, ScrollArea, Toggle } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   type Hit,
   INDEXES_PANEL,
   type IndexStatus,
+  type LineFound,
   SEARCH_HITS,
+  SEARCH_LINES,
   SEARCH_PANEL,
   Status,
   Unread,
   type UnreadFiles,
 } from "../src/api.js";
 import { IndexesPanel } from "./indexes.js";
-import { asMember, fill, type Labels, LeftOut, startAsking } from "./shared.js";
+import { Lines, SearchLines } from "./lines.js";
+import { asMember, fill, type Labels, LeftOut, placeOf, startAsking } from "./shared.js";
+
+export { SearchLines };
 
 type Reading = UnreadFiles & { documents: number; indexed?: number; meaning?: number };
 
@@ -48,17 +53,6 @@ async function readingOf(run: ClientContext["run"]): Promise<Reading[]> {
       partial,
     };
   });
-}
-
-/** Where a section is in its file: its lines, its page, its slide, or its sheet and rows. */
-function placeOf(hit: Hit, labels: Labels): string[] {
-  if (hit.page) return [fill(labels.page, { page: hit.page })];
-  if (hit.slide) return [fill(labels.slide, { slide: hit.slide })];
-  if (hit.sheet !== undefined)
-    return hit.startRow
-      ? [fill(labels.rows, { sheet: hit.sheet, start: hit.startRow, end: hit.endRow })]
-      : [hit.sheet];
-  return hit.startLine ? [fill(labels.lines, { start: hit.startLine, end: hit.endLine })] : [];
 }
 
 /** A project as a search reads it: its files read, those left out, and reading it again. */
@@ -176,10 +170,16 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const results = (model.results ?? null) as Hit[] | null;
+  const lines = (model.lines ?? null) as LineFound[] | null;
   const busy = model.busy === true;
   const reader = model.reader === true;
   // what is typed, until another search was asked for meanwhile
-  const asks = { query: String(model.query ?? ""), under: String(model.under ?? "") };
+  const asks = {
+    query: String(model.query ?? ""),
+    under: String(model.under ?? ""),
+    byPattern: model.byPattern === true,
+    matchCase: model.matchCase === true,
+  };
   const of = JSON.stringify(asks);
   const [typed, setTyped] = useViewState(
     surfaceId,
@@ -187,7 +187,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
     { ...asks, of },
     (kept) => (kept as { of?: string } | null)?.of === of,
   );
-  const { query, under } = typed;
+  const { query, under, byPattern, matchCase } = typed;
   const setQuery = (query: string) => setTyped((last) => ({ ...last, query, of }));
   const setUnder = (under: string) => setTyped((last) => ({ ...last, under, of }));
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
@@ -222,27 +222,65 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
     const timer = setTimeout(() => setTurned((n) => n + 1), PREPARING_MS);
     return () => clearTimeout(timer);
   }, [idle, reading]);
-  const search = (e?: FormEvent) => {
-    e?.preventDefault();
-    if (!query.trim() || busy) return;
-    run("search", { query, under });
+  const search = (how: { byPattern: boolean; matchCase: boolean }) => {
+    if (idle || busy) return;
+    run("search", { query, under, ...(how.byPattern ? how : {}) });
   };
+  /** Another way to search: what is typed is searched so at once. */
+  const choose = (choice: { byPattern?: boolean; matchCase?: boolean }) => {
+    const how = { byPattern, matchCase, ...choice };
+    setTyped((last) => ({ ...last, ...how, of }));
+    search(how);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    search({ byPattern, matchCase });
+  };
+  const queryLabel = byPattern ? labels.patternQuery : labels.query;
   return (
     // a scroll area lays its content out as a table, as wide as its longest line
     <ScrollArea className="h-full [&>div>div]:!block">
       <div className="flex flex-col gap-3 p-1">
-        <form className="flex flex-wrap items-center gap-2" onSubmit={search}>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={submit}>
           <Input
             className="min-w-48 flex-1"
             value={query}
-            placeholder={labels.query}
-            aria-label={labels.query}
+            placeholder={queryLabel}
+            aria-label={queryLabel}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <Button type="submit" disabled={busy || !query.trim()}>
+          <Button type="submit" disabled={busy || idle}>
             <Icon name="search" plain />
             {labels.search}
           </Button>
+          <div className="flex w-full flex-wrap gap-2">
+            <Toggle
+              size="sm"
+              variant="outline"
+              pressed={byPattern}
+              disabled={busy}
+              onPressedChange={(on) => choose({ byPattern: on })}
+            >
+              <span aria-hidden className="font-mono">
+                .*
+              </span>
+              {labels.pattern}
+            </Toggle>
+            {byPattern && (
+              <Toggle
+                size="sm"
+                variant="outline"
+                pressed={matchCase}
+                disabled={busy}
+                onPressedChange={(on) => choose({ matchCase: on })}
+              >
+                <span aria-hidden className="font-mono">
+                  Aa
+                </span>
+                {labels.matchCase}
+              </Toggle>
+            )}
+          </div>
           <Input
             className="w-full"
             value={under}
@@ -257,8 +295,10 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
             {String(model.status || failed)}
           </p>
         ) : null}
-        {(results === null || idle) && !busy && (
-          <p className="text-sm text-muted-foreground">{labels.empty}</p>
+        {((results === null && lines === null) || idle) && !busy && (
+          <p className="text-sm text-muted-foreground">
+            {byPattern ? labels.patternHint : labels.empty}
+          </p>
         )}
         {idle && reading && reading.length > 0 && (
           <section aria-label={labels.reading} className="flex flex-col gap-2">
@@ -281,6 +321,17 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
         {!idle && results && results.length > 0 && (
           <Hits results={results} labels={labels} reader={reader} />
         )}
+        {!idle && lines && (
+          <Lines
+            lines={lines}
+            partial={model.partial === true}
+            // as they were searched, whatever was typed since
+            pattern={asks.query}
+            matchCase={asks.matchCase}
+            labels={labels}
+            reader={reader}
+          />
+        )}
       </div>
     </ScrollArea>
   );
@@ -290,6 +341,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SEARCH_PANEL, SearchPanel);
   renderer.component?.(SEARCH_HITS, SearchHits);
+  renderer.component?.(SEARCH_LINES, SearchLines);
   renderer.component?.(INDEXES_PANEL, IndexesPanel);
 }
 

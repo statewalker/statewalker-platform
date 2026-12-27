@@ -18,8 +18,19 @@ export const searchHelp: HelpContribution = {
 
 When there are several ways to find, each result says which found it. With no words typed, the view lists what is read in each project, and which files are left out.
 
+**Pattern** finds the lines that a regular expression matches: \`TODO|FIXME\` finds both, \`import .*react\` what has something between. Capital and small letters are the same until you turn on **Match case**. A click on a line opens its file there.
+
 **View › Indexes** shows what the search looks in, project by project, and how far it is: there you turn a project's index on or off, choose how it finds, and which files it takes.`,
-      keywords: ["search", "find", "words", "meaning", "parts of words", "index"],
+      keywords: [
+        "search",
+        "find",
+        "words",
+        "meaning",
+        "parts of words",
+        "pattern",
+        "regular expression",
+        "index",
+      ],
       views: [SEARCH_TYPE, INDEXES_TYPE],
       order: 70,
     },

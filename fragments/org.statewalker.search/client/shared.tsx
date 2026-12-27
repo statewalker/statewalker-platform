@@ -1,5 +1,5 @@
 // What the search fragment's panels share: how they ask the runtime as the page's member, their texts
-// filled in, and the files an index left out.
+// filled in, where a section is in its file, and the files an index left out.
 
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import {
@@ -9,7 +9,7 @@ import {
   CollapsibleTrigger,
   Icon,
 } from "@statewalker/core.ui.view-shadcn";
-import type { UnreadFiles } from "../src/api.js";
+import type { Block, UnreadFiles } from "../src/api.js";
 
 export type Labels = Record<string, string>;
 
@@ -25,6 +25,17 @@ export const fill = (label: string | undefined, params: Record<string, unknown>)
   String(label ?? "").replace(/\{(\w+)\}/g, (whole, name: string) =>
     name in params ? String(params[name]) : whole,
   );
+
+/** Where a section is in its file: its lines, its page, its slide, or its sheet and rows. */
+export function placeOf(hit: Block, labels: Labels): string[] {
+  if (hit.page) return [fill(labels.page, { page: hit.page })];
+  if (hit.slide) return [fill(labels.slide, { slide: hit.slide })];
+  if (hit.sheet !== undefined)
+    return hit.startRow
+      ? [fill(labels.rows, { sheet: hit.sheet, start: hit.startRow, end: hit.endRow })]
+      : [hit.sheet];
+  return hit.startLine ? [fill(labels.lines, { start: hit.startLine, end: hit.endLine })] : [];
+}
 
 /** The files of a project that its index does not hold, each with why. */
 export function LeftOut({
