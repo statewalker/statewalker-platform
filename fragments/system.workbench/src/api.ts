@@ -6,7 +6,6 @@
 // `@statewalker/core.sdk`), the workbench shows them.
 
 import { declare, s } from "@statewalker/core.sdk/schema";
-import type { ViewState } from "@statewalker/core.sdk/views";
 
 export const ID = "system.workbench";
 const { adapter, change, command, key } = declare(ID);
@@ -304,7 +303,10 @@ export const KeepViewState = command("keep-view-state", {
   access: "read", // of the caller's own pages: a member who only reads has it too
   input: {
     view: s.string({ description: "The view's id" }),
-    state: s.json<ViewState>({ type: "object", description: "Its parts, by name" }),
+    state: s.json<Readonly<Record<string, unknown>>>({
+      type: "object",
+      description: "Its parts, by name",
+    }),
     page: s.optional(s.string({ description: "The page, by the id its connection claims" })),
   },
   output: s.object({ kept: s.boolean() }),
