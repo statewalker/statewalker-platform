@@ -328,9 +328,14 @@ export function createCodeEditor(
   callbacks: { onChange(text: string): void; onSave?(): void; onCursor?(line: number): void },
   options: CodeEditorOptions = {},
 ): CodeEditor {
+  /** The cursor kept waits for the text. */
+  let pending = false;
   const listener = EditorView.updateListener.of((update) => {
-    if (update.docChanged && !update.transactions.some((tr) => tr.annotation(remote)))
+    if (update.docChanged && !update.transactions.some((tr) => tr.annotation(remote))) {
+      // typed in: the file is empty, no text of its own is on its way
+      pending = false;
       callbacks.onChange(update.state.doc.toString());
+    }
     if (update.docChanged) tellTools();
     if (changesState(update)) options.state?.changed();
     if (update.selectionSet && callbacks.onCursor)
@@ -439,8 +444,7 @@ export function createCodeEditor(
   );
   const view = new EditorView({ parent, state: start.state });
   if (start.effects.length) view.dispatch({ effects: start.effects });
-  /** The cursor kept waits for the text. */
-  let { pending } = start;
+  pending = start.pending;
   const unkeep = options.state && keepState(view, options.state);
   tellTools();
   // the line asked for before its text came

@@ -84,6 +84,15 @@ test("so it does when its text comes later, but for the undo of a text it did no
   expect(editor.view.state.selection.main.head).toBe(6);
 });
 
+test("typed in a file that is empty, the cursor stays as another writer's text comes", () => {
+  const { state } = kept();
+  open("", state).dispose();
+  const editor = open("", state);
+  editor.view.dispatch({ changes: { from: 0, insert: "hello" }, selection: { anchor: 5 } });
+  editor.setText("hello\nfrom another");
+  expect(editor.view.state.selection.main.head).toBe(5);
+});
+
 test("a text changed meanwhile keeps the cursor within it, and is not undone into another", () => {
   const { state } = used();
   const { view } = open("on", state);
