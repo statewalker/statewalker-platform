@@ -1603,6 +1603,9 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/fragment.search':
+        specifier: workspace:^
+        version: link:../org.statewalker.search
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
