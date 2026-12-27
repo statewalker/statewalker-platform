@@ -70,6 +70,7 @@ export const ListNotes = command("list", {
   tags: ["notes.inspect"],
   keywords: ["memo", "show"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {},
   output: s.object({ notes: s.array(NoteSchema) }),
@@ -155,6 +156,7 @@ export const ListLinks = command("links", {
   tags: ["notes.links"],
   keywords: ["backlinks", "references"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: { uri: NoteUri },
   output: s.object({
@@ -172,6 +174,7 @@ export const ListMentions = command("mentions", {
   tags: ["notes.links"],
   keywords: ["backlinks", "references", "unlinked"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: { uri: NoteUri },
   output: s.object({
@@ -206,6 +209,7 @@ export const ListTags = command("tags", {
   tags: ["notes.inspect"],
   keywords: ["labels", "topics", "hashtags"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: { uri: Project },
   output: s.object({
@@ -222,6 +226,7 @@ export const ListTagged = command("tagged", {
   tags: ["notes.inspect"],
   keywords: ["labels", "topics", "hashtags", "find"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {
     uri: Project,
@@ -267,6 +272,7 @@ export const MapLinks = command("map", {
   tags: ["notes.links"],
   keywords: ["graph", "links", "related"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: { uri: NoteUri },
   output: NoteMapSchema,

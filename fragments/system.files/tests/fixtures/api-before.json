@@ -879,6 +879,7 @@
     "tags": ["files.inspect"],
     "keywords": ["browse", "directory", "ls", "folder"],
     "access": "read",
+    "embed": "at-once",
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
@@ -3650,6 +3651,79 @@
         },
         "required": ["uri", "reason"],
         "description": "{uri} can't be read as text ({reason})"
+      }
+    }
+  },
+  "ShowFile": {
+    "kind": "command",
+    "id": "system.files/show-file",
+    "title": "Show a file",
+    "access": "read",
+    "embed": "at-once",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        },
+        "section": {
+          "type": "string",
+          "description": "The key of the section to show, of a text; all when absent"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No {uri}"
+      },
+      "not-a-file": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a file: {uri}"
       }
     }
   }

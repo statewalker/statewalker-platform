@@ -172,6 +172,7 @@ export const ListWikis = command("wikis", {
   tags: ["wikis.inspect"],
   keywords: ["documents", "knowledge base"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {},
   output: s.object({ wikis: s.array(WikiSchema) }),
@@ -185,6 +186,7 @@ export const SearchWiki = command("search", {
   tags: ["wikis.ask"],
   keywords: ["find", "documents", "knowledge", "cite", "source"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {
     query: s.string({ description: "Words to look for" }),
@@ -217,6 +219,8 @@ export const Ask = command("ask", {
   tags: ["wikis.ask"],
   keywords: ["question", "documents", "knowledge", "answer", "source"],
   access: "read",
+  // a model answers: not each time a page is opened
+  embed: "once-asked",
   expose: ["agent", "mcp"],
   input: {
     question: s.string({ description: "The question" }),
@@ -262,6 +266,7 @@ export const ListSnapshots = command("snapshots", {
 export const GetSnapshot = command("snapshot", {
   title: "Answer or Report",
   access: "read",
+  embed: "at-once",
   input: s.object({ id: SnapshotId }),
   output: SnapshotSchema,
   errors: { "no-snapshot": NoSnapshot },

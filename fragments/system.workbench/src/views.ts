@@ -128,6 +128,19 @@ async function answer({ input, ctx }: { input: Record<string, unknown>; ctx: Ctx
   );
 }
 
+/** Shows in a slot what the slot's own call gives (`{ view, slot, go? }`, `ViewsApi.fill`), as the
+ * member whose page draws it. */
+async function fill({ input, ctx }: { input: Record<string, unknown>; ctx: Ctx }) {
+  const { caller } = ctx;
+  const target = { slot: String(input.slot), in: String(input.view) };
+  const filled = ctx.get(Views).fill?.(target, {
+    ...(caller ? { caller } : {}),
+    go: input.go === true,
+  });
+  // not waited for (a view's actions run one after the other); the slot says what fails
+  filled?.catch(() => {});
+}
+
 export const views = () => [
   viewType({
     type: WORKBENCH_TYPE,
@@ -212,6 +225,7 @@ export const views = () => [
           .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
           .catch((e) => state.notify("error", message(e)));
       },
+      fill,
       answer,
       async dismiss({ input, ctx }) {
         stateOf(ctx).dismiss(String(input.id));
@@ -237,8 +251,11 @@ export const views = () => [
       object.data.moves = member ? state.movesOf(member) : [];
     },
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
+    // what a text shows is drawn for those who only read it too: `fill` runs reading commands alone
+    readerActions: ["fill"],
     actions: {
       answer,
+      fill,
       // a notification's button: its command, run as whoever clicks it (the member); its
       // failure is theirs alone
       async run({ input, ctx, object }) {

@@ -132,7 +132,7 @@ export interface Editing {
 }
 
 export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Translate): Editing {
-  const { uri, name } = file;
+  const { uri, name, readOnly = false } = file;
   const [editable, setEditable] = useState(false);
   const [saving, setSaving] = useState(false);
   const [question, setQuestion] = useState<Question>();
@@ -158,6 +158,7 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
   now.current = { editor, unsaved };
 
   useEffect(() => {
+    if (readOnly) return;
     let live = true;
     (currentPage()?.run(CanEdit.id, { uri }) as Promise<{ editable: boolean }> | undefined)
       ?.then((answer) => live && setEditable(answer.editable))
@@ -165,13 +166,15 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     return () => {
       live = false;
     };
-  }, [uri]);
+  }, [uri, readOnly]);
 
   const open = useCallback(
     (bytes: Uint8Array) => {
       draft.current = false;
-      drafts.delete(uri);
-      hold(uri, false);
+      if (!readOnly) {
+        drafts.delete(uri);
+        hold(uri, false);
+      }
       baseline.current = baselineOf(bytes);
       setTyped(false);
       setQuestion(undefined);
@@ -180,14 +183,15 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         after: now.current.editor.documentLoadNonce,
       });
     },
-    [uri],
+    [uri, readOnly],
   );
 
   // the file, first or changed: opened, unless it is what was just saved, or there are edits
   useEffect(() => {
     let live = true;
     const bytes = bytesOf(file.bytes);
-    const left = drafts.get(uri);
+    // edits left unsaved are for the editor
+    const left = readOnly ? undefined : drafts.get(uri);
     if (left) {
       void left.then((kept) => {
         if (!live) return;
@@ -202,7 +206,7 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     return () => {
       live = false;
     };
-  }, [file, uri, open]);
+  }, [file, uri, open, readOnly]);
 
   // the draft is kept until its edits are this document's: it may be closed before
   const taken = draft.current && unsaved;
@@ -301,7 +305,7 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
   );
 
   return {
-    editable: editable && !editor.viewOnlyReason,
+    editable: editable && !readOnly && !editor.viewOnlyReason,
     unsaved,
     saving,
     question,

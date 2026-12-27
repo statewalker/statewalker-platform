@@ -37,6 +37,18 @@
       "import": "./dist/addresses.js",
       "default": "./dist/addresses.js"
     },
+    "./embeds": {
+      "source": "./src/embeds.ts",
+      "types": "./dist/embeds.d.ts",
+      "import": "./dist/embeds.js",
+      "default": "./dist/embeds.js"
+    },
+    "./embedded-calls": {
+      "source": "./src/embedded-calls.ts",
+      "types": "./dist/embedded-calls.d.ts",
+      "import": "./dist/embedded-calls.js",
+      "default": "./dist/embedded-calls.js"
+    },
     "./server": {
       "source": "./src/server.ts",
       "types": "./dist/server.d.ts",
@@ -96,7 +108,8 @@
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-composite": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:",
-    "markdown-it": "catalog:"
+    "markdown-it": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host.node": "workspace:^",

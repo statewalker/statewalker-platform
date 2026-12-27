@@ -176,6 +176,7 @@ export const Search = command("search", {
   tags: ["search.files"],
   keywords: ["find", "look", "documents", "content", "full-text"],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {
     query: s.string({ pattern: /\S/, description: "Words or a question (not blank)" }),

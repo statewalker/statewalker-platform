@@ -509,6 +509,7 @@ export interface SchemaCommandDeclaration<
   title: string;
   access?: CommandAccess;
   expose?: readonly string[];
+  embed?: "at-once" | "once-asked";
   http?: HttpRoute;
   input?: I;
   output?: O;
