@@ -271,7 +271,7 @@ export const COMMANDS_LIMIT = 10;
 export const MAX_COMMANDS = 50;
 
 /** A command as whoever is to call it gets it. */
-export const FoundCommandSchema = s.object({
+const FoundCommandSchema = s.object({
   id: s.string(),
   title: s.optional(s.string()),
   description: s.optional(s.string()),
