@@ -176,6 +176,10 @@ export const Unshare = command("unshare", {
 /** This host's peer id, the shares and the joined projects (no grant). An agent may read it. */
 export const ListSync = command("list", {
   title: "File sync: List",
+  description: "Lists the folders shared with other computers, and the shared ones joined here.",
+  categories: ["Sync"],
+  tags: ["sync.inspect"],
+  keywords: ["share", "peers", "computers", "synchronize"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},

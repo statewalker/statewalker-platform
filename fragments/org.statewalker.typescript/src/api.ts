@@ -128,6 +128,11 @@ export interface PositionArgs extends FileArgs {
 /** A file's declarations, nested: its outline, for people, editors, agents and MCP. */
 export const Symbols = command("symbols", {
   title: "Symbols",
+  description:
+    "Lists the functions, classes and other declarations in a TypeScript or JavaScript file.",
+  categories: ["Code"],
+  tags: ["code.inspect"],
+  keywords: ["outline", "javascript", "declarations"],
   access: "read",
   expose: ["agent", "mcp"],
   input: { uri: Uri },
@@ -138,6 +143,10 @@ export const Symbols = command("symbols", {
 /** A file's errors and warnings: its syntax and its types against the project. */
 export const Diagnostics = command("diagnostics", {
   title: "Problems",
+  description: "Lists the errors and warnings of a TypeScript or JavaScript file.",
+  categories: ["Code"],
+  tags: ["code.problems"],
+  keywords: ["errors", "types", "javascript", "check"],
   access: "read",
   expose: ["agent", "mcp"],
   input: FileInput,
@@ -176,6 +185,11 @@ export const Completions = command("completions", {
 /** The symbol at a position: its type and its documentation. */
 export const QuickInfoAt = command("quick-info", {
   title: "Quick Info",
+  description:
+    "Tells the type and the documentation of the name at a place in a TypeScript or JavaScript file.",
+  categories: ["Code"],
+  tags: ["code.inspect"],
+  keywords: ["type", "hover", "javascript"],
   access: "read",
   expose: ["agent", "mcp"],
   input: PositionInput,
@@ -197,6 +211,10 @@ export const QuickInfoAt = command("quick-info", {
 /** Where the symbol at a position is declared. */
 export const DefinitionAt = command("definition", {
   title: "Go to Definition",
+  description: "Finds where the name at a place in a TypeScript or JavaScript file is declared.",
+  categories: ["Code"],
+  tags: ["code.inspect"],
+  keywords: ["declaration", "jump", "javascript"],
   access: "read",
   expose: ["agent", "mcp"],
   input: PositionInput,

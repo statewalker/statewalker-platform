@@ -206,6 +206,37 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # A fragment outside the workspace builds and boots from the packed first-publish set only
+  # (statewalker/statewalker-root#953): every public package packed, installed by its tarball in a
+  # folder of its own beside a probe fragment and application, built with devkit.app.node and
+  # booted on Node; the probe importing a private package or a path outside the published entries
+  # must fail (tests/packed/run.ts).
+  packed:
+    name: packed packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # the public packages and what they depend on: their dist/ is what the tarballs ship
+      - name: Build
+        run: pnpm run build
+
+      - name: Build and boot from the tarballs
+        run: node tests/packed/run.ts
+
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone
   # (statewalker/statewalker-ci's merge-lockfile.yml; statewalker-root docs/process/merging.md).
@@ -243,7 +274,7 @@ jobs:
   # breaking line), then opens or updates the "chore: version packages" pull request. Never
   # publishes.
   version:
-    needs: [ci, apps]
+    needs: [ci, apps, packed]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:

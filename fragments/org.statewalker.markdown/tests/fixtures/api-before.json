@@ -51,6 +51,10 @@
     "kind": "command",
     "id": "org.statewalker.markdown/recent",
     "title": "Recent notes",
+    "description": "Lists the notes opened last.",
+    "categories": ["Notes"],
+    "tags": ["notes.inspect"],
+    "keywords": ["recent", "history", "documents"],
     "access": "read",
     "expose": ["agent"],
     "input": {

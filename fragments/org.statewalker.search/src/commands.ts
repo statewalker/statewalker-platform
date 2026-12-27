@@ -3,11 +3,22 @@
 // with its menu item. They reach the server part through the fragment's adapter (`SearchIndex`),
 // as their caller.
 
-import { type CommandScope, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
+import {
+  type Command,
+  type CommandScope,
+  type Ctx,
+  command,
+  commandCard,
+  fail,
+  isUnderTag,
+  Views,
+} from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { CONTENT, type ContentRow, Products } from "@statewalker/fragment.build/api";
-import { SearchIndex } from "./adapter.js";
+import { CommandIndex, SearchIndex } from "./adapter.js";
 import {
+  COMMANDS_LIMIT,
+  FindCommands,
   GetBlock,
   type IndexReport,
   LIMIT,
@@ -23,8 +34,10 @@ import {
   type UnreadReason,
 } from "./api.js";
 import { at, extensionOf } from "./blocks.js";
+import type { FoundBy } from "./commands-index.js";
 import { type ProjectScope, scopeOf, scopesOf } from "./indexing.js";
 import { addressOf, nameOf } from "./names.js";
+import { refusedPattern } from "./patterns.js";
 import type { Scope } from "./server.js";
 
 /** Whose view a command opens: its caller's; the runtime's own work has its own, "". */
@@ -124,6 +137,16 @@ function leftOut(ctx: Ctx, extensions?: readonly string[]) {
   };
 }
 
+/** The categories of `commands`, by name, with the tags and the number of those of each. */
+function categoriesOf(commands: readonly Command[]) {
+  const names = [...new Set(commands.flatMap((c) => c.categories ?? []))].sort();
+  return names.map((name) => {
+    const its = commands.filter((c) => c.categories?.includes(name));
+    const tags = [...new Set(its.flatMap((c) => c.tags ?? []))].sort();
+    return { name, commands: its.length, tags };
+  });
+}
+
 export const commands = () => [
   command(Search, async (ctx, { query, under, folders, limit, extensions, text }) => {
     const found = folders
@@ -201,6 +224,39 @@ export const commands = () => [
     if (!found?.path) return {};
     const block = await ctx.get(SearchIndex).block(found.scope.project, found.path, key);
     return block ? { block } : {};
+  }),
+  command(FindCommands, async (ctx, { query, pattern, category, tags, limit }) => {
+    const reason = pattern === undefined ? undefined : refusedPattern(pattern);
+    if (reason) fail(FindCommands, "bad-pattern", { reason });
+    const all = ctx.workspace.registry
+      .commandsFor(ctx.caller ? ctx.runtime.principal() : undefined)
+      .filter((c) => c.id !== FindCommands.id);
+    if (!query && !pattern && !category && !tags?.length)
+      return { commands: [], categories: categoriesOf(all) };
+    const same = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase();
+    const asked = new Map(
+      all
+        .filter(
+          (c) =>
+            (!category || c.categories?.some(same(category))) &&
+            (!tags?.length || tags.some((group) => c.tags?.some((tag) => isUnderTag(group, tag)))),
+        )
+        .map((c) => [c.id, c]),
+    );
+    const found: { id: string; by?: FoundBy[] }[] =
+      query || pattern
+        ? await ctx.get(CommandIndex).find({
+            ...(query ? { query: query.trim() } : {}),
+            ...(pattern ? { pattern } : {}),
+          })
+        : [...asked.keys()].map((id) => ({ id }));
+    const matching = found.flatMap(({ id, by }) => {
+      const c = asked.get(id);
+      return c ? [{ ...commandCard(c), ...(by ? { by } : {}) }] : [];
+    });
+    const commands = matching.slice(0, limit ?? COMMANDS_LIMIT);
+    const more = matching.length - commands.length;
+    return { commands, ...(more ? { more } : {}) };
   }),
   command(
     ShowSearch,

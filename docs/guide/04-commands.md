@@ -406,7 +406,8 @@ refusals.
 
 ## One command, every caller
 
-**Status: today** for `agent`, `mcp` and `http`; **Status: planned** for tags.
+**Status: today** for `agent`, `mcp` and `http`, and for the labels; **Status: planned** for
+choosing an external agent's commands by tag.
 
 ![Hello's Greet declared once and reached four ways: the page's menu item and the Hello view's action, the assistant's agent tools, an MCP client's tool, a program's JSON API or commands route; the registry holds it once by id, and a strip under them says what each value of expose opens](../diagrams/guide/04-exposures.svg)
 
@@ -429,9 +430,15 @@ refusals.
   `{ "args": ["<command id>", { …arguments } ] }`. A command exposed to `"http"` also answers at
   `POST <prefix>/commands/<command id>` (the body is its arguments), and at its own route when it
   declares `http`. `GET <prefix>/.well-known/openapi.json` lists what the caller may call.
-- **Tags** (planned). A token will declare
-  `tags` beside `access` and `expose`, and an external agent's OAuth scopes will select commands by
-  id, tag or tag prefix; admin commands only by exact id.
+
+**Labels.** An application can have hundreds of commands, so a token may say what it is for, all
+optional: `description` (what it does and when to use it, a sentence or two), `categories` (broad
+names people read: `"Files"`), `tags` (groups in a dot hierarchy: `files.organize` is under
+`files`) and `keywords` (other words people use for it). `org.statewalker.search/find-commands`
+finds the commands exposed to agents by all of them, by words, parts of words, meaning, a regular
+expression, a category or a tag; the index follows the fragments as they come and go. Labels give no rights: `access` and
+`expose` alone decide who may call. It is planned that an external agent's OAuth scopes select
+commands by id, tag or tag prefix; admin commands only by exact id.
 
 A long command starts a job of the caller's and answers at once, as hello's `GreetLater` does.
 
@@ -522,6 +529,7 @@ to see the count move again. On every other host the template's scenario runs th
 | `s.*`, `Infer` | builders returning plain JSON Schema 2020-12, typed | `packages/core.sdk/src/schema.ts` (`./schema` entry) | today |
 | `CommandAccess` | `"read" \| "write" \| "admin"` | `packages/core.sdk/src/tokens.ts` | today |
 | `expose` | `"agent"`, `"mcp"`, `"http"` | `packages/core.sdk/src/tokens.ts` | today |
+| `CommandLabels` | `description?`, `categories?`, `tags?`, `keywords?`, on every command | `packages/core.sdk/src/tokens.ts` | today |
 | `HttpRoute` | `{ method, path }`, `path` with `:name` parameters | `packages/core.sdk/src/tokens.ts` | today |
 | `command` | `command(Token, run, { title?, menu? })` | `packages/core.sdk/src/fragment.ts` | today |
 | `MenuOptions` | `{ menu, group?, order?, key?, icon?, args?, when?, align?, page?, destructive?, title? }` | `packages/core.sdk/src/fragment.ts` | today |

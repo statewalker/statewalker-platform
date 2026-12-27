@@ -357,9 +357,9 @@ test("the index's tables are the search instance's own, beside its kv and never 
   >;
   const tables = Object.keys(dump);
   expect(tables).toContain("kv");
-  // indexer-sqlite's tables: its manifest, and each index's prefixed `idx_` (indexes `i<n>`)
+  // indexer-sqlite's tables: its manifest, and each index's prefixed `idx_` (indexes `i<n>`, and `c<n>` of the commands)
   expect(
-    tables.filter((t) => t !== "kv" && t !== "__indexer_manifest" && !t.startsWith("idx_i")),
+    tables.filter((t) => t !== "kv" && t !== "__indexer_manifest" && !/^idx_[ic]/.test(t)),
   ).toEqual([]);
   expect(tables.some((t) => t.endsWith("_text_fts"))).toBe(true);
   // the kv works beside them: the files are listed there, without their texts

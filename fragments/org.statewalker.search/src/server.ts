@@ -29,6 +29,7 @@ import {
 import { newVectorAccess, setVectorConfig, type VectorBlock } from "@statewalker/indexer-vector";
 import type { Hit, IndexStatus } from "./api.js";
 import { at, extensionOf, type IndexedBlock, type IndexedSection } from "./blocks.js";
+import type { CommandQuery, CommandText, FoundBy, FoundCommand } from "./commands-index.js";
 import { embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
 import { addressOf } from "./names.js";
 import { partsOf, patternOf } from "./parts.js";
@@ -90,7 +91,8 @@ const FORMAT = 2;
  * were last looked at (`scanned/<project>`). Its index of vectors with its model
  * (`vectors/<project>`), its index of parts of words (`grams/<project>`), and the number of each
  * file in them (`embedded/…`, `cut/…`, by `file`'s keys). How often the indexes of parts of words
- * were dropped (`drops`). The maps `doc`, `pending` and `behind`
+ * were dropped (`drops`). The commands in their index by id, as they were put (`command/…`), and that
+ * index with the model of its vectors, "" for none (`commands`). The maps `doc`, `pending` and `behind`
  * are those of the form before `FORMAT` 2. */
 const state = {
   file: s.map(
@@ -113,6 +115,8 @@ const state = {
   cut: s.map(s.integer()),
   rev: s.integer({ default: 0 }),
   drops: s.integer({ default: 0 }),
+  command: s.map(s.string()),
+  commands: s.object({ name: s.string(), model: s.string() }, { default: { name: "", model: "" } }),
   format: s.integer({ default: 0 }),
   doc: s.map(s.unknown()),
   pending: s.map(s.unknown()),
@@ -158,7 +162,7 @@ function indexerOf(ctx: Ctx): Promise<Indexer> {
 /** A new index for a project: its tables' names stay short. */
 async function newIndex(
   ctx: Ctx,
-  letter: "i" | "v" | "g",
+  letter: "i" | "v" | "g" | "c",
   project: string,
   configure: (params: CreateIndexParams) => void,
 ): Promise<{ name: string; index: Index }> {
@@ -442,8 +446,127 @@ async function byParts(
   return all.sort(byScore);
 }
 
+// ---- the commands ------------------------------------------------------------------------------
+
+/** What a command is found by, as two blocks of one document: a word of its name counts for more
+ * than one of a long description. */
+const NAME = "name";
+const DOES = "does";
+const commandPath = (id: string) => pathOf(encodeURIComponent(id));
+const commandOf = (path: string) => decodeURIComponent(path.slice(1));
+
+async function putCommands(ctx: Ctx, commands: CommandText[], meaning: boolean): Promise<void> {
+  const { state } = ctx;
+  const model = meaning
+    ? await modelOf(ctx.shipped).catch((e) => {
+        console.error("The model of search by meaning can't be read:", e);
+        return undefined;
+      })
+    : undefined;
+  const kept = state.map("command");
+  let index = await opened(ctx, state.get("commands").name);
+  if (!index || state.get("commands").model !== (model?.id ?? "")) {
+    // another model's vectors can't be compared
+    for (const [id] of kept.list()) kept.delete(id);
+    if (index) await (await indexerOf(ctx)).deleteIndex(state.get("commands").name);
+    const made = await newIndex(ctx, "c", "commands", (params) => {
+      setFullTextConfig(params, TEXT, { language: "en" });
+      setNgramConfig(params, GRAMS, {});
+      if (model)
+        setVectorConfig(params, VECTOR, { dimensionality: model.dimensionality, model: model.id });
+    });
+    index = made.index;
+    state.put("commands", { name: made.name, model: model?.id ?? "" });
+  }
+  const now = new Map(commands.map((c) => [c.id, JSON.stringify([c.name, c.text])]));
+  const before = new Map(kept.list());
+  const gone = [...before].filter(([id, as]) => now.get(id) !== as).map(([id]) => id);
+  const fresh = commands.filter((c) => before.get(c.id) !== now.get(c.id));
+  if (!gone.length && !fresh.length) return;
+  // first, so that what a stop leaves half done is put again
+  for (const id of gone) kept.delete(id);
+  const paths = [...new Set([...gone, ...fresh.map((c) => c.id)])].map((id) => ({
+    path: commandPath(id),
+  }));
+  const blocks = fresh.flatMap(({ id, name, text }) => [
+    { path: commandPath(id), blockId: NAME, content: name },
+    ...(text ? [{ path: commandPath(id), blockId: DOES, content: text }] : []),
+  ]);
+  for (const access of [text, grams]) {
+    await access.get(index).deleteDocuments(paths);
+    if (blocks.length) await access.get(index).addDocument(blocks);
+  }
+  if (model) {
+    await vector.get(index).deleteDocuments(paths);
+    const made: VectorBlock[] = [];
+    for (const { content, ...block } of blocks) {
+      const embedding = await embedText(model, content);
+      if (embedding) made.push({ ...block, embedding });
+    }
+    if (made.length) await vector.get(index).addDocument(made);
+  }
+  await index.flush();
+  for (const { id } of fresh) kept.put(id, now.get(id) as string);
+}
+
+/** Every command found, the best first. */
+async function findCommands(ctx: Ctx, { query, pattern }: CommandQuery): Promise<FoundCommand[]> {
+  const { name, model: withModel } = ctx.state.get("commands");
+  const index = await opened(ctx, name);
+  if (!index) return [];
+  const topK = MAX_DEPTH;
+  /** The commands of these blocks, each once, in their order. */
+  const ids = async (found: AsyncIterable<{ path: string }> | { path: string }[]) => {
+    const all = new Set<string>();
+    for await (const { path } of found) all.add(commandOf(path));
+    return [...all];
+  };
+  const matching = (regex: string) =>
+    ids(grams.get(index).search({ pattern: regex, regex: true, caseSensitive: false, topK }));
+  const lists: [FoundBy, string[]][] = [];
+  if (query) {
+    const words = { topK };
+    text.setQuery(words, { queries: [query], topK });
+    lists.push(["words", await ids(index.search(words))]);
+    const parts = partsOf(query);
+    if (parts.length) lists.push(["parts", await matching(patternOf(parts))]);
+    const model = withModel ? await modelOf(ctx.shipped).catch(() => undefined) : undefined;
+    const embedding = model && (await embedQuery(model, query));
+    if (embedding) {
+      const near = { topK };
+      vector.setQuery(near, { embeddings: [embedding], topK });
+      const found: { path: string }[] = [];
+      for await (const r of index.search(near))
+        if ((vector.getResult(r)?.score ?? 0) >= MIN_SIMILARITY) found.push(r);
+      lists.push(["meaning", await ids(found)]);
+    }
+  }
+  const matched = pattern === undefined ? undefined : await matching(pattern);
+  // both given: what the words find, among what the pattern does
+  if (matched && !query) return matched.map((id) => ({ id, by: ["pattern"] }));
+  const best = new Map<string, { score: number; by: FoundBy[] }>();
+  for (const [by, list] of lists)
+    for (const [rank, id] of list.entries()) {
+      const other = best.get(id) ?? { score: 0, by: [] };
+      other.score += rankScore(rank);
+      // a whole word is a part too: not said twice
+      if (by !== "parts" || !other.by.length) other.by.push(by);
+      best.set(id, other);
+    }
+  return [...best]
+    .filter(([id]) => !matched || matched.includes(id))
+    .sort(([a, x], [b, y]) => y.score - x.score || (a < b ? -1 : 1))
+    .map(([id, { by }]) => ({ id, by: matched ? [...by, "pattern"] : by }));
+}
+
 export const server = defineServer(
   {
+    /** The runtime's commands as they are now: the index holds these, and no others. */
+    putCommands: (ctx: Ctx, commands: CommandText[], meaning: boolean): Promise<void> =>
+      serial(ctx, () => putCommands(ctx, commands, meaning)),
+    /** The commands that match, the best first. */
+    findCommands: (ctx: Ctx, query: CommandQuery): Promise<FoundCommand[]> =>
+      findCommands(ctx, query),
     /** Puts a file into its project's index of words, instead of what is there of it: its number,
      * another one when `hash` is. Out of the other indexes until their steps come to it. */
     put: (

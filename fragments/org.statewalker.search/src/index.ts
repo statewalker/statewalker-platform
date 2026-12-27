@@ -13,7 +13,7 @@ import { Products, Step, type StepSpec } from "@statewalker/fragment.build/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { indexStore, SearchIndex, searchIndex } from "./adapter.js";
+import { CommandIndex, commandIndex, indexStore, SearchIndex, searchIndex } from "./adapter.js";
 import { ID, MEANING, PARTS, SEARCH_HITS, SEARCH_PANEL } from "./api.js";
 import { commands } from "./commands.js";
 import { searchHelp } from "./help.js";
@@ -32,6 +32,7 @@ export default defineFragment({
   contributes: [
     indexStore(),
     searchIndex(),
+    commandIndex(),
     // parts of words before the vectors: a search waits for them
     ...[WORDS_STEP, PARTS_STEP, MEANING_STEP].map((id) =>
       provide(Step, {
@@ -60,7 +61,12 @@ export default defineFragment({
       type: "boolean",
     }),
   ],
+  // each time the runtime wakes, or its fragments change
   start: (scope) => {
+    void scope
+      .get(CommandIndex)
+      .ready()
+      .catch((e) => console.error(`${ID}: the commands were not indexed:`, e));
     void scope
       .get(SearchIndex)
       .start()

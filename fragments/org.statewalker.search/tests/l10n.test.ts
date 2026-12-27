@@ -30,6 +30,7 @@ const KEYS = [
     "settings.parts.title",
     "settings.parts.description",
     "error.nothing-there",
+    "error.bad-pattern",
   ]),
 ].sort();
 
