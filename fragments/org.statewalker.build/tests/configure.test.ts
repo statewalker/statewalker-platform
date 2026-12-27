@@ -1,13 +1,17 @@
 // The builders of a project as a caller lists and chooses them: which there are, which build it and
 // why, turned on and off over its natures, their options, all kept in its manifest; who may.
 
-import { ReadFile } from "@statewalker/system.files/api";
+import { defineFragment, provide } from "@statewalker/core.sdk";
+import { Nature, ReadFile, StatFile } from "@statewalker/system.files/api";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { beforeEach, expect, test } from "vitest";
 import {
   Build,
+  Builder,
   type BuilderInfo,
   type BuildInfo,
   BuildStatus,
+  CleanBuild,
   ConfigureBuilder,
   EXTRACT,
   ListBuilders,
@@ -15,7 +19,7 @@ import {
 } from "../src/api.js";
 import { configured, entryIn } from "../src/builds.js";
 import { start, until } from "./app.js";
-import { runs, UPPER } from "./stand-in.js";
+import { runs, UPPER, upperPipeline } from "./stand-in.js";
 
 const SITE = "resource://w/site";
 const MANIFEST = `${SITE}/.project/manifest.json`;
@@ -23,8 +27,8 @@ const UPPER_CASE = { id: UPPER, title: "Upper case", nature: UPPER };
 
 beforeEach(() => runs.clear());
 
-async function project(manifest: object) {
-  const app = await start();
+async function project(manifest: object, extra: Parameters<typeof start>[1] = []) {
+  const app = await start(["w"], extra);
   const { alice, write, ok } = app;
   await write(alice, MANIFEST, JSON.stringify(manifest));
   await write(alice, `${SITE}/a.txt`, "one\n");
@@ -86,6 +90,36 @@ test("a builder that a nature brings is turned off, and on again", async () => {
   expect(await app.builds()).toHaveLength(1);
 });
 
+test.each([
+  ["the manifest", { builders: [UPPER] }],
+  ["a nature", { natures: [UPPER] }],
+])("a builder of %s, off and on again, builds what changed meanwhile", async (_, brought) => {
+  const app = await project({ name: "site", ...brought });
+  const text = async (path: string) =>
+    (await app.ok<{ text: string }>(app.alice, ReadFile, { uri: `${SITE}/build/${path}` })).text;
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await text("a.txt")).toBe("ONE\n");
+  await app.configure({ on: false });
+  await app.write(app.alice, `${SITE}/a.txt`, "two\n");
+  await app.write(app.alice, `${SITE}/new.txt`, "new\n");
+  await app.configure({ on: true });
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await text("a.txt")).toBe("TWO\n");
+  expect(await text("new.txt")).toBe("NEW\n");
+});
+
+test("Clean removes what a builder turned off since had built", async () => {
+  const app = await project({ name: "site", natures: [UPPER] });
+  const clean = async () =>
+    (await app.ok<{ cleaned: string[] }>(app.alice, CleanBuild, { project: "site" })).cleaned;
+  await app.ok(app.alice, Build, { project: "site" });
+  await app.configure({ on: false });
+  expect(await clean()).toEqual([`${SITE}/build`]);
+  const uri = `${SITE}/build/a.txt`;
+  expect((await app.ok<{ exists: boolean }>(app.alice, StatFile, { uri })).exists).toBe(false);
+  expect(await clean()).toEqual([]);
+});
+
 test("options alone turn nothing on or off", async () => {
   const app = await project({ name: "site" });
   const config = { delay: 1 };
@@ -96,6 +130,30 @@ test("options alone turn nothing on or off", async () => {
   const before = await app.kept();
   await app.configure({});
   expect(await app.kept()).toEqual(before);
+});
+
+test("options alone turn off no builder whose nature the caller can't see", async () => {
+  const id = "org.example.shown";
+  const shown = defineFragment({
+    id,
+    contributes: [
+      provide(Nature, {
+        level: "workspace",
+        create: () => ({ id, title: "Shown", detect: (p) => p.has("shown.cfg") }),
+      }),
+      provide(Builder, {
+        level: "workspace",
+        create: () => ({ id, storage: new MemFilesApi(), pipeline: upperPipeline }),
+      }),
+    ],
+  });
+  const app = await project({ name: "site" }, [shown]);
+  await app.write(app.alice, `${SITE}/shown.cfg`, "yes");
+  const rules = [{ path: `${SITE}/shown.cfg`, mode: "hidden", user: "bob" }];
+  expect((await app.call(app.alice, "setRules", [rules])).status).toBe(200);
+  const args = { builder: id, config: { delay: 1 } };
+  expect(await app.configure(args, app.bob)).toMatchObject({ on: true });
+  expect((await app.kept()).builders).toEqual([{ id, delay: 1 }]);
 });
 
 test("a manifest keeps what it says of the other builders, and their order", () => {

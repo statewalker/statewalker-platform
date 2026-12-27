@@ -364,15 +364,20 @@ export class Builds {
   }
 
   /** The (builder, project) entries of `projects`, made as they are first needed; an entry whose
-   * project's data changed (its manifest) keeps its state and takes the new data. */
-  entriesOf(projects: ProjectData[], builder?: string): Entry[] {
+   * project's data changed (its manifest) keeps its state and takes the new data. `off`: those of
+   * the builders that do not build the project too. */
+  entriesOf(projects: ProjectData[], builder?: string, off = false): Entry[] {
     const out: Entry[] = [];
     for (const project of projects)
       for (const spec of this.specs()) {
         if (builder && spec.id !== builder) continue;
-        if (!this.applies(spec, project)) continue;
         const key = `${spec.id}|${project.uri}`;
         let entry = this.#entries.get(key);
+        if (!this.applies(spec, project)) {
+          // what changes meanwhile is not followed: once it builds again, it looks at every file
+          if (entry) entry.dirty = "all";
+          if (!off) continue;
+        }
         if (!entry) {
           entry = {
             key,
@@ -406,6 +411,17 @@ export class Builds {
         out.push(entry);
       }
     return out;
+  }
+
+  /** The entries that may have built something in `projects`: also the builders turned off since. */
+  async builtIn(projects: ProjectData[], builder?: string): Promise<Entry[]> {
+    const on = new Set(this.entriesOf(projects, builder));
+    const all = await Promise.all(
+      this.entriesOf(projects, builder, true).map(async (entry) =>
+        on.has(entry) || (await entry.spec.storage.exists(this.#outputsFile(entry))) ? [entry] : [],
+      ),
+    );
+    return all.flat();
   }
 
   /** From now on, the change stream builds what it touches (once per wake). */

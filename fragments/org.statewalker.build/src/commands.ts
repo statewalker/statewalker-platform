@@ -174,7 +174,7 @@ export const commands = () => [
     assertWrite(ctx, p.uri);
     await assertOutput(ctx, p);
     const b = buildsOf(ctx.workspace);
-    return { cleaned: await b.clean(b.entriesOf([p], builder)) };
+    return { cleaned: await b.clean(await b.builtIn([p], builder)) };
   }),
   command(ListBuilders, async (ctx, { project }) => {
     const specs = buildsOf(ctx.workspace).specs();
@@ -189,6 +189,8 @@ export const commands = () => [
     const spec = b.specs().find((s) => s.id === builder);
     if (!spec) return fail(ConfigureBuilder, "no-builder", { builder });
     const as = ctx.caller ? { caller: ctx.caller } : {};
+    // as the runtime has it: the caller may not see the files that show its nature
+    const used = b.applies(spec, (await b.projects()).find((x) => x.uri === p.uri) ?? p);
     // from now on the change stream builds it, this change of its manifest first
     b.activate();
     const refused = await ctx.workspace.require(ProjectManifests).update(
@@ -197,7 +199,7 @@ export const commands = () => [
         if (on === undefined && !config) return manifest;
         return configured(manifest, builder, {
           // options alone, of a builder the project does not use, do not turn it on
-          on: on ?? (entryIn(manifest, builder) ? undefined : b.applies(spec, p) !== undefined),
+          on: on ?? (entryIn(manifest, builder) ? undefined : used !== undefined),
           config,
         });
       },

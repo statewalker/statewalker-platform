@@ -23,7 +23,8 @@ export class Writing {
     this.#output = output;
   }
 
-  /** The paths being written when the host stopped, and whose file is there. */
+  /** The paths being written when the host stopped, and whose file is there. The others are
+   * forgotten: a file that comes there later is someone else's. */
   async left(outputs: FilesApi): Promise<string[]> {
     const raw = await readText(this.#storage, this.#file);
     const { output, paths = [] } = raw
@@ -31,9 +32,11 @@ export class Writing {
       : {};
     if (raw && output !== this.#output) await this.#storage.remove(this.#file);
     if (output !== this.#output) return [];
-    this.#named = new Set(paths);
     const there = await Promise.all(paths.map((p) => outputs.exists(`/${p}`)));
-    return paths.filter((_, i) => there[i]);
+    const left = paths.filter((_, i) => there[i]);
+    this.#named = new Set(left);
+    if (left.length < paths.length) await this.#keep();
+    return left;
   }
 
   /** Runs `write`, which makes `path`, where no file is yet. */
