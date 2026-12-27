@@ -56,6 +56,11 @@
       "files/pypdf/00/test Orient.pdf#page-1 words"
     ]
   },
+  "asked": {
+    "by meaning alone": ["files/pikepdf/00/congress.pdf meaning"],
+    "pattern": ["files/pikepdf/00/congress.pdf"],
+    "similar": ["scans/00/pypdf-example.pdf"]
+  },
   "followed": {
     "states": {
       "files/pikepdf/00/blank.pdf": "no-text",

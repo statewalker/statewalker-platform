@@ -205,6 +205,15 @@
           },
           "description": "Only files with these extensions (\"md\", \"ts\")"
         },
+        "by": {
+          "type": "array",
+          "items": {
+            "enum": ["words", "meaning", "parts"],
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Only by these: words, parts (of words), meaning. By all that the projects have when absent"
+        },
         "text": {
           "type": "boolean",
           "description": "With each block's whole text"

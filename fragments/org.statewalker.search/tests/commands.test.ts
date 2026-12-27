@@ -114,9 +114,7 @@ test("a pattern that could take long is refused, with why", async () => {
 test("each caller finds what they may ask for", async () => {
   app = await start();
   const all = async (token: string) =>
-    ids(
-      await app.ok(token, FindCommands, { query: "file folder index search setting", limit: 50 }),
-    );
+    ids(await app.ok(token, FindCommands, { query: "write file mount index search", limit: 50 }));
   const [agent, bob, alice] = await Promise.all([app.agent, app.bob, app.alice].map(all));
   // an agent: only what is exposed to agents
   expect(agent).toContain("system.files/write");

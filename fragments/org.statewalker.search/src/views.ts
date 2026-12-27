@@ -9,7 +9,7 @@
 import { type Ctx, resultView, viewType } from "@statewalker/core.sdk";
 import { OpenResource } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { Reindex, SEARCH_HITS, SEARCH_PANEL, SEARCH_TYPE, Search } from "./api.js";
+import { FindSimilar, Reindex, SEARCH_HITS, SEARCH_PANEL, SEARCH_TYPE, Search } from "./api.js";
 import { addressOf } from "./names.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
@@ -43,6 +43,17 @@ export const views = () => [
     data: ["labels", "reader"],
     async load(object, ctx, { args }) {
       object.data.title = args.query;
+      object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      object.data.labels = await hitLabels(ctx);
+    },
+    components: () => [{ id: "root", component: SEARCH_HITS }],
+  }),
+  resultView(FindSimilar, {
+    icon: "search",
+    data: ["labels", "reader"],
+    async load(object, ctx, { args }) {
+      const name = decodeURIComponent(args.uri?.split("/").pop() ?? "");
+      object.data.title = args.text?.slice(0, 80) ?? name;
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
       object.data.labels = await hitLabels(ctx);
     },

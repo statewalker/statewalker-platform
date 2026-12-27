@@ -27,6 +27,7 @@ const KEYS = [
     // the view type's tab and the commands' declared errors, which the runtime translates
     "views.view",
     "views.search-result",
+    "views.find-similar-result",
     // the settings and their group
     "settingsGroups.search.title",
     "settings.meaning.title",

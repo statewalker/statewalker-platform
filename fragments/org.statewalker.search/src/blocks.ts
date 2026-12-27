@@ -46,6 +46,14 @@ const CHUNK = /^p\d+$/;
 const FENCE = /^(`{3,})[^`\n]*\n/;
 const same = (a: string, b: string) => a.replace(/\s+/g, " ") === b.replace(/\s+/g, " ").trim();
 
+/** A chunk of code or data without the fence around it; another section as it is. */
+export function unfenced(key: string, markdown: string): string {
+  const fence = CHUNK.test(key) ? FENCE.exec(markdown)?.[1] : undefined;
+  if (!fence) return markdown;
+  const text = markdown.replace(FENCE, "").trimEnd();
+  return text.endsWith(fence) ? text.slice(0, -fence.length).replace(/\n$/, "") : text;
+}
+
 /** The start of a section without its heading, or the fence around it. */
 function opened(key: string, title: string, text: string): string {
   if (CHUNK.test(key)) return text.replace(FENCE, "");
