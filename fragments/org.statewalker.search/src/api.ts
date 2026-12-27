@@ -206,9 +206,10 @@ export const Search = command("search", {
  * the folder only. */
 export const Status = command("status", {
   title: "Search Indexes",
-  description: "Tells how many files the search has read in each project.",
-  categories: ["Search"],
-  tags: ["search.files"],
+  description:
+    "Tells how many files the index of each project holds, how many are found by meaning, and how many were left out.",
+  categories: ["Indexes"],
+  tags: ["indexes.inspect"],
   keywords: ["index", "documents", "count"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -230,7 +231,13 @@ export const Status = command("status", {
  * `node_modules` are not listed: they hold tools' files, not the project's. */
 export const Unread = command("unread", {
   title: "Files Not Read",
+  description:
+    "Lists the files that the search can't find because their text could not be read, with the reason for each: scanned, protected, too large, damaged, or a kind without text.",
+  categories: ["Indexes"],
+  tags: ["indexes.inspect"],
+  keywords: ["missing", "failed", "skipped", "scanned", "index"],
   access: "read",
+  expose: ["agent", "mcp"],
   input: {
     under: Under("Only under this folder"),
     folders: Folders,
@@ -242,23 +249,48 @@ export const Unread = command("unread", {
   errors: { "nothing-there": NothingThere },
 });
 
-/** Brings the indexes (or those of the files under a folder) up to date with their files;
- * `force` reads every file again. */
+/** Brings the indexes (or those of the files under a folder) up to date with their files. `force`
+ * reads every file again: for people, not agents. With `wait: false` it answers at once, and the
+ * work goes on by itself (as a job, when it is long). */
 export const Reindex = command("reindex", {
   title: "Index Again",
+  description:
+    "Brings the indexes up to date with the files of all projects, or of one folder, and tells what was added, updated and removed. Changed files are indexed by themselves: use it when a search misses one. For a large project, don't wait: ask for the status later.",
+  categories: ["Indexes"],
+  tags: ["indexes.refresh"],
+  keywords: ["refresh", "update", "rebuild", "sync", "index"],
   access: "read",
+  expose: ["agent", "mcp"],
   input: {
     under: Under("Only the indexes of the files under this folder"),
-    force: s.optional(s.boolean({ description: "Read every file again" })),
+    force: s.optional(s.boolean({ description: "Read every file again (not for agents)" })),
+    wait: s.optional(
+      s.boolean({
+        description: "false: answer at once and go on in the background (default true)",
+      }),
+    ),
   },
-  output: s.object({ indexes: s.array(IndexReportSchema) }),
+  output: s.object({
+    indexes: s.array(IndexReportSchema, { description: "What was done, for each index" }),
+    started: s.optional(
+      s.array(s.string(), {
+        description: "The projects whose indexes are being brought up to date, with `wait: false`",
+      }),
+    ),
+  }),
   errors: { "nothing-there": NothingThere },
 });
 
 /** A document's block, with its text, as the caller may read it; `key` absent: its first. */
 export const GetBlock = command("block", {
   title: "Block",
+  description:
+    "Reads the whole text of one section of a document that a search found, by the document's address and the section's key.",
+  categories: ["Search"],
+  tags: ["search.files"],
+  keywords: ["read", "section", "page", "passage", "text"],
   access: "read",
+  expose: ["agent", "mcp"],
   input: {
     uri: s.string({ description: "The document (resource://…)" }),
     key: s.optional(s.string({ description: "The block's key; its first when absent" })),

@@ -22,10 +22,23 @@ test("every command is under the fragment's id; agents get only reads", () => {
     expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
     if ((c.expose ?? []).includes("agent")) expect(c.access).toBe("read");
   }
-  expect(api.Search.expose).toEqual(["agent", "mcp"]);
-  expect(api.Status.expose).toEqual(["agent", "mcp"]);
-  expect(api.Reindex.expose ?? []).toEqual([]);
-  expect(api.GetBlock.expose ?? []).toEqual([]);
+  for (const token of [api.Search, api.Status, api.Unread, api.Reindex, api.GetBlock])
+    expect(token.expose, token.id).toEqual(["agent", "mcp"]);
+});
+
+test("a command that agents may ask for says what it does and which group it is of", () => {
+  for (const token of [
+    api.Search,
+    api.Status,
+    api.Unread,
+    api.Reindex,
+    api.GetBlock,
+    api.FindCommands,
+  ]) {
+    expect(token.description, token.id).toBeTruthy();
+    expect(token.categories, token.id).toHaveLength(1);
+    expect(token.tags?.length, token.id).toBeGreaterThan(0);
+  }
 });
 
 test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1009)", () => {

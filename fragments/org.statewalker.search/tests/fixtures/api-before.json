@@ -3,7 +3,12 @@
     "kind": "command",
     "id": "org.statewalker.search/block",
     "title": "Block",
+    "description": "Reads the whole text of one section of a document that a search found, by the document's address and the section's key.",
+    "categories": ["Search"],
+    "tags": ["search.files"],
+    "keywords": ["read", "section", "page", "passage", "text"],
     "access": "read",
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -81,7 +86,12 @@
     "kind": "command",
     "id": "org.statewalker.search/reindex",
     "title": "Index Again",
+    "description": "Brings the indexes up to date with the files of all projects, or of one folder, and tells what was added, updated and removed. Changed files are indexed by themselves: use it when a search misses one. For a large project, don't wait: ask for the status later.",
+    "categories": ["Indexes"],
+    "tags": ["indexes.refresh"],
+    "keywords": ["refresh", "update", "rebuild", "sync", "index"],
     "access": "read",
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -91,7 +101,11 @@
         },
         "force": {
           "type": "boolean",
-          "description": "Read every file again"
+          "description": "Read every file again (not for agents)"
+        },
+        "wait": {
+          "type": "boolean",
+          "description": "false: answer at once and go on in the background (default true)"
         }
       },
       "required": [],
@@ -126,7 +140,15 @@
               }
             },
             "required": ["project", "documents", "added", "updated", "removed"]
-          }
+          },
+          "description": "What was done, for each index"
+        },
+        "started": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The projects whose indexes are being brought up to date, with `wait: false`"
         }
       },
       "required": ["indexes"]
@@ -298,9 +320,9 @@
     "kind": "command",
     "id": "org.statewalker.search/status",
     "title": "Search Indexes",
-    "description": "Tells how many files the search has read in each project.",
-    "categories": ["Search"],
-    "tags": ["search.files"],
+    "description": "Tells how many files the index of each project holds, how many are found by meaning, and how many were left out.",
+    "categories": ["Indexes"],
+    "tags": ["indexes.inspect"],
     "keywords": ["index", "documents", "count"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -382,7 +404,12 @@
     "kind": "command",
     "id": "org.statewalker.search/unread",
     "title": "Files Not Read",
+    "description": "Lists the files that the search can't find because their text could not be read, with the reason for each: scanned, protected, too large, damaged, or a kind without text.",
+    "categories": ["Indexes"],
+    "tags": ["indexes.inspect"],
+    "keywords": ["missing", "failed", "skipped", "scanned", "index"],
     "access": "read",
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {

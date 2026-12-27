@@ -172,7 +172,7 @@ export const commands = () => [
           return {
             ...status,
             ...(folders ? { folder } : {}),
-            // a number alone: agents ask for it too, and learn no name of a file left out
+            // a number alone: `unread` names them
             ...(leftOf && scope ? { unread: (await leftOf(scope.project, prefix)).length } : {}),
           };
         }),
@@ -196,11 +196,22 @@ export const commands = () => [
     }
     return { indexes };
   }),
-  command(Reindex, async (ctx, { under, force }) => {
-    // indexing runs as the runtime: never for an agent, which gets search and status only
-    if (ctx.caller && ctx.runtime.principal().agent)
-      throw new AuthError(403, "Agents do not index: they search");
+  command(Reindex, async (ctx, { under, force, wait }) => {
+    // it reads every file again, as the runtime: long work that an agent could ask for at each turn
+    if (force && ctx.caller && ctx.runtime.principal().agent)
+      throw new AuthError(403, "Agents do not read every file again: leave out force");
     const index = ctx.get(SearchIndex);
+    if (wait === false) {
+      const found = await scopesFor(ctx, Reindex, under);
+      // one after the other, as when waited for; the chain hands long work to a job
+      void (async () => {
+        for (const s of found)
+          await index
+            .reindex(s.scope, s.prefix, !!force)
+            .catch((e) => console.error(`${s.scope.project}: not indexed again:`, e));
+      })();
+      return { indexes: [], started: found.map((s) => s.scope.project) };
+    }
     const reports: IndexReport[] = [];
     for (const s of await scopesFor(ctx, Reindex, under)) {
       const { paths, ...synced } = await index.reindex(s.scope, s.prefix, !!force);
