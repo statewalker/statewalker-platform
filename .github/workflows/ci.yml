@@ -133,6 +133,7 @@ jobs:
           - { app: PDF set, host: cellb, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
           - { app: PDF set, host: bun, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
           - { app: PDF set, host: browser, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
+          - { app: PDF set, host: cloudflare, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
           # agents on statewalker-ai's harness (statewalker/statewalker-root#942): the hosts the `ci`
           # job's vitest run does not cover (CellB on Node and workerd), by `vitest` and AGENTS_HOSTS
           - { app: assistant agents, host: bun, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
