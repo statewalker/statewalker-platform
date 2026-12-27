@@ -12,6 +12,7 @@ import { Chain, ChainStorage } from "../src/chain.js";
 
 export const WORDS = "org.statewalker.build.words";
 export const LETTERS = `${WORDS}/letters`;
+const BETWEEN = `${WORDS}/between`;
 const own = declare(WORDS);
 
 /** The tasks that ran ("words a.md"), and what the tests change of the steps. */
@@ -22,6 +23,8 @@ export const gate = {
   delay: 0,
   batch: undefined as number | undefined,
   off: false,
+  /** Whether there is a quick step between "words" and "letters". */
+  between: false,
   /** Heard when "letters" was asked for its builders, and what its answer waits for. */
   asked: () => {},
   answers: Promise.resolve(),
@@ -145,6 +148,16 @@ export default defineFragment({
             },
           },
         ],
+      }),
+    }),
+    provide(Step, {
+      level: "workspace",
+      create: () => ({
+        id: BETWEEN,
+        builders: () =>
+          gate.between
+            ? [{ id: BETWEEN, inputs: [PIECES], outputs: ["between"], run: async () => {} }]
+            : [],
       }),
     }),
     provide(Step, {

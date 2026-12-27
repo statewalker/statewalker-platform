@@ -155,7 +155,8 @@ class HeldKV implements KV {
   /** Runs before a commit is written: what its rows speak of is kept first. */
   #before: () => Promise<void>;
   held = false;
-  /** The queued tasks that the engine is given, in this order; none: all of them. */
+  /** The queued tasks that the engine is given when it next asks, in this order, once: it asks
+   * again after it has put the queue right. None: all of them. */
   only?: [key: string, value: string][];
 
   private constructor(disk: KV, before: () => Promise<void>) {
@@ -172,8 +173,12 @@ class HeldKV implements KV {
   }
 
   get = (key: string) => this.#mem.get(key);
-  scan = (prefix: string, o?: { after?: string; limit?: number }) =>
-    this.only && prefix === QUEUE ? each(this.only) : this.#mem.scan(prefix, o);
+  scan = (prefix: string, o?: { after?: string; limit?: number }) => {
+    const { only } = this;
+    if (!only || prefix !== QUEUE) return this.#mem.scan(prefix, o);
+    this.only = undefined;
+    return each(only);
+  };
 
   async commit(writes: readonly KvWrite[]): Promise<boolean[]> {
     const applied = await this.#mem.commit(writes);
@@ -775,8 +780,15 @@ export class Chain {
     // Written together: a large project has thousands.
     kv.held = true;
     try {
-      for (const [builder, task] of await queuedIn(kv))
-        if (entry.stepOf.has(builder)) await engine.requeue(builder, task);
+      const queued: [key: string, value: string][] = [];
+      for await (const row of kv.scan(QUEUE)) queued.push(row);
+      for (const [key, value] of queued) {
+        const [, , builder = "", task = ""] = key.split("\u0001");
+        if (!entry.stepOf.has(builder)) continue;
+        await engine.requeue(builder, task);
+        // with a step more or less, its place in the queue is another: the old one goes
+        await kv.commit([{ key, ifValue: value }]);
+      }
       // what failed is tried once more in each wake
       for (const { builder, key } of await engine.deadLetters())
         if (entry.stepOf.has(builder)) await engine.requeue(builder, key);

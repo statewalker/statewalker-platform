@@ -58,6 +58,7 @@ beforeEach(() => {
     delay: 0,
     batch: undefined,
     off: false,
+    between: false,
     asked: () => {},
     answers: Promise.resolve(),
   });
@@ -331,6 +332,25 @@ test("a slow step of a file just changed comes after the quick steps of the othe
   // there it goes before them
   expect(ran[letters]).toBe("letters z.md");
 });
+
+test("a file changes while a slow step waits, after a step before that one was turned off", async () => {
+  Object.assign(gate, { batch: 1, between: true });
+  const names = ["a", "b", "c", "d", "e", "f"].map((n) => `${n}.md`);
+  const a = await site(Object.fromEntries(names.map((n) => [n, `# ${n}\n`])));
+  let open = () => {};
+  gate.open = new Promise<void>((r) => {
+    open = r;
+  });
+  await ready(a, [WORDS]);
+  gate.between = false;
+  await a.ok(a.alice, Refresh, {});
+  await a.write(a.alice, `${SITE}/f.md`, "# f\n\nmore\n");
+  open();
+  await ready(a);
+  expect(Object.keys(await rows(a, "letters"))).toEqual(names);
+  // each once, but the one that changed, or ran as the steps changed
+  expect(ran.filter((r) => r.startsWith("letters")).length).toBeLessThanOrEqual(8);
+}, 15_000);
 
 test("each caller reads what they see, and a project hidden from them does not exist", async () => {
   const a = await site({ "a.md": "# A\n", "private/q3.md": "# Q3\n\nFAIL\n" });
