@@ -28,7 +28,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
-import { type AddressInfo, createServer as createNetServer } from "node:net";
+import { createServer as createNetServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.host";
@@ -293,18 +293,27 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
   await runServer(scenario, "workerd", port, bin, args(`${app.root}workerd/config.capnp`));
 }
 
-/** A port on 127.0.0.1 that nothing listens on now, as the system hands one out: each server a
- * scenario starts gets its own, so packages whose tests run at once never share one
- * (statewalker/statewalker-platform#545). */
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createNetServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => resolve(port));
+/** The ports a server gets: below those a system hands out by itself (Linux from 32768, the others
+ * from 49152). */
+const SERVER_PORTS = { from: 10_000, to: 32_767 };
+
+/** A port on 127.0.0.1 that nothing listens on now: each server a scenario starts gets its own, so
+ * packages whose tests run at once never share one (statewalker/statewalker-platform#545). Never
+ * one of those the system hands out: a server that asks it for ports of its own before it opens
+ * this one (`wrangler dev`) could be given this very port, and answer there as something else. */
+export async function freePort(): Promise<number> {
+  const free = (port: number) =>
+    new Promise<boolean>((resolve) => {
+      const probe = createNetServer();
+      probe.once("error", () => resolve(false));
+      probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
     });
-  });
+  const { from, to } = SERVER_PORTS;
+  for (let i = 0; i < 100; i++) {
+    const port = from + Math.floor(Math.random() * (to - from + 1));
+    if (await free(port)) return port;
+  }
+  throw new Error(`No free port on 127.0.0.1 between ${from} and ${to}`);
 }
 
 /**
