@@ -4,7 +4,12 @@
 
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { type ClientHalfSource, linkImports, loadClientHalf } from "../../src/connection/index.js";
+import {
+  activateInstalled,
+  type ClientHalfSource,
+  linkImports,
+  loadClientHalf,
+} from "../../src/connection/index.js";
 
 const BASE = new URL("https://app.example/build/");
 const ID = "org.example.shown";
@@ -66,6 +71,33 @@ it("refuses an address that is neither the build's nor an installed archive's", 
     expect(s.load).not.toHaveBeenCalled();
     expect(s.read).not.toHaveBeenCalled();
   }
+});
+
+it("refuses a fragment id that leaves the build, whoever asks", async () => {
+  const id = "../../runtimes/mallory/x/content?uri=evil.js#";
+  const info = { id, module: `archives/${id}/${HASH}.js`, hash: HASH, components: [] };
+  for (const s of [source(), source({ owner: async () => false }), source({}, null)]) {
+    await expect(loadClientHalf(info, s)).rejects.toThrow(/No client half of this application/);
+    expect(s.load).not.toHaveBeenCalled();
+  }
+});
+
+it("an installed client half's adapters are tried before the page takes them", () => {
+  const link = { run: async () => undefined, content: {} } as never;
+  const page = {} as never;
+  const good = { id: "org.example.good", contributes: () => [] };
+  const activate = vi.fn();
+  expect(activateInstalled(ID, { activate }, page, link, [good]).contributes?.(link)).toEqual([]);
+  expect(activate).toHaveBeenCalledWith(page);
+  const failing = (contributes: () => unknown) => () =>
+    activateInstalled(ID, { contributes } as never, page, link, [good]);
+  expect(
+    failing(() => {
+      throw new Error("boom");
+    }),
+  ).toThrow("boom");
+  expect(failing(() => [{ kind: "command" }])).toThrow(/adapters only/);
+  expect(failing(() => ({}))).toThrow();
 });
 
 it("runs an installed client half linked to the page's shared modules", async () => {

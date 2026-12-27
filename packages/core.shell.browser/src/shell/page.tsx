@@ -79,6 +79,7 @@ import {
 import { createRoot } from "react-dom/client";
 import {
   APPLICATION,
+  activateInstalled,
   BASE,
   BOOT,
   type ClientHalfSource,
@@ -1389,15 +1390,17 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
       continue;
     }
     const { half } = loaded;
-    try {
+    if (hash === undefined) {
       half.activate?.(page);
-    } catch (error) {
-      // an installed fragment's failure is its own: the page starts without it
-      if (hash === undefined) throw error;
-      refuse({ refused: "failed", error });
-      continue;
-    }
-    halves.push({ id, contributes: half.contributes });
+      halves.push({ id, contributes: half.contributes });
+    } else
+      try {
+        halves.push(activateInstalled(id, half, page, link, halves));
+      } catch (error) {
+        // an installed fragment's failure is its own: the page starts without it
+        refuse({ refused: "failed", error });
+        continue;
+      }
     const begin = half.start;
     if (begin)
       starts.push(

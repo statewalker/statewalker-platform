@@ -149,7 +149,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       WebSocketPair?: unknown;
       __cellsGlobals?: Record<string, unknown>;
     };
-    realm.WebSocketPair ??= realm.__cellsGlobals?.WebSocketPair;
+    if (config.worker_loaders?.length) realm.WebSocketPair ??= realm.__cellsGlobals?.WebSocketPair;
 
     const relay = async (
       name: string,

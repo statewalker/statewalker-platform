@@ -11,8 +11,14 @@
 // build's shared.json) and only for the runtime's owner, whose archives are the ones installed.
 // Everywhere else the page takes the build's own half of that fragment, if it has one.
 
-import type { ClientModuleInfo } from "@statewalker/core.sdk";
-import type { ClientModule } from "@statewalker/core.sdk/client";
+import {
+  type AttachSnapshot,
+  attachWorkspace,
+  type ClientHalf,
+  type ClientModuleInfo,
+  type RuntimeLink,
+} from "@statewalker/core.sdk";
+import type { ClientModule, ClientRenderer } from "@statewalker/core.sdk/client";
 
 /** The file of the page's build that names its shared modules: specifier -> file. */
 export const SHARED_MODULES = "shared.json";
@@ -37,6 +43,19 @@ export type LoadedHalf =
 
 const importUrl = (url: string): Promise<unknown> => import(/* @vite-ignore */ url);
 
+/** A fragment's id, as the archive store takes one: it is part of an address here. */
+const ID = /^[a-z0-9][a-z0-9.-]*$/;
+
+/** Imports a module of the page's own build; refuses an address outside it. */
+async function fromBuild(
+  module: string,
+  { base, load = importUrl }: ClientHalfSource,
+): Promise<ClientModule> {
+  const url = new URL(module, base).href;
+  if (!url.startsWith(base.href)) throw new Error(`No client half of this application: ${module}`);
+  return (await load(url)) as ClientModule;
+}
+
 /** The client half `info` names. Throws when the page's build should hold it and does not, and for
  * an address that is neither kind; an installed one that cannot run is `refused`, so that the page
  * starts without it. */
@@ -44,21 +63,16 @@ export async function loadClientHalf(
   info: ClientModuleInfo,
   source: ClientHalfSource,
 ): Promise<LoadedHalf> {
-  const { base, load = importUrl } = source;
+  const { load = importUrl } = source;
   const { id, module, hash } = info;
-  if (hash === undefined) {
-    const url = new URL(module, base).href;
-    if (!url.startsWith(base.href))
-      throw new Error(`No client half of this application: ${module}`);
-    return { half: (await load(url)) as ClientModule };
-  }
-  if (module !== `archives/${id}/${hash}.js` || !/^[0-9a-f]{16}$/.test(hash))
+  if (hash === undefined) return { half: await fromBuild(module, source) };
+  if (!ID.test(id) || !/^[0-9a-f]{16}$/.test(hash) || module !== `archives/${id}/${hash}.js`)
     throw new Error(`No client half of this application: ${module}`);
   const shared = await sharedModules(source);
   const refused = !shared ? "off" : !(await source.owner()) ? "not-owner" : undefined;
   if (!shared || refused) {
     try {
-      return { half: (await load(new URL(`fragments/${id}.js`, base).href)) as ClientModule };
+      return { half: await fromBuild(`fragments/${id}.js`, source) };
     } catch {
       return { refused: refused ?? "off" };
     }
@@ -77,6 +91,24 @@ export async function loadClientHalf(
   } catch (error) {
     return { refused: "failed", error };
   }
+}
+
+/** Activates the client half of an installed fragment, and answers its adapters as `attachWorkspace`
+ * takes them beside `others`' (tried here, on a Workspace of no use otherwise). Throws when either
+ * fails: the page then starts without that half. */
+export function activateInstalled(
+  id: string,
+  half: ClientModule,
+  page: ClientRenderer,
+  link: RuntimeLink,
+  others: readonly ClientHalf[],
+): ClientHalf {
+  half.activate?.(page);
+  const contributions = half.contributes?.(link) ?? [];
+  const own: ClientHalf = { id, contributes: () => contributions };
+  const nothing: AttachSnapshot = { id, mounts: [], providers: [], commands: [], clients: [] };
+  attachWorkspace(nothing, link, [...others, own]);
+  return own;
 }
 
 /** The page's shared modules by specifier, as absolute URLs; undefined when its build has none. */
