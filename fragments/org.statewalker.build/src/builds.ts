@@ -23,6 +23,7 @@ import {
   type JobInfo,
   Jobs,
   type ProjectData,
+  type ProjectManifest,
   Projects,
   type Workspace,
 } from "@statewalker/core.sdk";
@@ -50,6 +51,7 @@ import {
 import { ignoreOf, openEngine, problemsOf, readText, syncSources, writeBytes } from "./builder.js";
 import { NOTICES } from "./texts.js";
 import type { Begun, BuildParams, TaskDone } from "./workflow.js";
+import { Writing } from "./writing.js";
 
 /** A promise and what settles it. */
 interface Deferred {
@@ -101,6 +103,8 @@ interface Entry {
   /** The paths in the output folder this builder wrote ("a/b.js"), kept in its instance: the only
    * ones a build may overwrite or remove, and Clean removes. */
   outputs: Set<string>;
+  /** Those being written now, kept there too: a host may stop before `outputs` names them. */
+  writing?: Writing;
   /** The job that runs its build now, and the submissions waiting for the next one (with the
    * caller of the first: whose job it is). */
   run?: Run;
@@ -160,17 +164,41 @@ function hiding(files: FilesApi, hidden: (path: string) => boolean): FilesApi {
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
-/** The manifest's entry for a builder: `builders: ["<id>"]` or `[{ id: "<id>", … }]`. */
-export function configOf(project: ProjectData, id: string): Record<string, unknown> | undefined {
-  const list = Array.isArray(project.manifest?.builders) ? project.manifest.builders : [];
-  for (const b of list) {
-    if (b === id) return {};
-    if (b && typeof b === "object" && (b as { id?: unknown }).id === id) {
-      const { id: _, ...config } = b as Record<string, unknown>;
-      return config;
-    }
-  }
-  return undefined;
+const isEntryOf = (id: string) => (b: unknown) =>
+  b === id || (!!b && typeof b === "object" && (b as { id?: unknown }).id === id);
+
+const buildersOf = (manifest: ProjectManifest | undefined): unknown[] =>
+  Array.isArray(manifest?.builders) ? manifest.builders : [];
+
+/** What a manifest says of a builder: `builders: ["<id>"]` or `[{ id: "<id>", on?, … }]`, the rest
+ * its config. `on: false` turns off a builder that the project's nature brings. */
+export function entryIn(
+  manifest: ProjectManifest | undefined,
+  id: string,
+): { on: boolean; config: Record<string, unknown> } | undefined {
+  const entry = buildersOf(manifest).find(isEntryOf(id));
+  if (entry === undefined) return undefined;
+  if (typeof entry === "string") return { on: true, config: {} };
+  const { id: _, on, ...config } = entry as Record<string, unknown>;
+  return { on: on !== false, config };
+}
+
+/** `manifest` with a builder turned on or off, or given another config; what is not said stays,
+ * and so does the builder's place among the others. */
+export function configured(
+  manifest: ProjectManifest,
+  id: string,
+  change: { on?: boolean; config?: Record<string, unknown> },
+): ProjectManifest {
+  const now = entryIn(manifest, id);
+  // a config alone turns nothing off or on: a builder that is off stays so
+  const on = change.on ?? now?.on ?? true;
+  const { id: _, on: __, ...config } = change.config ?? now?.config ?? {};
+  const entry =
+    on && !Object.keys(config).length ? id : { id, ...(on ? {} : { on: false }), ...config };
+  const list = buildersOf(manifest);
+  const at = list.findIndex(isEntryOf(id));
+  return { ...manifest, builders: at < 0 ? [...list, entry] : list.with(at, entry) };
 }
 
 /** The output folder, relative to the project (the api's `outputFolder`). */
@@ -196,6 +224,7 @@ function guarded(
   files: FilesApi,
   known: Set<string>,
   kept: Set<string>,
+  writing: Writing,
   heard: (path: string) => void,
   /** Throws unless the build may change this path (its starter's write access). */
   mayChange: (path: string) => void = () => {},
@@ -212,6 +241,19 @@ function guarded(
     }
     kept.delete(p);
     return p;
+  };
+  /** Runs `write`, which makes the output `p`: the build's own from before it is there. */
+  const making = <T>(
+    p: string,
+    write: () => Promise<T>,
+    made: (done: T) => boolean = () => true,
+  ) => {
+    const run = async () => {
+      const done = await write();
+      if (made(done)) known.add(p);
+      return done;
+    };
+    return known.has(p) ? run() : writing.during(p, run);
   };
   const removeKnown = async (path: string) => {
     const p = norm(path);
@@ -234,18 +276,17 @@ function guarded(
         return async (path: string, content: unknown) => {
           const p = await mayWrite(path);
           if (p === undefined) return;
-          await value.call(target, path, content);
-          known.add(p);
+          await making(p, async () => value.call(target, path, content));
           heard(p);
         };
       if (prop === "createExclusive")
         return async (path: string, content: unknown) => {
-          mayChange(norm(path));
-          const done = await value.call(target, path, content);
-          if (done) {
-            known.add(norm(path));
-            heard(norm(path));
-          }
+          const p = norm(path);
+          mayChange(p);
+          if (await files.exists(`/${p}`)) return false;
+          const create = async (): Promise<boolean> => value.call(target, path, content);
+          const done = await making(p, create, (made) => made);
+          if (done) heard(p);
           return done;
         };
       if (prop === "remove") return removeKnown;
@@ -254,8 +295,7 @@ function guarded(
           if (prop === "move" && !known.has(norm(from))) throw refuse(norm(from));
           const p = await mayWrite(to);
           if (p === undefined) return false;
-          const done = await value.call(target, from, to);
-          known.add(p);
+          const done = await making(p, async () => value.call(target, from, to));
           heard(p);
           if (prop === "move") {
             known.delete(norm(from));
@@ -318,21 +358,26 @@ export class Builds {
 
   /** Whether `spec` builds `project`, and with which config. */
   applies(spec: BuilderSpec, project: ProjectData): Record<string, unknown> | undefined {
-    const config = configOf(project, spec.id);
-    if (config) return config;
+    const entry = entryIn(project.manifest, spec.id);
+    if (entry) return entry.on ? entry.config : undefined;
     return project.natures.includes(spec.nature ?? spec.id) ? {} : undefined;
   }
 
   /** The (builder, project) entries of `projects`, made as they are first needed; an entry whose
-   * project's data changed (its manifest) keeps its state and takes the new data. */
-  entriesOf(projects: ProjectData[], builder?: string): Entry[] {
+   * project's data changed (its manifest) keeps its state and takes the new data. `off`: those of
+   * the builders that do not build the project too. */
+  entriesOf(projects: ProjectData[], builder?: string, off = false): Entry[] {
     const out: Entry[] = [];
     for (const project of projects)
       for (const spec of this.specs()) {
         if (builder && spec.id !== builder) continue;
-        if (!this.applies(spec, project)) continue;
         const key = `${spec.id}|${project.uri}`;
         let entry = this.#entries.get(key);
+        if (!this.applies(spec, project)) {
+          // what changes meanwhile is not followed: once it builds again, it looks at every file
+          if (entry) entry.dirty = "all";
+          if (!off) continue;
+        }
         if (!entry) {
           entry = {
             key,
@@ -366,6 +411,17 @@ export class Builds {
         out.push(entry);
       }
     return out;
+  }
+
+  /** The entries that may have built something in `projects`: also the builders turned off since. */
+  async builtIn(projects: ProjectData[], builder?: string): Promise<Entry[]> {
+    const on = new Set(this.entriesOf(projects, builder));
+    const all = await Promise.all(
+      this.entriesOf(projects, builder, true).map(async (entry) =>
+        on.has(entry) || (await entry.spec.storage.exists(this.#outputsFile(entry))) ? [entry] : [],
+      ),
+    );
+    return all.flat();
   }
 
   /** From now on, the change stream builds what it touches (once per wake). */
@@ -493,7 +549,10 @@ export class Builds {
     if (!outputPath) entry.outputs = new Set();
     else if (!entry.engine || entry.target?.outputPath !== outputPath)
       entry.outputs = await this.#loadOutputs(entry, outputPath)
-        .then((r) => r.outputs)
+        .then(({ outputs, writing }) => {
+          entry.writing = writing;
+          return outputs;
+        })
         .catch(() => new Set<string>());
     let removed = false;
     const folder = outputPath
@@ -890,7 +949,8 @@ export class Builds {
     const { files: mountFiles, path } = this.#filesOf(project);
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;
     const written = new Set<string>();
-    ({ outputs: entry.outputs, kept: entry.kept } = await this.#loadOutputs(entry, outputPath));
+    const loaded = await this.#loadOutputs(entry, outputPath);
+    Object.assign(entry, loaded);
     // a build's step acts as its job's starter (statewalker/statewalker-root#882): a source hidden
     // from them is no source of theirs, and the output is written only where they may write (a
     // step reads `entry.callers` as it runs; a job of the runtime's own has none)
@@ -911,6 +971,7 @@ export class Builds {
       new CompositeFilesApi(files, `/${outputPath}`),
       entry.outputs,
       entry.kept,
+      loaded.writing,
       (p) => written.add(p),
       (p) => {
         const caller = this.#callerOf(entry);
@@ -1034,13 +1095,23 @@ export class Builds {
   async #loadOutputs(
     entry: Entry,
     outputPath: string,
-  ): Promise<{ outputs: Set<string>; kept: Set<string> }> {
+  ): Promise<{ outputs: Set<string>; kept: Set<string>; writing: Writing }> {
+    const { storage } = entry.spec;
+    const writing = new Writing(storage, `${this.#outputsFile(entry)}.writing`, outputPath);
+    const { files, path } = this.#filesOf(entry.project);
+    const left = await writing.left(
+      new CompositeFilesApi(files, `/${path ? `${path}/` : ""}${outputPath}`),
+    );
     const raw = await readText(entry.spec.storage, this.#outputsFile(entry));
     const record = raw
       ? (JSON.parse(raw) as { output?: string; paths?: string[]; kept?: string[] })
       : undefined;
     if (record?.output === outputPath)
-      return { outputs: new Set(record.paths ?? []), kept: new Set(record.kept ?? []) };
+      return {
+        outputs: new Set([...(record.paths ?? []), ...left]),
+        kept: new Set(record.kept ?? []),
+        writing,
+      };
     if (record?.output) {
       const old = ownedRecord(`${entry.project.uri}/${record.output}`);
       if (await entry.spec.storage.exists(old)) await entry.spec.storage.remove(old);
@@ -1050,21 +1121,23 @@ export class Builds {
       this.#outputsFile(entry),
       JSON.stringify({ output: outputPath, paths: [] }),
     );
-    return { outputs: new Set(), kept: new Set() };
+    return { outputs: new Set(left), kept: new Set(), writing };
   }
 
   /** Keeps the paths the builder wrote, and those it left unbuilt (#411), with their output
    * folder, in its instance. */
   async #saveOutputs(entry: Entry): Promise<void> {
-    await writeBytes(
-      entry.spec.storage,
-      this.#outputsFile(entry),
-      JSON.stringify({
-        output: entry.target?.outputPath ?? outputOf(entry.project),
-        paths: [...entry.outputs].sort(),
-        kept: [...entry.kept].sort(),
-      }),
-    );
+    const save = () =>
+      writeBytes(
+        entry.spec.storage,
+        this.#outputsFile(entry),
+        JSON.stringify({
+          output: entry.target?.outputPath ?? outputOf(entry.project),
+          paths: [...entry.outputs].sort(),
+          kept: [...entry.kept].sort(),
+        }),
+      );
+    await (entry.writing ? entry.writing.saved(save) : save());
   }
 
   #folderOf(entry: Entry): string {

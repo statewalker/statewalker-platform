@@ -78,6 +78,9 @@
   "error.inside-a-project": "{uri} est dans le projet {project}",
   "error.holds-a-project": "{uri} contient le projet {project}",
   "error.not-here": "{uri} ne peut pas être un projet ici",
+  "error.not-a-project": "Ce projet n’existe pas",
+  "error.bad-manifest": "Le manifeste du projet est endommagé : il faut le corriger à la main",
+  "error.declared": "La configuration de l’espace de travail définit la nature de ce projet",
   "openAsProject.title": "Ouvrir comme projet",
   "openAsProject.message": "{uri} devient un projet : sa configuration va dans {manifest}.",
   "menus.system.explorer/context.system.files/open-as-project": "Ouvrir comme projet…"

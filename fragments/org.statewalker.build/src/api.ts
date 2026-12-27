@@ -226,6 +226,83 @@ export const CleanBuild = command("clean", {
   errors: { "not-found": notFound },
 });
 
+/** How a builder is chosen for a project. */
+const BuilderInfoSchema = s.object({
+  id: s.string({ description: "The builder's id" }),
+  title: s.string(),
+  nature: s.string({ description: "The kind of project it builds by itself" }),
+  /** With a project: whether it builds it, and why. */
+  on: s.optional(s.boolean({ description: "Whether it builds the project" })),
+  by: s.optional(
+    s.enum(["nature", "manifest"], {
+      description: "What says so: the project's nature, or its manifest",
+    }),
+  ),
+  config: s.optional(
+    s.record(s.unknown(), { description: "The options that the project gives it" }),
+  ),
+});
+export type BuilderInfo = Infer<typeof BuilderInfoSchema>;
+
+const severalProjects = s.object(
+  { projects: s.string() },
+  { description: "Several projects have this name. Say which one by its folder: {projects}" },
+);
+
+/** The builders there are, and (with `project`) which of them build it, with their options. */
+export const ListBuilders = command("list-builders", {
+  title: "Build: Builders",
+  description:
+    "Lists the builders there are, and which of them build a project, why, and with what options.",
+  categories: ["Build"],
+  tags: ["build.inspect"],
+  keywords: ["compiler", "bundler", "options", "available"],
+  access: "read",
+  embed: "at-once",
+  ...tools,
+  input: { project: s.optional(project) },
+  output: s.object({
+    builders: s.array(BuilderInfoSchema),
+    steps: s.array(s.string(), {
+      description:
+        "The steps that read every project's files, for the search and others: their ids",
+    }),
+  }),
+  errors: { "not-found": notFound, "several-projects": severalProjects },
+});
+/** Turns a builder of a project on or off, or gives it other options, in the project's
+ * manifest. What it has built stays (`CleanBuild` removes it). */
+export const ConfigureBuilder = command("configure-builder", {
+  title: "Build: Configure a Builder",
+  description:
+    "Turns a builder on or off for a project, or gives it other options. What it has built stays.",
+  categories: ["Build"],
+  tags: ["build.configure"],
+  keywords: ["enable", "disable", "options", "settings"],
+  access: "write",
+  ...tools,
+  input: {
+    project,
+    builder,
+    on: s.optional(s.boolean({ description: "Whether it builds the project" })),
+    config: s.optional(
+      s.record(s.unknown(), {
+        description: "Its options, in place of those it has; an empty object for none",
+      }),
+    ),
+  },
+  output: s.object({ builder: BuilderInfoSchema }),
+  errors: {
+    "not-found": notFound,
+    "several-projects": severalProjects,
+    "no-builder": s.object({ builder: s.string() }, { description: 'No builder "{builder}"' }),
+    "bad-manifest": s.object(
+      {},
+      { description: "The project's manifest is damaged: it is to be put right by hand" },
+    ),
+  },
+});
+
 /** The build fragment's own gateway to its server part (ADR fragment-declaration-api): it starts
  * a build's job as the caller it was created for, and keeps, as the runtime, which job runs each
  * build. */

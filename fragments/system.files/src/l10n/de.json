@@ -78,6 +78,9 @@
   "error.inside-a-project": "{uri} liegt im Projekt {project}",
   "error.holds-a-project": "{uri} enthält das Projekt {project}",
   "error.not-here": "{uri} kann hier kein Projekt sein",
+  "error.not-a-project": "Dieses Projekt gibt es nicht",
+  "error.bad-manifest": "Das Manifest des Projekts ist beschädigt: Es muss von Hand berichtigt werden",
+  "error.declared": "Die Konfiguration des Arbeitsbereichs bestimmt die Art dieses Projekts",
   "openAsProject.title": "Als Projekt öffnen",
   "openAsProject.message": "{uri} wird ein Projekt: seine Konfiguration kommt nach {manifest}.",
   "menus.system.explorer/context.system.files/open-as-project": "Als Projekt öffnen…"

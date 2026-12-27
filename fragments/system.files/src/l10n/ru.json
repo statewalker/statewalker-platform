@@ -83,6 +83,9 @@
   "error.inside-a-project": "{uri} находится внутри проекта {project}",
   "error.holds-a-project": "{uri} содержит проект {project}",
   "error.not-here": "{uri} не может быть проектом здесь",
+  "error.not-a-project": "Такого проекта нет",
+  "error.bad-manifest": "Манифест проекта повреждён: его нужно исправить вручную",
+  "error.declared": "Вид этого проекта задан в конфигурации рабочего пространства",
   "openAsProject.title": "Открыть как проект",
   "openAsProject.message": "{uri} становится проектом: его конфигурация записывается в {manifest}.",
   "menus.system.explorer/context.system.files/open-as-project": "Открыть как проект…"

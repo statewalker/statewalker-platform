@@ -761,6 +761,15 @@ export class Chain {
     return engine;
   }
 
+  /** The ids of the steps installed: this fragment's two, then the others'. */
+  get steps(): string[] {
+    const others = this.#ws.registry.match(this.#ws, Step.id).flatMap((p) => {
+      const spec = p.create(this.#ws) as StepSpec | undefined;
+      return spec?.id && under(spec.id, p.source) ? [spec.id] : [];
+    });
+    return [...new Set([EXTRACT, SPLIT, ...others])];
+  }
+
   /** The steps: this fragment's two, then the others', each once. */
   async #steps(entry: Entry): Promise<{ spec: StepSpec; version: string }[]> {
     const ws = this.#ws;

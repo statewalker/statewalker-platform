@@ -40,6 +40,7 @@ import {
   type ProjectManifestsApi,
   ProjectOf,
   Projects,
+  SetNatures,
 } from "./api.js";
 import { refusing, resourceAt } from "./failures.js";
 import { type Acting, ask, kindOf, locate } from "./ops.js";
@@ -82,6 +83,23 @@ export function switches(natures: ProjectManifest["natures"]): Map<string, boole
   if (natures && typeof natures === "object")
     return new Map(Object.entries(natures).map(([n, on]) => [n, on === true]));
   return new Map();
+}
+
+/** `manifest` with natures turned on, off, or left to the files. A list of those turned on stays
+ * one while none is off. */
+export function withNatures(
+  manifest: ProjectManifest,
+  change: Readonly<Record<string, boolean | null>>,
+): ProjectManifest {
+  const next = switches(manifest.natures);
+  for (const [nature, on] of Object.entries(change))
+    if (on === null) next.delete(nature);
+    else next.set(nature, on);
+  const { natures, ...rest } = manifest;
+  if (!next.size) return rest;
+  const list =
+    (natures === undefined || Array.isArray(natures)) && ![...next.values()].includes(false);
+  return { ...manifest, natures: list ? [...next.keys()] : Object.fromEntries(next) };
 }
 
 /** What turns a found project into a caller's `ProjectData` beyond its fields: natures and the
@@ -366,6 +384,29 @@ export const projects = (describe?: Describe, suggest?: SuggestNatures) => {
         const project = await finderOf(workspace).of(uri, { caller });
         if (project) await propose(runtime, [project]);
         return project ? { project } : {};
+      }),
+    ),
+    command(
+      SetNatures,
+      refusing(SetNatures, async (ctx, { uri, natures }) => {
+        const { workspace, caller, runtime } = ctx;
+        const folder = uri.replace(/\/+$/, "");
+        resourceAt(workspace, folder);
+        const finder = finderOf(workspace);
+        const as = caller ? { caller } : {};
+        const project = await finder.of(folder, as);
+        if (project?.uri !== folder) return fail(SetNatures, "not-a-project", {});
+        const declared = workspace
+          .declaredProjects()
+          .find((d) => String(d.path ?? "").replace(/\/+$/, "") === folder);
+        if (declared?.natures !== undefined) return fail(SetNatures, "declared", {});
+        const refused = await workspace
+          .require(ProjectManifests)
+          .update(folder, (manifest) => withNatures(manifest, natures), as);
+        if (refused) return fail(SetNatures, refused, {});
+        const now = (await finder.of(folder, as)) ?? project;
+        await propose(runtime, [now]);
+        return { project: now };
       }),
     ),
     command(

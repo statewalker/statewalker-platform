@@ -1012,6 +1012,35 @@ export const Natures = command("natures", {
   errors: storage,
 });
 
+/** Says what a project is, over what its files show, in its manifest: natures turned on, turned off,
+ * or left to the files again. A declared project's natures are its declaration's. */
+export const SetNatures = resultOf<{ project: ProjectData }>()(
+  command("set-natures", {
+    title: "Set the Kinds of a Project",
+    description:
+      "Says what kind of project a project is, over what its files show. The kinds decide which builders and tools it gets.",
+    categories: ["Projects"],
+    tags: ["projects.organize"],
+    keywords: ["nature", "type", "enable", "disable", "configure"],
+    access: "write",
+    expose: ["agent", "mcp"],
+    input: s.strict({
+      uri: described(s.string(), "The project's folder"),
+      natures: described(
+        s.record(s.nullable(s.boolean())),
+        "Each kind to change, by its id: true or false whatever the files show, null to let them decide again",
+      ),
+    }),
+    output: s.object({ project: ProjectSchema }),
+    errors: {
+      ...storage,
+      "not-a-project": error({}, "There is no such project"),
+      "bad-manifest": error({}, "The project's manifest is damaged: it is to be put right by hand"),
+      declared: error({}, "The workspace's configuration says what kind of project this is"),
+    },
+  }),
+);
+
 // ---- what other fragments know about files (statewalker/statewalker-root#1073): their progress,
 // status, details, a preview and the actions they offer. Any number of fragments provide each
 // adapter, at the workspace level:

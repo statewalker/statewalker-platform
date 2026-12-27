@@ -2,7 +2,8 @@
 // `org.statewalker.build.upper` writes each `.txt` source to the output in upper case, and
 // reports a line holding "ERROR" as an error there (and builds nothing for that file). Its state
 // is in its own instance, as a real builder's. A manifest's `delay` (ms) makes each task wait that
-// long first: a build long enough to restart the host or clean in the middle of.
+// long first: a build long enough to restart the host or clean in the middle of. Its `after` (ms)
+// makes it wait once its output is written: a host stopped then has not recorded the output.
 
 import { adapter, adapterToken, defineFragment, provide } from "@statewalker/core.sdk";
 // the package's own name (its sources under vitest, its dist/ on the hosts' runs, tests/on-hosts)
@@ -62,6 +63,8 @@ export const upperPipeline = ({
       reportProblems(ctx, "upper", problems);
       if (problems.length) return;
       await writeBytes(output, ctx.key, text.toUpperCase());
+      const after = Number(config?.after ?? 0);
+      if (after > 0) await new Promise((r) => setTimeout(r, after));
       ctx.emit("out", ctx.key, text.length);
     },
     async dispose(key) {

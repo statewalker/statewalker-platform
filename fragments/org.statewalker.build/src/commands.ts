@@ -15,18 +15,23 @@ import {
   Projects,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { ProjectFiles } from "@statewalker/system.files/api";
+import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { STATUSBAR } from "@statewalker/system.workbench/api";
 import {
   Build,
+  type BuilderInfo,
+  type BuilderSpec,
   BuildJobs,
   BuildStatus,
   CleanBuild,
+  ConfigureBuilder,
+  ListBuilders,
   ListProblems,
   outputFolder,
   ShowProblems,
 } from "./api.js";
-import { buildsOf } from "./builds.js";
+import { buildsOf, configured, entryIn } from "./builds.js";
+import { chainOf } from "./chain.js";
 import { showProblems } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
@@ -51,6 +56,45 @@ export async function projectNamed(ctx: Ctx, token: Named, name: string): Promis
   // the runtime's own data: its manifest whole, its natures as the runtime detected them
   const all = await buildsOf(ctx.workspace).projects();
   return all.find((p) => p.uri === found.uri) ?? found;
+}
+
+/** The project whose builders a command reads or chooses, as the caller sees it: a name that
+ * several have is not guessed. */
+async function chosenProject(
+  ctx: Ctx,
+  token: typeof ListBuilders | typeof ConfigureBuilder,
+  name: string,
+): Promise<ProjectData> {
+  const wanted = name.replace(/\/+$/, "");
+  const all = await visibleProjects(ctx);
+  const named = all.filter((p) => p.name === wanted);
+  const found = all.find((p) => p.uri === wanted) ?? named[0];
+  if (!found) return fail(token, "not-found", { project: wanted });
+  if (found.uri !== wanted && named.length > 1)
+    return fail(token, "several-projects", { projects: named.map((p) => p.uri).join(", ") });
+  return found;
+}
+
+const infoOf = (spec: BuilderSpec): BuilderInfo => ({
+  id: spec.id,
+  title: spec.title ?? spec.id,
+  nature: spec.nature ?? spec.id,
+});
+
+/** What a builder is to a project: whether it builds it, as the status tells too, and the options,
+ * for a caller who may read the manifest. */
+async function buildsWith(ctx: Ctx, spec: BuilderSpec, seen: ProjectData): Promise<BuilderInfo> {
+  const b = buildsOf(ctx.workspace);
+  const own = (await b.projects()).find((p) => p.uri === seen.uri) ?? seen;
+  const on = b.applies(spec, own) !== undefined;
+  const entry = entryIn(own.manifest, spec.id);
+  const config = entryIn(seen.manifest, spec.id)?.config;
+  return {
+    ...infoOf(spec),
+    on,
+    ...(entry ? { by: "manifest" as const } : on ? { by: "nature" as const } : {}),
+    ...(config && Object.keys(config).length ? { config } : {}),
+  };
 }
 
 const assertWrite = (ctx: Ctx, uri: string) => {
@@ -130,7 +174,41 @@ export const commands = () => [
     assertWrite(ctx, p.uri);
     await assertOutput(ctx, p);
     const b = buildsOf(ctx.workspace);
-    return { cleaned: await b.clean(b.entriesOf([p], builder)) };
+    return { cleaned: await b.clean(await b.builtIn([p], builder)) };
+  }),
+  command(ListBuilders, async (ctx, { project }) => {
+    const specs = buildsOf(ctx.workspace).specs();
+    const { steps } = chainOf(ctx.workspace);
+    if (project === undefined) return { builders: specs.map(infoOf), steps };
+    const p = await chosenProject(ctx, ListBuilders, project);
+    return { builders: await Promise.all(specs.map((spec) => buildsWith(ctx, spec, p))), steps };
+  }),
+  command(ConfigureBuilder, async (ctx, { project, builder, on, config }) => {
+    const p = await chosenProject(ctx, ConfigureBuilder, project);
+    const b = buildsOf(ctx.workspace);
+    const spec = b.specs().find((s) => s.id === builder);
+    if (!spec) return fail(ConfigureBuilder, "no-builder", { builder });
+    const as = ctx.caller ? { caller: ctx.caller } : {};
+    // as the runtime has it: the caller may not see the files that show its nature
+    const used = b.applies(spec, (await b.projects()).find((x) => x.uri === p.uri) ?? p);
+    // from now on the change stream builds it, this change of its manifest first
+    b.activate();
+    const refused = await ctx.workspace.require(ProjectManifests).update(
+      p.uri,
+      (manifest) => {
+        if (on === undefined && !config) return manifest;
+        return configured(manifest, builder, {
+          // options alone, of a builder the project does not use, do not turn it on
+          on: on ?? (entryIn(manifest, builder) ? undefined : used !== undefined),
+          config,
+        });
+      },
+      as,
+    );
+    if (refused === "not-a-project") return fail(ConfigureBuilder, "not-found", { project });
+    if (refused) return fail(ConfigureBuilder, refused, {});
+    const now = await ctx.get(Projects).of(p.uri, as);
+    return { builder: await buildsWith(ctx, spec, now ?? p) };
   }),
   command(ShowProblems, async (ctx) => ({ surfaceId: await showProblems(ctx, whose(ctx)) }), {
     menu: [
