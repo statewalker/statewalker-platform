@@ -540,5 +540,31 @@
         "description": "Nothing to search there"
       }
     }
+  },
+  "ShowIndexes": {
+    "kind": "command",
+    "id": "org.statewalker.search/show-indexes",
+    "title": "Indexes",
+    "description": "Opens the panel of the search indexes for the person: how each stands, what it is made of, and buttons to change it.",
+    "categories": ["Indexes"],
+    "tags": ["indexes.inspect"],
+    "keywords": ["panel", "open", "manage", "progress"],
+    "access": "read",
+    "expose": ["agent"],
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string"
+        }
+      },
+      "required": ["surfaceId"]
+    }
   }
 }

@@ -1,0 +1,65 @@
+// What the search fragment's panels share: how they ask the runtime as the page's member, their texts
+// filled in, and the files an index left out.
+
+import type { ClientContext } from "@statewalker/core.sdk/client";
+import {
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Icon,
+} from "@statewalker/core.ui.view-shadcn";
+import type { UnreadFiles } from "../src/api.js";
+
+export type Labels = Record<string, string>;
+
+/** Runs a command as the page's member; held from the page's start. */
+let runCommand: ClientContext["run"] | undefined;
+export const asMember = () => runCommand;
+export const startAsking = (run: ClientContext["run"]) => {
+  runCommand = run;
+};
+
+/** `{name}` in a label, filled. */
+export const fill = (label: string | undefined, params: Record<string, unknown>) =>
+  String(label ?? "").replace(/\{(\w+)\}/g, (whole, name: string) =>
+    name in params ? String(params[name]) : whole,
+  );
+
+/** The files of a project that its index does not hold, each with why. */
+export function LeftOut({
+  files,
+  total,
+  partial,
+  labels,
+}: Pick<UnreadFiles, "files" | "total" | "partial"> & { labels: Labels }) {
+  if (!total && !partial) return null;
+  return (
+    <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+      {partial && <p>{labels.partial}</p>}
+      {total > 0 && (
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button type="button" size="sm" variant="outline">
+              {fill(labels.unread, { count: total })}
+              <Icon name="chevron-down" plain />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <ul className="flex flex-col gap-1 pt-2">
+              {files.map((f) => (
+                <li key={f.path} className="flex flex-wrap justify-between gap-x-3">
+                  <span className="min-w-0 break-all text-foreground">{f.path}</span>
+                  <span>{labels[f.reason]}</span>
+                </li>
+              ))}
+              {total > files.length && (
+                <li>{fill(labels.more, { count: total - files.length })}</li>
+              )}
+            </ul>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </div>
+  );
+}

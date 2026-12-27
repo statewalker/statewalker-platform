@@ -26,8 +26,10 @@ const KEYS = [
     "menus.view.org.statewalker.search/show",
     // the view type's tab and the commands' declared errors, which the runtime translates
     "views.view",
+    "menus.view.org.statewalker.search/show-indexes",
     "views.search-result",
     "views.find-similar-result",
+    "views.indexes",
     // the settings and their group
     "settingsGroups.search.title",
     "settings.meaning.title",

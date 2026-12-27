@@ -21,14 +21,15 @@ Search by words, by parts of words and by meaning over the files of every Projec
 | `block` | Block | read | agent, mcp |  |
 | `find-commands` | Find Commands | read | agent | `bad-pattern` |
 | `show` | Search | read |  |  |
+| `show-indexes` | Indexes | read | agent |  |
 
 **View types**
 
-`org.statewalker.search/search-result`, `org.statewalker.search/find-similar-result`, `org.statewalker.search/view`
+`org.statewalker.search/search-result`, `org.statewalker.search/find-similar-result`, `org.statewalker.search/view`, `org.statewalker.search/indexes`
 
 **Menu items and keys**
 
-- View: Search (`show`)
+- View: Search (`show`); Indexes (`show-indexes`)
 
 **Adapters and resource views**
 
@@ -52,7 +53,7 @@ Search by words, by parts of words and by meaning over the files of every Projec
 **Halves**
 
 - Server part (its fragment instance): `putCommands`, `findCommands`, `put`, `remove`, `cut`, `embed`, `model`, `follow`, `choice`, `dropVectors`, `drops`, `scanned`, `indexed`, `late`, `compare`, `keep`, `status`, `visible`, `search`, `similar`, `files`.
-- Client half (`../client/client.tsx`): the components `SearchPanel`, `SearchHits`.
+- Client half (`../client/client.tsx`): the components `SearchPanel`, `SearchHits`, `IndexesPanel`.
 - Host bindings (its server part's context): `ctx.shipped`.
 
 **Requires**
@@ -73,6 +74,7 @@ Search by words, by parts of words and by meaning over the files of every Projec
 - Filtering. A search answers only what its caller may read: the instance checks the hits with `access.check` for the caller's envelope (the agent's too, so agents never get more than their user, nor what a rule hides from agents), reading the index deeper until it has enough visible hits, and the runtime drops a hidden URI again. The texts and snippets are then taken from the chain, only for the files that check let through: a caller who sees a folder and not the project around it searches that folder. A result's `uri` is an address, with `#`, `?` and `%` in a name escaped, and access is asked by it. A folder the caller may not see is nothing to search. Every reply (hits, snippets, texts) also passes the runtime's redaction, as any command's does, and a snippet is only the words of a document the caller may read.
 - What a search leaves out. `unread` (`{ under?, folders?, extensions? }`) lists, per project, the files that are not read, with why: they hold no text (`kind`), are documents whose pages hold none, as scanned ones (`scanned`), have their text recognized just now (`recognizing`), are too large (`size`), are locked by a password (`protected`) are of a type or in a state nothing here can read (`unreadable`), or a step failed on them (`failed`, with its `error`), at most 100 with their total, only those the caller may read; dot folders and `node_modules` are not mentioned, and `partial` says that the project has more files, read or left out, than a scan lists. `status` with `unread` (extensions) gives the number alone.
 - The view of a search's answer (`resultView(Search)`, drawn by `SearchHits`): the blocks found, each opening its document, wherever a search is run with a target or shown in a chat.
+- The panel of the indexes. The view object `indexes-<user>` (one per member) is opened by `show-indexes` (View › Indexes). Its client half (`client/indexes.tsx`, `IndexesPanel`) lists each project's index: its files and sections, how far each kind is, the files it takes and those it left out. Switches, a form and a button run `create-index`, `update-index`, `remove-index` and `reindex` as the member; files outside the projects have an index with no choices of its own. It asks with commands, and again every two seconds while an index is being made: the view's data holds only its texts, as an agent of the member may receive it.
 - The search view. The view object `search-<user>` (one per member) is opened by `show`. Its actions run `search` as the member who acts. Its client half (`client/client.tsx`, `SearchPanel`) draws it with `core.ui.view-shadcn` inside `webrun-views-react`'s tree: the query, the folder, and the blocks found as plain rows, each opening its document in its editor (`system.files/open`). With no words typed it shows what a search reads, project by project: the files read, those left out with why, and "Read again", whose end is a notification to who asked (when `system.workbench` is there). A viewer (a member who only reads) searches and sees the blocks found; opening one and reading a project again are not offered to them. The page asks for these lists itself, with `status` and `unread`, as its member: file names left out are never in the view's data, which an agent of the member may receive too.
 
 ## Requires
@@ -138,6 +140,7 @@ It downloads `minishlab/blink-multilingual-64M` (MIT license) at a fixed revisio
 - `tests/views.test.ts`: the Search view searches as its member and opens a result; a project read again shows while it is, and the view's data never names the files left out.
 - `tests/blocks.test.ts`: Markdown split at its headings, text into paragraph chunks, which files are indexable, and the text hash.
 - `tests/stored-state.test.ts`: an index stored in the form of an earlier version is made anew; a step that comes late adds nothing, nor one that goes on after its index was dropped.
+- `tests/indexes-panel.test.tsx` (jsdom): the panel of the indexes shows each with its kinds, its progress and its files, runs the commands of its switches, form and button, says why one was refused, gives a member who only reads nothing to choose, and asks again until an index is whole.
 - `tests/client.test.tsx` (jsdom): `SearchPanel` searches what is typed, draws the blocks found with their place and opens one there, and says when nothing matches, while searching, and why it failed.
 - `tests/contract.test.ts`: its id and commands, agents write only a project's choice of index, `contractProblems` is empty, its tokens are plain data, the menu item of `show`. `tests/l10n.test.ts`: the sidecar has every key, and only those.
 - `tests/workerd.test.ts` (workerd) and `tests/browser.test.ts` (a browser page, sqlite-wasm): a Project indexed in the instance's SQLite, searched per caller, and kept; on workerd by meaning too.

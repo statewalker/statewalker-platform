@@ -353,11 +353,12 @@ test("the commands about indexes and searches are found by their tags", async ()
     "create-index",
     "reindex",
     "remove-index",
+    "show-indexes",
     "status",
     "unread",
     "update-index",
   ]);
-  expect(await under("indexes.inspect")).toEqual(["status", "unread"]);
+  expect(await under("indexes.inspect")).toEqual(["show-indexes", "status", "unread"]);
   expect(await under("search")).toEqual(["block", "find-similar", "search", "search-pattern"]);
   expect(await under("search.files.pattern")).toEqual(["search-pattern"]);
 });
