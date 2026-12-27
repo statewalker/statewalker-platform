@@ -41,6 +41,7 @@
   "viewer.more": "и ещё {count}",
   "viewer.protected": "защищён паролем",
   "viewer.scanned": "на страницах нет текста: это скан?",
+  "viewer.recognizing": "текст распознаётся",
   "viewer.size": "слишком большой",
   "viewer.unread": "Не прочитано файлов: {count}",
   "viewer.unreadable": "его текст здесь не прочитать",

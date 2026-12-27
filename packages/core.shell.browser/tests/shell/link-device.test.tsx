@@ -30,7 +30,8 @@ it("shows the link, then the digits, and approves the device that opened it", as
   fireEvent.click(screen.getByRole("button", { name: /Same Code/ }));
   expect(await screen.findByText(/^Linked/)).toBeTruthy();
   expect(who.answerLink).toHaveBeenCalledWith(expect.objectContaining({ ticket: "t" }), true, "k2");
-  expect(onLinked).toHaveBeenCalledOnce();
+  // the words are on the page a moment before the effect that tells of them runs
+  await vi.waitFor(() => expect(onLinked).toHaveBeenCalledOnce());
 });
 
 it("stays linked when a request asked before the answer comes back after it", async () => {

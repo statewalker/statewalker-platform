@@ -258,11 +258,12 @@ export const ReadFile = command("read", {
 });
 const From1 = s.optional(s.integer({ minimum: 1 }));
 /** Why a file can't be read as a document: `no-text`, a document whose pages hold no text (scanned,
- * or empty); `busy`, not now, as too many are being read;
+ * or empty); `recognizing`, not yet, as the text of its pictures is being recognized; `busy`, not now, as too many are being read;
  * `not-on-this-host`, as its host lacks what the reading needs. */
 export const UNREADABLE = [
   "not-text",
   "no-text",
+  "recognizing",
   "too-large",
   "damaged",
   "protected",

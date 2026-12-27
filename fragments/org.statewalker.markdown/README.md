@@ -50,7 +50,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 - `resource+html://<project>/<path>.md` (`Html`): the note rendered with `marked` as `<article class="theme-<theme>">`, themed by the setting `org.statewalker.markdown/theme` (`plain` or `notes-light`).
 - Adapters in `/api`: `Outline` on a `text/markdown` resource, and `RecentNotes` on the workspace.
 - system.files' `MarkdownAdapter` for `.md`, `.markdown` and `.mdx` files: a section for each heading, its Markdown as it is written, its blocks in Portable Text without the properties at the top.
-- The client half (`./client`): `MarkdownEditor`, the source in CodeMirror beside the preview in an Edit, Split or Preview layout the browser remembers. Links to files open them with `OpenResource`, `#heading` links scroll, images are read through the runtime, and a todo (`- [ ]`) is ticked in the preview: its line changes as if typed there, so it is saved after the pause and Undo takes it back. Its `contributes(link)` provides `Outline` on the client's Workspace over the `outline` command.
+- The client half (`./client`): `MarkdownEditor`, the source in CodeMirror beside the preview in an Edit, Split or Preview layout the browser remembers. Links to files open them with `OpenResource`, `#heading` links scroll, images are read through the runtime, the properties at the top are shown as they are, and a todo (`- [ ]`) is ticked in the preview: its line changes as if typed there, so it is saved after the pause and Undo takes it back. Its `contributes(link)` provides `Outline` on the client's Workspace over the `outline` command.
 - system.files' setting `system.files/markdown-editor` chooses this editor or another for Markdown files.
 
 ## Requires

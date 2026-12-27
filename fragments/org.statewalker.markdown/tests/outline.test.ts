@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The editor's outline: going to a heading moves the source's cursor there and shows the same
-// heading in the preview, also below a front matter, which the preview draws as one more.
+// heading in the preview, also below a front matter.
 
 import type { DocumentOutline, GoToPlace } from "@statewalker/core.sdk/client";
 import { afterEach, expect, test, vi } from "vitest";

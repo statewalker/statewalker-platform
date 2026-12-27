@@ -19,6 +19,10 @@ import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import ocrRuntime from "@statewalker/fragment.ocr";
+import ocrTexts from "@statewalker/fragment.ocr/l10n";
+import ocrPackage from "@statewalker/fragment.ocr/package.json" with { type: "json" };
+import { server as ocrServer } from "@statewalker/fragment.ocr/server";
 import office from "@statewalker/fragment.office";
 import officeTexts from "@statewalker/fragment.office/l10n";
 import pdfRuntime from "@statewalker/fragment.pdf";
@@ -64,6 +68,7 @@ import { chatApp } from "./application.ts";
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 // the PDF fragment's server part reads a PDF in a Worker of its own
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const ocr = withServer(ocrRuntime, ocrServer, { version: ocrPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 // the assistant's and the chat's halves are built apart: each runtime half, its server part, its
 // version
@@ -95,6 +100,7 @@ export const catalog = newCatalog(
     markdown,
     office,
     pdf,
+    ocr,
     search,
     sites,
     wiki,
@@ -108,6 +114,7 @@ export const catalog = newCatalog(
     chatTexts,
     imageTexts,
     officeTexts,
+    ocrTexts,
     pdfTexts,
     markdownTexts,
     searchTexts,

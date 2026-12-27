@@ -52,12 +52,45 @@ export interface PageTexts {
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** Text the model wrote, as text: it may repeat what a file says, an image's address say. */
+/** The name of code within a line. What could make a link, an image or HTML is no name: a reader
+ * of Markdown may take a backquote for part of an address before it, and read on. */
+const CODE = /(?<!`)(`[^`[\]<>!\\]+`)(?!`)/;
+
+const ADDRESS = /(?:https?:|www\.)\S*$/i;
+
+/** Text the model wrote, as text: it may repeat what a file says, an image's address say. Only
+ * the names of code between backquotes are shown as code. */
 export const escaped = (text: string) =>
   oneLine(text)
-    .replace(/[\\`*_[\]<>|~]/g, "\\$&")
-    .replace(/&(?=#?\w+;)/g, "\\&")
-    .replace(/^([#+-]|\d+[.)])(?=\s|$)/, (m) => `\\${m}`.replace(/^\\(\d+)/, "$1\\"));
+    .split(CODE)
+    .map((part, i, parts) =>
+      i % 2 && !ADDRESS.test(parts[i - 1] ?? "") ? part : escapedPart(part, i === 0),
+    )
+    .join("");
+
+const escapedPart = (text: string, first: boolean) => {
+  const marks = text.replace(/[\\`*_[\]<>|~]/g, "\\$&").replace(/&(?=#?\w+;)/g, "\\&");
+  return first
+    ? marks.replace(/^([#+-]|\d+[.)])(?=\s|$)/, (m) => `\\${m}`.replace(/^\\(\d+)/, "$1\\"))
+    : marks;
+};
+
+/** A text without the marks `escaped` adds, to compare pages saved before and since. */
+export const unescaped = (text: string) => text.replace(/\\(?=[^\p{L}\p{N}\s])/gu, "");
+
+/** A fact's exact words as they are shown: those of a Markdown file without the marks of its bold
+ * and slanted words, headings and links. */
+export function quoteOf({ path, quote }: Pick<Fact, "path" | "quote">): string {
+  if (!/\.(?:md|markdown|mdx)$/i.test(path)) return quote;
+  const codes: string[] = [];
+  return quote
+    .replace(/`[^`\n]+`/g, (code) => `\uE000${codes.push(code) - 1}\uE001`)
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/!?\[([^\]\n]*)\]\([^()\s]*(?:\s+"[^"\n]*")?\)/g, "$1")
+    .replace(/(?<![\w*])(\*\*|__)(?=\S)([^\n]+?)(?<=\S)\1(?![\w*])/g, "$2")
+    .replace(/(?<![\w*])([*_])(?=[^\s*_])([^*_\n]*?)(?<=\S)\1(?![\w*])/g, "$2")
+    .replace(/\uE000(\d+)\uE001/g, (_, n) => codes[Number(n)] ?? "");
+}
 
 /** The address of `path` from a page in `folder` (both in the project). */
 export function linkTo(folder: string, path: string): string {
@@ -75,8 +108,10 @@ export function linkTo(folder: string, path: string): string {
   ].join("/");
 }
 
-/** A link's title: the words a number shows. */
-const titleText = (text: string) => oneLine(text).replace(/[\\"]/g, "\\$&");
+/** A link's title: the words a number shows, where nothing is drawn as code. A reader of Markdown
+ * may end it too early (after a backslash, say): what follows is then text, no image. */
+const titleText = (fact: Fact) =>
+  oneLine(short(quoteOf(fact)).replace(/`/g, "")).replace(/[\\"[\]<>]/g, "\\$&");
 const QUOTE_SHOWN = 300;
 const short = (text: string) =>
   text.length > QUOTE_SHOWN ? `${text.slice(0, QUOTE_SHOWN).trimEnd()}…` : text;
@@ -96,7 +131,7 @@ export function renderPage(o: {
     if (!fact) return "";
     const n = numbers.get(id) ?? numbers.size + 1;
     numbers.set(id, n);
-    return `[${n}](${linkTo(folder, fact.path)} "${titleText(short(fact.quote))}")`;
+    return `[${n}](${linkTo(folder, fact.path)} "${titleText(fact)}")`;
   };
   const kept = [...o.kept];
   const keptUnder = (heading: string) => {
@@ -135,7 +170,7 @@ export function renderPage(o: {
           const fact = facts.get(id) as Fact;
           const where = texts.place(fact.place);
           const name = escaped(`${fact.path}${where ? `, ${where}` : ""}`);
-          return `${n}. [${name}](${linkTo(folder, fact.path)}): “${escaped(short(fact.quote))}”`;
+          return `${n}. [${name}](${linkTo(folder, fact.path)}): “${escaped(short(quoteOf(fact)))}”`;
         })
         .join("\n"),
     );

@@ -9,7 +9,7 @@ the files open in the explorer and the Markdown, image and PDF viewers.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.chat`, "Chat", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.members`](../../fragments/system.members), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.sites`](../../fragments/org.statewalker.sites).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.members`](../../fragments/system.members), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.sites`](../../fragments/org.statewalker.sites).
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.chat/sessions`, `org.statewalker.wiki/show`.
 
@@ -62,6 +62,7 @@ open chat doesn't bring it to the front.
 pnpm --filter "@statewalker/chat.app^..." run build   # the packages it uses, from the root
 cd apps/chat
 pnpm model            # once: the model of search by meaning, 67 MB into shipped/ (optional)
+pnpm run ocr eng deu  # once: text recognition with its languages, 7 MB into shipped/ (optional)
 pnpm build            # workerd/ and web/build/ (PDFium vendored)
 pnpm serve            # its page, the app runtime in this process; `pnpm serve browser`: CellB in the tab
 pnpm test             # the application on the in-process host
@@ -93,6 +94,8 @@ The page's runtime is `alice/chat`.
 - `tests/team.test.ts`, on CellB on Node: an owner, an editor and a viewer; each searches and asks on
   the owner's model with nothing of a hidden folder in the answer or in what the model gets; chats
   apart; the host started again with the owner away; access taken back.
+- `tests/real-model.test.ts`: a real model writes a site from two files; skipped unless
+  `MODEL_ENDPOINT` names its endpoint (below).
 - `tests/server.test.ts`: installed on a server by its own commands, copied while stopped and restored
   elsewhere: the same person signs in and gets the same citations.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
@@ -108,12 +111,31 @@ These run on Node (the in-process host) in the `ci` job. `node scripts/run.ts br
 and the chats. Its own fragments are also tested through their commands on test applications of
 their own: `fragments/org.statewalker.chat` and `fragments/org.statewalker.wiki`, `tests/`.
 
+### With the Claude CLI as the model
+
+`ai-claude-cli`, a package of [statewalker-ai](https://github.com/statewalker/statewalker-ai/tree/main/packages/ai-claude-cli),
+is an OpenAI-compatible endpoint on your machine that hands each request to `claude -p`. It needs a
+CLI that is signed in, uses the plan or key of whoever starts it, and is for your own tests and trials:
+never serve other people through it.
+
+```sh
+pnpm --filter @statewalker/ai-claude-cli start --budget 2   # in statewalker-ai: at most about $2
+MODEL_ENDPOINT=http://127.0.0.1:8790/v1 npx vitest run tests/real-model.test.ts   # here: a small site
+```
+
+`MODEL` names another model than `sonnet`, and `MODEL_KEY` a key for an endpoint that wants one. For the
+application itself, run `pnpm serve cellb` on the same machine (on plain Node the chats have no agent,
+and a page with the runtime in its tab cannot use the endpoint, which refuses web pages). Set the
+provider to `openai`, its endpoint to that address, the model to `sonnet`, and the key to
+`local-claude-cli-key`. Another key will do, but no common word or letter: the key is cut out of
+whatever the model answers.
+
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.sites`](../../fragments/org.statewalker.sites), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.agents`](../../fragments/system.agents), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.members`](../../fragments/system.members), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.sites`](../../fragments/org.statewalker.sites), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.agents`](../../fragments/system.agents), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.members`](../../fragments/system.members), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 
