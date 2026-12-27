@@ -488,6 +488,37 @@ views; `run` then answers `undefined`, and a line with an *Open* button stands i
 A view's `load` has no target and no caller, so a reload never shows anything new in a slot: fill
 slots from commands and actions.
 
+### Views in a text
+
+**Status: today.** A Markdown text names what it shows itself: a `view` block a command, a picture's
+address a file.
+
+````md
+```view
+command: org.statewalker.search/search
+args: { query: "roof insulation", limit: 5 }
+```
+
+![The plan](plan.pdf)
+````
+
+Each is a call, and each call a slot of the view that shows the text. `slotsIn(text, uri)` of
+`@statewalker/system.files/embeds` gives them for the type's `slots` function: a name made of the
+call, with the call in it (`ViewSlot.call`). The page finds the same names in the text it draws and
+asks for each once a reader sees it (`InstanceContext.embed`, or the shell's `Embed` in React), by
+its name alone: what is run is what the runtime reads in the view's own text.
+
+| The command | What happens |
+|---|---|
+| `access: "read"` and `embed: "at-once"` | it runs as the text is drawn, as the member who reads |
+| `access: "read"` alone | a line says what it is; *Show* runs it (a question to a model) |
+| any other | it is not run, and a line says so |
+
+`system.files/show-file` shows a file to read. A fragment gives its files a view for it with
+`provide(…, { view: Inline })`; without one, a viewer with nothing to type in is taken (`fields` is
+empty), else the file's name. The rules against views without end hold for these as for any other
+call. The text stays what is indexed and what an agent reads, never what is shown in it.
+
 ## Examples
 
 - **Notes** (`fragments/org.statewalker.notes/src/views.ts`): a list drawn from the data model,

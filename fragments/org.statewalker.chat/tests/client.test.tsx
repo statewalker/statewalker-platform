@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ViewTypeContribution } from "@statewalker/core.sdk";
+import { slotOf } from "@statewalker/system.files/embeds";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -549,4 +550,50 @@ it("@ lists files by name: arrows and Enter pick one, its path goes into the tex
     fireEvent.keyDown(box, { key: "Enter" });
     expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
   });
+});
+
+it("draws the agent's words as Markdown, its `view` blocks as the views they name", async () => {
+  const block = "```view\ncommand: x/find\nargs: { q: roof }\n```";
+  const { props, run } = clientWith("v", {
+    labels,
+    events: [
+      { role: "user", text: `**as typed** ${block}`, at: 1 },
+      { role: "agent", text: `It is **paid** <b>raw</b>.\n\n${block}\n`, at: 2 },
+    ],
+  });
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(readonly seen: (all: object[]) => void) {}
+      observe() {
+        this.seen([{ isIntersecting: true }]);
+      }
+      disconnect() {}
+    },
+  );
+  try {
+    const { container, unmount } = render(<ChatSession {...props} />);
+    expect(screen.getByText("paid").tagName).toBe("STRONG");
+    expect(screen.getByText(/<b>raw<\/b>/)).toBeTruthy();
+    expect(screen.getByText(/\*\*as typed\*\*/)).toBeTruthy();
+    const slot = slotOf({ command: "x/find", args: { q: "roof" } });
+    expect(container.querySelectorAll("[data-embed]")).toHaveLength(1);
+    await waitFor(() =>
+      expect(run).toHaveBeenCalledWith("workbench", {
+        name: "fill",
+        context: { view: "v", slot },
+      }),
+    );
+    // the slot the runtime has for it, and none for what the user wrote
+    const type = (fragment.contributes ?? []).find(
+      (c): c is ViewTypeContribution => c.kind === "viewType" && c.type === SESSION_TYPE,
+    );
+    const slots = type?.slots as (view: object) => object;
+    expect(slots({ data: props.client.model("v") })).toEqual({
+      [slot]: { call: { command: "x/find", args: { q: "roof" } } },
+    });
+    unmount();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

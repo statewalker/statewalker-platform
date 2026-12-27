@@ -2,12 +2,24 @@
 // each drawn as in a panel of its own, in the order they came. The runtime says what is in what
 // (`/surface/in` of each), so a view is never drawn inside itself.
 
-import { Button } from "@statewalker/core.ui.view-shadcn";
+import { Button, Icon } from "@statewalker/core.ui.view-shadcn";
+import { DIALOGS_VIEW_PREFIX } from "@statewalker/system.workbench/api";
+import type { ClientStub } from "@statewalker/webrun-views";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
-import { useCallback, useContext, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { PanelId, TabId, useTabId } from "./panel.js";
 import { pageSurfaces } from "./surfaces.js";
-import { runOn, useModel } from "./workbench.js";
+import { runOn, useModel, useT } from "./workbench.js";
+
+const WORKBENCH = "workbench";
 
 /** The surfaces in slot `name` of `surfaceId`, as their calls were made; in a slot for one, the
  * last. Re-renders as they come and go. */
@@ -52,10 +64,87 @@ export function Slot(p: Pick<ComponentProps, "client" | "surfaceId" | "props">) 
   );
 }
 
+/** Asks for what the slot's own call gives (`ViewSlot.call`), as this page's member: through their
+ * own view of the workbench where they have one, which a member who only reads may use too. */
+const fill = (client: ClientStub, target: { view: string; slot: string; go?: boolean }) =>
+  runOn(
+    client,
+    client.surfaceIds().find((id) => id.startsWith(DIALOGS_VIEW_PREFIX)) ?? WORKBENCH,
+    "fill",
+    target,
+  );
+
+/** When an empty slot is asked for again, in ms after the time before: a text just typed comes to
+ * the runtime after the page draws it, and asking twice runs nothing twice. */
+const ASKED_AGAIN = [150, 300, 600, 1200, 2400, 5000];
+
+/** How often it was asked for when what stands there instead is shown: not for a moment. */
+const LATE = 3;
+
+/** The slot `name` of `surfaceId`, whose own call runs once a reader sees it; `children` stand there
+ * while nothing is shown, after a second. */
+export function Embed({
+  name,
+  children,
+  ...p
+}: Pick<ComponentProps, "client" | "surfaceId"> & { name: string; children?: ReactNode }) {
+  const { client, surfaceId } = p;
+  const t = useT();
+  const place = useRef<HTMLDivElement>(null);
+  const ids = useInSlot(p, name);
+  const empty = !ids.length;
+  const [late, setLate] = useState(false);
+  const closed = !empty && client.model(ids[0] as string)?.reason !== undefined;
+  useEffect(() => {
+    const element = place.current;
+    if (!empty || !element) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let asked = 0;
+    const ask = () => {
+      fill(client, { view: surfaceId, slot: name });
+      setLate(asked >= LATE);
+      const next = ASKED_AGAIN[asked++];
+      if (next) timer = setTimeout(ask, next);
+    };
+    const seen = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        seen.disconnect();
+        ask();
+      },
+      { rootMargin: "200px" },
+    );
+    seen.observe(element);
+    return () => {
+      seen.disconnect();
+      clearTimeout(timer);
+    };
+  }, [client, surfaceId, name, empty]);
+  const again = t("embed.refresh", "Refresh");
+  return (
+    <div ref={place} className="group/embed relative min-h-px w-full min-w-0" data-embed={name}>
+      {empty ? late && children : <Slot {...p} props={{ name }} />}
+      {empty || closed ? null : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          title={again}
+          aria-label={again}
+          className="absolute top-0 right-0 size-6 bg-background/80 text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover/embed:opacity-100"
+          onClick={() => fill(client, { view: surfaceId, slot: name, go: true })}
+        >
+          <Icon name="refresh-cw" className="size-3.5" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** What stands in a slot for a view not shown there: why, and Open, which shows it by itself (none
- * where that would run a call again that was only shown). */
+ * where that would run a call again that was only shown), or Show, which shows it here. */
 export function ClosedView({ client, surfaceId }: ComponentProps) {
-  const { reason, open, command, args } = useModel(client, surfaceId);
+  const { reason, open, command, args, fill: place } = useModel(client, surfaceId);
   return (
     <p className="text-muted-foreground text-sm">
       {reason}{" "}
@@ -65,7 +154,11 @@ export function ClosedView({ client, surfaceId }: ComponentProps) {
           variant="link"
           size="sm"
           className="h-auto p-0"
-          onClick={() => runOn(client, "workbench", "run", { command, args, show: true })}
+          onClick={() =>
+            place
+              ? fill(client, { view: place.in, slot: place.slot, go: true })
+              : runOn(client, WORKBENCH, "run", { command, args, show: true })
+          }
         >
           {open}
         </Button>

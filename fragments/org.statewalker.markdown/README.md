@@ -15,7 +15,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 
 **View types**
 
-`org.statewalker.markdown/editor`
+`org.statewalker.markdown/note`, `org.statewalker.markdown/editor`
 
 **Adapters and resource views**
 
@@ -26,6 +26,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 | `org.statewalker.markdown/recent` | workspace | any |  |
 | `org.statewalker.markdown/html` | resource | text/markdown | `html` |
 | `org.statewalker.markdown/editor` | resource | text/markdown, ..md, ..markdown | `editor` |
+| `org.statewalker.markdown/note` | resource | text/markdown, ..md, ..markdown | `inline` |
 
 **Settings**
 
@@ -36,7 +37,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 **Halves**
 
 - Server part (its fragment instance): `list`, `opened`.
-- Client half (`client.ts`): the components `MarkdownEditor`.
+- Client half (`client.ts`): the components `MarkdownEditor`, `MarkdownNote`.
 
 **Requires**
 
@@ -105,5 +106,5 @@ Its tests pair the halves by its package's entries and take its version from `pa
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
-- Used by: [`org.statewalker.sites`](../org.statewalker.sites), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
+- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.sites`](../org.statewalker.sites), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

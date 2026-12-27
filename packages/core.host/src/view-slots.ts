@@ -23,8 +23,17 @@ export const MAX_RESULT = 256 * 1024;
  * holds 2 MB. Those over it are gone after the runtime slept. */
 export const MAX_RESULTS_KEPT = 2 * MAX_RESULT;
 
-/** Why a call is not shown in a slot. */
-export type Closed = "repeated" | "deep" | "full" | "large";
+/** Why a call is not shown in a slot; the last ones, only the slot's own call (`ViewSlot.call`). */
+export type Closed =
+  | "repeated"
+  | "deep"
+  | "full"
+  | "large"
+  | "empty"
+  | "unknown"
+  | "refused"
+  | "asks"
+  | "failed";
 
 /** A view in a slot, as the hub's snapshot keeps it. */
 export interface Filling extends SlotTarget {
@@ -39,6 +48,8 @@ export interface Filling extends SlotTarget {
   order: number;
   /** In a slot for one view. */
   one?: true;
+  /** Shown by the slot's own call (`ViewSlot.call`). */
+  own?: true;
   /** The member it is for; none: everyone who sees the view it is in. */
   user?: string;
   /** A link, not a view. */
@@ -62,9 +73,13 @@ export class Within {
 export const callKey = (command: string, args: unknown): string =>
   `run ${command} ${hashOf(args ?? {})}`;
 
-/** A view's own key: a file's address is in its id or its params. */
-export const viewKey = (ref: Pick<ViewRef, "id" | "params">): string =>
-  isResultId(ref.id) ? `view ${ref.id}` : `view ${ref.id} ${stableJson(ref.params ?? {})}`;
+/** A view's own key: a file's address is in its id or its params. A file is the same one in each of
+ * its editors and where it is only shown (`editorRef`, `fileRef`). */
+export const viewKey = (ref: Pick<ViewRef, "id" | "params">): string => {
+  if (isResultId(ref.id)) return `view ${ref.id}`;
+  const file = /^(?:editor|file):([^#]*)/.exec(ref.id)?.[1];
+  return file ? `file ${file}` : `view ${ref.id} ${stableJson(ref.params ?? {})}`;
+};
 
 /** The id of the view of what a call of `user` answered: it stands for all of its params. */
 export const resultId = (

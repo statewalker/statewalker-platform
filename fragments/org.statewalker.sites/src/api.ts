@@ -151,6 +151,7 @@ export const AddFacts = command("add-facts", {
 export const SiteStatus = command("status", {
   title: "Site Status",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: s.strict({ uri: Site }),
   output: s.object({
@@ -302,6 +303,7 @@ export type SiteInfo = Infer<typeof SiteInfoSchema>;
 export const ListSites = command("list", {
   title: "List Sites",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {},
   output: s.object({ sites: s.array(SiteInfoSchema) }),

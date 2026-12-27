@@ -168,6 +168,7 @@ const Unavailable = s.object({ reason: s.string() }, { description: "{reason}" }
 export const ListWikis = command("wikis", {
   title: "Wikis",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {},
   output: s.object({ wikis: s.array(WikiSchema) }),
@@ -176,6 +177,7 @@ export const ListWikis = command("wikis", {
 export const SearchWiki = command("search", {
   title: "Search the Wikis",
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: {
     query: s.string({ description: "Words to look for" }),
@@ -249,6 +251,7 @@ export const ListSnapshots = command("snapshots", {
 export const GetSnapshot = command("snapshot", {
   title: "Answer or Report",
   access: "read",
+  embed: "at-once",
   input: s.object({ id: SnapshotId }),
   output: SnapshotSchema,
   errors: { "no-snapshot": NoSnapshot },

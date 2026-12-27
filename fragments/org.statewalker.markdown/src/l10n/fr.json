@@ -1,4 +1,5 @@
 {
+  "note.no-section": "{name} n'a pas de section « {section} »",
   "settingsGroups.editor.title": "Éditeur",
   "settingsGroups.editor.markdown.title": "Markdown",
   "settings.theme.title": "Thème de l'aperçu",

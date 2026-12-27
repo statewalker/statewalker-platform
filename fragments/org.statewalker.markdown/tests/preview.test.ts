@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+// The views a text shows, in the preview: the places the page fills are those the runtime lists for
+// the same text, and stay as they are while the text around them is typed.
+
+import type { ClientElement, ComponentRender, InstanceContext } from "@statewalker/core.sdk/client";
+import { callsIn, slotOf } from "@statewalker/system.files/embeds";
+import { expect, test, vi } from "vitest";
+import { MARKDOWN_NOTE } from "../src/api.js";
+import { activate } from "../src/client.js";
+import { createRenderer, sectionOf } from "../src/render.js";
+
+const HERE = "resource://notes/a.md";
+const TEXT = `# A
+
+\`\`\`view
+command: x/search
+args: { q: "<b>" }
+\`\`\`
+
+> - in a list
+>
+>   ~~~view
+>   command: x/two
+>   ~~~
+
+![Costs](b.md#sum) ![](my%20plan.pdf) ![](<c d.docx>) ![](a.png)
+
+\`\`\`js
+command: x/none
+\`\`\`
+`;
+
+const slots = (html: string) => {
+  const element = document.createElement("div");
+  element.innerHTML = html;
+  return [...element.querySelectorAll<HTMLElement>("[data-embed-slot]")].map(
+    (e) => e.dataset.embedSlot,
+  );
+};
+
+test("the places drawn are the calls the runtime finds in the text", () => {
+  const drawn = slots(createRenderer(HERE, { embeds: true })(TEXT));
+  expect(drawn).toHaveLength(5);
+  expect(drawn).toEqual(callsIn(TEXT, HERE).map(slotOf));
+  // a block still being written is no call; nor is any where nothing fills them
+  expect(slots(createRenderer(HERE, { embeds: true })("```view\ncommand: x/sea"))).toEqual([]);
+  expect(slots(createRenderer(HERE)(TEXT))).toEqual([]);
+});
+
+test("a note shown inside another keeps its views while its text changes, and leaves none behind", () => {
+  const made = new Map<string, ComponentRender<never>>();
+  activate({ define: (name: string, render: never) => made.set(name, render) } as never);
+  const places: HTMLElement[] = [];
+  const stop = vi.fn();
+  const embed = vi.fn((element: HTMLElement) => {
+    places.push(element);
+    return stop;
+  });
+  const open = vi.fn(async () => undefined);
+  const context = { embed, open, content: { read: async () => undefined } };
+  const note = made.get(MARKDOWN_NOTE)?.(
+    { title: "A", uri: HERE, text: `one\n\n${TEXT}\n- [ ] todo\n` } as never,
+    context as unknown as InstanceContext,
+  ) as ClientElement;
+  expect(embed).toHaveBeenCalledTimes(5);
+  // only to read
+  expect(note.element.querySelector<HTMLInputElement>("input")?.disabled).toBe(true);
+  note.element.querySelector("button")?.click();
+  expect(open).toHaveBeenCalledWith(HERE, { newTab: false });
+  note.update?.({ title: "A", uri: HERE, text: `two\n\n${TEXT}` });
+  expect(embed).toHaveBeenCalledTimes(5);
+  expect(places.every((place) => note.element.contains(place))).toBe(true);
+  note.update?.({ title: "A", uri: HERE, text: "three" });
+  expect(stop).toHaveBeenCalledTimes(5);
+  note.dispose?.();
+  expect(stop).toHaveBeenCalledTimes(5);
+});
+
+test("a section ends at the next heading as high", () => {
+  const text = "---\nx: 1\n---\n# A\n\n## The *costs*\n\nTen.\n\n### More\n\nOne.\n\n## Rest\n";
+  expect(sectionOf(text, "the-costs")).toBe("## The *costs*\n\nTen.\n\n### More\n\nOne.\n\n");
+  expect(sectionOf(text, "Rest")).toBe("## Rest\n");
+  expect(sectionOf(text, "none")).toBeUndefined();
+});

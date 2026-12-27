@@ -13,12 +13,24 @@ import {
   type PortableTextTextBlock,
   useEditor,
 } from "@portabletext/editor";
-import { createContext, type ReactNode, useContext, useEffect, useRef } from "react";
+import { Button, Icon } from "@statewalker/core.ui.view-shadcn";
+import { callIn, type EmbeddedCall, isViewBlock } from "@statewalker/system.files/embeds";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { cellOf } from "./cells/note.js";
 import { CellBlock } from "./cells/page.js";
 import { languageOf } from "./document.js";
 import { t } from "./i18n.js";
-import { Embedded, FileImage, HEADINGS, noteIn, StaticBlocks, safeHref, str } from "./static.js";
+import {
+  FileImage,
+  HEADINGS,
+  noteIn,
+  ShownCall,
+  ShownPicture,
+  StaticBlocks,
+  safeHref,
+  str,
+  useFile,
+} from "./static.js";
 
 /** Whether the note is only read, what opens a link's target, and what shows it beside the link
  * while the pointer rests there. */
@@ -194,8 +206,34 @@ function CodeBlock({ node, path }: { node: PortableTextObject; path: unknown }) 
       />
     </>
   );
+  const call = isViewBlock(str(node.language)) ? callIn(str(node.code)) : undefined;
+  if (call) return <ViewBlock call={call} code={code} />;
   if (!cell) return code;
   return <CellBlock id={node._key} empty={!str(node.code)} echo={cell.echo} code={code} />;
+}
+
+/** A block that names a call: the view it shows, its code behind a button. */
+function ViewBlock({ call, code }: { call: EmbeddedCall; code: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const label = open ? t("cells.hide", {}, "Hide code") : t("cells.show", {}, "Show code");
+  return (
+    <div className="sw-pt-cell">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="sw-pt-cell-code size-6 text-muted-foreground"
+        aria-label={label}
+        aria-expanded={open}
+        title={label}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="code-xml" className="size-4" />
+      </Button>
+      <ShownCall call={call}>{open ? null : code}</ShownCall>
+      {open ? code : null}
+    </div>
+  );
 }
 
 const codeBlock = defineBlockObject({
@@ -214,33 +252,29 @@ const codeBlock = defineBlockObject({
 const image = defineBlockObject({
   type: "image",
   render: ({ attributes, children, node, selected }) => (
-    <ObjectBlock
-      attributes={attributes}
-      selected={selected}
-      body={
-        noteIn(node.src) ? (
-          <Embedded src={noteIn(node.src)} alt={str(node.alt)} />
-        ) : (
-          <FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-image" />
-        )
-      }
-    >
+    <ObjectBlock attributes={attributes} selected={selected} body={<ShownPicture node={node} />}>
       {children}
     </ObjectBlock>
   ),
 });
+
+/** A picture among words; for a note or another file there is room for its name alone. */
+function AmongWords({ node }: { node: PortableTextObject }) {
+  const src = str(node.src);
+  const file = useFile(src);
+  return noteIn(src) || file ? (
+    <LinkText href={src}>{str(node.alt) || src}</LinkText>
+  ) : (
+    <FileImage src={src} alt={str(node.alt)} className="sw-pt-inline-image" />
+  );
+}
 
 const inlineImage = defineInlineObject({
   type: "image",
   render: ({ attributes, children, node }) => (
     <span {...attributes}>
       <span contentEditable={false}>
-        {noteIn(node.src) ? (
-          // among words there is room for its name alone
-          <LinkText href={noteIn(node.src)}>{str(node.alt) || str(node.src)}</LinkText>
-        ) : (
-          <FileImage src={str(node.src)} alt={str(node.alt)} className="sw-pt-inline-image" />
-        )}
+        <AmongWords node={node} />
       </span>
       {children}
     </span>

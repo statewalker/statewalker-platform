@@ -4,7 +4,8 @@
 import type { PortableTextBlock, PortableTextTextBlock } from "@portabletext/editor";
 import type { InstanceContext, ResourceContent } from "@statewalker/core.sdk/client";
 import { isNote, nameOfNote, splitHref } from "@statewalker/system.files/addresses";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { type EmbeddedCall, fileIn, slotOf } from "@statewalker/system.files/embeds";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { t } from "./i18n.js";
 import type { Links, Part, Place } from "./links.js";
 
@@ -16,6 +17,8 @@ export const Content = createContext<ResourceContent | undefined>(undefined);
 export interface Embedding {
   links?: Links;
   watch?: InstanceContext["watch"];
+  /** Draws what a call of the editor's own note shows. */
+  embed?: InstanceContext["embed"];
   /** The one drawn and the notes it is in, that of the editor first. */
   inside: readonly string[];
   /** How many more notes the page draws inside this one: each may hold others. */
@@ -143,9 +146,42 @@ export const noteIn = (src: unknown): string => {
   return !/^[a-z][a-z0-9+.-]*:/i.test(href) && isNote(splitHref(href)[0]) ? href : "";
 };
 
+/** The view that a call of the note shows (`ViewSlot.call`); `children` where the page can't. */
+export function ShownCall({ call, children }: { call: EmbeddedCall; children: ReactNode }) {
+  const { embed } = useContext(Embeds);
+  const place = useRef<HTMLDivElement>(null);
+  const slot = slotOf(call);
+  useEffect(() => (place.current ? embed?.(place.current, slot) : undefined), [embed, slot]);
+  // its own element for each call: what is in it is the page's
+  return embed ? <div key={slot} ref={place} className="min-w-0" /> : children;
+}
+
+/** A picture's address that is a file but no picture, as a call that shows it. */
+export function useFile(src: unknown): EmbeddedCall | undefined {
+  const from = useContext(DocumentUri);
+  return from ? fileIn(str(src), from) : undefined;
+}
+
+/** A picture on its own lines: a note, a file, or a picture. */
+export function ShownPicture({ node }: { node: Record<string, unknown> }) {
+  const src = str(node.src);
+  const alt = str(node.alt);
+  const file = useFile(src);
+  if (noteIn(src)) return <Embedded src={noteIn(src)} alt={alt} />;
+  if (!file) return <FileImage src={src} alt={alt} className="sw-pt-image" />;
+  return (
+    <ShownCall call={file}>
+      <Followed href={src}>{alt || src}</Followed>
+    </ShownCall>
+  );
+}
+
 function Picture({ node, className }: { node: Record<string, unknown>; className: string }) {
   const note = noteIn(node.src);
   const alt = str(node.alt);
+  // in a note inside another, its name alone: only the note itself has places for files
+  if (useFile(node.src) && !note)
+    return <Followed href={str(node.src)}>{alt || str(node.src)}</Followed>;
   if (!note) return <FileImage src={str(node.src)} alt={alt} className={className} />;
   return className === "sw-pt-image" ? (
     <Embedded src={note} alt={alt} />

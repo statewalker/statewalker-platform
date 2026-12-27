@@ -182,6 +182,7 @@ export const Build = command("build", {
 export const BuildStatus = command("status", {
   title: "Build: Status",
   access: "read",
+  embed: "at-once",
   ...tools,
   input: { project: s.optional(project) },
   output: Builds,
@@ -192,6 +193,7 @@ export const BuildStatus = command("status", {
 export const ListProblems = command("problems", {
   title: "Build: Problems",
   access: "read",
+  embed: "at-once",
   ...tools,
   input: { project: s.optional(project) },
   output: s.object({ problems: s.array(ProjectProblemSchema) }),

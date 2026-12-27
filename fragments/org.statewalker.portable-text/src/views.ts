@@ -16,6 +16,7 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
+import { slotsIn } from "@statewalker/system.files/embeds";
 import { LINKS_FROM_TOP, ID as PORTABLE_TEXT, RICH_TEXT_EDITOR, RUN_CELLS } from "./api.js";
 
 const RichText = declare(PORTABLE_TEXT).adapter<View<ViewRef>>("editor");
@@ -58,6 +59,8 @@ export const views = () => [
     },
     watches: watchesOwn,
     autosave: "save",
+    // its `view` blocks and the files it shows (a note in it is drawn by the page)
+    slots: ({ fields, params }) => slotsIn(String(fields.text ?? ""), params.uri),
     components: (object) => [
       // its tab has the file's name and its Close
       column("root", ["conflict", "body", "status"]),

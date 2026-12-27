@@ -4,6 +4,7 @@
 // one that holds many; and what is written stays as it was.
 
 import type { ClientRenderer, InstanceContext } from "@statewalker/core.sdk/client";
+import { callsIn, slotOf } from "@statewalker/system.files/embeds";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { activate } from "../client/client.js";
@@ -27,7 +28,11 @@ afterEach(() => {
 });
 
 const at = (path: string) => `resource://p/${path}`;
-async function opened(files: Record<string, string>, path: string) {
+async function opened(
+  files: Record<string, string>,
+  path: string,
+  embed?: InstanceContext["embed"],
+) {
   type Define = Parameters<ClientRenderer["define"]>;
   let make: Define[1] | undefined;
   activate({ define: (...args: Define) => (make = args[1]) } as unknown as ClientRenderer);
@@ -39,6 +44,7 @@ async function opened(files: Record<string, string>, path: string) {
   const reads: string[] = [];
   const context = {
     open,
+    embed,
     run: async (id: string, { uri = "" }: { uri?: string }) =>
       id === "system.files/find-files"
         ? { projects: [{ uri: at(""), paths: Object.keys(files) }] }
@@ -182,4 +188,31 @@ test("notes that hold many others end the page's work early", async () => {
   const files = { "a.md": many.repeat(10), "x.md": many, "y.md": many, "z.md": many.repeat(9) };
   const { watching } = await opened(files, "a.md");
   await waitFor(() => expect(watching()).toBe(MAX_EMBEDS));
+});
+
+test("a `view` block and a file are places the page fills; their code stays within reach", async () => {
+  const places = new Map<string, HTMLElement>();
+  const stop = vi.fn();
+  const text =
+    "```view\ncommand: x/search\nargs: { q: roof }\n```\n\n![Plan](rooms/plan.pdf#a)\n\nSee ![that](rooms/plan.pdf).\n\n```view\nnot a call\n```\n";
+  const { written, open, close } = await opened({ "a.md": text }, "a.md", (element, slot) => {
+    places.set(slot, element);
+    return () => stop(slot);
+  });
+  // the names the runtime finds in the same text
+  const names = [...new Set(callsIn(text, at("a.md")).map(slotOf))];
+  await waitFor(() => expect([...places.keys()]).toEqual(names.slice(0, 2)));
+  expect(names[0]).toBe(slotOf({ command: "x/search", args: { q: "roof" } }));
+  const code = () =>
+    screen.queryAllByLabelText("Code").map((c) => (c as HTMLTextAreaElement).value);
+  expect(code()).toEqual(["not a call"]);
+  fireEvent.click(screen.getByRole("button", { name: "Show code" }));
+  expect(code()).toHaveLength(2);
+  // among words, its name
+  fireEvent.click(screen.getByText("that"));
+  await waitFor(() => expect(open).toHaveBeenCalledWith(at("rooms/plan.pdf"), expect.anything()));
+  expect(written).toEqual([]);
+  close();
+  dispose = undefined;
+  await waitFor(() => expect(stop).toHaveBeenCalledTimes(2));
 });

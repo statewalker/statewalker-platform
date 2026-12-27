@@ -84,6 +84,9 @@ export interface ViewSlot {
   /** Holds what several calls show, in order. Without it, a call's view takes the place of the
    * one before. */
   many?: boolean;
+  /** The call whose view it shows, named by the view's own content (a `view` block of a text). It
+   * runs once a page draws the slot, as that page's member (`ViewsApi.fill`). */
+  call?: { readonly command: string; readonly args: unknown };
 }
 
 /** A slot of an open view: `in` is the view's id. */

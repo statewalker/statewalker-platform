@@ -15,6 +15,7 @@
   "settings.theme.title": "Thème",
   "settings.theme.choices.light": "Clair",
   "settings.theme.choices.dark": "Sombre",
+  "page.embed.refresh": "Actualiser",
   "page.dialog.ok": "OK",
   "page.dialog.cancel": "Annuler",
   "page.notifications": "Notifications",

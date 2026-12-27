@@ -30,6 +30,7 @@
 import {
   type AdmittedPlace,
   type CallPlace,
+  type Command,
   type CommandScope,
   fillParams,
   resultType,
@@ -93,6 +94,15 @@ function identifiers(components: Component[]): Component[] {
   });
 }
 
+/** A view's components, their ids as `identifiers` gives them, without the Close of its head
+ * (`editorHead`). */
+const withoutClose = (components: Component[]): Component[] => {
+  const kept = (id: unknown) => id !== "head_close" && id !== "head_closeLabel";
+  return components
+    .filter((c) => kept(c.id))
+    .map((c) => (Array.isArray(c.children) ? { ...c, children: c.children.filter(kept) } : c));
+};
+
 /** What a page knows of a surface with no client half (`/surface` in its data model): its view
  * type, the type's title, translated, and icon for its tab, and where it would like to open. */
 export interface SurfaceTab {
@@ -135,15 +145,25 @@ export type RuntimeSnapshot = (DeclarativeSnapshot[number] & Placed)[];
 const CLOSED_TYPE = "runtime/closed";
 const closedView: ViewType = {
   type: CLOSED_TYPE,
-  data: ["reason", "open", "command", "args"],
+  data: ["reason", "open", "command", "args", "fill"],
   async load({ data, params }, { workspace }) {
     const texts = await workspace.get(Texts)?.translator(RUNTIME_TEXTS);
+    const { command, title = command, message = "" } = params;
+    const said = { command, title, message };
     const t = (key: keyof typeof RUNTIME_MESSAGES) =>
-      texts ? texts(key, RUNTIME_MESSAGES[key]) : fillParams(RUNTIME_MESSAGES[key], {});
-    data.reason = t(`slot.${params.reason as Closed}`);
+      texts ? texts(key, RUNTIME_MESSAGES[key], said) : fillParams(RUNTIME_MESSAGES[key], said);
+    const reason = params.reason as Closed;
+    data.reason = t(`slot.${reason}`);
+    if (reason === "asks" || reason === "failed") {
+      // shown in the same place
+      data.open = t(reason === "asks" ? "slot.show" : "slot.again");
+      data.fill = params.fill;
+      return;
+    }
     // an answer kept from before is not had again by running its call
-    data.open = params.kept ? "" : t("slot.open");
-    data.command = params.command;
+    const opens = !params.kept && !["empty", "unknown", "refused"].includes(reason);
+    data.open = opens ? t("slot.open") : "";
+    data.command = command;
     data.args = params.args;
   },
   components: () => [{ id: "root", component: "ClosedView" }],
@@ -222,7 +242,11 @@ function declarative(
           ...(at?.filling ? { in: slotOf(at.filling) } : {}),
         } satisfies SurfaceTab;
       },
-      components: (view) => identifiers(type.components(view).flat()),
+      components: (view) => {
+        const all = identifiers(type.components(view).flat());
+        // what a slot's own call shows is there as long as its text names it: it has no Close
+        return placed.get(view.id)?.filling?.own ? withoutClose(all) : all;
+      },
       actions:
         actions &&
         Object.fromEntries(
@@ -427,10 +451,10 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     if (this.#slots.get(target.in)?.closed || this.#left(target.in)) return undefined;
     const slot = this.#slot(target, user);
     const above = slot && this.#slots.chain(target.in, (id) => this.#keyOf(id));
-    const call = { command, args, key: callKey(command, args) };
     const chain = new Set([...(outer?.chain ?? []), ...(above?.keys ?? [])]);
     const depth = Math.max(outer?.depth ?? 0, above?.depth ?? 0) + 1;
-    const within = new Within(call, new Set([...chain, call.key]), depth, user, this.#slots.next());
+    const within = this.#run({ command, args }, user, chain, depth);
+    const { call } = within;
     const closed: Closed | undefined = chain.has(call.key)
       ? "repeated"
       : depth > MAX_DEPTH
@@ -448,10 +472,93 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       return { target, within, show: show(within), end };
     }
     if (slot) {
-      await this.#close(target, slot, within, closed, kept);
+      await this.#close(target, slot, within, closed, { kept });
       this.#settle(target, within);
     }
     return undefined;
+  }
+
+  /** The place of a new run of `command`, in what `chain` names. */
+  #run(
+    { command, args }: Pick<ShownCall, "command" | "args">,
+    user: string | undefined,
+    chain: ReadonlySet<string> = new Set(),
+    depth = 1,
+  ): Within {
+    const key = callKey(command, args);
+    const call = { command, args, key };
+    return new Within(call, new Set([...chain, key]), depth, user, this.#slots.next());
+  }
+
+  /** `ViewsApi.fill`, for `user`. `known` looks a command up; `run` runs a call at the target, as
+   * them. */
+  async fill(
+    { slot: name, in: host }: SlotTarget,
+    user: string | undefined,
+    {
+      go = false,
+      known,
+      run,
+    }: {
+      go?: boolean;
+      known: (command: string) => Partial<Pick<Command, "title" | "access" | "embed">> | undefined;
+      run: (command: string, args: unknown, target: SlotTarget) => Promise<unknown>;
+    },
+  ): Promise<boolean> {
+    const target = { slot: name, in: host };
+    const slot = this.#slot(target, user);
+    if (!slot?.call) return false;
+    this.#prune(host);
+    const { command, args } = slot.call;
+    const there = () =>
+      this.#slots.in(host, name).some((id) => {
+        const filling = this.#slots.get(id);
+        return this.hub.get(id) && (filling?.user === undefined || filling.user === user);
+      });
+    // another page of theirs may be asking too
+    const key = JSON.stringify([host, name, user ?? null]);
+    if (!go && (there() || this.#filled.has(key))) return true;
+    const title = known(command)?.title ?? command;
+    const say = async (reason: Closed, message?: string) => {
+      const now = this.#slot(target, user);
+      if (!now) return;
+      const within = this.#run({ command, args }, user);
+      await this.#close(target, now, within, reason, { title, message, fill: target });
+      this.#settle(target, within);
+    };
+    const { access, embed } = known(command) ?? {};
+    const why: Closed | undefined = !access
+      ? "unknown"
+      : access !== "read"
+        ? "refused"
+        : embed !== "at-once" && !go
+          ? "asks"
+          : undefined;
+    this.#filled.add(key);
+    try {
+      if (why) await say(why);
+      else {
+        await run(command, args, target);
+        if (!there()) await say("empty");
+      }
+    } catch (e) {
+      await say("failed", String((e as Error)?.message ?? e));
+    } finally {
+      this.#filled.delete(key);
+    }
+    return true;
+  }
+  /** The slots whose own call runs now, by their view, name and member. */
+  readonly #filled = new Set<string>();
+
+  /** Closes what is in the slots `host` no longer has: its text names other calls now. */
+  #prune(host: string): void {
+    const view = this.get(host);
+    const slots = view && this.#types(view.type)?.slots;
+    if (!view || typeof slots !== "function") return;
+    const has = slots(view);
+    for (const id of this.#slots.in(host))
+      if (!Object.hasOwn(has, this.#slots.get(id)?.slot ?? "")) this.hub.remove(id);
   }
 
   /** `ViewsApi.show`, for `user`: shows what a call run before answered. */
@@ -489,7 +596,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       // the view it is in closed while it ran
       if (!slot || !(within instanceof Within)) return undefined;
       if (isEmpty(result)) this.#empty(target, slot, within);
-      if (large) return this.#close(target, slot, within, "large", true);
+      if (large) return this.#close(target, slot, within, "large", { kept: true });
     }
     if (large || isEmpty(result) || isSurface(result)) return undefined;
     const { command, args } = call;
@@ -567,11 +674,19 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** What the run at `within` shows in `target`, as the hub keeps it. */
   #filling(
     { slot, in: host }: SlotTarget,
-    { many }: ViewSlot,
+    { many, call }: ViewSlot,
     { run }: Within,
     shown: Pick<Filling, "call" | "view" | "of" | "user">,
   ): Filling {
-    return { slot, in: host, run, order: run, ...(many ? {} : { one: true }), ...shown };
+    return {
+      slot,
+      in: host,
+      run,
+      order: run,
+      ...(many ? {} : { one: true }),
+      ...(call ? { own: true } : {}),
+      ...shown,
+    };
   }
 
   /** Puts a link in the slot in the place of what `within`'s call would show; returns its id. */
@@ -580,7 +695,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     slot: ViewSlot,
     within: Within,
     reason: Closed,
-    kept = false,
+    more: { kept?: boolean; title?: string; message?: string; fill?: SlotTarget } = {},
   ): Promise<string> {
     const { call, user } = within;
     const key = reason === "full" ? FULL : call.key;
@@ -593,7 +708,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         params: {
           reason,
           command,
-          ...(kept ? { kept } : { args }),
+          ...more,
+          ...(more.kept || more.fill ? {} : { args }),
           ...(user === undefined ? {} : { user }),
         },
       },

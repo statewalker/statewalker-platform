@@ -6,6 +6,14 @@
 // paths relative to the document). Relative links and images are resolved against the document's
 // URI and marked with data attributes, so the preview opens them through the runtime
 // (and loads images through its `read`) instead of letting the browser follow a file:// URL.
+import { headingAt } from "@statewalker/system.files/addresses";
+import {
+  callIn,
+  type EmbeddedCall,
+  fileIn,
+  isViewBlock,
+  slotOf,
+} from "@statewalker/system.files/embeds";
 import { Marked, type Tokens } from "marked";
 
 const ESCAPES: Record<string, string> = {
@@ -64,14 +72,29 @@ export function frontMatterOf(text: string): { front: string; body: string } {
     : { front: "", body: text };
 }
 
-/** A renderer of Markdown for a document at `baseUri`; its properties are shown as they are. */
-export function createRenderer(baseUri: string | undefined): (text: string) => string {
+/** Where the page draws a call the text names, and what stands there where it can't. */
+const embed = (call: EmbeddedCall, instead: string) =>
+  `<span class="block"${attr("data-embed-slot", slotOf(call))}>${instead}</span>`;
+
+/** A renderer of Markdown for a document at `baseUri`; its properties are shown as they are.
+ * `embeds`: the calls it names (`view` blocks, pictures that are files) are places the page fills
+ * (`InstanceContext.embed`, `ViewSlot.call`). */
+export function createRenderer(
+  baseUri: string | undefined,
+  { embeds = false }: { embeds?: boolean } = {},
+): (text: string) => string {
   const marked = new Marked({
     gfm: true,
     breaks: false,
     renderer: {
       html({ text }: Tokens.HTML | Tokens.Tag): string {
         return escapeHtml(text);
+      },
+      code({ text, lang, raw }: Tokens.Code): string | false {
+        // one with no end is still being written
+        const whole = embeds && isViewBlock(lang) && /\n[ \t]*(?:`{3,}|~{3,})\s*$/.test(raw);
+        const call = whole ? callIn(text) : undefined;
+        return call ? embed(call, `<code>${escapeHtml(text)}</code>`) : false;
       },
       link(token: Tokens.Link): string {
         const inner = this.parser.parseInline(token.tokens);
@@ -89,6 +112,8 @@ export function createRenderer(baseUri: string | undefined): (text: string) => s
         }
       },
       image(token: Tokens.Image): string {
+        const file = embeds && baseUri ? fileIn(token.href, baseUri) : undefined;
+        if (file) return embed(file, escapeHtml(token.text || token.href));
         const target = resolveTarget(token.href, baseUri);
         const alt = attr("alt", token.text);
         const title = attr("title", token.title);
@@ -112,3 +137,51 @@ export const headingSources = (text: string): string[] =>
   new Marked({ gfm: true })
     .lexer(frontMatterOf(text).body)
     .flatMap((token) => (token.type === "heading" ? [(token as Tokens.Heading).text] : []));
+
+/** The places of the calls in what `createRenderer` drew (`embeds`), each filled by `embed` until
+ * the function it gives is called. A text drawn anew keeps the places it had, as they are. */
+export function placesOf(embed: (place: HTMLElement, slot: string) => () => void) {
+  let places = new Map<string, { at: HTMLElement; stop: () => void }[]>();
+  const stop = (all: typeof places) => {
+    for (const place of [...all.values()].flat()) place.stop();
+  };
+  return {
+    /** After `element`'s HTML was set. */
+    drawn(element: HTMLElement) {
+      const before = places;
+      places = new Map();
+      for (const at of element.querySelectorAll<HTMLElement>("[data-embed-slot]")) {
+        const slot = at.dataset.embedSlot ?? "";
+        const kept = before.get(slot)?.shift();
+        if (kept) at.replaceWith(kept.at);
+        const place = kept ?? { at, stop: embed(at, slot) };
+        places.set(slot, [...(places.get(slot) ?? []), place]);
+      }
+      stop(before);
+    },
+    dispose: () => stop(places),
+  };
+}
+
+/** The part of a text under the heading of the section `key`, with it, to the next heading as high;
+ * undefined when it has none. */
+export function sectionOf(text: string, key: string): string | undefined {
+  const tokens = new Marked({ gfm: true }).lexer(frontMatterOf(text).body);
+  const headings = tokens.filter((token): token is Tokens.Heading => token.type === "heading");
+  const first =
+    headings[
+      headingAt(
+        key.toLowerCase(),
+        headings.map((h) => h.text),
+      )
+    ];
+  if (!first) return;
+  const from = tokens.indexOf(first);
+  const to = tokens.findIndex(
+    (token, i) => i > from && token.type === "heading" && token.depth <= first.depth,
+  );
+  return tokens
+    .slice(from, to < 0 ? undefined : to)
+    .map(({ raw }) => raw)
+    .join("");
+}

@@ -15,6 +15,7 @@ import {
   parseUri,
   Settings,
   toBase64,
+  Views,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -42,6 +43,7 @@ import {
   OpenWith,
   Paste,
   Rename,
+  ShowFile,
   Unmount,
   Upload,
   ViewsOf,
@@ -54,6 +56,7 @@ import {
   editorName,
   editorsOf,
   followEditors,
+  inlineRef,
   openEditor,
   openRendition,
   parseAssociations,
@@ -164,6 +167,20 @@ export const operations = () => [
       const surfaceId = await openEditor(ctx, at.uri, editor, focus);
       if (show) await reveal(ctx, at.uri);
       return { surfaceId };
+    }),
+  ),
+
+  command(
+    ShowFile,
+    refusing(ShowFile, async (ctx, { uri, section }) => {
+      const at = locate(ctx, uri);
+      ctx.get(Access).assert(at.uri, "read", ctx);
+      const kind = await kindOf(at);
+      if (!kind) return fail(ShowFile, "not-found", { uri: at.uri });
+      if (kind === "directory") return fail(ShowFile, "not-a-file", { uri: at.uri });
+      const ref = await inlineRef(ctx.workspace, at.uri);
+      const params = section ? { ...ref.params, section } : ref.params;
+      return { surfaceId: await ctx.get(Views).open({ ...ref, params }) };
     }),
   ),
 

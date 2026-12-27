@@ -4,7 +4,7 @@
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, Slot, useInSlot, useModel } from "@statewalker/core.shell.browser";
+import { Embed, openFile, runOn, Slot, useInSlot, useModel } from "@statewalker/core.shell.browser";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,8 +30,10 @@ import {
   Textarea,
 } from "@statewalker/core.ui.view-shadcn";
 import { answerOf, argsOf, type SessionStep, stepsOf } from "@statewalker/fragment.assistant/api";
+import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
@@ -149,17 +151,69 @@ function ToolCall({
   );
 }
 
-function Message({ event, labels }: { event: SessionEvent; labels: Labels }) {
+/** The agent's words, written in Markdown; its `view` blocks are drawn as the views they name. */
+function Words({ text, view }: { text: string; view: ComponentProps }) {
+  const { client, surfaceId } = view;
+  const element = useRef<HTMLDivElement>(null);
+  const [embeds, setEmbeds] = useState<readonly { id: number; at: HTMLElement; slot: string }[]>(
+    [],
+  );
+  const made = useRef(0);
+  const [draw] = useState(() => ({
+    html: createRenderer(undefined, { embeds: true }),
+    places: placesOf((at, slot) => {
+      at.replaceChildren();
+      const id = ++made.current;
+      setEmbeds((all) => [...all, { id, at, slot }]);
+      return () => setEmbeds((all) => all.filter((e) => e.id !== id));
+    }),
+  }));
+  useLayoutEffect(() => {
+    if (!element.current) return;
+    element.current.innerHTML = draw.html(text);
+    draw.places.drawn(element.current);
+  }, [text, draw]);
+  return (
+    <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: its links hear the keys */}
+      <div
+        ref={element}
+        className="sw-markdown min-w-0 break-words"
+        onClick={(e) => {
+          const uri = (e.target as HTMLElement).closest("a")?.dataset.fileUri;
+          if (!uri) return;
+          e.preventDefault();
+          void openFile(uri);
+        }}
+      />
+      {embeds.map(({ id, at, slot }) =>
+        createPortal(<Embed client={client} surfaceId={surfaceId} name={slot} />, at, id),
+      )}
+    </>
+  );
+}
+
+function Message({
+  event,
+  labels,
+  view,
+}: {
+  event: SessionEvent;
+  labels: Labels;
+  view: ComponentProps;
+}) {
   const mine = event.role === "user";
   return (
     <div
       className={cn(
-        "max-w-[85%] whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-sm",
-        mine ? "self-end bg-primary text-primary-foreground" : "self-start bg-muted",
+        "break-words text-sm",
+        mine
+          ? "max-w-[85%] self-end whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-primary-foreground"
+          : "w-full min-w-0 self-start px-1",
       )}
     >
       <span className="sr-only">{mine ? labels.you : labels.agent}: </span>
-      {event.text}
+      {mine ? event.text : <Words text={event.text} view={view} />}
     </div>
   );
 }
@@ -321,6 +375,20 @@ export function ChatSession(view: ComponentProps) {
     // take for the effect's cleanup
     end.current?.scrollIntoView?.({ block: "end" });
   }, [events.length, busy, streamed, queue.length, unsent.length, lost.length]);
+  // what an answer shows comes later than its words: whoever reads the end stays there
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
+    if (!content.current || !area || typeof ResizeObserver === "undefined") return;
+    let height = area.scrollHeight;
+    const grown = new ResizeObserver(() => {
+      const wasAtEnd = area.scrollTop + area.clientHeight > height - 40;
+      height = area.scrollHeight;
+      if (wasAtEnd) area.scrollTop = height;
+    });
+    grown.observe(content.current);
+    return () => grown.disconnect();
+  }, []);
   const post = (context: { text: string; retry?: string }) => {
     setFailed("");
     setSending(true);
@@ -385,10 +453,10 @@ export function ChatSession(view: ComponentProps) {
     }
   };
   return (
-    <div className="flex h-full min-h-64 flex-col gap-2">
+    <div className="sw-fill flex min-h-64 flex-col gap-2">
       {/* a scroll area lays its content out as a table, as wide as its longest line */}
       <ScrollArea className="min-h-0 flex-1 rounded-md border [&>div>div]:!block">
-        <div className="flex flex-col gap-3 p-3">
+        <div ref={content} className="flex flex-col gap-3 p-3">
           {events.length === 0 &&
             !busy &&
             current.length === 0 &&
@@ -423,7 +491,12 @@ export function ChatSession(view: ComponentProps) {
                 view={view}
               />
             ) : (
-              <Message key={`${step.event.at}-${i}`} event={step.event} labels={labels} />
+              <Message
+                key={`${step.event.at}-${i}`}
+                event={step.event}
+                labels={labels}
+                view={view}
+              />
             ),
           )}
           {stopped && !busy && (

@@ -45,7 +45,14 @@ export const RUNTIME_MESSAGES = {
   "slot.deep": "Not shown here: too many views inside one another",
   "slot.full": "Not shown here: too many views in this one",
   "slot.large": "Not shown here: too large",
+  "slot.empty": "Nothing to show",
+  "slot.unknown": "There is no command {command} here",
+  "slot.refused": "{title} changes something, so a text can't run it",
+  "slot.asks": "{title}: runs once you ask for it",
+  "slot.failed": "{title}: {message}",
   "slot.open": "Open",
+  "slot.show": "Show",
+  "slot.again": "Try again",
 } as const;
 
 /** Thrown by a run that waits for its caller's answer (MCP's input requests, tool-input.ts): it

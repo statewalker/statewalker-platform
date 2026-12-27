@@ -4,7 +4,7 @@
 import type { CommandScope } from "./fragment.js";
 import type { FilesSpec, ProjectData } from "./storage.js";
 import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
-import type { View, ViewRef, ViewTarget } from "./views.js";
+import type { SlotTarget, View, ViewRef, ViewTarget } from "./views.js";
 import type { MountDeclaration } from "./workspace.js";
 
 /** Where a setting may be set: the user's profile (every runtime of theirs), this runtime's
@@ -145,6 +145,12 @@ export interface ViewsApi {
     target: ViewTarget,
     at?: CallPlace,
   ): Promise<string | undefined>;
+  /** Shows in a slot what the slot's own call gives (`ViewSlot.call`), as `caller`: the page asks
+   * for it where it draws the slot. Only a command that reads is run, and one not declared
+   * `embed: "at-once"` only with `go`, once the reader asked; a line in the slot says what is not
+   * shown. What is there already stays, unless with `go`. False when there is no such slot, or it
+   * names no call. Absent where no hub keeps slots. */
+  fill?(target: SlotTarget, o: { caller?: string; go?: boolean }): Promise<boolean>;
   /** Reloads it, and its copies in slots. */
   reload(id: string): Promise<void>;
   close(id: string): void;

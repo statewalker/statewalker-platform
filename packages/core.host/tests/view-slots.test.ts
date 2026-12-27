@@ -18,13 +18,19 @@ import {
   Workspace,
   withCaller,
 } from "@statewalker/core.sdk";
-import { slot, text } from "@statewalker/core.sdk/a2ui";
+import { column, editorHead, slot, text } from "@statewalker/core.sdk/a2ui";
 import { s } from "@statewalker/core.sdk/schema";
 import type { ViewTarget } from "@statewalker/core.sdk/views";
 import { expect, test } from "vitest";
 import { RuntimeViews } from "../src/index.js";
 import { Subscriber } from "../src/testing.js";
-import { MAX_DEPTH, MAX_FILLINGS, MAX_RESULT, MAX_RESULTS_KEPT } from "../src/view-slots.js";
+import {
+  MAX_DEPTH,
+  MAX_FILLINGS,
+  MAX_RESULT,
+  MAX_RESULTS_KEPT,
+  viewKey,
+} from "../src/view-slots.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: view models are any JSON
 type Json = any;
@@ -39,10 +45,19 @@ const Again = token("again");
 /** Opens a view of the caller's own. */
 const ShowMine = token("mine");
 const Editor = token("editor");
-const Fails = token("fails");
+const Fails = commandToken("test/fails", {
+  title: "fails",
+  access: "read",
+  input: Any,
+  output: Any,
+});
 /** Answers `of`, opening nothing: with a view of its result, and without. */
-const Find = token("find");
+const Find = commandToken("test/find", { title: "find", access: "read", input: Any, output: Any });
 const Count = token("count");
+/** As `Count`, run as a text that names it is shown; and one that writes. */
+const Quick = commandToken("test/quick", { title: "Quick", access: "read", embed: "at-once" });
+const Headed = commandToken("test/headed", { title: "Headed", access: "read", embed: "at-once" });
+const Writes = commandToken("test/writes", { title: "Writes", access: "write" });
 /** Opens each of `ids`, `ms` later. */
 const Several = token("several");
 
@@ -108,6 +123,16 @@ async function setup(pages: Pages = {}) {
         runs.push("find");
         return of;
       }),
+      command(Quick, async (_, args) => (args as Json).of),
+      viewType({
+        type: "test/headed",
+        data: ["title"],
+        components: () => [column("root", ["head"]), ...editorHead("A file")],
+      }),
+      command(Headed, async (ctx) => ({
+        surfaceId: await ctx.get(Views).open({ id: "headed", type: "test/headed" }),
+      })),
+      command(Writes, async () => runs.push("writes")),
       command(Count, async (_, { of, ms }) => {
         const answer = typeof of === "string" ? latest[of] : of;
         const wait = typeof ms === "string" ? waits[ms] : ms;
@@ -127,6 +152,22 @@ async function setup(pages: Pages = {}) {
         data: [],
         async load() {},
         components: () => [slot("root", "body")],
+      }),
+      // its slots are those its text names, each with its call
+      viewType({
+        type: "test/text",
+        data: ["calls"],
+        async load({ data }) {
+          data.calls ??= [];
+        },
+        slots: ({ data }) =>
+          Object.fromEntries(
+            (data.calls as [string, Json][]).map(([c, args]) => [
+              JSON.stringify([c, args]),
+              { call: { command: c, args } },
+            ]),
+          ),
+        components: () => [text("root", "")],
       }),
       viewType({
         type: "test/fails",
@@ -743,4 +784,111 @@ test("the snapshot keeps the answers shown last, up to a size", async () => {
   const shown = inside(surfaceId);
   expect(shown).toHaveLength(4);
   expect(kept.map(({ id }) => id)).toEqual([surfaceId, ...shown.slice(-2)]);
+});
+
+type Call = [{ id: string }, Json];
+/** A text whose slots name `calls`, and how a page fills them. */
+async function textOf(calls: Call[]) {
+  const made = await setup();
+  const { hub, run, runs, inside, registry } = made;
+  const write = async (next: Call[]) => {
+    hub.update("text:a", { calls: next.map(([c, args]) => [c.id, args]) });
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  await hub.open({ id: "text:a", type: "test/text" });
+  await write(calls);
+  const fill = ([c, args]: Call, o: { go?: boolean; user?: string } = {}) =>
+    hub.fill({ slot: JSON.stringify([c.id, args]), in: "text:a" }, o.user ?? "ann", {
+      go: o.go,
+      known: (id) => registry.command(id),
+      run: (id, a, target) => run({ id }, a, target, `token-${o.user ?? "ann"}`),
+    });
+  const closed = () =>
+    inside("text:a").flatMap((id) => {
+      const all = hub.list().map((other) => hub.get(other));
+      return id.startsWith("(") ? all.filter((v) => `(${v?.params.reason})` === id) : [];
+    });
+  return { ...made, write, fill, closed, runs };
+}
+
+test("a slot's own call runs at once when its command says so, else once asked for", async () => {
+  const [now, later]: [Call, Call] = [
+    [Quick, { of: { n: 1 } }],
+    [Find, { q: "roof", of: { found: 3 } }],
+  ];
+  const { hub, fill, inside, closed, runs } = await textOf([now, later]);
+  expect(await fill(now)).toBe(true);
+  expect(held(hub, "text:a").map(({ data }) => data.result)).toEqual([{ n: 1 }]);
+  await fill(later);
+  expect(inside("text:a")).toContain("(asks)");
+  expect(runs).not.toContain("find");
+  const [ask] = closed();
+  expect(ask?.data).toMatchObject({ open: "Show", fill: { in: "text:a" } });
+  await fill(later, { go: true });
+  expect(inside("text:a").some((id) => id.startsWith("("))).toBe(false);
+  expect(held(hub, "text:a").map(({ data }) => data.words ?? data.result)).toEqual([
+    { n: 1 },
+    "roof: 3",
+  ]);
+  // what is there stays, and each member has their own
+  await fill(later);
+  expect(runs.filter((r) => r === "find")).toHaveLength(1);
+  await fill(now, { user: "bob" });
+  expect(held(hub, "text:a")).toHaveLength(3);
+});
+
+test("a slot's own call never writes, and a line says what is not shown", async () => {
+  const calls: Call[] = [
+    [Writes, {}],
+    [{ id: "test/none" }, {}],
+    [Quick, { of: {} }],
+    [Fails, {}],
+  ];
+  const { fill, inside, closed, runs } = await textOf(calls);
+  for (const call of calls) await fill(call, { go: true });
+  expect(inside("text:a")).toEqual(["(refused)", "(unknown)", "(empty)", "(failed)"]);
+  expect(runs).not.toContain("writes");
+  expect(closed().map((v) => v?.data.open)).toEqual(["", "", "", "Try again"]);
+  expect(closed()[1]?.data.reason).toContain("test/none");
+  // a slot the text does not name is not there
+  expect(await fill([Quick, { of: { n: 2 } }])).toBe(false);
+});
+
+test("what a changed text no longer names goes when its slots are next filled", async () => {
+  const [a, b]: [Call, Call] = [
+    [Quick, { of: { n: 1 } }],
+    [Quick, { of: { n: 2 } }],
+  ];
+  const { hub, fill, write } = await textOf([a]);
+  await fill(a);
+  await write([b]);
+  await fill(b);
+  expect(held(hub, "text:a").map(({ data }) => data.result)).toEqual([{ n: 2 }]);
+});
+
+test("what a slot's own call shows has no Close in its head", async () => {
+  const call: Call = [Headed, {}];
+  const { hub, fill, run } = await textOf([call]);
+  const parts = async (id: string) => {
+    const { port1, port2 } = new MessageChannel();
+    hub.serve(port1 as never, { user: "ann", readOnly: false, token: "token-ann" });
+    const tab = new Subscriber("tab", port2 as never);
+    await tab.until(() => tab.components(id).length);
+    port1.close();
+    port2.close();
+    return tab.components(id).map((c) => c.id);
+  };
+  await fill(call);
+  const [shown] = held(hub, "text:a");
+  expect(await parts(shown?.id as string)).toEqual(["root", "head", "head_title"]);
+  await run(Headed, {});
+  expect(await parts("headed")).toContain("head_close");
+});
+
+test("a file is the same one in its editor and where it is only shown", () => {
+  const uri = "resource://notes/a.md";
+  const key = viewKey({ id: `file:${uri}`, params: { uri } });
+  expect(viewKey({ id: `editor:${uri}`, params: { uri } })).toBe(key);
+  expect(viewKey({ id: `editor:${uri}#x/rich`, params: { uri } })).toBe(key);
+  expect(viewKey({ id: "file:resource://notes/b.md", params: { uri } })).not.toBe(key);
 });

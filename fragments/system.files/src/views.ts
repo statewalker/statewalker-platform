@@ -25,7 +25,7 @@ import {
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
-import { CODE_EDITOR, ID as FILES, FileContent, Text } from "./api.js";
+import { CODE_EDITOR, ID as FILES, FileContent, OpenResource, Text } from "./api.js";
 
 const TEXT_EDITOR = `${FILES}/text-editor`;
 const TextEditor = adapterToken<View<ViewRef>>(TEXT_EDITOR);
@@ -41,6 +41,9 @@ const NAMES: Record<string, string> = {
   "text/html": "view.html",
   "text/css": "view.css",
 };
+
+/** A file's name, which opens it: where nothing can show the file to read. */
+export const FILE_LINK = `${FILES}/file-link`;
 
 const shown = (r: Rendition) =>
   typeof r.body === "string"
@@ -82,6 +85,20 @@ export const views = () => [
       ...editorHead(bind("/title")),
       { id: "body", component: CODE_EDITOR, text: bind("/text"), uri: object.params.uri },
     ],
+  }),
+  viewType({
+    type: FILE_LINK,
+    data: ["name"],
+    async load(object, { workspace }) {
+      object.data.name = workspace.resource(object.params.uri).path.split("/").pop();
+    },
+    components: () => [...act("root", bind("/name"), "open", {}, "borderless")],
+    readerActions: ["open"],
+    actions: {
+      async open({ object, ctx }) {
+        await ctx.runtime.run(OpenResource, { uri: object.params.uri });
+      },
+    },
   }),
   provide(TextEditor, {
     level: "resource",

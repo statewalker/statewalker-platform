@@ -11,6 +11,7 @@
 import { viewType } from "@statewalker/core.sdk";
 import { Suggested, streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
+import { slotsIn } from "@statewalker/system.files/embeds";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
@@ -124,9 +125,15 @@ export const views = () => [
     title: "Chat",
     icon: "messages-square",
     on: [ChatsChanged],
-    // one for each tool's call: what it answered is shown there (`ShowAnswer`)
+    // one for each tool's call: what it answered is shown there (`ShowAnswer`); and one for each
+    // `view` block of the agent's messages, whose call runs as the page draws it
     slots: ({ data }) =>
-      Object.fromEntries(shownSteps(data).flatMap(({ call }) => (call ? [[call, {}]] : []))),
+      Object.assign(
+        {},
+        ...shownSteps(data).map(({ call, event }) =>
+          call ? { [call]: {} } : event.role === "agent" ? slotsIn(event.text) : {},
+        ),
+      ),
     data: [
       "session",
       "events",

@@ -6,13 +6,13 @@
 
 import type { Ctx, Provider, Resource, Workspace } from "@statewalker/core.sdk";
 import { ResourceView, Settings, Views } from "@statewalker/core.sdk";
-import { Editor } from "@statewalker/core.sdk/a2ui";
+import { Editor, fileRef, Inline } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID as FILES } from "./api.js";
 import { Refusal, resourceAt } from "./failures.js";
-import { RENDITION_VIEWER } from "./views.js";
+import { FILE_LINK, RENDITION_VIEWER } from "./views.js";
 
 /** "*.md=system.files/text-editor, image/*=org.statewalker.image/viewer": the editor of each pattern. */
 export const ASSOCIATIONS = `${FILES}/associations`;
@@ -97,6 +97,23 @@ export async function openEditor(ctx: Ctx, uri: string, editor?: string, focus =
   const id = await ctx.get(Views).open(isDefault ? ref : { ...ref, id: `${ref.id}#${chosen}` });
   if (focus) bringForward(ctx, id); // open before: its tab comes to the front
   return id;
+}
+
+/** The view that shows a file inside another view, only to read: what a fragment provides for it
+ * (`Inline`), else its best editor with nothing to type in (a viewer: images, PDF, Office), else its
+ * name, which opens it. */
+export async function inlineRef(workspace: Workspace, uri: string): Promise<ViewRef> {
+  const resource = resourceAt(workspace, uri);
+  const { registry } = resource;
+  if (registry.match(resource).some((p) => p.view === Inline.id))
+    return resource.view<ViewRef>(Inline).open();
+  for (const { id } of editorsOf(resource)) {
+    const ref = await resource.view<ViewRef>(Editor).openWith(id);
+    const type = registry.viewType(ref.type);
+    if (type && !type.fields?.length)
+      return { ...ref, ...fileRef(ref.type, resource.uri, ref.params) };
+  }
+  return fileRef(FILE_LINK, resource.uri);
 }
 
 /** Opens a view URI (`resource+<view>://…`) in the read-only rendition viewer, which reloads

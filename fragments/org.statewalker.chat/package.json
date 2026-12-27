@@ -65,6 +65,7 @@
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
+    "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
