@@ -36,5 +36,11 @@
   "session.files": "Fichiers et dossiers",
   "session.noFiles": "Aucun fichier de ce nom",
   "session.placeholderFiles": "Posez une question, @ désigne un fichier",
-  "session.failed": "Échec"
+  "session.failed": "Échec",
+  "session.placeholderPage": "Posez une question sur cette page",
+  "settings.under-pages.title": "Interroger une page sous son texte",
+  "settings.under-pages.description": "Affiche sous l’éditeur d’un fichier une discussion à son sujet, propre à chaque lecteur",
+  "error.no-page": "Indiquez le fichier de la page dans `about`",
+  "fillings.file.below.org.statewalker.chat/page": "Posez une question sur cette page",
+  "settingsGroups.chat.title": "Discussions"
 }

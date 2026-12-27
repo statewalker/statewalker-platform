@@ -357,29 +357,38 @@ it("deletes a session only once confirmed; shows the empty list", () => {
   expect(screen.getByText("No chats yet")).toBeTruthy();
 });
 
-it("keeps the newest message in sight, where scrollIntoView answers a promise (Chromium)", () => {
-  // jsdom has none: Chromium's, which answers a promise
-  const scroll = vi.fn(() => Promise.resolve());
+it("keeps the newest message in sight in its own area: the page it is in does not move", () => {
+  const scroll = vi.fn();
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
     value: scroll,
     configurable: true,
   });
+  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(900);
   const first = clientWith("v", { labels, events: [{ role: "user", text: "one", at: 1 }] });
-  const { rerender, unmount } = render(<ChatSession {...first.props} />);
-  const next = clientWith("v", {
-    labels,
-    events: [
-      { role: "user", text: "one", at: 1 },
-      { role: "agent", text: "two", at: 2 },
-    ],
-  });
-  // a new event: the effect runs again, its cleanup first; then the view closes
-  expect(() => {
-    rerender(<ChatSession {...next.props} />);
-    unmount();
-  }).not.toThrow();
-  expect(scroll).toHaveBeenCalled();
+  const { container } = render(<ChatSession {...first.props} />);
+  const area = container.querySelector("[data-radix-scroll-area-viewport]");
+  expect(area?.scrollTop).toBe(900);
+  expect(scroll).not.toHaveBeenCalled();
+  tall.mockRestore();
   delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
+
+it("in a page, is only where to write until something is said; by itself it fills its tab", () => {
+  const surface = { in: { view: "page", slot: "x" } };
+  const model = { labels, about: "resource://notes/a.md", events: [] as unknown[], surface };
+  const drawn = (more: object) => {
+    const { container } = render(<ChatSession {...clientWith("v", { ...model, ...more }).props} />);
+    const area = container.querySelector("[data-radix-scroll-area-viewport]")
+      ?.parentElement as HTMLElement;
+    return {
+      hidden: area.classList.contains("hidden"),
+      fills: !!container.querySelector(".sw-fill"),
+    };
+  };
+  expect(drawn({})).toEqual({ hidden: true, fills: false });
+  const events = [{ role: "user", text: "one", at: 1 }];
+  expect(drawn({ events })).toEqual({ hidden: false, fills: false });
+  expect(drawn({ surface: {} })).toEqual({ hidden: false, fills: true });
 });
 
 it("while an answer comes: Stop, and what is sent waits, can be taken back, and goes out after it", async () => {
@@ -619,7 +628,7 @@ it("tells the agent of `view` blocks in its own sessions, whose views draw them"
   ) as unknown as { create(workspace: object): AgentPluginApi };
   const { instructions } = plugin.create({ registry });
   const told = (thread?: string) =>
-    typeof instructions === "function" ? instructions({ thread }) : instructions;
+    typeof instructions === "function" ? instructions({ thread, user: "" }) : instructions;
   expect(told()).toBeUndefined();
   expect(told("org.example/1")).toBeUndefined();
   expect(told(threadOf("s1"))).toContain("x/list");

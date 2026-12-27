@@ -7,7 +7,8 @@
 //   - a call, or a view, already in the chain from the outermost view down is not shown again;
 //   - a chain is at most MAX_DEPTH slots deep: a call whose arguments change each time ends there;
 //   - an outermost view holds at most MAX_FILLINGS of them, for each member; one that goes on
-//     growing (a chat) says of what part each slot is (`ViewSlot.part`), and each part holds that.
+//     growing (a chat) says of what part each slot is (`ViewSlot.part`), and each part holds that;
+//     so does each thing a fragment shows in it unasked (`filling()`).
 // A link stands in the place of what is not shown.
 
 import type { SlotTarget, ViewRef } from "@statewalker/core.sdk/views";
@@ -91,8 +92,8 @@ export const resultId = (
 ): string => `result:${hashOf([call.command, call.args ?? {}, result, user])}`;
 export const isResultId = (id: string): boolean => /^(slot:[0-9a-z]+:)?result:/.test(id);
 
-/** FNV-1a over 64 bits: enough to tell the views and slots of a workspace apart. */
-function hashOf(value: unknown): string {
+/** A short name of `value`, the same for equal JSON: FNV-1a over 64 bits: enough to tell the views and slots of a workspace apart. */
+export function hashOf(value: unknown): string {
   let h = 0xcbf29ce484222325n;
   for (const ch of stableJson(value)) {
     h ^= BigInt(ch.codePointAt(0) as number);

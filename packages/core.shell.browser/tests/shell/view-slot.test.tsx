@@ -176,3 +176,40 @@ it("draws what is there without asking; Refresh and Show run it again, as the pa
     delete models["workbench-dialogs-ann"];
   }
 });
+
+it("shows under a title what a fragment shows in the slot, and nothing where there is nothing", () => {
+  vi.stubGlobal("IntersectionObserver", Sees);
+  run.mockClear();
+  models.noted = {
+    surface: { type: "t", filled: [{ slot: "side", name: "side x", title: "Links" }] },
+  };
+  try {
+    const drawn = () => render(<Slot {...props("noted", { name: "side" })} />);
+    // asked for as soon as it is seen
+    const first = drawn();
+    act(() => Sees.show());
+    expect(run).toHaveBeenCalledWith("workbench", {
+      name: "fill",
+      context: { view: "noted", slot: "side x" },
+    });
+    expect(screen.queryByText("Links")).toBeNull();
+    first.unmount();
+    models.shown = at("noted", "side x");
+    const { unmount } = drawn();
+    screen.getByText("Links");
+    screen.getByText("view shown");
+    unmount();
+    // a line nobody asked for is not drawn; one that says that it failed is
+    models.shown = { ...at("noted", "side x"), why: "repeated", reason: "Already shown above" };
+    const { container, unmount: gone } = drawn();
+    expect(container.textContent).toBe("");
+    gone();
+    models.shown = { ...at("noted", "side x"), why: "failed", fill: {} };
+    drawn();
+    screen.getByText("Links");
+  } finally {
+    vi.unstubAllGlobals();
+    delete models.shown;
+    delete models.noted;
+  }
+});

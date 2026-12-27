@@ -24,7 +24,7 @@ test("every command the api names is under the fragment's id", () => {
     .map((v) => v as { kind?: unknown; id?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command")
     .map((v) => v.id);
-  expect(keys.length).toBe(15);
+  expect(keys.length).toBe(16);
   for (const key of keys) expect(String(key).startsWith(`${api.ID}/`), String(key)).toBe(true);
 });
 
@@ -70,13 +70,17 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "viewType",
     // the help
     "adapter",
-    // the links: the chain's step, what follows moved files, three commands and the panel
+    // the links: the chain's step, what follows moved files, three commands and the panel;
     "adapter",
     "adapter",
     "command",
     "command",
     "command",
     "viewType",
+    // those of one note, under it
+    "command",
+    "viewType",
+    "filling",
     // the tags
     "adapter",
     "command",
@@ -90,6 +94,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
     // the daily note
     "command",
     "settingsGroup",
+    "setting",
     "setting",
     "setting",
     "setting",

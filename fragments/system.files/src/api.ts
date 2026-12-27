@@ -21,6 +21,9 @@ const { command, adapter, change } = declare(ID);
 /** The page component of a text editor (client.ts, on CodeMirror): `text` is bound to the view
  * object's draft field, `uri` names the file (its language). Mod-S runs the object's `save`. */
 export const CODE_EDITOR = "CodeEditor";
+/** The slot under a file in its editors: what fragments show there of the file (`filling()`), whose
+ * address is the view's `params.uri`. */
+export const BELOW_FILE = "file.below";
 
 export interface CodeEditorProps {
   text: string;

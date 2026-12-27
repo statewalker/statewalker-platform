@@ -33,6 +33,8 @@ import {
   ListSessions,
   NewSession,
   OpenSession,
+  PageChat,
+  pageChatView,
   RenameSession,
   SESSION_TYPE,
   SESSIONS_TYPE,
@@ -60,6 +62,33 @@ export const whose = (scope: CommandScope): string =>
 /** A session's thread on the agents' harness (statewalker/statewalker-root#943): each chat session
  * is a harness session of its member, which keeps its history. */
 export const threadOf = (id: string) => `${ID}/${id}`;
+
+/** The file `uri` names in the workspace, if it names one. */
+const fileAt = (workspace: Workspace, uri: unknown) => {
+  try {
+    const file = typeof uri === "string" ? workspace.resource(uri) : undefined;
+    return file?.path ? file : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** What the agent is told in a session of `user`'s about a page: which file that is. */
+export const pageOf = async (
+  workspace: Workspace,
+  { user, caller }: { user: string; caller?: string },
+  id: string,
+) => {
+  const session = await workspace.getFor(Chats, caller)?.find(user, id);
+  const file = fileAt(workspace, session?.about);
+  if (!file) return undefined;
+  // as its file tools take it
+  const path = JSON.stringify(`/${file.mount.name}/${file.path}`);
+  return [
+    `The user asks inside a page, the file ${path}: "this page" or "here" is that file.`,
+    "Read it before you answer about it: it may have changed since you read it last.",
+  ].join(" ");
+};
 
 /** The sessions whose running turn was stopped, until the view that sent it has read so: a
  * stopped turn ends as any other, with what was said so far. */
@@ -185,6 +214,18 @@ export const commands = () => [
   command(OpenSession, async (ctx, { id }) => {
     await theirs(ctx, OpenSession, id);
     return openSession(ctx, id);
+  }),
+  // asks nothing and keeps nothing yet: a page may show it to whoever reads
+  command(PageChat, async (ctx, { about }) => {
+    const uri = fileAt(ctx.workspace, about)?.uri;
+    if (!uri) return fail(PageChat, "no-page", {});
+    const user = whose(ctx);
+    const surfaceId = await ctx.get(Views).open({
+      id: pageChatView(user, uri),
+      type: SESSION_TYPE,
+      params: { user, about: uri },
+    });
+    return { surfaceId };
   }),
   // a command, not an action of the view: those wait for the turn that runs
   command(ShowAnswer, async (ctx, { view, call }) => {

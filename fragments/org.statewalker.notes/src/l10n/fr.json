@@ -48,7 +48,7 @@
   "settings.update-links.title": "Mettre à jour les liens quand des fichiers sont déplacés",
   "settings.update-links.description": "Modifie les liens vers un fichier, dans les notes que vous pouvez écrire, quand vous le renommez ou le déplacez",
   "help.links.title": "Liens entre les notes",
-  "help.links.text": "Une note mène à une autre par l’adresse de son fichier : `[la salle de la lampe](Project/Lamp%20room.md)`. `[[Lamp room]]` marche aussi : il nomme la note.\n\n**Liens** dans le menu Affichage ouvre un panneau qui suit la note où vous travaillez :\n\n- **Liens vers cette note** : où d’autres notes y mènent.\n- **Liens dans cette note** : où elle mène. Un fichier introuvable est signalé.\n- **Citée sans lien** : les lignes qui contiennent son nom.\n\nChoisissez une entrée pour ouvrir sa note.\n\nQuand vous renommez ou déplacez un fichier ou un dossier, les liens qui y mènent changent dans les notes que vous pouvez écrire, et un message dit combien. Paramètres › Notes désactive cela.",
+  "help.links.text": "Une note mène à une autre par l’adresse de son fichier : `[la salle de la lampe](Project/Lamp%20room.md)`. `[[Lamp room]]` marche aussi : il nomme la note.\n\n**Liens** dans le menu Affichage ouvre un panneau qui suit la note où vous travaillez :\n\n- **Liens vers cette note** : où d’autres notes y mènent.\n- **Liens dans cette note** : où elle mène. Un fichier introuvable est signalé.\n- **Citée sans lien** : les lignes qui contiennent son nom.\n\nChoisissez une entrée pour ouvrir sa note. Paramètres › Notes › **Liens sous chaque note** les affiche aussi sous le texte de chaque note.\n\nQuand vous renommez ou déplacez un fichier ou un dossier, les liens qui y mènent changent dans les notes que vous pouvez écrire, et un message dit combien. Paramètres › Notes désactive cela.",
   "help.links.keywords": "rétroliens, wiki, mention, renommer, déplacer, référence",
   "tags.label": "Étiquettes",
   "tags.none": "Ouvrez un fichier pour voir les étiquettes de son projet.",
@@ -76,5 +76,9 @@
   "help.tags.keywords": "libellé, catégorie, sujet, hashtag, classer",
   "help.daily.title": "Une note par jour",
   "help.daily.text": "**Note du jour** dans le menu Fichier ouvre la note du jour. Elle est créée la première fois, dans un fichier nommé d’après la date.\n\nParamètres › Notes donne :\n\n- **Dossier des notes du jour** : où elles sont, dans le premier projet.\n- **Modèle des notes du jour** : un fichier Markdown par lequel commence chaque nouvelle note. `{{date}}` y devient le jour.",
-  "help.daily.keywords": "journal, aujourd’hui, date, modèle"
+  "help.daily.keywords": "journal, aujourd’hui, date, modèle",
+  "views.links-of": "Liens",
+  "settings.links-below.title": "Liens sous chaque note",
+  "settings.links-below.description": "Affiche sous le texte d’une note ce qui y mène, où elle mène et qui la nomme",
+  "fillings.file.below.org.statewalker.notes/show-links-of": "Liens et mentions"
 }

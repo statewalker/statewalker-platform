@@ -10,23 +10,31 @@
 import {
   adapter,
   defineFragment,
+  filling,
   forward,
   provide,
+  setting,
+  settingsGroup,
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AgentPlugin, RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
+import { BELOW_FILE } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Chats, ID } from "./api.js";
-import { commands, threadOf } from "./commands.js";
+import { Chats, ID, PageChat } from "./api.js";
+import { commands, pageOf, threadOf } from "./commands.js";
 import { views } from "./views.js";
+
+/** The setting: a chat about the file, under its editor. */
+const UNDER_PAGES = "under-pages";
 
 /** What the agent is told of `view` blocks, with the commands that run as they are drawn. */
 const viewsToShow = (workspace: Workspace): string => {
   const { registry } = workspace;
   const shown = registry.commands().filter(({ id }) => {
     const { embed, access } = registry.command(id) ?? {};
-    return embed && access === "read";
+    // a chat in a chat helps nobody
+    return embed && access === "read" && id !== PageChat.id;
   });
   return [
     "Your answers are shown as Markdown. To show the user a live result among your words (a list",
@@ -50,6 +58,7 @@ const viewsToShow = (workspace: Workspace): string => {
 export default defineFragment({
   id: ID,
   title: "Chat",
+  settings: { [UNDER_PAGES]: false },
   requires: [L10n, Views, RunTurn, StopTurn],
   client: { source: "../client/client.tsx", components: ["ChatSession", "ChatSessions"] },
   contributes: [
@@ -66,6 +75,32 @@ export default defineFragment({
         instructions: ({ thread }) =>
           thread?.startsWith(threadOf("")) ? viewsToShow(workspace) : undefined,
       }),
+    }),
+    // which page a conversation is in
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: (workspace) => ({
+        name: "page",
+        instructions: ({ thread, ...by }) =>
+          thread?.startsWith(threadOf(""))
+            ? pageOf(workspace, by, thread.slice(threadOf("").length))
+            : undefined,
+      }),
+    }),
+    // under every file its editor shows, when the setting says so
+    filling(PageChat, {
+      slot: BELOW_FILE,
+      order: 10,
+      args: async ({ params }, ctx) =>
+        (await ctx.setting<boolean>(UNDER_PAGES)) ? { about: String(params.uri) } : undefined,
+    }),
+    settingsGroup({ id: "chat", title: "Chat", icon: "messages-square", order: 21 }),
+    setting({
+      key: UNDER_PAGES,
+      group: "chat",
+      title: "Ask about a page under it",
+      description: "Shows a chat about the file under its editor: each reader's own",
+      type: "boolean",
     }),
     ...views(),
     ...commands(),

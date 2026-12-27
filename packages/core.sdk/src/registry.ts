@@ -19,7 +19,7 @@ import type { AskCaller, MenuGroup, MenuItem, SettingSpec, SettingsGroup } from 
 import type { JsonSchema } from "./json-schema.js";
 import type { CallPlace, Principal } from "./runtime-api.js";
 import type { CommandAccess, CommandLabels, HttpRoute } from "./tokens.js";
-import type { ViewType } from "./views.js";
+import type { SlotFilling, ViewType } from "./views.js";
 
 /** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
  * whether the namespace's owner gave it (the fragment or a sidecar of it) or a pack. */
@@ -83,6 +83,8 @@ export interface Command extends CommandLabels {
   expose: readonly string[];
   /** Whether a page's text may have it run, and when (`CommandToken.embed`). */
   embed?: "at-once" | "once-asked";
+  /** The argument a text may leave out: its own file (`CommandToken.embedIn`). */
+  embedIn?: string;
   input?: JsonSchema;
   /** Its result's JSON Schema, when its token declares one. */
   output?: JsonSchema;
@@ -130,6 +132,7 @@ export class Registry {
   #viewTypes = new Map<string, ViewType & { source: string }>();
   #menus: (MenuItem & { source: string })[] = [];
   #menuGroups: (MenuGroup & { source: string })[] = [];
+  #fillings: (SlotFilling & { source: string })[] = [];
   #settingsGroups: (SettingsGroup & { source: string })[] = [];
   #settings: (SettingSpec & { source: string })[] = [];
   #bundles: Bundle[] = [];
@@ -194,6 +197,17 @@ export class Registry {
     })[])
       if (g.menu === menu && !byId.has(g.id)) byId.set(g.id, g);
     return [...byId.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
+  addFilling(filling: SlotFilling & { source: string }): void {
+    this.#fillings.push(filling);
+  }
+
+  /** What fragments show in `slot`, by order; what runs a command that is not there is left out. */
+  fillings(slot: string): (SlotFilling & { source: string })[] {
+    return this.#fillings
+      .filter((f) => f.slot === slot && this.#commands.has(f.command))
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }
 
   addMessages(bundle: Bundle): void {
@@ -326,6 +340,7 @@ export class Registry {
     for (const [id, t] of this.#viewTypes) if (t.source === source) this.#viewTypes.delete(id);
     this.#menus = this.#menus.filter((m) => m.source !== source);
     this.#menuGroups = this.#menuGroups.filter((g) => g.source !== source);
+    this.#fillings = this.#fillings.filter((f) => f.source !== source);
     this.#settingsGroups = this.#settingsGroups.filter((g) => g.source !== source);
     this.#settings = this.#settings.filter((s) => s.source !== source);
     this.#bundles = this.#bundles.filter((b) => b.source !== source);

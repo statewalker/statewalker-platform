@@ -18,6 +18,7 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 | `links` | Links of a Note | read | agent, mcp | `no-index` |
 | `mentions` | Mentions of a Note | read | agent, mcp | `no-index` |
 | `show-links` | Links | read |  |  |
+| `show-links-of` | Links and Mentions | read |  | `no-index` |
 | `tags` | Tags of the Notes | read | agent, mcp | `no-index` |
 | `tagged` | Notes with a Tag | read | agent, mcp | `no-index` |
 | `show-tags` | Tags | read |  |  |
@@ -27,7 +28,7 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 
 **View types**
 
-`org.statewalker.notes/notes`, `org.statewalker.notes/links-panel`, `org.statewalker.notes/tags-panel`, `org.statewalker.notes/map-panel`
+`org.statewalker.notes/notes`, `org.statewalker.notes/links-panel`, `org.statewalker.notes/links-of`, `org.statewalker.notes/tags-panel`, `org.statewalker.notes/map-panel`
 
 **Menu items and keys**
 
@@ -53,13 +54,14 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 | `org.statewalker.notes/sort` | `"added"` | Sort (choice, group `notes`) |
 | `org.statewalker.notes/copy-buttons` | `true` | Copy buttons (boolean, group `notes`) |
 | `org.statewalker.notes/update-links` | `true` | Update links when files move (boolean, group `notes`) |
+| `org.statewalker.notes/links-below` | `false` | Links under each note (boolean, group `notes`) |
 | `org.statewalker.notes/daily-folder` | `"Daily"` | Folder of the daily notes (string, group `notes`) |
 | `org.statewalker.notes/daily-template` | `""` | Template of the daily notes (string, group `notes`) |
 
 **Halves**
 
 - Server part (its fragment instance): `list`, `add`, `remove`.
-- Client half (`../client/client.tsx`): the components `NoteEditor`, `NoteLinks`, `NoteTags`, `NoteMap`.
+- Client half (`../client/client.tsx`): the components `NoteEditor`, `NoteLinks`, `LinksOfNote`, `NoteTags`, `NoteMap`.
 
 **Requires**
 
@@ -76,6 +78,7 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 - `links` (`{ uri }`) answers where other notes link to a Markdown note (`backlinks`: the file, the line, its text) and the links written in it (`links`: as written, the file each leads to and whether it is there). `mentions` answers the lines that hold its name without a link. Both are agents' and MCP's tools, name only files the caller may read, answer 200 places of a kind at most (100 mentions; `more` says there may be others), and fail `no-index` in an application without `org.statewalker.build`.
 - The links read are GitHub's (`[words](Folder/Lamp%20room.md#part)`, relative to the note, or from the top of the project with a `/`), `[name]: address`, and `[[Lamp room]]`, which names the file of that name nearest to the top of the project. Those in code and in the properties at the top of a note are text.
 - `show-links` (View > Links) opens the Links panel, one per member, at the right: it follows the note worked in, as the Outline does, and a click opens a note. It looks for the mentions once their part is opened.
+- `show-links-of` (`{ uri }`) shows the same for one note, to stand in a page (a `view` block). The setting `links-below` (off) shows it under every note in its editor, in the slot `BELOW_FILE` (`filling()`).
 - When a member renames or moves a file or a folder, the links to it are changed in the notes they may write, and the relative links of a moved note still lead where they did. Only the addresses change; the rest of the text stays as it was. A word in the place of an address that is no path and names no file stays as it is. The path of a file the mover may not see is written nowhere; a mover who does not see every file gets whole paths in the `[[names]]` that change, and a `[[name]]` that means a file they do not see stays. The mover alone is told how many notes changed, and how many keep an old link (one they may not write, or a `[[name]]` that can't hold the new one). The rename waits two seconds for this at most: in a large project whose files were not read yet, it goes on after the answer, also when a fragment is installed meanwhile. The setting `update-links` turns it off. Links from one project to another are left as they are.
 - The index is a step (`Step`) of the build fragment's chain: each note's links are kept as written, and follow the changes of the files.
 - Texts: English inline, French in the sidecar `org.statewalker.notes.l10n`.

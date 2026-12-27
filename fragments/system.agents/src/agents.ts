@@ -28,7 +28,14 @@ import {
   ID,
   VAULT_KEY,
 } from "./api.js";
-import { type HarnessRole, type MemberGrant, mint, registry, workspaceOf } from "./host.js";
+import {
+  type HarnessRole,
+  type MemberGrant,
+  mint,
+  registry,
+  sessionKey,
+  workspaceOf,
+} from "./host.js";
 import type { HarnessAnswer, HarnessApi, HarnessCall } from "./server.js";
 
 /** What the owner's provider kinds speak, and their defaults. */
@@ -267,7 +274,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       ...(turn ? { turn } : running?.turn ? { turn: running.turn } : {}),
     };
     registry().grants.set(ws, entry);
-    return { token: mint(member.user, ws), project: projects[0] as string };
+    return { token: mint(member.user, ws), project: projects[0] as string, ws };
   }
 
   async function startSession(user: string, token: string, project: string, thread?: string) {
@@ -422,43 +429,53 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     },
 
     async send(member, text, progress, host, thread) {
-      const { token, project } = await ready(member, host);
+      const { token, project, ws } = await ready(member, host);
       const at = Date.now();
       const mine: AgentEvent = { role: "user", text, at };
       progress?.([mine]);
       let session = await server.session(member.user, thread);
-      const post = (id: string) =>
-        call({
+      // the session this turn is in, by which the harness asks for its instructions
+      const own = registry().turns;
+      let inSession = "";
+      const post = (id: string) => {
+        inSession = sessionKey(ws, id);
+        if (host) own.set(inSession, host);
+        return call({
           method: "POST",
           path: `/v1/sessions/${encodeURIComponent(id)}/messages`,
           token,
           body: { content: text },
         });
+      };
       let posted!: (turnId: string | undefined) => void;
       const accepting = new Promise<string | undefined>((r) => (posted = r));
       const keys = turnKeys(member.user, thread);
       for (const key of keys) posting.set(key, accepting);
-      let accepted: Awaited<ReturnType<typeof post>> | undefined;
       try {
-        accepted = session ? await post(session) : undefined;
-        if (!session || (accepted && accepted.status === 404)) {
-          session = await startSession(member.user, token, project, thread);
-          accepted = await post(session);
+        let accepted: Awaited<ReturnType<typeof post>> | undefined;
+        try {
+          accepted = session ? await post(session) : undefined;
+          if (!session || (accepted && accepted.status === 404)) {
+            session = await startSession(member.user, token, project, thread);
+            accepted = await post(session);
+          }
+        } finally {
+          const id = (accepted?.body as { turn_id?: string } | undefined)?.turn_id;
+          posted(accepted && accepted.status < 400 && id ? String(id) : undefined);
+          forget(posting, keys, accepting);
         }
+        if (!accepted || accepted.status >= 400)
+          throw new Error(
+            String(
+              (accepted?.body as { error?: { message?: string } })?.error?.message ??
+                `the agent answered ${accepted?.status}`,
+            ),
+          );
+        const turnId = String((accepted.body as { turn_id: string }).turn_id);
+        return [mine, ...(await follow(member, token, turnId, at, [mine], progress, host, thread))];
       } finally {
-        const id = (accepted?.body as { turn_id?: string } | undefined)?.turn_id;
-        posted(accepted && accepted.status < 400 && id ? String(id) : undefined);
-        forget(posting, keys, accepting);
+        if (host) forget(own, [inSession], host);
       }
-      if (!accepted || accepted.status >= 400)
-        throw new Error(
-          String(
-            (accepted?.body as { error?: { message?: string } })?.error?.message ??
-              `the agent answered ${accepted?.status}`,
-          ),
-        );
-      const turnId = String((accepted.body as { turn_id: string }).turn_id);
-      return [mine, ...(await follow(member, token, turnId, at, [mine], progress, host, thread))];
     },
 
     async approvals(member) {

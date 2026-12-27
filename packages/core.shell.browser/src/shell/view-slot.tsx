@@ -11,6 +11,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -42,12 +43,29 @@ export function useInSlot(
   return useSyncExternalStore(subscribe, read).split("\n").filter(Boolean);
 }
 
+/** What fragments show in slot `name` of `surfaceId` (`/surface/filled`), each in one of its own. */
+function useFilled(
+  { client, surfaceId }: Pick<ComponentProps, "client" | "surfaceId">,
+  name: string,
+): readonly { name: string; title: string }[] {
+  const subscribe = useCallback((cb: () => void) => client.onChange(cb), [client]);
+  const read = () => {
+    const filled = pageSurfaces.filled(client.model(surfaceId));
+    return JSON.stringify(
+      filled.flatMap((f) => (f.slot === name ? [{ name: f.name, title: f.title }] : [])),
+    );
+  };
+  const said = useSyncExternalStore(subscribe, read);
+  return useMemo(() => JSON.parse(said), [said]);
+}
+
 export function Slot(p: Pick<ComponentProps, "client" | "surfaceId" | "props">) {
   const name = String(p.props.name ?? "");
   const mirror = useContext(SurfaceCtx)?.mirror;
   const tab = useTabId(p.surfaceId);
   const ids = useInSlot(p, name);
-  if (!mirror || !ids.length) return null;
+  const filled = useFilled(p, name);
+  if (!mirror || !(ids.length || filled.length)) return null;
   return (
     <div className="flex w-full min-w-0 flex-col gap-4" data-view-slot={name}>
       {ids.map((id) => (
@@ -59,6 +77,11 @@ export function Slot(p: Pick<ComponentProps, "client" | "surfaceId" | "props">) 
             </PanelId.Provider>
           </TabId.Provider>
         </section>
+      ))}
+      {filled.map((f) => (
+        <div key={f.name} className="px-4">
+          <Embed {...p} name={f.name} title={f.title} />
+        </div>
       ))}
     </div>
   );
@@ -82,12 +105,18 @@ const ASKED_AGAIN = [150, 300, 600, 1200, 2400, 5000];
 const LATE = 3;
 
 /** The slot `name` of `surfaceId`, whose own call runs once a reader sees it; `children` stand there
- * while nothing is shown, after a second. */
+ * while nothing is shown, after a second. With a `title`, a fragment shows it there (`filling()`):
+ * the title stands over it, and nothing where there is nothing to show. */
 export function Embed({
   name,
+  title,
   children,
   ...p
-}: Pick<ComponentProps, "client" | "surfaceId"> & { name: string; children?: ReactNode }) {
+}: Pick<ComponentProps, "client" | "surfaceId"> & {
+  name: string;
+  title?: string;
+  children?: ReactNode;
+}) {
   const { client, surfaceId } = p;
   const t = useT();
   const place = useRef<HTMLDivElement>(null);
@@ -95,7 +124,10 @@ export function Embed({
   const empty = !ids.length;
   const [late, setLate] = useState(false);
   // it says itself how it is asked for again
-  const asks = !empty && !!client.model(ids[0] as string)?.fill;
+  const first = empty ? undefined : client.model(ids[0] as string);
+  const asks = !!first?.fill;
+  // nobody wrote it there: that it has nothing to show is not worth a line
+  const quiet = title !== undefined && !!first?.why && !asks;
   useEffect(() => {
     const element = place.current;
     if (!empty || !element) return;
@@ -124,8 +156,11 @@ export function Embed({
   const again = t("embed.refresh", "Refresh");
   return (
     <div ref={place} className="group/embed relative min-h-px w-full min-w-0" data-embed={name}>
-      {empty ? late && children : <Slot {...p} props={{ name }} />}
-      {empty || asks ? null : (
+      {title && !empty && !quiet ? (
+        <h2 className="pb-1 font-medium text-muted-foreground text-xs">{title}</h2>
+      ) : null}
+      {empty ? late && children : quiet ? null : <Slot {...p} props={{ name }} />}
+      {empty || asks || quiet ? null : (
         <Button
           type="button"
           variant="ghost"

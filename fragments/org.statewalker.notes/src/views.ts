@@ -6,11 +6,14 @@
 import type { Ctx, Provider, Workspace } from "@statewalker/core.sdk";
 import { Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
+import type { View } from "@statewalker/core.sdk/views";
 import { L10n } from "@statewalker/system.l10n/api";
 import { OUTLINE_TYPE } from "@statewalker/system.workbench/api";
 import {
   AddNote,
   CopyNote,
+  LINKS_OF,
+  LINKS_OF_TYPE,
   LINKS_PANEL,
   LINKS_TYPE,
   LinksChanged,
@@ -135,10 +138,26 @@ export const notesView = viewType({
   },
 });
 
-/** A panel that follows what is worked in, one per member. Its data holds nothing of the notes: its
- * component asks for them, as its member, and again when `rev` changes. */
+/** What draws the links, tags or map of notes. Its data holds nothing of them: its component asks for
+ * them, as its member, and again when `rev` changes. */
+const asking = {
+  on: [LinksChanged],
+  data: ["rev", "labels"],
+  async load(object: View, ctx: Ctx) {
+    watchLinks(ctx);
+    object.data.rev = Number(object.data.rev ?? 0) + 1;
+    object.data.labels = Object.fromEntries(
+      await Promise.all(
+        Object.entries(LABELS).map(async ([key, english]) => [key, await ctx.t(key, english)]),
+      ),
+    );
+  },
+};
+
+/** A panel that follows what is worked in, one per member. */
 const panel = (type: string, title: string, icon: string, component: string) =>
   viewType({
+    ...asking,
     type,
     title,
     icon,
@@ -149,19 +168,21 @@ const panel = (type: string, title: string, icon: string, component: string) =>
         .map((beside) => ({ beside, side: "tab" as const })),
       { zone: "aside", width: 280 },
     ],
-    on: [LinksChanged],
-    data: ["rev", "labels"],
-    async load(object, ctx) {
-      watchLinks(ctx);
-      object.data.rev = Number(object.data.rev ?? 0) + 1;
-      object.data.labels = Object.fromEntries(
-        await Promise.all(
-          Object.entries(LABELS).map(async ([key, english]) => [key, await ctx.t(key, english)]),
-        ),
-      );
-    },
     components: () => [{ id: "root", component }],
   });
+/** The Links panel's content, for one note. */
+export const linksOfView = viewType({
+  ...asking,
+  type: LINKS_OF_TYPE,
+  title: "Links",
+  icon: "link",
+  data: [...asking.data, "uri"],
+  async load(object, ctx) {
+    object.data.uri = object.params.uri;
+    await asking.load(object, ctx);
+  },
+  components: () => [{ id: "root", component: LINKS_OF }],
+});
 export const linksView = panel(LINKS_TYPE, "Links", "link", LINKS_PANEL);
 export const tagsView = panel(TAGS_TYPE, "Tags", "tag", TAGS_PANEL);
 export const mapView = panel(MAP_TYPE, "Map of links", "waypoints", MAP_PANEL);
