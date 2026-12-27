@@ -137,6 +137,10 @@ const tools = { expose: ["agent", "mcp"] as const };
 /** Makes the project a repository (`git init`), or reopens the one it is. */
 export const Init = command("init", {
   title: "Git: Init",
+  description: "Makes a project a git repository.",
+  categories: ["Git"],
+  tags: ["git.commit"],
+  keywords: ["repository", "create", "version control"],
   ...tools,
   input: { project, branch: s.optional(branch) },
   output: s.object({ created: s.boolean() }),
@@ -144,6 +148,10 @@ export const Init = command("init", {
 });
 export const GetStatus = command("status", {
   title: "Git: Status",
+  description: "Lists the files changed since the last commit, and the current branch.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["changes", "modified", "version control"],
   access: "read",
   ...tools,
   input: { project },
@@ -154,6 +162,10 @@ export const GetStatus = command("status", {
  * diff text; `path` narrows it to one file. */
 export const Diff = command("diff", {
   title: "Git: Diff",
+  description: "Shows the lines changed since the last commit, in the project or in one file.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["changes", "compare", "patch", "version control"],
   access: "read",
   ...tools,
   input: {
@@ -167,6 +179,10 @@ export const Diff = command("diff", {
 /** Records the changes: with `paths`, those paths; without, every change (`git add -A`). */
 export const Commit = command("commit", {
   title: "Git: Commit",
+  description: "Records the changes of a project, all or some files, with a message.",
+  categories: ["Git"],
+  tags: ["git.commit"],
+  keywords: ["save", "changes", "version control"],
   ...tools,
   input: {
     project,
@@ -182,6 +198,10 @@ export const Commit = command("commit", {
 });
 export const Log = command("log", {
   title: "Git: Log",
+  description: "Lists the latest commits of a project.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["history", "changes", "version control"],
   access: "read",
   ...tools,
   input: { project, max, path: s.optional(path) },
@@ -190,6 +210,10 @@ export const Log = command("log", {
 });
 export const ListBranches = command("branches", {
   title: "Git: Branches",
+  description: "Lists the branches of a project.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["version control"],
   access: "read",
   ...tools,
   input: { project },
@@ -198,6 +222,10 @@ export const ListBranches = command("branches", {
 });
 export const CreateBranch = command("branch-create", {
   title: "Git: New Branch",
+  description: "Makes a new branch.",
+  categories: ["Git"],
+  tags: ["git.branches"],
+  keywords: ["version control"],
   ...tools,
   input: {
     project,
@@ -209,6 +237,10 @@ export const CreateBranch = command("branch-create", {
 });
 export const DeleteBranch = command("branch-delete", {
   title: "Git: Delete Branch",
+  description: "Deletes a branch.",
+  categories: ["Git"],
+  tags: ["git.branches"],
+  keywords: ["remove", "version control"],
   ...tools,
   input: { project, name: branch, force: flag("Delete it even if it is not merged") },
   output: s.object({ name: s.string() }),
@@ -217,6 +249,10 @@ export const DeleteBranch = command("branch-delete", {
 /** Checks a branch out (`git switch`); `create` makes it first, from HEAD. */
 export const Switch = command("switch", {
   title: "Git: Switch Branch",
+  description: "Switches a project to another branch, made first when asked.",
+  categories: ["Git"],
+  tags: ["git.branches"],
+  keywords: ["checkout", "version control"],
   ...tools,
   input: { project, name: branch, create: flag("Make the branch first, from HEAD") },
   output: s.object({ branch: s.string() }),
@@ -226,6 +262,10 @@ export const Switch = command("switch", {
  * `staged` restores the index instead of the working tree. */
 export const Restore = command("restore", {
   title: "Git: Restore",
+  description: "Puts files back as they were in the last commit, or in another one.",
+  categories: ["Git"],
+  tags: ["git.commit"],
+  keywords: ["undo", "revert", "discard", "checkout", "version control"],
   ...tools,
   input: {
     project,
@@ -243,6 +283,10 @@ export const Restore = command("restore", {
 
 export const ListRemotes = command("remotes", {
   title: "Git: Remotes",
+  description: "Lists the remote repositories of a project.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["github", "server", "origin"],
   access: "read",
   ...tools,
   input: { project },
@@ -251,6 +295,10 @@ export const ListRemotes = command("remotes", {
 });
 export const AddRemote = command("remote-add", {
   title: "Git: Add Remote",
+  description: "Adds a remote repository to a project.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["github", "server", "origin"],
   ...tools,
   input: {
     project,
@@ -262,6 +310,10 @@ export const AddRemote = command("remote-add", {
 });
 export const RemoveRemote = command("remote-remove", {
   title: "Git: Remove Remote",
+  description: "Takes a remote repository away from a project.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["github", "server", "origin"],
   ...tools,
   input: { project, name: remote },
   output: s.object({ name: s.string() }),
@@ -270,6 +322,10 @@ export const RemoveRemote = command("remote-remove", {
 /** Pushes a branch (the current one by default) to the remote's branch of the same name. */
 export const Push = command("push", {
   title: "Git: Push",
+  description: "Sends the commits of a branch to the remote repository.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["publish", "upload", "github"],
   ...tools,
   input: {
     project,
@@ -289,6 +345,10 @@ export const Push = command("push", {
 /** Fetches the remote's branch (the current one's name by default) and merges it. */
 export const Pull = command("pull", {
   title: "Git: Pull",
+  description: "Gets the commits of the remote repository and merges them.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["fetch", "update", "download", "github"],
   ...tools,
   input: { project, remote: s.optional(remote), branch: s.optional(branch), token },
   output: s.object({ head: s.optional(s.string()), status: s.string() }),
