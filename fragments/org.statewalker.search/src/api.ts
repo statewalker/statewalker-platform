@@ -17,6 +17,27 @@ export const MEANING = "meaning";
  * large as the texts). */
 export const PARTS = "parts";
 
+/** Of a project only, in its manifest's settings: whether it has an index (true by default), the
+ * extensions of the only files it takes, and the paths of those it leaves out. */
+export const INDEXED = "indexed";
+export const ONLY = "extensions";
+export const WITHOUT = "exclude";
+
+/** An index's kinds: of the words, always there, of the meaning (vectors), and of the parts of words
+ * (n-grams). */
+export type IndexKind = "words" | "meaning" | "parts";
+
+/** What a project's index is made of. */
+export interface IndexChoice {
+  /** Whether the project has an index. */
+  on: boolean;
+  kinds: IndexKind[];
+  /** Only files with these extensions; all when absent. */
+  extensions?: string[];
+  /** Not the files at or under these paths in the project. */
+  exclude?: string[];
+}
+
 /** The default and the largest number of results a search answers. */
 export const LIMIT = 10;
 export const MAX_LIMIT = 100;
@@ -49,7 +70,7 @@ export interface Hit extends Block {
 }
 
 /** An index as it stands. */
-export interface IndexStatus {
+export interface IndexStatus extends IndexChoice {
   /** Its project's folder. */
   project: string;
   /** The folder asked about, when `folders` names several. */
@@ -61,13 +82,27 @@ export interface IndexStatus {
   /** How many of its documents are found by meaning too: all of them once the background work is
    * done. Absent when search by meaning is off, or the application ships no model. */
   meaning?: number;
+  /** How many of its documents are found by parts of words too, when that is on. */
+  parts?: number;
+  /** Its files are read, or put into it, now. */
+  working: boolean;
+  /** How many files a step failed on: `unread` names them. */
+  failed?: number;
   /** How many files it left out, of the kinds that `unread` names. */
   unread?: number;
 }
 
-/** Why a file is not in its index: it holds no text, its pages are scanned (or empty), it is too large, it is protected (by a
- * password), or its text can't be had (damaged, or the server lacks what reading it needs). */
-export type UnreadReason = "kind" | "scanned" | "recognizing" | "size" | "protected" | "unreadable";
+/** Why a file is not in its index, or not in each kind of it: it holds no text, its pages are scanned (or empty), it is too large, it is protected (by a
+ * password), its text can't be had (damaged, or the server lacks what reading it needs), or a step failed on it
+ * (tried again when the file changes or the application starts). */
+export type UnreadReason =
+  | "kind"
+  | "scanned"
+  | "recognizing"
+  | "size"
+  | "protected"
+  | "unreadable"
+  | "failed";
 
 /** The files of an index's project it does not hold. */
 export interface UnreadFiles {
@@ -76,7 +111,7 @@ export interface UnreadFiles {
   /** The folder asked about, when `folders` names several. */
   folder?: string;
   /** The first of them (at most `MAX_UNREAD`), by path in the project. */
-  files: { path: string; reason: UnreadReason }[];
+  files: { path: string; reason: UnreadReason; error?: string }[];
   /** How many there are. */
   total: number;
   /** The project has more files than a scan lists: neither the index nor this list is whole. */
@@ -120,13 +155,24 @@ const HitSchema = s.object({
   snippet: s.string(),
   text: s.optional(s.string()),
 });
+const Kind = s.enum(["words", "meaning", "parts"]);
+const choiceShape = {
+  on: s.boolean(),
+  kinds: s.array(Kind),
+  extensions: s.optional(s.array(s.string())),
+  exclude: s.optional(s.array(s.string())),
+};
 const IndexStatusSchema = s.object({
+  ...choiceShape,
   project: s.string(),
   folder: s.optional(s.string()),
   documents: Count,
   blocks: Count,
   indexed: s.optional(s.number()),
   meaning: s.optional(Count),
+  parts: s.optional(Count),
+  working: s.boolean(),
+  failed: s.optional(Count),
   unread: s.optional(Count),
 });
 const UnreadFilesSchema = s.object({
@@ -135,7 +181,16 @@ const UnreadFilesSchema = s.object({
   files: s.array(
     s.object({
       path: s.string(),
-      reason: s.enum(["kind", "scanned", "recognizing", "size", "protected", "unreadable"]),
+      reason: s.enum([
+        "kind",
+        "scanned",
+        "recognizing",
+        "size",
+        "protected",
+        "unreadable",
+        "failed",
+      ]),
+      error: s.optional(s.string()),
     }),
   ),
   total: Count,
@@ -206,9 +261,10 @@ export const Search = command("search", {
  * the folder only. */
 export const Status = command("status", {
   title: "Search Indexes",
-  description: "Tells how many files the search has read in each project.",
-  categories: ["Search"],
-  tags: ["search.files"],
+  description:
+    "Tells how the index of each project stands: whether it is on, its kinds, how many files it holds, whether it is being updated, and how many files failed.",
+  categories: ["Indexes"],
+  tags: ["indexes.inspect"],
   keywords: ["index", "documents", "count"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -230,7 +286,13 @@ export const Status = command("status", {
  * `node_modules` are not listed: they hold tools' files, not the project's. */
 export const Unread = command("unread", {
   title: "Files Not Read",
+  description:
+    "Lists the files that the search can't find because their text could not be read, with the reason for each: scanned, protected, too large, damaged, a kind without text, or an index step that failed.",
+  categories: ["Indexes"],
+  tags: ["indexes.inspect"],
+  keywords: ["missing", "failed", "skipped", "scanned", "index"],
   access: "read",
+  expose: ["agent", "mcp"],
   input: {
     under: Under("Only under this folder"),
     folders: Folders,
@@ -242,23 +304,151 @@ export const Unread = command("unread", {
   errors: { "nothing-there": NothingThere },
 });
 
-/** Brings the indexes (or those of the files under a folder) up to date with their files;
- * `force` reads every file again. */
+/** Brings the indexes (or those of the files under a folder) up to date with their files. `force`
+ * reads every file again: for a person's own token, by whatever client, and not for one narrowed
+ * for an agent. With `wait: false` it answers at once, and the
+ * work goes on by itself (as a job, when it is long). */
 export const Reindex = command("reindex", {
   title: "Index Again",
+  description:
+    "Brings the indexes up to date with the files of all projects, or of one folder, and tells what was added, updated and removed. Changed files are indexed by themselves: use it when a search misses one. For a large project, don't wait: ask for the status later.",
+  categories: ["Indexes"],
+  tags: ["indexes.refresh"],
+  keywords: ["refresh", "update", "rebuild", "sync", "index"],
   access: "read",
+  expose: ["agent", "mcp"],
   input: {
     under: Under("Only the indexes of the files under this folder"),
-    force: s.optional(s.boolean({ description: "Read every file again" })),
+    force: s.optional(
+      s.boolean({ description: "Read every file again: long work, refused to an agent's token" }),
+    ),
+    wait: s.optional(
+      s.boolean({
+        description: "false: answer at once and go on in the background (default true)",
+      }),
+    ),
   },
-  output: s.object({ indexes: s.array(IndexReportSchema) }),
+  output: s.object({
+    indexes: s.array(IndexReportSchema, { description: "What was done, for each index" }),
+    started: s.optional(
+      s.array(s.string(), {
+        description: "The projects whose indexes are being brought up to date, with `wait: false`",
+      }),
+    ),
+  }),
   errors: { "nothing-there": NothingThere },
+});
+
+const ProjectName = s.string({
+  description: "The project: its name, or its folder (resource://…)",
+});
+const Kinds = (description: string) => s.optional(s.array(Kind, { description }));
+const Extensions = s.optional(
+  s.array(s.string(), {
+    description: 'Only files with these extensions ("md", "pdf"); an empty list for all',
+  }),
+);
+const Exclude = s.optional(
+  s.array(s.string(), {
+    description: "Not the files under these folders of the project; an empty list for none",
+  }),
+);
+/** The caller sees no project of that name. */
+const NotAProject = s.object({}, { description: "There is no such project" });
+const SeveralProjects = s.object(
+  { projects: s.string() },
+  { description: "Several projects have this name. Say which one by its folder: {projects}" },
+);
+const BadManifest = s.object(
+  {},
+  { description: "The project's manifest is damaged: it is to be put right by hand" },
+);
+const ChosenSchema = s.object({ project: s.string(), ...choiceShape });
+
+/** Turns a project's index on, of the kinds asked for, and starts to fill it. The choice is kept in
+ * the project's manifest. */
+export const CreateIndex = command("create-index", {
+  title: "Create Index",
+  description:
+    "Gives a project an index, so that its files are found by a search, and starts to fill it. You choose what it is made of: words, meaning, parts of words, and which files it takes. The status tells when it is ready.",
+  categories: ["Indexes"],
+  tags: ["indexes.manage"],
+  keywords: ["enable", "add", "vector", "full-text", "n-gram", "embeddings"],
+  access: "write",
+  expose: ["agent", "mcp"],
+  input: {
+    project: ProjectName,
+    kinds: Kinds(
+      "What to find by: words (always), meaning, parts (of words). The application's settings when absent",
+    ),
+    extensions: Extensions,
+    exclude: Exclude,
+  },
+  output: s.object({ index: ChosenSchema }),
+  errors: {
+    "not-a-project": NotAProject,
+    "several-projects": SeveralProjects,
+    "bad-manifest": BadManifest,
+  },
+});
+
+/** Changes what a project's index is made of: only what differs is made or dropped. */
+export const UpdateIndex = command("update-index", {
+  title: "Change Index",
+  description:
+    "Changes what the index of a project is made of: its kinds, and which files it takes. What you leave out stays as it is.",
+  categories: ["Indexes"],
+  tags: ["indexes.manage"],
+  keywords: ["configure", "vector", "full-text", "n-gram", "exclude", "extensions"],
+  access: "write",
+  expose: ["agent", "mcp"],
+  input: {
+    project: ProjectName,
+    kinds: Kinds("What to find by, these and no others: words (always), meaning, parts (of words)"),
+    extensions: Extensions,
+    exclude: Exclude,
+  },
+  output: s.object({ index: ChosenSchema }),
+  errors: {
+    "not-a-project": NotAProject,
+    "several-projects": SeveralProjects,
+    "bad-manifest": BadManifest,
+    "no-index": s.object({}, { description: "The project has no index: create it first" }),
+  },
+});
+
+/** Drops a project's index, or some kinds of it, and leaves it off. */
+export const RemoveIndex = command("remove-index", {
+  title: "Remove Index",
+  description:
+    "Deletes the index of a project, or only some kinds of it, and leaves it off: a search finds nothing there any more. The files stay, and the index can be created again.",
+  categories: ["Indexes"],
+  tags: ["indexes.manage"],
+  keywords: ["delete", "disable", "drop", "clear"],
+  access: "write",
+  expose: ["agent", "mcp"],
+  input: {
+    project: ProjectName,
+    kinds: Kinds("Only these kinds (meaning, parts); the whole index when absent, or with words"),
+  },
+  output: s.object({ index: ChosenSchema }),
+  errors: {
+    "not-a-project": NotAProject,
+    "several-projects": SeveralProjects,
+    "bad-manifest": BadManifest,
+  },
 });
 
 /** A document's block, with its text, as the caller may read it; `key` absent: its first. */
 export const GetBlock = command("block", {
   title: "Block",
+  description:
+    "Reads the whole text of one section of a document that a search found, by the document's address and the section's key.",
+  categories: ["Search"],
+  tags: ["search.files"],
+  keywords: ["read", "section", "page", "passage", "text"],
   access: "read",
+  expose: ["agent", "mcp"],
   input: {
     uri: s.string({ description: "The document (resource://…)" }),
     key: s.optional(s.string({ description: "The block's key; its first when absent" })),
@@ -368,5 +558,6 @@ const same = <_ extends true>() => {};
 same<Same<Infer<typeof HitSchema>, Hit>>();
 same<Same<Infer<typeof IndexStatusSchema>, IndexStatus>>();
 same<Same<Infer<typeof UnreadFilesSchema>, UnreadFiles>>();
+same<Same<Infer<typeof ChosenSchema>, IndexChoice & { project: string }>>();
 same<Same<Infer<typeof IndexReportSchema>, IndexReport>>();
 same<Same<Infer<typeof BlockTextSchema>, BlockText>>();

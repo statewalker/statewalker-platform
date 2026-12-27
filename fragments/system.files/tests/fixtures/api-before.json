@@ -1785,6 +1785,10 @@
                   },
                   "additionalProperties": {}
                 },
+                "damaged": {
+                  "type": "boolean",
+                  "description": "Its manifest is not a JSON object: a person is to put it right"
+                },
                 "natures": {
                   "type": "array",
                   "items": {
@@ -2432,6 +2436,10 @@
     "kind": "adapter",
     "id": "system.files/changes"
   },
+  "ProjectManifests": {
+    "kind": "adapter",
+    "id": "system.files/manifests"
+  },
   "ProjectFiles": {
     "kind": "adapter",
     "id": "system.files/project"
@@ -2478,6 +2486,10 @@
                 "type": "string"
               },
               "additionalProperties": {}
+            },
+            "damaged": {
+              "type": "boolean",
+              "description": "Its manifest is not a JSON object: a person is to put it right"
             },
             "natures": {
               "type": "array",
@@ -2561,6 +2573,10 @@
                   "type": "string"
                 },
                 "additionalProperties": {}
+              },
+              "damaged": {
+                "type": "boolean",
+                "description": "Its manifest is not a JSON object: a person is to put it right"
               },
               "natures": {
                 "type": "array",

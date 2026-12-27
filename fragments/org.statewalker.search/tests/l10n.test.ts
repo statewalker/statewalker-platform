@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import * as api from "../src/api.js";
 
 const SRC = join(import.meta.dirname, "..", "src");
 const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
@@ -13,6 +14,12 @@ const asked = readdirSync(SRC)
   .filter((f) => f.endsWith(".ts"))
   .flatMap((f) => [...readFileSync(join(SRC, f), "utf8").matchAll(/\bt\(\s*"([^"]+)"/g)])
   .map((m) => m[1] as string);
+// the codes of the errors its commands declare
+const errors = Object.values(api).flatMap((token) =>
+  typeof token === "object" && "errors" in token
+    ? Object.keys(token.errors ?? {}).map((code) => `error.${code}`)
+    : [],
+);
 const KEYS = [
   ...new Set([
     ...asked,
@@ -29,8 +36,7 @@ const KEYS = [
     "help.search.keywords",
     "settings.parts.title",
     "settings.parts.description",
-    "error.nothing-there",
-    "error.bad-pattern",
+    ...errors,
   ]),
 ].sort();
 

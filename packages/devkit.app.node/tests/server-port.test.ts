@@ -59,6 +59,8 @@ test("freePort gives a port nothing listens on", async () => {
   const ports = await Promise.all([freePort(), freePort(), freePort()]);
   expect(ports).not.toContain(taken);
   for (const port of ports) {
+    // not one the system may hand to the server's own other listeners meanwhile
+    expect(port).toBeLessThan(32_768);
     // nothing answers there
     await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toThrow();
   }

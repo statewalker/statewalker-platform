@@ -68,7 +68,13 @@ test("by a category and by tags; with nothing asked for, the categories", async 
   app = await start();
   const { commands, categories } = await app.ok(app.agent, FindCommands);
   expect(commands).toEqual([]);
-  expect(categories.map((c: Json) => c.name)).toEqual(["Build", "Files", "Projects", "Search"]);
+  expect(categories.map((c: Json) => c.name)).toEqual([
+    "Build",
+    "Files",
+    "Indexes",
+    "Projects",
+    "Search",
+  ]);
   const builds = await app.ok(app.agent, FindCommands, { category: "build" });
   expect(ids(builds)).toEqual(expect.arrayContaining(["org.statewalker.build/build"]));
   expect(builds.commands).toHaveLength(categories[0].commands);
@@ -114,7 +120,8 @@ test("each caller finds what they may ask for", async () => {
   const [agent, bob, alice] = await Promise.all([app.agent, app.bob, app.alice].map(all));
   // an agent: only what is exposed to agents
   expect(agent).toContain("system.files/write");
-  expect(agent).not.toContain("org.statewalker.search/reindex");
+  expect(agent).toContain("org.statewalker.search/reindex");
+  expect(agent).not.toContain("org.statewalker.search/show");
   // a viewer: only what reads
   expect(bob).toContain("org.statewalker.search/reindex");
   expect(bob).not.toContain("system.files/write");

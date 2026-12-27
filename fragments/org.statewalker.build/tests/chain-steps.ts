@@ -22,6 +22,9 @@ export const gate = {
   delay: 0,
   batch: undefined as number | undefined,
   off: false,
+  /** Heard when "letters" was asked for its builders, and what its answer waits for. */
+  asked: () => {},
+  answers: Promise.resolve(),
 };
 /** What reads the `.one` files takes one at a time, and refuses the others as busy. */
 export const reader = { reads: 0, refused: 0, stuck: false, takes: 20 };
@@ -149,8 +152,11 @@ export default defineFragment({
       create: () => ({
         id: LETTERS,
         ...(gate.batch !== undefined && { batch: gate.batch }),
-        builders: async ({ pieces }) =>
-          gate.off
+        builders: async ({ pieces }) => {
+          const { off } = gate;
+          gate.asked();
+          await gate.answers;
+          return off
             ? []
             : [
                 {
@@ -164,7 +170,8 @@ export default defineFragment({
                     ctx.emit("letters", ctx.key, ((await pieces(ctx.key)) ?? []).join("").length);
                   },
                 },
-              ],
+              ];
+        },
       }),
     }),
     command(State, (ctx, { project }) => ctx.get(Products).state(uriOf(project))),
