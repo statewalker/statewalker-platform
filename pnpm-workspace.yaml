@@ -109,6 +109,8 @@ catalog:
   htl: ^1.0.0
   "marked": ^16.0.0
   wrangler: ^4.150.0
+  # the imports of an installed client half, linked in the page (core.shell.browser)
+  es-module-lexer: ^2.3.2
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1
   # MCP 2026-07-28 (statewalker/statewalker-root#921): the official client, and Ajv for the
   # conformance test against the specification's schema.

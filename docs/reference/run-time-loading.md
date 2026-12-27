@@ -28,7 +28,7 @@ An archive is a folder with `fragment.json` and one module per half:
 
 `fragment.json` has the fragment's id and version, and each half's file, SHA-256 hash and remaining imports. The same source always gives the same hashes.
 
-The platform's modules (`@statewalker/core.*`, and the `/api` entries of other fragments) are not bundled. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Every other library is bundled in.
+The platform's modules (`@statewalker/core.*`, and the `/api` entries of other fragments) are not bundled. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Every other library is bundled in. The client half imports the modules the page shares, listed in `PAGE_SPECIFIERS`, and bundles the rest.
 
 `buildRepositoryArchives(folders)` builds many fragments against one set of shared modules.
 
@@ -68,6 +68,27 @@ Within its runtime, an installed fragment can do what the runtime can: read its 
 **On CellB, keep the variables out of `process.env`.** With `nodejs_compat`, CellB copies the Worker's text variables, `AUTH_SECRET_KEY` included, into the `process.env` of its process, and loaded code reads the same one. Set `nodejs_compat_do_not_populate_process_env` beside it, as in the configuration below, and don't pass the signing key in the environment of the CellB process.
 
 An upgrade restarts the facet and keeps its data. So does removing the fragment and installing it again, unless its data was erased on removal.
+
+## Views of installed fragments
+
+A view made of the standard components needs nothing more: the page draws it. A view with a React component of its own needs the archive's client half in the page. Turn it on in the application's build:
+
+```ts
+// scripts/build.ts
+appBuilder({ root, catalog, fragmentFolder, runtimeRelease: { catalog: "catalog.ts" }, installedClients: true });
+```
+
+`buildWeb` then writes the page's shared modules: React, the platform's modules and its component library. When the page starts, it reads the client half of each installed fragment from the runtime, checks it against its hash, links its imports to those modules and runs it. An address the runtime did not issue is refused.
+
+**The code runs in the page with the session of the person signed in.** So it is off by default, and runs for the runtime's owner only. Everyone who may install fragments in a runtime can then act as its owner, in the owner's other runtimes too, and so can the code of a fragment already installed there. Turn it on only where you trust them all that much.
+
+When a client half does not run, the page starts without it and shows the reason in place of its views: the application does not allow it, the person is not the owner, or the code failed to load. An import the page does not share is named there.
+
+Limits:
+
+- An installed or upgraded client half is loaded the next time the page is opened.
+- The page's styles are built with the application: a Tailwind class that only the installed fragment uses has no effect. Use the components of `@statewalker/core.ui.view-shadcn` and inline styles.
+- The `entries` of a client half, the fragment's `assets`, and the workers and WebAssembly files a library loads from beside itself are not in archives.
 
 ## Workflows of loaded fragments
 

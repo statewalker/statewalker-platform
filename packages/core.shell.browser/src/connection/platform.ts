@@ -181,9 +181,16 @@ async function tokenFor(name: string): Promise<string> {
   return token;
 }
 
+let signedName = "";
+/** Whether the person of this page owns its runtime. On a host that needs no login every call is
+ * the owner's. */
+export const ownsRuntime = async (): Promise<boolean> =>
+  (await needsNoLogin()) || (!!signedName && RUNTIME.split("/")[0] === signedName);
+
 /** The page runs as `signed` from now on: its own runtime is theirs, unless the address names
  * another. */
 export function signedInAs({ name, token, runtime }: SignedIn): void {
+  signedName = name;
   tokens.set(PERSON, Promise.resolve(token));
   if (runtime) RUNTIME = runtime;
   else if (!params.get("runtime")) RUNTIME = `${name}/${RUNTIME.split("/").slice(1).join("/")}`;
