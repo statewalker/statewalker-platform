@@ -15,6 +15,7 @@
     "model": "node ../../fragments/org.statewalker.search/scripts/ship-model.ts .",
     "ocr": "node ../../fragments/org.statewalker.ocr/scripts/ship-ocr.ts .",
     "serve": "node scripts/run.ts serve",
+    "sessions": "node scripts/run.ts sessions",
     "node": "node scripts/run.ts node",
     "workerd": "node scripts/run.ts workerd",
     "cloudflare": "node scripts/run.ts cloudflare",

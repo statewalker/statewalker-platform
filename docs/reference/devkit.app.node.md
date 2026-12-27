@@ -61,7 +61,7 @@ A `HostApp` describes the application:
 | --- | --- |
 | `host` | Which host this is |
 | `api(kind, name, method, …args)` | Calls the runtime |
-| `connect(runtime, kind?)` | A page's connection. `Subscriber` of `core.host/testing` reads views from it |
+| `connect(runtime, kind?, token?)` | A page's connection, as the runtime's owner, or as the user of a session `token` (not in the browser). It rejects when the runtime does not let them in. `Subscriber` of `core.host/testing` reads views from it |
 | `restart()` | Puts everything to sleep, or restarts the host |
 | `mounts` | Storages of this host to try, with a way to check their files |
 | `s3` | A bucket to write to, when an S3 server answers at `S3_TEST_ENDPOINT` (`http://127.0.0.1:9000` by default). The bucket is created there |

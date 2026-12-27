@@ -6,6 +6,9 @@
 //            then the notes application in two tabs of one server runtime (attach)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person: node and cellb
 //            answer /api on this server; browser serves only files, the tab runs CellB
+//   `node scripts/run.ts sessions <host> [sessions] [rounds]`  100 sessions of four users with
+//            different roles, all at work at once on one server (scripts/sessions.ts), on every host
+//            but the browser, whose tab serves its own user only (statewalker-platform#742)
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/ (statewalker-platform#338)
 
@@ -22,6 +25,7 @@ import {
 import { catalog } from "../catalog.ts";
 import { app } from "./build.ts";
 import { scenario } from "./scenario.ts";
+import { sessionsScenario } from "./sessions.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window and JSON replies
 type Json = any;
@@ -337,7 +341,13 @@ if ((HOSTS as readonly string[]).includes(command)) {
   });
   console.log("\nOK: every step passed");
 } else if (command === "serve") await serve(app, kind, Number(port));
-else if (command === "screenshots") {
+else if (command === "sessions") {
+  if (kind === "browser" || !(HOSTS as readonly string[]).includes(kind))
+    throw new Error(`sessions: a host among ${HOSTS.filter((h) => h !== "browser").join(", ")}`);
+  const [sessions = 100, rounds = 3] = process.argv.slice(4).map(Number);
+  await runOnHost(app, kind as Host, (run) => sessionsScenario(run, { sessions, rounds }));
+  console.log("\nOK: every step passed");
+} else if (command === "screenshots") {
   const notesView = (page: Json) => page.locator('[data-panel="notes"]');
   await pageScreenshots(app, [
     // its layout: the explorer and the notes
@@ -363,4 +373,7 @@ else if (command === "screenshots") {
       act: (page) => page.getByText("Explorer").first().waitFor(),
     },
   ]);
-} else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);
+} else
+  throw new Error(
+    `Unknown command "${command}": ${HOSTS.join(", ")}, serve, sessions or screenshots`,
+  );

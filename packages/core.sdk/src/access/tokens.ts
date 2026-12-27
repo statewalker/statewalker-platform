@@ -171,6 +171,28 @@ function agentOf(verified: VerifiedBiscuit): string | undefined {
   return undefined;
 }
 
+/** The tokens whose signature held, by the key that signed them and their text, the latest asked for
+ * last. Checking a signature takes milliseconds, and a session brings the same token with every
+ * call, to the edge and to its runtime. A signature that held always holds; what can change (the
+ * time, what was revoked, the rights) is no part of it. */
+const signatures = new Map<string, VerifiedBiscuit>();
+const MAX_SIGNATURES = 1000;
+/** The longest token kept, in characters: its holder may add blocks to it without end. */
+const MAX_KEPT = 4096;
+
+/** The token once its signature holds; throws otherwise. */
+function signedBy(publicKey: string, token: string): VerifiedBiscuit {
+  const key = `${publicKey} ${token}`;
+  const known = signatures.get(key);
+  const verified = known ?? Biscuit.fromBase64(token).verify(unhex(publicKey));
+  if (token.length > MAX_KEPT) return verified;
+  if (known) signatures.delete(key);
+  else if (signatures.size >= MAX_SIGNATURES)
+    signatures.delete(signatures.keys().next().value as string);
+  signatures.set(key, verified);
+  return verified;
+}
+
 /** The token's user and teams, once its signature holds and it has not expired; throws a 401
  * otherwise. A team named in a narrowing block counts for nothing. */
 export function verifyToken(
@@ -181,7 +203,7 @@ export function verifyToken(
   if (!token) throw new AuthError(401, "No token");
   let verified: VerifiedBiscuit;
   try {
-    verified = Biscuit.fromBase64(token).verify(unhex(publicKey));
+    verified = signedBy(publicKey, token);
   } catch {
     throw new AuthError(401, "Not a token of this platform");
   }

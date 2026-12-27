@@ -183,6 +183,21 @@ Its `tests/` run on Node in the `ci` job:
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
 - `tests/token-types.ts` is checked by `tsc`, not run.
 
+**Many sessions at once** ([scripts/sessions.ts](scripts/sessions.ts), `pnpm sessions workerd`; the
+CI jobs `many sessions (workerd)`, `(cellb)`, `(bun)` and `(cloudflare)`): 100 sessions of four users, each with its
+own token and WebSockets, all with requests in flight at once on one server. Each user has an app
+runtime of their own, two of them with files only, and in a shared one Alice is the owner, Bob an
+editor, Carol a viewer, and Dave is not a member.
+
+- Every text written names who may see it, and every reply and every frame of every session is
+  searched for texts its user may not see.
+- What a role forbids is refused; hidden folders stay hidden, in searches too; each member's
+  search and jobs views reach that member only; no write is lost.
+- Access taken back closes the sessions that are open; after a restart all sessions come back at
+  once to what was there.
+
+`pnpm sessions workerd 8 1` runs 8 sessions for one round.
+
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
