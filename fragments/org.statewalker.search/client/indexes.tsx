@@ -23,6 +23,8 @@ import { asMember, fill, type Labels, LeftOut } from "./shared.js";
 
 /** How often the panel asks again while an index is being made (ms). */
 const WORKING_MS = 2000;
+/** How soon it asks again after it got no answer (ms). */
+const FAILED_MS = 5000;
 
 /** A project's index as the panel shows it. */
 interface Row extends IndexStatus {
@@ -52,6 +54,14 @@ async function rowsOf(run: ClientContext["run"]): Promise<Row[]> {
   }));
 }
 
+/** The kinds that a project's index is made of at this moment. */
+async function kindsOf(project: string): Promise<IndexKind[]> {
+  const now = (await asMember()?.(Status.id, { under: project })) as
+    | { indexes: IndexStatus[] }
+    | undefined;
+  return now?.indexes.find((i) => i.project === project)?.kinds ?? [];
+}
+
 /** The kinds chosen beside the words, which every index has. */
 const EXTRA = ["meaning", "parts"] as const;
 
@@ -63,40 +73,48 @@ const unfinished = (row: Row) =>
 
 const listOf = (text: string) => text.split(/[,;]/).flatMap((part) => part.trim() || []);
 
-/** What is typed in the form of an index's files, until it is saved. */
-interface Draft {
-  extensions: string;
-  exclude: string;
+const FILES = ["extensions", "exclude"] as const;
+type Files = Record<(typeof FILES)[number], string>;
+
+/** What is typed in the form of an index's files, until it is saved, and what it started from. */
+interface Draft extends Files {
+  of: Files;
 }
-const isDraft = (value: unknown) =>
-  ["extensions", "exclude"].every(
-    (k) => typeof (value as Draft | null)?.[k as keyof Draft] === "string",
-  );
+const areFiles = (value: unknown) =>
+  FILES.every((k) => typeof (value as Files | null | undefined)?.[k] === "string");
+const isDraft = (value: unknown) => areFiles(value) && areFiles((value as Draft).of);
 
 /** Which files an index takes: said, and chosen in a form. */
 function FilesTaken({
   surfaceId,
   row,
   labels,
+  busy,
   save,
 }: {
   surfaceId: string;
   row: Row;
   labels: Labels;
+  busy: boolean;
   /** Absent for a member who may not choose. */
-  save?: (files: { extensions: string[]; exclude: string[] }) => Promise<boolean>;
+  save?: (files: Partial<Record<keyof Files, string[]>>) => Promise<boolean>;
 }) {
   const part = `files:${row.project}`;
   const [draft, setDraft] = useViewState<Draft | null>(surfaceId, part, null, isDraft);
-  const now = () => ({
-    extensions: row.extensions?.join(", ") ?? "",
-    exclude: row.exclude?.join(", ") ?? "",
-  });
+  const started = (): Draft => {
+    const of = {
+      extensions: row.extensions?.join(", ") ?? "",
+      exclude: row.exclude?.join(", ") ?? "",
+    };
+    return { ...of, of };
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!draft) return;
-    const files = { extensions: listOf(draft.extensions), exclude: listOf(draft.exclude) };
-    if (await save?.(files)) setDraft(null);
+    // only what was changed here: the other may have been chosen anew by someone else since
+    const changed = FILES.filter((k) => draft[k] !== draft.of[k]);
+    const files = Object.fromEntries(changed.map((k) => [k, listOf(draft[k])]));
+    if (!changed.length || (await save?.(files))) setDraft(null);
   };
   const said = [
     row.extensions ? fill(labels.only, { list: row.extensions.join(", ") }) : labels.all,
@@ -113,7 +131,7 @@ function FilesTaken({
             variant="ghost"
             aria-expanded={!!draft}
             aria-label={`${labels.choose} ${row.name}`}
-            onClick={() => setDraft(draft ? null : now())}
+            onClick={() => setDraft(draft ? null : started())}
           >
             {labels.choose}
           </Button>
@@ -133,7 +151,7 @@ function FilesTaken({
             aria-label={labels.exclude}
             onChange={(e) => setDraft({ ...draft, exclude: e.target.value })}
           />
-          <Button type="submit" size="sm" className="self-start">
+          <Button type="submit" size="sm" className="self-start" disabled={busy}>
             {labels.save}
           </Button>
         </form>
@@ -141,6 +159,9 @@ function FilesTaken({
     </div>
   );
 }
+
+/** Runs a command on a project's index; whether it did. `args` may be read first. */
+type Act = (command: { id: string }, args: object | (() => Promise<object>)) => Promise<boolean>;
 
 function IndexItem({
   surfaceId,
@@ -158,7 +179,7 @@ function IndexItem({
   /** A command of this row runs. */
   busy: boolean;
   error?: string;
-  act: (command: { id: string }, args: object) => Promise<boolean>;
+  act: Act;
 }) {
   const { project, name, kinds, documents } = row;
   const chooses = !reader && row.chosen;
@@ -168,8 +189,11 @@ function IndexItem({
     if (made === undefined) return kind === "meaning" ? labels.noModel : "";
     return fill(labels.progress, { count: made, total: documents });
   };
+  // the others stay as they are now, which may not be as they are shown
   const turn = (kind: IndexKind, on: boolean) =>
-    act(UpdateIndex, { project, kinds: on ? [...kinds, kind] : kinds.filter((k) => k !== kind) });
+    on
+      ? act(UpdateIndex, async () => ({ project, kinds: [...(await kindsOf(project)), kind] }))
+      : act(RemoveIndex, { project, kinds: [kind] });
   return (
     <li className="flex flex-col gap-2 border-b py-3 last:border-b-0">
       <div className="flex items-center justify-between gap-2">
@@ -223,6 +247,7 @@ function IndexItem({
               surfaceId={surfaceId}
               row={row}
               labels={labels}
+              busy={busy}
               {...(chooses ? { save: (files) => act(UpdateIndex, { project, ...files }) } : {})}
             />
           ) : (
@@ -252,7 +277,10 @@ export function IndexesPanel({ client, surfaceId }: ComponentProps) {
   const labels = (model.labels ?? {}) as Labels;
   const [rows, setRows] = useState<Row[] | null>(null);
   const [failed, setFailed] = useState("");
-  const [busy, setBusy] = useState("");
+  /** How many times it was answered or not: each says whether to ask again. */
+  const [answers, setAnswers] = useState(0);
+  /** The projects a command runs on. */
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<{ project: string; text: string } | null>(null);
   const asked = useRef(0);
   /** How many times more to ask after a choice: what it starts may not have started yet. */
@@ -267,8 +295,10 @@ export function IndexesPanel({ client, surfaceId }: ComponentProps) {
       setRows(found);
       setFailed("");
     } catch (e) {
-      if (turn === asked.current) setFailed(String((e as Error)?.message ?? e));
+      if (turn !== asked.current) return;
+      setFailed(String((e as Error)?.message ?? e) || "?");
     }
+    setAnswers((n) => n + 1);
   }, []);
   useEffect(() => {
     void ask();
@@ -276,29 +306,31 @@ export function IndexesPanel({ client, surfaceId }: ComponentProps) {
       asked.current++;
     };
   }, [ask]);
-  // an index is made in the background: asked again until it is whole
+  // an index is made in the background: asked again until it is whole, and after no answer
   useEffect(() => {
-    if (!rows) return;
-    if (!rows.some(unfinished) && settling.current-- <= 0) return;
-    const timer = setTimeout(() => void ask(), WORKING_MS);
+    if (!answers) return;
+    if (!failed && !rows?.some(unfinished) && settling.current-- <= 0) return;
+    const timer = setTimeout(() => void ask(), failed ? FAILED_MS : WORKING_MS);
     return () => clearTimeout(timer);
-  }, [rows, ask]);
+  }, [answers, ask]);
   /** Runs a command on a project's index, and shows the indexes as they are then. */
-  const act = (project: string) => async (command: { id: string }, args: object) => {
-    setBusy(project);
-    setError(null);
-    try {
-      await asMember()?.(command.id, args);
-      settling.current = 2;
-      return true;
-    } catch (e) {
-      setError({ project, text: String((e as Error)?.message ?? e) });
-      return false;
-    } finally {
-      await ask();
-      setBusy("");
-    }
-  };
+  const act =
+    (project: string): Act =>
+    async (command, args) => {
+      setBusy((others) => new Set(others).add(project));
+      setError((last) => (last?.project === project ? null : last));
+      try {
+        await asMember()?.(command.id, typeof args === "function" ? await args() : args);
+        settling.current = 2;
+        return true;
+      } catch (e) {
+        setError({ project, text: String((e as Error)?.message ?? e) });
+        return false;
+      } finally {
+        await ask();
+        setBusy((all) => new Set([...all].filter((p) => p !== project)));
+      }
+    };
   return (
     // a scroll area lays its content out as a table, as wide as its longest line
     <ScrollArea className="h-full [&>div>div]:!block">
@@ -318,7 +350,7 @@ export function IndexesPanel({ client, surfaceId }: ComponentProps) {
               row={row}
               labels={labels}
               reader={model.reader === true}
-              busy={busy === row.project}
+              busy={busy.has(row.project)}
               {...(error?.project === row.project ? { error: error.text } : {})}
               act={act(row.project)}
             />
