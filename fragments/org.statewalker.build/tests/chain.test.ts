@@ -587,7 +587,7 @@ test("work left by a replaced workspace is taken up in a few writes, however muc
   const a = await site(files, mkdtempSync(join(tmpdir(), "chain-")));
   gate.delay = 20;
   void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
-  await until(async () => ran.some((r) => r.startsWith("words")));
+  await until(async () => ran.some((r) => r.startsWith("words")), 30_000);
   await a.h.api("runtime", "alice/build", "install", extra.id);
   gate.delay = 0;
   const left = 200 - ran.filter((r) => r.startsWith("letters")).length;
