@@ -74,7 +74,6 @@
     "@statewalker/vcs-utils": "catalog:",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-composite": "catalog:",
-    "@statewalker/webrun-files-rpc": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:",
     "fflate": "catalog:",

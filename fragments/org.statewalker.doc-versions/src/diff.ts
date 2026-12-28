@@ -7,7 +7,8 @@
 import { ChangeType, type DiffEntry, DiffFormatter } from "@statewalker/vcs-commands";
 import type { Blobs } from "@statewalker/vcs-core";
 import { FileMode } from "@statewalker/vcs-core";
-import { sha1 } from "@statewalker/vcs-utils/hash/sha1";
+import { MAX_DIFF } from "./halves.js";
+import { blobId } from "./parts.js";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -22,21 +23,7 @@ export function forDiff(path: string, bytes: Uint8Array): Uint8Array {
   return enc.encode(`${text.replace(/>\s*</g, ">\n<").trimEnd()}\n`);
 }
 
-/** The git blob id of some bytes (`blob <size>\0…`, SHA-1: WebCrypto's where there is one,
- * else vcs-utils' own, as on a page that is no secure context). */
-export async function blobId(bytes: Uint8Array): Promise<string> {
-  const head = enc.encode(`blob ${bytes.length}\0`);
-  const all = new Uint8Array(head.length + bytes.length);
-  all.set(head);
-  all.set(bytes, head.length);
-  const hash = await sha1(all);
-  return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** The largest part whose change is written out, in bytes: beyond it the two "differ", as binary
- * parts do. A comparison takes ever longer with the lines that differ. */
-export const MAX_DIFF = 1024 * 1024;
-/** And the most lines it has, as many short ones take longest. */
+/** The most lines a part whose change is written out has, as many short ones take longest. */
 export const MAX_LINES = 40_000;
 
 /** Whether some bytes have more than MAX_LINES lines. */
@@ -49,25 +36,37 @@ function manyLines(bytes: Uint8Array | undefined): boolean {
 
 const ZERO = "0".repeat(40);
 
+/** A part too large to be compared, by its blob id: only told to differ. */
+export interface Large {
+  id: string;
+}
+
+/** What is compared of a part, and its blob id. */
+async function sideOf(path: string, part: Uint8Array | Large | undefined) {
+  if (!part) return undefined;
+  // more than the threshold, whatever they are
+  if (!(part instanceof Uint8Array)) return { id: part.id, bytes: new Uint8Array(MAX_DIFF + 1) };
+  const bytes = forDiff(path, part);
+  return { id: await blobId(bytes), bytes };
+}
+
 /** `path`'s change from `older` to `newer` (undefined: absent there) as unified diff text. */
 export async function partDiff(
   blobs: Blobs,
   path: string,
-  older: Uint8Array | undefined,
-  newer: Uint8Array | undefined,
+  older: Uint8Array | Large | undefined,
+  newer: Uint8Array | Large | undefined,
 ): Promise<string> {
   if (!older && !newer) return "";
-  const a = older ? forDiff(path, older) : undefined;
-  const b = newer ? forDiff(path, newer) : undefined;
+  const a = await sideOf(path, older);
+  const b = await sideOf(path, newer);
   const entry: DiffEntry = {
     changeType: !a ? ChangeType.ADD : !b ? ChangeType.DELETE : ChangeType.MODIFY,
-    ...(a ? { oldPath: path, oldId: await blobId(a), oldMode: FileMode.REGULAR_FILE } : {}),
-    ...(b ? { newPath: path, newId: await blobId(b), newMode: FileMode.REGULAR_FILE } : {}),
-    ...(a ? {} : { oldId: ZERO }),
-    ...(b ? {} : { newId: ZERO }),
-    readOld: async () => a ?? new Uint8Array(),
-    readNew: async () => b ?? new Uint8Array(),
+    ...(a ? { oldPath: path, oldId: a.id, oldMode: FileMode.REGULAR_FILE } : { oldId: ZERO }),
+    ...(b ? { newPath: path, newId: b.id, newMode: FileMode.REGULAR_FILE } : { newId: ZERO }),
+    readOld: async () => a?.bytes ?? new Uint8Array(),
+    readNew: async () => b?.bytes ?? new Uint8Array(),
   };
-  const bigFileThreshold = manyLines(a) || manyLines(b) ? 1 : MAX_DIFF;
+  const bigFileThreshold = manyLines(a?.bytes) || manyLines(b?.bytes) ? 1 : MAX_DIFF;
   return new DiffFormatter(blobs, { bigFileThreshold }).formatAll([entry]);
 }

@@ -70,5 +70,14 @@ test("the runtime half stands alone; the package pairs it with its server part a
   const paired = await fragmentPackage(new URL("..", import.meta.url));
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   expect(paired.version).toBe(pkg.version);
-  expect(Object.keys(paired.server ?? {})).toEqual(["rpc"]);
+  expect(Object.keys(paired.server ?? {})).toEqual([
+    "has",
+    "versions",
+    "parts",
+    "read",
+    "write",
+    "save",
+    "name",
+    "diff",
+  ]);
 });

@@ -14,10 +14,10 @@ import {
   type Doc,
   documentOf,
   VersionStorage,
-  withStore,
+  withVersions,
   writes,
 } from "./documents.js";
-import { namesOf, type Store, versionsOf } from "./store.js";
+import type { Repository } from "./repository.js";
 import { FILES, TEXTS } from "./texts.js";
 
 const translator = (workspace: Workspace) => workspace.require(L10n).translator(ID);
@@ -27,18 +27,18 @@ async function ofVersioned<T>(
   workspace: Workspace,
   uris: readonly string[],
   { caller, detailed }: InfoAsked,
-  say: (store: Store, doc: Doc) => Promise<T | undefined>,
+  say: (versions: Repository, doc: Doc) => Promise<T | undefined>,
 ): Promise<Record<string, T>> {
   if (!detailed) return {};
   const documents = uris.filter(
     (uri) => workspace.resource(uri).path && workspace.resource(uri).get(DocumentFormat),
   );
   if (!documents.length) return {};
-  const { files } = workspace.requireFor(VersionStorage, caller);
+  const versions = workspace.requireFor(VersionStorage, caller);
   const told = await Promise.all(
     documents.map(async (uri) => {
       const doc = documentOf({ workspace, caller }, uri, "read");
-      const said = await withStore(files, doc, false, async (store) => store && say(store, doc));
+      const said = await withVersions(versions, doc, (store) => say(store, doc));
       return said === undefined ? [] : [[uri, said] as const];
     }),
   );
@@ -53,10 +53,9 @@ export const fileFields = () =>
         const t = await translator(workspace);
         const title = t("files.versions", FILES["files.versions"]);
         return ofVersioned(workspace, uris, asked, async (store) => {
-          const [newest] = await versionsOf(store);
+          const newest = (await store.versions(1))?.saved[0];
           if (!newest) return undefined;
-          const name = (await namesOf(store)).get(newest.number);
-          const value = name ? `${newest.number} · ${name}` : String(newest.number);
+          const value = newest.name ? `${newest.number} · ${newest.name}` : String(newest.number);
           return [{ id: `${ID}/versions`, title, value }];
         });
       },
@@ -71,10 +70,11 @@ export const fileStatus = () =>
         const t = await translator(workspace);
         const text = (key: keyof typeof FILES) => t(key, FILES[key]);
         return ofVersioned(workspace, uris, asked, async (store, doc) => {
+          const listed = await store.versions();
+          if (!listed) return undefined;
           // a file that cannot be taken apart now has nothing to compare
           const now = await currentParts(doc).catch(() => undefined);
-          const [newest] = await versionsOf(store);
-          if (!now || !(await differs(store, doc, now, newest?.id))) return undefined;
+          if (!now || !(await differs(store, doc, now, listed.all[0]?.id))) return undefined;
           return [
             {
               severity: "changed" as const,

@@ -15,11 +15,11 @@
 
 import type { Workspace } from "@statewalker/core.sdk";
 import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
-import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
+import { tryReadFile } from "@statewalker/webrun-files";
 import { DocumentFormat } from "./api.js";
-import { blobId } from "./diff.js";
-import { announce, documentOf, keepOf, type VersionStore, withStore } from "./documents.js";
-import { AUTO, hasVersions, saveVersion } from "./store.js";
+import { announce, documentOf, keepOf, type VersionStore, withVersions } from "./documents.js";
+import { AUTO } from "./halves.js";
+import { blobId } from "./parts.js";
 
 /** How long a burst of changes is waited out (ms). */
 export const TIMING = { debounce: 500 };
@@ -53,7 +53,7 @@ export function follow(workspace: Workspace, store: VersionStore) {
     pending.clear();
     if ((await store.setting("auto")) === false) return;
     const keep = await keepOf(store);
-    for (const uri of uris) await take(workspace, store.files, uri, keep).catch(() => undefined);
+    for (const uri of uris) await take(workspace, store, uri, keep).catch(() => undefined);
   };
   workspace.require(ProjectChanges).subscribe((batch) => {
     // only what some format takes (a cheap, synchronous look) is read further
@@ -68,8 +68,8 @@ export function follow(workspace: Workspace, store: VersionStore) {
 }
 
 /** A version of `uri` as it is now, if it has versions and the change is not the fragment's own. */
-async function take(workspace: Workspace, storage: FilesApi, uri: string, keep: number) {
-  if (!(await hasVersions(storage, uri))) return;
+async function take(workspace: Workspace, versions: VersionStore, uri: string, keep: number) {
+  if (!(await versions.of(uri).exists())) return;
   // the runtime's own work: no caller, every part
   const doc = documentOf({ workspace } as never, uri, "read");
   const { files, path } = doc.resource.require(FileContent);
@@ -82,8 +82,6 @@ async function take(workspace: Workspace, storage: FilesApi, uri: string, keep: 
     if (mine === (await blobId(bytes))) return;
   }
   const parts = await doc.format.decompose(bytes);
-  await withStore(storage, doc, false, (store) =>
-    store ? saveVersion(store, parts, "Changed", AUTO, { keep }) : Promise.resolve(undefined),
-  );
+  await withVersions(versions, doc, (store) => store.save(parts, "Changed", AUTO, { keep }));
   announce(doc);
 }
