@@ -1,0 +1,81 @@
+{
+  "name": "@statewalker/fragment.azure-blob",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The fragment `org.statewalker.azure-blob`: a container of Azure Blob Storage (or a folder in it) mounted in any folder, by its storage type and the \"azure-blob\" files backend (`./backend`) an application's host entries import.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/org.statewalker.azure-blob#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/org.statewalker.azure-blob"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    },
+    "./backend": {
+      "source": "./src/backend.ts",
+      "types": "./dist/backend.d.ts",
+      "import": "./dist/backend.js",
+      "default": "./dist/backend.js"
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/webrun-files-azure": "catalog:"
+  },
+  "devDependencies": {
+    "@statewalker/core.host": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@types/node": "catalog:",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "sideEffects": [
+    "./src/backend.ts",
+    "./dist/backend.js"
+  ]
+}

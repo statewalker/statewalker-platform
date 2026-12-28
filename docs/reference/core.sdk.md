@@ -289,6 +289,8 @@ A host that has identified a peer of a mesh passes this on to its Worker in a si
 | `node` | A directory | [core.host.node](../../packages/core.host.node/README.md) |
 | `opfs`, `local` | The browser's private storage; a folder the user picked | [core.host.browser](../../packages/core.host.browser/README.md) |
 | `s3` | A bucket | [system.s3](../../fragments/system.s3/README.md) |
+| `azure-blob` | A container of Azure Blob Storage | [org.statewalker.azure-blob](../../fragments/org.statewalker.azure-blob/README.md) |
+| `google-drive` | A folder of Google Drive | [org.statewalker.google-drive](../../fragments/org.statewalker.google-drive/README.md) |
 
 A person mounts a storage through its kind: [system.files](../../fragments/system.files/README.md)' `StorageTypes` says what its form asks for.
 

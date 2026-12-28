@@ -1,0 +1,17 @@
+{
+  "storages.gdrive.title": "Google Drive",
+  "storages.gdrive.help": "Ein Ordner in Google Drive oder einer geteilten Ablage. Google Docs, Tabellen und Präsentationen werden nicht angezeigt.",
+  "storages.gdrive.folder.label": "Ordner",
+  "storages.gdrive.folder.placeholder": "https://drive.google.com/drive/folders/…",
+  "storages.gdrive.folder.help": "Die Adresse des Ordners in Google Drive. Für die ganze Ablage leer lassen.",
+  "storages.gdrive.secret.label": "Google-Zugangsdaten (JSON)",
+  "storages.gdrive.secret.help": "Die ganze JSON-Datei: der Schlüssel eines Dienstkontos (geben Sie den Ordner für dessen Adresse frei; Dateien kann es nur in einer geteilten Ablage anlegen) oder die eines autorisierten Nutzers mit Refresh-Token.",
+  "invalid.folder": "Das ist nicht die Adresse eines Google-Drive-Ordners.",
+  "invalid.secret": "Das ist weder der Schlüssel eines Dienstkontos noch sind es die Zugangsdaten eines autorisierten Nutzers. Fügen Sie die ganze JSON-Datei ein.",
+  "reason.secret": "Google hat die Zugangsdaten abgelehnt: Sie sind falsch, widerrufen oder abgelaufen.",
+  "reason.api-off": "Die Google Drive API ist im Google-Cloud-Projekt der Zugangsdaten ausgeschaltet. Schalten Sie sie dort ein.",
+  "reason.folder": "Google Drive hat für diese Zugangsdaten keinen solchen Ordner. Geben Sie ihn für die Adresse des Dienstkontos frei.",
+  "reason.quota": "In dieser Ablage ist kein Platz mehr. Ein Dienstkonto hat keinen eigenen: Verwenden Sie eine geteilte Ablage.",
+  "reason.rights": "Diese Zugangsdaten dürfen diesen Ordner nicht verwenden.",
+  "reason.silent": "Keine Antwort von Google Drive."
+}

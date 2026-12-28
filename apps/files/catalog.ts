@@ -2,12 +2,16 @@
 // those it offers to add while it runs), with their languages (one translation sidecar per
 // fragment, with every locale), bundled with the Worker.
 import { newCatalog, withServer } from "@statewalker/core.sdk";
+import azureBlob from "@statewalker/fragment.azure-blob";
+import azureBlobTexts from "@statewalker/fragment.azure-blob/l10n";
 import compare from "@statewalker/fragment.compare";
 import compareTexts from "@statewalker/fragment.compare/l10n";
 import versionsRuntime from "@statewalker/fragment.doc-versions";
 import versionsTexts from "@statewalker/fragment.doc-versions/l10n";
 import versionsPackage from "@statewalker/fragment.doc-versions/package.json" with { type: "json" };
 import { server as versionsServer } from "@statewalker/fragment.doc-versions/server";
+import googleDrive from "@statewalker/fragment.google-drive";
+import googleDriveTexts from "@statewalker/fragment.google-drive/l10n";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import javascript from "@statewalker/fragment.javascript";
@@ -71,6 +75,8 @@ export const catalog = newCatalog(
     files,
     l10n,
     s3,
+    azureBlob,
+    googleDrive,
     workbench,
     help,
     peers,
@@ -84,6 +90,8 @@ export const catalog = newCatalog(
     filesTexts,
     l10nTexts,
     s3Texts,
+    azureBlobTexts,
+    googleDriveTexts,
     workbenchTexts,
     helpTexts,
   ],

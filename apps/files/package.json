@@ -2,7 +2,7 @@
   "name": "@statewalker/files.app",
   "private": true,
   "type": "module",
-  "description": "The files application on the platform: the files, the explorer, the viewers and S3 storages, with the old apps/files' data carried over in a browser.",
+  "description": "The files application on the platform: the files, the explorer, the viewers and the storages of S3, Azure and Google Drive, with the old apps/files' data carried over in a browser.",
   "engines": {
     "node": ">=24"
   },
@@ -29,8 +29,10 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/fragment.azure-blob": "workspace:^",
     "@statewalker/fragment.compare": "workspace:^",
     "@statewalker/fragment.doc-versions": "workspace:^",
+    "@statewalker/fragment.google-drive": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.javascript": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",

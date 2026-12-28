@@ -1,7 +1,7 @@
 # Files
 
-A file manager and editor in the browser: browse every storage in the explorer, S3 buckets among
-them, and open files in the editors for Markdown with its preview, rich text, images, PDF and
+A file manager and editor in the browser: browse every storage in the explorer, S3 buckets, Azure
+Blob Storage and Google Drive among them, and open files in the editors for Markdown with its preview, rich text, images, PDF and
 plain text in CodeMirror. It has the workbench's menus, dialogs, notifications and settings, in
 several languages and in dark mode.
 
@@ -10,7 +10,7 @@ several languages and in dark mode.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.files`, "Files", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.javascript`](../../fragments/org.statewalker.javascript), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.s3`](../../fragments/system.s3).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.javascript`](../../fragments/org.statewalker.javascript), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.s3`](../../fragments/system.s3), [`org.statewalker.azure-blob`](../../fragments/org.statewalker.azure-blob), [`org.statewalker.google-drive`](../../fragments/org.statewalker.google-drive).
 
 **Opens on:** `system.explorer/show-explorer`.
 
@@ -18,7 +18,7 @@ several languages and in dark mode.
 <!-- provides:end -->
 
 `system.peers` is in its catalog, offered to add while it runs. Its storage backends, beside each
-host's own, are in `src/hosts/backends.ts`: S3. On its first start at the old `apps/files`
+host's own, are in `src/hosts/backends.ts`: S3, Azure Blob Storage and Google Drive. On its first start at the old `apps/files`
 origin, its page carries the old app's data in this browser over (system.s3's
 `migrateFilesAppData`; `node scripts/run.ts serve browser 4173`).
 
@@ -127,7 +127,7 @@ the application on its first start. Its screenshots go to `data/browser.png`,
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.javascript`](../../fragments/org.statewalker.javascript), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.l10n`](../../fragments/system.l10n), [`system.peers`](../../fragments/system.peers), [`system.s3`](../../fragments/system.s3), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.azure-blob`](../../fragments/org.statewalker.azure-blob), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.google-drive`](../../fragments/org.statewalker.google-drive), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.javascript`](../../fragments/org.statewalker.javascript), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.l10n`](../../fragments/system.l10n), [`system.peers`](../../fragments/system.peers), [`system.s3`](../../fragments/system.s3), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

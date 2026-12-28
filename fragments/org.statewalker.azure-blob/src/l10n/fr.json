@@ -1,0 +1,23 @@
+{
+  "storages.azure.title": "Azure Blob Storage",
+  "storages.azure.help": "Un conteneur d’un compte de stockage Microsoft Azure.",
+  "storages.azure.account.label": "Compte de stockage",
+  "storages.azure.container.label": "Conteneur",
+  "storages.azure.prefix.label": "Dossier dans le conteneur",
+  "storages.azure.prefix.placeholder": "equipe/docs",
+  "storages.azure.secret.label": "Clé du compte ou jeton SAS",
+  "storages.azure.secret.help": "Dans le portail Azure, ouvrez le compte de stockage : Clés d’accès, ou Signature d’accès partagé. Un jeton SAS doit permettre de lire, ajouter, créer, écrire, supprimer et lister.",
+  "storages.azure.endpoint.label": "Adresse du service",
+  "storages.azure.endpoint.placeholder": "https://<compte>.blob.core.windows.net",
+  "storages.azure.endpoint.help": "Laissez vide pour Azure même.",
+  "invalid.account": "Le nom d’un compte a de 3 à 24 lettres minuscules et chiffres.",
+  "invalid.container": "Le nom d’un conteneur a de 3 à 63 lettres minuscules, chiffres et tirets simples.",
+  "invalid.endpoint": "L’adresse doit commencer par https://",
+  "invalid.secret": "Ce n’est ni une clé de compte ni un jeton SAS. Copiez-le en entier depuis le portail Azure.",
+  "reason.container": "Il n’y a pas de conteneur « {container} » dans « {account} ».",
+  "reason.rights": "Ce jeton SAS ne permet pas tout ce qu’il faut : lire, ajouter, créer, écrire, supprimer et lister.",
+  "reason.refused": "« {account} » refuse la demande : la clé est fausse, ou le pare-feu du compte bloque ce serveur.",
+  "reason.secret": "La clé du compte ou le jeton SAS est faux ou a expiré, ou l’horloge d’ici n’est pas à l’heure.",
+  "reason.keys-off": "« {account} » n’accepte pas les clés de compte. Utilisez un jeton SAS.",
+  "reason.silent": "Pas de réponse de {address}. Vérifiez le nom du compte. Si cette application s’exécute dans votre navigateur, le compte doit aussi autoriser l’adresse de cette page (CORS)."
+}

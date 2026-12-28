@@ -1,0 +1,17 @@
+{
+  "storages.gdrive.title": "Google Drive",
+  "storages.gdrive.help": "Un dossier de Google Drive ou d’un Drive partagé. Les documents Google Docs, Sheets et Slides ne sont pas affichés.",
+  "storages.gdrive.folder.label": "Dossier",
+  "storages.gdrive.folder.placeholder": "https://drive.google.com/drive/folders/…",
+  "storages.gdrive.folder.help": "L’adresse du dossier dans Google Drive. Laissez vide pour tout le Drive.",
+  "storages.gdrive.secret.label": "Identifiants Google (JSON)",
+  "storages.gdrive.secret.help": "Le fichier JSON entier : la clé d’un compte de service (partagez le dossier avec son adresse ; il ne peut créer des fichiers que dans un Drive partagé), ou celui d’un utilisateur autorisé, avec un jeton d’actualisation.",
+  "invalid.folder": "Ce n’est pas l’adresse d’un dossier Google Drive.",
+  "invalid.secret": "Ce n’est ni la clé d’un compte de service ni les identifiants d’un utilisateur autorisé. Collez le fichier JSON entier.",
+  "reason.secret": "Google a refusé les identifiants : ils sont faux, ont été retirés ou ont expiré.",
+  "reason.api-off": "L’API Google Drive est désactivée dans le projet Google Cloud des identifiants. Activez-la là-bas.",
+  "reason.folder": "Google Drive n’a pas ce dossier pour ces identifiants. Partagez-le avec l’adresse du compte de service.",
+  "reason.quota": "Il n’y a plus de place dans ce Drive. Un compte de service n’en a pas à lui : utilisez un Drive partagé.",
+  "reason.rights": "Ces identifiants ne peuvent pas utiliser ce dossier.",
+  "reason.silent": "Pas de réponse de Google Drive."
+}

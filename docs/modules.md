@@ -67,7 +67,8 @@ their own (`system.files`, `system.explorer`, `org.statewalker.fsm-process`, `.i
 access), and the fragments that check a caller's rights. `./access/tokens`: `core.host` (the edge
 and the cells), the three hosts (the gateway's keys), `core.shell.browser` (`attenuate` for a
 narrowed link), the applications' tests. `./access/peer`: `core.host` (`./edge`), `system.peers`.
-`./files`: `core.host`, `core.host.node`, `core.host.browser`, `system.s3` (`./backend`).
+`./files`: `core.host`, `core.host.node`, `core.host.browser`, `system.s3`, `org.statewalker.azure-blob`,
+`org.statewalker.google-drive` (their `./backend`).
 
 ### core.host
 
@@ -241,6 +242,8 @@ server part exports `./server` too, and a catalog pairs the two with `withServer
 | `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view; `export-slowly` exports as a job of the caller's, a batch per step of its Workflow "export", followed and cancelled through `system.jobs`. | — | `org.statewalker.notes`, `system.l10n`, `system.jobs` (`./api`: `OpenJob`); `Jobs`, `Views` | `apps/notes` (offered to add) |
 | `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/chat`, `apps/code-studio`, `apps/files`, `apps/notes` |
 | `org.statewalker.portable-text` | A Markdown file edited as rich text (Portable Text), beside the Markdown editor. | — | `system.files`, `system.l10n`, `core.ui.view-shadcn` | `apps/files` |
+| `org.statewalker.azure-blob` | Azure Blob Storage as a kind of storage: a container, or a folder in it, mounted by its account and a key or SAS token; `./backend` is the `azure-blob` files backend. | `./backend` | `system.files` (`StorageTypes`), `system.l10n`, `core.sdk/files` | `apps/files` |
+| `org.statewalker.google-drive` | Google Drive as a kind of storage: a folder, or the whole drive, mounted with Google's credentials file; `./backend` is the `google-drive` files backend. | `./backend` | `system.files` (`StorageTypes`), `system.l10n`, `core.sdk/files` | `apps/files` |
 | `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/chat`, `apps/files`, `apps/notes` |
 | `org.statewalker.compare` | Two versions of a file side by side, Office documents by their text; other fragments give it the versions they keep. | `VersionSource` | `system.files`, `system.l10n`, `system.workbench`, `core.shell.browser`, `core.ui.view-shadcn` | `apps/code-studio`, `apps/file-sync`, `apps/files` |
 | `org.statewalker.office` | Viewers for Word, Excel, CSV and PowerPoint files, drawn by its client half on Extend's engines; Word documents are edited there. | — | `system.files`, `system.l10n`, `core.shell.browser`, `core.ui.view-shadcn` | `apps/chat`, `apps/files` |
@@ -323,8 +326,8 @@ its page and its tests.
 ### apps/files
 
 **Meaning.** The files application (the old `apps/files` on the platform):
-the explorer over every storage (S3 among them), the editors and the workbench, as a configuration
-of fragments with its hosts (S3 enabled beside each host's own backends), its page (which carries
+the explorer over every storage (S3, Azure and Google Drive among them), the editors and the workbench, as a configuration
+of fragments with its hosts (theirs enabled beside each host's own backends), its page (which carries
 the old app's data over) and its tests: most of the platform's end-to-end tests run on it.
 
 **Entry points.** `src/hosts/entry-*.ts` and `backends.ts`, `web/main.tsx`, `scripts/build.ts`,
@@ -333,7 +336,8 @@ and `scripts/phone.ts`, the page by clicks; `serve`), `tests/` (22 files).
 **Uses.** `core.sdk`, `core.host`, the three hosts,
 `core.shell.browser`, `devkit.app.node`, `system.files`,
 `system.explorer`, `system.s3`, `system.peers`, `system.l10n`, `system.workbench`, `system.help` (with their
-sidecars), `org.statewalker.markdown`, `.portable-text`, `.image`, `.javascript`, `.pdf`.
+sidecars), `org.statewalker.markdown`, `.portable-text`, `.image`, `.javascript`, `.pdf`, `.azure-blob`,
+`.google-drive`.
 **Used by.** Nobody: an application.
 
 ### apps/code-studio
@@ -447,6 +451,8 @@ A sidecar for one more language (`<host id>.l10n-<locale>`) stays a package of i
 | `system.s3` | `system.s3.l10n` | `@statewalker/system.s3/l10n` | de, fr, ru | `apps/files` |
 | `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | `@statewalker/fragment.markdown/l10n` | de, fr, ru | `apps/chat`, `apps/code-studio`, `apps/files`, `apps/notes` |
 | `org.statewalker.image` | `org.statewalker.image.l10n` | `@statewalker/fragment.image/l10n` | de, fr, ru | `apps/chat`, `apps/files`, `apps/notes` |
+| `org.statewalker.azure-blob` | `org.statewalker.azure-blob.l10n` | `@statewalker/fragment.azure-blob/l10n` | de, fr, ru | `apps/files` |
+| `org.statewalker.google-drive` | `org.statewalker.google-drive.l10n` | `@statewalker/fragment.google-drive/l10n` | de, fr, ru | `apps/files` |
 | `org.statewalker.compare` | `org.statewalker.compare.l10n` | `@statewalker/fragment.compare/l10n` | de, fr, ru | `apps/code-studio`, `apps/file-sync`, `apps/files` |
 | `org.statewalker.office` | `org.statewalker.office.l10n` | `@statewalker/fragment.office/l10n` | de, fr, ru | `apps/chat`, `apps/files` |
 | `org.statewalker.pdf` | `org.statewalker.pdf.l10n` | `@statewalker/fragment.pdf/l10n` | de, fr, ru | `apps/chat`, `apps/files`, `apps/notes` |
