@@ -66,7 +66,7 @@ export const storageType: StorageType = {
   },
   toSpec: ({ folder, secret }) => ({ backend: BACKEND, folder: folderIdOf(folder) ?? "", secret }),
   fromSpec(spec) {
-    const { folder = "", secret } = spec as GoogleDriveSpec;
+    const { folder = "", secret = "" } = spec as Partial<GoogleDriveSpec>;
     return { folder, secret };
   },
   describe: ({ folder }) => `google drive: ${folder || "/"}`,

@@ -76,7 +76,14 @@ export const storageType: StorageType = {
     secret,
   }),
   fromSpec(spec) {
-    const { account, container, prefix = "", endpoint = "", secret } = spec as AzureBlobSpec;
+    // a mount may be declared without them
+    const {
+      account = "",
+      container = "",
+      prefix = "",
+      endpoint = "",
+      secret = "",
+    } = spec as Partial<AzureBlobSpec>;
     return { account, container, prefix, endpoint, secret };
   },
   describe(spec) {
