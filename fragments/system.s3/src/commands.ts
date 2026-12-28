@@ -13,9 +13,16 @@
 
 import type { CommandToken, Ctx, Mount, Workspace } from "@statewalker/core.sdk";
 import { command, fail, isVaultRef, Vault, Views } from "@statewalker/core.sdk";
-import { FilesRefreshed, TITLE_MENU } from "@statewalker/system.explorer/api";
-import { ProjectFiles } from "@statewalker/system.files/api";
-import { type DialogInput, Workbench } from "@statewalker/system.workbench/api";
+import { FilesRefreshed } from "@statewalker/system.explorer/api";
+import {
+  ConfigureMount,
+  MAX_MOUNT_NAME,
+  type MountedStorage,
+  MountStorage,
+  ProjectFiles,
+  Unmount,
+} from "@statewalker/system.files/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AddConnection,
   EditConnection,
@@ -32,13 +39,15 @@ import {
   TestConnection,
 } from "./api.js";
 import { explain } from "./reasons.js";
+import { S3_TYPE } from "./storage-type.js";
 
 const PREFIX = "s3-";
 /** Changing one of these needs the secret key again. */
 const KEY_FIELDS = ["endpoint", "bucket", "prefix", "accessKeyId"] as const;
 
 /** Where a storage's secret key is in the user's vault. */
-const secretKey = (project: string) => `${S3}/${project}.secret-access-key`;
+const secretKey = (project: string, kept?: string) =>
+  isVaultRef(kept) ? kept.slice("vault:".length) : `${S3}/${project}.secret-access-key`;
 
 const specOf = (project: Mount) =>
   (project.options.files as { backend?: string; s3?: S3Connection } | undefined) ?? {};
@@ -88,70 +97,6 @@ const slug = (title: string) =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 40) || "storage";
 
-/** The connection's form: every field, the secret empty (a password field). */
-const inputs = async (ctx: Ctx, c: S3ConnectionInput, editing: boolean): Promise<DialogInput[]> => [
-  { name: "title", label: await ctx.t("form.name", "Name"), value: c.title ?? "" },
-  {
-    name: "endpoint",
-    label: await ctx.t("form.endpoint", "Endpoint"),
-    value: c.endpoint ?? "",
-    placeholder: "https://s3.amazonaws.com",
-  },
-  { name: "region", label: await ctx.t("form.region", "Region"), value: c.region ?? "us-east-1" },
-  { name: "bucket", label: await ctx.t("form.bucket", "Bucket"), value: c.bucket ?? "" },
-  {
-    name: "prefix",
-    label: await ctx.t("form.prefix", "Folder in the bucket (optional)"),
-    value: c.prefix ?? "",
-  },
-  {
-    name: "pathStyle",
-    label: await ctx.t("form.pathStyle", "Path-style addresses (MinIO, RustFS)"),
-    type: "checkbox",
-    value: c.pathStyle !== false,
-  },
-  {
-    name: "accessKeyId",
-    label: await ctx.t("form.accessKeyId", "Access key ID"),
-    value: c.accessKeyId ?? "",
-  },
-  {
-    name: "secretAccessKey",
-    label: await ctx.t("form.secret", "Secret access key"),
-    type: "password",
-    value: "",
-    ...(editing ? { placeholder: await ctx.t("form.keep", "Leave empty to keep") } : {}),
-  },
-];
-
-async function ask(ctx: Ctx, title: string, c: S3ConnectionInput, editing: boolean) {
-  const answer = await ctx.get(Workbench).ask({
-    title,
-    message: await ctx.t(
-      "form.message",
-      "The secret key is kept in your vault and is never shown again.",
-    ),
-    inputs: await inputs(ctx, c, editing),
-    choices: [
-      { id: "save", label: await ctx.t("form.save", "Save"), variant: "primary" },
-      { id: "cancel", label: await ctx.t("form.cancel", "Cancel") },
-    ],
-  });
-  if (answer.choice !== "save") return undefined;
-  const v = answer.values;
-  return {
-    ...c,
-    title: String(v.title ?? ""),
-    endpoint: String(v.endpoint ?? ""),
-    region: String(v.region ?? ""),
-    bucket: String(v.bucket ?? ""),
-    prefix: String(v.prefix ?? ""),
-    pathStyle: v.pathStyle !== false,
-    accessKeyId: String(v.accessKeyId ?? ""),
-    secretAccessKey: String(v.secretAccessKey ?? ""),
-  };
-}
-
 /** The connection the fields give (dialog answers included), or the declared error of what
  * misses: a field, an endpoint URL. */
 function connectionOf<A, R>(
@@ -180,12 +125,21 @@ async function keep<A, R>(
   ctx: Ctx,
   project: string,
   secret: string,
+  kept?: string,
 ): Promise<string> {
   try {
-    return await ctx.get(Vault).put(secretKey(project), secret, { caller: ctx.caller });
+    return await ctx.get(Vault).put(secretKey(project, kept), secret, { caller: ctx.caller });
   } catch (e) {
     return fail(token, "vault", { reason: String((e as Error)?.message ?? e) });
   }
+}
+
+/** What a form of system.files answered, as a connection. */
+function answered(ctx: Ctx, m: MountedStorage | { cancelled: true }) {
+  if ("cancelled" in m) return m;
+  const project = ctx.workspace.mount(m.name);
+  changed(ctx);
+  return { ...infoOf(project), status: m.status };
 }
 
 /** The storages changed: the storages page reloads, and the explorer's views (a mount came or
@@ -196,71 +150,70 @@ function changed(ctx: Ctx) {
 }
 
 export const commands = () => [
-  command(
-    AddConnection,
-    async (ctx, given) => {
-      const { workspace, runtime } = ctx;
-      const complete = !!(
-        given.endpoint &&
-        given.bucket &&
-        given.accessKeyId &&
-        given.secretAccessKey
-      );
-      const c = complete
-        ? given
-        : await ask(ctx, await ctx.t("add.title", "Add S3 Storage"), given, false);
-      if (!c) return { cancelled: true as const };
-      const taken = new Set(workspace.mounts().map((p) => p.name));
-      // a given id is checked by the input's schema; one made from the name is always one
-      let id = c.id ?? slug(c.title || c.bucket || "");
-      if (!c.id)
-        for (let i = 2; taken.has(`${PREFIX}${id}`); i++)
-          id = `${slug(c.title || c.bucket || "")}-${i}`;
-      if (taken.has(`${PREFIX}${id}`)) fail(AddConnection, "exists", { id });
-      const s3 = connectionOf(AddConnection, c);
-      s3.secretAccessKey = await keep(AddConnection, ctx, `${PREFIX}${id}`, s3.secretAccessKey);
-      await runtime.addMount({
-        name: `${PREFIX}${id}`,
-        title: c.title || s3.bucket,
-        files: { backend: "s3", s3 },
+  command(AddConnection, async (ctx, given) => {
+    const { workspace, runtime } = ctx;
+    if (!(given.endpoint && given.bucket && given.accessKeyId && given.secretAccessKey)) {
+      const { id, title, ...values } = given;
+      const name = id && `${PREFIX}${id}`.slice(0, MAX_MOUNT_NAME);
+      if (name && (await runtime.mountNames()).includes(name))
+        fail(AddConnection, "exists", { id: String(id) });
+      // the same form as the explorer's, filled with what is given
+      const mounted = await runtime.run(MountStorage, {
+        type: S3_TYPE,
+        ...(title ? { title } : {}),
+        ...(name ? { name } : {}),
+        values,
+        ask: true,
       });
-      const project = find(workspace, id);
-      if (!project) throw new Error(`S3 storage "${id}" was not mounted`);
-      const status = await test(project);
-      ctx.get(Workbench).notify(
-        status.ok ? "success" : "warning",
-        status.ok
-          ? await ctx.t("note.mounted", 'S3 storage "{id}" mounted', { id })
-          : await ctx.t("note.unavailable", 'S3 storage "{id}" is unavailable: {error}', {
-              id,
-              error: await explain(ctx, infoOf(project), status.error),
-            }),
-      );
-      changed(ctx);
-      return { ...infoOf(project), status };
-    },
-    {
-      menu: [
-        { menu: "file", group: "open.storage", order: 1 },
-        { menu: TITLE_MENU, title: "Add S3 Storage…", group: "project", icon: "cloud" },
-      ],
-    },
-  ),
+      return answered(ctx, mounted);
+    }
+    const c = given;
+    const taken = new Set(workspace.mounts().map((p) => p.name));
+    // a given id is checked by the input's schema; one made from the name is always one
+    let id = c.id ?? slug(c.title || c.bucket || "");
+    if (!c.id)
+      for (let i = 2; taken.has(`${PREFIX}${id}`); i++)
+        id = `${slug(c.title || c.bucket || "")}-${i}`;
+    if (taken.has(`${PREFIX}${id}`)) fail(AddConnection, "exists", { id });
+    const s3 = connectionOf(AddConnection, c);
+    s3.secretAccessKey = await keep(AddConnection, ctx, `${PREFIX}${id}`, s3.secretAccessKey);
+    await runtime.addMount({
+      name: `${PREFIX}${id}`,
+      title: c.title || s3.bucket,
+      files: { backend: "s3", s3, type: S3_TYPE },
+    });
+    const project = find(workspace, id);
+    if (!project) throw new Error(`S3 storage "${id}" was not mounted`);
+    const status = await test(project);
+    ctx.get(Workbench).notify(
+      status.ok ? "success" : "warning",
+      status.ok
+        ? await ctx.t("note.mounted", 'S3 storage "{id}" mounted', { id })
+        : await ctx.t("note.unavailable", 'S3 storage "{id}" is unavailable: {error}', {
+            id,
+            error: await explain(ctx, infoOf(project), status.error),
+          }),
+    );
+    changed(ctx);
+    return { ...infoOf(project), status };
+  }),
 
   command(EditConnection, async (ctx, { id, ask: show = true, ...changes }) => {
     const { workspace, runtime } = ctx;
     const project = projectOf(EditConnection, workspace, id);
     const old = infoOf(project);
     const stored = specOf(project).s3 as S3Connection;
-    const c = show
-      ? await ask(
-          ctx,
-          await ctx.t("edit.title", "Edit {title}", { title: old.title }),
-          { ...old, ...changes },
-          true,
-        )
-      : { ...old, ...changes };
-    if (!c) return { cancelled: true as const };
+    if (show) {
+      const { title, ...values } = changes;
+      const saved = await runtime.run(ConfigureMount, {
+        name: project.name,
+        ...(title === undefined ? {} : { title }),
+        values,
+        ask: true,
+      });
+      return answered(ctx, saved);
+    }
+    const c: S3ConnectionInput = { ...old, ...changes };
     const keyChanged = KEY_FIELDS.some((k) => (c[k] ?? "") !== (old[k] ?? ""));
     if (!c.secretAccessKey) {
       if (keyChanged) fail(EditConnection, "secret-again", {});
@@ -268,12 +221,17 @@ export const commands = () => [
     }
     const s3 = connectionOf(EditConnection, c);
     if (!isVaultRef(s3.secretAccessKey))
-      s3.secretAccessKey = await keep(EditConnection, ctx, project.name, s3.secretAccessKey);
-    await runtime.removeMount(project.name);
-    await runtime.addMount({
-      name: project.name,
+      s3.secretAccessKey = await keep(
+        EditConnection,
+        ctx,
+        project.name,
+        s3.secretAccessKey,
+        stored.secretAccessKey,
+      );
+    // where it is mounted, and the rules on its files, stay
+    await runtime.updateMount(project.name, {
       title: c.title || s3.bucket,
-      files: { backend: "s3", s3 },
+      files: { backend: "s3", s3, type: S3_TYPE },
     });
     const edited = find(workspace, id);
     if (!edited) throw new Error(`S3 storage "${id}" was not mounted again`);
@@ -292,7 +250,7 @@ export const commands = () => [
   }),
 
   command(RemoveConnection, async (ctx, { id, confirm = true }) => {
-    const { workspace, runtime, caller } = ctx;
+    const { workspace, runtime } = ctx;
     const project = projectOf(RemoveConnection, workspace, id);
     if (confirm) {
       const answer = await ctx.get(Workbench).ask({
@@ -308,10 +266,8 @@ export const commands = () => [
       });
       if (answer.choice !== "remove") return { removed: false };
     }
-    const views = ctx.get(Views);
-    for (const v of await views.list()) if (v.startsWith(`editor:${project.root}/`)) views.close(v);
-    await runtime.removeMount(project.name);
-    await ctx.get(Vault).remove(secretKey(project.name), { caller });
+    // its editors close and its secret goes with it
+    await runtime.run(Unmount, { name: project.name, confirm: false });
     changed(ctx);
     return { removed: true };
   }),
@@ -341,10 +297,7 @@ export const commands = () => [
       surfaceId: await ctx.get(Views).open({ id: STORAGES_VIEW, type: STORAGES_TYPE }),
     }),
     {
-      menu: [
-        { menu: "view", group: "files", order: 4 },
-        { menu: "settings", title: "S3 Storages…" },
-      ],
+      menu: { menu: "view", group: "files", order: 4 },
     },
   ),
 ];

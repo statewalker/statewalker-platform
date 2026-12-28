@@ -6,6 +6,7 @@
 
 import { type CommandToken, type Ctx, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, row, text } from "@statewalker/core.sdk/a2ui";
+import { FilesRefreshed } from "@statewalker/system.explorer/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AddConnection,
@@ -31,7 +32,7 @@ export const views = () => [
     // its tab (no client half: the hub sends it with the surface)
     title: "S3 Storages",
     icon: "cloud",
-    on: [StoragesChanged],
+    on: [StoragesChanged, FilesRefreshed],
     data: ["connections", "empty", "labels"],
     async load(object, ctx) {
       object.data.labels = {

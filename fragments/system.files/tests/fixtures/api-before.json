@@ -3997,6 +3997,11 @@
           "type": "string",
           "description": "Its name for people"
         },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+          "description": "The mount's own name, which never changes; made from its type and title when absent"
+        },
         "values": {
           "type": "object",
           "propertyNames": {
@@ -4013,6 +4018,10 @@
             ]
           },
           "description": "The storage's parameters by name (storage-types lists them); asked in a dialog when absent"
+        },
+        "ask": {
+          "type": "boolean",
+          "description": "Show the form, filled with what is given; false: never. By default, when no values are given"
         }
       },
       "required": [],
@@ -4166,6 +4175,16 @@
         },
         "required": ["mountPoint", "title"],
         "description": "\"{mountPoint}\" is the mount point of {title}"
+      },
+      "mounted": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "\"{name}\" is mounted"
       }
     }
   },
@@ -4208,6 +4227,10 @@
             ]
           },
           "description": "The storage's parameters by name (storage-types lists them); asked in a dialog when absent"
+        },
+        "ask": {
+          "type": "boolean",
+          "description": "Show the form, filled with what is given; false: never. By default, when no values are given"
         }
       },
       "required": [],

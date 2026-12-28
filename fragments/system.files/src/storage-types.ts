@@ -23,7 +23,7 @@ const TYPES: StorageType[] = [
   {
     id: "memory",
     title: "In Memory",
-    icon: "clock",
+    icon: "memory-stick",
     help: "Temporary files: they are gone when the server that runs this workspace restarts.",
     order: 10,
     backend: "memory",

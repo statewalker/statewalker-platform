@@ -4358,9 +4358,6 @@ importers:
 
   fragments/system.explorer:
     dependencies:
-      '@statewalker/core.host.browser':
-        specifier: workspace:^
-        version: link:../../packages/core.host.browser
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk

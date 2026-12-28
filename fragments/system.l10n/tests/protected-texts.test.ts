@@ -43,7 +43,9 @@ test("every access text of the chrome's fragments is protected", () => {
       }
     }),
   );
+  // the sources are read (a renamed folder would leave nothing to check); none of these fragments
+  // asks for access in words of its own now: a storage is reconnected, and the browser asks
+  expect(asked).toEqual(expect.arrayContaining(["mounts.reconnect", "mounts.configure"]));
   const access = asked.filter((k) => /grant|access|permission|consent|vault/i.test(k));
-  expect(access).toEqual(expect.arrayContaining(["explorer.grant", "grant.missing"]));
   expect(access.filter((k) => !isProtectedKey(k))).toEqual([]);
 });

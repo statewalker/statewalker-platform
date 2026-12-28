@@ -397,7 +397,9 @@ export async function filesPageChecks(
   );
   const s3 = await s3Target("page");
   if (s3) {
-    await menu("File", "Storage", "Add S3 Storage…");
+    // the button above the tree: a bucket at its top
+    await tree.getByRole("toolbar").getByRole("button", { name: "Mount storage here" }).click();
+    await page.getByRole("menuitem", { name: "S3 Bucket" }).click();
     await dialog.getByLabel("Name", { exact: true }).fill("Team bucket");
     await dialog.getByLabel("Endpoint").fill(s3.endpoint);
     await dialog.getByLabel("Bucket", { exact: true }).fill(s3.bucket);
@@ -405,7 +407,7 @@ export async function filesPageChecks(
     await dialog.getByLabel("Access key ID").fill(s3.accessKeyId);
     await dialog.getByLabel("Secret access key").fill(s3.secretAccessKey);
     await shot("7-add-s3");
-    await dialog.getByRole("button", { name: "Save" }).click();
+    await dialog.getByRole("button", { name: "Mount", exact: true }).click();
     // the key goes to carol's vault: she has none yet, so the page asks for its password
     const vault = page.getByRole("dialog", { name: "Create Your Vault" });
     await vault.getByLabel("Vault password").fill("carol's password");
@@ -413,13 +415,13 @@ export async function filesPageChecks(
     await vault.getByRole("button", { name: "Create" }).click();
     await page
       .locator("[data-sonner-toast]")
-      .filter({ hasText: 'S3 storage "team-bucket" mounted' })
+      .filter({ hasText: "Team bucket is mounted at /team-bucket" })
       .waitFor();
     await call("system.files/copy-to", {
       from: ["resource://notes/docs"],
-      to: "resource://s3-team-bucket",
+      to: "resource://team-bucket",
     });
-    await tree.locator('[data-uri="resource://s3-team-bucket/docs"]').waitFor();
+    await tree.locator('[data-uri="resource://team-bucket/docs"]').waitFor();
     await menu("View", "S3 Storages");
     await panel("storages").getByText("Mounted").waitFor();
     await shot("8-s3-mounted");
@@ -500,15 +502,33 @@ export async function filesPageChecks(
     scope: "workspace",
   });
   // a storage kept by this page (its OPFS), whatever the host; listed in Settings > Mounts
-  await menu("File", "Storage", "Mount Browser Storage");
-  await tree.locator('[data-uri="resource://browser"]').waitFor();
-  await call("system.files/write", { uri: "resource://browser/hello.md", text: "# Hello\n" });
-  await tree.locator('[data-uri="resource://browser/hello.md"]').waitFor();
-  console.log("   Browser Storage mounted at /browser; a file written there through the page");
+  // mounted inside a folder, with the button on its row
+  await row("docs").hover();
+  await row("docs").getByRole("button", { name: "Mount storage here" }).click();
+  await page.getByRole("menuitem", { name: "In Memory" }).waitFor();
+  await shot("15-mount-menu");
+  await page.getByRole("menuitem", { name: "Browser Storage" }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Browser");
+  await shot("15-mount-form");
+  await dialog.getByRole("button", { name: "Mount", exact: true }).click();
+  const mounted = "resource://notes/docs/browser";
+  await tree.locator(`[data-uri="${mounted}"]`).waitFor();
+  await call("system.files/write", { uri: `${mounted}/hello.md`, text: "# Hello\n" });
+  await call("system.explorer/reveal", { uri: `${mounted}/hello.md` });
+  await tree.locator(`[data-uri="${mounted}/hello.md"]`).waitFor();
+  console.log("   Browser Storage mounted in docs/; a file written there through the page");
+  await tree.locator(`[data-uri="${mounted}"]`).hover();
+  await tree.locator(`[data-uri="${mounted}"]`).getByRole("button", { name: "Reconnect" }).click();
+  await page.locator("[data-sonner-toast]").filter({ hasText: "Browser is connected" }).waitFor();
   await menu("File", "Settings");
   await group("Mounts").click();
-  await settings.getByLabel("Mount point: browser").waitFor();
+  await settings.getByText("/notes/docs/browser · browser:").waitFor();
   await shot("15-mounts");
+  await settings.getByRole("button", { name: "Configure… Browser" }).click();
+  const form = page.getByRole("dialog", { name: "Configure Browser" });
+  await form.getByLabel("Path").fill("/browser");
+  await form.getByRole("button", { name: "Save" }).click();
+  await tree.locator('[data-uri="resource://browser"]').waitFor();
   await page.keyboard.press("Escape");
   await settings.waitFor({ state: "detached" });
 

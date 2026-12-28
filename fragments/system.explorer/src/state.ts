@@ -23,9 +23,9 @@ import {
   FileStatus,
 } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import type { FileInfo } from "@statewalker/webrun-files";
 import { EXPLORER_VIEW, FilesRefreshed, ID, isExplorerId, ShownChanged } from "./api.js";
 import { kindOf, locate, parentUri, within } from "./paths.js";
+import { above, holds, type Listing, pathTo, TOP } from "./tree.js";
 
 const { adapter, key } = declare(ID);
 
@@ -36,7 +36,32 @@ export const MOUNTS_TYPE = key("mounts");
 /** One connection's window of an explorer's rows (a connection view, `<explorer>@<client>`). */
 export const EXPLORER_WINDOW_TYPE = key("explorer-window");
 
-/** Publishes the main explorer (every project a root), or finds it open. */
+/** Which folders of an explorer's tree are open: those of its top unless they are in `closed`, the
+ * others when they are in `expanded`. The function says whether `uri` is open; with `change`, it
+ * opens or closes it first. */
+export function toggled(object: {
+  // biome-ignore lint/suspicious/noExplicitAny: a view's fields are any JSON
+  fields: Record<string, any>;
+  // biome-ignore lint/suspicious/noExplicitAny: as its params
+  params: Record<string, any>;
+}) {
+  const top: string = object.params.root ?? TOP;
+  const sets = {
+    closed: new Set<string>(object.fields.closed ?? []),
+    expanded: new Set<string>(object.fields.expanded ?? []),
+  };
+  return (uri: string, change = false): boolean => {
+    const key = (top === TOP ? above(uri) === TOP : uri === top) ? "closed" : "expanded";
+    const set = sets[key];
+    if (change) {
+      if (!set.delete(uri)) set.add(uri);
+      object.fields[key] = [...set];
+    }
+    return set.has(uri) === (key === "expanded");
+  };
+}
+
+/** Publishes the main explorer (the whole tree), or finds it open. */
 export const showExplorer = (workspace: Workspace) =>
   workspace.require(Views).open({ id: EXPLORER_VIEW, type: EXPLORER_TYPE });
 
@@ -54,7 +79,7 @@ export class FilesState implements FileSelectionApi {
   generation = 0;
   /** Each panel's folder as listed (`key`: the folder and the generation), so that what other
    * fragments say about files changes without listing it again. */
-  readonly listings = new Map<string, { key: string; entries: FileInfo[] }>();
+  readonly listings = new Map<string, { key: string; listing: Listing }>();
   /** Bumped when what other fragments say about files changes (`FileInfoChanged`). */
   #said = 0;
 
@@ -139,7 +164,7 @@ export class FilesState implements FileSelectionApi {
       for (const id of await views.list()) {
         const view = isExplorerId(id) ? await views.get(id) : undefined;
         if (view?.fields.follow !== true || view.fields.selected === uri) continue;
-        if (!view.params.root || within(uri, view.params.root)) await this.#select(id, uri);
+        if (holds(view.params.root ?? TOP, uri)) await this.#select(id, uri);
       }
     } catch (e) {
       console.warn(`the explorer does not follow ${uri}`, e);
@@ -153,8 +178,7 @@ export class FilesState implements FileSelectionApi {
     const workspace = this.#workspace;
     const views = workspace.require(Views);
     const last = await views.get(this.lastExplorer);
-    const id =
-      last && (!last.params.root || within(uri, last.params.root)) ? last.id : EXPLORER_VIEW;
+    const id = last && holds(last.params.root ?? TOP, uri) ? last.id : EXPLORER_VIEW;
     if (id === EXPLORER_VIEW) await showExplorer(workspace);
     await this.#select(id, uri);
     this.lastView = id;
@@ -165,17 +189,19 @@ export class FilesState implements FileSelectionApi {
   async #select(id: string, uri: string): Promise<void> {
     const views = this.#workspace.require(Views);
     const view = await views.get(id);
-    const root = view?.params.root ?? this.#workspace.resource(uri).mount.root;
-    const expanded = new Set<string>(view?.fields.expanded ?? []);
-    for (let up = parentUri(uri); up.length > root.length; up = parentUri(up)) expanded.add(up);
-    const closed = (view?.fields.closed ?? []).filter((c: string) => c !== root);
+    const top = view?.params.root ?? TOP;
+    const folder = above(uri);
+    // the folders above it open; those of the top are open unless closed
+    const opened = [top, ...(holds(top, folder) ? pathTo(top, folder) : [])];
+    const expanded = [...new Set([...(view?.fields.expanded ?? []), ...opened.slice(1)])];
+    const closed = (view?.fields.closed ?? []).filter((c: string) => !opened.includes(c));
     await views.update(id, {
       selected: uri,
       selection: [uri],
       anchor: uri,
-      expanded: [...expanded],
+      expanded,
       closed,
-      ...(view?.fields.mode === "list" ? { folder: parentUri(uri) } : {}),
+      ...(view?.fields.mode === "list" ? { folder } : {}),
     });
   }
 
