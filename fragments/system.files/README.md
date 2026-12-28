@@ -48,6 +48,10 @@ The files of every application: reading and writing the storage behind each Moun
 | `mount` | Mount a project | write |  | `mounted`, `not-a-mount-point`, `mount-point-taken` |
 | `edit-mount` | Edit Mount | write |  | `no-mount`, `not-a-mount-point`, `mount-point-taken` |
 | `unmount` | Unmount | write |  | `unavailable`, `bad-uri`, `no-mount` |
+| `storage-types` | Storage Types | read | agent, mcp |  |
+| `mount-storage` | Mount Storage… | write |  | `unavailable`, `bad-uri`, `no-storage-type`, `missing-parameter`, `bad-parameter`, `vault-refused`, `not-a-mount-point`, `mount-point-taken` |
+| `configure-mount` | Configure Storage… | write |  | `unavailable`, `bad-uri`, `no-storage-type`, `missing-parameter`, `bad-parameter`, `vault-refused`, `not-a-mount-point`, `mount-point-taken`, `no-mount`, `secret-again` |
+| `reconnect` | Reconnect | write | agent, mcp | `bad-uri`, `no-mount` |
 | `info` | What is known about files | read | agent, mcp |  |
 | `actions-for` | Actions on files | read |  |  |
 
@@ -74,6 +78,11 @@ The files of every application: reading and writing the storage behind each Moun
 | `runtime/settings` | resource | any |  |
 | `system.files/text` | resource | text/*, application/json | `text` |
 | `system.files/text-editor` | resource | any | `editor` |
+| `system.files/storage-type` | workspace | any |  |
+| `system.files/storage-type` | workspace | any |  |
+| `system.files/storage-type` | workspace | any |  |
+| `system.files/storage-type` | workspace | any |  |
+| `system.files/storage-type` | workspace | any |  |
 
 **Settings**
 
@@ -87,7 +96,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `poll`, `unwatch`, `export`, `import`.
+- Server part (its fragment instance): `rpc`, `poll`, `unwatch`, `reopen`, `export`, `import`.
 - Client half (`client.ts`): the components `CodeEditor`.
 
 **Requires**
@@ -100,6 +109,7 @@ The files of every application: reading and writing the storage behind each Moun
 - `./addresses`: how a link in one file of a project names another (`hrefTo`, `pathOf`, `splitHref`, `addressOf`), a note's name (`isNote`, `nameOfNote`), and a section's heading by its key (`headingAt`, `sectionKeys`).
 - `./content`, for the fragments that provide a `MarkdownAdapter`: `documentOf` (a document made of its sections), `markdownDocument`, `textDocument`, `blocksToMarkdown`, `decodeText` (UTF-8, UTF-16, Windows-1252; at most 2 million characters), `readBytes` (a file's bytes, refused before they are read when there are too many), `sectionKeys`, `neverText` (whether a file's name says that it holds no text), `Unreadable`.
 - The file commands: without a `uri`, a command acts on the `FileSelection`; an answer a dialog would ask (a name, Copy or Move, what to do on a clash) can be passed as an argument. The reading and writing commands, the projects and the changes are exposed to agents and MCP.
+- Kinds of storage (`StorageTypes`, `StorageType`): what a person can mount in any folder. A fragment provides one per kind, with the parameters its form asks for (`text`, `password`, `checkbox`, `select`, `folder`), and the storage spec the answers make (`toSpec`, `fromSpec`). It is offered where the host has its backend. This fragment brings memory, the browser's storage, a folder of the computer, the runtime's database and a folder of the server. `mount-storage` and `configure-mount` show the form, or take `values`; what is wrong with an answer is said in the form, which keeps what was typed. A password goes to the person's vault first: a kind only gets its `vault:` reference, no form shows it again, and another store or account (an `identity` parameter changed) asks for it again. `unmount` forgets the mount's secrets. A storage that does not answer stays mounted, its reason in `status`; `reconnect` drops what was kept of it and opens it anew.
 - The change stream `ProjectChanges`: batches of resource URIs (`ChangeBatch`, origin `runtime` or `outside`); the command `changes` reads them since a `seq`. Writes inside the runtime feed it at once (one batch per microtask). Changes from outside arrive while a storage is open (`open(uri)`, or the command `watch`), from the host's watcher of its backend (`fs.watch` on Node, `FileSystemObserver` in a browser), else from a scan by size and modification time every `system.files/scan-interval` ms (storages a page holds are scanned through the page). An echo of the runtime's own write is dropped. Each reader gets only the URIs its caller sees; `version(uri)` is the seq of the last batch under a folder.
 - Projects (core.sdk's `Projects` adapter and `Project` handles): a folder holding `.project/manifest.json` (`MANIFEST`: name, natures, fragments, builders, output, settings) anywhere in the composite file system. Each Mount is scanned when first asked, down to `system.files/project-depth` levels, never inside a project, never into dot folders or `node_modules`; the result is cached, published to the workspace (`project://<name>`), and scanned again when a change touches a `.project` folder or anything outside the projects found. The runtime configuration may declare projects (`projects: [{ path, … }]`): they exist without a manifest, and their fields win over it. A caller gets only the projects whose folders they see, and no manifest they may not read; nothing in a manifest is read as access. `open-as-project` ("Open as Project…" on the explorer's folders) writes the manifest, asking the name; it is refused inside a project or over one. `ProjectManifests` (`update(uri, change, { caller })`) is how a fragment changes a manifest for a caller who may write it: one change at a time, the other fields as they were, and nothing written over a manifest that is not a JSON object.
 - Natures (`Nature`, `NatureSpec`, `ProjectListing`): fragments contribute them with `provide(Nature, { level: "workspace", create: () => ({ id, title, fragments, detect }) })`. `detect` is synchronous over the project's files (three levels, 2000 paths), its result kept for the project's change version. The declaration and the manifest turn natures on or off; `SetNatures` writes the manifest's (each on, off, or `null`: the files decide again), and refuses a project whose declaration names its natures. The fragments a project's natures and manifest ask for, when the runtime lacks them, are its `missing`: `projects` and `project-of` propose them to the owner, never install them. `natures` lists the natures and, for a folder, those detected.
@@ -136,6 +146,27 @@ await app.run(Changes, { since: seq }); // { batches: [{ origin: "runtime", uris
 
 Every application includes it by listing `system.files` in `Application.fragments`. Inside a fragment, read a resource with `workspace.resource(uri).require(FileContent).text()`; an editing fragment's client half imports `@statewalker/system.files/code-editor`.
 
+A fragment offers a new kind of storage, whose backend its hosts register (`registerFilesBackend`), by describing it:
+
+```ts
+provide(StorageTypes, {
+  level: "workspace",
+  create: () => ({
+    id: "team-drive",
+    title: "Team Drive",
+    icon: "cloud",
+    backend: "team-drive",
+    parameters: [
+      { name: "account", label: "Account", required: true, identity: true },
+      { name: "key", label: "Key", type: "password", required: true },
+    ],
+    toSpec: ({ account, key }) => ({ backend: "team-drive", account, key }),
+    fromSpec: ({ account, key }) => ({ account: String(account), key: String(key) }),
+    describe: ({ account }) => `team drive: ${account}`,
+  }),
+});
+```
+
 A fragment tells what it knows about files by providing a source:
 
 ```ts
@@ -156,6 +187,7 @@ provide(FileStatus, {
 
 `tests/app.ts` is the fragment's test application: `system.files` and what it requires on the in-process Node host, driven through the runtime's commands, as the owner or through the edge as a member.
 
+- `tests/storages.test.ts`: the kinds of storage offered; one mounted in any folder with values or through its form, asked again with what is wrong; its secret in the vault alone; its configuration changed; Reconnect.
 - `tests/changes.test.ts`: a runtime write reported at once; an outside write to a `node` storage from `fs.watch`; a storage without a watcher scanned while open and not after; each caller's changes filtered by their path rules.
 - `tests/projects.test.ts`: projects across Mounts within the depth, never nested; the cache following runtime and outside writes; declared projects; what a member sees, and that a manifest grants nothing; open as project.
 - `tests/natures.test.ts`: natures detected by two test fragments' detectors and their fragment proposed, not installed; a detection kept for the change version; the manifest turning natures on and off; the natures offered for a folder, from what the caller sees; natures set, turned off and left to the files again, and whose are not set.

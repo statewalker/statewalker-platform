@@ -3872,5 +3872,609 @@
         "description": "The workspace's configuration says what kind of project this is"
       }
     }
+  },
+  "StorageTypes": {
+    "kind": "adapter",
+    "id": "system.files/storage-type"
+  },
+  "ListStorageTypes": {
+    "kind": "command",
+    "id": "system.files/storage-types",
+    "title": "Storage Types",
+    "description": "Lists the kinds of storage that can be mounted here, with their parameters.",
+    "access": "read",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string"
+              },
+              "help": {
+                "type": "string"
+              },
+              "backend": {
+                "type": "string"
+              },
+              "parameters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "enum": ["text", "password", "checkbox", "select", "folder"],
+                      "type": "string"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "placeholder": {
+                      "type": "string"
+                    },
+                    "help": {
+                      "type": "string"
+                    },
+                    "default": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "boolean"
+                        }
+                      ]
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["value", "label"]
+                      }
+                    }
+                  },
+                  "required": ["name", "label", "type", "required"]
+                }
+              }
+            },
+            "required": ["id", "title", "icon", "backend", "parameters"]
+          }
+        }
+      },
+      "required": ["types"]
+    }
+  },
+  "MountStorage": {
+    "kind": "command",
+    "id": "system.files/mount-storage",
+    "title": "Mount Storage…",
+    "input": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The kind of storage (storage-types lists them); asked when absent"
+        },
+        "uri": {
+          "type": "string",
+          "description": "The folder to mount it in; the top of the tree when absent"
+        },
+        "mountPoint": {
+          "type": "string",
+          "description": "Where its files are: resource://<mount point>/… (\"notes\", \"cloud/team\")"
+        },
+        "title": {
+          "type": "string",
+          "description": "Its name for people"
+        },
+        "values": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "description": "The storage's parameters by name (storage-types lists them); asked in a dialog when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "mountPoint": {
+              "type": "string"
+            },
+            "uri": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": ["ok"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["ok", "error"]
+                }
+              ]
+            }
+          },
+          "required": ["name", "title", "mountPoint", "uri", "type", "status"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "no-storage-type": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": ["type"],
+        "description": "No storage type \"{type}\" here"
+      },
+      "missing-parameter": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "label"],
+        "description": "{label} is needed"
+      },
+      "bad-parameter": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "reason"],
+        "description": "{reason}"
+      },
+      "vault-refused": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "description": "The secret was not stored: {reason}"
+      },
+      "not-a-mount-point": {
+        "type": "object",
+        "properties": {
+          "mountPoint": {
+            "type": "string"
+          }
+        },
+        "required": ["mountPoint"],
+        "description": "Not a mount point: \"{mountPoint}\" (segments like \"notes\" or \"cloud/team\"; the first in lower case, digits and \"-\")"
+      },
+      "mount-point-taken": {
+        "type": "object",
+        "properties": {
+          "mountPoint": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["mountPoint", "title"],
+        "description": "\"{mountPoint}\" is the mount point of {title}"
+      }
+    }
+  },
+  "ConfigureMount": {
+    "kind": "command",
+    "id": "system.files/configure-mount",
+    "title": "Configure Storage…",
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The mount's name"
+        },
+        "uri": {
+          "type": "string",
+          "description": "A resource of the mount (its root, say)"
+        },
+        "title": {
+          "type": "string",
+          "description": "Its new name for people"
+        },
+        "mountPoint": {
+          "type": "string",
+          "description": "Where its files are: resource://<mount point>/… (\"notes\", \"cloud/team\")"
+        },
+        "values": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "description": "The storage's parameters by name (storage-types lists them); asked in a dialog when absent"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "mountPoint": {
+              "type": "string"
+            },
+            "uri": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": ["ok"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["ok", "error"]
+                }
+              ]
+            }
+          },
+          "required": ["name", "title", "mountPoint", "uri", "type", "status"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true
+            }
+          },
+          "required": ["cancelled"]
+        }
+      ]
+    },
+    "errors": {
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "no-storage-type": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": ["type"],
+        "description": "No storage type \"{type}\" here"
+      },
+      "missing-parameter": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "label"],
+        "description": "{label} is needed"
+      },
+      "bad-parameter": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "reason"],
+        "description": "{reason}"
+      },
+      "vault-refused": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "description": "The secret was not stored: {reason}"
+      },
+      "not-a-mount-point": {
+        "type": "object",
+        "properties": {
+          "mountPoint": {
+            "type": "string"
+          }
+        },
+        "required": ["mountPoint"],
+        "description": "Not a mount point: \"{mountPoint}\" (segments like \"notes\" or \"cloud/team\"; the first in lower case, digits and \"-\")"
+      },
+      "mount-point-taken": {
+        "type": "object",
+        "properties": {
+          "mountPoint": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["mountPoint", "title"],
+        "description": "\"{mountPoint}\" is the mount point of {title}"
+      },
+      "no-mount": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No project \"{name}\""
+      },
+      "secret-again": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "label"],
+        "description": "Another store or account needs its secret again: {label}"
+      }
+    }
+  },
+  "Reconnect": {
+    "kind": "command",
+    "id": "system.files/reconnect",
+    "title": "Reconnect",
+    "description": "Opens a mounted storage anew, after it was out of reach or changed elsewhere.",
+    "expose": ["agent", "mcp"],
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The mount's name"
+        },
+        "uri": {
+          "type": "string",
+          "description": "A resource of the mount (its root, say)"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "mountPoint": {
+          "type": "string"
+        },
+        "uri": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "ok": {
+                  "const": true
+                }
+              },
+              "required": ["ok"]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ok": {
+                  "const": false
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": ["ok", "error"]
+            }
+          ]
+        }
+      },
+      "required": ["name", "title", "mountPoint", "uri", "type", "status"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "no-mount": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "No project \"{name}\""
+      }
+    }
   }
 }

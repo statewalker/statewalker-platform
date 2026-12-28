@@ -226,5 +226,9 @@
   "menuGroups.view.sharing": "Partage",
   "menuGroups.view.development": "Développement",
   "menuGroups.view.activity": "Activité",
-  "menuGroups.view.appearance": "Apparence"
+  "menuGroups.view.appearance": "Apparence",
+  "page.dialog.chooseFolder": "Choisir un dossier…",
+  "page.dialog.folderMissing": "Choisissez d'abord un dossier",
+  "page.dialog.folderElsewhere": "Dans un autre navigateur",
+  "page.dialog.folderUnsupported": "Ce navigateur ne peut pas ouvrir un dossier de l'ordinateur"
 }

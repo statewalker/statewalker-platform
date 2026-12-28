@@ -68,6 +68,7 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:",
     "@statewalker/webrun-files-sqlite": "catalog:",
     "@statewalker/webrun-views": "catalog:"

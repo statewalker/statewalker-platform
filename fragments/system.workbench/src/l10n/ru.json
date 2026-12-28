@@ -226,5 +226,9 @@
   "menuGroups.view.sharing": "Общий доступ",
   "menuGroups.view.development": "Разработка",
   "menuGroups.view.activity": "Активность",
-  "menuGroups.view.appearance": "Внешний вид"
+  "menuGroups.view.appearance": "Внешний вид",
+  "page.dialog.chooseFolder": "Выбрать папку…",
+  "page.dialog.folderMissing": "Сначала выберите папку",
+  "page.dialog.folderElsewhere": "В другом браузере",
+  "page.dialog.folderUnsupported": "Этот браузер не может открыть папку компьютера"
 }

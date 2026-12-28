@@ -112,6 +112,75 @@ export interface MarkdownAdapter {
   document(): Promise<ContentDocument | undefined>;
 }
 
+// ---- kinds of storage (statewalker/statewalker-root#1135) --------------------------------------
+
+/** One field of a storage's form. Its texts are English; the contributing fragment's messages say
+ * them in other languages, under `storages.<type id>.<name>.label`, `.placeholder`, `.help` and
+ * `.options.<value>`. */
+export interface StorageParameter {
+  name: string;
+  label: string;
+  /** text by default. A password is put in the person's vault before anything is stored, and
+   * never shown again; a folder is picked on the person's computer (a `page-local` handle). */
+  type?: "text" | "password" | "checkbox" | "select" | "folder";
+  required?: boolean;
+  placeholder?: string;
+  help?: string;
+  default?: string | boolean;
+  /** A select's choices. */
+  options?: { value: string; label: string }[];
+  /** Says which store or account it is: changing it asks for the passwords again, so that a stored
+   * one is never sent to another place. */
+  identity?: boolean;
+}
+
+/** A form's values, by parameter name. */
+export type StorageValues = Record<string, string | boolean>;
+
+/** What a kind of storage says texts with: its fragment's, in the interface language (`Ctx.t`). */
+export interface StorageTexts {
+  t(key: string, english: string, params?: Record<string, unknown>): Promise<string>;
+}
+
+/** A kind of storage a person can mount in any folder: what its form asks, and the storage spec
+ * the answers make. A fragment contributes one with `provide(StorageTypes, { level: "workspace",
+ * create: () => type })`; it is offered where the host has its `backend`. Its title and help are
+ * translated under `storages.<id>.title` and `storages.<id>.help`. */
+export interface StorageType {
+  /** Lower-case letters, digits and "-", short: it starts the names of its mounts. */
+  id: string;
+  title: string;
+  icon: string;
+  help?: string;
+  /** Its place among the others. */
+  order?: number;
+  /** The files backend that opens its specs. One a page holds starts with "page-". */
+  backend: string;
+  parameters: readonly StorageParameter[];
+  /** false: its mounts are known, but no new one is offered. */
+  offered?: boolean;
+  /** What is wrong with the values as typed, before anything is stored. */
+  validate?(
+    values: StorageValues,
+    ctx: StorageTexts,
+  ): StorageProblem | undefined | Promise<StorageProblem | undefined>;
+  /** The spec of a mount named `name` (its spec so far, when one is changed). A password's value
+   * is its `vault:` reference, to keep in the spec as it is. */
+  toSpec(values: StorageValues, mount: { name: string; spec?: FilesSpec }): FilesSpec;
+  /** The values `spec` was made from; a password's is the reference in it. */
+  fromSpec(spec: FilesSpec): StorageValues;
+  /** Where its files are, in a few words, beside the mount's name. Never a secret. */
+  describe(spec: FilesSpec): string;
+  /** `error` as whoever set it up reads it: what to change. */
+  explain?(ctx: StorageTexts, spec: FilesSpec, error: string): Promise<string>;
+}
+/** What is wrong with a parameter's value. */
+export interface StorageProblem {
+  name: string;
+  message: string;
+}
+export const StorageTypes = adapter<StorageType>("storage-type");
+
 export const ProjectFiles = adapter<ProjectFiles>("project");
 export const MarkdownAdapter = adapter<MarkdownAdapter>("markdown");
 
@@ -809,6 +878,122 @@ export const Unmount = command("unmount", {
   }),
   output: Names,
   errors: { ...asking, "bad-uri": BadUri, "no-mount": NoMount },
+});
+
+const ParameterSchema = s.object({
+  name: s.string(),
+  label: s.string(),
+  type: s.enum(["text", "password", "checkbox", "select", "folder"]),
+  required: s.boolean(),
+  placeholder: s.optional(s.string()),
+  help: s.optional(s.string()),
+  default: s.optional(s.union([s.string(), s.boolean()])),
+  options: s.optional(s.array(s.object({ value: s.string(), label: s.string() }))),
+});
+const StorageTypeSchema = s.object({
+  id: s.string(),
+  title: s.string(),
+  icon: s.string(),
+  help: s.optional(s.string()),
+  backend: s.string(),
+  parameters: s.array(ParameterSchema),
+});
+/** A kind of storage as `ListStorageTypes` answers it, in the interface language. */
+export type StorageTypeInfo = Infer<typeof StorageTypeSchema>;
+
+/** The kinds of storage that can be mounted here, with their parameters: those whose backend the
+ * host has, and those a browser's page keeps. */
+export const ListStorageTypes = command("storage-types", {
+  title: "Storage Types",
+  description: "Lists the kinds of storage that can be mounted here, with their parameters.",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: s.strict({}),
+  output: s.object({ types: s.array(StorageTypeSchema) }),
+});
+
+/** Whether a storage answers: one listing of its root. */
+const StorageStatus = s.union([
+  s.object({ ok: s.literal(true) }),
+  s.object({ ok: s.literal(false), error: s.string() }),
+]);
+const Mounted = s.object({
+  name: s.string(),
+  title: s.string(),
+  mountPoint: s.string(),
+  uri: s.string(),
+  type: s.string(),
+  status: StorageStatus,
+});
+/** A mount as the commands that change it answer it. */
+export type MountedStorage = Infer<typeof Mounted>;
+
+const Values = optional(
+  s.record(s.union([s.string(), s.boolean()])),
+  "The storage's parameters by name (storage-types lists them); asked in a dialog when absent",
+);
+const NoType = error({ type: s.string() }, 'No storage type "{type}" here');
+const MissingParameter = error({ name: s.string(), label: s.string() }, "{label} is needed");
+const BadParameter = error({ name: s.string(), reason: s.string() }, "{reason}");
+const VaultRefused = error({ reason: s.string() }, "The secret was not stored: {reason}");
+const MountName = optional(s.string(), "The mount's name");
+const MountUri = optional(s.string(), "A resource of the mount (its root, say)");
+const forming = {
+  ...asking,
+  "bad-uri": BadUri,
+  "no-storage-type": NoType,
+  "missing-parameter": MissingParameter,
+  "bad-parameter": BadParameter,
+  "vault-refused": VaultRefused,
+  "not-a-mount-point": NotAMountPoint,
+  "mount-point-taken": MountPointTaken,
+} as const;
+
+/** Mounts a storage in any folder: asks for its parameters in a dialog unless `values` are given.
+ * It stays mounted when it does not answer (`status`): `ConfigureMount` and `Reconnect` mend it. */
+export const MountStorage = command("mount-storage", {
+  title: "Mount Storage…",
+  input: s.strict({
+    type: optional(s.string(), "The kind of storage (storage-types lists them); asked when absent"),
+    uri: optional(s.string(), "The folder to mount it in; the top of the tree when absent"),
+    mountPoint: MountPoint,
+    title: optional(s.string(), "Its name for people"),
+    values: Values,
+  }),
+  output: s.union([Mounted, Cancelled]),
+  errors: forming,
+});
+
+/** Changes a mounted storage's name, place and parameters: asks for them in a dialog unless one
+ * is given. A password left out or empty keeps the stored one, unless the store it opens changed. */
+export const ConfigureMount = command("configure-mount", {
+  title: "Configure Storage…",
+  input: s.strict({
+    name: MountName,
+    uri: MountUri,
+    title: optional(s.string(), "Its new name for people"),
+    mountPoint: MountPoint,
+    values: Values,
+  }),
+  output: s.union([Mounted, Cancelled]),
+  errors: {
+    ...forming,
+    "no-mount": NoMount,
+    "secret-again": error(
+      { name: s.string(), label: s.string() },
+      "Another store or account needs its secret again: {label}",
+    ),
+  },
+});
+
+/** Connects a mounted storage again: what was kept of it is dropped, it is opened anew and listed. */
+export const Reconnect = command("reconnect", {
+  title: "Reconnect",
+  description: "Opens a mounted storage anew, after it was out of reach or changed elsewhere.",
+  expose: ["agent", "mcp"],
+  input: s.strict({ name: MountName, uri: MountUri }),
+  output: Mounted,
+  errors: { "bad-uri": BadUri, "no-mount": NoMount },
 });
 
 // ---- the project change stream (statewalker-root#857, ADR projects-natures-builders-and-history 8)

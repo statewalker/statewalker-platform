@@ -110,6 +110,7 @@ import {
   Members,
   type MembersApi,
   type MountDeclaration,
+  type MountPatch,
   matchHttpPath,
   mountPointOf,
   PageFiles,
@@ -717,10 +718,15 @@ export const USER_MOUNTS = "runtime/mounts";
 
 const nameOf = (p: string | MountDeclaration) => (typeof p === "string" ? p : p.name);
 
-/** A project on a storage outside this runtime: the user's. A runtime's own database storage
- * (sqlite, the default) holds this runtime's files only, so it stays in its configuration. */
+/** The backends whose files are this runtime's only: its database (the default) and its memory. */
+const OWN_BACKENDS: unknown[] = ["sqlite", "memory"];
+
+/** A project on a storage outside this runtime: the user's. A runtime's own storage holds this
+ * runtime's files only, so it stays in its configuration. */
 const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
-  typeof p !== "string" && !!p.files && (p.files as { backend?: string }).backend !== "sqlite";
+  typeof p !== "string" &&
+  !!p.files &&
+  !OWN_BACKENDS.includes((p.files as { backend?: string }).backend);
 
 export class RuntimeCell {
   kv: Kv;
@@ -768,6 +774,12 @@ export class RuntimeCell {
     addMount: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeMount: async (name, o) => void (await this.removeMount(name, o?.caller)),
     updateMount: async (name, patch, o) => void (await this.updateMount(name, patch, o?.caller)),
+    mountNames: async () => {
+      await this.#ready();
+      return [
+        ...new Set([...this.#ws.mounts(), ...(await this.#readMounts())].map(({ name }) => name)),
+      ];
+    },
     // removed after the next release (statewalker-root#857)
     addProject: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeProject: async (name, o) => void (await this.removeMount(name, o?.caller)),
@@ -2424,7 +2436,10 @@ export class RuntimeCell {
     if (isUserMount(declaration)) {
       this.#profileWrite(caller);
       const mounts = await this.#readMounts();
-      if (!mounts.some((m) => m.name === name)) await this.#writeMounts([...mounts, declaration]);
+      // another of the owner's runtimes has it, and this one may not show it: not this one
+      if (mounts.some((m) => m.name === name))
+        throw new Error(`"${name}" is a mount of ${this.config.owner} already`);
+      await this.#writeMounts([...mounts, declaration]);
     } else {
       const config = this.config;
       if (!config.mounts.some((p) => nameOf(p) === name)) {
@@ -2436,10 +2451,17 @@ export class RuntimeCell {
     return this.#allMounts();
   }
 
-  async updateMount(name: string, patch: { title?: string; mountPoint?: string }, caller?: string) {
+  async updateMount(name: string, patch: MountPatch, caller?: string) {
     await this.#ready();
     this.#mountChange(caller);
-    if (this.#userMounts().some((m) => m.name === name)) this.#profileWrite(caller);
+    const mine = this.#userMounts().some((m) => m.name === name);
+    // a mount declared here may be on an outside storage too: its new place is the owner's word
+    const outside = isUserMount(this.#ws.mount(name).options);
+    if (mine || (outside && patch.files)) this.#profileWrite(caller);
+    if (patch.files && isUserMount({ name, files: patch.files }) !== outside)
+      throw new Error(
+        `The files of "${name}" stay ${outside ? "outside" : "in"} this runtime: mount it anew`,
+      );
     const before = this.#ws.mounts().find((p) => p.name === name)?.root;
     const project = this.#ws.updateMount(name, patch);
     // the runtime's rules name URIs, and the projects declared on it are folders: both follow it

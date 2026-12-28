@@ -3,7 +3,7 @@
 // runtime's vault requests, and the paths and frames the page reaches the runtime with
 // (statewalker-root#836: what a page imports, without the runtime's cells).
 
-import type { FilesSpec, VaultRequest } from "@statewalker/core.sdk";
+import { type FilesSpec, REOPEN_STORAGE, type VaultRequest } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
 import { decode, encode, type FramePort } from "./page-protocol.js";
@@ -25,13 +25,15 @@ export function servePageFiles(
   vault?: VaultResponder,
 ): void {
   const servers = new Map<string, Promise<ReturnType<typeof newFilesRpcServer>>>();
+  const keyOf = (spec: FilesSpec) => `${spec.backend}:${spec.root ?? spec.handle}`;
   const serverOf = (spec: FilesSpec) => {
-    const key = `${spec.backend}:${spec.root ?? spec.handle}`;
+    const key = keyOf(spec);
     let server = servers.get(key);
     if (!server) {
       server = open(spec).then((fs) => newFilesRpcServer({ fs }));
       servers.set(key, server);
-      server.catch(() => servers.delete(key)); // a refused grant may be granted later
+      const mine = server;
+      server.catch(() => servers.get(key) === mine && servers.delete(key)); // a refused grant may be granted later
     }
     return server;
   };
@@ -45,7 +47,7 @@ export function servePageFiles(
     } = decode(String(data)) as {
       id: number;
       spec: FilesSpec;
-      method: keyof FilesRpc;
+      method: keyof FilesRpc | typeof REOPEN_STORAGE;
       args: unknown[];
       vault?: VaultRequest;
     };
@@ -54,7 +56,10 @@ export function servePageFiles(
         if (!vault) throw new Error("This client holds no vault");
         return port.postMessage(encode({ id, value: await vault.answer(request) }));
       }
+      // Reconnect: the storage is opened again (its folder's access asked for, say)
+      if (method === REOPEN_STORAGE) servers.delete(keyOf(spec));
       const rpc = await serverOf(spec);
+      if (method === REOPEN_STORAGE) return port.postMessage(encode({ id, value: null }));
       const value = await (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
       port.postMessage(encode({ id, value: value ?? null }));
     } catch (e) {

@@ -11,8 +11,6 @@ import type { EditorTool } from "@statewalker/core.sdk/client";
 import {
   Button,
   Icon,
-  Input,
-  Label,
   Menubar,
   MenubarContent,
   MenubarItem,
@@ -44,7 +42,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { RUNTIME, runPageItem } from "../connection/index.js";
-import { Dialog } from "./dialog.js";
+import { DialogView } from "./dialog-form.js";
 import { matches, typing } from "./keys.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
@@ -469,97 +467,6 @@ export function MenuBar({
         );
       })}
     </Menubar>
-  );
-}
-
-function DialogView({
-  dialog,
-  answer,
-}: {
-  dialog: Json;
-  answer(choice: string, values: Json): void;
-}) {
-  const [values, setValues] = useState<Json>(() =>
-    Object.fromEntries(
-      (dialog.inputs ?? []).map((i: Json) => [
-        i.name,
-        i.value ?? (i.type === "checkbox" ? false : ""),
-      ]),
-    ),
-  );
-  const t = useT();
-  const choices: Json[] = dialog.choices ?? [
-    { id: "ok", label: t("dialog.ok", "OK"), variant: "primary" },
-    { id: "cancel", label: t("dialog.cancel", "Cancel") },
-  ];
-  const primary = choices.find((c) => c.variant === "primary") ?? choices[0];
-  // more than three choices do not fit a row of buttons: they are a list, Cancel stays below
-  const listed = choices.length > 3 ? choices.filter((c) => c.id !== "cancel") : [];
-  const button = (c: Json, className?: string) => (
-    <Button
-      key={c.id}
-      data-primary={c === primary || undefined}
-      className={className}
-      variant={
-        c.variant === "primary"
-          ? "default"
-          : c.variant === "destructive"
-            ? "destructive"
-            : "outline"
-      }
-      onClick={() => answer(c.id, values)}
-    >
-      {c.label}
-    </Button>
-  );
-  return (
-    <Dialog
-      title={dialog.title}
-      description={dialog.message}
-      onEscape={() => answer("cancel", values)}
-      footer={choices.filter((c) => !listed.includes(c)).map((c) => button(c))}
-    >
-      {listed.length ? (
-        <div className="grid gap-2">{listed.map((c) => button(c, "w-full justify-start"))}</div>
-      ) : null}
-      {dialog.inputs?.length ? (
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (primary) answer(primary.id, values);
-          }}
-        >
-          {dialog.inputs.map((input: Json) =>
-            input.type === "checkbox" ? (
-              <label key={input.name} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked={!!values[input.name]}
-                  onChange={(e) => setValues({ ...values, [input.name]: e.target.checked })}
-                />
-                {input.label}
-              </label>
-            ) : (
-              <div key={input.name} className="grid gap-1.5">
-                <Label htmlFor={`dlg-${input.name}`}>{input.label}</Label>
-                <Input
-                  id={`dlg-${input.name}`}
-                  name={input.name}
-                  type={input.type === "password" ? "password" : "text"}
-                  autoComplete={input.type === "password" ? "new-password" : "off"}
-                  placeholder={input.placeholder}
-                  value={values[input.name] ?? ""}
-                  onChange={(e) => setValues({ ...values, [input.name]: e.target.value })}
-                />
-              </div>
-            ),
-          )}
-          <button type="submit" hidden />
-        </form>
-      ) : null}
-    </Dialog>
   );
 }
 

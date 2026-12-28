@@ -4489,9 +4489,15 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
     devDependencies:
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-files-node':
         specifier: 'catalog:'
         version: 0.12.1
@@ -4884,6 +4890,9 @@ importers:
         specifier: 'catalog:'
         version: 0.1.4
       '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
       '@statewalker/webrun-files-rpc':

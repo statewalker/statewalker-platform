@@ -12,6 +12,7 @@ import {
   isPageBackend,
   PageFiles,
   provide,
+  REOPEN_STORAGE,
   Vault,
 } from "@statewalker/core.sdk";
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
@@ -41,8 +42,23 @@ export interface StorageApi {
   poll(spec: FilesSpec): Promise<{ watching: "watcher" | "scan"; paths: string[] }>;
   /** Stops watching `spec`. */
   unwatch(spec: FilesSpec): Promise<void>;
+  /** Opens `spec` anew: what was kept of it, and its watch, are dropped. */
+  reopen(spec: FilesSpec): Promise<void>;
 }
 export const Storage = adapterToken<StorageApi>(`${ID}/storage`);
+
+/** Connects a mount's storage again: the instance that holds it opens it anew, or the page that
+ * keeps it does. Fails with the storage's reason. */
+export async function reopenStorage(mount: Mount): Promise<void> {
+  const { workspace } = mount;
+  const spec = storageOf(mount);
+  if (isPageBackend(spec.backend))
+    await workspace.require(PageFiles).call(spec, REOPEN_STORAGE, []);
+  else {
+    const filled = await workspace.require(Vault).fill(spec);
+    await workspace.requireFor(Storage, undefined).reopen(filled);
+  }
+}
 
 /** Whether the page that keeps a storage is connected, where `PageFiles` says (unknown:
  * assumed). */
@@ -59,6 +75,7 @@ export const adapters = () => [
       rpc: (spec, method, args) => server.rpc(spec, method, args),
       poll: (spec) => server.poll(spec),
       unwatch: (spec) => server.unwatch(spec),
+      reopen: (spec) => server.reopen(spec),
     };
   }),
 

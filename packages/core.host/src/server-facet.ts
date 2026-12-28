@@ -42,11 +42,11 @@ import {
 import { openFiles, watchFiles } from "@statewalker/core.sdk/files";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
+// registers the `sqlite` backend, which every host has
+import { forgetMemory } from "./files-backends.js";
 import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
 import { runWorkflowClass, type WorkflowHost } from "./workflow-run.js";
-// registers the `sqlite` backend, which every host has
-import "./files-backends.js";
 
 export type { WorkflowHost } from "./workflow-run.js";
 
@@ -216,6 +216,10 @@ export class ServerFacetCell {
       envelope,
       access: { check: (uris) => host.accessCheck([...uris]) },
       files: (spec) => this.#open(spec),
+      reopen: (spec) => {
+        this.#files.delete(JSON.stringify(spec));
+        return this.#open(spec);
+      },
       emit: (event) => {
         void Promise.resolve(later().emit(event)).catch((e) =>
           console.error(`${call.fragmentId}: an event to ${appRuntime} failed:`, e),
@@ -239,6 +243,7 @@ export class ServerFacetCell {
   /** Deletes everything the server half stored here: its state, its tables, its storages. */
   purge(): void {
     this.#files.clear();
+    forgetMemory(this.#storage);
     dropTables(this.#storage);
     this.#kv = sqlKv(this.#storage.sql);
     this.#state = undefined;
@@ -300,7 +305,8 @@ export class ServerFacetCell {
     let opened = this.#files.get(k);
     if (!opened) {
       opened = openFiles(spec, { storage: this.#storage });
-      opened.catch(() => this.#files.delete(k));
+      const mine = opened;
+      opened.catch(() => this.#files.get(k) === mine && this.#files.delete(k));
       this.#files.set(k, opened);
     }
     return opened;

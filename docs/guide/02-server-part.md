@@ -79,7 +79,7 @@ What a method gets, `ServerContext` (`packages/core.sdk/src/fragment.ts`):
 | `instances` | the fragment's own instances: `main`, `get(key)`, `keys()`, `delete(key)` |
 | `jobs.start(name, { title, params, resources })` | starts one of its Workflows as a job of the caller's; its id. `resources`: the files it works on, by URI |
 | `workflowOf(ctx, Flow)` | its Workflows through Cloudflare's instance API (`create`, `get`, `status`) |
-| `files(spec)` · `watch(spec, onChange)` | a storage the host opened, and its outside changes |
+| `files(spec)` · `reopen(spec)` · `watch(spec, onChange)` | a storage the host opened, opened anew, and its outside changes |
 | `appRuntime` | the app runtime that called |
 | `loader` · `objects` | host bindings, only when the fragment declares them (`bindings`) |
 | `shipped.read(file, range?)` | a file the application ships for the fragment, when it declares `bindings: { shipped: true }` ([shipped files](../reference/core.sdk.md#shipped-files)) |

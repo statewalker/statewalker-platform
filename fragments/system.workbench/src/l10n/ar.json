@@ -226,5 +226,9 @@
   "menuGroups.view.sharing": "المشاركة",
   "menuGroups.view.development": "التطوير",
   "menuGroups.view.activity": "النشاط",
-  "menuGroups.view.appearance": "المظهر"
+  "menuGroups.view.appearance": "المظهر",
+  "page.dialog.chooseFolder": "اختيار مجلد…",
+  "page.dialog.folderMissing": "اختر مجلدًا أولًا",
+  "page.dialog.folderElsewhere": "في متصفح آخر",
+  "page.dialog.folderUnsupported": "لا يمكن لهذا المتصفح فتح مجلد من الحاسوب"
 }

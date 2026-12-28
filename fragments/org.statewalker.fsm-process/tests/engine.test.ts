@@ -120,6 +120,7 @@ function instance(d = disk(), key?: string, main?: Disk) {
     envelope: { appRuntime: "alice/processes" },
     access: { check: async (uris) => Object.fromEntries(uris.map((u) => [u, "admin" as const])) },
     files: async () => d.files,
+    reopen: async () => d.files,
     // no events and no watcher: this instance stands alone
     emit: () => {},
     ask: async () => undefined,

@@ -25,7 +25,7 @@ const commands = Object.values(api)
 
 test("the fragment is system.files, its api's ID; every command is under it", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands.length).toBe(41);
+  expect(commands.length).toBe(45);
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
 });
 
@@ -63,7 +63,14 @@ test("the runtime half stands alone; the package pairs it with its server part a
   const paired = await fragmentPackage(new URL("..", import.meta.url));
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   expect(paired.version).toBe(pkg.version);
-  expect(Object.keys(paired.server ?? {})).toEqual(["rpc", "poll", "unwatch", "export", "import"]);
+  expect(Object.keys(paired.server ?? {})).toEqual([
+    "rpc",
+    "poll",
+    "unwatch",
+    "reopen",
+    "export",
+    "import",
+  ]);
 });
 
 test("every declared error is said in every language of the sidecar (error.<code>)", () => {

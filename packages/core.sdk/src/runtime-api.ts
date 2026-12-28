@@ -5,7 +5,7 @@ import type { CommandScope } from "./fragment.js";
 import type { FilesSpec, ProjectData } from "./storage.js";
 import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
 import type { SlotTarget, View, ViewRef, ViewState, ViewTarget } from "./views.js";
-import type { MountDeclaration } from "./workspace.js";
+import type { MountDeclaration, MountPatch } from "./workspace.js";
 
 /** Where a setting may be set: the user's profile (every runtime of theirs), this runtime's
  * workspace, one mount, or one project (its manifest's `settings`, edited as a file, or its
@@ -208,22 +208,19 @@ export interface RuntimeApi {
   addMount(declaration: MountDeclaration, options?: CallerOptions): Promise<void>;
   /** Takes a mount out of the workspace (its files stay where they are). */
   removeMount(name: string, options?: CallerOptions): Promise<void>;
-  /** Renames a mount for people, or moves it (`resource://<mountPoint>/…`). */
-  updateMount(
-    name: string,
-    patch: { title?: string; mountPoint?: string },
-    options?: CallerOptions,
-  ): Promise<void>;
+  /** Renames a mount for people, moves it (`resource://<mountPoint>/…`), or changes its storage's
+   * parameters (`files`: one outside this runtime stays outside it and needs the owner's token, one
+   * of this runtime stays its own). */
+  updateMount(name: string, patch: MountPatch, options?: CallerOptions): Promise<void>;
+  /** The names no new mount may take: this runtime's mounts', and those of all the mounts in the
+   * owner's profile, one this runtime does not show included. */
+  mountNames(): Promise<string[]>;
   /** @deprecated `addMount`. Removed after the next release (statewalker-root#857). */
   addProject(declaration: MountDeclaration, options?: CallerOptions): Promise<void>;
   /** @deprecated `removeMount`. Removed after the next release. */
   removeProject(name: string, options?: CallerOptions): Promise<void>;
   /** @deprecated `updateMount`. Removed after the next release. */
-  updateProject(
-    name: string,
-    patch: { title?: string; mountPoint?: string },
-    options?: CallerOptions,
-  ): Promise<void>;
+  updateProject(name: string, patch: MountPatch, options?: CallerOptions): Promise<void>;
   run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
   /** Runs it with a target for what it shows (`CommandScope.target`). Undefined when it was not
    * run: the slot shows a link instead (`ViewsApi.admit`). */
@@ -389,8 +386,11 @@ export const AgentGate = adapterToken<AgentGateApi>("runtime/agent-gate");
  * the page's storage connection (src/storage/page-files.ts): a project with the backend
  * "page-opfs" or "page-local" calls its FilesApi through it. */
 export interface PageFilesApi {
+  /** A webrun-files-rpc call on the storage `spec`, or `REOPEN_STORAGE`. */
   call(spec: FilesSpec, method: string, args: unknown[]): Promise<unknown>;
 }
+/** The call that makes the page open a storage it holds anew (`ServerContext.reopen`'s twin). */
+export const REOPEN_STORAGE = "reopen";
 
 export const PageFiles = adapterToken<PageFilesApi>("runtime/page-files");
 

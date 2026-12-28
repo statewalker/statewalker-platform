@@ -15,7 +15,7 @@
 
 import { Adaptable } from "./adaptable.js";
 import type { Registry } from "./registry.js";
-import type { DeclaredProject, ProjectData, ProjectManifest } from "./storage.js";
+import type { DeclaredProject, FilesSpec, ProjectData, ProjectManifest } from "./storage.js";
 import type { ChangeToken, View, ViewContext, ViewToken } from "./tokens.js";
 
 /** A mount as the runtime configuration stores it: where a storage attaches to the one composite
@@ -30,6 +30,14 @@ export interface MountDeclaration {
    * segments ("notes", "cloud/team"); the `name` when absent. */
   mountPoint?: string;
   [option: string]: unknown;
+}
+
+/** What `RuntimeApi.updateMount` changes of a mount: what is absent stays. */
+export interface MountPatch {
+  title?: string;
+  mountPoint?: string;
+  /** Its storage's spec, as `MountDeclaration` holds it for the files fragment. */
+  files?: FilesSpec;
 }
 
 /** @deprecated The mount's declaration: `MountDeclaration`. Removed after the next release
@@ -197,9 +205,9 @@ export class Workspace extends Adaptable {
     return mount;
   }
 
-  /** A mount's title or mount point changed: a new Mount object for it (its resources,
+  /** A mount's title, mount point or storage changed: a new Mount object for it (its resources,
    * their URIs and adapters, are made again). Refuses a mount point another mount has. */
-  updateMount(name: string, patch: { title?: string; mountPoint?: string }): Mount {
+  updateMount(name: string, patch: MountPatch): Mount {
     const old = this.mount(name);
     const options = { ...old.options, ...patch };
     const next = new Mount(this, options);
