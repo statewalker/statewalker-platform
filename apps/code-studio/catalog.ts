@@ -48,8 +48,10 @@ import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
 import { server as searchServer } from "@statewalker/fragment.search/server";
-import typescript from "@statewalker/fragment.typescript";
+import typescriptRuntime from "@statewalker/fragment.typescript";
 import typescriptTexts from "@statewalker/fragment.typescript/l10n";
+import typescriptPackage from "@statewalker/fragment.typescript/package.json" with { type: "json" };
+import { server as typescriptServer } from "@statewalker/fragment.typescript/server";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
@@ -77,6 +79,9 @@ const fileSync = withServer(fileSyncRuntime, fileSyncServer, { version: fileSync
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+const typescript = withServer(typescriptRuntime, typescriptServer, {
+  version: typescriptPackage.version,
+});
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 // the assistant's and the chat's halves are built apart: each runtime half, its server part, its

@@ -2,31 +2,15 @@
 // `.project/manifest.json` above it (or a declared one), else its mount's root. The project's code
 // files are read once per change of it (the change stream's version), as the runtime, and kept;
 // each caller's service gets only those the caller may read (their path rules, an agent's too),
-// so a hidden file is neither in their program nor named in an answer. One service per caller and
-// project, the last few kept.
+// so a hidden file is neither in their program nor named in an answer. The service itself runs in
+// the server part (./programs.ts), one program per caller and project, the last few kept.
 
-import { Access, type Ctx, fail, Projects, type Workspace } from "@statewalker/core.sdk";
+import { Access, type Ctx, Projects, type Workspace } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { FileContent, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { tryReadText } from "@statewalker/webrun-files";
-import { Symbols } from "./api.js";
-import { hostLibs, loadLibs, typeScriptLibs } from "./libs.js";
-import { hideNode } from "./not-node.js";
-import type { TypeScriptProject } from "./service.js";
-
-/** TypeScript itself (9 MB of JavaScript): evaluated on the first request, never at start, and
- * told it is not on Node while it evaluates (./not-node.ts). */
-let loading: Promise<typeof import("./service.js")> | undefined;
-const typescript = () => {
-  if (!loading) {
-    const restore = hideNode();
-    loading = import("./service.js").finally(restore);
-    loading.catch(() => {
-      loading = undefined;
-    });
-  }
-  return loading;
-};
+import type { Answers } from "./halves.js";
+import { ask } from "./programs.js";
 
 /** The files the service reads: code, and the project's tsconfig.json. */
 const READ = /\.(?:[cm]?tsx?|[cm]?jsx?)$|(?:^|\/)tsconfig\.json$/;
@@ -35,9 +19,6 @@ const SKIP = /(?:^|\/)(?:\.[^/]*|node_modules)(?:\/|$)/;
 /** At most this many files, each at most this large. */
 const MAX_FILES = 5000;
 const MAX_SIZE = 1_000_000;
-/** Services kept per runtime (one per caller and project). */
-const KEEP = 8;
-
 interface Snapshot {
   version: number;
   /** path in the project -> its text */
@@ -45,20 +26,7 @@ interface Snapshot {
   stamps: Map<string, string>;
 }
 
-interface State {
-  snapshots: Map<string, Promise<Snapshot>>;
-  services: Map<string, Promise<TypeScriptProject>>;
-}
-
-const states = new WeakMap<Workspace, State>();
-const stateOf = (workspace: Workspace): State => {
-  let s = states.get(workspace);
-  if (!s) {
-    s = { snapshots: new Map(), services: new Map() };
-    states.set(workspace, s);
-  }
-  return s;
-};
+const kept = new WeakMap<Workspace, Map<string, Promise<Snapshot>>>();
 
 /** The project folder holding `uri` as the caller sees it, else the mount's root. */
 async function rootOf(ctx: Ctx, uri: string): Promise<string> {
@@ -71,10 +39,10 @@ async function rootOf(ctx: Ctx, uri: string): Promise<string> {
  * where a file's size or time moved. Read as the runtime: callers get theirs filtered. */
 async function snapshotOf(ctx: Ctx, root: string): Promise<Snapshot> {
   const { workspace } = ctx;
-  const state = stateOf(workspace);
+  const snapshots = kept.get(workspace) ?? new Map<string, Promise<Snapshot>>();
+  kept.set(workspace, snapshots);
   const version = ctx.get(ProjectChanges).version(root);
-  const kept = state.snapshots.get(root);
-  const before = kept ? await kept.catch(() => undefined) : undefined;
+  const before = await snapshots.get(root)?.catch(() => undefined);
   if (before && before.version === version) return before;
   const next = (async (): Promise<Snapshot> => {
     const resource = workspace.resource(root);
@@ -99,39 +67,29 @@ async function snapshotOf(ctx: Ctx, root: string): Promise<Snapshot> {
     }
     return { version, files: texts, stamps };
   })();
-  state.snapshots.set(root, next);
-  next.catch(() => state.snapshots.delete(root));
+  snapshots.set(root, next);
+  next.catch(() => snapshots.delete(root));
   return next;
-}
-
-/** The libraries a project's options name, beyond those every service starts from. Without
- * them the host has no language service: `no-libs`, which every command declares (the runtime
- * tells it in the caller's language, `error.no-libs`). */
-async function librariesFor(tsconfig: string | undefined) {
-  const base = hostLibs();
-  const loader = typeScriptLibs();
-  if (!base || !loader) fail(Symbols, "no-libs", {});
-  const libs = await base;
-  const service = await typescript();
-  // the libraries the options name, else the target's default (`libsOf`), beyond those loaded
-  const wanted = service.libsOf(service.compilerOptionsOf(tsconfig)).filter((l) => !libs.has(l));
-  if (!wanted.length) return libs;
-  const more = await loadLibs(loader, wanted);
-  return new Map([...libs, ...more]);
 }
 
 /** Who answers: the caller's principal (a member, an agent of one), or the runtime itself. */
 const whoOf = (ctx: Ctx) =>
   ctx.caller ? JSON.stringify(ctx.runtime.principal({ caller: ctx.caller })) : "";
 
-/** The service for the file `uri`, as the caller sees its project, and the file's path in it.
- * A file the caller may not read is a 404 (403 for one they see but may not read), naming
- * nothing. `text`: the file as an editor has it, unsaved. */
-export async function serviceFor(
-  ctx: Ctx,
-  uri: string,
-  text?: string,
-): Promise<{ service: TypeScriptProject; root: string; path: string }> {
+/** A file of a project, as its caller sees the project. */
+export interface ProjectFile {
+  /** The project's folder, and the file's path in it. */
+  root: string;
+  path: string;
+  /** The file's text: the editor's, else the saved one; none when it is not code. */
+  text: string | undefined;
+  /** Asks the language service about it. */
+  ask<N extends keyof Answers>(name: N, offset?: number): Promise<ReturnType<Answers[N]>>;
+}
+
+/** The file `uri` for the caller. A file they may not read is a 404 (403 for one they see but may
+ * not read), naming nothing. `text`: the file as an editor has it, unsaved. */
+export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<ProjectFile> {
   const { workspace, caller } = ctx;
   const access = ctx.get(Access);
   if (caller) access.assert(uri, "read", { caller });
@@ -144,28 +102,17 @@ export async function serviceFor(
   const may = caller ? access.of({ caller }) : undefined;
   const visible = new Map<string, string>();
   for (const [p, t] of snapshot.files) if (may?.(`${root}/${p}`) !== "hidden") visible.set(p, t);
-
-  const state = stateOf(workspace);
-  const key = `${whoOf(ctx)}\n${root}\n${visible.get("tsconfig.json") ?? ""}`;
-  let made = state.services.get(key);
-  if (!made) {
-    made = librariesFor(visible.get("tsconfig.json")).then(async (libs) =>
-      (await typescript()).createTypeScriptProject(libs),
-    );
-    made.catch(() => state.services.delete(key));
-    state.services.set(key, made);
-    // the oldest go first
-    for (const old of [...state.services.keys()].slice(0, Math.max(0, state.services.size - KEEP)))
-      state.services.delete(old);
-  } else {
-    // most recently used last
-    state.services.delete(key);
-    state.services.set(key, made);
-  }
-  const service = await made;
-  service.setFiles(visible);
-  if (text !== undefined) service.setFile(path, String(text));
-  return { service, root, path };
+  return {
+    root,
+    path,
+    text: text ?? visible.get(path),
+    ask: (name, offset) =>
+      ask(workspace, `${whoOf(ctx)}\n${root}`, visible, {
+        name,
+        args: offset === undefined ? [path] : [path, offset],
+        ...(text === undefined ? {} : { text }),
+      }),
+  };
 }
 
 /** A position's offset in `text`: `offset`, else a 1-based line and column. */

@@ -12,40 +12,35 @@ import {
   QuickInfoAt,
   Symbols,
 } from "./api.js";
-import { offsetOf, serviceFor } from "./projects.js";
+import { fileFor, offsetOf } from "./projects.js";
 
-const text = (value: unknown) => (typeof value === "string" ? value : undefined);
-
-/** The service, the file's path and the position's offset in the file's text. */
+/** The file, and the position's offset in its text. */
 async function at(ctx: Ctx, args: PositionArgs) {
-  const found = await serviceFor(ctx, String(args.uri ?? ""), text(args.text));
-  const source = found.service.file(found.path) ?? "";
-  return { ...found, offset: offsetOf(source, args) };
+  const file = await fileFor(ctx, args.uri, args.text);
+  return { ...file, offset: offsetOf(file.text ?? "", args) };
 }
 
 export const commands = () => [
-  command(Symbols, async (ctx, { uri }) => {
-    const { service, path } = await serviceFor(ctx, String(uri ?? ""));
-    return { symbols: service.symbols(path) };
-  }),
-  command(Diagnostics, async (ctx, args) => {
-    const { service, path } = await serviceFor(ctx, String(args.uri ?? ""), text(args.text));
-    return { diagnostics: service.diagnostics(path) };
-  }),
+  command(Symbols, async (ctx, { uri }) => ({
+    symbols: await (await fileFor(ctx, uri)).ask("symbols"),
+  })),
+  command(Diagnostics, async (ctx, { uri, text }) => ({
+    diagnostics: await (await fileFor(ctx, uri, text)).ask("diagnostics"),
+  })),
   command(Completions, async (ctx, args) => {
-    const { service, path, offset } = await at(ctx, args);
-    return service.completions(path, offset);
+    const { ask, offset } = await at(ctx, args);
+    return ask("completions", offset);
   }),
   command(QuickInfoAt, async (ctx, args) => {
-    const { service, path, offset } = await at(ctx, args);
-    const info = service.quickInfo(path, offset);
+    const { ask, offset } = await at(ctx, args);
+    const info = await ask("quickInfo", offset);
     return info ? { info } : {};
   }),
   command(DefinitionAt, async (ctx, args) => {
-    const { service, path, offset, root } = await at(ctx, args);
-    const definitions = service
-      .definition(path, offset)
-      .map((d): Definition => (d.path ? { ...d, uri: `${root}/${d.path}` } : d));
+    const { ask, offset, root } = await at(ctx, args);
+    const definitions = (await ask("definition", offset)).map(
+      (d): Definition => (d.path ? { ...d, uri: `${root}/${d.path}` } : d),
+    );
     return { definitions };
   }),
 ];

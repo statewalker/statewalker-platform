@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
+import { rolldown } from "rolldown";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
@@ -44,7 +45,10 @@ test("the fragment's code is host-free: only ./node reads Node's files", () => {
     "index.ts",
     "api.ts",
     "commands.ts",
+    "halves.ts",
+    "programs.ts",
     "projects.ts",
+    "server.ts",
     "service.ts",
     "views.ts",
     "libs.ts",
@@ -75,4 +79,18 @@ test("its tokens equal those of the API before declare(ID)", () => {
       JSON.parse(JSON.stringify((api as Record<string, unknown>)[name] ?? null)),
       name,
     ).toEqual(value);
+});
+
+test("the runtime half does not import TypeScript: the server part does", async () => {
+  const importsOf = async (entry: string) => {
+    const bundle = await rolldown({
+      input: join(import.meta.dirname, "..", "src", entry),
+      external: /^[^./]/,
+    });
+    const { output } = await bundle.generate({ format: "esm" });
+    await bundle.close();
+    return output.flatMap((o) => (o.type === "chunk" ? o.imports : []));
+  };
+  expect(await importsOf("index.ts")).not.toContain("typescript-js");
+  expect(await importsOf("server.ts")).toContain("typescript-js");
 });
