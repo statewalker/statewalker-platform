@@ -7,6 +7,8 @@
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { WORKER_CODE_LIMIT } from "@statewalker/core.host";
 import { afterAll, expect, test } from "vitest";
 import {
   buildFragmentArchive,
@@ -166,4 +168,37 @@ test("an archive may be written outside the workspace", async () => {
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
+});
+
+test("an archive's code is minified, and its classes keep their names", async () => {
+  const dir = copy("minified");
+  const index = join(dir, "src/index.ts");
+  writeFileSync(
+    index,
+    [
+      readFileSync(index, "utf8"),
+      "// a comment of the source",
+      "class StagingEdit {}",
+      "export const nameOfEdit = () => new StagingEdit().constructor.name;",
+    ].join("\n"),
+  );
+  const { manifest, dir: out } = await buildFragmentArchive(dir, { shared: SHARED });
+  const file = join(out, manifest.halves.runtime.file);
+  expect(readFileSync(file, "utf8")).not.toContain("a comment of the source");
+  const built = (await import(pathToFileURL(file).href)) as { nameOfEdit(): string };
+  expect(built.nameOfEdit()).toBe("StagingEdit");
+});
+
+test("a fragment whose runtime and server code is over the limit fails, saying to split it", async () => {
+  // each half alone is within the limit, both together are not
+  const dir = join(tmp, "large");
+  cpSync(join(import.meta.dirname, "fixtures", "archive-split"), dir, { recursive: true });
+  const text = "x".repeat(WORKER_CODE_LIMIT / 2);
+  for (const half of ["index", "server"]) {
+    const file = join(dir, `src/${half}.ts`);
+    writeFileSync(file, `${readFileSync(file, "utf8")}\nexport const large = "${text}";\n`);
+  }
+  await expect(buildFragmentArchive(dir, { shared: SHARED })).rejects.toThrow(
+    /org\.example\.split.*4\.51 MB.*4\.50 MB.*split/,
+  );
 });

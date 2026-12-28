@@ -6,7 +6,11 @@
 // tests/archive-store.test.ts runs the same on workerd and CellB on Node.
 
 import { createHash } from "node:crypto";
-import { compareArchiveVersions, type StoredArchive } from "@statewalker/core.host";
+import {
+  compareArchiveVersions,
+  type StoredArchive,
+  WORKER_CODE_LIMIT,
+} from "@statewalker/core.host";
 import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import { expect, test, vi } from "vitest";
@@ -59,6 +63,28 @@ test("an archive is uploaded with its hashes checked, then listed and read by id
   const missing = structuredClone(v1);
   missing.files = {};
   await expect(app.call("uploadArchive", missing)).rejects.toThrow(new RegExp(file));
+  await app.host.close();
+}, 60_000);
+
+test("an archive whose code is over the limit of a fragment is refused; its client is not counted", async () => {
+  const app = await testApplication([], { offered: [counted] });
+  const fits = archive(ID, "1.0.0", "x".repeat(WORKER_CODE_LIMIT));
+  const client = "y".repeat(1000);
+  const half = { file: `client.${hash16(client)}.js`, hash: hash16(client), imports: [] };
+  fits.manifest.halves.client = half;
+  fits.files[half.file] = client;
+  expect(await app.call("uploadArchive", fits)).toMatchObject({ id: ID, version: "1.0.0" });
+  // bytes count, not characters
+  const over = archive(ID, "1.1.0", `${"x".repeat(WORKER_CODE_LIMIT - 1)}é`);
+  await expect(app.call("uploadArchive", over)).rejects.toThrow(/org\.example\.counted.*split/);
+  // a server half of its own counts with the runtime half
+  const two = archive(ID, "1.2.0", "x".repeat(WORKER_CODE_LIMIT - 10));
+  const code = "z".repeat(11);
+  const server = { file: `server.${hash16(code)}.js`, hash: hash16(code), imports: [] };
+  two.manifest.halves.server = server;
+  two.files[server.file] = code;
+  await expect(app.call("uploadArchive", two)).rejects.toThrow(/split/);
+  expect(await app.call("archives")).toHaveLength(1);
   await app.host.close();
 }, 60_000);
 

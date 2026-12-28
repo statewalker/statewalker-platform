@@ -30,11 +30,21 @@ An archive is a folder with `fragment.json` and one module per half:
 
 The platform's modules (`@statewalker/core.*`, and the `/api` entries of other fragments) are not bundled. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Every other library is bundled in. The client half imports the modules the page shares, listed in `PAGE_SPECIFIERS`, and bundles the rest.
 
+The code is minified. Classes keep their names, functions do not.
+
+### The size limit
+
+**A fragment has at most 4.5 MB of code for Workers**: its `runtime` and `server` halves together, minified and not compressed (`WORKER_CODE_LIMIT`, 4,500,000 bytes). The build fails over it, and the archive store refuses the upload. Split a larger fragment into several.
+
+- workerd and Cloudflare load no Worker over 64 MiB. The runtime's Worker holds the `runtime` halves of all the fragments installed in it, so there is room for at least 14 of the largest ones.
+- The `client` half is not counted: the page loads it. But the store keeps an archive as one database row, and Cloudflare allows 8 MB for a row, so an archive with a very large client half can't be uploaded there.
+- `pnpm run archives` prints the sizes of this repository's fragments. The largest are `org.statewalker.git` (4.0 MB) and `org.statewalker.typescript` (3.6 MB).
+
 `buildRepositoryArchives(folders)` builds many fragments against one set of shared modules.
 
 ## The archive store
 
-`ArchiveStoreCell` keeps the archives of a host, by fragment and content. It checks each module against its hash on upload. It knows which runtimes use an archive, and refuses to remove one in use.
+`ArchiveStoreCell` keeps the archives of a host, by fragment and content. It checks each module against its hash on upload, and the fragment's code against [the size limit](#the-size-limit). It knows which runtimes use an archive, and refuses to remove one in use.
 
 An owner sees, installs and removes only the archives they uploaded.
 

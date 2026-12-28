@@ -6,7 +6,8 @@
 // manifest (`fragment.json`: id, version, package, and per half its module file, hash and kept
 // imports) and its modules by file name. Its full layout and manifest are #965's and #963's; this
 // store needs only the id, the version and the halves. An upload is checked: every half's module
-// is there and its SHA-256 matches its hash. The archive's own hash covers its id, its version
+// is there, its SHA-256 matches its hash, and the code Workers load is within
+// `WORKER_CODE_LIMIT`. The archive's own hash covers its id, its version
 // and its halves' hashes, so the same build uploaded twice is one entry.
 //
 // The store also knows which app runtimes use each archive (`use`, `release`: a runtime's
@@ -52,6 +53,33 @@ export interface ArchiveEntry {
   version: string;
   hash: string;
   runtimes: string[];
+}
+
+/** The most code a fragment may have in the Workers a host loads for it, in bytes: its runtime half
+ * and its server half together, uncompressed (4.5 MB). A larger fragment is split into several.
+ * workerd and Cloudflare refuse to load a Worker over 64 MiB, and an app runtime's Worker holds
+ * the runtime halves of all its fragments: at this size it has room for at least fourteen. The
+ * client half is not counted: the page loads it, not a Worker. */
+export const WORKER_CODE_LIMIT = 4_500_000;
+
+/** The size of a fragment's code that Workers load, in bytes of UTF-8; a module that is both its
+ * runtime and its server half counts once. */
+export function workerCodeSize({ manifest, files }: StoredArchive): number {
+  const { runtime, server } = manifest.halves;
+  const modules = new Set([runtime.file, ...(server ? [server.file] : [])]);
+  const text = new TextEncoder();
+  return [...modules].reduce((n, file) => n + text.encode(files[file] ?? "").length, 0);
+}
+
+/** Throws when the archive's code is over `WORKER_CODE_LIMIT`: the build and the store ask it. */
+export function checkWorkerCodeSize(archive: StoredArchive): void {
+  const size = workerCodeSize(archive);
+  if (size <= WORKER_CODE_LIMIT) return;
+  // rounded up, so that a size just over the limit does not read as the limit
+  const mb = (n: number) => `${(Math.ceil(n / 10_000) / 100).toFixed(2)} MB`;
+  throw new Error(
+    `${archive.manifest.id}: its runtime and server code is ${mb(size)}, over the limit of ${mb(WORKER_CODE_LIMIT)} for one fragment; split it into several fragments`,
+  );
 }
 
 /** The store's one object per host: `env.STORE.getByName(STORE_OBJECT)`. */
@@ -144,7 +172,7 @@ export class ArchiveStoreCell {
     this.kv = sqlKv(storage.sql);
   }
 
-  /** Stores `archive` once its modules match their hashes; answers its entry. */
+  /** Stores `archive` once its modules match their hashes and its code fits the limit; answers its entry. */
   async put(owner: string, archive: StoredArchive): Promise<Omit<ArchiveEntry, "runtimes">> {
     checkOwner(owner);
     const { manifest, files } = archive ?? ({} as StoredArchive);
@@ -166,6 +194,7 @@ export class ArchiveStoreCell {
         throw new Error(`${manifest.id}: ${half.file} doesn't match its hash ${half.hash}`);
       kept[half.file] = code;
     }
+    checkWorkerCodeSize({ manifest, files: kept });
     const hash = await archiveHash(manifest);
     const key = `archive/${owner}/${manifest.id}@${hash}`;
     if (!this.kv.get(key)) this.kv.put(key, { manifest, files: kept } satisfies StoredArchive);
