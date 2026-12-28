@@ -87,6 +87,7 @@ Rules worth knowing:
 | `envelope` | Who calls |
 | `access.check` | What the caller may do at a URI |
 | `files(spec)` | Opens a storage |
+| `reopen(spec)` | Opens it anew: what was kept of it is dropped |
 | `watch(spec, onChange)` | The host's watcher of a storage; `undefined` where it has none |
 | `alarm` | One alarm per instance. When it rings, the method named `alarm` runs |
 | `emit(event)` | Tells the runtime half. `emit(changed(Token, payload))` announces a change and reloads the views that listen to it |
@@ -284,9 +285,12 @@ A host that has identified a peer of a mesh passes this on to its Worker in a si
 | Name | Storage | Registered by |
 | --- | --- | --- |
 | `sqlite` | The runtime's own database | core.host, on every host |
+| `memory` | The runtime's memory: empty again after it slept | core.host, on every host |
 | `node` | A directory | [core.host.node](../../packages/core.host.node/README.md) |
 | `opfs`, `local` | The browser's private storage; a folder the user picked | [core.host.browser](../../packages/core.host.browser/README.md) |
 | `s3` | A bucket | [system.s3](../../fragments/system.s3/README.md) |
+
+A person mounts a storage through its kind: [system.files](../../fragments/system.files/README.md)' `StorageTypes` says what its form asks for.
 
 ## Views and the page's half
 

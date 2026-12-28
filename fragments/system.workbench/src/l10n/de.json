@@ -226,5 +226,9 @@
   "menuGroups.view.sharing": "Freigabe",
   "menuGroups.view.development": "Entwicklung",
   "menuGroups.view.activity": "Aktivität",
-  "menuGroups.view.appearance": "Darstellung"
+  "menuGroups.view.appearance": "Darstellung",
+  "page.dialog.chooseFolder": "Ordner wählen…",
+  "page.dialog.folderMissing": "Wählen Sie zuerst einen Ordner",
+  "page.dialog.folderElsewhere": "In einem anderen Browser",
+  "page.dialog.folderUnsupported": "Dieser Browser kann keinen Ordner des Computers öffnen"
 }

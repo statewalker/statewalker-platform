@@ -46,14 +46,14 @@ import { openFiles, watchFiles } from "@statewalker/core.sdk/files";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Env } from "./env.js";
+// registers the `sqlite` backend, which every host has
+import { forgetMemory } from "./files-backends.js";
 import type { JobReport } from "./job-run.js";
 import { type JobRecord, JobStore } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
 import { callWorkflow, type FacetCall, type FacetHost } from "./server-facet.js";
-// registers the `sqlite` backend, which every host has
-import "./files-backends.js";
 
 /** A fragment's server half loaded at run time, in a facet of the instance's supervisor
  * (server-facet.ts; statewalker/statewalker-root#981). */
@@ -260,6 +260,10 @@ export class FragmentCell {
       state: this.#stateOf(fragmentId, fragment?.server),
       storage: this.#storage,
       files: (spec) => this.#open(spec),
+      reopen: (spec) => {
+        this.#files.delete(JSON.stringify(spec));
+        return this.#open(spec);
+      },
       watch: async (spec, onChange) => watchFiles(spec, await this.#open(spec), onChange),
     };
     return (fn as (...a: unknown[]) => unknown)(ctx, ...args);
@@ -544,7 +548,8 @@ export class FragmentCell {
     let opened = this.#files.get(key);
     if (!opened) {
       opened = openFiles(spec, { storage: this.#storage });
-      opened.catch(() => this.#files.delete(key));
+      const mine = opened;
+      opened.catch(() => this.#files.get(key) === mine && this.#files.delete(key));
       this.#files.set(key, opened);
     }
     return opened;
@@ -563,6 +568,7 @@ export class FragmentCell {
     // what a loaded server half stored, in its facet
     await this.#loaded?.purge();
     this.#files.clear();
+    forgetMemory(this.#storage);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
     this.#jobs = new JobStore(this.#storage.sql);

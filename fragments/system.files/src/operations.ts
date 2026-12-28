@@ -15,6 +15,7 @@ import {
   parseUri,
   Settings,
   toBase64,
+  Vault,
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
@@ -64,6 +65,7 @@ import {
 import { Refusal, refusing, resourceAt } from "./failures.js";
 import { movesOf } from "./moves.js";
 import { ask, childUri, isRoot, kindOf, locate, nameOf, parentUri, transfer } from "./ops.js";
+import { changeMount, secretsOf } from "./storages.js";
 
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
@@ -564,23 +566,16 @@ export const operations = () => [
   }),
 
   command(EditMount, async (ctx, { name, title, mountPoint: point }) => {
-    const { workspace, runtime } = ctx;
+    const { workspace } = ctx;
     const before = workspace.mounts().find((p) => p.name === name);
     if (!before) return fail(EditMount, "no-mount", { name });
     const at = point === undefined ? before.mountPoint : mountPoint(EditMount, point);
     const taken = workspace.mounts().find((p) => p.name !== name && p.mountPoint === at);
     if (taken) return fail(EditMount, "mount-point-taken", { mountPoint: at, title: taken.title });
-    const from = before.root;
-    await runtime.updateMount(name, {
+    const after = await changeMount(ctx, name, {
       ...(title === undefined ? {} : { title: title.trim() || name }),
       ...(point === undefined ? {} : { mountPoint: at }),
     });
-    const after = workspace.mount(name);
-    if (after.root !== from) {
-      await selectionOf(ctx)?.moved(from, after.root);
-      await followEditors(workspace, from, after.root);
-    }
-    await selectionOf(ctx)?.refresh();
     return { name, title: after.title, mountPoint: after.mountPoint };
   }),
 
@@ -605,9 +600,13 @@ export const operations = () => [
         });
         if (answer.choice !== "unmount") return { projects: workspace.mounts().map((p) => p.name) };
       }
-      const mounted = workspace.mount(name).root;
+      const mount = workspace.mount(name);
+      const mounted = mount.root;
+      const secrets = secretsOf(mount);
       await closeEditors(workspace, mounted);
       await runtime.removeMount(name);
+      // its secrets in the vault served it alone
+      for (const key of secrets) await ctx.get(Vault).remove(key, { caller: ctx.caller });
       await selectionOf(ctx)?.removed([mounted]);
       await selectionOf(ctx)?.refresh();
       return { projects: workspace.mounts().map((p) => p.name) };

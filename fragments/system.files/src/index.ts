@@ -30,6 +30,8 @@ import { fileInfo } from "./file-info.js";
 import { natures } from "./natures.js";
 import { operations } from "./operations.js";
 import { projects } from "./projects.js";
+import { storageTypes } from "./storage-types.js";
+import { storages } from "./storages.js";
 import { views } from "./views.js";
 
 const defaults = {
@@ -105,6 +107,8 @@ export default defineFragment({
     ...views(),
     ...commands(),
     ...operations(),
+    ...storages(),
+    ...storageTypes(),
     ...fileInfo(),
     ...settings(),
     // English plural forms (the inline text is "other"); the other languages are its sidecars

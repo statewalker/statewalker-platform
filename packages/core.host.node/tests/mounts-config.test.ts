@@ -9,6 +9,7 @@ import {
   command,
   commandToken,
   defineFragment,
+  type FilesSpec,
   newCatalog,
 } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
@@ -175,4 +176,30 @@ test("a mount moved leaves the path rules of a mount nested under it alone (#351
     { path: "resource://cloud/team/private", mode: "hidden", user: "bob" },
     { path: "resource://archive/own", mode: "read", user: "bob" },
   ]);
+});
+
+test("a mount's storage is changed in place; one kept by the runtime does not become the user's", async () => {
+  const Files = commandToken("org.example.none/files", {
+    title: "Files",
+    input: s.json<{ name: string; files: FilesSpec }>({ type: "object" }),
+    output: s.json<null>({}),
+  });
+  const more = defineFragment({
+    id: "org.example.none",
+    contributes: [
+      command(Files, async ({ runtime }, { name, files }) => {
+        await runtime.updateMount(name, { files });
+        return null;
+      }),
+    ],
+  });
+  const h = localHost(newCatalog([app], [more]));
+  const mounts = ["notes", { name: "tmp", files: { backend: "memory", root: "a" } }];
+  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id, mounts });
+  const change = (name: string, files: FilesSpec) =>
+    h.api("runtime", RT, "run", Files.id, { name, files });
+  await change("tmp", { backend: "memory", root: "b" });
+  await expect(change("notes", { backend: "node", root: "/x" })).rejects.toThrow();
+  const { mounts: after } = (await h.api("runtime", RT, "describe")) as { mounts: unknown[] };
+  expect(after).toEqual(["notes", { name: "tmp", files: { backend: "memory", root: "b" } }]);
 });

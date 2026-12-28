@@ -100,4 +100,4 @@ The runtime keeps an index of jobs. The fragment's instance keeps each job's own
 
 ## Storage in the runtime
 
-Loading the package registers the `sqlite` backend, which keeps a mount's files in the cell's own database. `PageFilesHub` and `servePageFiles` are the two ends of the connection over which a page lends the runtime a storage that only the browser holds.
+Loading the package registers the `sqlite` backend, which keeps a mount's files in the cell's own database, and `memory`, which keeps them while the cell is awake. `PageFilesHub` and `servePageFiles` are the two ends of the connection over which a page lends the runtime a storage that only the browser holds.

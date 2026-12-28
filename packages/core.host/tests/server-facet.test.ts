@@ -200,7 +200,7 @@ it("keeps the facet's modules small: none of the runtime's cells, of the jobs' s
     const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
     return [...new Set([...text.matchAll(/from "\.\/([^"]+)\.js"/g)].map((m) => m[1]))].sort();
   };
-  expect(localOf("server-facet.ts")).toEqual(["kv", "purge", "workflow-run"]);
+  expect(localOf("server-facet.ts")).toEqual(["files-backends", "kv", "purge", "workflow-run"]);
   expect(localOf("workflow-run.ts")).toEqual(["job-run"]);
   expect(localOf("job-run.ts")).toEqual([]);
 });

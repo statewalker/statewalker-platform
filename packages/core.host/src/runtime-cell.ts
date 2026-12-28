@@ -110,6 +110,7 @@ import {
   Members,
   type MembersApi,
   type MountDeclaration,
+  type MountPatch,
   matchHttpPath,
   mountPointOf,
   PageFiles,
@@ -717,10 +718,15 @@ export const USER_MOUNTS = "runtime/mounts";
 
 const nameOf = (p: string | MountDeclaration) => (typeof p === "string" ? p : p.name);
 
-/** A project on a storage outside this runtime: the user's. A runtime's own database storage
- * (sqlite, the default) holds this runtime's files only, so it stays in its configuration. */
+/** The backends whose files are this runtime's only: its database (the default) and its memory. */
+const OWN_BACKENDS: unknown[] = ["sqlite", "memory"];
+
+/** A project on a storage outside this runtime: the user's. A runtime's own storage holds this
+ * runtime's files only, so it stays in its configuration. */
 const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
-  typeof p !== "string" && !!p.files && (p.files as { backend?: string }).backend !== "sqlite";
+  typeof p !== "string" &&
+  !!p.files &&
+  !OWN_BACKENDS.includes((p.files as { backend?: string }).backend);
 
 export class RuntimeCell {
   kv: Kv;
@@ -2436,10 +2442,13 @@ export class RuntimeCell {
     return this.#allMounts();
   }
 
-  async updateMount(name: string, patch: { title?: string; mountPoint?: string }, caller?: string) {
+  async updateMount(name: string, patch: MountPatch, caller?: string) {
     await this.#ready();
     this.#mountChange(caller);
-    if (this.#userMounts().some((m) => m.name === name)) this.#profileWrite(caller);
+    const mine = this.#userMounts().some((m) => m.name === name);
+    if (mine) this.#profileWrite(caller);
+    if (patch.files && isUserMount({ name, files: patch.files }) !== mine)
+      throw new Error(`"${name}" stays ${mine ? "the user's" : "this runtime's"}: mount it anew`);
     const before = this.#ws.mounts().find((p) => p.name === name)?.root;
     const project = this.#ws.updateMount(name, patch);
     // the runtime's rules name URIs, and the projects declared on it are folders: both follow it

@@ -112,7 +112,9 @@
     "yaml": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-node": "catalog:",
     "@types/node": "catalog:",
     "jsdom": "catalog:",

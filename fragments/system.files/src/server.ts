@@ -23,12 +23,27 @@ import { scanner } from "./scan.js";
 
 const servers = new WeakMap<FilesApi, FilesRpcServer>();
 
-/** How each open storage is watched in this instance: the host's watcher (the paths it saw since
- * the last poll), or a scanner. */
-const watched = new WeakMap<
-  FilesApi,
-  { stop?: () => void; seen?: Set<string>; scan?: ReturnType<typeof scanner> }
->();
+/** How an open storage is watched in this instance: the host's watcher (the paths it saw since the
+ * last poll), or a scanner. */
+interface Watched {
+  files: FilesApi;
+  stop?: () => void;
+  seen?: Set<string>;
+  scan?: ReturnType<typeof scanner>;
+}
+/** By instance (its own storage), then by spec: found without opening the storage. */
+const watched = new WeakMap<object, Map<string, Watched>>();
+function watchedOf(instance: object): Map<string, Watched> {
+  const of = watched.get(instance) ?? new Map<string, Watched>();
+  watched.set(instance, of);
+  return of;
+}
+function unwatch(instance: object, spec: FilesSpec): void {
+  const all = watchedOf(instance);
+  const key = JSON.stringify(spec);
+  all.get(key)?.stop?.();
+  all.delete(key);
+}
 
 /** The storage a project keeps in this instance, if it does (as adapters.ts `storageOf`). */
 const ownStorage = (project: string | MountDeclaration): FilesSpec | undefined => {
@@ -58,14 +73,17 @@ const methods = {
    * slept starts again. */
   poll: async (ctx, spec: FilesSpec) => {
     const fs = await ctx.files(spec);
-    let state = watched.get(fs);
-    if (!state) {
+    const all = watchedOf(ctx.storage);
+    const key = JSON.stringify(spec);
+    let state = all.get(key);
+    if (!state || state.files !== fs) {
+      state?.stop?.();
       const seen = new Set<string>();
       const stop = await ctx.watch(spec, (paths) => {
         for (const path of paths) seen.add(path);
       });
-      state = stop ? { stop, seen } : { scan: scanner(fs) };
-      watched.set(fs, state);
+      state = stop ? { files: fs, stop, seen } : { files: fs, scan: scanner(fs) };
+      all.set(key, state);
     }
     if (state.stop) {
       const paths = [...(state.seen ?? [])];
@@ -75,10 +93,11 @@ const methods = {
     return { watching: "scan" as const, paths: (await state.scan?.next()) ?? [] };
   },
   /** Stops watching `spec`. */
-  unwatch: async (ctx, spec: FilesSpec) => {
-    const fs = await ctx.files(spec);
-    watched.get(fs)?.stop?.();
-    watched.delete(fs);
+  unwatch: async (ctx, spec: FilesSpec) => unwatch(ctx.storage, spec),
+  /** Opens `spec` anew (Reconnect), its watch stopped: the next poll starts another. */
+  reopen: async (ctx, spec: FilesSpec) => {
+    unwatch(ctx.storage, spec);
+    await ctx.reopen(spec);
   },
   export: async ({ files }, o: { mounts: (string | MountDeclaration)[] }) => {
     const out: FilesExport = {};

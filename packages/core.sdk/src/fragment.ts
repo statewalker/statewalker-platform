@@ -293,6 +293,9 @@ export interface ServerContext<D = {}> {
   access: { check(uris: readonly string[]): Promise<Record<string, ResourceAccess>> };
   /** A FilesApi from the host's backends, opened once per spec while the instance is awake. */
   files(spec: FilesSpec): Promise<FilesApi>;
+  /** Opens `spec` anew: what `files(spec)` kept is dropped, so a storage that was out of reach, or
+   * whose connection went stale, is connected again (statewalker/statewalker-root#1135). */
+  reopen(spec: FilesSpec): Promise<FilesApi>;
   /** The instance's one alarm (its Durable Object's, statewalker/statewalker-root#785): when `at`
    * (ms) comes, the host wakes the instance, evicted or not, and calls the fragment's server method
    * `alarm` (`ALARM`) as the runtime's own work. A later `set` replaces it; `delete` clears it. */

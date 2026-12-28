@@ -45,9 +45,19 @@ export interface DialogInput {
   name: string;
   label: string;
   value?: string | boolean;
-  /** text by default; password is never shown back; checkbox gives a boolean. */
-  type?: "text" | "password" | "checkbox";
+  /** text by default; password is never shown back; checkbox gives a boolean; select one of
+   * `options`; folder is a folder of the person's computer, picked in the page that answers, its
+   * value the key that page keeps its handle under (a `page-local` storage's `handle`). */
+  type?: "text" | "password" | "checkbox" | "select" | "folder";
   placeholder?: string;
+  /** A line under the field. */
+  help?: string;
+  /** The page asks for it before it takes the primary choice. */
+  required?: boolean;
+  /** The choices of a select. */
+  options?: { value: string; label: string }[];
+  /** A folder's: the text input its name is put in, while that one is empty. */
+  names?: string;
 }
 
 export interface DialogChoice {
@@ -64,6 +74,8 @@ export interface DialogSpec {
   answeredBy?: string;
   title: string;
   message?: string;
+  /** What is wrong with the last answer, when a form is asked again. */
+  problem?: string;
   inputs?: DialogInput[];
   /** OK (primary) and Cancel when absent. */
   choices?: DialogChoice[];

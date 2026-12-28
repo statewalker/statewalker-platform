@@ -175,6 +175,22 @@ class Stream implements ProjectChangesApi {
     };
   }
 
+  /** Watches a mount's storage from the start again (its storage was opened anew, or is another
+   * one now), for whoever watches it. */
+  async restart(name: string) {
+    const kept = this.#watches.get(name);
+    if (!kept) return;
+    const w = await kept;
+    w.close();
+    try {
+      const { watching, timer, close } = await this.#start(this.#ws.mount(name));
+      Object.assign(w, { watching, timer, close });
+    } catch {
+      // out of reach: nobody watches it until it is opened again
+      this.#watches.delete(name);
+    }
+  }
+
   /** Watches a mount's storage: a storage a page holds is scanned here, through the page; any
    * other is polled in the files instance, which watches it with the host's watcher or scans it. */
   async #start(project: Mount): Promise<Watch> {
@@ -193,7 +209,11 @@ class Stream implements ProjectChangesApi {
       // the runtime's own watch, whoever opened it
       const storage = project.workspace.requireFor(Storage, undefined);
       poll = async () => storage.poll(await vault.fill(spec));
-      stop = () => void storage.unwatch(spec).catch(() => {});
+      stop = () =>
+        void vault.fill(spec).then(
+          (filled) => storage.unwatch(filled),
+          () => {},
+        );
     }
     const first = await poll();
     if (first.watching === "watcher") heard = (paths) => this.outside(key, paths);
@@ -224,6 +244,12 @@ class Stream implements ProjectChangesApi {
       },
     };
   }
+}
+
+/** Watches the mount `name` anew, if it is watched. */
+export async function restartWatch(workspace: Workspace, name: string): Promise<void> {
+  const stream = workspace.get(ProjectChanges);
+  if (stream instanceof Stream) await stream.restart(name);
 }
 
 export const changes = () => {
