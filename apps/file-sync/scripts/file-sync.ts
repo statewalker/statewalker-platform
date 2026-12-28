@@ -81,8 +81,8 @@ export async function fileSyncScenario(browser: Browser, data: string, shots?: s
     await write(alice, "alice", "resource://notes/trip/plan.md", "# Trip\n\n- tickets\n");
     const a = await pageOf(browser, ALICE_PORT, "alice", scale);
     await a.getByText("This device: peer-alice").first().waitFor();
-    await field(a, "Folder (resource://…)").fill("resource://notes/trip");
-    await field(a, "Peer id").fill("peer-bob");
+    await field(a, "Folder to share, such as /notes/docs").fill("/notes/trip");
+    await field(a, "The other device's id").fill("peer-bob");
     // Mode is a choice of two, Write picked (#371)
     const mode = a.getByRole("radiogroup", { name: "Mode" }).first();
     if ((await mode.getByRole("radio").count()) !== 2)
@@ -106,7 +106,7 @@ export async function fileSyncScenario(browser: Browser, data: string, shots?: s
     await a.getByRole("button", { name: "Copied" }).waitFor();
     if ((await a.evaluate(() => navigator.clipboard.readText())) !== link)
       throw new Error("Copy did not put the link on the clipboard");
-    const outcome = a.getByText("resource://notes/trip → peer-bob", { exact: true }).first();
+    const outcome = a.getByText("/notes/trip → peer-bob", { exact: true }).first();
     const join = await field(a, "Share link").boundingBox();
     const at = await outcome.boundingBox();
     if (!at || !join || at.y > join.y) throw new Error("the Share's outcome is not by its form");
@@ -117,9 +117,9 @@ export async function fileSyncScenario(browser: Browser, data: string, shots?: s
     console.log("Bob joins it from his Sync view");
     const b = await pageOf(browser, BOB_PORT, "bob", scale);
     await field(b, "Share link").fill(link);
-    await field(b, "Into folder (resource://…)").fill("resource://notes/trip");
+    await field(b, "Into a new folder, such as /notes/shared").fill("/notes/trip");
     await press(b, "Join");
-    await b.getByText("resource://notes/trip ← peer-alice").first().waitFor();
+    await b.getByText("/notes/trip ← peer-alice").first().waitFor();
     await seen(b, "plan.md");
     console.log("   Alice's files are in his explorer");
 

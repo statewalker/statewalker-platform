@@ -111,8 +111,8 @@ export async function browserMeshScenario(browser: Browser, data: string) {
     console.log("Alice shares a folder from her Sync view");
     await write(a, "alice", "resource://notes/trip/.project/manifest.json", '{"name":"Trip"}');
     await write(a, "alice", "resource://notes/trip/plan.md", "# Trip\n\n- tickets\n");
-    await field(a, "Folder (resource://…)").fill("resource://notes/trip");
-    await field(a, "Peer id").fill(bob.peerId);
+    await field(a, "Folder to share, such as /notes/docs").fill("/notes/trip");
+    await field(a, "The other device's id").fill(bob.peerId);
     await press(a, "Share");
     const made = a.getByText(/^httpeers:\/\//).first();
     await made.waitFor();
@@ -120,12 +120,9 @@ export async function browserMeshScenario(browser: Browser, data: string) {
 
     console.log("Bob joins it from his Sync view, across the relay");
     await field(b, "Share link").fill(link);
-    await field(b, "Into folder (resource://…)").fill("resource://notes/trip");
+    await field(b, "Into a new folder, such as /notes/shared").fill("/notes/trip");
     await press(b, "Join");
-    await b
-      .getByText(`resource://notes/trip ← ${alice.peerId}`)
-      .first()
-      .waitFor({ timeout: 60_000 });
+    await b.getByText(`/notes/trip ← ${alice.peerId}`).first().waitFor({ timeout: 60_000 });
     await seen(b, "plan.md");
     console.log("   Alice's files are in his explorer");
 

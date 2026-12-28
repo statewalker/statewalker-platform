@@ -13,6 +13,7 @@ import {
   s3Target,
   servePage,
 } from "@statewalker/devkit.app.node/hosts";
+import { dialogsView } from "@statewalker/system.workbench/api";
 import { app, root } from "./build.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window and JSON replies
@@ -198,7 +199,7 @@ export async function filesPageChecks(
   await page.locator("body").press("Delete");
   await dialog.getByText("Delete plans.md?").waitFor();
   // the agent sees the same dialog, and could answer it
-  await agent.until(() => agent.model("workbench")?.dialog?.title === "Delete plans.md?");
+  await agent.until(() => agent.model(dialogsView("carol"))?.dialog?.title === "Delete plans.md?");
   await shot("0-delete-dialog");
   await dialog.getByRole("button", { name: "Delete" }).click();
   await row("plans.md").waitFor({ state: "detached" });

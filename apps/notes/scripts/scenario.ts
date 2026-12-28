@@ -62,6 +62,7 @@ import {
 } from "@statewalker/system.files/api";
 import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
+  dialogsView,
   SetLanguage,
   SetSetting,
   ShowSettings,
@@ -541,20 +542,23 @@ export async function scenario({
   );
   assert.ok(bar[0].items.some((i: Json) => i.command === NewFile.id && i.key === "Alt+N"));
   const dialog = async (c: Subscriber) => {
-    await c.until(() => c.model(WB)?.dialog);
-    return c.model(WB).dialog;
+    // one a page's menu asked is its member's; one a call with no page asked, anyone's
+    const shown = () => c.model(WB)?.dialog ?? c.model(dialogsView("alice"))?.dialog;
+    await c.until(shown);
+    return shown();
   };
   const answer = (id: string, choice: string, values: Json = {}) =>
     ok(agent.act(WB, "answer", { id, choice, values }));
 
-  // A menu item the tab runs; its dialog shows on every connection, and the agent answers it.
+  // A menu item the tab runs; its dialog is on every connection of its member's, and the agent, one
+  // of theirs, answers it.
   await ok(tab.act(WB, "run", { command: NewFile.id, args: { uri: DOCS } }));
   const asked = await dialog(agent);
   show("the tab ran New File…: the agent sees the dialog", asked);
   assert.equal(asked.inputs[0].name, "name");
   await answer(asked.id, "ok", { name: "asked.md" });
   const ASKED = `${DOCS}/asked.md`;
-  await tab.until(() => rowsOf(tab).includes(ASKED) && !tab.model(WB).dialog);
+  await tab.until(() => rowsOf(tab).includes(ASKED) && !tab.model(dialogsView("alice"))?.dialog);
   show("answered: the file is made and opened", tab.model(EXP).selected);
 
   // Delete asks (the setting "Confirm delete"): Cancel keeps the file, Delete deletes it.
@@ -586,12 +590,13 @@ export async function scenario({
     done: [`${ROOT}/inbox/data.json`],
   });
 
-  // A command that fails from a menu: an error notification on every connection.
+  // A command that fails from a menu: an error notification for the member who ran it.
+  const HERS = dialogsView("alice");
   await ok(tab.act(WB, "run", { command: Rename.id, args: { uri: ROOT, name: "x" } }));
-  await agent.until(() => agent.model(WB).notifications.some((n: Json) => n.level === "error"));
+  await agent.until(() => agent.model(HERS)?.notifications?.some((n: Json) => n.level === "error"));
   show(
     "notifications",
-    agent.model(WB).notifications.map((n: Json) => `${n.level}: ${n.message}`),
+    agent.model(HERS).notifications.map((n: Json) => `${n.level}: ${n.message}`),
   );
 
   // Settings: a dialog of the settings the fragments registered, by group. A value set there
