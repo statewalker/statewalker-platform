@@ -17,8 +17,10 @@ import type { server } from "./server.js";
 
 export const NOTES_FOLDER = "notes-folder";
 
-/** At most this many files are read: a quick look, not an archive. */
+/** At most this many files are read, the newest: a quick look, not an archive. */
 const MAX_NOTES = 500;
+/** Files read at once: a storage reached over a connection holds a limited number open. */
+const AT_ONCE = 16;
 const MAX_NAME = 60;
 
 /** Whether a note is a file: its id is the file's address then. */
@@ -52,9 +54,12 @@ interface Folder {
   own: FilesApi;
 }
 
-/** The first project; undefined where there is none, or no files. */
+/** Whether a project's files are gone when the runtime starts again. */
+const forgets = (mount: Mount) =>
+  (mount.options.files as { backend?: string } | undefined)?.backend === "memory";
+/** The first project that keeps its files; undefined where there is none, or no files. */
 const firstProject = (workspace: Workspace) =>
-  workspace.mounts().find((mount) => mount.get(ProjectFiles));
+  workspace.mounts().find((mount) => !forgets(mount) && mount.get(ProjectFiles));
 
 async function folderOf(f: AdapterLink, setting: string): Promise<Folder | undefined> {
   const first = firstProject(f.workspace);
@@ -100,9 +105,14 @@ async function textOf(
   const same = [changed, size, workspace.version(id)].join();
   const known = texts.get(id);
   if (changed && known?.same === same) return known.text;
-  // one deleted meanwhile, or that the caller may not read, is no note of theirs
+  const path = inFolder(folder, name);
   const text = (
-    await tryReadText(folder.own, inFolder(folder, name)).catch(() => undefined)
+    await tryReadText(folder.own, path).catch(async (e) => {
+      // one deleted meanwhile, or that the caller may not read, is no note of theirs; any other
+      // failure is told, rather than a list with notes missing
+      if (await folder.own.exists(path).catch(() => false)) throw e;
+      return undefined;
+    })
   )?.trim();
   if (text === undefined) texts.delete(id);
   else texts.set(id, { same, text });
@@ -110,14 +120,24 @@ async function textOf(
 }
 
 /** Writes `text` in a file of its own, never over another one: answers its address. With `again`, a
- * file that already says it is the one. */
-async function writeNote(folder: Folder, files: FilesApi, text: string, again = false) {
+ * file that already says it is the one, unless it is another note's (`taken`, by address). */
+async function writeNote(
+  folder: Folder,
+  files: FilesApi,
+  text: string,
+  again?: { taken: Record<string, unknown> },
+) {
   const base = nameFor(text);
   for (let n = 1; ; n++) {
     const name = `${base}${n > 1 ? ` ${n}` : ""}.md`;
     const path = inFolder(folder, name);
     if (await folder.files.exists(path)) {
-      if (again && (await tryReadText(folder.files, path))?.trim() === text) return name;
+      if (
+        again &&
+        !(uriIn(folder, name) in again.taken) &&
+        (await tryReadText(folder.files, path))?.trim() === text
+      )
+        return name;
       continue;
     }
     await writeText(files, path, `${text}\n`);
@@ -146,14 +166,19 @@ export function quickNotes(f: AdapterLink<typeof server, { [NOTES_FOLDER]: strin
   /** Turns the notes kept here into files, each dropped once its file is written. */
   const convert = (to: Folder) =>
     inTurn(workspace, async () => {
-      for (const { id, text, at } of (await kept.kept()).notes)
-        await kept.filed(id, uriIn(to, await writeNote(to, to.files, text, true)), at);
+      const { notes, added } = await kept.kept();
+      const taken: Record<string, number> = { ...added };
+      for (const { id, text, at } of notes) {
+        const uri = uriIn(to, await writeNote(to, to.files, text, { taken }));
+        await kept.filed(id, uri, at);
+        taken[uri] = at;
+      }
     });
   /** The folder with what was kept in it; the notes stay here, and are shown, while its storage does
    * not take them. */
   const ready = async () => {
     const to = await folder();
-    if (to && (await f.server.kept()).notes.length)
+    if (to && !forgets(to.mount) && (await f.server.kept()).notes.length)
       await convert(to).catch((e) =>
         console.warn("org.statewalker.notes: the notes are not files yet:", e),
       );
@@ -166,14 +191,24 @@ export function quickNotes(f: AdapterLink<typeof server, { [NOTES_FOLDER]: strin
       // asked as the caller: a stranger gets nothing
       const { notes, added } = await f.server.kept();
       if (!from) return notes;
-      const files = await Promise.all(
-        (await entriesOf(from, from.own)).slice(0, MAX_NOTES).map(async (entry) => {
+      const newest = (await entriesOf(from, from.own))
+        .map((entry) => {
           const id = uriIn(from, entry.name);
-          const text = await textOf(from, entry);
-          return text === undefined ? [] : [{ id, text, at: added[id] ?? entry.changed }];
-        }),
-      );
-      return [...notes, ...files.flat()].sort((a, b) => a.at - b.at);
+          return { entry, id, at: added[id] ?? entry.changed };
+        })
+        .sort((a, b) => b.at - a.at)
+        .slice(0, MAX_NOTES);
+      const files: Note[] = [];
+      for (let n = 0; n < newest.length; n += AT_ONCE) {
+        const some = await Promise.all(
+          newest.slice(n, n + AT_ONCE).map(async ({ entry, id, at }) => {
+            const text = await textOf(from, entry);
+            return text === undefined ? [] : [{ id, text, at }];
+          }),
+        );
+        files.push(...some.flat());
+      }
+      return [...notes, ...files].sort((a, b) => a.at - b.at);
     },
     async add(text) {
       const to = await ready();

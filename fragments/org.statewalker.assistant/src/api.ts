@@ -268,8 +268,8 @@ export interface TranscriptsApi {
   append(user: string, events: SessionEvent[]): Promise<SessionEvent[]>;
   /** Empties it; none. */
   clear(user: string): Promise<SessionEvent[]>;
-  /** Drops its `count` oldest events, kept elsewhere now; those left. */
-  drop(user: string, count: number): Promise<SessionEvent[]>;
+  /** Drops the events `taken`, kept elsewhere now; those left. */
+  drop(user: string, taken: SessionEvent[]): Promise<SessionEvent[]>;
 }
 export const Transcripts = adapter<TranscriptsApi>("transcripts");
 

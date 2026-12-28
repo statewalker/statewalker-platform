@@ -22,7 +22,7 @@ test("the runtime's own transcript is kept under `own`", async () => {
   const one = serverInstance(server);
   await one.call("append", "", [said, { ...said, at: 2 }]);
   // what a chat took over is dropped, the newer stays
-  expect(await one.call("drop", "", 1)).toEqual([{ ...said, at: 2 }]);
+  expect(await one.call("drop", "", [{ ...said, at: 0 }, said])).toEqual([{ ...said, at: 2 }]);
   await one.call("clear", "");
   await one.call("append", "", [said]);
   expect(one.stored()).toEqual({ own: [said] });

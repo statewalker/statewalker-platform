@@ -224,7 +224,8 @@ export interface ChatsApi {
   rename(user: string, id: string, title: string, now: number): Promise<ChatSession>;
   remove(user: string, id: string): Promise<void>;
   events(user: string, id: string): Promise<SessionEvent[]>;
-  /** Adds `events` to the member's `own` session, made when there is none. */
+  /** Adds `events` to the member's `own` session, made when there is none; those it holds already
+   * are not added again. */
   adopt(user: string, events: SessionEvent[], title: string, now: number): Promise<ChatSession>;
   /** Adds a turn's events; an untitled session takes `title`. */
   append(

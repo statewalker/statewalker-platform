@@ -84,6 +84,41 @@ test("notes kept before there was a project become files, once, with their order
   expect(await texts()).toEqual(["second"]);
 });
 
+test("notes stay where they last: not in a project kept in memory", async () => {
+  const { run, texts } = await withFiles();
+  await run(Unmount, { name: "notes", confirm: false });
+  await run(AddNote, { text: "precious" });
+  await run(Mount, { name: "tmp", backend: "memory" });
+  expect((await run(ListNotes)).notes[0].id).toBe("n1");
+  await run(AddNote, { text: "more" });
+  await run(Unmount, { name: "tmp", confirm: false });
+  expect(await texts()).toEqual(["precious", "more"]);
+});
+
+test("every note kept becomes a file of its own, alike or many", async () => {
+  const { run, texts } = await withFiles();
+  await run(Unmount, { name: "notes", confirm: false });
+  for (const text of ["milk", "milk", ...Array.from({ length: 300 }, (_, n) => `note ${n}`)])
+    await run(AddNote, { text });
+  const before = (await run(ListNotes)).notes.map(({ text, at }: Json) => ({ text, at }));
+  await run(Mount, { name: "notes", backend: "sqlite" });
+  const after = (await run(ListNotes)).notes.map(({ text, at }: Json) => ({ text, at }));
+  expect(after).toEqual(before);
+  expect(await texts()).toHaveLength(302);
+});
+
+test("past the limit the newest notes are listed", async () => {
+  const { run, texts } = await withFiles();
+  const write = (n: number) =>
+    run(WriteFile, { uri: at(`Quick notes/a${String(n).padStart(3, "0")}.md`), text: `${n}\n` });
+  for (let n = 0; n < 500; n += 50)
+    await Promise.all(Array.from({ length: 50 }, (_, i) => write(n + i)));
+  await run(AddNote, { text: "zebra" });
+  const listed = await texts();
+  expect(listed).toHaveLength(500);
+  expect(listed.at(-1)).toBe("zebra");
+});
+
 test("the folder is a setting; a member sees and lists only the files they may read", async () => {
   const { app, run } = await withFiles();
   await run(AddNote, { text: "old place" });

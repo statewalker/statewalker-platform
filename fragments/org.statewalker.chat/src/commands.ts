@@ -83,7 +83,7 @@ export async function adopt(ctx: Ctx, user: string): Promise<void> {
     if (!events.length) return;
     const first = events.find((e) => e.role === "user")?.text ?? "";
     await ctx.get(Chats).adopt(user, events, titleOf(first), Date.now());
-    await transcripts.drop(user, events.length);
+    await transcripts.drop(user, events);
   });
   adopting.set(
     workspace,

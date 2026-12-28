@@ -151,7 +151,8 @@ export interface AgentsApi {
     progress?: (events: AgentEvent[]) => void,
     host?: AgentTurnHost,
   ): Promise<AgentEvent[]>;
-  /** Stops the member's running turn, if any: `thread`'s when it is named, else their latest. */
+  /** Stops the member's running turn, if any: `thread`'s when it is named, else their own
+   * session's. */
   stop(member: AgentMember, thread?: string): Promise<boolean>;
   /** The member's current session's events (or `thread`'s), oldest first (none without one). */
   history(member: AgentMember, thread?: string): Promise<AgentEvent[]>;

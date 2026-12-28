@@ -10,7 +10,7 @@ import { fragmentPackage, testApplication } from "@statewalker/core.host.node/te
 import { command, commandToken, defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import assistantRuntime from "@statewalker/fragment.assistant";
-import { Questions, Transcripts } from "@statewalker/fragment.assistant/api";
+import { Questions, type SessionEvent, Transcripts } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
@@ -85,10 +85,21 @@ const Say = commandToken("test.said/say", {
   input: { text: s.string() },
   output: s.unknown(),
 });
+const Again = commandToken("test.said/again", {
+  title: "Say again",
+  input: { events: s.array(s.unknown()) },
+  output: s.unknown(),
+});
 const said = defineFragment({
   id: "test.said",
   requires: [Transcripts],
   contributes: [
+    // a take-over that was cut short before the assistant let the events go
+    command(Again, (ctx, { events }) =>
+      ctx
+        .get(Transcripts)
+        .append(String(ctx.runtime.principal().user ?? ""), events as SessionEvent[]),
+    ),
     command(Say, (ctx, { text }) =>
       ctx.get(Transcripts).append(String(ctx.runtime.principal().user ?? ""), [
         { role: "user", text: String(text), at: 5 },
@@ -120,6 +131,11 @@ test("the assistant's old conversation is kept as one of the member's chats, onc
   app.sleep();
   expect((await run(ListSessions)).sessions).toHaveLength(2);
   expect(await texts()).toHaveLength(4);
+  // the same events again, one of them new: only that one is added
+  const { events } = await run(SessionHistory, { id });
+  await run(Again, { events: [...events, { role: "user", text: "and then", at: 9 }] });
+  await run(ListSessions);
+  expect((await texts()).slice(3)).toEqual(["answer to and back", "and then"]);
 });
 
 test("Last Chat opens the chat last used, a new one when there is none", async () => {

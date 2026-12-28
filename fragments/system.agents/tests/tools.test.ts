@@ -154,6 +154,8 @@ test.each(HOSTS)(
       const hold = `stop-${host}`;
       const holding = run(alice, Send, { text: `HOLD ${hold}` });
       await model.held(hold);
+      // of the session asked for: a thread's stop leaves this one running
+      expect(await run(alice, StopTurn, { thread: "another" })).toEqual({ stopped: false });
       expect(await run(alice, StopTurn)).toEqual({ stopped: true });
       await holding;
       model.release(hold);
