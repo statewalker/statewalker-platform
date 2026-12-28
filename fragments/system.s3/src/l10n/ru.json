@@ -23,6 +23,7 @@
   "error.exists": "Хранилище S3 «{id}» уже существует",
   "error.missing": "Хранилище S3: нужно поле {field}",
   "error.not-endpoint": "Не URL адреса сервера: {endpoint}",
+  "error.not-r2-account": "Это не ID аккаунта Cloudflare (32 символа) и не адрес R2.",
   "views.storages": "Хранилища S3",
   "error.vault": "Секретный ключ не сохранён: {reason}",
   "reason.keys": "Неверный идентификатор ключа доступа или секретный ключ.",
@@ -39,5 +40,14 @@
   "storages.s3.prefix.label": "Папка в бакете (необязательно)",
   "storages.s3.pathStyle.label": "Адреса в стиле пути (MinIO, RustFS)",
   "storages.s3.accessKeyId.label": "ID ключа доступа",
-  "storages.s3.secretAccessKey.label": "Секретный ключ доступа"
+  "storages.s3.secretAccessKey.label": "Секретный ключ доступа",
+  "storages.r2.title": "Cloudflare R2",
+  "storages.r2.help": "Бакет Cloudflare R2. Секретный ключ хранится в вашем сейфе и больше не показывается.",
+  "storages.r2.account.label": "ID аккаунта или адрес S3 API",
+  "storages.r2.account.help": "Панель Cloudflare показывает его в разделе R2. Для бакета в юрисдикции ЕС укажите адрес целиком.",
+  "storages.r2.bucket.label": "Бакет",
+  "storages.r2.prefix.label": "Папка в бакете (необязательно)",
+  "storages.r2.accessKeyId.label": "ID ключа доступа",
+  "storages.r2.secretAccessKey.label": "Секретный ключ доступа",
+  "storages.r2.accessKeyId.help": "От токена R2 API, которому разрешено читать и записывать объекты."
 }
