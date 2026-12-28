@@ -14,6 +14,7 @@ import { commands } from "./commands.js";
 import { fileStatus } from "./file-status.js";
 import { remoteCommands } from "./remotes.js";
 import { answerLent, gitWork } from "./repositories.js";
+import { gitServer } from "./serving.js";
 import { fileVersions } from "./versions.js";
 import { views } from "./views.js";
 
@@ -36,6 +37,8 @@ export default defineFragment({
   client: { source: "../client/client.tsx", components: [GIT_PANEL] },
   contributes: [
     gitWork(),
+    // a repository served to a peer, for whatever carries git's requests there
+    gitServer(),
     ...commands(),
     ...views(),
     ...remoteCommands(),

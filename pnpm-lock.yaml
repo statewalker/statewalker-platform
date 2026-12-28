@@ -2368,21 +2368,9 @@ importers:
       '@statewalker/system.peers':
         specifier: workspace:^
         version: link:../system.peers
-      '@statewalker/vcs-commands':
-        specifier: 'catalog:'
-        version: 0.23.4
-      '@statewalker/vcs-store-files':
-        specifier: 'catalog:'
-        version: 0.20.2
-      '@statewalker/vcs-transport':
-        specifier: 'catalog:'
-        version: 0.22.4
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
-      '@statewalker/webrun-files':
-        specifier: 'catalog:'
-        version: 0.12.1
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^

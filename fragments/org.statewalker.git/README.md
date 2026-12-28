@@ -42,6 +42,7 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.git/work` | workspace | any |  |
+| `org.statewalker.git/server` | workspace | any |  |
 | `org.statewalker.assistant/run-hook` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
 | `org.statewalker.compare/version-source` | workspace | any |  |
@@ -80,7 +81,8 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 - Before an agent's run (the assistant's `AgentRunHooks`): a checkpoint of every Mount, as the runtime's own work, its message naming the user and not the prompt, unless the setting `org.statewalker.git/checkpoints` is off.
 - Side by side: a `VersionSource` of `org.statewalker.compare` (a file as a commit has it, `HEAD` the last one), for those who may read `.git` and the file. With that fragment in the application, a changed file has the button Compare side by side: its last commit and now.
 - The history view: `show` (`{ project? }`, the first project by default; View › Git) opens the caller's own view of a project, `historyView(user, project)`, served to that member alone. It offers every Mount and project folder the member sees. Its data (the changes, the selected file's diff, the history, branches, remotes and checkpoints) is read as the member through the commands, by `show` and by every action (refresh, select, commit, restore, switch, branch, push, pull, init, checkpoint, restore a checkpoint, project); a refusal shows as `error`. When `ProjectChanges` touches its project's files, the view is marked `stale` and the panel reads it again as its member.
-- `./repo`: a project's repository as a caller reaches it (`projectOf`, `accessOf`, `serial`, `openRepository`), for fragments that serve or sync it (`org.statewalker.file-sync`).
+- `GitServer` (`./api`): a project's repository served to a peer as git's smart HTTP, as its caller, for whatever carries the requests (`org.statewalker.file-sync`). `serve` answers one request (only git's three, a push only with `push`), and `assertWhole` says whether the caller may read, or write, every entry of the project: a pack carries whole trees, so an exchange needs that. The folder is a working copy: its changes are committed before an answer, and its files follow a push. Every path a pushed commit changes is checked before a ref moves, and a push waits when the folder changed meanwhile.
+- `./project`: a project as git names one (`projectOf`), for fragments that take the same names.
 - The client half draws the panel (`GitPanel`, with the shadcn kit; a restore is confirmed first); the views' tab (title "Git: <project>", icon `git-branch`) is the view type's. Each command declares its output and its errors (`unknown-project`, `not-a-repository`, `refused` with git's reason, `unknown-remote`, `detached`, `push-refused`, `not-merged`, `unknown-checkpoint`, `no-project`). Its texts, menu and settings are translated by the sidecar `org.statewalker.git.l10n` (de, fr, ru).
 
 ## Requires
@@ -131,11 +133,12 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 - `tests/views.test.ts`: a member's history view, theirs alone, filled as them, its actions run as them (bob's commit refused, alice's seen by the CLI); a project with no repository (a checkpoint, then init).
 - `tests/file-status.test.ts`: the statuses the explorer shows, of files, folders, conflicts and a repository inside another project; seen at once after a commit, a restore, a switch and an init; none without `.git`, no count of a hidden entry.
 - `tests/halves.test.ts`: the runtime half imports none of webrun-vcs; the files are lent for one operation; a failure keeps its kind between the halves; a folder listed once, and again where it was written, an ignored one by neither `status` nor `diff`; a peer's requests and answers in parts.
+- `tests/serving.test.ts`: a repository served to a peer: a push and a pull larger than one part; a path the caller may not write, or a file saved meanwhile, refuses the push.
 - `tests/compare.test.ts`: the history view opens the comparison of a file with its last commit; a version of a hidden file, or of a hidden repository, answers 404; no button without the compare fragment.
 - `tests/client.test.tsx` (jsdom): `GitPanel` (the tab is the view type's); the changes, the diff and the labels drawn; its buttons run the view's actions.
 - `tests/workerd.test.ts`: the test application bundled as a Worker under `workerd serve`, Durable Objects on disk: a repository in a project the runtime stores, its history and branches, checkpoints, a push through workerd's fetch to the git CLI's server, an agent's 404.
 - `tests/browser.test.ts`: the repository code in a headless Chromium page over an in-memory FilesApi, with a checkpoints repository beside it; the git CLI reads the page's `.git` (`fsck --strict`). Chromium: `$CHROME`, else Chrome, else Playwright's own.
-- `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment and its api, its default rules, `./repo`.
+- `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment and its api, its default rules, `./project`.
 
 `pnpm test`.
 

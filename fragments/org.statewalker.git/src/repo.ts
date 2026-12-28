@@ -1,8 +1,5 @@
 // A project's repository, opened on webrun-vcs as git's own layout (vcs-store-files reads and writes
-// loose objects, packs, refs and the binary index as the git CLI does). This fragment opens it in
-// its server part only (./work.ts); the package's `./repo` entry is for fragments that serve or
-// sync a repository themselves (org.statewalker.file-sync), with what a caller may reach
-// (./project.ts).
+// loose objects, packs, refs and the binary index as the git CLI does), in the server part only.
 
 import { fail } from "@statewalker/core.sdk";
 import { Git, type GitOptions } from "@statewalker/vcs-commands";
@@ -10,15 +7,6 @@ import { createGitFilesBackend, openGitLinkedWorktrees } from "@statewalker/vcs-
 import type { FilesApi } from "@statewalker/webrun-files";
 import { GetStatus } from "./api.js";
 import { GIT_DIR } from "./project.js";
-
-export {
-  accessOf,
-  GIT_DIR,
-  type GitProject,
-  onRepositoryWritten,
-  projectOf,
-  serial,
-} from "./project.js";
 
 /** Opens the repository the project's `.git` holds, as git's own layout. */
 export async function openRepository(

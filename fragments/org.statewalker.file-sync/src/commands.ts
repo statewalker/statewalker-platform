@@ -13,13 +13,14 @@ import {
   AddRemote,
   GetStatus,
   Commit as GitCommit,
+  GitServer,
   Init,
   Pull,
   Push,
   RemoveRemote,
   type Status,
 } from "@statewalker/fragment.git/api";
-import { projectOf } from "@statewalker/fragment.git/repo";
+import { projectOf } from "@statewalker/fragment.git/project";
 import { ReadFile } from "@statewalker/system.files/api";
 import { Expose, Unexpose } from "@statewalker/system.peers/api";
 import {
@@ -40,7 +41,7 @@ import {
 } from "./api.js";
 import { randomId } from "./bytes.js";
 import { parseRemote } from "./mesh.js";
-import { assertWholeProject, serve } from "./serve.js";
+import { serve } from "./serve.js";
 import { SyncStore } from "./store.js";
 import { showSync } from "./views.js";
 
@@ -147,7 +148,7 @@ export const commands = (mesh: () => MeshLink | undefined) => {
       if (ctx.runtime.principal({ caller: ctx.caller }).agent !== undefined)
         throw new AuthError(403, "An agent shares nothing");
       // the grant is the caller's token narrowed: the whole folder must be theirs to send
-      await assertWholeProject(ctx, projectOf(ctx, project), mode);
+      await ctx.get(GitServer).assertWhole(project, mode);
       await ctx.runtime.run(Init, { project });
       await ctx.runtime.run(Expose, { peer });
       const allowed = mode === "write" ? [ServeRead.id, ServeWrite.id] : [ServeRead.id];

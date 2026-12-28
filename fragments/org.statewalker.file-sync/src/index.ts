@@ -13,7 +13,7 @@
 // (`./host`'s `hostMesh`).
 
 import { adapter, defineFragment, Views } from "@statewalker/core.sdk";
-import { GitMesh, type GitMeshApi } from "@statewalker/fragment.git/api";
+import { GitMesh, type GitMeshApi, GitServer } from "@statewalker/fragment.git/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, type MeshLink } from "./api.js";
@@ -29,7 +29,7 @@ export function fileSync(options: { mesh?: () => MeshLink | undefined } = {}) {
   return defineFragment({
     id: ID,
     title: "File sync",
-    requires: [L10n, ProjectFiles, Views],
+    requires: [L10n, ProjectFiles, Views, GitServer],
     // its server part is the `./server` entry (src/server.ts), paired by the host
     contributes: [
       syncStore(),

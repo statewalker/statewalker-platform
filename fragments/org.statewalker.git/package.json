@@ -37,11 +37,11 @@
       "import": "./dist/server.js",
       "default": "./dist/server.js"
     },
-    "./repo": {
-      "source": "./src/repo.ts",
-      "types": "./dist/repo.d.ts",
-      "import": "./dist/repo.js",
-      "default": "./dist/repo.js"
+    "./project": {
+      "source": "./src/project.ts",
+      "types": "./dist/project.d.ts",
+      "import": "./dist/project.js",
+      "default": "./dist/project.js"
     },
     "./l10n": {
       "source": "./src/l10n/index.ts",

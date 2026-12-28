@@ -3,6 +3,7 @@
 // server part what an operation needs, for the time of one call: the project's files, the mesh.
 
 import type { checkpoints } from "./checkpoint-work.js";
+import type { serving } from "./serve-work.js";
 import type { making, operations } from "./work.js";
 
 /** What the runtime half lends for one call. */
@@ -35,7 +36,7 @@ export type Failure =
 
 export type Outcome<T> = Done<T> | { failure: Failure };
 
-type Operations = typeof making & typeof operations & typeof checkpoints;
+type Operations = typeof making & typeof operations & typeof checkpoints & typeof serving;
 /** The names of the operations, and what each takes and gives. */
 export type Operation = keyof Operations;
 export type Input<O extends Operation> = Parameters<Operations[O]>[1];

@@ -40,7 +40,7 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 
 **Requires**
 
-`system.l10n/api` (adapter), `system.files/project` (adapter), `runtime/views` (adapter)
+`system.l10n/api` (adapter), `system.files/project` (adapter), `runtime/views` (adapter), `org.statewalker.git/server` (adapter)
 <!-- provides:end -->
 
 - **What is shared:** a Project, as `org.statewalker.git` names one: a Mount's name (`notes`) or a project folder inside a Mount by its URI (`resource://notes/shared`).
@@ -50,7 +50,7 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 - `ListSync` answers this host's peer id (`self`), the shares and the joined projects, never a grant. It is the only command exposed to agents; an agent's token shares nothing (403), and `.git` stays hidden from agents by `org.statewalker.git`'s default rules.
 - `Join` (`{ link, project }`) joins a share into a new or empty folder: `git init`, the remote `sync` (`REMOTE`), the join (its grant kept in the fragment's instance, never in `.project/` nor in a view), then a pull. A refused pull undoes the join.
 - `Sync` (`{ project }`) on a joined project commits its changes (as the caller), pulls the sharer's (a merge) and pushes its own; a push refused because the sharer moved on is pulled and pushed once more. A line both sides changed is a conflict: the result's `conflicts` names the paths, left with git's markers, nothing is pushed, and a sync before the markers are gone does nothing; the next one commits the resolution. On the sharer's side, `Sync` commits the project's changes. A refused push (a read share, an ended one) says so; the changes stay committed here. `Leave` stops syncing a joined project; its files and history stay.
-- `ServeRead` and `ServeWrite` (`{ share, method, path, query, headers, body }`) answer one exchange of git's smart HTTP for a share (`createFetchHandler`, webrun-vcs), the body base64, and route only the three requests they check. Only the share's grant reaches them: another share's grant, the owner's own token, or the link used from another machine (the grant names its peer) answer 404 or 403. A read share answers upload-pack only.
+- `ServeRead` and `ServeWrite` (`{ share, method, path, query, headers, body }`) answer one exchange of git's smart HTTP for a share, the body base64, through `org.statewalker.git`'s `GitServer`, which holds git's library and routes only the three requests it checks. Only the share's grant reaches them: another share's grant, the owner's own token, or the link used from another machine (the grant names its peer) answer 404 or 403. A read share answers upload-pack only.
 - **Access:** the project's `.git` must be the caller's to read (or write) under the path rules. A pack carries whole trees and their history, so per-path rules cannot hold inside one: a pull is answered only while the peer may read the whole project (`.git` aside), a push only while it may write the whole project, and every path a pushed commit changes is checked again before any ref moves (a path the peer may not write rejects the ref's update; the refs stay as they were). `ShareProject` checks the same as the owner, and every exchange checks again as the grant, since rules change. **The peer sees the shared project's full history, deleted files included**: hiding a path later does not take back what was already pulled.
 - The sharer's folder is a working copy: before answering, its changes are committed (by "File sync"), so the peer pulls what the folder holds now; after a push moved its current branch, its files follow the new commit (git's `updateInstead`) and the change stream hears the paths.
 - `GitMesh` (`org.statewalker.git`'s adapter, per workspace): each request of a push or a pull to `httpeers://<peer>/<user>/<runtime>/<share>` becomes one serve command on that runtime, over the host's mesh, with the grant the join keeps.
@@ -60,8 +60,8 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 
 ## Requires
 
-- `@statewalker/fragment.git` (its commands, run as the caller through `runtime.run`, and `./repo`), `@statewalker/system.files` (`ProjectFiles`, `ReadFile`), `@statewalker/system.peers` (`expose`, `unexpose`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
-- `@statewalker/core.sdk/access` (`AuthError`), `@statewalker/core.sdk/access/tokens` (`attenuate`), webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`).
+- `@statewalker/fragment.git` (its commands, run as the caller through `runtime.run`, `GitServer`, which serves the shares, and `./project`), `@statewalker/system.files` (`ProjectFiles`, `ReadFile`), `@statewalker/system.peers` (`expose`, `unexpose`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
+- `@statewalker/core.sdk/access` (`AuthError`), `@statewalker/core.sdk/access/tokens` (`attenuate`).
 - A host on a mesh (`./host`'s `joinMesh`): without one, `ShareProject` and `Join` are refused and the view says the device is on no mesh.
 
 ## Use

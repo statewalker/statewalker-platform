@@ -89,7 +89,7 @@ test("the platform's modules are host-provided; other libraries are the fragment
   expect(isHostSpecifier("@statewalker/system.files/api")).toBe(true);
   expect(isHostSpecifier("@statewalker/fragment.git/api")).toBe(true);
   // another fragment's other entries are library code: bundled into the archive that imports them
-  expect(isHostSpecifier("@statewalker/fragment.git/repo")).toBe(false);
+  expect(isHostSpecifier("@statewalker/fragment.git/project")).toBe(false);
   expect(isHostSpecifier("@statewalker/system.files")).toBe(false);
   expect(isHostSpecifier("@statewalker/webrun-files")).toBe(false);
   expect(isHostSpecifier("valibot")).toBe(false);
