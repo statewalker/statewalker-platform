@@ -12,7 +12,7 @@ import {
   type Run,
   type Snapshot,
 } from "../../src/debug-run.js";
-import { snapshotOf, snapshotsFor } from "./model.js";
+import { snapshotOf } from "./model.js";
 
 /** The debugger view's model, as its load writes it. */
 export interface DebugModel {
@@ -98,7 +98,7 @@ export class DebugSession {
   }
   /** The breakpoint step `i` hits (conditions aside: the server evaluates them). */
   hitAt(i: number) {
-    return hitAt(this.run, snapshotsFor(this.run), this.state.breakpoints, i);
+    return hitAt(this.run, this.state.breakpoints, i);
   }
   watchValue(expression: string, index: number): { value?: unknown; error?: string } {
     const found =

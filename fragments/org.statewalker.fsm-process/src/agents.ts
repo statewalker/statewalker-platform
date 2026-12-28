@@ -35,6 +35,7 @@ import type {
   ModelStep as Step,
   ModelStepAnswer as StepAnswer,
 } from "@statewalker/system.agents/api";
+import type { AgentStepRequest } from "./agent-step.js";
 import type { AgentStepAnswer } from "./api.js";
 import type { FsmContext, state } from "./stored.js";
 
@@ -43,24 +44,6 @@ export const AGENT_ADAPTERS = ["scripted", "model"] as const;
 export type AgentDefault = (typeof AGENT_ADAPTERS)[number];
 export const isAgentDefault = (name: string): name is AgentDefault =>
   (AGENT_ADAPTERS as readonly string[]).includes(name);
-
-/** What the server half asks the runtime half: one step of the model for a run's agent. */
-export type AgentStepRequest = {
-  type: "org.statewalker.fsm-process/agent-step";
-  id: string;
-  /** The run, its process and its owner: the runtime half steps only while the owner may write
-   * the run. */
-  run: string;
-  process: string;
-  owner: string;
-  step: Step;
-};
-
-/** What the runtime half answers: the provider's answer, or why there is none (api.ts). */
-export type { AgentStepAnswer };
-
-export const isAgentStepRequest = (event: unknown): event is AgentStepRequest =>
-  (event as AgentStepRequest)?.type === "org.statewalker.fsm-process/agent-step";
 
 /** How long a step waits for the runtime half's answer. */
 export const STEP_TIMEOUT_MS = 120_000;

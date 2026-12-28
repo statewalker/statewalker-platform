@@ -387,9 +387,18 @@ export interface EngineApi {
     status: RunInfo["status"];
     control: RunControlState | null;
   }>;
+  /** The debugger's expressions, each over the data given with it. An owner's. */
+  evaluate(who: Principal, asked: Evaluation[]): Promise<Evaluated[]>;
   /** A live act of the debugger on `run` (#483): does it, or throws its refusal. */
   debugControl(who: Principal, run: string, control: DebugControl): Promise<void>;
 }
+/** An expression of a run's debugger (a watch, a breakpoint's condition) and what it reads. */
+export interface Evaluation {
+  expression: string;
+  context: Record<string, unknown>;
+}
+/** Its value, or why there is none. */
+export type Evaluated = { value: unknown } | { error: string };
 /** A live act of a run's debugger (#483): Run control's continue, pause, step, force, breakpoints. */
 export type DebugControl =
   | { act: "continue" | "pause" }

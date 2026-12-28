@@ -3,7 +3,7 @@
 // are durable form data, answered on the run's state views, opened as workbench views and
 // announced by a Workbench notification"). Its runtime half's `start`:
 //
-//   addressee   a run's owner (engine.ts `addressedTo`): only they, or an admin, see and answer
+//   addressee   a run's owner (grants.ts `addressedTo`): only they, or an admin, see and answer
 //               its requests; an agent acts as its user, never as more.
 //   views       each open request is a view of its addressee's (`request`, views.ts), opened as it
 //               opens and closed once it is answered (by anyone, anywhere): the runtime's view hub

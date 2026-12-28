@@ -22,7 +22,7 @@ import {
   type ResourceAccess,
 } from "@statewalker/core.sdk";
 import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
-import { type AgentStepRequest, isAgentStepRequest } from "./agents.js";
+import { type AgentStepRequest, isAgentStepRequest } from "./agent-step.js";
 import { Engine, ID, runUri } from "./api.js";
 
 /** The run's owner's access to it now: their level, narrowed by the rules on the run. Throws for

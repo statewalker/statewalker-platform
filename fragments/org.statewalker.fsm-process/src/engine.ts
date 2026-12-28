@@ -15,7 +15,6 @@
 import { instancesOf, type Principal } from "@statewalker/core.sdk";
 import {
   type AccessPolicy,
-  type Act,
   type Actor,
   type ActorApi,
   bindActor,
@@ -48,6 +47,7 @@ import {
 import { alarmClock, durableObjectRunLock } from "@statewalker/fsm.process/durable-object";
 import { defaultAdapter, modelAdapter } from "./agents.js";
 import { ID } from "./api.js";
+import { grants, type Level } from "./grants.js";
 import { LIBRARIES } from "./library/index.js";
 import type { ModuleExports } from "./library/types.js";
 import { instanceFiles, instanceLoader } from "./ports.js";
@@ -56,49 +56,15 @@ import type { FsmContext } from "./stored.js";
 
 export type { Actor };
 
-export type Level = "read" | "write" | "admin";
-
 /** The host's own actor: it publishes the library and resumes the runs. */
 export const HOST: Actor = { kind: "service", id: ID };
 
 /** The person a principal acts as. */
 export const actorOf = (who: Principal): Actor => ({ kind: "person", id: who.user });
 
-/**
- * What a level grants (ADR point 5): read reads; write also starts, answers the requests addressed
- * to it and cancels its own runs; admin does everything. No level, nothing. `owner` is the run's
- * owner, when the act is on a run: a run's requests are addressed to its owner (#788), so only
- * they, or an admin, answer them.
- */
-export function grants(level: Level | undefined, act: Act, actor: string, owner?: string): boolean {
-  if (!level) return false;
-  if (level === "admin") return true;
-  if (act === "run.read") return true;
-  if (level === "read") return false;
-  if (act === "process.start" || act.startsWith("process.start:")) return true;
-  if (act === "run.answer") return owner === actor;
-  if (act === "run.cancel") return owner === actor;
-  return false;
-}
-
-/** Whom a run's requests are addressed to: its owner. Only they, or an admin, see and answer
- * them (#788); an agent acts as its user, never as more. */
-export const addressedTo = (who: { user: string; level: string }, owner: string) =>
-  who.level === "admin" || who.user === owner;
-
 /** The library sets an app runtime runs one of (the fragment's setting `library`). */
 export type LibrarySet = keyof typeof LIBRARIES;
 export const isLibrarySet = (name: string): name is LibrarySet => Object.hasOwn(LIBRARIES, name);
-
-/** Every parameter of every set's processes: the Start form's drafts (views.ts). A view type
- * declares its fields once, so a published process's new parameters need fields per view (#200). */
-export const PARAMETERS = [
-  ...new Set(
-    Object.values(LIBRARIES).flatMap(({ BUNDLES }) =>
-      BUNDLES.flatMap((b) => Object.keys(b.manifest.parameters?.properties ?? {})),
-    ),
-  ),
-];
 
 /** A process module as the engine runs it (as `importLoader` turns a module into one). */
 const processModule = (m: ModuleExports): ProcessModule => ({

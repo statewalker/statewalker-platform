@@ -10,7 +10,6 @@
 
 import { type Ctx, viewType } from "@statewalker/core.sdk";
 import type { View } from "@statewalker/core.sdk/views";
-import { evaluateCel } from "@statewalker/fsm.process";
 import {
   DEBUG_COMPONENT,
   DEBUG_TYPE,
@@ -23,7 +22,7 @@ import { ItsRunChanged } from "./changes.js";
 import {
   type DebugBreakpoint,
   type Evaluate,
-  hitAt,
+  firstHit,
   type Run,
   type Snapshot,
   type StepMode,
@@ -45,25 +44,37 @@ export async function openRunDebugger(scope: Ctx, run: string): Promise<string> 
   return openFor(scope, DEBUG_TYPE, (u) => debugViewId(u, run), { run });
 }
 
-/** A watch's or a condition's context: the instance's variables by name, as the engine's watches
- * also see them (`variables`, and the instance, its process and its active state). */
-const evaluateOn =
-  (run: Run, snapshot: Snapshot, instance: string): Evaluate =>
-  (expression, data) => {
-    const path = snapshot.paths[instance] ?? [];
-    return evaluateCel(expression, {
-      instance,
-      process: run.instances[instance]?.def,
-      path,
-      state: path.at(-1) ?? "",
-      variables: data,
-      ...data,
-    });
+/** What a watch reads: the instance's variables by name, as the engine's watches also see them
+ * (`variables`, and the instance, its process and its active state). */
+function watchContext(run: Run, snapshot: Snapshot, instance: string) {
+  const path = snapshot.paths[instance] ?? [];
+  const data = snapshot.data[instance] ?? {};
+  return {
+    instance,
+    process: run.instances[instance]?.def,
+    path,
+    state: path.at(-1) ?? "",
+    variables: data,
+    ...data,
   };
+}
 
-/** A breakpoint's condition, evaluated on the instance its step moved. */
-const evaluate: Evaluate = (expression, data) =>
-  evaluateCel(expression, { variables: data, ...data });
+/** Breakpoints' conditions, evaluated by the server part, each on the instance its step moved. One
+ * that cannot be evaluated counts as a hit. */
+const conditionsOf =
+  (scope: Ctx, run: string): Evaluate =>
+  async (asked) => {
+    const engine = scope.get(Engine);
+    const who = await onRun(engine, scope.workspace, callerOf(scope), run);
+    const evaluated = await engine.evaluate(
+      who,
+      asked.map(({ condition, data }) => ({
+        expression: condition,
+        context: { variables: data, ...data },
+      })),
+    );
+    return evaluated.map((e) => "error" in e || Boolean(e.value));
+  };
 
 /** The engine's breakpoints for the debugger's own. */
 const engineBreakpoints = (
@@ -115,21 +126,22 @@ function debugViewType() {
   };
 
   /** Moves the cursor to `target`, stopping on the first breakpoint on the way (F's moveTo). */
-  const moveTo = (s: Session, run: Run, target: number, reason: string) => {
-    const snapshots = snapshotsOf(run);
+  const moveTo = async (
+    s: Session,
+    run: Run,
+    target: number,
+    reason: string,
+    evaluate: Evaluate,
+  ) => {
     const dir = Math.sign(target - s.cursor);
-    for (let i = s.cursor + dir; dir !== 0 && i !== target + dir; i += dir) {
-      if (i < 0) break;
-      const bp = hitAt(run, snapshots, s.breakpoints, i, evaluate);
-      if (bp && i !== target) {
-        Object.assign(s, { cursor: i, stopReason: `breakpoint: ${bp.kind} ${bp.target}` });
-        return;
-      }
-    }
-    const bp = target >= 0 ? hitAt(run, snapshots, s.breakpoints, target, evaluate) : undefined;
-    s.cursor = target;
-    s.stopReason = bp
-      ? `breakpoint: ${bp.kind} ${bp.target}`
+    const steps: number[] = [];
+    for (let i = s.cursor + dir; dir !== 0 && i !== target + dir && i >= 0; i += dir) steps.push(i);
+    // a step to where it stands says the breakpoint there again
+    if (dir === 0 && target >= 0) steps.push(target);
+    const hit = await firstHit(run, s.breakpoints, steps, evaluate);
+    s.cursor = hit?.step ?? target;
+    s.stopReason = hit
+      ? `breakpoint: ${hit.bp.kind} ${hit.bp.target}`
       : target === run.steps.length - 1
         ? "end"
         : reason;
@@ -174,11 +186,12 @@ function debugViewType() {
         return;
       }
       s.following = false;
-      moveTo(
+      await moveTo(
         s,
         run,
         stepTarget(run, snapshotsOf(run), s.cursor, focusOf(s, run), mode),
         `step ${mode}`,
+        conditionsOf(scope, String(object.params.run)),
       );
     });
 
@@ -271,14 +284,13 @@ function debugViewType() {
         // the watches, evaluated at the cursor in the focused instance
         const snapshot = snapshotAt(model, snapshotsOf(model), s.cursor);
         const focus = focusOf(s, model);
-        const on = evaluateOn(model, snapshot, focus);
-        object.data.watchValues = s.watches.map((expression) => {
-          try {
-            return { expression, value: on(expression, snapshot.data[focus] ?? {}) ?? null };
-          } catch (e) {
-            return { expression, error: e instanceof Error ? e.message : String(e) };
-          }
-        });
+        const context = watchContext(model, snapshot, focus);
+        const watched = s.watches.map((expression) => ({ expression, context }));
+        const values = watched.length ? await scope.get(Engine).evaluate(who, watched) : [];
+        object.data.watchValues = watched.map(({ expression }, i) => ({
+          expression,
+          ...values[i],
+        }));
       });
     },
     components: () => [{ id: "root", component: DEBUG_COMPONENT }],
@@ -322,7 +334,13 @@ function debugViewType() {
           return;
         }
         // a recorded run plays on to the next breakpoint, or to its end
-        moveTo(s, run, run.steps.length - 1, "end");
+        await moveTo(
+          s,
+          run,
+          run.steps.length - 1,
+          "end",
+          conditionsOf(scope, String(object.params.run)),
+        );
       }),
       pause: sessionAction(async (s, _run, _input, object, scope) => {
         if (s.live) await control(object, scope, { act: "pause" });

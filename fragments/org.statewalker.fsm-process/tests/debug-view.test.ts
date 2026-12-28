@@ -77,6 +77,36 @@ test("steps, jumps, back and restart move the cursor; a breakpoint stops Continu
   expect(model()).toMatchObject({ cursor: 4, stopReason: "end" });
 }, 60_000);
 
+test("a breakpoint's condition is read at its step: one that does not hold is passed, one that cannot be read stops", async () => {
+  const { model, act } = await debuggerOf("Trio");
+  await act("toggleBreakpoint", { kind: "state", def: "Item", target: "Work" });
+  const { id } = model().breakpoints[0];
+  const passes = model().run.steps.filter(
+    (s: Json) => s.entered.includes("Work") && s.instance !== "root",
+  );
+  expect(passes.length).toBeGreaterThan(1);
+  await act("updateBreakpoint", { id, condition: "false" });
+  await act("continue");
+  expect(model()).toMatchObject({ cursor: model().run.steps.length - 1, stopReason: "end" });
+  await act("restart");
+  await act("updateBreakpoint", { id, condition: "no such (" });
+  await act("continue");
+  expect(model()).toMatchObject({ cursor: passes[0].index, stopReason: "breakpoint: state Work" });
+}, 60_000);
+
+test("a breakpoint's condition reads its instance's variables by name", async () => {
+  const { model, act } = await debuggerOf("greet", { name: "Ann" });
+  await act("toggleBreakpoint", { kind: "state", def: "greet", target: "Greet" });
+  const { id } = model().breakpoints[0];
+  await act("updateBreakpoint", { id, condition: 'name == "Bob"' });
+  await act("continue");
+  expect(model().stopReason).toBe("end");
+  await act("restart");
+  await act("updateBreakpoint", { id, condition: 'name == "Ann"' });
+  await act("continue");
+  expect(model()).toMatchObject({ cursor: 0, stopReason: "breakpoint: state Greet" });
+}, 60_000);
+
 test("sub-processes are instances spawned by their parent's step, in the state that spawned them", async () => {
   const { model, act } = await debuggerOf("Trio");
   const m = model();

@@ -12,7 +12,8 @@ import {
 import type { Act } from "@statewalker/fsm.process";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
-import { engineOf, grants, HOST, ownRunsOnly } from "../src/engine.js";
+import { engineOf, HOST, ownRunsOnly } from "../src/engine.js";
+import { grants } from "../src/grants.js";
 import { LIBRARIES } from "../src/library/index.js";
 import { server } from "../src/server.js";
 

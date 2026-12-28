@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { buildLibrary, type ProcessBundle } from "@statewalker/fsm.process";
 import { nodeBundler, readLibrary } from "@statewalker/fsm.process/node";
 import { expect, test } from "vitest";
+import { LIBRARIES } from "../src/library/index.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const LIBRARY = join(ROOT, "src", "library");
@@ -101,6 +102,23 @@ const indexFile = () =>
     "",
   ].join("\n");
 
+/** The parameters of every set's processes, apart from the sets: the runtime half declares a field for
+ * each and carries no library. */
+const parametersFile = () => {
+  const names = Object.values(LIBRARIES).flatMap(({ BUNDLES }) =>
+    BUNDLES.flatMap((b) => Object.keys(b.manifest.parameters?.properties ?? {})),
+  );
+  return [
+    HEADER,
+    "/** Every parameter of every set's processes: the Start form's drafts (views.ts). A view type",
+    " * declares its fields once, so a published process's new parameters need fields per view (#200). */",
+    `export const PARAMETERS = ${JSON.stringify([...new Set(names)], null, 2)};`,
+    "",
+  ]
+    .join("\n")
+    .replace(/"\n\];/, '",\n];');
+};
+
 for (const [set, { dir, names }] of Object.entries(SETS)) {
   test(`src/library/${set}/ is the build of ${dir}/`, async () => {
     const built = await buildLibrary(await readLibrary(join(ROOT, dir)), {
@@ -127,4 +145,10 @@ test("src/library/index.ts names every set", async () => {
     await writeFile(join(LIBRARY, "index.ts"), indexFile());
   }
   expect(await readFile(join(LIBRARY, "index.ts"), "utf8")).toBe(indexFile());
+});
+
+test("src/library/parameters.ts names every parameter of every set", async () => {
+  const file = join(LIBRARY, "parameters.ts");
+  if (process.env.UPDATE_LIBRARY === "1") await writeFile(file, parametersFile());
+  expect(await readFile(file, "utf8")).toBe(parametersFile());
 });
