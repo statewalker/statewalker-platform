@@ -22,18 +22,21 @@ export default defineFragment({
   title: "Client modules",
   requires: [Nature, Build],
   contributes: [
-    // its instance's storage, as the runtime: a build is the runtime's own work
-    adapter<BuilderState, typeof server>(State, (f) => ({
-      storage: instanceStorage(f.asRuntime()),
-    })),
+    // its instance, as the runtime: a build is the runtime's own work
+    adapter<BuilderState, typeof server>(State, (f) => {
+      const runtime = f.asRuntime();
+      return {
+        storage: instanceStorage(runtime),
+        transform: (path, source, options) => runtime.server.transform(path, source, options),
+      };
+    }),
     provide(Builder, {
       level: "workspace",
       facts: BUILDER,
-      create: (workspace) => ({
-        ...BUILDER,
-        storage: workspace.requireFor(State, undefined).storage,
-        pipeline,
-      }),
+      create: (workspace) => {
+        const { storage, transform } = workspace.requireFor(State, undefined);
+        return { ...BUILDER, storage, pipeline: (target) => pipeline(target, transform) };
+      },
     }),
     provide(Nature, {
       level: "workspace",

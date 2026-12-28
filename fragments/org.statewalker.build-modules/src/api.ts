@@ -5,15 +5,41 @@
 // `builders: [{ "id": "org.statewalker.build-modules", "cdn": "https://esm.sh/" }]`.
 
 import { declare } from "@statewalker/core.sdk";
+import type { Problem } from "@statewalker/fragment.build/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "org.statewalker.build-modules";
 const { adapter } = declare(ID);
 
-/** The fragment's own gateway to its server part (ADR fragment-declaration-api): the storage its
- * builder's engines keep their state in, its instance's, reached as the runtime (a build is the
- * runtime's own work). */
-export interface BuilderState {
+export interface TransformOptions {
+  /** JSX for production, or development. */
+  production: boolean;
+  /** Where a package's import goes; `false` leaves it bare. */
+  cdn: string | false;
+}
+
+/** A module transformed, or the problem that kept it from being. */
+export interface Transformed {
+  code?: string;
+  problem?: Problem;
+}
+
+/** Transforms the module `path`, whose source is `source`. */
+export type Transform = (
+  path: string,
+  source: string,
+  options: TransformOptions,
+) => Promise<Transformed>;
+
+/** The server part's own methods, beside its builder's state (`stateServer`). */
+export interface ModulesServerApi {
+  transform: Transform;
+}
+
+/** The fragment's own gateway to its server part (ADR fragment-declaration-api), reached as the
+ * runtime (a build is the runtime's own work): the storage its builder's engines keep their state
+ * in, its instance's, and what transforms a module. */
+export interface BuilderState extends ModulesServerApi {
   storage: FilesApi;
 }
 export const State = adapter<BuilderState>("state");

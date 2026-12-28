@@ -9,6 +9,7 @@ import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { ID } from "../../src/api.js";
 import { pipeline } from "../../src/astro.js";
+import { buildSite, placeOf } from "../../src/site.js";
 import { trustProjectCode } from "../../src/trust.js";
 
 // this host's operator trusts its projects' writers with its authority (src/trust.ts)
@@ -35,13 +36,19 @@ async function main() {
     "src/pages/index.astro",
     "---\nconst title: string = 'Hi from the page';\n---\n<h1>{title}</h1>\n",
   );
-  const builders = pipeline({
-    project: { name: "site", uri: "resource://site" },
-    config: {},
-    files,
-    output,
-    outputPath: "build",
-  });
+  const builders = pipeline(
+    {
+      project: { name: "site", uri: "resource://site" },
+      config: {},
+      files,
+      output,
+      outputPath: "build",
+    },
+    {
+      place: () => placeOf(undefined),
+      build: (...asked) => buildSite(undefined, ...asked),
+    },
+  );
   const built = await buildOnce({
     storage,
     folder: "/state",

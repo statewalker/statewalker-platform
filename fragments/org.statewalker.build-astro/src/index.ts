@@ -8,7 +8,7 @@
 
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
 import { Build, Builder } from "@statewalker/fragment.build/api";
-import { instanceStorage } from "@statewalker/fragment.build/builder";
+import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
 import { ASTRO_CONFIGS, AstroServer, type AstroServerApi, ID } from "./api.js";
 import { pipeline } from "./astro.js";
@@ -24,14 +24,19 @@ export default defineFragment({
   title: "Astro site",
   requires: [Nature, Build],
   bindings: { loader: true },
+  // the project's files, while its server part builds the site
+  answer: answerLent,
   contributes: [
     // its server part, as the runtime: a build is the runtime's own work
     adapter<AstroServerApi, typeof server>(AstroServer, (f) => {
       const runtime = f.asRuntime();
       return {
         storage: instanceStorage(runtime),
-        isolated: () => runtime.server.isolated(),
-        build: (project, npm) => runtime.server.build(project, npm),
+        place: () => runtime.server.place(),
+        build: (files, output, outputPath, npm) =>
+          lend(files, (from) =>
+            lend(output, (to) => runtime.server.build(from, to, outputPath, npm)),
+          ),
       };
     }),
     provide(Builder, {

@@ -8,6 +8,7 @@ import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { ID } from "../../src/api.js";
 import { pipeline } from "../../src/notebooks.js";
+import { pageOf } from "../../src/page.js";
 
 async function main() {
   const files = new MemFilesApi();
@@ -19,13 +20,16 @@ async function main() {
     "b.html",
     '<notebook><title>B</title><script type="module">const b = 1;</script></notebook>',
   );
-  const builders = pipeline({
-    project: { name: "p", uri: "resource://p" },
-    config: { runtime: "/runtime.js" },
-    files,
-    output,
-    outputPath: "build",
-  });
+  const builders = pipeline(
+    {
+      project: { name: "p", uri: "resource://p" },
+      config: { runtime: "/runtime.js" },
+      files,
+      output,
+      outputPath: "build",
+    },
+    async (...asked) => pageOf(...asked),
+  );
   const once = (paths?: string[]) =>
     buildOnce({
       storage,

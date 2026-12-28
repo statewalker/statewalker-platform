@@ -66,6 +66,93 @@ export function instanceStorage(f: { server: { rpc(m: keyof FilesRpc, a: unknown
   return newFilesRpcClient({ rpc });
 }
 
+// ---- the project's files, lent to a builder fragment's instance -----------------------------------
+
+/** What an instance asks its runtime half (`ServerContext.ask`). */
+type Ask = (op: string, args: unknown[]) => Promise<unknown>;
+
+const FILES = "files";
+const lent = new Map<string, FilesRpcServer>();
+
+/** `files`, whose `write` reads all it is given even where the file is left as it is: the one who
+ * sends it waits for that. */
+const readToEnd = (files: FilesApi): FilesApi =>
+  new Proxy(files, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (typeof value !== "function") return value;
+      if (prop !== "write") return value.bind(target);
+      return async (...[path, content]: Parameters<FilesApi["write"]>) => {
+        const given = (async function* () {
+          yield* content;
+        })();
+        await target.write(path, given);
+        for await (const _ of given);
+      };
+    },
+  });
+
+/** Lends `files` to the builder fragment's instance while `use` runs: it reaches them with
+ * `lentFiles` by the token `use` is given, and by nothing else. */
+export async function lend<T>(files: FilesApi, use: (token: string) => Promise<T>): Promise<T> {
+  const token = crypto.randomUUID();
+  const rpc = newFilesRpcServer({ fs: readToEnd(files) });
+  lent.set(token, rpc);
+  try {
+    return await use(token);
+  } finally {
+    lent.delete(token);
+    await rpc.close();
+  }
+}
+
+/** The runtime half's answer (`answer` of its `defineFragment`) to what its instance asks of the
+ * files lent to it. */
+export async function answerLent(op: string, args: unknown[]): Promise<unknown> {
+  const [token, method, values] = args as [string, keyof FilesRpc, unknown[]];
+  const rpc = op === FILES ? lent.get(token) : undefined;
+  if (!rpc) throw new Error("Nothing is lent");
+  return (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...values);
+}
+
+/** The files read at once: webrun-files-rpc refuses a client with over 256 open streams. */
+const READS = 64;
+
+/** `files`, with at most `READS` files being read at once: the others wait. */
+function fewReads(files: FilesApi): FilesApi {
+  let reading = 0;
+  const waiting: (() => void)[] = [];
+  const read: FilesApi["read"] = async function* (...args) {
+    if (reading < READS) reading++;
+    else await new Promise<void>((go) => waiting.push(go)); // the one that ends gives its place
+    try {
+      yield* files.read(...args);
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else reading--;
+    }
+  };
+  return new Proxy(files, {
+    get(target, prop) {
+      if (prop === "read") return read;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+/** The files lent under `token`, in the instance: each call is answered by the runtime half. */
+export function lentFiles(ask: Ask, token: string): FilesApi {
+  const rpc = new Proxy({} as FilesRpc, {
+    get:
+      (_, method) =>
+      (...args: unknown[]) =>
+        ask(FILES, [token, method, args]),
+  });
+  return fewReads(newFilesRpcClient({ rpc }));
+}
+
 // ---- what a builder's tasks use -----------------------------------------------------------------
 
 /** Reports a task's problems (`[]`: none, and the row goes away). The task's builder must list

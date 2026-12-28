@@ -47,7 +47,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`.
+- Server part (its fragment instance): `has`, `versions`, `parts`, `read`, `write`, `save`, `name`, `diff`.
 - Client half (`../client/client.tsx`): the components `DocVersionsPanel`.
 
 **Requires**
@@ -58,6 +58,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 - Formats: the adapter `DocumentFormat` (`./api`: `decompose(bytes) -> parts`, `reconstruct(parts) -> bytes`), provided at the resource level by MIME type or extension and picked by priority, so another fragment adds a format by providing it. Shipped: OOXML (`.docx`, `.xlsx`, `.pptx`, `.docm`, `.xlsm`, `.pptm`) and ODF (`.odt`, `.ods`, `.odp`, `.odg`), on fflate, which runs on every host. A rebuilt archive is deterministic (every entry's time fixed), ODF's `mimetype` first and stored, OOXML's `[Content_Types].xml` first.
 - Untrusted archives: what a document's ZIP directory says of sizes is not believed: its parts are counted as they unpack (`LIMITS`: at most 4,000 parts in 500 folders, 64 MB a part, 100 MB in all, 5 seconds; parts that share their packed bytes are refused), with the reader of archives of `org.statewalker.compare`. A part's name must be a plain relative path (no leading `/`, no `\`, no `.`, `..`, `.git` or empty segment, at most 1000 characters and 32 folders), no two names may collide once normalised (Unicode NFC and case-folded), and no part may also be a folder of other parts. A refused document is refused whole, records no version, and the refusal names none of its parts.
 - Versions: a bare repository per document in the instance's own `sqlite` storage, its git directory named by the document's URI, written in git's own layout by webrun-vcs (the git CLI reads it). A version is a commit whose tree is the parts at their paths: a part unchanged between versions is one blob. Each version is its own ref, `refs/versions/<number>` (1 the first), its commit without a parent, and `refs/heads/versions` (HEAD) is the newest. A version's name is an annotated tag, `refs/names/<number>`. A document keeps its named versions and its newest `keep` versions (setting `org.statewalker.doc-versions/keep`); an older one's ref is removed and what no kept version holds is pruned, while every kept version keeps its id and number. The parts are derived state: the user's `.git` keeps tracking the document as one file.
+- Two halves: the server part (`src/server.ts`) keeps the repositories and does all the work of webrun-vcs. The runtime half (`src/repository.ts`, `src/commands.ts`) decides each caller's access, takes a document apart and puts it together again. It names parts by their blob ids, so it sends only those the repository does not have, in calls of at most 8 MB. The server part knows no caller; it is reached as the runtime, through the fragment's own adapter alone.
 - The commands name the document by `uri`; all but `download` are exposed to agents and MCP:
   - `save` (`message`) records the file as a new version; `taken` is false, with the newest version's id, when the parts did not change.
   - `name` names a version, or takes its name away; `save` takes a name too.
@@ -78,7 +79,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 ## Requires
 
 - `@statewalker/system.files` (`ProjectFiles`, `FileContent`, `ProjectChanges`, `FileSelection`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
-- `@statewalker/core.sdk`, `@statewalker/core.sdk/access` (`AuthError`), `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-core`, `@statewalker/vcs-store-files`, `@statewalker/vcs-commands` for its `DiffFormatter`, `@statewalker/vcs-utils` for SHA-1 where WebCrypto is missing), `fflate`.
+- `@statewalker/core.sdk`, `@statewalker/core.sdk/access` (`AuthError`), webrun-vcs in the server part (`@statewalker/vcs-core`, `@statewalker/vcs-store-files`, `@statewalker/vcs-commands` for its `DiffFormatter`), `@statewalker/vcs-utils` for a part's SHA-1, `fflate`.
 - For the client half: `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, React.
 
 ## Use
@@ -122,6 +123,7 @@ An application includes it by listing `org.statewalker.doc-versions` in `Applica
 - `tests/formats.test.ts`: a .docx and an .odt in their parts and back, byte for byte, ODF's `mimetype` first and stored; a file that is no archive refused.
 - `tests/zip-safety.test.ts`: zip bombs (too many parts, a part or the whole too large, sizes that lie, many parts of the same bytes) and zip slip (an absolute path, `..`, `\`, `.git`, a name twice, names equal once case-folded or NFC-normalised, a part that is also a folder) refused naming no part; a refused document records no version.
 - `tests/versions.test.ts`: versions saved (none when nothing changed), listed, their parts, compared part by part with one part's diff, against the file now, reconstructed beside the document, at a path and downloaded, restored and the restore undone; an .odt; refusals; versions kept by a new host on the same storage; a reconstruct's target refused outside the document's project; a restore over a file that cannot be taken apart refused.
+- `tests/halves.test.ts`: only the parts missing from the repository are sent, large ones in bounded calls and back byte for byte; a part too large to be compared; the runtime half carries none of webrun-vcs but its SHA-1.
 - `tests/access.test.ts`: a viewer reads and may not write, an editor restores, a hidden document a 404 for every command, a hidden part left out and its versions never rebuilt, agents no more than their user.
 - `tests/auto.test.ts`: one version for a burst of changes, none for a document without versions, none for the fragment's own restore and reconstruct, none with the setting off; `keep`: the newest kept with their ids and numbers, the older gone, the named kept for good.
 - `tests/views.test.ts`: a member's view, theirs alone, filled as them, its actions as them (naming, copies, two versions side by side), going stale when the document changes, a document that can no longer be read, a viewer's write actions refused.

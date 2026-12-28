@@ -31,16 +31,6 @@ export interface DocumentFormatApi {
 }
 export const DocumentFormat = adapter<DocumentFormatApi>("format");
 
-// ---- the server part: the versions' storage, the instance's own `sqlite` FilesApi served as the
-// webrun-files-rpc protocol. Only the fragment's own runtime half reaches it (src/documents.ts),
-// acting as the runtime; the server part is checked against this (`ServerOf<VersionsServerApi>`).
-
-/** The server part's methods, as the runtime half calls them. */
-export interface VersionsServerApi {
-  /** Calls the storage's webrun-files-rpc method `method` with `args`; its answer. */
-  rpc(method: string, args: unknown[]): Promise<unknown>;
-}
-
 // ---- versions
 
 /** The most versions one call lists. */

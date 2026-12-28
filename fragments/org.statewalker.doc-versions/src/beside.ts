@@ -14,9 +14,9 @@ export const versionSource = () =>
     create: (workspace) => ({
       id: ID,
       async read(uri, version, { caller }) {
-        const { files } = workspace.requireFor(VersionStorage, caller);
+        const versions = workspace.requireFor(VersionStorage, caller);
         const doc = documentOf({ workspace, caller }, uri, "read");
-        return (await versionOf(files, doc, version)).bytes;
+        return (await versionOf(versions, doc, version)).bytes;
       },
     }),
   });

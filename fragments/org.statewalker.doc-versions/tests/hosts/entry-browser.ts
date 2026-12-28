@@ -8,13 +8,14 @@ import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { partDiff } from "../../src/diff.js";
 import { OOXML } from "../../src/formats.js";
+import { compareParts } from "../../src/parts.js";
 import {
-  compareParts,
   gitDirOf,
   openStore,
   partsOfVersion,
   readVersion,
   saveVersion,
+  storeParts,
 } from "../../src/store.js";
 
 const URI = "resource://p/report.docx";
@@ -37,19 +38,21 @@ async function run() {
   const storage = new MemFilesApi();
   const store = await openStore(storage, URI, true);
   if (!store) throw new Error("no store");
-  const first = await saveVersion(store, await OOXML.decompose(docx("Hello")), "first", who, {
+  const save = async (bytes: Uint8Array, message: string, options: { now: number }) =>
+    saveVersion(
+      store,
+      await storeParts(store, await OOXML.decompose(bytes)),
+      message,
+      who,
+      options,
+    );
+  const first = await save(docx("Hello"), "first", {
     now: 1000,
   });
-  const again = await saveVersion(store, await OOXML.decompose(docx("Hello")), "same", who, {
+  const again = await save(docx("Hello"), "same", {
     now: 2000,
   });
-  const second = await saveVersion(
-    store,
-    await OOXML.decompose(docx("Hello again", true)),
-    "second",
-    who,
-    { now: 3000 },
-  );
+  const second = await save(docx("Hello again", true), "second", { now: 3000 });
   const a = await partsOfVersion(store, first.id);
   const b = await partsOfVersion(store, second.id);
   const changes = compareParts(a, b);

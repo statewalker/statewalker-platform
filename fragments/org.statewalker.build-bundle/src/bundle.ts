@@ -1,6 +1,6 @@
 // The server bundle's pipeline (statewalker/statewalker-root#859): one map builder over the
-// sources whose only working task is the entry's. It bundles the entry with webrun-bundler on
-// esbuild-wasm, reading the project through a FilesApi that records every path esbuild asked
+// sources whose only working task is the entry's. The fragment's server part bundles it
+// (src/bundling.ts), reading the project through a FilesApi that records every path esbuild asked
 // for; each is then read from the engine's `sources` too, so those reads are the task's
 // dependencies: editing a file the bundle imports builds it again, editing any other file does
 // not, and a file it looked for and missed builds it again when it appears. A failed bundle
@@ -10,29 +10,15 @@ import {
   type BuildTarget,
   insideProject,
   PROBLEMS,
-  type Problem,
   SOURCES,
 } from "@statewalker/fragment.build/api";
-import { reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
+import { reportProblems } from "@statewalker/fragment.build/builder";
 import type { BuilderDef } from "@statewalker/webrun-builder";
-import {
-  bundle,
-  chainPackages,
-  nodeModulesPackages,
-  npmPackages,
-} from "@statewalker/webrun-bundler";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { type BundleConfig, DEFAULT_ENTRIES, ID } from "./api.js";
-import { esbuild } from "./esbuild.js";
+import { type Bundle, type BundleConfig, DEFAULT_ENTRIES, ID } from "./api.js";
 
 const DEF = "bundle";
 const OUTPUTS = "bundles";
-
-/** esbuild's file ids (`webrun:~/src/a.ts`, `~/src/a.ts`): the project's `src/a.ts`. */
-const projectPath = (file: string | undefined) => {
-  const id = (file ?? "").replace(/^webrun:/, "");
-  return id.startsWith("~/") ? id.slice(2) : id;
-};
 
 /** The project's files as esbuild reads them, every path asked for heard (read or not). */
 function reading(files: FilesApi, heard: Set<string>): FilesApi {
@@ -51,20 +37,6 @@ function reading(files: FilesApi, heard: Set<string>): FilesApi {
   });
 }
 
-interface EsbuildMessage {
-  text: string;
-  location?: { file?: string; line?: number; column?: number } | null;
-}
-
-const problemOf = (m: EsbuildMessage, severity: Problem["severity"]): Problem => ({
-  builder: ID,
-  path: projectPath(m.location?.file),
-  ...(m.location?.line ? { line: m.location.line } : {}),
-  ...(m.location?.line ? { column: (m.location.column ?? 0) + 1 } : {}),
-  severity,
-  message: m.text,
-});
-
 /** The entry the config names, else the first default that the sources hold. */
 async function entryOf(config: BundleConfig, has: (path: string) => Promise<boolean>) {
   if (config.entry) return config.entry;
@@ -72,7 +44,8 @@ async function entryOf(config: BundleConfig, has: (path: string) => Promise<bool
   return undefined;
 }
 
-export function pipeline(target: BuildTarget): BuilderDef[] {
+/** The server bundle's builder; `bundle`: what bundles the entry. */
+export function pipeline(target: BuildTarget, bundle: Bundle): BuilderDef[] {
   const given = target.config as BundleConfig;
   // the manifest's paths stay inside the project (the entry) and the output folder (the bundle):
   // a build with one outside never starts, and says why
@@ -115,44 +88,15 @@ export function pipeline(target: BuildTarget): BuilderDef[] {
         const heard = new Set<string>();
         const out = outOf(entry);
         try {
-          const result = await bundle({
-            esbuild: await esbuild(),
-            files: reading(target.files, heard),
-            root: "/",
-            entry: `/${entry}`,
-            outfile: out.split("/").pop() ?? out,
-            packages: config.npm
-              ? chainPackages(nodeModulesPackages(), npmPackages())
-              : nodeModulesPackages(),
-            external: config.external ?? ["cloudflare:*", "node:*"],
-            conditions: config.conditions ?? ["workerd", "worker", "browser"],
-            platform: config.platform ?? "neutral",
-            ...(config.minify ? { minify: true } : {}),
-          });
-          await writeBytes(target.output, out, result.code);
-          await writeBytes(target.output, `${out}.map`, JSON.stringify(result.map));
-          reportProblems(
-            ctx,
-            DEF,
-            (result.warnings as EsbuildMessage[]).map((w) => problemOf(w, "warning")),
+          const { size, problems } = await bundle(
+            reading(target.files, heard),
+            target.output,
+            entry,
+            out,
+            config,
           );
-          ctx.emit(OUTPUTS, entry, { out, size: result.code.length });
-        } catch (e) {
-          const errors = (e as { errors?: EsbuildMessage[] }).errors;
-          reportProblems(
-            ctx,
-            DEF,
-            errors?.length
-              ? errors.map((m) => problemOf(m, "error"))
-              : [
-                  {
-                    builder: ID,
-                    path: entry,
-                    severity: "error",
-                    message: String((e as Error)?.message ?? e),
-                  },
-                ],
-          );
+          reportProblems(ctx, DEF, problems);
+          if (size !== undefined) ctx.emit(OUTPUTS, entry, { out, size });
         } finally {
           // what esbuild read (or looked for) is what this task depends on
           for (const p of heard) if (p && !p.startsWith("node_modules/")) await ctx.get(SOURCES, p);

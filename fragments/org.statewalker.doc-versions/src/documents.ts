@@ -6,7 +6,8 @@
 // parts are left out of what a command reports, and a version holding one is never rebuilt for
 // that caller. Without a caller (the runtime's own work), everything.
 //
-// One operation at a time per document: they share its repository.
+// One operation at a time per document: they share its repository, which the server part keeps
+// (src/repository.ts).
 //
 // The declared errors these helpers end with (`no-format`, `no-file`, `not-a-document`): every
 // command that reaches a document declares those it may meet (api.ts), so `fail` names them
@@ -23,17 +24,9 @@ import {
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { FileContent, FileInfoChanged } from "@statewalker/system.files/api";
-import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
-import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
-import {
-  DocumentFormat,
-  type DocumentFormatApi,
-  ID,
-  type Parts,
-  SaveVersion,
-  type VersionsServerApi,
-} from "./api.js";
-import { openStore, type Store } from "./store.js";
+import { tryReadFile } from "@statewalker/webrun-files";
+import { DocumentFormat, type DocumentFormatApi, ID, type Parts, SaveVersion } from "./api.js";
+import type { Repository } from "./repository.js";
 
 export interface Doc {
   uri: string;
@@ -51,27 +44,17 @@ export interface Doc {
 export const SETTINGS = { auto: true, keep: "100" };
 export type Settings = typeof SETTINGS;
 
-/** The instance's storage as a FilesApi in the runtime (each call goes to the instance). */
-export function storageOf(instance: VersionsServerApi): FilesApi {
-  const rpc = new Proxy({} as FilesRpc, {
-    get:
-      (_, method) =>
-      (...args: unknown[]) =>
-        instance.rpc(method as keyof FilesRpc, args),
-  });
-  return newFilesRpcClient({ rpc });
-}
-
-/** The versions' storage and the fragment's settings, as the workspace has them. */
+/** The documents' versions and the fragment's settings, as the workspace has them. */
 export interface VersionStore {
-  files: FilesApi;
+  /** The repository of the document `uri`, there or not. */
+  of(uri: string): Repository;
   setting<K extends keyof Settings>(key: K): Promise<Settings[K]>;
 }
 
-/** The versions' storage: the fragment's own gateway to its instance's storage. It acts as the
- * runtime, whoever calls (the change stream's versions are the runtime's own work too): every
- * caller's access is decided at the document before it is reached. Internal: no other fragment
- * requires it. */
+/** The versions' storage: the fragment's own gateway to its server part. It acts as the runtime,
+ * whoever calls (the change stream's versions are the runtime's own work too): every caller's
+ * access is decided at the document before it is reached. Internal: no other fragment requires
+ * it. */
 export const VersionStorage = declare(ID).adapter<VersionStore>("storage");
 
 const queues = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
@@ -150,22 +133,12 @@ export function assertWhole(doc: Doc, paths: Iterable<string>) {
       throw new AuthError(403, `A version of ${doc.name} holds parts you may not read`);
 }
 
-/** Runs `fn` on the document's repository (made when `create`), one operation at a time. */
-export function withStore<T>(
-  storage: FilesApi,
-  doc: Doc,
-  create: boolean,
-  fn: (store: Store | undefined) => Promise<T>,
-): Promise<T> {
-  return serial(doc.workspace, doc.uri, async () => {
-    const store = await openStore(storage, doc.uri, create);
-    try {
-      return await fn(store);
-    } finally {
-      await store?.close();
-    }
-  });
-}
+/** Runs `fn` on the document's repository, one operation at a time. */
+export const withVersions = <T>(
+  versions: VersionStore,
+  { workspace, uri }: Doc,
+  fn: (repository: Repository) => Promise<T>,
+): Promise<T> => serial(workspace, uri, () => fn(versions.of(uri)));
 
 /** Tells what shows files that what this fragment says of the document changed. */
 export const announce = ({ workspace, uri }: Doc) =>

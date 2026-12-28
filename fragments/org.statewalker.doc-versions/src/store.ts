@@ -19,7 +19,8 @@
 import { type Commit, FileMode, type History, ObjectType } from "@statewalker/vcs-core";
 import { createGitFilesBackend, prune } from "@statewalker/vcs-store-files";
 import type { FilesApi } from "@statewalker/webrun-files";
-import type { PartChange, PartInfo, Parts } from "./api.js";
+import type { Parts } from "./api.js";
+import type { Author, Numbered, Saved, Sent, Stored } from "./halves.js";
 
 export const BRANCH = "refs/heads/versions";
 const VERSIONS = "refs/versions/";
@@ -28,12 +29,6 @@ const digits = (n: number) => String(n).padStart(8, "0");
 const refOf = (n: number) => `${VERSIONS}${digits(n)}`;
 const nameRefOf = (n: number) => `${NAMES}${digits(n)}`;
 
-/** A part as a tree holds it. */
-export interface Stored {
-  id: string;
-  size: number;
-}
-
 /** The git directory of a document's repository in the storage. */
 export const gitDirOf = (uri: string) => `/${encodeURIComponent(uri)}`;
 
@@ -41,15 +36,7 @@ export interface Store {
   history: History;
   storage: FilesApi;
   gitDir: string;
-  /** The newest version's id; undefined before the first. */
-  head(): Promise<string | undefined>;
   close(): Promise<void>;
-}
-
-/** A version as its ref names it. */
-export interface Numbered {
-  id: string;
-  number: number;
 }
 
 /** Whether `uri` has versions in `storage`. */
@@ -76,32 +63,56 @@ export async function openStore(
     history,
     storage,
     gitDir,
-    head: async () => (await history.refs.resolve(BRANCH))?.objectId,
     close: () => history.close(),
   };
 }
 
-/** Writes the parts as a tree (subtrees for folders); its id. */
-async function storeTree(history: History, parts: Parts): Promise<string> {
-  const files = new Map<string, Uint8Array>();
-  const folders = new Map<string, Parts>();
-  for (const [path, bytes] of Object.entries(parts)) {
+/** Stores the parts' blobs; each one's id and size, by path. */
+export async function storeParts({ history }: Store, parts: Parts): Promise<Map<string, Stored>> {
+  const out = new Map<string, Stored>();
+  for (const [path, bytes] of Object.entries(parts))
+    out.set(path, { id: await history.blobs.store([bytes], bytes.length), size: bytes.length });
+  return out;
+}
+
+/** The blobs too large for one call, as their pieces come: each instance's, by document and id. */
+const arriving = new WeakMap<FilesApi, Map<string, Uint8Array[]>>();
+
+/** Stores the blobs sent, those in several pieces once the last has come. */
+export async function storeSent(
+  { history, storage, gitDir }: Store,
+  sent: Iterable<Sent>,
+): Promise<void> {
+  const waiting = arriving.get(storage) ?? new Map<string, Uint8Array[]>();
+  arriving.set(storage, waiting);
+  for (const { id, size, at, bytes } of sent) {
+    const key = `${gitDir}/${id}`;
+    const pieces = at === 0 ? [] : (waiting.get(key) ?? []);
+    if (pieces.reduce((n, p) => n + p.length, 0) !== at)
+      throw new Error("A piece of a document's part is missing");
+    pieces.push(bytes);
+    waiting.set(key, pieces);
+    if (at + bytes.length < size) continue;
+    waiting.delete(key);
+    if ((await history.blobs.store(pieces, size)) !== id)
+      throw new Error("A document's part arrived damaged");
+  }
+}
+
+/** Writes the parts, whose blobs are stored, as a tree (subtrees for folders); its id. */
+async function storeTree(history: History, parts: Iterable<[string, Stored]>): Promise<string> {
+  const entries = [];
+  const folders = new Map<string, [string, Stored][]>();
+  for (const [path, part] of parts) {
     const at = path.indexOf("/");
-    if (at < 0) files.set(path, bytes);
+    if (at < 0) entries.push({ mode: FileMode.REGULAR_FILE, name: path, id: part.id });
     else {
       const name = path.slice(0, at);
-      const sub: Parts = folders.get(name) ?? Object.create(null);
+      const sub = folders.get(name) ?? [];
       folders.set(name, sub);
-      sub[path.slice(at + 1)] = bytes;
+      sub.push([path.slice(at + 1), part]);
     }
   }
-  const entries = [];
-  for (const [name, bytes] of files)
-    entries.push({
-      mode: FileMode.REGULAR_FILE,
-      name,
-      id: await history.blobs.store([bytes], bytes.length),
-    });
   for (const [name, sub] of folders)
     entries.push({ mode: FileMode.TREE, name, id: await storeTree(history, sub) });
   return history.trees.store(entries);
@@ -131,16 +142,24 @@ export async function partsOfVersion(store: Store, id: string): Promise<Map<stri
   return partsOfTree(store.history, tree);
 }
 
-export async function bytesOf(store: Store, blob: string): Promise<Uint8Array> {
-  const content = await store.history.blobs.load(blob);
-  const chunks: Uint8Array[] = [];
-  if (content) for await (const c of content) chunks.push(c);
-  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.length;
+/** The bytes `at` … `at + length` of a blob (all by default). */
+export async function bytesOf(
+  { history }: Store,
+  { id, size }: Stored,
+  at = 0,
+  length = size - at,
+): Promise<Uint8Array> {
+  const out = new Uint8Array(length);
+  const content = length ? await history.blobs.load(id) : [];
+  if (!content) throw new Error(`No part "${id}"`);
+  let from = 0; // where the chunk starts in the blob
+  for await (const c of content) {
+    const piece = c.subarray(Math.max(0, at - from), Math.max(0, at + length - from));
+    if (piece.length) out.set(piece, Math.max(0, from - at));
+    from += c.length;
+    if (from >= at + length) break;
   }
+  if (from < at + length) throw new Error(`The part "${id}" is cut short`);
   return out;
 }
 
@@ -148,17 +167,9 @@ export async function bytesOf(store: Store, blob: string): Promise<Uint8Array> {
 export async function readVersion(store: Store, id: string): Promise<Parts> {
   const out: Parts = Object.create(null);
   for (const [path, part] of await partsOfVersion(store, id))
-    out[path] = await bytesOf(store, part.id);
+    out[path] = await bytesOf(store, part);
   return out;
 }
-
-export interface Author {
-  name: string;
-  email: string;
-}
-
-/** Who saves the versions the change stream takes (the runtime's own work). */
-export const AUTO: Author = { name: "auto", email: "auto@users.noreply.statewalker" };
 
 /** Every version, the newest first. */
 export async function versionsOf(store: Store): Promise<Numbered[]> {
@@ -180,6 +191,26 @@ export async function namesOf(store: Store): Promise<Map<number, string>> {
     if (tag) names.set(Number(ref.name.slice(NAMES.length)), tag.message.trim());
   }
   return names;
+}
+
+/** The versions as they were saved, with their names. */
+export async function savedOf(store: Store, versions: Numbered[]): Promise<Saved[]> {
+  const out: Saved[] = [];
+  const names = versions.length ? await namesOf(store) : undefined;
+  for (const { id, number } of versions) {
+    const c = await store.history.commits.load(id);
+    if (!c) continue;
+    const name = names?.get(number);
+    out.push({
+      id,
+      number,
+      ...(name ? { name } : {}),
+      message: c.message.trim(),
+      author: c.author.name,
+      at: c.author.timestamp * 1000,
+    });
+  }
+  return out;
 }
 
 /** Names a version; an empty name takes it away. */
@@ -204,11 +235,11 @@ export async function nameVersion(
   await history.refs.set(nameRefOf(number), tag);
 }
 
-/** Records the parts as a new version, unless they are the newest version's already (`taken`
+/** Records the parts (their blobs stored) as a new version, unless they are the newest version's already (`taken`
  * false, its id); names it `name`; then drops the oldest versions beyond `keep` (0: keep all). */
 export async function saveVersion(
   store: Store,
-  parts: Parts,
+  parts: Iterable<[string, Stored]>,
   message: string,
   author: Author,
   options: { now?: number; keep?: number; name?: string } = {},
@@ -258,20 +289,4 @@ export async function retain(store: Store, keep: number): Promise<number> {
     now: later,
   });
   return dropped.length;
-}
-
-/** How two sets of parts differ, by path. */
-export function compareParts(
-  older: Map<string, Pick<PartInfo, "id" | "size">>,
-  newer: Map<string, Pick<PartInfo, "id" | "size">>,
-): PartChange[] {
-  const out: PartChange[] = [];
-  for (const [path, a] of older) {
-    const b = newer.get(path);
-    if (!b) out.push({ path, change: "removed", before: a.size });
-    else if (b.id !== a.id) out.push({ path, change: "modified", before: a.size, after: b.size });
-  }
-  for (const [path, b] of newer)
-    if (!older.has(path)) out.push({ path, change: "added", after: b.size });
-  return out.sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
 }

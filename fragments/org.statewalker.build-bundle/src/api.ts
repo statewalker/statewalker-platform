@@ -5,16 +5,45 @@
 // `builders: [{ "id": "org.statewalker.build-bundle", "entry": "src/worker.ts", … }]`.
 
 import { declare } from "@statewalker/core.sdk";
+import type { Problem } from "@statewalker/fragment.build/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "org.statewalker.build-bundle";
 const { adapter } = declare(ID);
 
-/** The fragment's own gateway to its server part (ADR fragment-declaration-api): the storage its
- * builder's engines keep their state in, its instance's, reached as the runtime (a build is the
- * runtime's own work). */
+/** What a bundle's build answers: its size, none when it failed, and its problems. */
+export interface Bundled {
+  size?: number;
+  problems: Problem[];
+}
+
+/** Bundles `entry` of the project's `files` into `out` of the `output` folder. */
+export type Bundle = (
+  files: FilesApi,
+  output: FilesApi,
+  entry: string,
+  out: string,
+  config: BundleConfig,
+) => Promise<Bundled>;
+
+/** The server part's own methods, beside its builder's state (`stateServer`). */
+export interface BundleServerApi {
+  /** As `Bundle`, the two folders by the tokens they are lent under. */
+  bundle(
+    files: string,
+    output: string,
+    entry: string,
+    out: string,
+    config: BundleConfig,
+  ): Promise<Bundled>;
+}
+
+/** The fragment's own gateway to its server part (ADR fragment-declaration-api), reached as the
+ * runtime (a build is the runtime's own work): the storage its builder's engines keep their state
+ * in, its instance's, and what bundles an entry. */
 export interface BuilderState {
   storage: FilesApi;
+  bundle: Bundle;
 }
 export const State = adapter<BuilderState>("state");
 
