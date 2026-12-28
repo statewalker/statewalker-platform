@@ -4,6 +4,7 @@
 // branches, remotes and checkpoints, filled as the member) and runs the view's actions; its texts
 // are the view's `labels`, in the interface language.
 
+import { shownPath } from "@statewalker/core.sdk";
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
 import { PAGE, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
@@ -23,6 +24,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Icon,
   Input,
   ScrollArea,
   Select,
@@ -41,6 +43,7 @@ import {
   TabsList,
   TabsTrigger,
   Textarea,
+  Toggle,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
@@ -56,6 +59,10 @@ import {
 interface Model {
   labels?: Record<string, string>;
   project?: string;
+  /** Opened for no project: it follows the one its member works in (`current`), or stays on one. */
+  follows?: boolean;
+  current?: string;
+  pinned?: string;
   projects?: string[];
   repository?: boolean;
   status?: Status | null;
@@ -80,7 +87,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
   const l = m.labels ?? {};
   const t = (key: string, english: string) => l[key] ?? english;
   const act = (name: string, input: Record<string, unknown> = {}) =>
-    runOn(client, surfaceId, name, input as never);
+    runOn(client, surfaceId, name, { project: m.project, ...input } as never);
   const [message, setMessage] = useViewState(surfaceId, "message", "");
   const [branch, setBranch] = useViewState(surfaceId, "branch", "");
   const [restoring, setRestoring] = useState<string | undefined>();
@@ -89,6 +96,12 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
   useEffect(() => {
     if (m.stale) runOn(client, surfaceId, "refresh", {});
   }, [m.stale, client, surfaceId]);
+  // told of the project worked in, or shown again with none read yet: read as this member
+  const follows = m.follows === true && !m.pinned;
+  const unread = !!m.follows && !m.projects;
+  useEffect(() => {
+    if (unread || (follows && m.current)) runOn(client, surfaceId, "follow", {});
+  }, [unread, follows, m.current, client, surfaceId]);
 
   return (
     <div className="flex h-full flex-col gap-3 p-3">
@@ -101,14 +114,26 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
             <SelectContent>
               {m.projects?.map((p) => (
                 <SelectItem key={p} value={p}>
-                  {p}
+                  {shownPath(p)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         ) : (
-          <span className="font-medium">{m.project}</span>
+          <span className="font-medium">{shownPath(m.project ?? "")}</span>
         )}
+        {m.follows && (m.projects?.length ?? 0) > 1 ? (
+          <Toggle
+            size="sm"
+            variant="outline"
+            aria-label={t("view.pin", "Stay on this project")}
+            title={t("view.pin", "Stay on this project")}
+            pressed={!!m.pinned}
+            onPressedChange={(on) => act("pin", { on })}
+          >
+            <Icon name="pin" plain />
+          </Toggle>
+        ) : null}
         {m.repository ? (
           <Badge variant="secondary">{m.status?.branch ?? t("view.detached", "detached")}</Badge>
         ) : null}
@@ -135,6 +160,8 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
       ) : null}
 
       <Tabs
+        // another project may be a repository where the last was none: its changes come first
+        key={String(m.repository)}
         defaultValue={m.repository === false ? "checkpoints" : "changes"}
         className="min-h-0 flex-1"
       >

@@ -22,7 +22,14 @@ export const NotifyTo = token("to", {
   input: s.object({
     message: s.string({ description: "What it says" }),
     user: s.optional(s.string({ description: "The member it is for alone" })),
+    key: s.optional(s.string({ description: "What it is about" })),
   }),
+  output: Ok,
+});
+/** Takes back the one of `key`. */
+export const Withdraw = token("withdraw", {
+  title: "Withdraw",
+  input: s.object({ key: s.string(), user: s.optional(s.string()) }),
   output: Ok,
 });
 /** A text to everyone, shown as the notifier's `kind` setting says. */
@@ -68,9 +75,14 @@ const notifier = defineFragment({
       ctx.get(Workbench).notify("info", message, { setting: `${NOTIFIER}/kind` });
       return { ok: true as const };
     }),
-    command(NotifyTo, async (ctx, { message, user }) => {
+    command(Withdraw, async (ctx, { key, user }) => {
+      ctx.get(Workbench).withdraw(key, user);
+      return { ok: true as const };
+    }),
+    command(NotifyTo, async (ctx, { message, user, key }) => {
       ctx.get(Workbench).notify("info", message, {
         ...(user ? { user } : {}),
+        ...(key ? { key } : {}),
         actions: [{ label: "Again", command: NotifyTo.id, args: { message: "again" } }],
       });
       return { ok: true as const };

@@ -292,15 +292,12 @@ function Request({
   labels,
   run,
   staged,
-  open,
 }: {
   surfaceId: string;
   request: FormRequest;
   labels: Labels;
   run: Run;
   staged: { name: string }[];
-  /** Opens the request as a view of its own (on the run's view). */
-  open?: () => void;
 }) {
   // what is typed and not sent yet, of this request
   const typed = `request ${request.instance}/${request.key}`;
@@ -319,12 +316,6 @@ function Request({
   const properties = Object.entries(request.schema?.properties ?? {});
   return (
     <li data-request={key} className="flex flex-col gap-2 rounded-md border bg-card p-3 text-sm">
-      {open && (
-        <Button size="sm" variant="ghost" className="self-end" onClick={open}>
-          <Icon name="messages-square" plain />
-          {labels.request}
-        </Button>
-      )}
       {request.kind === "approval" ? (
         <>
           <p>{request.message}</p>
@@ -523,19 +514,21 @@ export function RunView(props: ComponentProps) {
           <h5 className="text-sm font-medium">{labels.requests}</h5>
           <ul className="flex flex-col gap-2">
             {requests.map((q) => (
-              <Request
-                surfaceId={props.surfaceId}
+              // answered in its own view, the one place for it
+              <li
                 key={`${q.instance}/${q.key}`}
-                request={q as FormRequest}
-                labels={labels}
-                run={run}
-                staged={
-                  ((model.uploads ?? {}) as Record<string, { name: string }[]>)[
-                    `${q.instance}/${q.key}`
-                  ] ?? []
-                }
-                open={() => run("request", { key: q.key, instance: q.instance })}
-              />
+                data-request={q.key}
+                className="flex items-center justify-between gap-2 rounded-md border bg-card p-3 text-sm"
+              >
+                <span className="min-w-0">{q.message}</span>
+                <Button
+                  size="sm"
+                  onClick={() => run("request", { key: q.key, instance: q.instance })}
+                >
+                  <Icon name="messages-square" plain />
+                  {labels.request}
+                </Button>
+              </li>
             ))}
           </ul>
         </section>

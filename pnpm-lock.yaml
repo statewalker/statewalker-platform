@@ -3680,6 +3680,9 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.4.0
@@ -3702,9 +3705,6 @@ importers:
       '@statewalker/fragment.build-modules':
         specifier: workspace:^
         version: link:../org.statewalker.build-modules
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1

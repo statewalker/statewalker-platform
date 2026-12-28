@@ -163,8 +163,8 @@ test("a request opened by a run notifies its addressee, opens as their view, is 
   expect(await bob.act(view, "answer", { value: true })).toEqual({ ok: true });
   expect(await statusOf("bob", r)).toBe("completed");
   await bob.until(() => !bob.surfaces().includes(view));
-  // told once
-  expect(notes(bob, "bob")).toHaveLength(1);
+  // what it told of is over: it is taken back
+  await bob.until(() => notes(bob, "bob").length === 0);
 }, 60_000);
 
 test("a request's notification follows its setting: not told, or in the bell's list alone", async () => {

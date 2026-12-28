@@ -180,7 +180,7 @@ it("RunList: a row per run with its status and open requests; Open opens it", ()
   expect(action(run)).toEqual({ name: "open", context: { run: "r0000" } });
 });
 
-it("RunView: approves, rejects, declines with a reason, cancels", () => {
+it("RunView: lists its open requests, each opened in its own view; cancels", () => {
   const { props, run } = clientWith({
     labels,
     run: review,
@@ -194,44 +194,53 @@ it("RunView: approves, rejects, declines with a reason, cancels", () => {
   expect(screen.getByLabelText("Active states").textContent).toContain("approve");
   const requests = screen.getByRole("region", { name: "Requests" });
   expect(within(requests).getByText("Approve this?")).toBeTruthy();
-  fireEvent.click(within(requests).getByRole("button", { name: "Approve" }));
+  // it is answered in one place
+  expect(within(requests).queryByRole("button", { name: "Approve" })).toBeNull();
+  fireEvent.click(within(requests).getByRole("button", { name: "Open the request" }));
+  expect(action(run)).toMatchObject({
+    name: "request",
+    context: { key: "approved", instance: "root" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel the run" }));
+  expect(action(run, 1)).toEqual({ name: "cancel", context: { run: "r0001" } });
+  // this member may not terminate: no button
+  expect(screen.queryByRole("button", { name: "Terminate the run" })).toBeNull();
+});
+
+it("RequestView: approves, rejects, declines with a reason", () => {
+  const { props, run } = clientWith({ labels, run: review, request, can: { answer: true } });
+  render(<RequestView {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
   expect(action(run, 0)).toEqual({
     name: "answer",
     context: { key: "approved", instance: "root", value: true },
   });
-  fireEvent.click(within(requests).getByRole("button", { name: "Reject" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reject" }));
   expect(action(run, 1)).toEqual({
     name: "answer",
     context: { key: "approved", instance: "root", value: false },
   });
   // Decline needs a reason before it is offered
-  const decline = within(requests).getByRole("button", { name: "Decline" });
+  const decline = screen.getByRole("button", { name: "Decline" });
   expect((decline as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.change(within(requests).getByLabelText("Reason"), { target: { value: "Not mine" } });
+  fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Not mine" } });
   fireEvent.click(decline);
   expect(action(run, 2)).toEqual({
     name: "decline",
     context: { key: "approved", instance: "root", reason: "Not mine" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Cancel the run" }));
-  expect(action(run, 3)).toEqual({ name: "cancel", context: { run: "r0001" } });
-  // this member may not terminate: no button
-  expect(screen.queryByRole("button", { name: "Terminate the run" })).toBeNull();
 });
 
-it("RunView: a request of another kind is answered with what is typed", () => {
+it("RequestView: a request of another kind is answered with what is typed", () => {
   const { props, run } = clientWith({
     labels,
     run: review,
-    instances: [],
-    requests: [{ ...request, kind: "text", key: "note", message: "Any note?" }],
-    can: { answer: true, cancel: false, terminate: false },
-    status: "",
+    request: { ...request, kind: "text", key: "note", message: "Any note?" },
+    can: { answer: true },
   });
-  render(<RunView {...props} />);
-  const requests = screen.getByRole("region", { name: "Requests" });
-  fireEvent.change(within(requests).getByLabelText("Any note?"), { target: { value: "ok" } });
-  fireEvent.click(within(requests).getByRole("button", { name: "Submit" }));
+  render(<RequestView {...props} />);
+  fireEvent.change(screen.getByLabelText("Any note?"), { target: { value: "ok" } });
+  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
   expect(action(run)).toEqual({
     name: "answer",
     context: { key: "note", instance: "root", value: "ok" },
@@ -413,30 +422,27 @@ it("HeldEventsPanel and DataPanel: the held proposals, released; the picked inst
 
 const expense = { ...review, process: "Expense" };
 
-it("RunView: questions fill a form drawn from the answer's schema; Submit answers with it", () => {
+it("RequestView: questions fill a form drawn from the answer's schema; Submit answers with it", () => {
   const { props, run } = clientWith({
     labels,
     run: expense,
     can: { answer: true, cancel: true, terminate: false, debug: false },
-    instances: [{ instance: "root", process: "Expense", hash: "h", status: "running", path: [] }],
-    requests: [
-      {
-        ...request,
-        key: "details",
-        kind: "questions",
-        message: "Describe the expense",
-        schema: {
-          properties: {
-            title: { type: "string", title: "Title" },
-            amount: { type: "number", title: "Amount" },
-            category: { type: "string", title: "Category", enum: ["travel", "meals"] },
-          },
+    request: {
+      ...request,
+      key: "details",
+      kind: "questions",
+      message: "Describe the expense",
+      schema: {
+        properties: {
+          title: { type: "string", title: "Title" },
+          amount: { type: "number", title: "Amount" },
+          category: { type: "string", title: "Category", enum: ["travel", "meals"] },
         },
       },
-    ],
+    },
     status: "",
   });
-  render(<RunView {...props} />);
+  render(<RequestView {...props} />);
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Train" } });
   fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "42.5" } });
   fireEvent.click(screen.getByRole("radio", { name: "travel" }));
@@ -451,49 +457,37 @@ it("RunView: questions fill a form drawn from the answer's schema; Submit answer
   });
 });
 
-it("RunView: a files request shows what it staged and submits it; a shown file opens", () => {
+it("RequestView: a files request shows what it staged and submits it", () => {
   const { props, run } = clientWith({
-    labels: { ...labels, upload: "Upload", done: "done", shown: "Files", open: "Open" },
+    labels: { ...labels, upload: "Upload", done: "done" },
     run: expense,
-    can: { answer: true, cancel: true, terminate: false, debug: false },
+    can: { answer: true },
+    request: { ...request, instance: "root.2", key: "doc", kind: "files", message: "The doc" },
+    // another instance's files, of a request of the same key, are not its own
+    uploads: { "root.1/doc": [{ name: "first.txt" }], "root.2/doc": [{ name: "second.txt" }] },
+  });
+  render(<RequestView {...props} />);
+  expect(screen.getByRole("status").textContent).toBe("second.txt: done");
+  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+  expect(action(run)).toEqual({ name: "answer", context: { key: "doc", instance: "root.2" } });
+});
+
+it("RunView: a shown file opens", () => {
+  const { props, run } = clientWith({
+    labels: { ...labels, shown: "Files", open: "Open" },
+    run: expense,
+    can: {},
     instances: [],
-    requests: [{ ...request, key: "receipt", kind: "files", message: "Attach the receipt" }],
-    uploads: { "root/receipt": [{ name: "receipt.txt" }] },
+    requests: [],
     shown: [{ instance: "root", key: "summary", path: "summary.md", label: "Summary" }],
     status: "",
   });
   render(<RunView {...props} />);
-  expect(screen.getByRole("status").textContent).toContain("receipt.txt: done");
-  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
-  expect(action(run)).toEqual({ name: "answer", context: { key: "receipt", instance: "root" } });
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
-  expect(action(run, 1)).toEqual({
+  expect(action(run)).toEqual({
     name: "read",
     context: { instance: "root", path: "summary.md" },
   });
-});
-
-it("RunView: two instances' files requests of one key each keep and submit their own files", () => {
-  const { props, run } = clientWith({
-    labels: { ...labels, upload: "Upload", done: "done" },
-    run: expense,
-    can: { answer: true, cancel: true, terminate: false, debug: false },
-    instances: [],
-    requests: [
-      { ...request, instance: "root.1", key: "doc", kind: "files", message: "First doc" },
-      { ...request, instance: "root.2", key: "doc", kind: "files", message: "Second doc" },
-    ],
-    uploads: { "root.2/doc": [{ name: "second.txt" }] },
-    status: "",
-  });
-  render(<RunView {...props} />);
-  const statuses = screen.getAllByRole("status");
-  expect(statuses).toHaveLength(1);
-  expect(statuses[0]?.textContent).toContain("second.txt: done");
-  const submits = screen.getAllByRole("button", { name: "Submit" });
-  expect((submits[0] as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(submits[1] as HTMLElement);
-  expect(action(run)).toEqual({ name: "answer", context: { key: "doc", instance: "root.2" } });
 });
 
 it("RunView: each instance's files download as a zip or a tar.gz archive, through the page's command", async () => {

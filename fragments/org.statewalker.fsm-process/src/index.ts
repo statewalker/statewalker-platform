@@ -38,7 +38,7 @@ export default defineFragment<typeof server, Settings>({
   // fragment's own) or "examples" (fsm.process's examples), set by the application; and the
   // adapter its agent states run on: "scripted" (their bundles' stand-ins) or "model" (the
   // application's model provider through the runtime half, agents.ts and model.ts)
-  settings: { library: "apps", agents: "scripted", notify: "toast" },
+  settings: { library: "apps", agents: "scripted", notify: "bell" },
   client: {
     source: "../client/client.tsx",
     components: [

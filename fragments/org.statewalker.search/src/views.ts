@@ -6,9 +6,16 @@
 // tells it to ask again. Its tab's title and icon come with the view type; one component of the client half
 // draws its data.
 
-import { type Ctx, resultView, typedUri, viewType } from "@statewalker/core.sdk";
+import {
+  type Ctx,
+  changeWhen,
+  resultView,
+  shownPath,
+  typedUri,
+  viewType,
+} from "@statewalker/core.sdk";
 import { OpenResource } from "@statewalker/system.files/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
 import {
   FindSimilar,
   INDEXES_PANEL,
@@ -117,6 +124,7 @@ export const views = () => [
       { beside: "system.explorer/explorer", side: "tab" },
       { zone: "side", width: 340 },
     ],
+    on: [changeWhen(ProjectChosen, ({ user }, params) => user === (params.user ?? ""))],
     data: [
       "query",
       "under",
@@ -129,6 +137,7 @@ export const views = () => [
       "status",
       "reread",
       "rereading",
+      "current",
       "reader",
       "labels",
     ],
@@ -144,8 +153,15 @@ export const views = () => [
       object.data.status ??= "";
       object.data.reread ??= 0;
       object.data.rereading ??= "";
-      object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      const user = String(object.params?.user ?? "");
+      object.data.reader = readsOnly(ctx, user);
+      // the project its member works in: the page offers to search it alone
+      const current = ctx.workspace.registry.has(Workbench.id)
+        ? ctx.workspace.require(Workbench).projectOf(user)
+        : undefined;
+      object.data.current = current ? shownPath(current) : "";
       object.data.labels = {
+        onlyIn: await ctx.t("view.onlyIn", "Only in {project}"),
         query: await ctx.t("view.query", "Search the projects"),
         under: await ctx.t("view.under", "In a folder, such as /notes/docs; everywhere when empty"),
         search: await ctx.t("view.search", "Search"),

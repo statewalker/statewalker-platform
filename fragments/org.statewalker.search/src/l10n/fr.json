@@ -79,6 +79,7 @@
   "view.searching": "Recherche…",
   "view.size": "trop volumineux",
   "view.slide": "diapositive {slide}",
+  "view.onlyIn": "Seulement dans {project}",
   "view.under": "Dans un dossier, par exemple /notes/docs ; partout si vide",
   "view.unread": "Fichiers non lus : {count}",
   "view.unreadable": "son texte ne peut pas être lu ici",

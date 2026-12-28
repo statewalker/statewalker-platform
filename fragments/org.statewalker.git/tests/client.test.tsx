@@ -77,25 +77,51 @@ test("the panel draws the changes and the diff in the labels' language, and comm
   expect(screen.getByText("new")).toBeTruthy();
   expect(screen.getByLabelText("Diff").textContent).toBe("+two");
   fireEvent.click(screen.getByText("Restore"));
-  expect(run).toHaveBeenLastCalledWith(ID, { name: "restore", context: { path: "a.txt" } });
+  expect(run).toHaveBeenLastCalledWith(ID, {
+    name: "restore",
+    context: { project: "p", path: "a.txt" },
+  });
   const commit = screen.getByText("Valider");
   expect((commit as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "second" } });
   fireEvent.click(commit);
-  expect(run).toHaveBeenLastCalledWith(ID, { name: "commit", context: { message: "second" } });
+  expect(run).toHaveBeenLastCalledWith(ID, {
+    name: "commit",
+    context: { project: "p", message: "second" },
+  });
   fireEvent.click(screen.getByText("new.txt"));
-  expect(run).toHaveBeenLastCalledWith(ID, { name: "select", context: { path: "new.txt" } });
+  expect(run).toHaveBeenLastCalledWith(ID, {
+    name: "select",
+    context: { project: "p", path: "new.txt" },
+  });
 });
 
 test("a project with no repository: the panel offers to make one", () => {
   const { props, run } = clientWith({ ...model, repository: false, status: null });
   render(<GitPanel {...props} />);
   fireEvent.click(screen.getByText("Make it a repository"));
-  expect(run).toHaveBeenLastCalledWith(ID, { name: "init", context: {} });
+  expect(run).toHaveBeenLastCalledWith(ID, { name: "init", context: { project: "p" } });
 });
 
 test("a stale view (its project's files changed) is read again", () => {
   const { props, run } = clientWith({ ...model, stale: 7 });
   render(<GitPanel {...props} />);
   expect(run).toHaveBeenCalledWith(ID, { name: "refresh", context: {} });
+});
+
+test("a view opened for no project reads the one worked in, unless it stays on one", () => {
+  const follow = { name: "follow", context: {} };
+  const view = { ...model, follows: true, projects: ["p", "q"], current: "resource://q" };
+  const following = clientWith(view);
+  const { unmount } = render(<GitPanel {...following.props} />);
+  expect(following.run).toHaveBeenCalledWith(ID, follow);
+  fireEvent.click(screen.getByLabelText("Stay on this project"));
+  expect(following.run).toHaveBeenLastCalledWith(ID, {
+    name: "pin",
+    context: { project: "p", on: true },
+  });
+  unmount();
+  const staying = clientWith({ ...view, pinned: "p" });
+  render(<GitPanel {...staying.props} />);
+  expect(staying.run).not.toHaveBeenCalled();
 });

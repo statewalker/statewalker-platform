@@ -6,6 +6,7 @@
   "view.noprojects": "Aucun projet à prévisualiser.",
   "view.nosessions": "Aucune origine de session ici : l’hôte de la page n’en sert aucune, rien ne peut être prévisualisé.",
   "view.open": "Ouvrir dans un nouvel onglet",
+  "view.pin": "Rester sur ce projet",
   "view.project": "Projet",
   "view.reload": "Recharger",
   "views.preview": "Aperçu"

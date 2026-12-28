@@ -76,6 +76,7 @@ import {
   PanelLeft,
   PanelRight,
   Pencil,
+  Pin,
   Play,
   Quote,
   Redo2,
@@ -158,6 +159,7 @@ const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   "app-window": AppWindow,
   // chrome
   alert: AlertCircle,
+  pin: Pin,
   "arrow-left": ArrowLeft,
   command: Command,
   menu: Menu,

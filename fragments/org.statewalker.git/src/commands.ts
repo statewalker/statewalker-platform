@@ -50,10 +50,9 @@ export const commands = () => [
   command(
     ShowHistory,
     async (scope, { project }) => {
-      const name = project ?? scope.workspace.mounts()[0]?.name;
-      if (!name) return fail(ShowHistory, "no-project", {});
-      projectOf(scope, name);
-      return { surfaceId: await showHistory(scope, whose(scope), name) };
+      if (project) projectOf(scope, project);
+      const surfaceId = await showHistory(scope, whose(scope), project);
+      return surfaceId ? { surfaceId } : fail(ShowHistory, "no-project", {});
     },
     { menu: { menu: "view", group: "development", icon: "git-branch" } },
   ),
