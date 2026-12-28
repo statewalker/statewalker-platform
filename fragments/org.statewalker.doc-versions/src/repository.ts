@@ -112,6 +112,10 @@ export function repositoryOf(server: VersionsServerApi, uri: string): Repository
       return saved;
     },
     name: (version, name, author) => server.name(uri, version, name, author),
-    diff: (path, older, newer) => server.diff(uri, path, older ?? null, newer ?? null),
+    diff(path, older, newer) {
+      // a copy, as in `save`
+      const side = newer?.bytes ? { ...newer, bytes: newer.bytes.slice() } : newer;
+      return server.diff(uri, path, older ?? null, side ?? null);
+    },
   };
 }

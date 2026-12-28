@@ -121,3 +121,18 @@ test("the runtime half carries none of webrun-vcs but its SHA-1", async () => {
   expect(vcs.length).toBeGreaterThan(0);
   expect(vcs.every((id) => /vcs-utils\/dist\/(sha1|hash)/.test(id))).toBe(true);
 });
+
+test("a part of the file goes to be compared without the document it is a view on", async () => {
+  let sent: Uint8Array | undefined;
+  const reached = {
+    diff: async (...args: Parameters<VersionsServerApi["diff"]>) => {
+      sent = args[3]?.bytes;
+      return "";
+    },
+  } as unknown as VersionsServerApi;
+  const part = bytes(5000, 1).subarray(100, 200);
+  const stored = (await storedOf({ part })).get("part") as { id: string; size: number };
+  await repositoryOf(reached, URI).diff("part", undefined, { ...stored, bytes: part });
+  expect(sent).toEqual(part.slice());
+  expect(sent?.buffer.byteLength).toBe(100);
+});

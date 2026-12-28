@@ -28,6 +28,24 @@ test("a file left half read gives its place to the next", async () => {
   });
 });
 
+test("a large file that is left as it is, or refused, holds nothing up", async () => {
+  const files = new MemFilesApi();
+  const write = files.write.bind(files);
+  files.write = async (path, content) => {
+    if (path === "/refused") throw new Error("no");
+    if (path !== "/kept") await write(path, content);
+  };
+  const large = new Uint8Array(6_000_000);
+  await lend(files, async (token) => {
+    const there = lentFiles(answerLent, token);
+    await writeBytes(there, "kept", large);
+    await expect(writeBytes(there, "refused", large)).rejects.toThrow("no");
+    await writeBytes(there, "written", large);
+  });
+  expect(await files.exists("/kept")).toBe(false);
+  expect((await readText(files, "written"))?.length).toBe(large.length);
+});
+
 test("nothing is reached with another token, or once the call is over", async () => {
   const files = new MemFilesApi();
   await writeBytes(files, "a.txt", "a");

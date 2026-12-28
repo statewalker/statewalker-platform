@@ -74,11 +74,29 @@ type Ask = (op: string, args: unknown[]) => Promise<unknown>;
 const FILES = "files";
 const lent = new Map<string, FilesRpcServer>();
 
+/** `files`, whose `write` reads all it is given even where the file is left as it is: the one who
+ * sends it waits for that. */
+const readToEnd = (files: FilesApi): FilesApi =>
+  new Proxy(files, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (typeof value !== "function") return value;
+      if (prop !== "write") return value.bind(target);
+      return async (...[path, content]: Parameters<FilesApi["write"]>) => {
+        const given = (async function* () {
+          yield* content;
+        })();
+        await target.write(path, given);
+        for await (const _ of given);
+      };
+    },
+  });
+
 /** Lends `files` to the builder fragment's instance while `use` runs: it reaches them with
  * `lentFiles` by the token `use` is given, and by nothing else. */
 export async function lend<T>(files: FilesApi, use: (token: string) => Promise<T>): Promise<T> {
   const token = crypto.randomUUID();
-  const rpc = newFilesRpcServer({ fs: files });
+  const rpc = newFilesRpcServer({ fs: readToEnd(files) });
   lent.set(token, rpc);
   try {
     return await use(token);
