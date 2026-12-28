@@ -338,6 +338,8 @@ export function ChatSession(view: ComponentProps) {
   const streamed = current.map((e) => e.text).join("\n").length;
   const stopped = model.stopped === true;
   const unsent = (model.unsent ?? []) as Unsent[];
+  // nobody would answer here (yet): why, and whether the settings change it
+  const silent = model.silent as { why: string; settings: boolean } | null | undefined;
   // what is typed and not sent; and, for a view drawn again, what waited to be: it is not sent by
   // itself then, as another page of its member may start from it too
   const [draft, keepDraft] = useViewState(surfaceId, "text", "");
@@ -590,7 +592,20 @@ export function ChatSession(view: ComponentProps) {
           ))}
         </div>
       </ScrollArea>
-      {failed || model.status ? (
+      {silent?.why ? (
+        <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">{silent.why}</span>
+          {silent.settings ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => runOn(client, surfaceId, "choose", {})}
+            >
+              {labels.choose}
+            </Button>
+          ) : null}
+        </div>
+      ) : failed || model.status ? (
         <p role="alert" className="text-sm text-destructive">
           {failed || String(model.status)}
         </p>
@@ -611,6 +626,10 @@ export function ChatSession(view: ComponentProps) {
           aria-label={labels.placeholder}
           className="max-h-40 min-h-10 flex-1 resize-none"
           rows={2}
+          onFocus={() => {
+            // a model may be chosen by now
+            if (silent?.settings) runOn(client, surfaceId, "look", {});
+          }}
           onChange={(e) => {
             setText(e.target.value);
             setCaret(e.target.selectionStart);

@@ -27,6 +27,7 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
   const state = useInstanceState(surfaceId);
   const [text, setText] = useViewState(surfaceId, "text", "");
   const started = useRef(text);
+  const label = labels.placeholder ?? "Write a note";
   const add = () => {
     const value = editor.current?.view.state.doc.toString() ?? "";
     if (!value.trim()) return;
@@ -44,21 +45,21 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
       started.current,
       languageOf("note.md"),
       { onChange: setText, onSave: () => addRef.current() },
-      { state },
+      { state, label },
     );
     editor.current = created;
     return () => {
       created.dispose();
       editor.current = undefined;
     };
-  }, [state, setText]);
+  }, [state, setText, label]);
   return (
     <div className="flex flex-col gap-2">
       <div
         ref={parent}
         className="min-h-20 overflow-hidden rounded-md border"
         role="group"
-        aria-label={labels.placeholder ?? "Write a note"}
+        aria-label={label}
       />
       <Button size="sm" className="self-start" disabled={!text.trim()} onClick={add}>
         {labels.add ?? "Add"}

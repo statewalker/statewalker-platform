@@ -956,9 +956,9 @@ test("what a changed text no longer names goes when its slots are next filled", 
   expect(held(hub, "text:a").map(({ data }) => data.result)).toEqual([{ n: 2 }]);
 });
 
-test("what a slot's own call shows has no Close in its head", async () => {
+test("what a slot's own call shows has its title alone in its head", async () => {
   const call: Call = [Headed, {}];
-  const { hub, fill, run } = await textOf([call]);
+  const { hub, fill } = await textOf([call]);
   const parts = async (id: string) => {
     const { port1, port2 } = new MessageChannel();
     hub.serve(port1 as never, { user: "ann", readOnly: false, token: "token-ann" });
@@ -970,9 +970,7 @@ test("what a slot's own call shows has no Close in its head", async () => {
   };
   await fill(call);
   const [shown] = held(hub, "text:a");
-  expect(await parts(shown?.id as string)).toEqual(["root", "head", "head_title"]);
-  await run(Headed, {});
-  expect(await parts("headed")).toContain("head_close");
+  expect(await parts(shown?.id as string)).toEqual(["root", "head"]);
 });
 
 /** What fragments show in slot `side` of a `test/noted` view of `of`, and how a page has it run. */

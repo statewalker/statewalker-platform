@@ -141,7 +141,7 @@ test("lists the library and starts a process from a form generated from its para
   // an empty required parameter is refused, and says which
   await t.act(LIBRARY, "choose", { process: "review" });
   await t.until(() => t.model(START)?.process);
-  expect(t.model(START).labels.title).toBe("title (required)");
+  expect(t.model(START).labels.title).toBe("Title (required)");
   await t.act(START, "start");
   await t.until(() => /title/.test(t.model(START).status));
   expect(t.model(RUNS).runs).toEqual([]);

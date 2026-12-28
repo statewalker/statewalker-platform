@@ -75,7 +75,7 @@
   "menus.system.explorer/title.system.files/download": "Herunterladen",
   "menus.system.explorer/context.system.files/upload": "Dateien hochladen…",
   "menus.system.explorer/context.system.files/download": "Herunterladen",
-  "explorer.allProjects": "Alle Projekte",
+  "explorer.allProjects": "Alle Ordner",
   "explorer.titleAt": "Explorer: {folder}",
   "explorer.empty": "Hier ist nichts",
   "explorer.treeMode": "Baum",

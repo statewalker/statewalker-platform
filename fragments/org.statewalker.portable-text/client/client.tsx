@@ -17,6 +17,7 @@ import {
   type InstanceContext,
 } from "@statewalker/core.sdk/client";
 import { headingAt, isNote } from "@statewalker/system.files/addresses";
+import { labelOf } from "@statewalker/system.files/code-editor";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
@@ -290,6 +291,7 @@ function RichText({
                       <PortableTextEditable
                         className="sw-pt flex-1 outline-none"
                         data-testid="pt-editable"
+                        aria-label={labelOf(uri)}
                         spellCheck={!reading}
                         renderPlaceholder={() => (
                           <span className="text-muted-foreground">{shown.placeholder}</span>

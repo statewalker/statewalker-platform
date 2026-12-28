@@ -26,7 +26,8 @@ export const TEXTS = {
   "problems.severity": "Severity",
   "problems.message": "Message",
   "problems.file": "File",
-  "problems.builder": "Builder",
+  "problems.builder": "Found by",
+  "problems.editor": "Editor",
   "severity.error": "Error",
   "severity.warning": "Warning",
 } as const;

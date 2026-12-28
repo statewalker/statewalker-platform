@@ -6,7 +6,7 @@
 // tells it to ask again. Its tab's title and icon come with the view type; one component of the client half
 // draws its data.
 
-import { type Ctx, resultView, viewType } from "@statewalker/core.sdk";
+import { type Ctx, resultView, typedUri, viewType } from "@statewalker/core.sdk";
 import { OpenResource } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -147,7 +147,7 @@ export const views = () => [
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
       object.data.labels = {
         query: await ctx.t("view.query", "Search the projects"),
-        under: await ctx.t("view.under", "Under a folder (resource://…), everywhere when empty"),
+        under: await ctx.t("view.under", "In a folder, such as /notes/docs; everywhere when empty"),
         search: await ctx.t("view.search", "Search"),
         searching: await ctx.t("view.searching", "Searching…"),
         pattern: await ctx.t("view.pattern", "Pattern"),
@@ -187,7 +187,7 @@ export const views = () => [
         // their role may have changed since the view was loaded
         object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
         try {
-          const where = under ? { under } : {};
+          const where = under ? { under: typedUri(under) } : {};
           if (byPattern) {
             const found = await ctx.runtime.run(SearchPattern, {
               pattern: query,

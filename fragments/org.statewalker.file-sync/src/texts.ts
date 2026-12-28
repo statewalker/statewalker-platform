@@ -3,13 +3,14 @@
 
 export const TEXTS: Record<string, string> = {
   self: "This device:",
-  offline: "This device is on no mesh: nothing can be shared or joined.",
+  offline:
+    "Sharing is off: this server is not connected to other devices. Whoever runs it can connect it.",
   shares: "Shared with peers",
   "shares.none": "Nothing shared yet.",
   joined: "Joined from peers",
   "joined.none": "Nothing joined yet.",
-  project: "Folder (resource://…)",
-  peer: "Peer id",
+  project: "Folder to share, such as /notes/docs",
+  peer: "The other device's id",
   mode: "Mode",
   "mode.read": "pulls only",
   "mode.write": "pulls and pushes",
@@ -18,10 +19,14 @@ export const TEXTS: Record<string, string> = {
   share: "Share",
   unshare: "Unshare",
   link: "Share link",
-  folder: "Into folder (resource://…)",
+  folder: "Into a new folder, such as /notes/shared",
   join: "Join",
   sync: "Sync",
   leave: "Leave",
+  "ask.project": "Type the folder to share.",
+  "ask.peer": "Type the id of the other device: its File sync view shows it.",
+  "ask.link": "Paste the link you were given. It starts with httpeers://",
+  "ask.folder": "Type the folder to put the files in.",
   synced: "In sync.",
   conflicts: "Conflicts to resolve:",
 };

@@ -11,7 +11,6 @@
 import {
   adapter,
   command,
-  declare,
   defineFragment,
   Settings as SettingsApi,
   setting,
@@ -25,6 +24,7 @@ import {
   ClearProviderKey,
   GetAgentsStatus,
   ID,
+  MODEL_SETTINGS,
   Model,
   type ModelApi,
   OBJECT_NAMES,
@@ -34,8 +34,6 @@ import {
 import { answers } from "./host.js";
 import { model } from "./model.js";
 import type { Settings, server } from "./server.js";
-
-const GROUP = declare(ID).key("model");
 
 /** The harness's class behind each local name, as `@statewalker/ai-host-do` names it. */
 const EXPORTS: Record<(typeof OBJECT_NAMES)[number], string> = {
@@ -78,12 +76,12 @@ export default defineFragment({
       await ctx.get(Vault).remove(VAULT_KEY, { caller: ctx.caller });
       return { ok: true as const };
     }),
-    settingsGroup({ id: GROUP, title: "Agents' model", icon: "bot", order: 41 }),
+    settingsGroup({ id: MODEL_SETTINGS, title: "Agents' model", icon: "bot", order: 41 }),
     // the provider, its endpoint and model are the owner's alone (their profile, the user scope):
     // where the owner's key goes is never a setting an editor of the runtime may write
     setting<Settings>({
       key: "provider",
-      group: GROUP,
+      group: MODEL_SETTINGS,
       title: "Provider",
       description: "What the endpoint speaks; read from the owner's own settings only",
       type: "choice",
@@ -96,7 +94,7 @@ export default defineFragment({
     }),
     setting<Settings>({
       key: "endpoint",
-      group: GROUP,
+      group: MODEL_SETTINGS,
       title: "Endpoint",
       description:
         "The provider's base URL: https://api.anthropic.com for the Claude API, https://api.openai.com/v1 for OpenAI when empty. Read from the owner's own settings only",
@@ -105,7 +103,7 @@ export default defineFragment({
     }),
     setting<Settings>({
       key: "model",
-      group: GROUP,
+      group: MODEL_SETTINGS,
       title: "Model",
       description:
         "The model the provider runs (claude-opus-5-5 for the Claude API when empty; required for OpenAI-compatible). Read from the owner's own settings only",

@@ -762,11 +762,12 @@ function RenameInput({ name, done }: { name: string; done(name?: string): void }
   );
 }
 
+/** The columns, as the panel's own width takes them: narrow, it keeps the names alone. */
 const COLUMNS = [
   { by: "name", label: "Name", className: "flex-1 min-w-0" },
-  { by: "size", label: "Size", className: "w-20 text-end" },
-  { by: "modified", label: "Modified", className: "w-36 max-md:hidden" },
-  { by: "type", label: "Type", className: "w-32 max-lg:hidden" },
+  { by: "size", label: "Size", className: "w-20 text-end @max-xs:hidden" },
+  { by: "modified", label: "Modified", className: "w-36 @max-lg:hidden" },
+  { by: "type", label: "Type", className: "w-32 @max-2xl:hidden" },
 ] as const;
 
 export function FilePanel(p: ComponentProps) {
@@ -880,7 +881,7 @@ export function FilePanel(p: ComponentProps) {
         tabIndex={0}
         className={cn(
           // the rest of the panel's height (`sw-fill`, the shell's styles)
-          "group/list sw-fill overflow-auto rounded-md text-sm outline-none",
+          "group/list @container sw-fill overflow-auto rounded-md text-sm outline-none",
           tiles
             ? "grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] content-start gap-1"
             : "flex flex-col",
@@ -948,7 +949,7 @@ export function FilePanel(p: ComponentProps) {
             {columns.map((c) => (
               // biome-ignore lint/a11y/useSemanticElements: a column header of the grid
               // biome-ignore lint/a11y/useFocusableInteractive: it does not sort, so it takes no focus
-              <span key={c.id} role="columnheader" className="w-32 truncate max-lg:hidden">
+              <span key={c.id} role="columnheader" className="w-32 truncate @max-3xl:hidden">
                 {c.title}
               </span>
             ))}
@@ -1195,17 +1196,17 @@ function PanelRow({
             <span className="min-w-0 flex-auto truncate">{row.name}</span>
             {info}
           </span>
-          <span className="w-20 text-end text-xs text-muted-foreground tabular-nums">
+          <span className="w-20 text-end text-xs text-muted-foreground tabular-nums @max-xs:hidden">
             {row.size}
           </span>
-          <span className="w-36 text-xs text-muted-foreground tabular-nums max-md:hidden">
+          <span className="w-36 text-xs text-muted-foreground tabular-nums @max-lg:hidden">
             {row.modified}
           </span>
-          <span className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">
+          <span className="w-32 truncate text-xs text-muted-foreground @max-2xl:hidden">
             {row.type}
           </span>
           {extra.map((value, i) => (
-            <span key={i} className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">
+            <span key={i} className="w-32 truncate text-xs text-muted-foreground @max-3xl:hidden">
               {value}
             </span>
           ))}

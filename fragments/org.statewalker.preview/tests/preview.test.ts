@@ -6,7 +6,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { Build } from "@statewalker/fragment.build/api";
-import { ReadFile } from "@statewalker/system.files/api";
+import { Delete, ReadFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { serveOutput } from "../client/serve.js";
 import { previewView, ShowPreview, sessionName } from "../src/api.js";
@@ -218,4 +218,34 @@ test("with no project yet, the preview opens saying so, and shows one once it ex
   expect(tab.model(surfaceId)).toEqual(
     expect.objectContaining({ name: "web", projects: [{ uri: WEB, name: "web" }] }),
   );
+});
+
+test("projects made and removed while the preview is open: it is marked stale, and its list follows", async () => {
+  const app = await start(["w"]);
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowPreview, {});
+  const model = () => tab.model(surfaceId) as Json;
+  await tab.until(() => Array.isArray(model()?.projects));
+  /** What the panel does when `stale` moves on. */
+  const follow = async (since: number) => {
+    await tab.until(() => (model()?.stale ?? 0) > since);
+    await tab.act(surfaceId, "projects");
+  };
+
+  await app.write(app.alice, `${WEB}/.project/manifest.json`, JSON.stringify({ name: "web" }));
+  await follow(0);
+  await tab.until(() => model().project === WEB);
+
+  const second = "resource://w/other";
+  let at = model().stale;
+  await app.write(app.alice, `${second}/.project/manifest.json`, JSON.stringify({ name: "other" }));
+  await follow(at);
+  await tab.until(() => model().projects.length === 2);
+  expect(model().project).toBe(WEB);
+
+  at = model().stale;
+  await app.ok(app.alice, Delete, { uri: WEB, confirm: false });
+  await follow(at);
+  await tab.until(() => model().project === second);
+  expect(model().projects.map((p: Json) => p.name)).toEqual(["other"]);
 });

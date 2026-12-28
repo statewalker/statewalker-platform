@@ -6,7 +6,16 @@
 // builds announce `BuildsChanged` (ADR fragment-declaration-api): the view reloads, its `stale`
 // moves on, and its panel reads it again as its member: that is the builds' status and progress.
 
-import { type Ctx, Views, viewType } from "@statewalker/core.sdk";
+import {
+  type CommandToken,
+  type Ctx,
+  Projects,
+  Views,
+  viewType,
+  type Workspace,
+} from "@statewalker/core.sdk";
+import { ProjectChanges } from "@statewalker/system.files/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   Build,
   type BuildInfo,
@@ -16,11 +25,26 @@ import {
   ListProblems,
   PROBLEMS_PANEL,
   PROBLEMS_TYPE,
+  PROBLEMS_VIEW_PREFIX,
   type ProjectProblem,
   problemsView,
 } from "./api.js";
 import { buildsOf } from "./builds.js";
 import { TEXTS } from "./texts.js";
+
+/** The tag of the commands that check one file: `{ uri }` in, `{ diagnostics }` out. */
+const CHECKS = "code.problems";
+
+/** What such a command answers of a file, as far as it shows here. */
+interface Diagnostic {
+  line: number;
+  column: number;
+  severity: string;
+  message: string;
+}
+
+const check = (id: string) =>
+  ({ kind: "command", id }) as CommandToken<{ uri: string }, { diagnostics?: Diagnostic[] }>;
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 
@@ -35,6 +59,90 @@ export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
   );
 }
 
+/** The files open in the caller's editors that hold problems of their own, builds aside: what the
+ * commands tagged `code.problems` (a language's fragment) answer for each file as it is saved. */
+async function inEditors(ctx: Ctx, builds: ProjectProblem[]): Promise<ProjectProblem[]> {
+  const { workspace, caller } = ctx;
+  const { registry } = workspace;
+  const checks = registry
+    .commands()
+    .map(({ id }) => id)
+    .filter((id) => registry.command(id)?.tags?.includes(CHECKS));
+  if (!checks.length) return [];
+  const user = caller ? ctx.runtime.principal({ caller }).user : undefined;
+  const files = new Set<string>();
+  const views = workspace.require(Views);
+  for (const id of await views.list()) {
+    const params = (await views.get(id))?.params as { uri?: unknown; user?: string } | undefined;
+    if (typeof params?.uri === "string" && (!params.user || params.user === user))
+      files.add(params.uri);
+  }
+  // what a build reported at the same place is not said twice
+  const known = new Set(builds.map((p) => `${p.uri}:${p.line}`));
+  const projects = registry.has(Projects.id)
+    ? await ctx.get(Projects).list(caller ? { caller } : {})
+    : [];
+  const found = await Promise.all(
+    [...files].flatMap((uri) =>
+      checks.map(async (id): Promise<ProjectProblem[]> => {
+        const project = projects.find((p) => uri.startsWith(`${p.uri}/`))?.uri ?? "";
+        // a file the caller may not read, or none any more, has no problems to show
+        const { diagnostics = [] } = await ctx.runtime
+          .run(check(id), { uri })
+          .catch(() => ({ diagnostics: [] as Diagnostic[] }));
+        return diagnostics
+          .filter((d) => d.severity !== "info" && !known.has(`${uri}:${d.line}`))
+          .map(({ line, column, severity, message }) => ({
+            builder: "",
+            project,
+            uri,
+            path: uri.slice(project ? project.length + 1 : 0),
+            line,
+            column,
+            severity: severity as ProjectProblem["severity"],
+            message,
+          }));
+      }),
+    ),
+  );
+  return found.flat();
+}
+
+/** The workspaces whose editors and files the open Problems views follow, and how often they
+ * moved on. */
+const moves = new WeakMap<Workspace, { n: number }>();
+
+/** Follows the editors a page brings to the front and the files changed: the open Problems views
+ * reload, once per batch. The runtime's own subscriptions, one set per workspace. */
+function follow(workspace: Workspace): { n: number } {
+  let moved = moves.get(workspace);
+  if (moved) return moved;
+  moved = { n: 0 };
+  moves.set(workspace, moved);
+  const { registry } = workspace;
+  const views = workspace.require(Views);
+  const counted = moved;
+  const move = async (about: (uris: Set<string>) => boolean) => {
+    const open = await views.list();
+    const problems = open.filter((id) => id.startsWith(PROBLEMS_VIEW_PREFIX));
+    if (!problems.length) return;
+    const params = await Promise.all(open.map(async (id) => (await views.get(id))?.params));
+    if (!about(new Set(params.map((p) => String((p as { uri?: unknown })?.uri ?? ""))))) return;
+    counted.n++;
+    await Promise.all(problems.map((id) => views.reload(id)));
+  };
+  const quietly = (about: (uris: Set<string>) => boolean) => void move(about).catch(() => {});
+  if (registry.has(ProjectChanges.id))
+    workspace
+      .require(ProjectChanges)
+      .subscribe(({ uris }) => quietly((open) => uris.some((uri) => open.has(uri))));
+  if (registry.has(Workbench.id))
+    workspace.require(Workbench).onActive((id) => {
+      if (!id.startsWith(PROBLEMS_VIEW_PREFIX)) quietly(() => true);
+    });
+  return moved;
+}
+
 /** The view's data, read as the context's caller. */
 export async function dataOf(ctx: Ctx): Promise<Record<string, unknown>> {
   const run = ctx.runtime.run.bind(ctx.runtime);
@@ -42,7 +150,8 @@ export async function dataOf(ctx: Ctx): Promise<Record<string, unknown>> {
     run(BuildStatus, {}).catch(() => ({ builds: [] as BuildInfo[] })),
     run(ListProblems, {}).catch(() => ({ problems: [] as ProjectProblem[] })),
   ]);
-  return { builds, problems, error: "" };
+  const open = await inEditors(ctx, problems).catch(() => []);
+  return { builds, problems: [...problems, ...open], error: "" };
 }
 
 /** Opens (or brings back) the caller's Problems view, filled as the caller. */
@@ -80,8 +189,8 @@ export const views = () => {
         const labels = await labelsOf(ctx);
         object.data.labels = labels;
         object.data.title = labels["view.title"];
-        // the builds moved on since its panel read it (as its member): it reads it again
-        const version = buildsOf(ctx.workspace).version;
+        // the builds, or the files open in editors, moved on since its panel read it (as its member): it reads it again
+        const version = buildsOf(ctx.workspace).version + follow(ctx.workspace).n;
         if (version) object.data.stale = version;
       },
       components: () => [{ id: "root", component: PROBLEMS_PANEL }],

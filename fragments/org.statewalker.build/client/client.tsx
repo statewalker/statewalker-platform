@@ -193,7 +193,7 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
                     <TableHead>{t("problems.severity", "Severity")}</TableHead>
                     <TableHead>{t("problems.message", "Message")}</TableHead>
                     <TableHead>{t("problems.file", "File")}</TableHead>
-                    <TableHead>{t("problems.builder", "Builder")}</TableHead>
+                    <TableHead>{t("problems.builder", "Found by")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -211,7 +211,9 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
                         {where(p, builds)}
                       </TableCell>
                       <TableCell className={cn(WRAP, "text-muted-foreground text-xs")}>
-                        {builds.find((b) => b.builder === p.builder)?.title ?? p.builder}
+                        {p.builder
+                          ? (builds.find((b) => b.builder === p.builder)?.title ?? p.builder)
+                          : t("problems.editor", "Editor")}
                       </TableCell>
                     </TableRow>
                   ))}

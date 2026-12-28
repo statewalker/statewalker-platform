@@ -97,12 +97,12 @@ test("the list and a file panel walk the same tree, up to its top", async () => 
   await tab.until(() => rows(surfaceId).length === 3);
   expect(rows(surfaceId)).toEqual(["..", "Archive", "plan.md"]);
   const labels = () => tab.model(surfaceId).crumbs.map((c: Json) => c.label);
-  expect(labels()).toEqual(["All projects", "notes", "docs"]);
+  expect(labels()).toEqual(["All folders", "notes", "docs"]);
   await tab.act(surfaceId, "navigate", { uri: "" });
   await tab.until(() => rows(surfaceId).join() === "cloud,notes"); // sorted, as its columns say
   await tab.act(surfaceId, "open", { uri: "resource://cloud", kind: "virtual" });
   await tab.until(() => rows(surfaceId).join() === "..,Team");
-  expect(labels()).toEqual(["All projects", "cloud"]);
+  expect(labels()).toEqual(["All folders", "cloud"]);
 }, 60_000);
 
 test("each folder offers the kinds of storage; one is mounted in a folder that leads to another", async () => {

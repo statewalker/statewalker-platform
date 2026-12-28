@@ -280,6 +280,15 @@ function SurfaceTab({ api, params: made }: IDockviewPanelHeaderProps<{ surfaceId
   const t = useT();
   const openMenu = useContext(TabMenu);
   const atSide = useAtSide(api, made);
+  const active = useSyncExternalStore(
+    (cb) => {
+      const offs = [api.onDidActiveChange(cb), api.onDidVisibilityChange(cb)];
+      return () => {
+        for (const off of offs) off.dispose();
+      };
+    },
+    () => api.isVisible,
+  );
   if (atSide && icon)
     return (
       <div
@@ -289,7 +298,10 @@ function SurfaceTab({ api, params: made }: IDockviewPanelHeaderProps<{ surfaceId
         data-panel-id={api.id}
       >
         <Icon name={icon} plain className="size-4" />
-        <span className="sr-only">{title}</span>
+        {/* the tab on show says its title too; the others keep it for a pointer and a reader */}
+        <span className={active ? "dv-default-tab-content ms-1.5 max-w-40" : "sr-only"} dir="auto">
+          {title}
+        </span>
       </div>
     );
   return (
@@ -417,8 +429,11 @@ function SurfacePanel({ api, params }: IDockviewPanelProps<{ surfaceId: string }
     <div
       ref={root}
       dir={dir}
-      // a file has the whole of its tab
-      className={cn("h-full overflow-auto bg-background", !isEditor(params.surfaceId) && "p-4")}
+      // a file has nearly the whole of its tab
+      className={cn(
+        "h-full overflow-auto bg-background",
+        isEditor(params.surfaceId) ? "p-2" : "p-4",
+      )}
       data-panel={params.surfaceId}
       data-panel-id={api.id}
     >
@@ -986,7 +1001,7 @@ function Stack({
     .sort((a, b) => Number(a.align === "end") - Number(b.align === "end"));
   return (
     <>
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <main className="relative flex min-h-0 flex-1 flex-col">
         {row.length ? (
           <nav
             className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted px-2 py-1.5"
@@ -1011,7 +1026,7 @@ function Stack({
         ) : null}
         <StackPanel
           key={active}
-          className={isEditor(surfaceId) ? undefined : "p-3"}
+          className={isEditor(surfaceId) ? "p-2" : "p-3"}
           mirror={mirror}
           panelId={active}
           surfaceId={surfaceId}
@@ -1039,7 +1054,7 @@ function Stack({
             />
           </Drawer>
         ) : null}
-      </div>
+      </main>
       <PhoneBar
         label={t("actions", "Actions")}
         actions={[
@@ -1281,7 +1296,7 @@ function Workspace({ client, registry }: AppProps) {
             narrow ? (
               <Stack key={dir} mirror={mirror} client={client} dir={dir} />
             ) : (
-              <div className="flex min-h-0 flex-1">
+              <main className="flex min-h-0 flex-1">
                 <Bar client={client} kind="activity" />
                 <Dock
                   key={`${dockKey}:${mode}:${dir}`}
@@ -1290,7 +1305,7 @@ function Workspace({ client, registry }: AppProps) {
                   mode={mode}
                   dir={dir}
                 />
-              </div>
+              </main>
             )
           ) : null}
           {narrow ? null : <Bar client={client} kind="status" />}

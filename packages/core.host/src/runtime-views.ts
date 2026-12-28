@@ -87,7 +87,7 @@ import { memoryKv, ViewStateStore } from "./view-states.js";
 type Json = Record<string, any>;
 
 /** web_core accepts only UAX #31 identifiers as component ids; the fragments name theirs with
- * dots (`head.title`). Each id, and each reference to one (`child`, `children`, a template's
+ * dots (`b.open`). Each id, and each reference to one (`child`, `children`, a template's
  * `componentId`), gets `_` for `.`. */
 function identifiers(components: Component[]): Component[] {
   const id = (v: unknown) => (typeof v === "string" ? v.replaceAll(".", "_") : v);
@@ -102,15 +102,6 @@ function identifiers(components: Component[]): Component[] {
     return out;
   });
 }
-
-/** A view's components, their ids as `identifiers` gives them, without the Close of its head
- * (`editorHead`). */
-const withoutClose = (components: Component[]): Component[] => {
-  const kept = (id: unknown) => id !== "head_close" && id !== "head_closeLabel";
-  return components
-    .filter((c) => kept(c.id))
-    .map((c) => (Array.isArray(c.children) ? { ...c, children: c.children.filter(kept) } : c));
-};
 
 /** What a page knows of a surface with no client half (`/surface` in its data model): its view
  * type, the type's title, translated, and icon for its tab, and where it would like to open. */
@@ -312,11 +303,7 @@ function declarative(
         } satisfies SurfaceTab;
         onLoaded(view.id);
       },
-      components: (view) => {
-        const all = identifiers(type.components(view).flat());
-        // what a slot's own call shows is there as long as its text names it: it has no Close
-        return placed.get(view.id)?.filling?.own ? withoutClose(all) : all;
-      },
+      components: (view) => identifiers(type.components(view).flat()),
       actions:
         actions &&
         Object.fromEntries(

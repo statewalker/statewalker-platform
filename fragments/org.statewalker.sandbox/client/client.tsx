@@ -4,6 +4,7 @@
 // random origin with a CellB runtime of its own (frame.ts, runtime.ts) and its broker in this page
 // (broker.ts), whose token the page narrows to the grant and narrows again on every change.
 
+import { shownPath, typedUri } from "@statewalker/core.sdk";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
@@ -135,12 +136,12 @@ export function SandboxGrant({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId) as Model;
   const grant = model.grant ?? EMPTY_GRANT;
   const offered = model.offered ?? [];
-  const [folder, setFolder] = useState(grant.folder ?? "");
+  const [folder, setFolder] = useState(shownPath(grant.folder ?? ""));
   const [commands, setCommands] = useState<string[]>([...grant.commands]);
   const [network, setNetwork] = useState(grant.network.join(" "));
   // another connection's change (or this one's, echoed): the form starts from it again
   useEffect(() => {
-    setFolder(grant.folder ?? "");
+    setFolder(shownPath(grant.folder ?? ""));
     setCommands([...grant.commands]);
     setNetwork(grant.network.join(" "));
   }, [model.revision]);
@@ -148,7 +149,7 @@ export function SandboxGrant({ client, surfaceId }: ComponentProps) {
   useEffect(
     () =>
       onPick(({ grant: g }) => {
-        setFolder(g.folder ?? "");
+        setFolder(shownPath(g.folder ?? ""));
         setCommands([...g.commands]);
         setNetwork(g.network.join(" "));
       }),
@@ -158,27 +159,33 @@ export function SandboxGrant({ client, surfaceId }: ComponentProps) {
     setCommands((now) => (on ? [...new Set([...now, id])] : now.filter((c) => c !== id)));
   const apply = () =>
     runOn(client, surfaceId, "grant", {
-      folder: folder.trim(),
+      folder: typedUri(folder),
       commands,
       network: words(network),
     });
+  const same = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((v) => b.includes(v));
+  const changed =
+    typedUri(folder) !== (grant.folder ?? "") ||
+    !same(commands, grant.commands) ||
+    !same(words(network), grant.network);
   const none = (list: readonly string[]) => (list.length ? list.join(", ") : "none");
   return (
     <section className="flex flex-col gap-3 rounded-md border p-3" aria-label="Grant">
       <h5 className="font-medium text-sm">Grant</h5>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Folder</dt>
-        <dd data-testid="grant-folder">{grant.folder ?? "none"}</dd>
+        <dd data-testid="grant-folder">{grant.folder ? shownPath(grant.folder) : "none"}</dd>
         <dt className="text-muted-foreground">Commands</dt>
         <dd data-testid="grant-commands">{none(grant.commands)}</dd>
         <dt className="text-muted-foreground">Network</dt>
         <dd data-testid="grant-network">{none(grant.network)}</dd>
       </dl>
       <div className="flex flex-col gap-1">
-        <Label htmlFor="sandbox-folder">Folder (a resource URI, the sandbox's /)</Label>
+        <Label htmlFor="sandbox-folder">Folder (the sandbox sees only what is in it)</Label>
         <Input
           id="sandbox-folder"
-          placeholder="resource://notes/demo"
+          placeholder="/notes/demo"
           value={folder}
           onChange={(e) => setFolder(e.target.value)}
         />
@@ -211,9 +218,14 @@ export function SandboxGrant({ client, surfaceId }: ComponentProps) {
           onChange={(e) => setNetwork(e.target.value)}
         />
       </div>
-      <Button size="sm" className="self-start" onClick={apply}>
-        Apply
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button size="sm" onClick={apply}>
+          Apply
+        </Button>
+        <p className="text-muted-foreground text-sm" role="status">
+          {changed ? "Changed, not in force yet: apply it first." : ""}
+        </p>
+      </div>
     </section>
   );
 }
@@ -300,7 +312,10 @@ export function SandboxScript({ client, surfaceId }: ComponentProps) {
       <Button size="sm" className="self-start" disabled={!origin || running} onClick={run}>
         Run
       </Button>
-      <pre data-testid="sandbox-answer" className="overflow-auto rounded-md bg-muted p-2 text-xs">
+      <pre
+        data-testid="sandbox-answer"
+        className="overflow-auto rounded-md bg-muted p-2 text-xs empty:hidden"
+      >
         {answer}
       </pre>
       <div ref={container} className="hidden" />

@@ -75,7 +75,7 @@
   "menus.system.explorer/title.system.files/download": "Télécharger",
   "menus.system.explorer/context.system.files/upload": "Envoyer des fichiers…",
   "menus.system.explorer/context.system.files/download": "Télécharger",
-  "explorer.allProjects": "Tous les projets",
+  "explorer.allProjects": "Tous les dossiers",
   "explorer.titleAt": "Explorateur : {folder}",
   "explorer.empty": "Rien ici",
   "explorer.treeMode": "Arbre",

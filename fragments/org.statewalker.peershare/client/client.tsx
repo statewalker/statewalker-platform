@@ -307,7 +307,12 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
               : say(labels, "sharer.off")}
         </Badge>
         {!page.ready ? (
-          <p className="text-sm text-muted-foreground">{say(labels, "sharer.no-relay")}</p>
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-sm text-muted-foreground">{say(labels, "sharer.no-relay")}</p>
+            <Button size="sm" variant="outline" onClick={() => run("settings", {})}>
+              {say(labels, "sharer.set-relay")}
+            </Button>
+          </div>
         ) : sharing || state.starting ? null : (
           <Alert data-testid="sharing-off">
             <AlertDescription>{say(labels, "sharer.off.hint")}</AlertDescription>

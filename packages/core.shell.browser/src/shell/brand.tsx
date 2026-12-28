@@ -53,6 +53,33 @@ export function brandCss(brand: Partial<Branding>): string {
   ].join("");
 }
 
+/** The icon of an application that brings none: its first letter on its accent. */
+function iconFrom(title: string, accent: string): string {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 32 32");
+  const draw = (name: string, attributes: Record<string, string>, text = "") => {
+    const el = document.createElementNS(svg.namespaceURI, name);
+    for (const [k, v] of Object.entries(attributes)) el.setAttribute(k, v);
+    el.textContent = text;
+    svg.append(el);
+  };
+  draw("rect", { width: "32", height: "32", rx: "7", fill: accent });
+  draw(
+    "text",
+    {
+      x: "16",
+      y: "23",
+      fill: "white",
+      "font-family": "sans-serif",
+      "font-size": "20",
+      "font-weight": "700",
+      "text-anchor": "middle",
+    },
+    [...title][0]?.toUpperCase(),
+  );
+  return `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+}
+
 /** Applies the brand `describe()` gave to the document (`base`: the page's build, where its
  * files are) and returns what the header shows. Applying another brand replaces it. */
 export function applyBrand(brand: Partial<Branding> | undefined, base: URL): PageBrand {
@@ -62,11 +89,12 @@ export function applyBrand(brand: Partial<Branding> | undefined, base: URL): Pag
   const url = (file: string) => new URL(file, base).href;
   const { title = "", accent, logo, favicon, fonts, runtimeBadge } = brand;
   if (title) document.title = title;
-  if (favicon) {
+  const mark = favicon ? url(favicon) : accent ? iconFrom(title, accent) : undefined;
+  if (mark) {
     for (const el of head.querySelectorAll('link[rel="icon"]')) el.remove();
     const icon = document.createElement("link");
     icon.rel = "icon";
-    icon.href = url(favicon);
+    icon.href = mark;
     icon.setAttribute(MARK, "");
     head.append(icon);
   }

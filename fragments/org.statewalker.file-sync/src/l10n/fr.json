@@ -1,12 +1,12 @@
 {
   "self": "Cet appareil :",
-  "offline": "Cet appareil n'est sur aucun maillage : rien ne peut être partagé ni rejoint.",
+  "offline": "Le partage est désactivé : ce serveur n'est pas relié à d'autres appareils. La personne qui le gère peut le relier.",
   "shares": "Partagé avec des pairs",
   "shares.none": "Rien de partagé pour l'instant.",
   "joined": "Rejoint depuis des pairs",
   "joined.none": "Rien de rejoint pour l'instant.",
-  "project": "Dossier (resource://…)",
-  "peer": "Identifiant du pair",
+  "project": "Dossier à partager, par exemple /notes/docs",
+  "peer": "Identifiant de l'autre appareil",
   "mode": "Mode",
   "mode.read": "récupère seulement",
   "mode.write": "récupère et envoie",
@@ -15,7 +15,7 @@
   "share": "Partager",
   "unshare": "Ne plus partager",
   "link": "Lien de partage",
-  "folder": "Dans le dossier (resource://…)",
+  "folder": "Dans un nouveau dossier, par exemple /notes/shared",
   "join": "Rejoindre",
   "sync": "Synchroniser",
   "leave": "Quitter",
@@ -31,5 +31,9 @@
   "error.pull-failed": "La récupération de {project} a échoué : {reason}",
   "error.not-joined": "{project} n’est pas rejoint",
   "error.not-synced": "{project} n’est ni partagé ni rejoint",
-  "error.push-refused": "L’envoi a été refusé : {reason}"
+  "error.push-refused": "L’envoi a été refusé : {reason}",
+  "ask.project": "Saisissez le dossier à partager.",
+  "ask.peer": "Saisissez l'identifiant de l'autre appareil : sa vue File sync l'affiche.",
+  "ask.link": "Collez le lien reçu. Il commence par httpeers://",
+  "ask.folder": "Saisissez le dossier où placer les fichiers."
 }

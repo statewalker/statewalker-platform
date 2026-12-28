@@ -6,7 +6,7 @@
 // Its tab's title and icon are its type's (no client half), and it reloads when the shares or the
 // joins change (`SyncChanged`), whoever changed them.
 
-import { type Ctx, Views, viewType } from "@statewalker/core.sdk";
+import { type Ctx, shownPath, typedUri, Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
 import {
   Join,
@@ -25,6 +25,11 @@ import { TEXTS } from "./texts.js";
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** Ends an action with what is still to type. */
+async function asked(ctx: Ctx, key: string): Promise<never> {
+  throw new Error(await ctx.t(key, TEXTS[key] as string));
+}
 
 /** The view's texts, in the interface language. */
 export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
@@ -81,6 +86,7 @@ export const views = (mesh: () => MeshLink | undefined) => {
       data: [
         "labels",
         "self",
+        "connected",
         "shares",
         "joined",
         "noShares",
@@ -99,13 +105,15 @@ export const views = (mesh: () => MeshLink | undefined) => {
         const joined = await store.joined();
         object.data.labels = labels;
         object.data.self = mesh()?.self ? `${labels.self} ${mesh()?.self}` : (labels.offline ?? "");
+        // the forms, once each: none while this device reaches no other
+        object.data.connected = mesh() ? [{}] : [];
         object.data.shares = shares.map((s) => ({
           id: s.id,
-          line: `${s.project} → ${s.peer} (${s.mode === "write" ? labels["mode.write"] : labels["mode.read"]})`,
+          line: `${shownPath(s.project)} → ${s.peer} (${s.mode === "write" ? labels["mode.write"] : labels["mode.read"]})`,
         }));
         object.data.joined = joined.map((j) => ({
           project: j.project,
-          line: `${j.project} ← ${j.peer}`,
+          line: `${shownPath(j.project)} ← ${j.peer}`,
         }));
         object.data.noShares = shares.length ? "" : labels["shares.none"];
         object.data.noJoined = joined.length ? "" : labels["joined.none"];
@@ -127,14 +135,14 @@ export const views = (mesh: () => MeshLink | undefined) => {
           "sharesTitle",
           "noShares",
           "shares",
-          "shareForm",
+          "shareForms",
           "shareStatus",
           "shareError",
           "made",
           "joinedTitle",
           "noJoined",
           "joined",
-          "joinForm",
+          "joinForms",
           "status",
           "error",
         ]),
@@ -146,6 +154,7 @@ export const views = (mesh: () => MeshLink | undefined) => {
         row("share", ["shareLine", "unshare"]),
         text("shareLine", bind("line")),
         ...act("unshare", bind("/labels/unshare"), "unshare", { id: bind("id") }, "default"),
+        list("shareForms", "shareForm", "/connected"),
         row("shareForm", ["project", "peer", "mode", "doShare"]),
         field("project", bind("/labels/project"), bind("/project")),
         field("peer", bind("/labels/peer"), bind("/peer")),
@@ -173,6 +182,7 @@ export const views = (mesh: () => MeshLink | undefined) => {
         text("joinedLine", bind("line")),
         ...act("sync", bind("/labels/sync"), "sync", { project: bind("project") }, "default"),
         ...act("leave", bind("/labels/leave"), "leave", { project: bind("project") }, "default"),
+        list("joinForms", "joinForm", "/connected"),
         row("joinForm", ["link", "folder", "doJoin"]),
         field("link", bind("/labels/link"), bind("/link")),
         field("folder", bind("/labels/folder"), bind("/folder")),
@@ -184,15 +194,15 @@ export const views = (mesh: () => MeshLink | undefined) => {
         share: async (context) => {
           await acting(async (ctx, fields) => {
             const mode = modeOf(fields.mode);
-            const made = await ctx.runtime.run(ShareProject, {
-              project: str(fields.project),
-              peer: str(fields.peer),
-              mode,
-            });
+            const project = typedUri(str(fields.project));
+            const peer = str(fields.peer);
+            if (!project) await asked(ctx, "ask.project");
+            if (!peer) await asked(ctx, "ask.peer");
+            const made = await ctx.runtime.run(ShareProject, { project, peer, mode });
             context.object.data.made = made.link;
             context.object.fields.project = "";
             context.object.fields.peer = "";
-            return `${made.share.project} → ${made.share.peer}`;
+            return `${shownPath(made.share.project)} → ${made.share.peer}`;
           }, "share")(context);
         },
         unshare: acting(async (ctx, _fields, input) => {
@@ -201,13 +211,14 @@ export const views = (mesh: () => MeshLink | undefined) => {
         }, "share"),
         join: async (context) => {
           await acting(async (ctx, fields) => {
-            const r = await ctx.runtime.run(Join, {
-              link: str(fields.link),
-              project: str(fields.folder),
-            });
+            const link = str(fields.link);
+            const project = typedUri(str(fields.folder));
+            if (!link.startsWith("httpeers://")) await asked(ctx, "ask.link");
+            if (!project) await asked(ctx, "ask.folder");
+            const r = await ctx.runtime.run(Join, { link, project });
             context.object.fields.link = "";
             context.object.fields.folder = "";
-            return r.project;
+            return shownPath(r.project);
           })(context);
         },
         sync: acting(async (ctx, _fields, input) => {

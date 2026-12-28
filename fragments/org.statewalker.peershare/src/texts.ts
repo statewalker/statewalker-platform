@@ -17,7 +17,8 @@ export const TEXTS = {
   "sharer.starting": "Reaching the relay…",
   "sharer.on": "Sharing",
   "sharer.tab": "Sharing stops when this view or tab closes.",
-  "sharer.no-relay": "No relay is set: set one in Settings › PeerShare.",
+  "sharer.no-relay": "You can share once a relay is set.",
+  "sharer.set-relay": "Set a relay",
   // the Services
   "services.title": "Services",
   "services.empty": "Share your first service",

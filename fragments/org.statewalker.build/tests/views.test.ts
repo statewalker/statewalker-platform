@@ -5,6 +5,9 @@
 // is a notification to each member, naming no project, counting the errors they see (#415).
 
 import { Subscriber } from "@statewalker/core.host/testing";
+import { command, defineFragment } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
+import { OpenResource, ReadFile } from "@statewalker/system.files/api";
 import {
   dialogsView,
   SetSetting,
@@ -195,4 +198,66 @@ test("each member is notified of the errors they see: none of a file hidden from
   expect(notesOf(aliceTab, "alice").at(-1).message).toBe("Upper case: the build failed (1 error)");
   expect(notesOf(bobTab, "bob").map((n) => n.level)).toEqual(["error", "success"]);
   expect(broadcast()).toEqual([]);
+});
+
+test("the problems of the files open in editors show with the builds', saved or opened since (code.problems)", async () => {
+  const { command: token } = declare("test.checker");
+  const Check = token("check", {
+    title: "Check",
+    tags: ["code.problems"],
+    access: "read",
+    input: s.object({ uri: s.string() }),
+    output: s.object({
+      diagnostics: s.array(
+        s.object({
+          line: s.number(),
+          column: s.number(),
+          severity: s.string(),
+          message: s.string(),
+        }),
+      ),
+    }),
+  });
+  const checker = defineFragment({
+    id: "test.checker",
+    contributes: [
+      command(Check, async (ctx, { uri }) => {
+        const { text } = await ctx.runtime.run(ReadFile, { uri });
+        const wrong = String(text).includes("WRONG");
+        const found = { line: 1, column: 1, severity: "error", message: "Wrong" };
+        return { diagnostics: wrong ? [found] : [] };
+      }),
+    ],
+  });
+  const app = await start(["w"], [checker]);
+  const file = `${SITE}/a.md`;
+  await app.write(app.alice, `${SITE}/.project/manifest.json`, JSON.stringify({ name: "site" }));
+  await app.write(app.alice, file, "WRONG\n");
+  await app.write(app.alice, `${SITE}/closed.md`, "WRONG\n");
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
+  await app.ok(app.alice, ShowWorkbench, {});
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowProblems, {});
+  const model = () => tab.model(surfaceId) as Json;
+  await tab.until(() => Array.isArray(model()?.problems));
+  expect(model().problems).toEqual([]);
+  const read = async (since: number) => {
+    await tab.until(() => (model().stale ?? 0) > since);
+    await tab.act(surfaceId, "refresh");
+  };
+
+  // an editor comes to the front: its file is checked
+  let at = model().stale ?? 0;
+  const editor = await app.ok<{ surfaceId: string }>(app.alice, OpenResource, { uri: file });
+  await tab.act(WORKBENCH_VIEW, "activate", { id: editor.surfaceId });
+  await read(at);
+  await tab.until(() => paths(model()).length === 1);
+  expect(model().problems[0]).toEqual(
+    expect.objectContaining({ uri: file, path: "a.md", builder: "", message: "Wrong" }),
+  );
+
+  // and again once it is saved
+  at = model().stale;
+  await app.write(app.alice, file, "right\n");
+  await read(at);
+  await tab.until(() => paths(model()).length === 0);
 });

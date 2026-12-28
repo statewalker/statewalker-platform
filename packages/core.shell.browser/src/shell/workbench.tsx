@@ -775,7 +775,9 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
  * notifications (#415) as toasts, beside the workbench's. */
 export function WorkbenchDialog({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
-  const dialog = model.dialog;
+  // what was asked on this page, else on none; another page's dialog is not shown here
+  const { onPages } = model;
+  const dialog = onPages ? (onPages[PAGE] ?? onPages[""]) : model.dialog;
   useToasts(
     surfaceId,
     model.notifications ?? [],

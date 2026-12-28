@@ -70,7 +70,8 @@ export interface DialogChoice {
 export interface DialogSpec {
   /** The user who alone sees and answers it (an approval of a call that runs as them, an agent's
    * question in their turn): it shows in their own dialogs view (`dialogsView`), never on another
-   * member's page. Anyone connected answers when absent (the workbench view). */
+   * member's page. When absent, the member whose page the asking call came from, else anyone
+   * connected (the workbench view). */
   answeredBy?: string;
   title: string;
   message?: string;
@@ -147,7 +148,8 @@ export interface FileMoved {
 }
 
 export interface WorkbenchApi {
-  /** Shows a dialog to every connection; the first answer wins. Dialogs queue. */
+  /** Shows a dialog; the first answer wins. A call that came from a page asks on that page alone
+   * while it is connected, any other on every connection of whoever may answer. Dialogs queue. */
   ask(dialog: DialogSpec): Promise<DialogAnswer>;
   /** A notification, with its buttons. A text: every connection shows it (the last 20 are
    * kept), a notice of the runtime's; with `user`, that member's own pages alone. A function:
@@ -277,8 +279,12 @@ export const ShowWorkbench = command("show", {
   input: {},
   output: Shown,
 });
-/** Opens the settings dialog (the settings every fragment registered, by group). */
-export const ShowSettings = command("settings", { title: "Settings", input: {}, output: Shown });
+/** Opens the settings dialog (the settings every fragment registered, by group), at `group`. */
+export const ShowSettings = command("settings", {
+  title: "Settings",
+  input: { group: s.optional(s.string({ description: "The settings group to open at (its id)" })) },
+  output: Shown,
+});
 /** Opens the Outline panel: the headings, declarations or other parts of the document worked in,
  * as its editor gives them to the page. */
 export const ShowOutline = command("outline", {

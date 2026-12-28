@@ -135,7 +135,8 @@ export function spotFor(
     width:
       met?.width ??
       (zone === "aside" || chosen === "side" ? info?.width : undefined) ??
-      (chosen && zone !== "main" ? COLUMN_WIDTH : undefined),
+      // a column at the end takes no half of the editors' width
+      (zone === "aside" || (chosen && zone !== "main") ? COLUMN_WIDTH : undefined),
     height: met?.height,
     editor,
   };

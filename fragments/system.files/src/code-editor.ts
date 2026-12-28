@@ -304,6 +304,8 @@ export interface CodeEditor {
 /** What an editing fragment adds to the editor: its own CodeMirror extensions (a language
  * service's completions, problems and hover), after the editor's own. */
 export interface CodeEditorOptions {
+  /** What is edited, told to a screen reader (`labelOf` a file's URI). */
+  label?: string;
   extensions?: readonly Extension[];
   /** Hears the text's outline, read from its syntax (./outline.ts), as it is typed and as the
    * cursor moves: what an editor passes to its page's `context.outline`. */
@@ -321,6 +323,9 @@ export interface CodeEditorOptions {
 }
 
 /** A CodeMirror editor in `parent` holding `text`, in `language`'s mode. */
+/** An editor's label: the name of the file it shows. */
+export const labelOf = (uri: string) => decodeURI(uri.slice(uri.lastIndexOf("/") + 1));
+
 export function createCodeEditor(
   parent: HTMLElement,
   text: string,
@@ -436,6 +441,7 @@ export function createCodeEditor(
       mode.of([]),
       language.id === "markdown" ? EditorView.lineWrapping : [],
       theme,
+      EditorView.contentAttributes.of({ "aria-label": options.label ?? "Text" }),
       listener,
       ...(options.extensions ?? []),
       options.outline ? outlineExtension(language.id, options.outline) : [],

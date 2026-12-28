@@ -31,7 +31,7 @@ async function layoutOnBrowser() {
     for (const title of [/^Explorer$/, /^File sync$/])
       await host.page.locator(".dv-tab").filter({ hasText: title }).first().waitFor();
     console.log("   the explorer and the Sync view, its tab named by the fragment's client half");
-    await host.page.getByText("This device is on no mesh").first().waitFor();
+    await host.page.getByText("Sharing is off").first().waitFor();
     console.log("   the Sync view says the tab's host is on no mesh");
   });
 }

@@ -7,6 +7,7 @@
 
 import type { Ctx, RuntimeApi } from "@statewalker/core.sdk";
 import { viewType } from "@statewalker/core.sdk";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   AddService,
   EditService,
@@ -99,6 +100,8 @@ export const views = [
       toggle: acting((run, input) =>
         run(ToggleService, { id: String(input.id), enabled: Boolean(input.enabled) }),
       ),
+      /** The settings, where the relay is set. */
+      settings: acting((run) => run(ShowSettings, { group: "peershare" })),
       default: acting((run, input) => run(SetDefault, { id: String(input.id) })),
     },
   }),

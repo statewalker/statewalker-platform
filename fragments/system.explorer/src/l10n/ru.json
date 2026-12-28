@@ -77,7 +77,7 @@
   "menus.system.explorer/title.system.files/download": "Скачать",
   "menus.system.explorer/context.system.files/upload": "Загрузить файлы…",
   "menus.system.explorer/context.system.files/download": "Скачать",
-  "explorer.allProjects": "Все проекты",
+  "explorer.allProjects": "Все папки",
   "explorer.titleAt": "Проводник: {folder}",
   "explorer.empty": "Здесь пусто",
   "explorer.treeMode": "Дерево",

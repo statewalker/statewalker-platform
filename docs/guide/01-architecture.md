@@ -150,7 +150,12 @@ step 3.
 
    ```ts
    async greet({ object, ctx }) {
-     const r = await ctx.command(Greet).settle({ name: String(object.fields.name) });
+     const name = String(object.fields.name).trim();
+     if (!name) {
+       object.data.message = await ctx.t("view.ask", "Type your name.");
+       return;
+     }
+     const r = await ctx.command(Greet).settle({ name });
      object.data.message = "value" in r ? r.value.message : r.error.message;
    },
    ```
