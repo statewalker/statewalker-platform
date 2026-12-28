@@ -19,7 +19,7 @@ const Work = declare(ID).adapter<TypeScriptWorkApi>("work");
 export const typeScriptWork = () =>
   adapter<TypeScriptWorkApi, ServerOf<TypeScriptWorkApi>>(Work, (f) => {
     const { server } = f.asRuntime();
-    return { work: (key, change, question) => server.work(key, change, question) };
+    return { work: (id, change, question) => server.work(id, change, question) };
   });
 
 /** The programs whose files are remembered as sent; the server part keeps as many. */
@@ -27,11 +27,15 @@ const KEEP = 8;
 
 /** What the server part has of a program. */
 interface Sent {
+  /** Names it there: made anew with each first sending, so that no other sending (a workspace made
+   * again while questions of the one before still run) ever adds to it or is answered from it. */
+  id: string;
   revision: number;
   files: ReadonlyMap<string, string>;
   /** Settles when the last question asked was answered: one at a time. */
   last: Promise<unknown>;
 }
+const nothing = () => ({ id: crypto.randomUUID(), revision: 0, files: new Map() });
 const sentBy = new WeakMap<Workspace, Map<string, Sent>>();
 
 /** What makes `before` `after`, in calls of `PART` characters of files at most. */
@@ -65,7 +69,7 @@ export function ask<N extends keyof Answers>(
 ): Promise<ReturnType<Answers[N]>> {
   const programs = sentBy.get(workspace) ?? new Map<string, Sent>();
   sentBy.set(workspace, programs);
-  const sent = programs.get(key) ?? { revision: 0, files: new Map(), last: Promise.resolve() };
+  const sent = programs.get(key) ?? { ...nothing(), last: Promise.resolve() };
   // the most recently used last
   programs.delete(key);
   programs.set(key, sent);
@@ -78,17 +82,14 @@ export function ask<N extends keyof Answers>(
     let reply: Awaited<ReturnType<typeof work>> = {};
     for (const [i, part] of parts.entries()) {
       const last = i === parts.length - 1;
-      reply = await work(key, { since: sent.revision, ...part }, last ? question : undefined);
+      reply = await work(sent.id, { since: sent.revision, ...part }, last ? question : undefined);
       if (!isFailed(reply) && "behind" in reply) return undefined;
       sent.revision++;
     }
     sent.files = files;
     return { reply };
   };
-  const forget = () => {
-    sent.revision = 0;
-    sent.files = new Map();
-  };
+  const forget = () => Object.assign(sent, nothing());
   const answer = async () => {
     try {
       let done = await send();

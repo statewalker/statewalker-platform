@@ -36,12 +36,9 @@ export interface Question {
 export type Reply = { answer?: unknown } | { behind: true };
 
 export interface TypeScriptWorkApi {
-  /** Changes the files of the program `key`, then answers the question, if any. */
-  work(
-    key: string,
-    change: Change,
-    question?: Question,
-  ): Promise<Reply | Failed<"no-libs", object>>;
+  /** Changes the files of the program `id`, then answers the question; none while more of its
+   * files follow. */
+  work(id: string, change: Change, question?: Question): Promise<Reply | Failed<"no-libs", object>>;
 }
 
 /** The most characters of files in one call: calls between a host's parts carry 32 MB at most. */

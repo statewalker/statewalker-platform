@@ -12,12 +12,13 @@ import { KEEP, server } from "../src/server.js";
 
 beforeEach(() => useTypeScriptLibs(nodeLibs));
 
-/** A workspace whose server part is this process's, what goes between them cloned and noted. */
-function joined() {
+/** A workspace whose server part is this process's (its instance's `storage`), what goes between
+ * them cloned and noted, `late` ms on the way. */
+function joined(storage = {}, late?: number) {
   const changes: Change[] = [];
-  let storage = {};
   const work = async (key: string, change: Change, question?: Question) => {
     changes.push(change);
+    if (late) await new Promise((go) => setTimeout(go, late));
     const context = { storage } as unknown as Parameters<typeof server.work>[0];
     return structuredClone(
       await server.work(context, key, structuredClone(change), structuredClone(question)),
@@ -104,4 +105,29 @@ test("many files go in several calls, each within the limit", async () => {
     "a",
   ]);
   expect(sent()).toHaveLength(4 - 1);
+}, 60_000);
+
+test("a workspace made again: what the one before still asks never reaches its answers", async () => {
+  // rules hid secret.ts from bob, then the runtime made its workspace anew, over the same instance
+  const instance = {};
+  const before = joined(instance, 1);
+  const after = joined(instance, 1);
+  const all = { "a.ts": "const a = 1;", "secret.ts": "const secret = 1;" };
+  const visible = { "a.ts": "const a = 1;" };
+  for (let queued = 1; queued <= 8; queued++) {
+    const old = Array.from({ length: queued }, () => before.symbols("bob", all, "secret.ts"));
+    for (let i = 0; i < 4; i++)
+      expect(await after.symbols("bob", visible, "secret.ts")).toEqual([]);
+    for (const answer of await Promise.all(old)) expect(answer).toEqual(["secret"]);
+  }
+}, 60_000);
+
+test("many callers at once on a project sent in several calls: each is answered", async () => {
+  const { symbols } = joined({}, 1);
+  const text = `//${"x".repeat(PART * 0.6)}\n`;
+  const files = { "0.ts": text, "1.ts": text, "2.ts": text, "a.ts": "const a = 1;" };
+  const answers = await Promise.all(
+    Array.from({ length: 2 * KEEP + 4 }, (_, i) => symbols(`user${i}`, files)),
+  );
+  expect(answers).toEqual(answers.map(() => ["a"]));
 }, 60_000);

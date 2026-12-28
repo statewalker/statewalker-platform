@@ -27,7 +27,13 @@ const typescript = () => {
 /** Programs kept per instance (one per caller and project). */
 export const KEEP = 8;
 
+/** How long a program whose files are still arriving waits for the rest, in ms: it is not dropped
+ * for another meanwhile. */
+const ARRIVAL = 60_000;
+
 interface Program {
+  /** When the last of its files came, while more follow. */
+  arriving?: number;
   revision: number;
   files: Map<string, string>;
   /** The service, and the project's tsconfig.json whose libraries it has. */
@@ -53,19 +59,24 @@ function serviceFor(tsconfig: string | undefined): Promise<TypeScriptProject> | 
 }
 
 const methods = {
-  async work({ storage }, key, { since, put, removed }, question) {
+  async work({ storage }, id, { since, put, removed }, question) {
     const programs = instances.get(storage) ?? new Map<string, Program>();
     instances.set(storage, programs);
     const program: Program | undefined =
-      since === 0 ? { revision: 0, files: new Map() } : programs.get(key);
+      since === 0 ? { revision: 0, files: new Map() } : programs.get(id);
     if (program?.revision !== since) return { behind: true };
     program.revision++;
     for (const path of removed) program.files.delete(path);
     for (const [path, text] of put) program.files.set(path, text);
-    programs.delete(key);
-    programs.set(key, program);
-    // the oldest go first
-    for (const old of [...programs.keys()].slice(0, -KEEP)) programs.delete(old);
+    program.arriving = question ? undefined : Date.now();
+    programs.delete(id);
+    programs.set(id, program);
+    const abandoned = Date.now() - ARRIVAL;
+    for (const [old, { arriving }] of programs)
+      if (arriving !== undefined && arriving < abandoned) programs.delete(old);
+    // of those whole, the oldest go first
+    const whole = [...programs].filter(([, { arriving }]) => arriving === undefined);
+    for (const [old] of whole.slice(0, -KEEP)) programs.delete(old);
     if (!question) return {};
 
     const { name, args, text } = question;
