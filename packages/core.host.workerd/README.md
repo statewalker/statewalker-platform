@@ -57,7 +57,7 @@ await writeFile("config.capnp", capnp);
 // then run: workerd ${args("config.capnp").join(" ")}
 ```
 
-A workerd that you run yourself is for files you trust. It has no limit on processor time and runs everything on one thread, so a file made to keep its reader busy, such as a crafted PDF, stops the whole server until you restart it. When people you don't trust can add files, leave out the Worker Loader (`loader`), and PDFs are then not read, or use CellB or Cloudflare, which stop such a reader.
+A workerd that you run yourself is for files you trust. It has no limit on processor time and runs everything on one thread, so a file made to keep its reader busy, such as a crafted PDF, stops the whole server until you restart it. When people you don't trust can add files, leave out the Worker Loader (`loader`), and PDFs are then not read, or use CellB or Cloudflare, which stop such a reader. Its memory is limited: a loaded Worker that uses more than 512 MiB ends alone, and `loader: { memoryMb }` sets another limit.
 
 ### Deploy it to Cloudflare
 

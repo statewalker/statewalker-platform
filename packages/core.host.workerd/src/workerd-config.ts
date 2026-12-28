@@ -54,8 +54,10 @@ export interface WorkerdConfigOptions {
   /** Which addresses the Worker's outgoing requests may reach (default: public ones only). */
   network?: string[];
   /** Whether the Worker has a Worker Loader, bound as `LOADER` (workerd's `workerLoader`): what
-   * the fragments that declare `bindings: { loader: true }` get as `ctx.loader`. */
-  loader?: boolean;
+   * the fragments that declare `bindings: { loader: true }` get as `ctx.loader`. `memoryMb`: the
+   * most memory of each Worker it loads, in MiB; one over it ends alone, where without a limit (0)
+   * it can end the whole process. Default: `LOADED_WORKER_MEMORY_MB`. */
+  loader?: boolean | { memoryMb?: number };
   /** The directory of the application's shipped files (core.sdk shipped.ts), read-only, bound as
    * `SHIPPED`. */
   shipped?: string;
@@ -180,6 +182,10 @@ const workflowNamespace = (workflow: string) => `miniflare-workflows-${workflow}
 /** A Cap'n Proto text literal. */
 const text = (s: string) => JSON.stringify(s);
 
+/** The memory limit (MiB) of each Worker the platform's Worker Loader loads: what an application's
+ * wrangler.jsonc sets for CellB too (`limits.memory_mb`). */
+export const LOADED_WORKER_MEMORY_MB = 512;
+
 /** Checks a Worker's Workflows: names Cloudflare and workerd take, no name or binding twice. */
 export function checkWorkflows(workflows: WorkflowDeclaration[], taken: string[] = []): void {
   const names = new Set<string>();
@@ -227,6 +233,8 @@ export function workerdConfig(options: WorkerdConfigOptions): {
     ...(loader ? ["LOADER"] : []),
     ...(shipped ? ["SHIPPED"] : []),
   ]);
+  const memoryMb =
+    (typeof loader === "object" ? loader.memoryMb : undefined) ?? LOADED_WORKER_MEMORY_MB;
   const engine = `${name}-workflows`;
   const engineDisk = `${data}/workflows`;
   /** The Workflow API of `workflow`: the engine's WorkflowBinding, the Workflow in its props. */
@@ -259,7 +267,7 @@ export function workerdConfig(options: WorkerdConfigOptions): {
         `(name = ${text(w.binding)}, wrapped = (moduleName = "cloudflare-internal:workflows-api", innerBindings = [ (name = "fetcher", service = ${api(w.name)}) ]))`,
     ),
     ...Object.entries(vars).map(([k, v]) => `(name = ${text(k)}, text = ${text(v)})`),
-    ...(loader ? [`(name = "LOADER", workerLoader = ())`] : []),
+    ...(loader ? [`(name = "LOADER", workerLoader = (limits = (memoryMb = ${memoryMb})))`] : []),
     ...(shipped ? [`(name = "SHIPPED", service = "shipped")`] : []),
   ];
   const app = [

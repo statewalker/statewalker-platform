@@ -211,7 +211,7 @@ catalog:
   "@statewalker/webrun-http-streams": ^0.8.2
   "playwright-core": 1.63.0
   "rolldown": ^1.5.0
-  "workerd": 1.20261210.1
+  "workerd": 1.20261217.1
   # The builders (statewalker/statewalker-root#859): webrun-builder's incremental engine, the server
   # bundle on webrun-bundler and esbuild-wasm (no native binary: it runs on every host), the
   # client modules on webrun-modules' transform.
@@ -244,6 +244,6 @@ catalogs:
   # repository.
   # Each moves to the default catalog once nothing needs the older line.
   platform:
-    "@statewalker/cellb": ^0.31.2
+    "@statewalker/cellb": ^0.32.0
     "@statewalker/webrun-biscuit": ^0.3.1
     "@types/node": ^24.19.5

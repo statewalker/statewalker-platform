@@ -6,7 +6,7 @@
   "main": "workerd/worker-node.js",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
-  "worker_loaders": [{ "binding": "LOADER" }],
+  "worker_loaders": [{ "binding": "LOADER", "limits": { "memory_mb": 512 } }],
   "workflows": [
     {
       "binding": "FRAGMENT_WORKFLOW",

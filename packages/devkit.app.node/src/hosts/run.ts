@@ -175,11 +175,17 @@ const wranglerConfig = (
   root: string,
 ): {
   vars?: Record<string, string>;
-  worker_loaders?: { binding: string }[];
+  worker_loaders?: { binding: string; limits?: { memory_mb?: number } }[];
   durable_objects?: { bindings?: { name: string; class_name: string }[] };
   migrations?: { tag: string; new_sqlite_classes?: string[] }[];
   workflows?: { binding: string; name: string; class_name: string }[];
 } => JSON.parse(readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""));
+
+/** The Worker Loader the application's wrangler.jsonc binds as `LOADER`, with its memory limit. */
+const workerLoader = (root: string): false | { memoryMb?: number } => {
+  const bound = wranglerConfig(root).worker_loaders?.find((l) => l.binding === "LOADER");
+  return bound ? { memoryMb: bound.limits?.memory_mb } : false;
+};
 
 /** `objects` and the other Durable Objects the application's wrangler.jsonc binds (its archive
  * store, `STORE`: statewalker/statewalker-root#980), as CellB and Cloudflare bind them. */
@@ -287,7 +293,7 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
     ]),
     // the Worker Loader its wrangler.jsonc binds, as CellB and Cloudflare give it
     ...(shippedTo(app.root, app.catalog).length ? { shipped: `${app.root}shipped` } : {}),
-    loader: wranglerConfig(app.root).worker_loaders?.some((l) => l.binding === "LOADER") ?? false,
+    loader: workerLoader(app.root),
   });
   for (const disk of disks) mkdirSync(disk, { recursive: true });
   writeFileSync(`${app.root}workerd/config.capnp`, capnp);

@@ -48,7 +48,7 @@ It returns the text of a configuration for `workerd serve`. You write the file.
 | `vars` | Its text variables |
 | `workflows` | Its workflows: `catalogWorkflows(catalog)`, and `FRAGMENT_WORKFLOW` for loaded fragments |
 | `network` | Which addresses it may call. Public ones only, by default |
-| `loader` | Whether it has a Worker Loader |
+| `loader` | Whether it has a Worker Loader. `{ memoryMb }` sets the most memory each Worker it loads may use, in MiB: 512 by default (`LOADED_WORKER_MEMORY_MB`), 0 for no limit. It needs workerd 1.20261217 or later |
 | `shipped` | The folder of the application's [shipped files](core.sdk.md#shipped-files), bound read-only as `SHIPPED` |
 
 | Result | Is |
