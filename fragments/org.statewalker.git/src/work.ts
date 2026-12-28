@@ -65,7 +65,7 @@ export async function statusOf(git: Git): Promise<Status> {
 }
 
 /** Every change staged (`git add -A`), or only `paths`. */
-async function stage(git: Git, paths: string[]) {
+export async function stage(git: Git, paths: string[]) {
   const patterns = paths.length ? paths : ["."];
   const add = git.add();
   for (const p of patterns) add.addFilepattern(p);
@@ -104,6 +104,16 @@ export async function changedBetween(git: Git, from?: string, to?: string): Prom
   return entries.flatMap((e) =>
     [e.oldPath, e.newPath].filter((p): p is string => !!p && p !== "/dev/null"),
   );
+}
+
+/** The files of a project's folder, `.git` aside. */
+export async function filesOf(files: FilesApi): Promise<string[]> {
+  const paths: string[] = [];
+  for await (const e of files.list("/", { recursive: true })) {
+    const path = e.path.replace(/^\/+/, "");
+    if (e.kind === "file" && path !== ".git" && !path.startsWith(".git/")) paths.push(path);
+  }
+  return paths;
 }
 
 // ---- remotes: a remote's URL is checked before any transport: only `http(s)://`, `httpeers://`
@@ -292,12 +302,8 @@ export const operations = {
     const head = await git.workingCopy.getHead();
     let changed: string[] = [];
     if (before && head) changed = await changedBetween(git, before, head);
-    else if (head)
-      // the first pull into a new repository: every file it brought is news
-      for await (const e of files.list("/", { recursive: true })) {
-        const path = e.path.replace(/^\/+/, "");
-        if (e.kind === "file" && path !== ".git" && !path.startsWith(".git/")) changed.push(path);
-      }
+    // the first pull into a new repository: every file it brought is news
+    else if (head) changed = await filesOf(files);
     return { value: { ...(head ? { head } : {}), status }, changed };
   },
 };

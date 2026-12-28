@@ -11,6 +11,7 @@ import { checkpoints } from "./checkpoint-work.js";
 import { type Ask, type Done, type Failure, type GitWorkApi, type Lent, PART } from "./halves.js";
 import { listedOnce } from "./listing.js";
 import { openRepository } from "./repo.js";
+import { type Served, serving } from "./serve-work.js";
 import { transportsOf } from "./transports.js";
 import { making, operations, type Repo } from "./work.js";
 
@@ -68,6 +69,14 @@ const methods = {
           input,
         );
       }
+      const give = async (part: Uint8Array) => {
+        for (let at = 0; at < part.length; at += PART) await ask("part", part.slice(at, at + PART));
+      };
+      const serve = own<Served>(serving, operation);
+      if (serve) {
+        const open = () => openRepository(listedOnce(files), project);
+        return await serve({ files, project, open, ask, give }, input);
+      }
       const work = own<Repo>(operations, operation);
       if (!work) throw new TypeError(`No such operation: ${operation}`);
       const listed = listedOnce(files);
@@ -75,10 +84,6 @@ const methods = {
         transports: transportsOf(lent.mesh, ask),
       });
       try {
-        const give = async (part: Uint8Array) => {
-          for (let at = 0; at < part.length; at += PART)
-            await ask("part", part.slice(at, at + PART));
-        };
         return await work({ git, files: listed, project, give }, input);
       } finally {
         await git.close?.();

@@ -22,7 +22,14 @@ import {
   newFilesRpcServer,
 } from "@statewalker/webrun-files-rpc";
 import { GetStatus, type GitMeshApi, ID } from "./api.js";
-import type { Failure, GitWorkApi, Input, Operation, Value } from "./halves.js";
+import {
+  type Failure,
+  type GitWorkApi,
+  type Input,
+  type Operation,
+  PART,
+  type Value,
+} from "./halves.js";
 import { lendMesh } from "./mesh.js";
 import {
   accessOf,
@@ -57,6 +64,10 @@ export interface Lending {
   mesh?: GitMeshApi;
   /** Hears the bytes of a file, in parts. */
   take?: (part: Uint8Array) => void;
+  /** The body of a peer's request. */
+  body?: Uint8Array;
+  /** Whether a push may not write `path`. */
+  refuses?: (path: string) => boolean;
 }
 
 interface Loan extends Lending {
@@ -78,6 +89,9 @@ export async function answerLent(op: string, args: unknown[]): Promise<unknown> 
       return await (loan.files[method] as (...a: unknown[]) => Promise<unknown>)(...values);
     }
     if (op === "part") return loan.take?.(its[0] as Uint8Array);
+    if (op === "body") return loan.body?.slice(Number(its[0]), Number(its[0]) + PART);
+    // the first path a push may not write; without a rule lent, none may be
+    if (op === "refused") return (its[0] as string[]).find(loan.refuses ?? (() => true));
     if (!loan.peers) throw new Error("No mesh is lent");
     return await loan.peers.answer(op, its);
   } catch (e) {
@@ -102,14 +116,15 @@ export async function perform<O extends Operation>(
   project: GitProject,
   operation: O,
   input: Input<O>,
-  { mesh, take }: Lending = {},
+  lending: Lending = {},
 ): Promise<Value<O>> {
   const { workspace, root } = project;
+  const { mesh } = lending;
   const token = crypto.randomUUID();
   const loan: Loan = {
+    ...lending,
     files: newFilesRpcServer({ fs: project.files }),
     ...(mesh ? { peers: lendMesh(mesh) } : {}),
-    ...(take ? { take } : {}),
     met: [],
   };
   loans.set(token, loan);

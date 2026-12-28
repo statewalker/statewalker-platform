@@ -7,13 +7,12 @@ import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { rolldown } from "rolldown";
 import { expect, test } from "vitest";
 import { GetStatus } from "../src/api.js";
-import { type Lent, MESH_ORIGIN, PART } from "../src/halves.js";
+import { MESH_ORIGIN, PART } from "../src/halves.js";
 import { listedOnce } from "../src/listing.js";
 import { lendMesh } from "../src/mesh.js";
-import type { GitProject } from "../src/project.js";
 import { answerLent, perform } from "../src/repositories.js";
-import { server } from "../src/server.js";
 import { fetchThrough } from "../src/transports.js";
+import { projectOn } from "./joined.js";
 
 const enc = new TextEncoder();
 const write = (files: FilesApi, path: string, text: string) =>
@@ -33,34 +32,6 @@ test("the runtime half imports none of webrun-vcs' packages: the server part doe
   expect((await importsOf("index.ts")).filter(vcs)).toEqual([]);
   expect((await importsOf("server.ts")).filter(vcs)).not.toEqual([]);
 });
-
-/** A project of `files`, its two halves joined as a host joins them: what goes between them is
- * cloned, an error by its message only. */
-function projectOn(files: FilesApi) {
-  const changed: string[] = [];
-  const lent: Lent[] = [];
-  const cloned = async <T>(work: Promise<T>): Promise<T> => {
-    try {
-      return structuredClone(await work);
-    } catch (e) {
-      throw new Error((e as Error).message);
-    }
-  };
-  const context = {
-    ask: (op: string, args: unknown[]) => cloned(answerLent(op, structuredClone(args))),
-  } as unknown as Parameters<typeof server.run>[0];
-  const workspace = {
-    requireFor: () => ({
-      run: (operation: string, loan: Lent, input: object) => {
-        lent.push(loan);
-        return cloned(server.run(context, operation, loan, structuredClone(input)));
-      },
-    }),
-    changed: (uri: string) => changed.push(uri),
-  };
-  const project = { name: "p", root: "resource://p", files, workspace } as unknown as GitProject;
-  return { project, changed, lent };
-}
 
 test("the files are lent for one operation, no longer", async () => {
   const { project, lent } = projectOn(new MemFilesApi());

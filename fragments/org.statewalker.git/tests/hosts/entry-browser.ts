@@ -9,7 +9,8 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { CHECKPOINTS } from "../../src/api.js";
-import { GIT_DIR, openRepository } from "../../src/repo.js";
+import { GIT_DIR } from "../../src/project.js";
+import { openRepository } from "../../src/repo.js";
 import { logOf, statusOf } from "../../src/work.js";
 
 const enc = new TextEncoder();

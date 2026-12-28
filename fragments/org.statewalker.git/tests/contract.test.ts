@@ -28,14 +28,13 @@ test("its default rules hide .git and the checkpoints from agents, and only from
   ]);
 });
 
-test("./repo opens a project's repository for other fragments (file-sync, statewalker-root#861)", async () => {
+test("./project gives other fragments a project as git names one (file-sync, statewalker-root#861)", async () => {
   const pkg = (await import("../package.json", { with: { type: "json" } })).default as {
     exports: Record<string, string | { source: string }>;
   };
-  expect((pkg.exports["./repo"] as { source: string })?.source).toBe("./src/repo.ts");
-  const repo = await import("../src/repo.js");
-  for (const name of ["projectOf", "accessOf", "serial", "openRepository"])
-    expect(typeof (repo as Record<string, unknown>)[name], name).toBe("function");
+  expect((pkg.exports["./project"] as { source: string })?.source).toBe("./src/project.ts");
+  const project = await import("../src/project.js");
+  expect(typeof project.projectOf).toBe("function");
 });
 
 test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1009)", () => {

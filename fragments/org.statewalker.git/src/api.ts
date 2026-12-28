@@ -370,6 +370,39 @@ export interface GitMeshApi {
 }
 export const GitMesh = adapter<GitMeshApi>("mesh");
 
+// ---- a repository served to a peer: git's smart HTTP, for whatever carries it there
+
+/** A request of git's smart HTTP to a project's repository. */
+export interface GitServerRequest {
+  method: string;
+  /** The path after the repository: `/info/refs`, `/git-upload-pack` or `/git-receive-pack`. */
+  path: string;
+  /** `service` on `/info/refs`; nothing else. */
+  query?: Record<string, string>;
+  headers?: Record<string, string>;
+  body?: Uint8Array;
+}
+export interface GitServerResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: Uint8Array;
+}
+/** A project's repository for a peer who pulls or pushes, as the caller (whom the peer acts for):
+ * its `.git` must be theirs, and the whole project, since a pack carries whole trees and their
+ * history. The folder is a working copy: its changes are committed before an answer, and its
+ * files follow a push. Refusals are 403s and 404s. */
+export interface GitServerApi {
+  /** Refuses (403) unless the caller may read (write) every entry of the project. */
+  assertWhole(project: string, need: "read" | "write"): Promise<void>;
+  /** Answers one request; a push only with `push`, and only of paths the caller may write. */
+  serve(
+    project: string,
+    request: GitServerRequest,
+    options: { push: boolean },
+  ): Promise<GitServerResponse>;
+}
+export const GitServer = adapter<GitServerApi>("server");
+
 // ---- checkpoints: snapshots of a project taken before an agent runs, in a hidden repository of
 // the fragment's instance (never the project's `.git`). Not exposed to agents; their access is
 // the caller's at `<project>/.statewalker-checkpoints` (no file there), which the fragment's

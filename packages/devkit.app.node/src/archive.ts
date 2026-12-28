@@ -19,7 +19,7 @@
 // release, so the runtime half imports them and the shared-modules map must provide each one; an
 // import of a platform module outside the map fails the build, naming it. Every other library is
 // the fragment's own and is bundled into its archive, another fragment's other entries included
-// (`fragment.git/repo` is 8.6 MB: the map stays small, ADR point 8). The client half imports the
+// (`fragment.git/project`: the map stays small, ADR point 8). The client half imports the
 // page's shared modules (React, the core packages, the component library: page-modules.ts), one
 // copy for the whole page, and bundles the rest.
 
@@ -60,7 +60,7 @@ export interface SharedModules {
 const PLATFORM = [/^@statewalker\/core\./, /^@statewalker\/(system|fragment)\.[^/]+\/api$/];
 
 /** Whether `specifier` names a platform module, which the host provides (not the fragment): a core
- * package or a fragment's `/api`. Another fragment's other entries (`fragment.git/repo`) are library
+ * package or a fragment's `/api`. Another fragment's other entries (`fragment.git/project`) are library
  * code, bundled into the archive that imports them. */
 export function isHostSpecifier(specifier: string): boolean {
   return PLATFORM.some((p) => p.test(specifier));
