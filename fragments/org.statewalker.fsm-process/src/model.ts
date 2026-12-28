@@ -48,7 +48,7 @@ export async function agentStep(
   const ws = scope.workspace;
   if (!ws.registry.has(Model.id))
     throw new Error("No model provider in this application: the agent takes no step");
-  const model = ws.require(Model);
+  const model = ws.requireFor(Model, undefined);
   if (!(await model.ready()))
     throw new Error("The model provider is not set: the owner's model and key are needed");
   return model.step(request.step, { caller: request.owner });

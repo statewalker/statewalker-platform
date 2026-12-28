@@ -2,10 +2,13 @@
 // reached from the fragment's instance, the one place that holds the harness's Durable Object
 // namespaces (`ctx.objects`). Each call is one harness request, answered as its status and JSON
 // body; the harness's fetch is the Worker's (objects.ts registers it in the realm). Where the host
-// binds no class (plain Node) the instance says so. It also keeps each member's current session id.
+// binds no class (plain Node) the instance says so. It also keeps each member's
+// current session id, and sends the one-shot requests of the `Model` adapter (gateway.ts).
 
 import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
+import type { ModelStep, ModelStepAnswer } from "./api.js";
+import { type ModelTarget, requestModel } from "./gateway.js";
 import { ASK, registry } from "./host.js";
 import { harnessEnv } from "./vars.js";
 
@@ -44,6 +47,8 @@ export interface HarnessApi {
   /** The member's current session (or `thread`'s), if they have one. */
   session(user: string, thread?: string): Promise<string | undefined>;
   setSession(user: string, session: string | undefined, thread?: string): Promise<void>;
+  /** One request of the owner's model, their key given for it and not kept. */
+  step(target: ModelTarget, step: ModelStep): Promise<ModelStepAnswer>;
 }
 
 const methods = {
@@ -85,6 +90,9 @@ const methods = {
     if (session) map.put(sub, session);
     else map.delete(sub);
   },
+  /** One request of the owner's model, their key given for it and not kept. */
+  step: (_, target: ModelTarget, step: ModelStep): Promise<ModelStepAnswer> =>
+    requestModel(target, step),
 } satisfies ServerOf<HarnessApi, typeof state>; // each method with its context
 
 export const server = defineServer(methods, { state });

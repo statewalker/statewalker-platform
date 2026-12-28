@@ -19,3 +19,6 @@ export const harnessEnv = (
   ),
   ...HARNESS_VARS,
 });
+
+/** The harness's secret holding the owner's key. */
+export const SECRET = "SYSTEM_AGENTS_MODEL_KEY";

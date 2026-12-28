@@ -82,6 +82,7 @@
     "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
     "rimraf": "catalog:",
+    "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

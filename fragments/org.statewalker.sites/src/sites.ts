@@ -131,7 +131,7 @@ export class Sites {
   async model(): Promise<ModelApi | undefined> {
     const ws = this.#ws;
     if (!ws.registry.has(Model.id)) return undefined;
-    const model = ws.require(Model);
+    const model = ws.requireFor(Model, undefined);
     return (await model.ready()) ? model : undefined;
   }
 

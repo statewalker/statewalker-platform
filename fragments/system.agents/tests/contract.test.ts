@@ -2,8 +2,10 @@
 // names is under its id and declares its title, its output and descriptions; an empty key is
 // refused before the vault is reached; its tokens are plain data.
 
+import { fileURLToPath } from "node:url";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { contractProblems } from "@statewalker/core.sdk";
+import { rolldown } from "rolldown";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 
@@ -34,3 +36,20 @@ test("an empty or overlong key is refused as invalid input; the status needs no 
     configured: false,
   });
 }, 60_000);
+
+test("the runtime half carries no model client", async () => {
+  const bundle = await rolldown({
+    input: fileURLToPath(new URL("../src/index.ts", import.meta.url)),
+    external: (id) => /^@statewalker\/core\.|^@statewalker\/system\.[^/]+\/api$|^node:/.test(id),
+    logLevel: "silent",
+  });
+  const { output } = await bundle.generate({ format: "esm" });
+  await bundle.close();
+  const modules = output.flatMap((o) =>
+    o.type === "chunk"
+      ? Object.entries(o.modules).flatMap(([id, m]) => (m.renderedLength ? [id] : []))
+      : [],
+  );
+  expect(modules.length).toBeGreaterThan(3);
+  expect(modules.filter((id) => /ai-environment|pi-ai|openai|anthropic/.test(id))).toEqual([]);
+});
