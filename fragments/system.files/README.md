@@ -49,7 +49,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `edit-mount` | Edit Mount | write |  | `no-mount`, `not-a-mount-point`, `mount-point-taken` |
 | `unmount` | Unmount | write |  | `unavailable`, `bad-uri`, `no-mount` |
 | `storage-types` | Storage Types | read | agent, mcp |  |
-| `mount-storage` | Mount Storage… | write |  | `unavailable`, `bad-uri`, `no-storage-type`, `missing-parameter`, `bad-parameter`, `vault-refused`, `not-a-mount-point`, `mount-point-taken` |
+| `mount-storage` | Mount Storage… | write |  | `unavailable`, `bad-uri`, `no-storage-type`, `missing-parameter`, `bad-parameter`, `vault-refused`, `not-a-mount-point`, `mount-point-taken`, `mounted` |
 | `configure-mount` | Configure Storage… | write |  | `unavailable`, `bad-uri`, `no-storage-type`, `missing-parameter`, `bad-parameter`, `vault-refused`, `not-a-mount-point`, `mount-point-taken`, `no-mount`, `secret-again` |
 | `reconnect` | Reconnect | write | agent, mcp | `bad-uri`, `no-mount` |
 | `info` | What is known about files | read | agent, mcp |  |

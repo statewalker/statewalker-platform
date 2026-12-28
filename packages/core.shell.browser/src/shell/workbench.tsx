@@ -64,7 +64,7 @@ export interface MenuItem {
   /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
   icon?: string;
   /** What the page does around the command (page-actions.ts). */
-  page?: "upload" | "download" | "copy" | "view" | "today";
+  page?: "upload" | "download" | "copy" | "reconnect" | "view" | "today";
   /** In the status bar, the end it sits at; its `when` names the surfaces in front it shows for. */
   align?: "start" | "end";
 }

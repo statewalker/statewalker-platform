@@ -244,6 +244,7 @@ const NotAMountPoint = error(
   { mountPoint: s.string() },
   'Not a mount point: "{mountPoint}" (segments like "notes" or "cloud/team"; the first in lower case, digits and "-")',
 );
+const MountedAlready = error({ name: s.string() }, '"{name}" is mounted');
 const MountPointTaken = error(
   { mountPoint: s.string(), title: s.string() },
   '"{mountPoint}" is the mount point of {title}',
@@ -847,7 +848,7 @@ export const Mount = command("mount", {
   }),
   output: Names,
   errors: {
-    mounted: error({ name: s.string() }, '"{name}" is mounted'),
+    mounted: MountedAlready,
     "not-a-mount-point": NotAMountPoint,
     "mount-point-taken": MountPointTaken,
   },
@@ -932,6 +933,10 @@ const Values = optional(
   s.record(s.union([s.string(), s.boolean()])),
   "The storage's parameters by name (storage-types lists them); asked in a dialog when absent",
 );
+const Ask = optional(
+  s.boolean(),
+  "Show the form, filled with what is given; false: never. By default, when no values are given",
+);
 const NoType = error({ type: s.string() }, 'No storage type "{type}" here');
 const MissingParameter = error({ name: s.string(), label: s.string() }, "{label} is needed");
 const BadParameter = error({ name: s.string(), reason: s.string() }, "{reason}");
@@ -958,10 +963,15 @@ export const MountStorage = command("mount-storage", {
     uri: optional(s.string(), "The folder to mount it in; the top of the tree when absent"),
     mountPoint: MountPoint,
     title: optional(s.string(), "Its name for people"),
+    name: optional(
+      s.string({ pattern: new RegExp(`^[a-z0-9][a-z0-9-]{0,${MAX_MOUNT_NAME - 1}}$`) }),
+      "The mount's own name, which never changes; made from its type and title when absent",
+    ),
     values: Values,
+    ask: Ask,
   }),
   output: s.union([Mounted, Cancelled]),
-  errors: forming,
+  errors: { ...forming, mounted: MountedAlready },
 });
 
 /** Changes a mounted storage's name, place and parameters: asks for them in a dialog unless one
@@ -974,6 +984,7 @@ export const ConfigureMount = command("configure-mount", {
     title: optional(s.string(), "Its new name for people"),
     mountPoint: MountPoint,
     values: Values,
+    ask: Ask,
   }),
   output: s.union([Mounted, Cancelled]),
   errors: {

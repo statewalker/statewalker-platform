@@ -105,7 +105,7 @@ an agent connected to the same runtime:
 - View > Appearance > Display Language… picks French: menus, dialogs, the settings and the page follow; a
   reload keeps it, and dark mode the same way (both stored in the user's profile);
 - the app in several states: tree and editor, a context menu, a dialog, image and File
-  Properties, a file panel, settings, French, the Add S3 Storage dialog, a mounted bucket, two at
+  Properties, a file panel, settings, French, the form of an S3 bucket, a mounted bucket, two at
   phone width, dark mode;
 - a folder of 2000 files, scrolled to its end; a second explorer on `docs/`; a note in the
   rich-text editor after the setting picks it; Browser Storage mounted and written to by the
@@ -153,6 +153,6 @@ tests/                  the application on the in-process host
 ## What will surprise you
 
 - `S3 platform-model at http://…: SignatureDoesNotMatch (HTTP 403)` as an explorer row under an
-  S3 project: the stored key is wrong. S3 Storages > Edit… takes a new one. `TypeError: Failed
+  S3 project: the stored key is wrong. its Configure button takes a new one. `TypeError: Failed
   to fetch` there instead, in the tab, means the bucket's CORS refuses the page's origin.
 - `(no S3 endpoint: the files application's S3 step is skipped)`: no endpoint answered; start RustFS.

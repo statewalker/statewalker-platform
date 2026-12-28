@@ -279,6 +279,9 @@ const trimmed = (path: string) => path.trim().replace(/^\/+|\/+$/g, "");
 /** The folder `uri` as a path of the whole tree ("notes/docs"), "" for its top. */
 function pathOf(ctx: Ctx, uri: string | undefined): string {
   if (!uri) return "";
+  // a folder that only leads to the storages mounted in it is in no mount
+  const folder = trimmed(uri.replace(/^resource:\/\//, ""));
+  if (ctx.workspace.mounts().some((m) => m.mountPoint.startsWith(`${folder}/`))) return folder;
   const { mount, path } = resourceAt(ctx.workspace, uri);
   return path ? `${mount.mountPoint}/${path}` : mount.mountPoint;
 }
@@ -504,8 +507,11 @@ export const storages = () => [
 
   command(
     MountStorage,
-    refusing(MountStorage, async (ctx, { type: id, uri, mountPoint, title, values }) => {
+    refusing(MountStorage, async (ctx, given) => {
+      const { type: id, uri, mountPoint, title, name: wanted, values, ask: form } = given;
       const { workspace, runtime } = ctx;
+      if (wanted && workspace.mounts().some((m) => m.name === wanted))
+        throw new Refusal("mounted", { name: wanted }, '"{name}" is mounted');
       const parent = pathOf(ctx, uri);
       const k = await kindOf(ctx, id);
       if (!k) return cancelled;
@@ -526,7 +532,9 @@ export const storages = () => [
         );
         // the owner's other runtimes have theirs too, and a name says where the secrets are
         const names = new Set(await runtime.mountNames());
-        const own = free(names, numbered(`${type.id}-${base}`, MAX_MOUNT_NAME));
+        if (wanted && names.has(wanted))
+          throw new Refusal("mounted", { name: wanted }, '"{name}" is mounted');
+        const own = wanted ?? free(names, numbered(`${type.id}-${base}`, MAX_MOUNT_NAME));
         const { values: safe, undo } = await sealed(ctx, type, own, checked);
         try {
           await runtime.addMount({
@@ -542,8 +550,8 @@ export const storages = () => [
         return own;
       };
 
-      const name = values
-        ? await mount(title ?? "", parent, values)
+      const name = !(form ?? !values)
+        ? await mount(title ?? "", parent, values ?? {})
         : await filled(
             ctx,
             {
@@ -570,7 +578,7 @@ export const storages = () => [
                     ]
                   : []),
               ],
-              values: {},
+              values: values ?? {},
               ok: await ctx.t("mount.ok", "Mount"),
             },
             (own, typed) => mount(own.title ?? "", own.folder ?? "", typed),
@@ -585,7 +593,7 @@ export const storages = () => [
 
   command(
     ConfigureMount,
-    refusing(ConfigureMount, async (ctx, { name, uri, title, mountPoint, values }) => {
+    refusing(ConfigureMount, async (ctx, { name, uri, title, mountPoint, values, ask: form }) => {
       const mount = mountOf(ctx, { name, uri });
       const spec = storageOf(mount);
       const k = typeOf(ctx, mount);
@@ -628,7 +636,7 @@ export const storages = () => [
       };
 
       const given = title !== undefined || mountPoint !== undefined || values !== undefined;
-      const saved = given
+      const saved = !(form ?? !given)
         ? await save(title ?? mount.title, mountPoint ?? mount.mountPoint, values ?? {})
         : await filled(
             ctx,
@@ -639,17 +647,19 @@ export const storages = () => [
                 {
                   name: "title",
                   label: await ctx.t("mount.name", "Name"),
-                  value: mount.title,
+                  value: title ?? mount.title,
                 },
                 {
                   name: "mountPoint",
                   label: await ctx.t("mount.place", "Path"),
-                  value: `/${mount.mountPoint}`,
+                  value: `/${mountPoint ?? mount.mountPoint}`,
                   required: true,
                 },
               ],
               values: Object.fromEntries(
-                Object.entries(before).filter(([p]) => !passwords.some((q) => q.name === p)),
+                Object.entries({ ...before, ...values }).filter(
+                  ([p]) => !passwords.some((q) => q.name === p),
+                ),
               ),
               kept,
               ok: await ctx.t("configure.ok", "Save"),

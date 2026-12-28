@@ -2,7 +2,7 @@
 // (`describeS3Error`'s line, wrapped by whoever carried it here) told apart by its error code, and
 // said with what to change. What is not told apart is said as it came.
 
-import type { Ctx } from "@statewalker/core.sdk";
+import type { StorageTexts } from "@statewalker/system.files/api";
 import type { S3ConnectionInfo } from "./api.js";
 
 type Reason = "keys" | "clock" | "bucket" | "denied" | "region" | "silent";
@@ -25,7 +25,7 @@ export const reasonOf = (error: string): Reason | undefined =>
 
 /** `error` of `connection`'s storage as a person reads it. */
 export async function explain(
-  ctx: Ctx,
+  ctx: StorageTexts,
   { bucket, endpoint }: Pick<S3ConnectionInfo, "bucket" | "endpoint">,
   error: string,
 ): Promise<string> {
