@@ -67,6 +67,7 @@ test("its contributions are data; the runtime half has no version", () => {
     "command",
     "command",
     "adapter",
+    "adapter",
     "viewType",
   ]);
 });

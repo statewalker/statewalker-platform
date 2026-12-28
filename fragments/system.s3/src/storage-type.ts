@@ -1,5 +1,6 @@
-// S3 as a kind of storage the explorer mounts (system.files' `StorageTypes`): its form, the spec a
-// connection is stored as, and why a bucket does not answer.
+// S3, and Cloudflare R2 over the same backend, as kinds of storage the explorer mounts
+// (system.files' `StorageTypes`): their forms, the spec a connection is stored as, and why a bucket
+// does not answer.
 
 import { type FilesSpec, provide } from "@statewalker/core.sdk";
 import { type StorageType, StorageTypes, type StorageValues } from "@statewalker/system.files/api";
@@ -79,4 +80,67 @@ const type: StorageType = {
   explain: (ctx, spec, error) => explain(ctx, connection(spec) as S3Connection, error),
 };
 
-export const storageType = () => provide(StorageTypes, { level: "workspace", create: () => type });
+export const R2_TYPE = "r2";
+
+/** R2's address for S3's API, from an account's id or from the address the Cloudflare dashboard
+ * shows ("https://<account id>.eu.r2.cloudflarestorage.com/<bucket>"); undefined for neither. */
+export function r2Endpoint(account: unknown): string | undefined {
+  const [, id, where = ""] =
+    /^(?:https:\/\/)?([0-9a-f]{32})(?:(\.eu|\.fedramp)?\.r2\.cloudflarestorage\.com(?:\/.*)?)?$/i.exec(
+      text(account),
+    ) ?? [];
+  return id && `https://${id}${where}.r2.cloudflarestorage.com`.toLowerCase();
+}
+
+const r2: StorageType = {
+  id: R2_TYPE,
+  title: "Cloudflare R2",
+  icon: "cloud",
+  help: "A bucket of Cloudflare R2. The secret key is kept in your vault and is never shown again.",
+  order: 45,
+  backend: "s3",
+  parameters: [
+    {
+      name: "account",
+      label: "Account ID or S3 API address",
+      help: "The Cloudflare dashboard shows it under R2. For a bucket in the EU jurisdiction, give the whole address.",
+      required: true,
+      identity: true,
+    },
+    { name: "bucket", label: "Bucket", required: true, identity: true },
+    { name: "prefix", label: "Folder in the bucket (optional)", identity: true },
+    {
+      name: "accessKeyId",
+      label: "Access key ID",
+      help: "Of an R2 API token that may read and write objects.",
+      required: true,
+      identity: true,
+    },
+    { name: "secretAccessKey", label: "Secret access key", type: "password", required: true },
+  ],
+  async validate({ account }, ctx) {
+    if (r2Endpoint(account)) return undefined;
+    return {
+      name: "account",
+      message: await ctx.t(
+        "error.not-r2-account",
+        "This is neither a Cloudflare account ID (32 characters) nor an R2 address.",
+      ),
+    };
+  },
+  toSpec: ({ account, ...v }, at) =>
+    type.toSpec({ ...v, endpoint: r2Endpoint(account) ?? "", region: "auto", pathStyle: true }, at),
+  fromSpec(spec): StorageValues {
+    const { region: _, pathStyle: __, endpoint, ...values } = type.fromSpec(spec);
+    const at = /^https:\/\/([0-9a-f]+)\.r2\.cloudflarestorage\.com$/.exec(text(endpoint));
+    return { account: at?.[1] ?? endpoint ?? "", ...values };
+  },
+  describe(spec) {
+    const { bucket, prefix } = connection(spec);
+    return bucket ? `r2: ${bucket}${prefix ? `/${prefix}` : ""}` : "r2";
+  },
+  explain: type.explain,
+};
+
+export const storageTypes = () =>
+  [type, r2].map((t) => provide(StorageTypes, { level: "workspace", create: () => t }));

@@ -1,0 +1,23 @@
+{
+  "storages.azure.title": "Azure Blob Storage",
+  "storages.azure.help": "Ein Container eines Microsoft-Azure-Speicherkontos.",
+  "storages.azure.account.label": "Speicherkonto",
+  "storages.azure.container.label": "Container",
+  "storages.azure.prefix.label": "Ordner im Container",
+  "storages.azure.prefix.placeholder": "team/docs",
+  "storages.azure.secret.label": "Kontoschlüssel oder SAS-Token",
+  "storages.azure.secret.help": "Öffnen Sie im Azure-Portal das Speicherkonto: Zugriffsschlüssel oder Shared Access Signature. Ein SAS-Token braucht die Rechte Lesen, Hinzufügen, Erstellen, Schreiben, Löschen und Auflisten.",
+  "storages.azure.endpoint.label": "Adresse des Dienstes",
+  "storages.azure.endpoint.placeholder": "https://<konto>.blob.core.windows.net",
+  "storages.azure.endpoint.help": "Für Azure selbst leer lassen.",
+  "invalid.account": "Ein Kontoname hat 3 bis 24 Kleinbuchstaben und Ziffern.",
+  "invalid.container": "Ein Containername hat 3 bis 63 Kleinbuchstaben, Ziffern und einzelne Bindestriche.",
+  "invalid.endpoint": "Die Adresse muss mit https:// beginnen",
+  "invalid.secret": "Das ist weder ein Kontoschlüssel noch ein SAS-Token. Kopieren Sie ihn vollständig aus dem Azure-Portal.",
+  "reason.container": "In „{account}“ gibt es keinen Container „{container}“.",
+  "reason.rights": "Dieses SAS-Token erlaubt nicht alles Nötige: Lesen, Hinzufügen, Erstellen, Schreiben, Löschen und Auflisten.",
+  "reason.refused": "„{account}“ lehnt die Anfrage ab: Der Schlüssel ist falsch, oder die Firewall des Kontos lässt diesen Server nicht zu.",
+  "reason.secret": "Der Kontoschlüssel oder das SAS-Token ist falsch oder abgelaufen, oder die Uhr hier geht falsch.",
+  "reason.keys-off": "„{account}“ nimmt keine Kontoschlüssel an. Verwenden Sie ein SAS-Token.",
+  "reason.silent": "Keine Antwort von {address}. Prüfen Sie den Kontonamen. Läuft diese Anwendung in Ihrem Browser, muss das Konto auch die Adresse dieser Seite zulassen (CORS)."
+}

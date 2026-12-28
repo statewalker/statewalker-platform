@@ -1,0 +1,23 @@
+{
+  "storages.azure.title": "Azure Blob Storage",
+  "storages.azure.help": "Контейнер учётной записи хранения Microsoft Azure.",
+  "storages.azure.account.label": "Учётная запись хранения",
+  "storages.azure.container.label": "Контейнер",
+  "storages.azure.prefix.label": "Папка в контейнере",
+  "storages.azure.prefix.placeholder": "team/docs",
+  "storages.azure.secret.label": "Ключ учётной записи или токен SAS",
+  "storages.azure.secret.help": "На портале Azure откройте учётную запись хранения: «Ключи доступа» или «Подписанный URL-адрес». Токену SAS нужны права на чтение, добавление, создание, запись, удаление и перечисление.",
+  "storages.azure.endpoint.label": "Адрес службы",
+  "storages.azure.endpoint.placeholder": "https://<учётная-запись>.blob.core.windows.net",
+  "storages.azure.endpoint.help": "Для самого Azure оставьте пустым.",
+  "invalid.account": "Имя учётной записи: от 3 до 24 строчных латинских букв и цифр.",
+  "invalid.container": "Имя контейнера: от 3 до 63 строчных латинских букв, цифр и одиночных дефисов.",
+  "invalid.endpoint": "Адрес должен начинаться с https://",
+  "invalid.secret": "Это не ключ учётной записи и не токен SAS. Скопируйте его целиком с портала Azure.",
+  "reason.container": "В «{account}» нет контейнера «{container}».",
+  "reason.rights": "Этот токен SAS разрешает не всё нужное: чтение, добавление, создание, запись, удаление и перечисление.",
+  "reason.refused": "«{account}» отклоняет запрос: ключ неверен, или брандмауэр учётной записи не пропускает этот сервер.",
+  "reason.secret": "Ключ учётной записи или токен SAS неверен либо истёк, или здесь неверно идут часы.",
+  "reason.keys-off": "«{account}» не принимает ключи учётной записи. Используйте токен SAS.",
+  "reason.silent": "Нет ответа от {address}. Проверьте имя учётной записи. Если приложение работает в браузере, учётная запись должна также разрешать адрес этой страницы (CORS)."
+}

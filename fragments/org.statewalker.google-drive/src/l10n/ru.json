@@ -1,0 +1,17 @@
+{
+  "storages.gdrive.title": "Google Диск",
+  "storages.gdrive.help": "Папка на Google Диске или на общем диске. Google Документы, Таблицы и Презентации не показываются.",
+  "storages.gdrive.folder.label": "Папка",
+  "storages.gdrive.folder.placeholder": "https://drive.google.com/drive/folders/…",
+  "storages.gdrive.folder.help": "Адрес папки на Google Диске. Для всего диска оставьте пустым.",
+  "storages.gdrive.secret.label": "Учётные данные Google (JSON)",
+  "storages.gdrive.secret.help": "Весь файл JSON: ключ сервисного аккаунта (откройте папке доступ для его адреса; создавать файлы он может только на общем диске) или файл авторизованного пользователя с токеном обновления.",
+  "invalid.folder": "Это не адрес папки Google Диска.",
+  "invalid.secret": "Это не ключ сервисного аккаунта и не данные авторизованного пользователя. Вставьте весь файл JSON.",
+  "reason.secret": "Google отклонил учётные данные: они неверны, отозваны или истекли.",
+  "reason.api-off": "Google Drive API выключен в проекте Google Cloud этих учётных данных. Включите его там.",
+  "reason.folder": "На Google Диске нет такой папки для этих учётных данных. Откройте к ней доступ для адреса сервисного аккаунта.",
+  "reason.quota": "На этом диске нет места. У сервисного аккаунта своего места нет: используйте общий диск.",
+  "reason.rights": "Этим учётным данным нельзя использовать эту папку.",
+  "reason.silent": "Нет ответа от Google Диска."
+}

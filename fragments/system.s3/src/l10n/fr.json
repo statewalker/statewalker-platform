@@ -23,6 +23,7 @@
   "error.exists": "Le stockage S3 « {id} » existe déjà",
   "error.missing": "Stockage S3 : {field} est nécessaire",
   "error.not-endpoint": "Pas une URL de point d'accès : {endpoint}",
+  "error.not-r2-account": "Ce n'est ni un ID de compte Cloudflare (32 caractères) ni une adresse R2.",
   "views.storages": "Stockages S3",
   "error.vault": "La clé secrète n'a pas été enregistrée : {reason}",
   "reason.keys": "L'ID de clé d'accès ou la clé d'accès secrète est incorrect.",
@@ -39,5 +40,14 @@
   "storages.s3.prefix.label": "Dossier dans le bucket (facultatif)",
   "storages.s3.pathStyle.label": "Adresses en chemin (MinIO, RustFS)",
   "storages.s3.accessKeyId.label": "ID de clé d'accès",
-  "storages.s3.secretAccessKey.label": "Clé d'accès secrète"
+  "storages.s3.secretAccessKey.label": "Clé d'accès secrète",
+  "storages.r2.title": "Cloudflare R2",
+  "storages.r2.help": "Un bucket de Cloudflare R2. La clé secrète est gardée dans votre coffre et n'est plus jamais affichée.",
+  "storages.r2.account.label": "ID de compte ou adresse de l'API S3",
+  "storages.r2.account.help": "Le tableau de bord Cloudflare l'affiche sous R2. Pour un bucket de la juridiction UE, donnez l'adresse entière.",
+  "storages.r2.bucket.label": "Bucket",
+  "storages.r2.prefix.label": "Dossier dans le bucket (facultatif)",
+  "storages.r2.accessKeyId.label": "ID de clé d'accès",
+  "storages.r2.secretAccessKey.label": "Clé d'accès secrète",
+  "storages.r2.accessKeyId.help": "Celui d'un jeton d'API R2 qui peut lire et écrire des objets."
 }

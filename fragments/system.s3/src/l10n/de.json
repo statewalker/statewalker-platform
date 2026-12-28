@@ -23,6 +23,7 @@
   "error.exists": "S3-Speicher „{id}“ existiert bereits",
   "error.missing": "S3-Speicher: {field} wird benötigt",
   "error.not-endpoint": "Keine Endpunkt-URL: {endpoint}",
+  "error.not-r2-account": "Das ist weder eine Cloudflare-Konto-ID (32 Zeichen) noch eine R2-Adresse.",
   "views.storages": "S3-Speicher",
   "error.vault": "Der geheime Schlüssel wurde nicht gespeichert: {reason}",
   "reason.keys": "Die Zugriffsschlüssel-ID oder der geheime Schlüssel ist falsch.",
@@ -39,5 +40,14 @@
   "storages.s3.prefix.label": "Ordner im Bucket (optional)",
   "storages.s3.pathStyle.label": "Pfad-Adressen (MinIO, RustFS)",
   "storages.s3.accessKeyId.label": "Zugriffsschlüssel-ID",
-  "storages.s3.secretAccessKey.label": "Geheimer Zugriffsschlüssel"
+  "storages.s3.secretAccessKey.label": "Geheimer Zugriffsschlüssel",
+  "storages.r2.title": "Cloudflare R2",
+  "storages.r2.help": "Ein Bucket von Cloudflare R2. Der geheime Schlüssel liegt in Ihrem Tresor und wird nie wieder angezeigt.",
+  "storages.r2.account.label": "Konto-ID oder Adresse der S3-API",
+  "storages.r2.account.help": "Das Cloudflare-Dashboard zeigt sie unter R2. Für einen Bucket in der EU-Jurisdiktion geben Sie die ganze Adresse an.",
+  "storages.r2.bucket.label": "Bucket",
+  "storages.r2.prefix.label": "Ordner im Bucket (optional)",
+  "storages.r2.accessKeyId.label": "Zugriffsschlüssel-ID",
+  "storages.r2.secretAccessKey.label": "Geheimer Zugriffsschlüssel",
+  "storages.r2.accessKeyId.help": "Die eines R2-API-Tokens, das Objekte lesen und schreiben darf."
 }
