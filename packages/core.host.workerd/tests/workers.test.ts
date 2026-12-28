@@ -17,6 +17,7 @@ import {
   cloudflareConfig,
   fragmentBinding,
   fragmentsOverServices,
+  LOADED_WORKER_MEMORY_MB,
   runtimeOf,
   workerdConfig,
 } from "../src/index.js";
@@ -325,6 +326,12 @@ test("the local workerd configuration binds a Worker Loader as LOADER only when 
   expect(plain.capnp).not.toContain("workerLoader");
   expect(plain.args("c.capnp")).toEqual(["serve", "c.capnp"]);
   const loading = workerdConfig({ ...base, loader: true });
-  expect(loading.capnp).toContain(`(name = "LOADER", workerLoader = ())`);
+  const limited = (mb: number) => `(name = "LOADER", workerLoader = (limits = (memoryMb = ${mb})))`;
+  expect(loading.capnp).toContain(limited(LOADED_WORKER_MEMORY_MB));
+  // an application's own limit, 0 for none; one that names no limit gets the platform's
+  const limitOf = (memoryMb?: number) => workerdConfig({ ...base, loader: { memoryMb } }).capnp;
+  expect(limitOf(1024)).toContain(limited(1024));
+  expect(limitOf(0)).toContain(limited(0));
+  expect(limitOf()).toContain(limited(LOADED_WORKER_MEMORY_MB));
   expect(loading.args("c.capnp")).toEqual(["serve", "c.capnp", "--experimental"]);
 });

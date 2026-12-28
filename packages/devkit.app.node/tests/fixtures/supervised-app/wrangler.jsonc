@@ -14,7 +14,7 @@
       { "name": "STORE", "class_name": "ArchiveStoreDO" }
     ]
   },
-  "worker_loaders": [{ "binding": "LOADER" }],
+  "worker_loaders": [{ "binding": "LOADER", "limits": { "memory_mb": 512 } }],
   "migrations": [
     {
       "tag": "v1",

@@ -131,7 +131,7 @@ export default worker.default;
   "main": "workerd/worker-node.js",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
-  "worker_loaders": [{ "binding": "LOADER" }],
+  "worker_loaders": [{ "binding": "LOADER", "limits": { "memory_mb": 512 } }],
   "workflows": [
     { "binding": "FRAGMENT_WORKFLOW", "name": "fragment-workflow", "class_name": "FragmentWorkflow" }
   ],
@@ -151,6 +151,15 @@ export default worker.default;
   ]
 }
 ```
+
+## The memory limit
+
+`limits.memory_mb` of the Worker Loader is the most memory that each Worker it loads may use, in MiB. A Worker over it ends alone, with the error `Worker has exceeded memory limit.`, and the next call loads it again. Without a limit, a fragment that uses too much memory can end the whole host process, and everyone's work with it.
+
+- **512 is the platform's value.** The largest picture that text recognition accepts (40 million pixels) needs between 256 and 384. Ordinary PDFs and scans stay under 100, and 500 small fragments in one runtime take less.
+- The limit is for each loaded Worker, not for all of them together: a reader of PDFs, each lane of text recognition and the application's runtime are Workers of their own. All instances of a fragment on a host share one.
+- To change it, edit `memory_mb`. 0 means no limit.
+- It works on CellB on Node, and on workerd when the devkit runs it or `workerdConfig` gets the same number (`loader: { memoryMb }`). CellB on Bun and in a browser says that it applies none. Cloudflare gives every Worker 128 MB, whatever is written here.
 
 ## Costs
 

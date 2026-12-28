@@ -11,7 +11,7 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
   // a PDF is read in a Worker of its own (org.statewalker.pdf)
-  "worker_loaders": [{ "binding": "LOADER" }],
+  "worker_loaders": [{ "binding": "LOADER", "limits": { "memory_mb": 512 } }],
   "durable_objects": {
     "bindings": [
       { "name": "RUNTIME", "class_name": "AppRuntimeDO" },

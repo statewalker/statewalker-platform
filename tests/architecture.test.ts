@@ -11,12 +11,17 @@
 // packages and `core.ui.view-shadcn`, statewalker-root#760). Every fragment folder is in scope: the
 // old line's fragments are deleted (tests/retired.test.ts).
 
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { LOADED_WORKER_MEMORY_MB } from "../packages/core.host.workerd/src/workerd-config.js";
 import { CORE as CORE_LIST, repoMap, withMap } from "../scripts/repo-map.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
+
+const git = (...args: string[]): string[] =>
+  execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
 
 /** The core: what every application needs and no fragment can provide (ADR minimal-core, 1). */
 const CORE: string[] = CORE_LIST;
@@ -471,6 +476,25 @@ const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }>
     expect: ["style={{ left:"],
   },
 };
+
+describe("the memory limit of loaded Workers", () => {
+  it("is the platform's in every wrangler.jsonc that binds a Worker Loader", () => {
+    const configs = git("ls-files", "*wrangler.jsonc").filter(
+      // Cloudflare fixes the memory of a Worker, and its configuration has no such field
+      (file) => file !== "packages/devkit.app.node/tests/cloudflare/wrangler.jsonc",
+    );
+    const limits = configs.flatMap((file) =>
+      [...readFileSync(join(ROOT, file), "utf8").matchAll(/"worker_loaders": (\[.*\])/g)].map(
+        ([, loaders]) => [file, JSON.parse(loaders as string)],
+      ),
+    );
+    expect(limits.length).toBeGreaterThan(0);
+    for (const [file, loaders] of limits)
+      expect(loaders, file).toEqual([
+        { binding: "LOADER", limits: { memory_mb: LOADED_WORKER_MEMORY_MB } },
+      ]);
+  });
+});
 
 describe("logical CSS (statewalker/statewalker-root#914)", () => {
   it("refuses a planted physical utility, style or property, and passes their logical forms", () => {
