@@ -2,8 +2,8 @@
 // project's history in its own `.git` on webrun-vcs, interoperable with the git CLI, as commands
 // for people, agents (MCP) and the JSON API. In the fragment declaration API (ADR
 // fragment-declaration-api, amended 2026-12-21): its contributions are data (an array), its
-// settings inline; it never imports its server part (src/server.ts, the `./server` entry): the
-// host pairs the two halves.
+// settings inline; it never imports its server part (src/server.ts, the `./server` entry), which
+// holds webrun-vcs: the host pairs the two halves.
 
 import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.sdk";
 import { Nature, ProjectFiles } from "@statewalker/system.files/api";
@@ -13,6 +13,7 @@ import { checkpointCommands } from "./checkpoints.js";
 import { commands } from "./commands.js";
 import { fileStatus } from "./file-status.js";
 import { remoteCommands } from "./remotes.js";
+import { answerLent, gitWork } from "./repositories.js";
 import { fileVersions } from "./versions.js";
 import { views } from "./views.js";
 
@@ -28,10 +29,13 @@ export default defineFragment({
     { path: `resource://**/${CHECKPOINTS}`, mode: "hidden", agent: true },
   ],
   settings: { checkpoints: true },
+  // its server part does git's work on the files this half lends it
+  answer: answerLent,
   // its client half: the history view's panel (client/client.tsx); the view's tab, its title and
   // icon, comes with the view type
   client: { source: "../client/client.tsx", components: [GIT_PANEL] },
   contributes: [
+    gitWork(),
     ...commands(),
     ...views(),
     ...remoteCommands(),

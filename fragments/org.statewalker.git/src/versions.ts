@@ -7,7 +7,8 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import { Compare, type Side, VersionSource } from "@statewalker/fragment.compare/api";
 import { ID } from "./api.js";
 import { repositories } from "./file-status.js";
-import { projectOf, withRepo } from "./repo.js";
+import { projectOf } from "./project.js";
+import { withRepo } from "./repositories.js";
 import { TEXTS } from "./texts.js";
 
 /** The last commit of the branch the files are on. */
@@ -22,20 +23,11 @@ export const fileVersions = () =>
         const root = await repositories(workspace)(uri);
         if (!root) return undefined;
         const path = uri.slice(root.length + 1);
-        return withRepo({ workspace, caller }, root, "read", async ({ git, visible }) => {
-          if (!visible(path)) throw new AuthError(404, `Unknown file: ${uri}`);
-          const { history } = git.workingCopy;
-          const commit = version === HEAD ? await git.workingCopy.getHead() : version;
-          let id = commit && (await history.commits.getTree(commit));
-          for (const name of path.split("/")) {
-            const entry = id && (await history.trees.getEntry(id, name));
-            if (!entry) return undefined;
-            id = entry.id;
-          }
-          const chunks = id && (await history.blobs.load(id));
-          if (!chunks) return undefined;
+        return withRepo({ workspace, caller }, root, "read", async (repo) => {
+          if (!repo.visible(path)) throw new AuthError(404, `Unknown file: ${uri}`);
           const parts: Uint8Array<ArrayBuffer>[] = [];
-          for await (const chunk of chunks) parts.push(new Uint8Array(chunk));
+          const take = (part: Uint8Array) => void parts.push(new Uint8Array(part));
+          if (!(await repo.run("file", { path, version }, { take }))) return undefined;
           return new Uint8Array(await new Blob(parts).arrayBuffer());
         });
       },

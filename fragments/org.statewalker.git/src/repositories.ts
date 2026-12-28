@@ -1,0 +1,177 @@
+// The runtime half's bridge to its server part, which does git's work
+// (statewalker/statewalker-root#1119). This half decides what the caller may do, queues the
+// project's operations, and lends the server part the project's files (and the mesh, for a push or
+// a pull) under a random token, for the time of one operation:
+//
+//   command -> `withRepo` (access, queue) -> `perform` --RPC--> server part (./work.ts)
+//                          the project's files <- `answerLent` <--`ctx.ask`--'
+
+import {
+  adapter,
+  CommandFailure,
+  type CommandScope,
+  declare,
+  fail,
+  type ServerOf,
+  type Workspace,
+} from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
+import {
+  type FilesRpc,
+  type FilesRpcServer,
+  newFilesRpcServer,
+} from "@statewalker/webrun-files-rpc";
+import { GetStatus, type GitMeshApi, ID } from "./api.js";
+import type { Failure, GitWorkApi, Input, Operation, Value } from "./halves.js";
+import { lendMesh } from "./mesh.js";
+import {
+  accessOf,
+  assertWholeWritable,
+  type GitProject,
+  projectOf,
+  serial,
+  tellWritten,
+} from "./project.js";
+
+/** The fragment's own way to its server part. It acts as the runtime, whoever calls: the caller's
+ * access is decided before. Internal: no other fragment requires it. */
+export interface GitWork extends GitWorkApi {
+  /** Whether a checkpoint is taken before each agent run (the setting `checkpoints`). */
+  checkpoints(): Promise<boolean>;
+}
+const GitWork = declare(ID).adapter<GitWork>("work");
+
+export const gitWork = () =>
+  adapter<GitWork, ServerOf<GitWorkApi>, { checkpoints: boolean }>(GitWork, (f) => {
+    const { server } = f.asRuntime();
+    return {
+      run: (operation, lent, input) => server.run(operation, lent, input),
+      checkpoints: async () => (await f.setting("checkpoints")) !== false,
+    };
+  });
+
+export const gitOf = (workspace: Workspace): GitWork => workspace.requireFor(GitWork, undefined);
+
+/** What an operation may need beside the project's files. */
+export interface Lending {
+  mesh?: GitMeshApi;
+  /** Hears the bytes of a file, in parts. */
+  take?: (part: Uint8Array) => void;
+}
+
+interface Loan extends Lending {
+  files: FilesRpcServer;
+  peers?: ReturnType<typeof lendMesh>;
+  /** The refusals and declared errors met while answering, which lose their class on the way. */
+  met: Error[];
+}
+const loans = new Map<string, Loan>();
+
+/** The runtime half's answer (`answer` of `defineFragment`) to what the server part asks. */
+export async function answerLent(op: string, args: unknown[]): Promise<unknown> {
+  const [token, ...its] = args;
+  const loan = loans.get(String(token));
+  if (!loan) throw new Error("Nothing is lent");
+  try {
+    if (op === "files") {
+      const [method, values] = its as [keyof FilesRpc, unknown[]];
+      return await (loan.files[method] as (...a: unknown[]) => Promise<unknown>)(...values);
+    }
+    if (op === "part") return loan.take?.(its[0] as Uint8Array);
+    if (!loan.peers) throw new Error("No mesh is lent");
+    return await loan.peers.answer(op, its);
+  } catch (e) {
+    if (e instanceof AuthError || e instanceof CommandFailure) loan.met.push(e);
+    throw e;
+  }
+}
+
+/** What git refused (a branch that exists, a conflict, an unknown ref), in its words. */
+class Refused extends Error {}
+
+/** The error a failure stands for. */
+function errorOf(failure: Failure, met: Error[]): Error {
+  if (failure.kind === "auth") return new AuthError(failure.status, failure.message);
+  if (failure.kind === "declared") return new CommandFailure(failure.command, failure);
+  const { reason } = failure;
+  return met.find((e) => reason.includes(e.message)) ?? new Refused(reason);
+}
+
+/** Has the server part do `operation` in `project`: what may be done was decided before. */
+export async function perform<O extends Operation>(
+  project: GitProject,
+  operation: O,
+  input: Input<O>,
+  { mesh, take }: Lending = {},
+): Promise<Value<O>> {
+  const { workspace, root } = project;
+  const token = crypto.randomUUID();
+  const loan: Loan = {
+    files: newFilesRpcServer({ fs: project.files }),
+    ...(mesh ? { peers: lendMesh(mesh) } : {}),
+    ...(take ? { take } : {}),
+    met: [],
+  };
+  loans.set(token, loan);
+  try {
+    const outcome = await gitOf(workspace).run(
+      operation,
+      {
+        token,
+        project: project.name,
+        root,
+        ...(mesh ? { mesh: { token: mesh.token !== undefined } } : {}),
+      },
+      input as object,
+    );
+    if ("failure" in outcome) throw errorOf(outcome.failure, loan.met);
+    // the working tree changed: its resources' views recompute
+    for (const path of outcome.changed ?? [])
+      workspace.changed(`${root}/${path.replace(/^\/+/, "")}`);
+    return outcome.value as Value<O>;
+  } finally {
+    loans.delete(token);
+    await Promise.all([loan.files.close(), loan.peers?.close()]);
+  }
+}
+
+/** A project's repository, as the caller may use it. */
+export interface Repository {
+  run<O extends Operation>(operation: O, input: Input<O>, lending?: Lending): Promise<Value<O>>;
+  /** What the caller sees; `tells` for the entries of git's status (`accessOf`). */
+  visible(path: string): boolean;
+  tells(path: string): Promise<boolean>;
+}
+
+/**
+ * Runs `fn` on `name`'s repository for the scope's caller: `read` checks `.git` may be read;
+ * `write` that it may be written; `tree` (a change to the working tree or the index) that, and
+ * that every entry of the project may be written. What git refuses is the declared error `refused`.
+ */
+export async function withRepo<T>(
+  scope: Pick<CommandScope, "workspace" | "caller">,
+  name: string,
+  need: "read" | "write" | "tree",
+  fn: (repo: Repository) => Promise<T>,
+): Promise<T> {
+  const project = projectOf(scope, name);
+  const access = accessOf(scope, project);
+  access.assertGit(need === "read" ? "read" : "write");
+  return serial(scope.workspace, project.root, async () => {
+    if (need === "tree") await assertWholeWritable(project, access.writable);
+    try {
+      return await fn({
+        run: (operation, input, lending) =>
+          perform(project, operation, input, lending).catch((e: unknown) => {
+            if (!(e instanceof Refused)) throw e;
+            return fail(GetStatus, "refused", { project: project.name, reason: e.message });
+          }),
+        visible: access.visible,
+        tells: access.tells,
+      });
+    } finally {
+      // refused or not: a pull that ends in a conflict wrote too
+      if (need !== "read") tellWritten(project);
+    }
+  });
+}

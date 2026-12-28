@@ -19,8 +19,8 @@ import {
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { type FileState, ID, ShowHistory, type StatusEntry } from "./api.js";
-import { statusOf } from "./commands.js";
-import { accessOf, GIT_DIR, onRepositoryWritten, projectOf, withRepo } from "./repo.js";
+import { accessOf, GIT_DIR, onRepositoryWritten, projectOf } from "./project.js";
+import { withRepo } from "./repositories.js";
 import { FILES } from "./texts.js";
 
 /** How long an answer serves when nothing is heard to have changed (ms). */
@@ -73,7 +73,7 @@ async function readStatus(workspace: Workspace, root: string, of: Known) {
     const status = await withRepo({ workspace }, root, "read", (repo) => {
       started = Date.now();
       version = versionOf(workspace, root);
-      return statusOf(repo);
+      return repo.run("status", {});
     });
     entries = status.entries;
   } catch (e) {

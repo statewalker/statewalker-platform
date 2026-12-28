@@ -41,7 +41,7 @@ import {
   Switch,
   TakeCheckpoint,
 } from "./api.js";
-import { projectOf } from "./repo.js";
+import { projectOf } from "./project.js";
 import { TEXTS } from "./texts.js";
 import { compares, compareWithHead } from "./versions.js";
 

@@ -375,14 +375,6 @@ export const GitMesh = adapter<GitMeshApi>("mesh");
 // the caller's at `<project>/.statewalker-checkpoints` (no file there), which the fragment's
 // default rule hides from agents, as `.git`.
 
-/** The server part's checkpoints storage, as the runtime half reaches it: the webrun-files-rpc
- * protocol's calls on the instance's own FilesApi (src/checkpoints.ts makes it a FilesApi). The
- * server part's methods are checked against it (`ServerOf<CheckpointStoreApi>`, src/server.ts). */
-export interface CheckpointStoreApi {
-  /** One webrun-files-rpc call (`method` one of its methods) and its answer. */
-  rpc(method: string, args: unknown[]): Promise<unknown>;
-}
-
 /** The URI checkpoints' access is decided at, in a project: `resource://<p>/<CHECKPOINTS>`. */
 export const CHECKPOINTS = ".statewalker-checkpoints";
 
