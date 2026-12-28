@@ -56,12 +56,19 @@ export interface SharedModules {
   bytes: number;
 }
 
-/** The core packages, and the token modules (`/api`) of the platform's fragments. */
-const PLATFORM = [/^@statewalker\/core\./, /^@statewalker\/(system|fragment)\.[^/]+\/api$/];
+/** The core packages, the token modules (`/api`) of the platform's fragments, and the readers of
+ * texts of `system.files`: the fragments that show a Markdown text or read a type of file need them
+ * in the runtime, which has their parsers once. */
+const PLATFORM = [
+  /^@statewalker\/core\./,
+  /^@statewalker\/(system|fragment)\.[^/]+\/api$/,
+  /^@statewalker\/system\.files\/(content|embeds|embedded-calls)$/,
+];
 
 /** Whether `specifier` names a platform module, which the host provides (not the fragment): a core
- * package or a fragment's `/api`. Another fragment's other entries (`fragment.git/project`) are library
- * code, bundled into the archive that imports them. */
+ * package, a fragment's `/api`, or a reader of texts (`system.files/content`). Another fragment's
+ * other entries (`fragment.git/project`) are library code, bundled into the archive that imports
+ * them. */
 export function isHostSpecifier(specifier: string): boolean {
   return PLATFORM.some((p) => p.test(specifier));
 }

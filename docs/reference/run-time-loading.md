@@ -28,7 +28,7 @@ An archive is a folder with `fragment.json` and one module per half:
 
 `fragment.json` has the fragment's id and version, and each half's file, SHA-256 hash and remaining imports. The same source always gives the same hashes.
 
-The platform's modules (`@statewalker/core.*`, and the `/api` entries of other fragments) are not bundled. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Every other library is bundled in. The client half imports the modules the page shares, listed in `PAGE_SPECIFIERS`, and bundles the rest.
+The platform's modules (`@statewalker/core.*`, the `/api` entries of other fragments, and the readers of texts `@statewalker/system.files/content`, `/embeds` and `/embedded-calls`) are not bundled. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Every other library is bundled in. The client half imports the modules the page shares, listed in `PAGE_SPECIFIERS`, and bundles the rest.
 
 The code is minified. Classes keep their names, functions do not.
 
