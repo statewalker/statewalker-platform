@@ -12,7 +12,7 @@ import { type Ask, type Done, type Failure, type GitWorkApi, type Lent, PART } f
 import { listedOnce } from "./listing.js";
 import { openRepository } from "./repo.js";
 import { transportsOf } from "./transports.js";
-import { making, operations, type Repo, WHOLE_TREE } from "./work.js";
+import { making, operations, type Repo } from "./work.js";
 
 /** The instance's storage of the checkpoints: one hidden repository per project, by its URI. */
 export const STORAGE = { backend: "sqlite", root: "checkpoints" } as const;
@@ -58,10 +58,9 @@ const methods = {
         operation,
       );
       if (onCheckpoints) {
-        const ahead = operation !== "listCheckpoints";
         return await onCheckpoints(
           {
-            files: await listedOnce(files, { ahead }),
+            files: listedOnce(files),
             project,
             root,
             storage: await storages(STORAGE),
@@ -71,7 +70,7 @@ const methods = {
       }
       const work = own<Repo>(operations, operation);
       if (!work) throw new TypeError(`No such operation: ${operation}`);
-      const listed = await listedOnce(files, { ahead: WHOLE_TREE.has(operation) });
+      const listed = listedOnce(files);
       const git = await openRepository(listed, project, {
         transports: transportsOf(lent.mesh, ask),
       });

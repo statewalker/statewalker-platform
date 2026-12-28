@@ -302,10 +302,6 @@ export const operations = {
   },
 };
 
-/** The operations that read the whole working tree before they write: its files are listed ahead
- * for them. Not a pull: it reads the tree once it fetched, which may take long. */
-export const WHOLE_TREE: ReadonlySet<string> = new Set(["status", "diff", "commit", "switch"]);
-
 /** The operation that makes a repository, on the project's files. */
 export const making = {
   /** `git init` in the project (or reopening the one there): whether it was created. */

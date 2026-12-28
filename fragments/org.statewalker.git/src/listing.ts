@@ -1,14 +1,11 @@
-// The project's files as one git operation sees them, listed once. The server part reaches them
-// through the runtime half, one call each, and git asks for the entries of every folder and the
-// stats of every file, several times over. So the project is listed once, in pages, and `list`,
-// `stats` and `exists` are answered from that; what the operation writes is asked again.
-// `git status` of 600 files makes 640 calls so, instead of 2,140 (statewalker/statewalker-root#1119).
+// The project's files as one git operation sees them, each folder listed once. The server part
+// reaches them through the runtime half, one call each, and git asks for the entries of a folder
+// and the stats of its files several times over. So a folder's listing is kept, and answers `list`,
+// `stats` and `exists` in it; what the operation writes is asked again. Only the folders git enters
+// are listed, never the whole project ahead: `status` enters no ignored folder, and one such as
+// `node_modules` holds more files than the rest.
 
 import type { FileInfo, FileStats, FilesApi, ListOptions } from "@statewalker/webrun-files";
-
-/** The most entries listed ahead: in a larger project each folder is listed when git enters it (it
- * enters no ignored one, such as `node_modules`). */
-export const LISTED = 20_000;
 
 const clean = (path: string) => `/${path.replace(/^\/+|\/+$/g, "")}`;
 const above = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
@@ -16,33 +13,10 @@ const above = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 /** A folder's entries by their paths, in the order they are listed. */
 type Entries = Map<string, FileInfo>;
 
-/** Every folder's entries, by its path; none when there are more than `most`. */
-async function foldersOf(files: FilesApi, most: number): Promise<Map<string, Entries>> {
-  const folders = new Map<string, Entries>([["/", new Map()]]);
-  const entriesOf = (path: string) => {
-    let entries = folders.get(path);
-    if (!entries) {
-      entries = new Map();
-      folders.set(path, entries);
-    }
-    return entries;
-  };
-  let count = 0;
-  for await (const entry of files.list("/", { recursive: true })) {
-    if (++count > most) return new Map();
-    const path = clean(entry.path);
-    if (entry.kind === "directory") entriesOf(path);
-    entriesOf(above(path)).set(path, entry);
-  }
-  return folders;
-}
-
-/** `files` for one operation: the whole of it listed `ahead`, or each folder at its first use. */
-export async function listedOnce(
-  files: FilesApi,
-  { ahead, most = LISTED }: { ahead: boolean; most?: number },
-): Promise<FilesApi> {
-  const folders = ahead ? await foldersOf(files, most) : new Map<string, Entries>();
+/** `files` for one operation: each folder listed at most once, unless the operation writes in it. */
+export function listedOnce(files: FilesApi): FilesApi {
+  /** The folders listed so far, by their paths. */
+  const folders = new Map<string, Entries>();
   /** Counts the writes: a listing that one overtook is not kept. */
   let writes = 0;
 

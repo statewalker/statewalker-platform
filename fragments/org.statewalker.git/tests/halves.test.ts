@@ -124,21 +124,24 @@ const namesOf = async (files: FilesApi, path: string) => {
   return names.sort();
 };
 
-test("a project listed ahead is asked once, and again for what was written", async () => {
+test("a folder is listed once, and again where it was written", async () => {
   const mem = new MemFilesApi();
   for (const path of ["/a.md", "/docs/b.md", "/docs/deep/c.md"]) await write(mem, path, path);
   const { calls, counted } = counting(mem);
-  const files = await listedOnce(counted, { ahead: true });
-  expect(await namesOf(files, "/")).toEqual(["/docs", "a.md"]);
-  expect(await namesOf(files, "/docs")).toEqual(["/deep", "b.md"]);
-  expect(await files.stats("/docs/deep/c.md")).toEqual(await mem.stats("/docs/deep/c.md"));
-  expect(await files.stats("/docs/none.md")).toBeUndefined();
-  expect(await files.exists("/a.md")).toBe(true);
-  expect(calls).toEqual({ list: 1 });
+  const files = listedOnce(counted);
+  for (let i = 0; i < 2; i++) {
+    expect(await namesOf(files, "/")).toEqual(["/docs", "a.md"]);
+    expect(await namesOf(files, "/docs")).toEqual(["/deep", "b.md"]);
+    expect(await files.stats("/docs/b.md")).toEqual(await mem.stats("/docs/b.md"));
+    expect(await files.stats("/docs/none.md")).toBeUndefined();
+    expect(await files.exists("/a.md")).toBe(true);
+  }
+  expect(calls).toEqual({ list: 2 });
 
   await write(files, "/docs/new.md", "new");
   expect(await files.exists("/docs/new.md")).toBe(true);
   expect(await namesOf(files, "/docs")).toEqual(["/deep", "b.md", "new.md"]);
+  await namesOf(files, "/docs/deep");
   await files.remove("/docs");
   expect(await files.exists("/docs/deep/c.md")).toBe(false);
   expect(await namesOf(files, "/")).toEqual(["a.md"]);
@@ -146,17 +149,29 @@ test("a project listed ahead is asked once, and again for what was written", asy
   expect((await files.stats("/docs"))?.kind).toBe("file");
 });
 
-test("a project larger than the limit is listed folder by folder", async () => {
+test("status and diff list no ignored folder, nor the whole project at once", async () => {
   const mem = new MemFilesApi();
-  for (let i = 0; i < 5; i++) await write(mem, `/node_modules/${i}.js`, "");
+  await write(mem, "/.gitignore", "node_modules/\n");
   await write(mem, "/a.md", "a");
-  const { calls, counted } = counting(mem);
-  const files = await listedOnce(counted, { ahead: true, most: 4 });
-  expect(await namesOf(files, "/")).toEqual(["/node_modules", "a.md"]);
-  expect(await files.exists("/a.md")).toBe(true);
-  expect(await namesOf(files, "/node_modules")).toHaveLength(5);
-  // the one given up, then one for each folder
-  expect(calls).toEqual({ list: 3 });
+  await write(mem, "/node_modules/lib/index.js", "");
+  const listed: { path: string; options?: object }[] = [];
+  const { list } = mem;
+  mem.list = (path, options) => {
+    listed.push({ path, ...(options ? { options } : {}) });
+    return list.call(mem, path, options);
+  };
+  const { project } = projectOn(mem);
+  await perform(project, "init", {});
+  const commit = { message: "m", paths: [], name: "a", email: "a@x" };
+  await perform(project, "commit", commit);
+  await write(mem, "/a.md", "b");
+  // (webrun-vcs' `add` looks into it)
+  listed.length = 0;
+  await perform(project, "status", {});
+  await perform(project, "diff", {});
+  expect(listed.length).toBeGreaterThan(0);
+  expect(listed.filter((l) => l.path.includes("node_modules"))).toEqual([]);
+  expect(listed.filter((l) => (l.options as { recursive?: boolean })?.recursive)).toEqual([]);
 });
 
 test("a request to a peer, and its answer, go between the halves in parts", async () => {
