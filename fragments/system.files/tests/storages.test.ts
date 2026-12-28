@@ -12,7 +12,7 @@ import { defineFragment, type FilesSpec, provide, type VaultRequest } from "@sta
 import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
@@ -28,7 +28,7 @@ import {
   Unmount,
   WriteFile,
 } from "../src/api.js";
-import { tempDir } from "./app.js";
+import { tempDir, testRuntime } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -328,4 +328,57 @@ test("a mount of before the kinds is configured by its backend's, its files kept
     title: "My notes",
     mountPoint: "mine",
   });
+});
+
+test("a browser folder keeps its name when only the title changes, however it was written", async () => {
+  const { app, run } = await runtime();
+  const specOf = async (name: string) =>
+    (await app.call("describe")).mounts.find((d: Json) => d.name === name).files;
+  await run(Mount, { name: "one", backend: "page-opfs", root: "my files" });
+  await run(Mount, { name: "two", backend: "page-opfs" });
+  for (const name of ["one", "two"]) await run(ConfigureMount, { name, title: "Renamed" });
+  expect((await specOf("one")).root).toBe("my files");
+  expect(await specOf("two")).not.toHaveProperty("root");
+  await run(ConfigureMount, { name: "one", values: { root: "other files" } });
+  expect((await specOf("one")).root).toBe("other-files");
+});
+
+test("a mount of the owner's this runtime does not show keeps its name and its secret", async () => {
+  const { app, run, vaultKeys } = await runtime();
+  const hidden = { name: "store-ann", mountPoint: "notes", files: { backend: "test-store" } };
+  // mounted in another runtime of theirs since this one woke
+  await run(ListStorageTypes);
+  await app.host.api("profile", "alice", "setSetting", "runtime/mounts", [hidden]);
+  const values = { account: "ann", secret: "right" };
+  const m = await run(MountStorage, { type: "store", title: "Ann", values });
+  expect(m.name).toBe("store-ann-2");
+  expect(await vaultKeys()).toEqual(["system.files/store-ann-2.secret"]);
+  const stored = (await app.host.api("profile", "alice", "getSetting", "runtime/mounts")) as Json[];
+  expect(stored.map((d) => d.name)).toEqual(["store-ann", "store-ann-2"]);
+  await expect(run(Mount, { name: "store-ann", backend: "page-opfs" })).rejects.toThrow(/mounted/);
+});
+
+test("a folder of the server the runtime itself declares gets another one", async () => {
+  const [a, b] = [tempDir(), tempDir()];
+  writeFileSync(join(b, "b.txt"), "b");
+  const { h, run } = await testRuntime({
+    mounts: [{ name: "disk", files: { backend: "node", root: a } }],
+  });
+  const change = { name: "disk", values: { root: b } };
+  // the owner's word, as for any storage outside the runtime
+  await expect(run(ConfigureMount, change)).rejects.toThrow();
+  await run(ConfigureMount, change, await h.login("alice"));
+  const { entries } = await run(ListFiles, { uri: "resource://disk" });
+  expect(entries.map((e) => e.name)).toEqual(["b.txt"]);
+});
+
+test("how a mount went is told to who asked for it, not to the others", async () => {
+  const { app, run } = await runtime();
+  const alice = new Subscriber("alice", await app.connect());
+  await run(ShowWorkbench);
+  await run(MountStorage, { type: "memory", title: "Payroll", values: {} });
+  const notes = (view: string) => (alice.model(view)?.notifications ?? []) as Json[];
+  await alice.until(() => notes(dialogsView("alice")).length === 1);
+  expect(notes(dialogsView("alice"))[0].message).toContain("Payroll");
+  expect(notes(WORKBENCH_VIEW)).toEqual([]);
 });

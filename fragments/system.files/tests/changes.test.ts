@@ -5,8 +5,10 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { registerFilesBackend } from "@statewalker/core.sdk/files";
+import { NodeFilesApi } from "@statewalker/webrun-files-node";
 import { expect, test } from "vitest";
-import { type ChangeBatch, Changes, WatchFiles, WriteFile } from "../src/api.js";
+import { type ChangeBatch, Changes, Reconnect, WatchFiles, WriteFile } from "../src/api.js";
 import { RT, tempDir, testRuntime, until } from "./app.js";
 
 const uris = (batches: ChangeBatch[]) => batches.flatMap((b) => b.uris);
@@ -106,4 +108,29 @@ test("each caller reads only the changes of what they see", async () => {
     "resource://notes/open.md",
   ]);
   expect(RT).toBe("alice/files");
+});
+
+test("a watched storage out of reach at Reconnect is watched again once it answers", async () => {
+  const root = tempDir();
+  let reachable = true;
+  registerFilesBackend("comes-and-goes", () => {
+    if (!reachable) throw new Error("out of reach");
+    return new NodeFilesApi({ rootDir: root });
+  });
+  const { run } = await testRuntime({
+    mounts: [{ name: "away", files: { backend: "comes-and-goes", root } }],
+  });
+  expect(await run(WatchFiles, { uri: "resource://away" })).toEqual({ watching: "scan" });
+  reachable = false;
+  expect(await run(Reconnect, { name: "away" })).toMatchObject({ status: { ok: false } });
+  reachable = true;
+  expect(await run(Reconnect, { name: "away" })).toMatchObject({ status: { ok: true } });
+  await new Promise((r) => setTimeout(r, 200)); // the scan's baseline
+  const { seq } = await run(Changes, {});
+  writeFileSync(join(root, "new.md"), "new");
+  const read = await until(
+    () => run(Changes, { since: seq }),
+    (r) => uris(r.batches).includes("resource://away/new.md"),
+  );
+  expect(uris(read.batches)).toContain("resource://away/new.md");
 });

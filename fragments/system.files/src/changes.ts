@@ -43,7 +43,7 @@ const uriOf = (project: Mount, path: string) =>
 interface Watch {
   count: number;
   watching: "watcher" | "scan";
-  timer: ReturnType<typeof setInterval>;
+  /** Ends it, once. */
   close(): void;
 }
 
@@ -182,18 +182,19 @@ class Stream implements ProjectChangesApi {
     if (!kept) return;
     const w = await kept;
     w.close();
-    try {
-      const { watching, timer, close } = await this.#start(this.#ws.mount(name));
-      Object.assign(w, { watching, timer, close });
-    } catch {
-      // out of reach: nobody watches it until it is opened again
-      this.#watches.delete(name);
-    }
+    const ended = () => {};
+    w.close = ended;
+    const next = await this.#start(this.#ws.mount(name), { waits: true });
+    // closed by its last watcher, or started by another call, in the meantime
+    if (this.#watches.get(name) !== kept || w.close !== ended) return next.close();
+    w.watching = next.watching;
+    w.close = next.close;
   }
 
   /** Watches a mount's storage: a storage a page holds is scanned here, through the page; any
-   * other is polled in the files instance, which watches it with the host's watcher or scans it. */
-  async #start(project: Mount): Promise<Watch> {
+   * other is polled in the files instance, which watches it with the host's watcher or scans it.
+   * With `waits`, one out of reach is asked until it answers, instead of refused. */
+  async #start(project: Mount, { waits = false } = {}): Promise<Watch> {
     const spec = storageOf(project);
     const key = JSON.stringify(spec);
     const interval = Number(await project.require(Settings).get(`${ID}/scan-interval`)) || 2000;
@@ -215,18 +216,24 @@ class Stream implements ProjectChangesApi {
           () => {},
         );
     }
-    const first = await poll();
-    if (first.watching === "watcher") heard = (paths) => this.outside(key, paths);
-    // a storage already watched (another mount on it) answers what its watcher has seen since
-    // the last poll: delivered, not dropped; a scan's first poll is its baseline, none
-    if (first.paths.length) heard(first.paths);
+    /** One poll: its changes delivered. A storage already watched (another mount on it) answers what
+     * its watcher has seen since the last one; a scan's first is its baseline, none. */
+    const polled = async () => {
+      const { watching, paths } = await poll();
+      if (watching === "watcher") heard = (all) => this.outside(key, all);
+      if (paths.length) heard(paths);
+      return watching;
+    };
+    const watching = await polled().catch((e) => {
+      if (!waits) throw e;
+      return "scan" as const;
+    });
     let busy = false;
     const timer = setInterval(async () => {
       if (busy) return;
       busy = true;
       try {
-        const { paths } = await poll();
-        if (paths.length) heard(paths);
+        await polled();
       } catch (e) {
         console.error(`system.files: watching ${project.root} failed:`, e);
       } finally {
@@ -236,8 +243,7 @@ class Stream implements ProjectChangesApi {
     (timer as { unref?: () => void }).unref?.();
     return {
       count: 0,
-      watching: first.watching,
-      timer,
+      watching,
       close: () => {
         clearInterval(timer);
         stop();

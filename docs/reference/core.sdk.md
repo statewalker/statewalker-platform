@@ -294,6 +294,8 @@ A host that has identified a peer of a mesh passes this on to its Worker in a si
 
 A person mounts a storage through its kind: [system.files](../../fragments/system.files/README.md)' `StorageTypes` says what its form asks for.
 
+A person mounts a storage through its kind: [system.files](../../fragments/system.files/README.md)' `StorageTypes` says what its form asks for.
+
 ## Views and the page's half
 
 `./a2ui` describes views as [A2UI](https://a2ui.org/) components; it draws nothing. It also holds the views fragments share: `Editor`, which every editing fragment provides, with `editorRef`, `editorHead` and `watchesOwn`.

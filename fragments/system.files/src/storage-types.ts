@@ -3,7 +3,7 @@
 // person's browser keeps (its private storage, a folder of their computer), served by their page.
 // Fragments bring the others, each with its backend (S3: system.s3).
 
-import { provide } from "@statewalker/core.sdk";
+import { type FilesSpec, provide } from "@statewalker/core.sdk";
 import { type StorageType, StorageTypes } from "./api.js";
 
 const text = (value: unknown) => String(value ?? "").trim();
@@ -14,6 +14,11 @@ const folderName = (value: unknown) =>
     .replace(/[^\p{L}\p{N}._-]+/gu, "-")
     .replace(/^[.-]+|-+$/g, "");
 
+/** The root of a storage told by its name alone: a mount's own keeps what it says, nothing too (its
+ * files are where they were); a new one gets the mount's name. */
+const rootOf = (spec: FilesSpec | undefined, name: string) =>
+  !spec ? { root: name } : spec.root === undefined ? {} : { root: spec.root };
+
 const TYPES: StorageType[] = [
   {
     id: "memory",
@@ -23,7 +28,7 @@ const TYPES: StorageType[] = [
     order: 10,
     backend: "memory",
     parameters: [],
-    toSpec: (_, { name, spec }) => ({ backend: "memory", root: spec?.root ?? name }),
+    toSpec: (_, { name, spec }) => ({ backend: "memory", ...rootOf(spec, name) }),
     fromSpec: () => ({}),
     describe: () => "memory",
   },
@@ -43,7 +48,10 @@ const TYPES: StorageType[] = [
     ],
     toSpec: ({ root }, { name, spec }) => ({
       backend: "page-opfs",
-      root: folderName(root) || spec?.root || name,
+      // a folder left as it was keeps its very name: a new one would be another, empty folder
+      ...(spec && text(root) === text(spec.root)
+        ? rootOf(spec, name)
+        : { root: folderName(root) || spec?.root || name }),
     }),
     fromSpec: ({ root }) => ({ root: root ?? "" }),
     describe: ({ root }) => `browser: ${root ?? ""}`,
@@ -68,7 +76,7 @@ const TYPES: StorageType[] = [
     order: 80,
     backend: "sqlite",
     parameters: [],
-    toSpec: (_, { name, spec }) => ({ backend: "sqlite", root: spec?.root ?? name }),
+    toSpec: (_, { name, spec }) => ({ backend: "sqlite", ...rootOf(spec, name) }),
     fromSpec: () => ({}),
     describe: () => "database",
   },
