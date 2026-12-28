@@ -23,6 +23,7 @@ import {
   type DebuggerTarget,
   debuggerAction,
   ENGINE_API_METHODS,
+  evaluateCel,
   formatRunFolderUri,
   type HistoryEntry,
   isRunId,
@@ -44,12 +45,15 @@ import {
   startForm,
   webrunVcs,
 } from "@statewalker/fsm.process";
-import { type AgentStepAnswer, answerStep, useAgents } from "./agents.js";
+import { answerStep, useAgents } from "./agents.js";
 import {
   type AddressedRequest,
+  type AgentStepAnswer,
   type DebugControl,
   type DebuggerPanelRead,
   type EngineApi,
+  type Evaluated,
+  type Evaluation,
   type FilesArchive,
   type JobLog,
   type LibraryProcess,
@@ -63,16 +67,8 @@ import {
 } from "./api.js";
 import { type RunDefinition, runOf } from "./debug-model.js";
 import type { Run } from "./debug-run.js";
-import {
-  addressedTo,
-  type EngineHost,
-  engineOf,
-  grants,
-  HOST,
-  type Level,
-  type LibrarySet,
-  useLibrary,
-} from "./engine.js";
+import { type EngineHost, engineOf, HOST, type LibrarySet, useLibrary } from "./engine.js";
+import { addressedTo, grants, type Level } from "./grants.js";
 import { LIBRARIES } from "./library/index.js";
 import {
   all,
@@ -789,6 +785,18 @@ const methods = {
       status: info.status,
       control: info.live ? await api.control(run) : null,
     };
+  },
+  /** The debugger's expressions (watches, breakpoints' conditions), each over the data given with
+   * it, in the engine's own expression language. */
+  evaluate: (_ctx, who: Principal, asked: Evaluation[]): Evaluated[] => {
+    needDebug(who);
+    return asked.map(({ expression, context }) => {
+      try {
+        return { value: evaluateCel(expression, context) ?? null };
+      } catch (e) {
+        return { error: e instanceof Error ? e.message : String(e) };
+      }
+    });
   },
   /** A live act of the debugger on `run` (#483), as the member: does it, or throws its refusal. */
   debugControl: async (ctx, who: Principal, run: string, control: DebugControl): Promise<void> => {

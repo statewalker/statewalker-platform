@@ -2,6 +2,7 @@
 // that id, and the client half and assets it declares are files of the package.
 
 import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import {
   contractProblems,
@@ -10,6 +11,7 @@ import {
 } from "@statewalker/core.sdk";
 import { reloadsOn, type ViewChange } from "@statewalker/core.sdk/views";
 import * as engine from "@statewalker/fsm.process";
+import { rolldown } from "rolldown";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import { ItsRunChanged } from "../src/debugger.js";
@@ -133,4 +135,21 @@ test("it holds no API key: no secret setting, no vault, no provider's header (st
   }
   const pkg = JSON.parse(await readFile(new URL("../package.json", src), "utf8"));
   expect(JSON.stringify(pkg)).not.toMatch(/api[-_]?key|secret|Bearer/i);
+});
+
+test("the runtime half carries no engine and no library of processes", async () => {
+  const bundle = await rolldown({
+    input: fileURLToPath(new URL("index.ts", src)),
+    external: (id) => /^@statewalker\/core\.|^@statewalker\/system\.[^/]+\/api$|^node:/.test(id),
+    logLevel: "silent",
+  });
+  const { output } = await bundle.generate({ format: "esm" });
+  await bundle.close();
+  const modules = output.flatMap((o) =>
+    o.type === "chunk"
+      ? Object.entries(o.modules).flatMap(([id, m]) => (m.renderedLength ? [id] : []))
+      : [],
+  );
+  expect(modules.length).toBeGreaterThan(3);
+  expect(modules.filter((id) => /fsm\.process|vcs-|library\/(apps|examples)/.test(id))).toEqual([]);
 });

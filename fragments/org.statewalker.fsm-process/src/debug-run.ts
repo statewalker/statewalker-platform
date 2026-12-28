@@ -176,37 +176,52 @@ export function stepTarget(
   return Math.min(cursor + 1, last);
 }
 
-/** Evaluates a breakpoint's condition over an instance's data; throws when it cannot. */
-export type Evaluate = (expression: string, data: Data) => unknown;
-
-/** Whether step `i` hits `bp`. A condition that cannot be evaluated counts as a hit. */
-export function breakpointHit(
-  run: Run,
-  snapshots: Snapshot[],
-  i: number,
-  bp: DebugBreakpoint,
-  evaluate?: Evaluate,
-): boolean {
+/** Whether step `i` is one `bp` stops at, its condition aside. */
+export function breakpointHit(run: Run, i: number, bp: DebugBreakpoint): boolean {
   const step = run.steps[i];
   if (!step || !bp.enabled) return false;
   const def = run.instances[step.instance]?.def;
-  let hit: boolean;
-  if (bp.kind === "spawn") hit = step.spawned.some((id) => run.instances[id]?.def === bp.target);
-  else if (def !== bp.def) return false;
-  else hit = bp.kind === "event" ? step.event === bp.target : step.entered.includes(bp.target);
-  if (!hit || !bp.condition.trim() || !evaluate) return hit;
-  try {
-    return Boolean(evaluate(bp.condition, snapshots[i]?.data[step.instance] ?? {}));
-  } catch {
-    return true;
-  }
+  if (bp.kind === "spawn") return step.spawned.some((id) => run.instances[id]?.def === bp.target);
+  if (def !== bp.def) return false;
+  return bp.kind === "event" ? step.event === bp.target : step.entered.includes(bp.target);
 }
 
-/** The first breakpoint step `i` hits. */
-export const hitAt = (
+/** The first breakpoint step `i` hits, conditions aside. */
+export const hitAt = (run: Run, breakpoints: DebugBreakpoint[], i: number) =>
+  breakpoints.find((bp) => breakpointHit(run, i, bp));
+
+/** Evaluates breakpoints' conditions, each over its instance's data: whether each holds. */
+export type Evaluate = (asked: { condition: string; data: Data }[]) => Promise<boolean[]>;
+
+/** How many conditions are asked for at once: a breakpoint may be passed a thousand times, and most
+ * walks stop early. */
+const AT_ONCE = 16;
+
+/** The first of `steps` a breakpoint stops at, its condition holding, and that breakpoint. */
+export async function firstHit(
   run: Run,
-  snapshots: Snapshot[],
   breakpoints: DebugBreakpoint[],
-  i: number,
-  evaluate?: Evaluate,
-) => breakpoints.find((bp) => breakpointHit(run, snapshots, i, bp, evaluate));
+  steps: number[],
+  evaluate: Evaluate,
+): Promise<{ step: number; bp: DebugBreakpoint } | undefined> {
+  const hits = steps.flatMap((step) =>
+    breakpoints.filter((bp) => breakpointHit(run, step, bp)).map((bp) => ({ step, bp })),
+  );
+  if (!hits.some(({ bp }) => bp.condition.trim())) return hits[0];
+  const snapshots = snapshotsOf(run);
+  for (let from = 0; from < hits.length; from += AT_ONCE) {
+    const some = hits.slice(from, from + AT_ONCE);
+    const asked = some.filter(({ bp }) => bp.condition.trim());
+    const held = asked.length
+      ? await evaluate(
+          asked.map(({ step, bp }) => ({
+            condition: bp.condition,
+            data: snapshots[step]?.data[run.steps[step]?.instance ?? ""] ?? {},
+          })),
+        )
+      : [];
+    const hit = some.find((h) => !h.bp.condition.trim() || held[asked.indexOf(h)]);
+    if (hit) return hit;
+  }
+  return undefined;
+}

@@ -213,12 +213,15 @@ export function codeIdOf(fragmentId: string, manifest: ArchiveManifest): string 
   return `${fragmentId}@${half.hash}${declared(manifest).includes("LOADER") ? "+loader" : ""}`;
 }
 
-/** Archive `id`@`hash` of `owner`, from the host's store. */
+/** Archive `id`@`hash` of `owner`, from the host's store: its manifest and its server half. */
 async function readArchive(env: SupervisorEnv, owner: string, id: string, hash: string) {
   if (!env.STORE) throw new Error("This host has no archive store (STORE)");
-  const archive = (await env.STORE.getByName(STORE_OBJECT).call("get", [owner, id, hash])) as
-    | StoredArchive
-    | undefined;
+  const archive = (await env.STORE.getByName(STORE_OBJECT).call("get", [
+    owner,
+    id,
+    hash,
+    ["server"],
+  ])) as StoredArchive | undefined;
   if (!archive) throw new Error(`No archive ${id}@${hash} in the store`);
   return archive;
 }

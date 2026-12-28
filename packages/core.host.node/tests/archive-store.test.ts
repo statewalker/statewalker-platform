@@ -7,12 +7,15 @@
 
 import { createHash } from "node:crypto";
 import {
+  ArchiveStoreCell,
   compareArchiveVersions,
+  RUNTIME_CODE_LIMIT,
+  SERVER_CODE_LIMIT,
   type StoredArchive,
-  WORKER_CODE_LIMIT,
 } from "@statewalker/core.host";
 import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
+import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { expect, test, vi } from "vitest";
 import { testApplication } from "../src/testing.js";
 
@@ -66,27 +69,69 @@ test("an archive is uploaded with its hashes checked, then listed and read by id
   await app.host.close();
 }, 60_000);
 
-test("an archive whose code is over the limit of a fragment is refused; its client is not counted", async () => {
+/** `made` with the half `name` of its own, whose code is `code`. */
+function withHalf(made: StoredArchive, name: "server" | "client", code: string): StoredArchive {
+  const hash = hash16(code);
+  const half = { file: `${name}.${hash}.js`, hash, imports: [] };
+  return {
+    manifest: { ...made.manifest, halves: { ...made.manifest.halves, [name]: half } },
+    files: { ...made.files, [half.file]: code },
+  };
+}
+
+test("a half over its limit is refused; the client half has none", async () => {
   const app = await testApplication([], { offered: [counted] });
-  const fits = archive(ID, "1.0.0", "x".repeat(WORKER_CODE_LIMIT));
-  const client = "y".repeat(1000);
-  const half = { file: `client.${hash16(client)}.js`, hash: hash16(client), imports: [] };
-  fits.manifest.halves.client = half;
-  fits.files[half.file] = client;
-  expect(await app.call("uploadArchive", fits)).toMatchObject({ id: ID, version: "1.0.0" });
+  const upload = (a: StoredArchive) => app.call("uploadArchive", a);
+  const largest = withHalf(
+    archive(ID, "1.0.0", "x".repeat(RUNTIME_CODE_LIMIT)),
+    "server",
+    "y".repeat(SERVER_CODE_LIMIT),
+  );
+  expect(await upload(largest)).toMatchObject({ id: ID, version: "1.0.0" });
   // bytes count, not characters
-  const over = archive(ID, "1.1.0", `${"x".repeat(WORKER_CODE_LIMIT - 1)}é`);
-  await expect(app.call("uploadArchive", over)).rejects.toThrow(/org\.example\.counted.*split/);
-  // a server half of its own counts with the runtime half
-  const two = archive(ID, "1.2.0", "x".repeat(WORKER_CODE_LIMIT - 10));
-  const code = "z".repeat(11);
-  const server = { file: `server.${hash16(code)}.js`, hash: hash16(code), imports: [] };
-  two.manifest.halves.server = server;
-  two.files[server.file] = code;
-  await expect(app.call("uploadArchive", two)).rejects.toThrow(/split/);
-  expect(await app.call("archives")).toHaveLength(1);
+  await expect(
+    upload(archive(ID, "1.1.0", `${"x".repeat(RUNTIME_CODE_LIMIT - 1)}é`)),
+  ).rejects.toThrow(/org\.example\.counted.*runtime code.*server part/);
+  await expect(upload(withHalf(v1, "server", "y".repeat(SERVER_CODE_LIMIT + 1)))).rejects.toThrow(
+    /server code.*split/,
+  );
+  expect(await upload(withHalf(v1, "client", "z".repeat(SERVER_CODE_LIMIT + 1)))).toMatchObject({
+    version: "1.0.0",
+  });
+  expect(await app.call("archives")).toHaveLength(2);
   await app.host.close();
 }, 60_000);
+
+test("an archive's code is kept in rows under 2 MB, read by half, and removed with it", async () => {
+  const rows = newFakeDoStorage();
+  const store = new ArchiveStoreCell(rows);
+  // every character of the worst kinds: three bytes, a pair, one escaped in six
+  const client = "€😀\u0001x".repeat(900_000);
+  const made = withHalf(withHalf(v1, "server", "server();"), "client", client);
+  const { hash } = await store.put("alice", made);
+  const sizes = () =>
+    rows.sql
+      .exec("SELECT max(length(cast(v AS BLOB))) AS size, count(*) AS n FROM kv")
+      .toArray()[0] as { size: number; n: number };
+  expect(sizes().size).toBeLessThan(2_000_000);
+  expect(store.get("alice", ID, hash)).toEqual(made);
+  expect(store.client("alice", ID, hash)?.code).toBe(client);
+  expect(Object.keys(store.get("alice", ID, hash, ["server"])?.files ?? {})).toEqual([
+    made.manifest.halves.server?.file,
+  ]);
+  store.remove("alice", ID, hash);
+  expect(sizes().n).toBe(0);
+});
+
+test("an archive kept in one row, as an earlier release wrote it, is read, listed and removed", () => {
+  const store = new ArchiveStoreCell(newFakeDoStorage());
+  const hash = "0123456789abcdef";
+  store.kv.put(`archive/alice/${ID}@${hash}`, v1);
+  expect(store.get("alice", ID, hash)).toEqual(v1);
+  expect(store.list("alice")).toEqual([{ id: ID, version: "1.0.0", hash, runtimes: [] }]);
+  store.remove("alice", ID, hash);
+  expect(store.list("alice")).toEqual([]);
+});
 
 test("install, upgrade and remove change the resolved section and the repository version", async () => {
   const app = await testApplication([], { offered: [counted] });

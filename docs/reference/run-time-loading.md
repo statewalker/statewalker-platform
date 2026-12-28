@@ -28,23 +28,31 @@ An archive is a folder with `fragment.json` and one module per half:
 
 `fragment.json` has the fragment's id and version, and each half's file, SHA-256 hash and remaining imports. The same source always gives the same hashes.
 
-The platform's modules (`@statewalker/core.*`, and the `/api` entries of other fragments) are not bundled. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Every other library is bundled in. The client half imports the modules the page shares, listed in `PAGE_SPECIFIERS`, and bundles the rest.
+The platform's modules (`@statewalker/core.*`, the `/api` entries of other fragments, and the readers of texts `@statewalker/system.files/content`, `/embeds` and `/embedded-calls`) are not bundled. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Every other library is bundled in. The client half imports the modules the page shares, listed in `PAGE_SPECIFIERS`, and bundles the rest.
 
 The code is minified. Classes keep their names, functions do not.
 
 ### The size limit
 
-**A fragment has at most 4.5 MB of code for Workers**: its `runtime` and `server` halves together, minified and not compressed (`WORKER_CODE_LIMIT`, 4,500,000 bytes). The build fails over it, and the archive store refuses the upload. Split a larger fragment into several.
+Each half that a Worker loads has its own limit, minified and not compressed. The build fails over it, and the archive store refuses the upload.
 
-- workerd and Cloudflare load no Worker over 64 MiB. The runtime's Worker holds the `runtime` halves of all the fragments installed in it, so there is room for at least 14 of the largest ones.
-- The `client` half is not counted: the page loads it. But the store keeps an archive as one database row, and Cloudflare allows 8 MB for a row, so an archive with a very large client half can't be uploaded there.
-- `pnpm run archives` prints the sizes of this repository's fragments. The largest is `org.statewalker.git` (4.0 MB, almost all of it in the `server` half).
+| Half | At most | Why |
+| --- | --- | --- |
+| `runtime` | 1 MB (`RUNTIME_CODE_LIMIT`) | It runs in the application's own object, with those of all the other fragments |
+| `server` | 16 MB (`SERVER_CODE_LIMIT`) | It is a Worker of its own |
+| `client` | None | The page loads it, not a Worker |
+
+- Keep the `runtime` half small: declarations, access checks and calls to the server part. Libraries belong in the server part. When that is over its limit, split the fragment into several.
+- A fragment without a server entry of its own has one module for both halves, so the limit of the `runtime` half holds.
+- workerd and Cloudflare load no Worker over 64 MiB, and on Cloudflare a Worker has 128 MB of memory for its code and its work together.
+- An upload is one call, which carries at most 32 MB: all halves together.
+- `pnpm run archives` prints the sizes of this repository's fragments. The largest `runtime` half is `org.statewalker.javascript` (133 KB), the largest `server` half `org.statewalker.git` (3.9 MB).
 
 `buildRepositoryArchives(folders)` builds many fragments against one set of shared modules.
 
 ## The archive store
 
-`ArchiveStoreCell` keeps the archives of a host, by fragment and content. It checks each module against its hash on upload, and the fragment's code against [the size limit](#the-size-limit). It knows which runtimes use an archive, and refuses to remove one in use.
+`ArchiveStoreCell` keeps the archives of a host, by fragment and content. It checks each module against its hash on upload, and each half against [its size limit](#the-size-limit). A module is kept in parts of 250,000 characters, for a host allows 2 to 8 MB in one database row. It knows which runtimes use an archive, and refuses to remove one in use.
 
 An owner sees, installs and removes only the archives they uploaded.
 

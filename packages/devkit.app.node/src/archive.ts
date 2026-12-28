@@ -28,11 +28,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, isBuiltin as isNodeBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  type ArchiveHalf,
-  type ArchiveManifest,
-  checkWorkerCodeSize,
-} from "@statewalker/core.host";
+import { type ArchiveHalf, type ArchiveManifest, checkCodeSize } from "@statewalker/core.host";
 import type { AnyFragment } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
@@ -56,12 +52,19 @@ export interface SharedModules {
   bytes: number;
 }
 
-/** The core packages, and the token modules (`/api`) of the platform's fragments. */
-const PLATFORM = [/^@statewalker\/core\./, /^@statewalker\/(system|fragment)\.[^/]+\/api$/];
+/** The core packages, the token modules (`/api`) of the platform's fragments, and the readers of
+ * texts of `system.files`: the fragments that show a Markdown text or read a type of file need them
+ * in the runtime, which has their parsers once. */
+const PLATFORM = [
+  /^@statewalker\/core\./,
+  /^@statewalker\/(system|fragment)\.[^/]+\/api$/,
+  /^@statewalker\/system\.files\/(content|embeds|embedded-calls)$/,
+];
 
 /** Whether `specifier` names a platform module, which the host provides (not the fragment): a core
- * package or a fragment's `/api`. Another fragment's other entries (`fragment.git/project`) are library
- * code, bundled into the archive that imports them. */
+ * package, a fragment's `/api`, or a reader of texts (`system.files/content`). Another fragment's
+ * other entries (`fragment.git/project`) are library code, bundled into the archive that imports
+ * them. */
 export function isHostSpecifier(specifier: string): boolean {
   return PLATFORM.some((p) => p.test(specifier));
 }
@@ -76,7 +79,7 @@ export function isRuntimeBuiltin(id: string): boolean {
 const isBuiltin = isRuntimeBuiltin;
 const CONDITIONS = ["workerd", "worker", "import", "module", "default"];
 
-/** Archives are minified: a fragment's code has a limit (`WORKER_CODE_LIMIT`), and comments and long
+/** Archives are minified: a fragment's code has a limit (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`), and comments and long
  * local names are not worth it. Class names stay: libraries compare `constructor.name`
  * (`@statewalker/vcs-core`'s staging edits), and errors show them. */
 const CLASS_NAMES = { function: false, class: true };
@@ -158,8 +161,8 @@ function write(
  * Builds the fragment in `folder` (its `package.json` and `src/index.ts`) alone into an archive
  * in `out` (default `<folder>/dist/archive`). The definition is imported to read its id
  * and client, from a copy in `<folder>/dist`, where its platform modules resolve. `shared`: the specifiers the
- * host's shared-modules map provides. A fragment whose runtime and server code is over
- * `WORKER_CODE_LIMIT` fails.
+ * host's shared-modules map provides. A half over its limit
+ * (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`) fails.
  */
 export async function buildFragmentArchive(
   folder: string,
@@ -233,7 +236,7 @@ export async function buildFragmentArchive(
     ...(definition.bindings?.loader ? { bindings: { loader: true as const } } : {}),
   };
   // the store refuses a fragment over the limit: its author learns it here
-  checkWorkerCodeSize({ manifest, files });
+  checkCodeSize({ manifest, files });
   writeFileSync(join(dir, "fragment.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return { manifest, dir };
 }

@@ -8,7 +8,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { WORKER_CODE_LIMIT } from "@statewalker/core.host";
+import { RUNTIME_CODE_LIMIT, SERVER_CODE_LIMIT } from "@statewalker/core.host";
 import { afterAll, expect, test } from "vitest";
 import {
   buildFragmentArchive,
@@ -88,6 +88,9 @@ test("the platform's modules are host-provided; other libraries are the fragment
   expect(isHostSpecifier("@statewalker/core.sdk/a2ui")).toBe(true);
   expect(isHostSpecifier("@statewalker/system.files/api")).toBe(true);
   expect(isHostSpecifier("@statewalker/fragment.git/api")).toBe(true);
+  // the readers of texts many fragments need in the runtime
+  for (const entry of ["content", "embeds", "embedded-calls"])
+    expect(isHostSpecifier(`@statewalker/system.files/${entry}`)).toBe(true);
   // another fragment's other entries are library code: bundled into the archive that imports them
   expect(isHostSpecifier("@statewalker/fragment.git/project")).toBe(false);
   expect(isHostSpecifier("@statewalker/system.files")).toBe(false);
@@ -189,16 +192,21 @@ test("an archive's code is minified, and its classes keep their names", async ()
   expect(built.nameOfEdit()).toBe("StagingEdit");
 });
 
-test("a fragment whose runtime and server code is over the limit fails, saying to split it", async () => {
-  // each half alone is within the limit, both together are not
-  const dir = join(tmp, "large");
-  cpSync(join(import.meta.dirname, "fixtures", "archive-split"), dir, { recursive: true });
-  const text = "x".repeat(WORKER_CODE_LIMIT / 2);
-  for (const half of ["index", "server"]) {
+test("a half over its limit fails, saying what to do with it", async () => {
+  const large = (name: string, half: "index" | "server", bytes: number) => {
+    const dir = join(tmp, name);
+    cpSync(join(import.meta.dirname, "fixtures", "archive-split"), dir, { recursive: true });
     const file = join(dir, `src/${half}.ts`);
+    const text = "x".repeat(bytes);
     writeFileSync(file, `${readFileSync(file, "utf8")}\nexport const large = "${text}";\n`);
-  }
-  await expect(buildFragmentArchive(dir, { shared: SHARED })).rejects.toThrow(
-    /org\.example\.split.*4\.51 MB.*4\.50 MB.*split/,
+    return buildFragmentArchive(dir, { shared: SHARED });
+  };
+  // the runtime half's limit is not the server half's
+  await expect(large("large-server", "server", RUNTIME_CODE_LIMIT + 1)).resolves.toBeDefined();
+  await expect(large("larger-server", "server", SERVER_CODE_LIMIT)).rejects.toThrow(
+    /org\.example\.split.*server code is 16\.01 MB.*16\.00 MB.*split/,
+  );
+  await expect(large("large-runtime", "index", RUNTIME_CODE_LIMIT)).rejects.toThrow(
+    /org\.example\.split.*runtime code is 1\.01 MB.*1\.00 MB.*server part/,
   );
 });

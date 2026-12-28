@@ -2505,6 +2505,9 @@ importers:
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.5.0
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
@@ -4340,6 +4343,9 @@ importers:
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.5.0
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)

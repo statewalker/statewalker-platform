@@ -22,7 +22,7 @@ import {
   type ResourceAccess,
 } from "@statewalker/core.sdk";
 import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
-import { type AgentStepRequest, isAgentStepRequest } from "./agents.js";
+import { type AgentStepRequest, isAgentStepRequest } from "./agent-step.js";
 import { Engine, ID, runUri } from "./api.js";
 
 /** The run's owner's access to it now: their level, narrowed by the rules on the run. Throws for
@@ -48,7 +48,7 @@ export async function agentStep(
   const ws = scope.workspace;
   if (!ws.registry.has(Model.id))
     throw new Error("No model provider in this application: the agent takes no step");
-  const model = ws.require(Model);
+  const model = ws.requireFor(Model, undefined);
   if (!(await model.ready()))
     throw new Error("The model provider is not set: the owner's model and key are needed");
   return model.step(request.step, { caller: request.owner });

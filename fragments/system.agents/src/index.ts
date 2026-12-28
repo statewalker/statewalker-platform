@@ -4,8 +4,8 @@
 // by the host; the embedding host (host.ts) gives them the runtime's members, its files under the
 // path rules for agents, and the owner's model and key; the `Agents` adapter (agents.ts) runs a
 // member's turns through the fragment's instance (server.ts); the `Model` adapter (model.ts) sends
-// one-shot requests of the owner's model through the harness's model gateway, in the runtime, for
-// fragments running their own loop (statewalker/statewalker-root#944). On a host that binds no class
+// one-shot requests of the owner's model through the harness's model gateway, in the fragment's instance
+// (gateway.ts), for fragments running their own loop (statewalker/statewalker-root#944). On a host that binds no class
 // (plain Node) the status says "unavailable" and every send does; `Model` works there too.
 
 import {
@@ -13,7 +13,6 @@ import {
   command,
   declare,
   defineFragment,
-  provide,
   Settings as SettingsApi,
   setting,
   settingsGroup,
@@ -27,6 +26,7 @@ import {
   GetAgentsStatus,
   ID,
   Model,
+  type ModelApi,
   OBJECT_NAMES,
   SetProviderKey,
   VAULT_KEY,
@@ -67,7 +67,7 @@ export default defineFragment({
     // token the harness reads their files through; the fragment's instance only keeps sessions, as
     // the runtime's own work
     adapter<AgentsApi, typeof server>(Agents, (f) => agents(f.workspace, f.asRuntime().server)),
-    provide(Model, { level: "workspace", create: (workspace) => model(workspace) }),
+    adapter<ModelApi, typeof server>(Model, (f) => model(f.workspace, f.asRuntime().server)),
     command(GetAgentsStatus, async (ctx) => ctx.get(Agents).status()),
     // the owner's vault, written under the caller's token (an admin's, and the owner's alone)
     command(SetProviderKey, async (ctx, { key }) => {

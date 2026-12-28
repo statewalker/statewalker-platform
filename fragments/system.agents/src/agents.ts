@@ -37,6 +37,7 @@ import {
   workspaceOf,
 } from "./host.js";
 import type { HarnessAnswer, HarnessApi, HarnessCall } from "./server.js";
+import { SECRET } from "./vars.js";
 
 /** What the owner's provider kinds speak, and their defaults. */
 const PROVIDERS = {
@@ -51,8 +52,6 @@ export type ProviderKind = keyof typeof PROVIDERS;
 type Model = NonNullable<Awaited<ReturnType<typeof ownerModel>>>;
 export const isProvider = (p: string): p is ProviderKind => Object.hasOwn(PROVIDERS, p);
 
-/** The harness's secret holding the owner's key. */
-export const SECRET = "SYSTEM_AGENTS_MODEL_KEY";
 /** The agent a member's turns run as, in their token's narrowing. */
 const AGENT = ID;
 /** The project a session is in when the runtime has none (a chat with no files). */

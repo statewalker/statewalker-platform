@@ -78,7 +78,7 @@ const code = { owner: "alice", archive: "feedfeedfeedfeed" };
 
 test("an instance runs the archive it was created with, in the worker of its fragment's facets", async () => {
   const { result, asked } = await run(await eventOf({ code }), archive);
-  expect(asked).toEqual([["alice", ID, code.archive]]);
+  expect(asked).toEqual([["alice", ID, code.archive, ["server"]]]);
   expect(result).toEqual({
     id: codeIdOf(ID, archive.manifest),
     name: "WorkflowRunner",

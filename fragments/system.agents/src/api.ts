@@ -221,7 +221,8 @@ export interface ModelApi {
   ready(): Promise<boolean>;
   /** One request through the harness's model gateway on the owner's model and key; the key is
    * cut out of what it answers. `caller` is who it is for, recorded with its usage. Throws why
-   * there is no answer. It runs in the runtime, so on every host, plain Node too. */
+   * there is no answer. The fragment's server part makes it, so it works on every host, plain Node
+   * too. */
   step(step: ModelStep, options?: { caller?: string }): Promise<ModelStepAnswer>;
 }
 
