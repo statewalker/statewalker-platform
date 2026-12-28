@@ -29,8 +29,9 @@ async function main() {
   for (const a of archives) {
     const size = (f?: string) => (f ? kib(statSync(join(a.dir, f)).size) : "–");
     const { runtime, server, client } = a.manifest.halves;
+    const own = server && server.file !== runtime.file;
     console.log(
-      `${a.manifest.id}@${a.manifest.version}: runtime ${size(runtime.file)}${server ? " (server)" : ""}, client ${size(client?.file)}`,
+      `${a.manifest.id}@${a.manifest.version}: runtime ${size(runtime.file)}, server ${own ? size(server.file) : server ? "in runtime" : "–"}, client ${size(client?.file)}`,
     );
   }
   for (const f of failures) console.error(`FAILED ${f.folder}: ${f.error}`);

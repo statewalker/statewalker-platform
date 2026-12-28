@@ -28,7 +28,11 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, isBuiltin as isNodeBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ArchiveHalf, ArchiveManifest } from "@statewalker/core.host";
+import {
+  type ArchiveHalf,
+  type ArchiveManifest,
+  checkWorkerCodeSize,
+} from "@statewalker/core.host";
 import type { AnyFragment } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
@@ -72,6 +76,12 @@ export function isRuntimeBuiltin(id: string): boolean {
 const isBuiltin = isRuntimeBuiltin;
 const CONDITIONS = ["workerd", "worker", "import", "module", "default"];
 
+/** Archives are minified: a fragment's code has a limit (`WORKER_CODE_LIMIT`), and comments and long
+ * local names are not worth it. Class names stay: libraries compare `constructor.name`
+ * (`@statewalker/vcs-core`'s staging edits), and errors show them. */
+const CLASS_NAMES = { function: false, class: true };
+const MINIFY = { compress: { keepNames: CLASS_NAMES }, mangle: { keepNames: CLASS_NAMES } };
+
 /** One entry bundled alone: its code and the bare imports it keeps. */
 async function bundle(
   cwd: string,
@@ -102,7 +112,11 @@ async function bundle(
     },
   });
   try {
-    const { output } = await build.generate({ format: "esm", codeSplitting: false });
+    const { output } = await build.generate({
+      format: "esm",
+      codeSplitting: false,
+      minify: MINIFY,
+    });
     const chunk = output.find((o) => o.type === "chunk");
     if (chunk?.type !== "chunk") throw new Error(`${input}: no module was built`);
     const all = [...new Set([...chunk.imports, ...chunk.dynamicImports])].sort();
@@ -144,7 +158,8 @@ function write(
  * Builds the fragment in `folder` (its `package.json` and `src/index.ts`) alone into an archive
  * in `out` (default `<folder>/dist/archive`). The definition is imported to read its id
  * and client, from a copy in `<folder>/dist`, where its platform modules resolve. `shared`: the specifiers the
- * host's shared-modules map provides.
+ * host's shared-modules map provides. A fragment whose runtime and server code is over
+ * `WORKER_CODE_LIMIT` fails.
  */
 export async function buildFragmentArchive(
   folder: string,
@@ -180,6 +195,7 @@ export async function buildFragmentArchive(
       `${pkg.name}: imports ${[...missing].map((s) => `"${s}"`).join(", ")}, which the shared modules don't provide`,
     );
   const runtimeHalf = write(dir, "runtime", runtime);
+  const files = { [runtimeHalf.file]: runtime.code };
   // read the definition from a copy inside the fragment's folder, where its imports resolve,
   // whatever `out` is
   const probe = join(root, "dist", `.archive-probe-${runtimeHalf.hash}.js`);
@@ -194,8 +210,10 @@ export async function buildFragmentArchive(
   if (!definition?.id) throw new Error(`${pkg.name}: src/index.ts exports no fragment definition`);
   // the id names the archive; a rebuilt definition must keep it
   const halves: ArchiveManifest["halves"] = { runtime: runtimeHalf };
-  if (serverPart) halves.server = write(dir, "server", serverPart);
-  else if (definition.server) halves.server = runtimeHalf;
+  if (serverPart) {
+    halves.server = write(dir, "server", serverPart);
+    files[halves.server.file] = serverPart.code;
+  } else if (definition.server) halves.server = runtimeHalf;
   if (definition.client) {
     const client = await bundle(
       root,
@@ -214,6 +232,8 @@ export async function buildFragmentArchive(
     // the bindings its facet's env may hold (statewalker/statewalker-root#981): the loader only
     ...(definition.bindings?.loader ? { bindings: { loader: true as const } } : {}),
   };
+  // the store refuses a fragment over the limit: its author learns it here
+  checkWorkerCodeSize({ manifest, files });
   writeFileSync(join(dir, "fragment.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return { manifest, dir };
 }
