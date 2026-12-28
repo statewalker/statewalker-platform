@@ -9,8 +9,8 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { CHECKPOINTS } from "../../src/api.js";
-import { logOf, statusOf } from "../../src/commands.js";
 import { GIT_DIR, openRepository } from "../../src/repo.js";
+import { logOf, statusOf } from "../../src/work.js";
 
 const enc = new TextEncoder();
 const write = (files: FilesApi, path: string, text: string) =>
@@ -37,15 +37,8 @@ async function run() {
   ).git.close();
   await write(files, "/a.txt", "one\n");
   await write(files, "/docs/readme.md", "# Readme\n");
-  const project = { name: "p" } as never;
   let git = await openRepository(files);
-  const before = await statusOf({
-    git,
-    files,
-    project,
-    visible: () => true,
-    tells: async () => true,
-  });
+  const before = await statusOf(git);
   await git.add().addFilepattern(".").call();
   const first = await git.commit().setMessage("first").setAuthor("page", "page@example.com").call();
   await write(files, "/a.txt", "one\ntwo\n");
@@ -57,14 +50,8 @@ async function run() {
     .call();
   git.close();
   git = await openRepository(files);
-  const after = await statusOf({
-    git,
-    files,
-    project,
-    visible: () => true,
-    tells: async () => true,
-  });
-  const log = await logOf({ git, files, project, visible: () => true, tells: async () => true });
+  const after = await statusOf(git);
+  const log = await logOf(git);
   git.close();
 
   // a checkpoints repository: its git directory in another storage, mounted beside the files

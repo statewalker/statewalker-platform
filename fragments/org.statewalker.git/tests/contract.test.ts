@@ -34,7 +34,7 @@ test("./repo opens a project's repository for other fragments (file-sync, statew
   };
   expect((pkg.exports["./repo"] as { source: string })?.source).toBe("./src/repo.ts");
   const repo = await import("../src/repo.js");
-  for (const name of ["projectOf", "accessOf", "serial", "openRepository", "withRepo"])
+  for (const name of ["projectOf", "accessOf", "serial", "openRepository"])
     expect(typeof (repo as Record<string, unknown>)[name], name).toBe("function");
 });
 

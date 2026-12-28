@@ -1,32 +1,93 @@
 // The git fragment's server half (its instance), its package's `./server` entry, built and loaded
-// apart from the runtime half: the checkpoints' storage, the instance's own `sqlite` FilesApi
-// served as the webrun-files-rpc protocol (as system.files serves a project's), so the
-// checkpoints never touch a project's files or its `.git` (statewalker-root#858).
+// apart from the runtime half: git's work, on webrun-vcs, over the project's files the runtime
+// half lends for one call (./repositories.ts). It stores the checkpoints: one hidden repository
+// per project in the instance's own `sqlite` FilesApi, so they never touch a project's files or
+// its `.git` (statewalker-root#858).
 
-import { defineServer, type ServerOf } from "@statewalker/core.sdk";
-import type { FilesApi } from "@statewalker/webrun-files";
-import {
-  type FilesRpc,
-  type FilesRpcServer,
-  newFilesRpcServer,
-} from "@statewalker/webrun-files-rpc";
-import type { CheckpointStoreApi } from "./api.js";
+import { CommandFailure, defineServer, type ServerOf } from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
+import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
+import { checkpoints } from "./checkpoint-work.js";
+import { type Ask, type Done, type Failure, type GitWorkApi, type Lent, PART } from "./halves.js";
+import { listedOnce } from "./listing.js";
+import { openRepository } from "./repo.js";
+import { transportsOf } from "./transports.js";
+import { making, operations, type Repo, WHOLE_TREE } from "./work.js";
 
-const servers = new WeakMap<FilesApi, FilesRpcServer>();
-
-/** The instance's storage of the checkpoints: one hidden repository per project, by name. */
+/** The instance's storage of the checkpoints: one hidden repository per project, by its URI. */
 export const STORAGE = { backend: "sqlite", root: "checkpoints" } as const;
 
+/** The project's files, each call answered by the runtime half. */
+const filesOf = (ask: Ask) =>
+  newFilesRpcClient({
+    rpc: new Proxy({} as FilesRpc, {
+      get:
+        (_, method) =>
+        (...args: unknown[]) =>
+          ask("files", method, args),
+    }),
+  });
+
+/** Why an operation failed, as data. A bug (a `TypeError`, …) is none: it is thrown. */
+function failureOf(e: unknown): Failure {
+  const bug =
+    e instanceof TypeError ||
+    e instanceof ReferenceError ||
+    e instanceof RangeError ||
+    e instanceof SyntaxError;
+  if (!(e instanceof Error) || bug) throw e;
+  if (e instanceof AuthError) return { kind: "auth", status: e.status, message: e.message };
+  if (e instanceof CommandFailure) return { kind: "declared", command: e.command, ...e.toJSON() };
+  return { kind: "refused", reason: e.message };
+}
+
+type Work<On> = (on: On, input: object) => Promise<Done<unknown>>;
+const own = <On>(all: object, name: string) =>
+  Object.hasOwn(all, name) ? (all as Record<string, Work<On>>)[name] : undefined;
+
 const methods = {
-  rpc: async ({ files }, method: string, args: unknown[]) => {
-    const fs = await files(STORAGE);
-    let rpc = servers.get(fs);
-    if (!rpc) {
-      rpc = newFilesRpcServer({ fs });
-      servers.set(fs, rpc);
+  async run({ ask: askRuntime, files: storages }, operation, lent: Lent, input) {
+    const { project, root } = lent;
+    const ask: Ask = (op, ...args) => askRuntime(op, [lent.token, ...args]);
+    const files = filesOf(ask);
+    try {
+      const make = own<typeof files>(making, operation);
+      if (make) return await make(files, input);
+      const onCheckpoints = own<Parameters<typeof checkpoints.takeCheckpoint>[0]>(
+        checkpoints,
+        operation,
+      );
+      if (onCheckpoints) {
+        const ahead = operation !== "listCheckpoints";
+        return await onCheckpoints(
+          {
+            files: await listedOnce(files, { ahead }),
+            project,
+            root,
+            storage: await storages(STORAGE),
+          },
+          input,
+        );
+      }
+      const work = own<Repo>(operations, operation);
+      if (!work) throw new TypeError(`No such operation: ${operation}`);
+      const listed = await listedOnce(files, { ahead: WHOLE_TREE.has(operation) });
+      const git = await openRepository(listed, project, {
+        transports: transportsOf(lent.mesh, ask),
+      });
+      try {
+        const give = async (part: Uint8Array) => {
+          for (let at = 0; at < part.length; at += PART)
+            await ask("part", part.slice(at, at + PART));
+        };
+        return await work({ git, files: listed, project, give }, input);
+      } finally {
+        await git.close?.();
+      }
+    } catch (e) {
+      return { failure: failureOf(e) };
     }
-    return (rpc[method as keyof FilesRpc] as (...a: unknown[]) => Promise<unknown>)(...args);
   },
-} satisfies ServerOf<CheckpointStoreApi>; // the checkpoints' storage, each method with its context
+} satisfies ServerOf<GitWorkApi>;
 
 export const server = defineServer(methods);
