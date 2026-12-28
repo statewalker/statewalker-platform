@@ -5,6 +5,10 @@ import { newCatalog, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import chatRuntime from "@statewalker/fragment.chat";
+import chatTexts from "@statewalker/fragment.chat/l10n";
+import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
+import { server as chatServer } from "@statewalker/fragment.chat/server";
 import plannerRuntime from "@statewalker/fragment.planner";
 import plannerPackage from "@statewalker/fragment.planner/package.json" with { type: "json" };
 import tallyRuntime from "@statewalker/fragment.tally";
@@ -30,6 +34,7 @@ import { assistantApp } from "./application.ts";
 const assistant = withServer(assistantRuntime, assistantServer, {
   version: assistantPackage.version,
 });
+const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
 const planner = withServer(plannerRuntime, undefined, { version: plannerPackage.version });
 const tally = withServer(tallyRuntime, tallyServer, { version: tallyPackage.version });
 const todos = withServer(todosRuntime, todosServer, { version: todosPackage.version });
@@ -43,6 +48,7 @@ export const catalog = newCatalog(
   [
     assistant,
     agents,
+    chat,
     planner,
     tally,
     todos,
@@ -52,5 +58,6 @@ export const catalog = newCatalog(
     l10nTexts,
     workbenchTexts,
     helpTexts,
+    chatTexts,
   ],
 );

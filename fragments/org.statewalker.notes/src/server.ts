@@ -1,25 +1,45 @@
 // The notes fragment's server part, its package's `./server` entry, built and loaded apart from
-// the runtime half: the notes, kept in the fragment's own instance (one per app runtime), so they
-// survive its sleep. It answers a missing note as the declared error "not-found", as data. It
-// knows no view: it announces each change as the typed change `NotesChanged`, and the views that
-// declare it reload.
+// the runtime half: when each quick note's file was added (a file knows only its last change), and
+// the notes themselves for an application with no project, kept in the fragment's own instance (one
+// per app runtime), so they survive its sleep. It answers a missing note as the declared error
+// "not-found", as data. It knows no view: it announces each change as the typed change
+// `NotesChanged`, and the views that declare it reload.
 
-import { changed, defineServer, failed, type ServerOf } from "@statewalker/core.sdk";
+import {
+  changed,
+  defineServer,
+  failed,
+  type ServerContext,
+  type ServerOf,
+} from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import { type Note, type NotesApi, NotesChanged } from "./api.js";
+import { type KeptNotesApi, type Note, NotesChanged } from "./api.js";
 
-/** Its stored state: the notes, and the sequence their ids come from. */
+/** Its stored state: the notes that are not files, the sequence their ids come from, and when each
+ * file was added, by its address. */
 const state = {
   notes: s.array(s.object({ id: s.string(), text: s.string(), at: s.number() }), { default: [] }),
   seq: s.integer({ default: 0 }),
+  added: s.record(s.number(), { default: {} }),
 };
 
+type Ctx = ServerContext<typeof state>;
+
+/** Now, after every note there is: two added at once keep their order. */
+const next = ({ state }: Ctx) =>
+  Math.max(
+    Date.now(),
+    ...Object.values(state.get("added")).map((at) => at + 1),
+    ...state.get("notes").map(({ at }) => at + 1),
+  );
+
 const methods = {
-  list: ({ state }): Note[] => state.get("notes"),
+  kept: ({ state }) => ({ notes: state.get("notes"), added: state.get("added") }),
   /** Adds a note of `text`, trimmed. */
-  add: ({ state, emit }, text: string): Note => {
+  add: (ctx, text: string): Note => {
+    const { state, emit } = ctx;
     const seq = state.get("seq") + 1;
-    const note: Note = { id: `n${seq}`, text: text.trim(), at: Date.now() };
+    const note: Note = { id: `n${seq}`, text: text.trim(), at: next(ctx) };
     state.put("seq", seq);
     state.put("notes", [...state.get("notes"), note]);
     emit(changed(NotesChanged, { added: note.id }));
@@ -37,6 +57,33 @@ const methods = {
     emit(changed(NotesChanged, { removed: id }));
     return note;
   },
-} satisfies ServerOf<NotesApi, typeof state>; // checked against the gateway's interface in api.ts
+  /** The note `id` is the file `uri` now. */
+  filed: ({ state }, id: string, uri: string, at: number): void => {
+    // when it was added first: a drop that fails after it leaves the note, which is filed again
+    state.put("added", { ...state.get("added"), [uri]: at });
+    state.put(
+      "notes",
+      state.get("notes").filter((n) => n.id !== id),
+    );
+  },
+  /** The file `uri` was added, the others being `there`: those gone are forgotten. */
+  added: (ctx, uri: string, there: string[]): number => {
+    const { state, emit } = ctx;
+    const at = next(ctx);
+    const known = state.get("added");
+    const left = there.flatMap((one) => {
+      const when = known[one];
+      return when === undefined ? [] : [[one, when] as const];
+    });
+    state.put("added", { ...Object.fromEntries(left), [uri]: at });
+    emit(changed(NotesChanged, { added: uri }));
+    return at;
+  },
+  gone: ({ state, emit }, uri: string): void => {
+    const { [uri]: _, ...left } = state.get("added");
+    state.put("added", left);
+    emit(changed(NotesChanged, { removed: uri }));
+  },
+} satisfies ServerOf<KeptNotesApi, typeof state>; // checked against the interface in api.ts
 
 export const server = defineServer(methods, { state });

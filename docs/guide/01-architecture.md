@@ -195,7 +195,7 @@ declaration in `api.ts` serves the menu, the view, the agent, MCP and HTTP.
 
 ## Examples
 
-- **The same split with a list**: `fragments/org.statewalker.notes` keeps its notes
+- **The same split with a list**: `fragments/org.statewalker.todos` keeps its todos
   in its server part and its commands, views and menus in the runtime half, the same split as
   hello with a list instead of a counter.
 - **A request that never reaches a server part**: the markdown fragment's `Outline` adapter

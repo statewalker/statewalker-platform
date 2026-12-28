@@ -19,10 +19,8 @@ import {
   AnswerApproval,
   Approvals,
   AskUser,
-  CHAT_TYPE,
   ChooseCommands,
   ClearSession,
-  chatView,
   FirstQuestions,
   GetContext,
   History,
@@ -30,7 +28,6 @@ import {
   type QuestionsApi,
   RunTurn,
   Send,
-  ShowChat,
   StopTurn,
   Suggested,
   Transcripts,
@@ -106,7 +103,7 @@ export const commands = () => [
         })
         .catch(why(Send)),
     );
-    // the Chat view's transcript (its view reloads on the change); the session is the harness's
+    // what was said, for the chat that takes it over; the session itself is the harness's
     await ctx.get(Transcripts).append(user, events);
     return { events };
   }),
@@ -253,31 +250,10 @@ export const commands = () => [
     }
     return { events: [] };
   }),
-  command(
-    ClearSession,
-    async (ctx) => {
-      const user = whose(ctx);
-      // the next message starts a new harness session; the old one stays there
-      await (await agentsOf(ctx)).agents?.clear(user);
-      return { events: await ctx.get(Transcripts).clear(user) };
-    },
-    { menu: { menu: "file", group: "new", order: 4 } },
-  ),
-  command(
-    ShowChat,
-    async (ctx) => {
-      const user = whose(ctx);
-      // asked here, as the caller: a view loads as the runtime, which sees every file
-      const { questions } = await ctx.runtime.run(FirstQuestions, {});
-      const views = ctx.get(Views);
-      const id = chatView(user);
-      const open = (await views.list()).includes(id);
-      const surfaceId = await views.open({ id, type: CHAT_TYPE, params: { user, questions } });
-      // open already: it takes the new questions. Not awaited: a view reloads after the action it
-      // runs, and `send` runs for a whole turn
-      if (open) void views.reload(surfaceId);
-      return { surfaceId };
-    },
-    { menu: { menu: "view", group: "assistant", icon: "book-open" } },
-  ),
+  command(ClearSession, async (ctx) => {
+    const user = whose(ctx);
+    // the next message starts a new harness session; the old one stays there
+    await (await agentsOf(ctx)).agents?.clear(user);
+    return { events: await ctx.get(Transcripts).clear(user) };
+  }),
 ];

@@ -216,8 +216,6 @@
       }
     }
   },
-  "CHAT_TYPE": "org.statewalker.assistant/chat",
-  "CHAT_VIEW": "chat",
   "ClearSession": {
     "kind": "command",
     "id": "org.statewalker.assistant/clear",
@@ -591,22 +589,6 @@
         "required": ["reason"],
         "description": "{reason}"
       }
-    }
-  },
-  "ShowChat": {
-    "kind": "command",
-    "id": "org.statewalker.assistant/show",
-    "title": "Chat",
-    "access": "read",
-    "output": {
-      "type": "object",
-      "properties": {
-        "surfaceId": {
-          "type": "string",
-          "description": "The view's surface"
-        }
-      },
-      "required": ["surfaceId"]
     }
   },
   "StopTurn": {

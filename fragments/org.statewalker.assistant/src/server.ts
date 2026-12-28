@@ -32,6 +32,12 @@ const methods = {
     ctx.emit(changed(TranscriptChanged, { user }));
     return events;
   },
+  drop: (ctx, user: string, count: number): SessionEvent[] => {
+    const left = read(ctx, user).slice(count);
+    write(ctx, user, left);
+    ctx.emit(changed(TranscriptChanged, { user }));
+    return left;
+  },
   clear: (ctx, user: string): SessionEvent[] => {
     const { emit } = ctx;
     write(ctx, user, []);

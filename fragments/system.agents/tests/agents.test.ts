@@ -7,15 +7,8 @@
 
 import type { Server } from "node:http";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
-import { Subscriber } from "@statewalker/core.host/testing";
 import { runOnHost } from "@statewalker/devkit.app.node/hosts";
-import {
-  ClearSession,
-  chatView,
-  History,
-  Send,
-  ShowChat,
-} from "@statewalker/fragment.assistant/api";
+import { ClearSession, History, Send } from "@statewalker/fragment.assistant/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -89,27 +82,13 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
     await run(alice, WriteFile, { uri: "resource://notes/secret/key.txt", text: "HIDDEN-42\n" });
     await alice("setRules", [{ path: "resource://notes/secret", mode: "hidden", agent: true }]);
 
-    // in the Chat view: the turn shows while it runs (the user's row, the view busy, while the
-    // model is held), then the answer comes and the turn's events stay
-    const tab = new Subscriber("alice", await h.connect(RT));
-    const view = chatView("alice");
-    await run(alice, ShowChat);
-    await tab.until(() => tab.model(view));
+    // a turn, while the model is held and after; the chat fragment's views show it as it runs
+    // (apps/chat/tests/agents.test.ts)
     const before = model.requests.length;
-    await tab.write(view, "/text", "HOLD chat");
-    const acting = tab.act(view, "send");
+    const sending = run(alice, Send, { text: "HOLD chat" });
     await model.held("chat");
-    await tab.until(() => tab.model(view)?.busy && tab.model(view)?.current?.length === 1);
-    expect(tab.model(view).current).toEqual([{ who: "user", text: "HOLD chat" }]);
-    expect(tab.model(view).rows).toEqual([]);
     model.release("chat");
-    await acting;
-    await tab.until(() => !tab.model(view)?.busy && tab.model(view)?.rows?.length === 2, 30_000);
-    expect(tab.model(view).status).toBe("");
-    expect(tab.model(view).rows).toEqual([
-      { who: "user", text: "HOLD chat" },
-      { who: "agent", text: "OK" },
-    ]);
+    expect(texts((await sending).events)).toEqual(["user: HOLD chat", "agent: OK"]);
     // the owner's model, its key from her vault, the project's AGENTS.md in the instructions
     const sent = model.requests.slice(before).filter((r) => !r.summary && !r.classifier);
     expect(sent[0]?.model).toBe("scripted-model");

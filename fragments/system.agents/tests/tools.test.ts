@@ -4,7 +4,7 @@
 // with the probe (tests/app/probe): its commands exposed to agents are the agent's tools, by their
 // ids with `.` and `/` as `_`; the owner's policy (read allow, write ask, admin block by default)
 // decides each call; its run hook runs before a turn's first tool call; its plugin's instructions
-// are the agent's; and the Chat view's context is what get-context returns.
+// are the agent's; and an open view's context is what get-context returns.
 
 import type { Server } from "node:http";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
@@ -15,11 +15,10 @@ import {
   Approvals,
   ID as ASSISTANT,
   Send,
-  ShowChat,
   StopTurn,
 } from "@statewalker/fragment.assistant/api";
 import { WriteFile } from "@statewalker/system.files/api";
-import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { toolsApp } from "./app/application.ts";
 import { app } from "./app/build.ts";
@@ -93,7 +92,7 @@ test.each(HOSTS)(
       const tab = new Subscriber("alice", await h.connect(RT));
       const bobs = new Subscriber("bob", await h.connect(RT));
       const bench = dialogsView("alice");
-      await run(alice, ShowChat);
+      await run(alice, ShowWorkbench);
       const charging = run(alice, Send, { text: call(Charge.id, { amount: 5 }) });
       await tab.until(() => tab.model(bench)?.dialog, 30_000);
       const dialog = tab.model(bench).dialog;

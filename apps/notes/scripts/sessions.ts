@@ -25,7 +25,7 @@ import { devLogin, type HostRun } from "@statewalker/devkit.app.node/hosts";
 import {
   AddNote,
   ListNotes,
-  NOTES_VIEW,
+  notesViewOf,
   RemoveNote,
   ShowNotes,
 } from "@statewalker/fragment.notes/api";
@@ -291,8 +291,8 @@ export async function sessionsScenario(
   await all((s) => s.connect());
   await all(shutOut, of("dave"));
   // views every member shares, and views of each member's own
-  await alice.run(TEAM, ShowNotes);
   await alice.run(TEAM, ShowExplorer);
+  await all((s) => s.run(TEAM, ShowNotes), members);
   await all((s) => s.run(TEAM, ShowSearch), members);
   await all((s) => s.run(TEAM, ShowJobs), members);
   await all(
@@ -301,7 +301,7 @@ export async function sessionsScenario(
         () =>
           s.views.team?.model(searchView(s.user)) &&
           s.views.team?.model(jobsView(s.user)) &&
-          s.views.team?.model(NOTES_VIEW),
+          s.views.team?.model(notesViewOf(s.user)),
         60_000,
       ),
     members,
@@ -310,7 +310,7 @@ export async function sessionsScenario(
   const ownViewsOnly = () => {
     for (const s of members)
       for (const other of USERS.filter((u) => u !== s.user))
-        for (const view of [jobsView(other), searchView(other)])
+        for (const view of [jobsView(other), searchView(other), notesViewOf(other)])
           assert.ok(!s.views.team?.surfaces().includes(view), `${s.name} has ${other}'s ${view}`);
   };
   ownViewsOnly();
@@ -514,6 +514,6 @@ async function searchInView(s: Session, query: string) {
 
 /** Whether the team's notes view in `s` shows each of `texts`. */
 function sees(s: Session, texts: string[]): boolean {
-  const shown = JSON.stringify(s.views.team?.model(NOTES_VIEW) ?? {});
+  const shown = JSON.stringify(s.views.team?.model(notesViewOf(s.user)) ?? {});
   return texts.every((text) => shown.includes(`${text}"`));
 }

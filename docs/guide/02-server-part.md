@@ -429,18 +429,18 @@ machines.
 
 ## Examples
 
-- **The smallest server part: notes.** Three methods over two declared keys, no Workflow, no
-  keyed instance, no alarm: the whole list of notes is one stored value, kept across the
-  instance's sleep. From `fragments/org.statewalker.notes/src/server.ts`:
+- **A small server part: notes.** A few methods over three declared keys, no Workflow, no
+  keyed instance, no alarm: what is kept is three stored values, across the instance's sleep. From `fragments/org.statewalker.notes/src/server.ts`:
 
   ```ts
   const state = {
     notes: s.array(s.object({ id: s.string(), text: s.string(), at: s.number() }), { default: [] }),
     seq: s.integer({ default: 0 }),
+    added: s.record(s.number(), { default: {} }),
   };
 
   const methods = {
-    list: ({ state }): Note[] => state.get("notes"),
+    kept: ({ state }) => ({ notes: state.get("notes"), added: state.get("added") }),
   ```
 
 - **A long job as a Workflow: build.** `fragments/org.statewalker.build/src/workflow.ts` runs one

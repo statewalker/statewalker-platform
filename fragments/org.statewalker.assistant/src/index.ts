@@ -28,7 +28,6 @@ import { commands } from "./commands.js";
 import { commandPolicies, DECISIONS, GROUP, LEVELS } from "./policy.js";
 import { gate, type Settings } from "./session.js";
 import { TOOLS } from "./tools.js";
-import { views } from "./views.js";
 
 const policy = (level: keyof typeof LEVELS) =>
   setting<Settings>({
@@ -53,12 +52,11 @@ export default defineFragment({
   requires: [L10n, Views, Workbench, Agents],
   contributes: [
     // the Chat views' transcripts, as the caller
-    adapter(Transcripts, forward("events", "append", "clear")),
+    adapter(Transcripts, forward("events", "append", "clear", "drop")),
     // a running turn's progress, to the view action that streams it (#908)
     provide(TurnStreams, { level: "workspace", create: () => turnStreams() }),
     // what each member was last suggested, to their views
     provide(Suggested, { level: "workspace", create: () => suggested() }),
-    ...views(),
     ...commands(),
     settingsGroup({
       id: GROUP,

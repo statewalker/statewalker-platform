@@ -12,7 +12,7 @@ import type { AdapterToken } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.assistant";
-const { command, adapter, change, key } = declare(ID);
+const { command, adapter, change } = declare(ID);
 
 const ToolSchema = s.object(
   {
@@ -260,34 +260,21 @@ export function throttled(flush: () => Promise<void>, ms = STREAM_MS) {
     },
   };
 }
-/** Opens the caller's Chat view (`chatView`). */
-export const ShowChat = command("show", {
-  title: "Chat",
-  access: "read",
-  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
-});
-
-/** The Chat views' transcripts, kept by the server part (each member's, `user`; "" the runtime's
- * own): the only part of the runtime half that knows the server part. It acts as its caller. */
+/** What was said in each member's own session (`Send`), kept by the server part (`user`; "" the
+ * runtime's own) until a chat takes it over: the only part of the runtime half that knows the server part. It acts as its caller. */
 export interface TranscriptsApi {
   events(user: string): Promise<SessionEvent[]>;
   /** Appends a turn's events; the transcript then. */
   append(user: string, events: SessionEvent[]): Promise<SessionEvent[]>;
   /** Empties it; none. */
   clear(user: string): Promise<SessionEvent[]>;
+  /** Drops its `count` oldest events, kept elsewhere now; those left. */
+  drop(user: string, count: number): Promise<SessionEvent[]>;
 }
 export const Transcripts = adapter<TranscriptsApi>("transcripts");
 
-/** A member's transcript changed (`user`): their Chat view reads again. */
+/** A member's transcript changed (`user`): whatever shows it reads again. */
 export const TranscriptChanged = change<{ user: string }>("transcript-changed");
-
-/** The Chat view of the runtime's own work (no caller: an in-process call). */
-export const CHAT_VIEW = "chat";
-/** A member's Chat view: theirs alone (its `params.user`), so the hub serves it only to their
- * connections (statewalker-platform#324). */
-export const chatView = (user: string) =>
-  user ? `assistant-chat-${encodeURIComponent(user)}` : CHAT_VIEW;
-export const CHAT_TYPE = key("chat");
 
 /** An agent's question to the user, as a dialog form (A4): `fields` names its inputs, else one,
  * `answer`. Answers `{ answers }`, or `{ cancelled: true }`; with no page to ask, it fails

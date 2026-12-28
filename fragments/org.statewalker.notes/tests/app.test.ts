@@ -14,7 +14,7 @@ import {
   CopyNote,
   ListNotes,
   NewNote,
-  NOTES_VIEW,
+  notesViewOf,
   RemoveNote,
   ShowNotes,
 } from "../src/api.js";
@@ -59,7 +59,7 @@ test("the Notes view follows the notes and adds one", async () => {
   const { app, run } = await notesRuntime();
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await run(ShowNotes);
-  expect(surfaceId).toBe(NOTES_VIEW);
+  expect(surfaceId).toBe(notesViewOf("alice"));
   await tab.until(() => tab.model(surfaceId)?.empty === "No notes yet");
   await run(AddNote, { text: "buy bread" });
   await tab.until(() => tab.model(surfaceId).notes?.length === 1);

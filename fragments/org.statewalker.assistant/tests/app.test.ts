@@ -36,14 +36,12 @@ import {
   AgentContext,
   AgentPlugin,
   AskUser,
-  chatView,
   FirstQuestions,
   GetContext,
   History,
   Questions,
   RunTurn,
   Send,
-  ShowChat,
 } from "../src/api.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
@@ -140,7 +138,7 @@ const asks = (id: string, suggest: () => Promise<string[]>) =>
   }) as never;
 
 test("the first questions take one of each fragment in turn, at most four; one that fails gives none", async () => {
-  let files = ["a", "b", "c", "d"];
+  const files = ["a", "b", "c", "d"];
   const app = await testApplication([
     l10n,
     workbench,
@@ -151,23 +149,10 @@ test("the first questions take one of each fragment in turn, at most four; one t
     asks("todos", async () => ["x", "a"]),
   ]);
   expect(await app.run(FirstQuestions)).toEqual({ questions: ["a", "x", "b", "c"] });
-  const tab = new Subscriber("tab", await app.connect());
-  const { surfaceId } = await app.run(ShowChat);
-  await tab.until(() => tab.model(surfaceId)?.labels);
-  expect(tab.model(surfaceId).questions).toHaveLength(4);
-  expect(tab.model(surfaceId).suggest).toBe("To start, for example:");
-  // one is sent as if typed: here no agents run, so it says why, and they are offered again
-  await tab.act(surfaceId, "ask", { text: "a" });
-  await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
-  await tab.until(() => tab.model(surfaceId).questions.length === 4);
-  // shown again while open, it offers what there is to ask now
-  files = [];
-  await app.run(ShowChat);
-  await tab.until(() => tab.model(surfaceId).questions.length === 2);
   app.sleep();
 });
 
-test("where no agents run, a turn says why, and the Chat view shows it", async () => {
+test("where no agents run, a turn says why, before anything is kept", async () => {
   const app = await assistantApp();
   await expect(app.run(Send, { text: "hello" })).rejects.toMatchObject({
     code: "unavailable",
@@ -178,14 +163,6 @@ test("where no agents run, a turn says why, and the Chat view shows it", async (
   });
   await expect(app.run(Send, { text: " " })).rejects.toMatchObject({ code: "invalid-input" });
   expect(await app.run(History)).toEqual({ events: [] });
-  const tab = new Subscriber("tab", await app.connect());
-  const { surfaceId } = await app.run(ShowChat);
-  await tab.until(() => tab.model(surfaceId)?.labels);
-  await tab.write(surfaceId, "/text", "hello");
-  await tab.act(surfaceId, "send");
-  await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
-  expect(tab.model(surfaceId).busy).toBe(false);
-  expect(tab.model(surfaceId).events ?? []).toEqual([]);
   app.sleep();
 });
 
@@ -205,22 +182,10 @@ test("ask-user asks the user in a dialog; with no page to ask, it is unavailable
   ).rejects.toMatchObject({ code: "unavailable" });
 });
 
-test("get-context: only open views are described, and the chat describes nothing", async () => {
+test("get-context: only open views are described", async () => {
   const app = await assistantApp();
-  const tab = new Subscriber("tab", await app.connect());
-  expect(await app.run(GetContext)).toEqual({ views: [] });
-  await app.run(ShowChat);
-  await tab.until(() => tab.model(chatView("test"))?.labels);
   // the notebook describes its view, but it is not open
   expect(await app.run(GetContext)).toEqual({ views: [] });
-  app.sleep();
-});
-
-test("each member has their own Chat view", async () => {
-  const app = await assistantApp();
-  await app.call("share", "bob", "write");
-  expect((await app.run(ShowChat)).surfaceId).toBe(chatView("test"));
-  expect((await app.runAs("bob", ShowChat)).surfaceId).toBe(chatView("bob"));
   app.sleep();
 });
 

@@ -3,12 +3,7 @@
 // saw is kept in the runtime and read through `ProbeLog` (not exposed to agents).
 import { command, commandToken, defineFragment, provide } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import {
-  AgentContext,
-  AgentPlugin,
-  AgentRunHooks,
-  chatView,
-} from "@statewalker/fragment.assistant/api";
+import { AgentContext, AgentPlugin, AgentRunHooks } from "@statewalker/fragment.assistant/api";
 export const PROBE = "org.example.probe";
 export const PLUGIN_RULE = "PROBE-PLUGIN: answer as the probe asks.";
 export const CONTEXT = "PROBE-CONTEXT of the chat";
@@ -113,8 +108,8 @@ export default defineFragment({
     provide(AgentContext, {
       level: "workspace",
       create: () => ({
-        view: chatView("alice"),
-        description: "alice's chat",
+        view: "workbench",
+        description: "the page",
         describe: async () => CONTEXT,
       }),
     }),

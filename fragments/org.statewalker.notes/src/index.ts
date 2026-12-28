@@ -1,6 +1,6 @@
 // The notes fragment's runtime half (statewalker-root#831, N1), in the fragment declaration API
-// (ADR fragment-declaration-api, statewalker/statewalker-root#1012): quick notes kept in its
-// server part, reached only through its `Notes` adapter, which forwards to it as each call's
+// (ADR fragment-declaration-api, statewalker/statewalker-root#1012): quick notes, each a
+// Markdown file, reached only through its `Notes` adapter (quick.ts), which acts as each call's
 // caller; one declaration per command, with its menu items and key; the notes view (views.ts),
 // reloaded by the typed change the server part announces; two settings; its texts (English here,
 // other languages in sidecars). Its contributions are data (an array). It never imports the
@@ -13,7 +13,6 @@ import {
   defineFragment,
   fail,
   filling,
-  forward,
   isFailed,
   provide,
   setting,
@@ -22,7 +21,7 @@ import {
   via,
 } from "@statewalker/core.sdk";
 import { isNote } from "@statewalker/system.files/addresses";
-import { BELOW_FILE } from "@statewalker/system.files/api";
+import { BELOW_FILE, OpenFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ACTIVITYBAR, HelpSource, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -41,9 +40,8 @@ import {
   MAP_PANEL,
   MapLinks,
   NewNote,
-  NOTES_VIEW,
   Notes,
-  NotesView,
+  type NotesApi,
   RemoveNote,
   ShowLinks,
   ShowLinksOf,
@@ -64,6 +62,8 @@ import {
   UPDATE_LINKS,
 } from "./links.js";
 import { mapOf } from "./map.js";
+import { isFile, NOTES_FOLDER, quickNotes } from "./quick.js";
+import type { server } from "./server.js";
 import { taggedWith, tagsOf, tagsStep } from "./tags.js";
 import {
   linksOfView,
@@ -72,6 +72,7 @@ import {
   notesView,
   showLinks,
   showMap,
+  showNotes,
   showTags,
   tagsView,
 } from "./views.js";
@@ -87,6 +88,7 @@ export default defineFragment({
     "copy-buttons": true,
     [UPDATE_LINKS]: true,
     [LINKS_BELOW]: false,
+    [NOTES_FOLDER]: "Quick notes",
     [DAILY_FOLDER]: "Daily",
     [DAILY_TEMPLATE]: "",
   },
@@ -99,8 +101,8 @@ export default defineFragment({
     components: ["NoteEditor", LINKS_PANEL, LINKS_OF, TAGS_PANEL, MAP_PANEL],
   },
   contributes: [
-    // the notes, as the caller: forwards these methods to the server part
-    adapter(Notes, forward("list", "add", "remove")),
+    // the notes: files, read and written as the caller; the server part keeps the rest
+    adapter<NotesApi, typeof server>(Notes, quickNotes),
 
     command(ListNotes, async (ctx) => ({ notes: await ctx.get(Notes).list() })),
     // a pure forward: no handler; still run here, through the adapter, as the caller
@@ -142,6 +144,15 @@ export default defineFragment({
                 command: RemoveNote.id,
                 args: { id: note.id },
               },
+              ...(isFile(note.id)
+                ? [
+                    {
+                      label: await ctx.t("newNote.open", "Open"),
+                      command: OpenFile.id,
+                      args: { path: note.id },
+                    },
+                  ]
+                : []),
             ],
           },
         );
@@ -166,11 +177,9 @@ export default defineFragment({
         .notify("info", await ctx.t("copied", "Copied: {text}", { text: note.text }));
       return { text: note.text };
     }),
-    command(ShowNotes, async (ctx) => ({ surfaceId: await ctx.get(Views).open(NotesView) }), {
+    command(ShowNotes, showNotes, {
       menu: [
         { menu: "view", group: "notes", icon: "notebook-pen" },
-        // says which view is in front, as apps/notes' status item did
-        { menu: STATUSBAR, title: "Notes view", align: "end", when: [NOTES_VIEW] },
         { menu: ACTIVITYBAR, icon: "notebook-pen" },
       ],
     }),
@@ -271,6 +280,13 @@ export default defineFragment({
       title: "Links under each note",
       description: "Shows under a note's text what links to it, what it links to and who names it",
       type: "boolean",
+    }),
+    setting({
+      key: NOTES_FOLDER,
+      group: "notes",
+      title: "Folder of the quick notes",
+      description: "Where each note is a Markdown file, in the first project",
+      type: "string",
     }),
     setting({
       key: DAILY_FOLDER,

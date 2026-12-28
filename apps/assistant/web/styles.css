@@ -7,6 +7,8 @@
 @import "@statewalker/core.shell.browser/styles.css";
 
 @source "../../../fragments/org.statewalker.assistant/src";
+@source "../../../fragments/org.statewalker.chat/src";
+@source "../../../fragments/org.statewalker.chat/client";
 @source "../../../fragments/org.statewalker.planner/src";
 @source "../../../fragments/org.statewalker.tally/src";
 @source "../../../fragments/org.statewalker.todos/src";

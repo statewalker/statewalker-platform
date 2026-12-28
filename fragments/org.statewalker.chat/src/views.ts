@@ -10,7 +10,13 @@
 
 import { type Ctx, viewType } from "@statewalker/core.sdk";
 import type { ViewSlot } from "@statewalker/core.sdk/views";
-import { Suggested, streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
+import {
+  Suggested,
+  streamKey,
+  TranscriptChanged,
+  TurnStreams,
+  throttled,
+} from "@statewalker/fragment.assistant/api";
 import { GetAgentsStatus, MODEL_SETTINGS } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
@@ -30,7 +36,7 @@ import {
   SendMessage,
   type Unsent,
 } from "./api.js";
-import { shownSteps, takeStopped, whose } from "./commands.js";
+import { adopt, shownSteps, takeStopped, whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -66,10 +72,12 @@ export const views = () => [
     type: SESSIONS_TYPE,
     title: "Chats",
     icon: "messages-square",
-    on: [ChatsChanged],
+    // … and when something is said to the assistant itself, which becomes one of the chats
+    on: [ChatsChanged, TranscriptChanged],
     data: ["sessions", "found", "labels", "status"],
     async load(object, ctx) {
       const user = String((object.params as { user?: string })?.user ?? "");
+      await adopt(ctx, user);
       const untitled = await ctx.t("session.untitled", "New chat");
       object.data.sessions = (await ctx.get(Chats).list(user)).map((s) => ({
         ...s,

@@ -575,8 +575,10 @@ test("a document stored before formatVersion migrates forward on wake", async ()
 });
 
 test("a fragment removed keeps its instance's data; removed with its data, the data goes (T4)", async () => {
-  const rt = on(await machine().host(), "alice/notes");
-  await rt.api("create", { id: "alice/notes", owner: "alice", application: notesApp.id });
+  // no project here: the notes are the fragment's own data, not files
+  const rt = on(await machine().host(), "alice/bare");
+  await rt.api("create", { id: "alice/bare", owner: "alice", application: bare.id });
+  await rt.api("install", NOTES);
   const notes = async () =>
     ((await rt.api("run", ListNotes.id, {})) as { notes: { text: string }[] }).notes.map(
       (n) => n.text,
@@ -593,6 +595,7 @@ test("a fragment removed keeps its instance's data; removed with its data, the d
   await rt.api("install", NOTES);
   expect(await notes()).toEqual([]);
   // a fragment still required is refused before anything is deleted
+  await rt.api("install", PDF);
   await expect(rt.api("remove", FILES, { deleteData: true })).rejects.toThrow(/required/);
 });
 
@@ -609,8 +612,9 @@ test("removing with data purges only what was named: a fragment that leaves as n
 });
 
 test("a fragment removed without its data can have it deleted later; a purge is recorded as it succeeds", async () => {
-  const rt = on(await machine().host(), "alice/notes");
-  await rt.api("create", { id: "alice/notes", owner: "alice", application: notesApp.id });
+  const rt = on(await machine().host(), "alice/bare");
+  await rt.api("create", { id: "alice/bare", owner: "alice", application: bare.id });
+  await rt.api("install", NOTES);
   await rt.api("run", AddNote.id, { text: "later" });
   await rt.api("remove", NOTES);
   // already out of the runtime: only its data goes, and the configuration is not touched again

@@ -20,6 +20,10 @@ test("reads the members' transcripts stored in the format before state", async (
 
 test("the runtime's own transcript is kept under `own`", async () => {
   const one = serverInstance(server);
+  await one.call("append", "", [said, { ...said, at: 2 }]);
+  // what a chat took over is dropped, the newer stays
+  expect(await one.call("drop", "", 1)).toEqual([{ ...said, at: 2 }]);
+  await one.call("clear", "");
   await one.call("append", "", [said]);
   expect(one.stored()).toEqual({ own: [said] });
   expect(await one.call("events", "")).toEqual([said]);

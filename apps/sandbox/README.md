@@ -12,6 +12,8 @@ files and the network only through what you grant it on the page, which is nothi
 
 **Opens on:** `org.statewalker.sandbox/show`.
 
+**Setting defaults:** `org.statewalker.notes/notes-folder` `"demo"`.
+
 **Hosts:** `browser`.
 <!-- provides:end -->
 

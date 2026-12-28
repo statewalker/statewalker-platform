@@ -9,7 +9,6 @@ import {
   contractProblems,
   declaredContributions,
   type MenuContribution,
-  type ViewTypeContribution,
 } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -23,7 +22,7 @@ test("the fragment is org.statewalker.assistant; its commands are under it, only
   const commands = Object.values(api)
     .map((v) => v as { kind?: unknown; id?: unknown; expose?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command");
-  expect(commands.length).toBe(12); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941)
+  expect(commands.length).toBe(11); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941)
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
   expect(
     commands
@@ -42,16 +41,12 @@ test("its tokens are plain data: api.json is them as JSON", () => {
     if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });
 
-test("its menu items are as before; no client half: the Chat tab is the view type's", () => {
+test("it has no view and no menu item: people talk to it in the chat fragment's views", () => {
   const contributions = fragment.contributes ?? [];
   const menus = contributions.flatMap((c) => (c as { menus?: MenuContribution[] }).menus ?? []);
-  expect(menus.map((m) => [m.menu, m.title, m.command, m.icon, m.group])).toEqual([
-    ["file", "New Session", api.ClearSession.id, undefined, "new"],
-    ["view", "Chat", api.ShowChat.id, "book-open", "assistant"],
-  ]);
+  expect(menus).toEqual([]);
   expect(fragment.client).toBeUndefined();
-  const type = contributions.find((c): c is ViewTypeContribution => c.kind === "viewType");
-  expect(type).toMatchObject({ type: api.CHAT_TYPE, title: "Chat", icon: "messages-square" });
+  expect(contributions.filter((c) => c.kind === "viewType")).toEqual([]);
 });
 
 // the tokens built by `declare(ID)` from core.sdk's schemas equal those of the API before it
@@ -73,7 +68,7 @@ test("the runtime half stands alone; the package pairs it with its server part a
   expect(declaredContributions(runtimeHalf)?.length).toBeGreaterThan(0);
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   expect(fragment.version).toBe(pkg.version);
-  expect(Object.keys(fragment.server ?? {})).toEqual(["events", "append", "clear"]);
+  expect(Object.keys(fragment.server ?? {})).toEqual(["events", "append", "drop", "clear"]);
 });
 
 test("its settings declare the policy's defaults, those the gate falls back to", () => {

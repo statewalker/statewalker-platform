@@ -9,14 +9,8 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
-import {
-  AskUser,
-  CHAT_VIEW,
-  GetContext,
-  History,
-  Send,
-  ShowChat,
-} from "@statewalker/fragment.assistant/api";
+import { AskUser, GetContext, History, Send } from "@statewalker/fragment.assistant/api";
+import { LastChat } from "@statewalker/fragment.chat/api";
 import {
   CountTally,
   Increment,
@@ -113,13 +107,11 @@ test("agents' tools are the commands exposed to agents; where no agents run a tu
   expect(tools.filter((t) => t.startsWith("org_statewalker_assistant__send"))).toEqual([]);
   await expect(run(Send, { text: "hello" })).rejects.toThrow(/unavailable/);
   expect(await run(History)).toEqual({ events: [] });
-  // the Chat view shows why
+  // the chat says so before anything is sent, and after
   const tab = new Subscriber("tab", h.connect(RT));
-  const { surfaceId } = await run(ShowChat);
-  expect(surfaceId).toBe(CHAT_VIEW);
-  await tab.until(() => tab.model(surfaceId)?.labels);
-  await tab.write(surfaceId, "/text", "hello");
-  await tab.act(surfaceId, "send");
+  const { surfaceId } = await run(LastChat);
+  await tab.until(() => tab.model(surfaceId)?.silent?.why);
+  await tab.act(surfaceId, "send", { text: "hello" });
   await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
   h.sleep();
 });
@@ -147,7 +139,7 @@ test("an agent asks what the open views show: todos describe their items, the ch
   const tab = new Subscriber("tab", h.connect(RT));
   expect(await run(GetContext)).toEqual({ views: [] }); // nothing open
   await run(ShowTodos);
-  await run(ShowChat);
+  await run(LastChat);
   expect(await run(GetContext)).toEqual({
     views: [
       { view: TODOS_VIEW, description: "The user's todo list", content: { items: ["milk"] } },
@@ -192,11 +184,11 @@ async function twoMembers(RT2: string, level = "write") {
   return { h, call, alice, bob, aliceTab, bobTab, dialogOf, everything };
 }
 
-test("each member has their own Chat view: another member never receives it (#324)", async () => {
+test("each member has their own chat: another member never receives it (#324)", async () => {
   const { h, call, alice, bob, aliceTab, bobTab } = await twoMembers("alice/assistant", "read");
-  const { surfaceId: hers } = await call(alice, "run", ShowChat.id, {});
+  const { surfaceId: hers } = await call(alice, "run", LastChat.id, {});
   await aliceTab.until(() => aliceTab.model(hers)?.labels);
-  const { surfaceId: his } = await call(bob, "run", ShowChat.id, {});
+  const { surfaceId: his } = await call(bob, "run", LastChat.id, {});
   await bobTab.until(() => bobTab.model(his)?.labels);
   expect(his).not.toBe(hers);
   expect(bobTab.surfaces()).not.toContain(hers);

@@ -65,7 +65,7 @@ export default defineFragment({
     // each member's sessions, as the caller
     adapter(
       Chats,
-      forward("list", "search", "create", "find", "rename", "remove", "events", "append"),
+      forward("list", "search", "create", "find", "rename", "remove", "events", "append", "adopt"),
     ),
     // how the agent shows a view among its words: in this fragment's sessions, which draw them
     provide(AgentPlugin, {

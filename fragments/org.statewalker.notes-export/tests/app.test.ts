@@ -6,7 +6,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { AddNote, NOTES_VIEW, ShowNotes } from "@statewalker/fragment.notes/api";
+import { AddNote, notesViewOf, ShowNotes } from "@statewalker/fragment.notes/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
@@ -43,7 +43,7 @@ test("the notes view offers Export; the Exports view lists what it made", async 
   await run(AddNote, { text: "buy bread" });
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await run(ShowNotes);
-  expect(surfaceId).toBe(NOTES_VIEW);
+  expect(surfaceId).toBe(notesViewOf("alice"));
   await tab.until(() => tab.model(surfaceId)?.actions?.length);
   const action = tab.model(surfaceId).actions.find((a: Json) => a.title === "Export");
   expect(action).toBeDefined();
