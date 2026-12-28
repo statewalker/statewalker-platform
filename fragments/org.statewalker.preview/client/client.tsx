@@ -41,6 +41,8 @@ interface Model {
   session?: string;
   /** The change stream's batch that last wrote the output: the frame reloads. */
   version?: number;
+  /** The change stream's batch that last changed which projects there are: the list is read again. */
+  stale?: number;
   error?: string;
 }
 
@@ -123,6 +125,10 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       live = false;
     };
   }, [surfaceId, m.session, m.output]);
+
+  useEffect(() => {
+    if (m.stale) runOn(client, surfaceId, "projects", {});
+  }, [m.stale, client, surfaceId]);
 
   const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
   return (

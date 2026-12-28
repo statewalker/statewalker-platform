@@ -61,9 +61,8 @@ it("lists the groups with something to show, each with an icon, in two parts", (
   expect(part("Features")).toEqual([
     ["Tree", "folder-tree"],
     ["Git", "settings"],
-    // named with their parent: the same title as another, or no icon of their own
-    ["Git · Agents", "bot"],
-    ["Shell · Agents", "bot"],
+    // one page for all that agents may do: its groups have no icon of their own
+    ["Agents", "bot"],
     ["S3 Storages…", "app-window"],
   ]);
 });

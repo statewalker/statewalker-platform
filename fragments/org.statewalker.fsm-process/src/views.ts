@@ -30,6 +30,7 @@ import {
   START_TYPE,
 } from "./api.js";
 import { openRunDebugger } from "./debug-view.js";
+import { fieldLabel } from "./field-names.js";
 import { addressedTo, grants, type Level } from "./grants.js";
 import { PARAMETERS } from "./library/parameters.js";
 import { at, callerOf, type Member, memberOf, onRun, toStart, visibleRuns } from "./members.js";
@@ -307,8 +308,8 @@ export const views = [
               parameters.map(async (p) => [
                 p,
                 required.includes(p)
-                  ? await scope.t("start.required", "{name} (required)", { name: p })
-                  : p,
+                  ? await scope.t("start.required", "{name} (required)", { name: fieldLabel(p) })
+                  : fieldLabel(p),
               ]),
             ),
           ),

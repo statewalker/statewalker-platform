@@ -82,6 +82,19 @@ it("mirrors the zones under right-to-left: side right of the editors, aside left
   });
 });
 
+it("keeps the views at the end in one column: the second below the first, the next its tabs", () => {
+  const one = [...panels, { id: "outline", zone: "aside" as const }];
+  expect(placeOf("props", "aside", undefined, one, "explorer")).toEqual({
+    referencePanel: "outline",
+    direction: "below",
+  });
+  const two = [...one, { id: "props", zone: "aside" as const }];
+  expect(placeOf("links", "aside", undefined, two, "explorer")).toEqual({
+    referencePanel: "props",
+    direction: "within",
+  });
+});
+
 it("splits a group at the end, the left under right-to-left; below stays below", () => {
   const run = { id: "run", direction: "end" as const };
   const time = { id: "time", from: "run", direction: "below" as const };

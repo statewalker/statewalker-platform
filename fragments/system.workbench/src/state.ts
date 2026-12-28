@@ -13,7 +13,7 @@
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
 import type { Workspace } from "@statewalker/core.sdk";
-import { declare, Settings, Views } from "@statewalker/core.sdk";
+import { declare, Members, ON_PAGE, Settings, Views } from "@statewalker/core.sdk";
 import {
   type DialogAnswer,
   type DialogSpec,
@@ -27,6 +27,7 @@ import {
   type MemberText,
   type NotificationAction,
   type NotifyOptions,
+  SETTINGS_VIEW,
   WORKBENCH_VIEW,
   type WorkbenchApi,
   WorkbenchChanged,
@@ -40,6 +41,8 @@ export const WORKBENCH_TYPE = key("workbench");
 export const DIALOGS_TYPE = key("dialogs");
 
 /** Whom a dialog is for: its `answeredBy` member, or undefined (everyone connected). */
+/** A dialog as the page draws it. */
+const shown = (d: Dialog) => ({ id: d.id, ...d.spec });
 const audience = (spec: DialogSpec) => spec.answeredBy || undefined;
 const KEEP = 20;
 
@@ -55,7 +58,13 @@ export interface Notification {
 }
 
 type Focused = { id: string; n: number };
-type Dialog = { id: string; spec: DialogSpec; resolve(a: DialogAnswer): void };
+type Dialog = {
+  id: string;
+  spec: DialogSpec;
+  /** The page the asking call came from. */
+  page?: string;
+  resolve(a: DialogAnswer): void;
+};
 
 export class WorkbenchState implements WorkbenchApi {
   #workspace: Workspace;
@@ -81,6 +90,21 @@ export class WorkbenchState implements WorkbenchApi {
     this.#tabs = new OpenTabs((page, user) => !!workspace.require(Views).serves?.(page, user));
   }
 
+  /** While a page is asked something: a connection that ends says nothing, so what it was asked is
+   * shown again to its member, whose other pages take it over (`currentOn`). */
+  #followPages(): void {
+    const users = () => new Set(this.#dialogs.flatMap((d) => (d.page ? [audience(d.spec)] : [])));
+    if (this.#unfollow || !this.#workspace.registry.has(Members.id)) return;
+    this.#unfollow = this.#workspace.require(Members).onChange(() => {
+      const asked = users();
+      for (const user of asked) if (user) this.#show(user);
+      if (asked.size) return;
+      this.#unfollow?.();
+      this.#unfollow = undefined;
+    });
+  }
+  #unfollow: (() => void) | undefined;
+
   /** The workbench object reloads, so every connection sees the change; with `user`, that
    * member's dialogs view instead (opened for them). Announced as a typed change: the hub
    * reloads the open views whose type declares it, once per turn. */
@@ -99,11 +123,37 @@ export class WorkbenchState implements WorkbenchApi {
    * answer wins. With no connection that sees it, nobody can answer: it fails "unavailable" at
    * once (an agent passes the answer as an argument). */
   ask(spec: DialogSpec): Promise<DialogAnswer> {
+    return this.#ask(spec);
+  }
+
+  /** The workbench for a call that came from a page of `user`: it asks them there. */
+  [ON_PAGE]({ page, user }: { page: string; user: string }): WorkbenchApi {
+    const all = this;
+    return {
+      ask: (spec) => all.#ask({ ...spec, answeredBy: audience(spec) ?? user }, page),
+      notify: (...given) => all.notify(...given),
+      focus: (...given) => all.focus(...given),
+      moved: (...given) => all.moved(...given),
+      focusOutput: (...given) => all.focusOutput(...given),
+      onActive: (listener) => all.onActive(listener),
+      get active() {
+        return all.active;
+      },
+    };
+  }
+
+  #ask(spec: DialogSpec, page?: string): Promise<DialogAnswer> {
     const user = audience(spec);
     if (!this.#workspace.require(Views).connections(user))
       return Promise.reject(new Error(`unavailable: no page to ask "${spec.title}"`));
     return new Promise((resolve) => {
-      this.#dialogs.push({ id: `dialog-${++this.#next}`, spec, resolve });
+      this.#dialogs.push({
+        id: `dialog-${++this.#next}`,
+        spec,
+        resolve,
+        ...(page ? { page } : {}),
+      });
+      if (page) this.#followPages();
       this.#show(user);
     });
   }
@@ -184,6 +234,14 @@ export class WorkbenchState implements WorkbenchApi {
   /** The page's tabs show `open`: what no page shows any more, and what none shows. */
   async pageTabs(page: string, open: readonly string[], user?: string, leaving?: boolean) {
     const views = await this.#workspace.require(Views).list();
+    // a page came or goes: what the one gone was asked is asked on the others
+    const asked = this.#dialogs.filter((d) => d.page && user && audience(d.spec) === user);
+    if (leaving) for (const d of asked) if (d.page === page) delete d.page;
+    if (asked.length) this.#show(user);
+    // the settings it showed close with it
+    if (leaving && this.#settings.pages.has(page) && !this.#settings.everywhere) {
+      if (this.closeSettings(page)) this.#workspace.require(Views).close(SETTINGS_VIEW);
+    }
     return { ...this.#tabs.show(user, page, open, views, leaving), asked: this.#focuses };
   }
 
@@ -224,12 +282,64 @@ export class WorkbenchState implements WorkbenchApi {
     for (const listener of this.#onActive) listener(surfaceId);
   }
 
-  /** The dialog on show for `user`'s dialogs view, or (without `user`) on the workbench: the
-   * oldest waiting for that audience. */
+  /** The dialog waiting longest for `user` (their dialogs view), or (without `user`) for anyone
+   * (the workbench), whichever page it was asked on: what a reader with no page answers. */
   current(user?: string) {
     const d = this.#dialogs.find((d) => audience(d.spec) === (user || undefined));
-    return d ? { id: d.id, ...d.spec } : null;
+    return d ? shown(d) : null;
   }
+
+  /** What each of `user`'s pages shows: the oldest dialog asked on it, by page; under "" the oldest
+   * asked on none, or on a page that is gone, which the others show. */
+  currentOn(user: string): Record<string, ReturnType<typeof shown>> {
+    const pages: Record<string, ReturnType<typeof shown>> = {};
+    for (const d of this.#dialogs)
+      if (audience(d.spec) === user)
+        pages[d.page && this.#isServed(d.page, user) ? d.page : ""] ??= shown(d);
+    return pages;
+  }
+
+  #isServed = (page: string | undefined, user: string | undefined) =>
+    !!page && !!this.#workspace.require(Views).serves?.(page, user);
+
+  /** The settings dialog opens on `page` (of `user`), or on every page when the call came from
+   * none. */
+  openSettings(page: string | undefined, user: string | undefined, group?: string): void {
+    if (group) this.#settings.at = { group, n: ++this.#next, ...(page ? { page } : {}) };
+    if (page && this.#isServed(page, user)) this.#settings.pages.set(page, user);
+    else this.#settings.everywhere = true;
+  }
+
+  /** It closes on `page`, or everywhere. Whether no page shows it any more: one that is gone,
+   * closed or not, shows nothing. */
+  closeSettings(page: string | undefined): boolean {
+    const { everywhere, pages, at } = this.#settings;
+    if (everywhere || !page) pages.clear();
+    else pages.delete(page);
+    for (const [other, user] of pages) if (!this.#isServed(other, user)) pages.delete(other);
+    // the group asked for is that opening's alone
+    const kept = pages.size && at?.page !== page ? { at } : {};
+    this.#settings = { everywhere: false, pages, ...kept };
+    return pages.size === 0;
+  }
+
+  /** The group the settings were last asked to open at, and by which page. */
+  settingsAt(): { group: string; n: number; page?: string } | null {
+    return this.#settings.at ?? null;
+  }
+
+  /** The pages that show the settings; null: every page does (also when the view is open and no
+   * page is known to have asked for it: the runtime restarted). */
+  settingsOn(): string[] | null {
+    const { everywhere, pages } = this.#settings;
+    return everywhere || !pages.size ? null : [...pages.keys()];
+  }
+  #settings: {
+    everywhere: boolean;
+    /** By page, whose it is. */
+    pages: Map<string, string | undefined>;
+    at?: { group: string; n: number; page?: string };
+  } = { everywhere: false, pages: new Map() };
 
   /** `by`: the answering connection's user (none: the runtime's own). A member's dialog is
    * answered by that member alone: anyone else is told it does not exist, as it is not shown

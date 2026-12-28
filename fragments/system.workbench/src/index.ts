@@ -60,7 +60,12 @@ export default defineFragment({
     })),
     command(PageTabs, async (ctx, { page, open, leaving }) => {
       const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
-      return await (ctx.get(Workbench) as WorkbenchState).pageTabs(page, open, user, leaving);
+      return await (ctx.workspace.require(Workbench) as WorkbenchState).pageTabs(
+        page,
+        open,
+        user,
+        leaving,
+      );
     }),
     command(KeepViewState, async (ctx, { view, state, page }) => ({
       kept: !!(await ctx
@@ -202,9 +207,17 @@ export default defineFragment({
     ),
     command(
       ShowSettings,
-      async (ctx) => ({
-        surfaceId: await ctx.get(Views).open({ id: SETTINGS_VIEW, type: SETTINGS_TYPE }),
-      }),
+      async (ctx, { group }) => {
+        const user = ctx.caller ? ctx.runtime.principal().user : undefined;
+        const state = ctx.workspace.require(Workbench) as WorkbenchState;
+        // closed as any view is: no page shows it any more
+        if (!(await ctx.get(Views).list()).includes(SETTINGS_VIEW)) state.closeSettings(undefined);
+        state.openSettings(ctx.page, user, group);
+        const surfaceId = await ctx.get(Views).open({ id: SETTINGS_VIEW, type: SETTINGS_TYPE });
+        // open already on another page: this one is added to it
+        await ctx.get(Views).reload(surfaceId);
+        return { surfaceId };
+      },
       { menu: { menu: "file", group: "settings", key: "Ctrl+,", icon: "settings" } },
     ),
   ],

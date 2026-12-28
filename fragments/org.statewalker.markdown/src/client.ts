@@ -24,7 +24,7 @@ import {
 } from "@statewalker/core.sdk/client";
 import { headingAt } from "@statewalker/system.files/addresses";
 import { OpenResource } from "@statewalker/system.files/api";
-import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
+import { createCodeEditor, labelOf, languageOf } from "@statewalker/system.files/code-editor";
 import {
   ID,
   MARKDOWN_EDITOR,
@@ -313,6 +313,7 @@ export function activate(renderer: ClientRenderer): void {
           },
         },
         {
+          label: labelOf(props.uri),
           state: context.state,
           tools: (tools) => context.tools?.(tools),
           more: formatting(() => editor.view),

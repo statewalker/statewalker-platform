@@ -79,7 +79,7 @@
   "view.searching": "Suche läuft…",
   "view.size": "zu groß",
   "view.slide": "Folie {slide}",
-  "view.under": "In einem Ordner (resource://…), überall wenn leer",
+  "view.under": "In einem Ordner, etwa /notes/docs; leer: überall",
   "view.unread": "Nicht gelesene Dateien: {count}",
   "view.unreadable": "ihr Text kann hier nicht gelesen werden",
   "views.find-similar-result": "Ähnliche Dokumente",

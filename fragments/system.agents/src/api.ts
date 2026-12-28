@@ -14,6 +14,9 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 export const ID = "system.agents";
 const { adapter, command, key } = declare(ID);
 
+/** The settings group where the owner chooses the model (`ShowSettings`' `group`). */
+export const MODEL_SETTINGS = key("model");
+
 /** Where the owner keeps the model provider's key, in their vault. */
 export const VAULT_KEY = key("api-key");
 

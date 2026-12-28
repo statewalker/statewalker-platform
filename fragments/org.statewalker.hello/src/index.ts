@@ -101,7 +101,12 @@ export default defineFragment({
       actions: {
         /** Greets the name in the field; a refused name shows why. */
         async greet({ object, ctx }) {
-          const r = await ctx.command(Greet).settle({ name: String(object.fields.name) });
+          const name = String(object.fields.name).trim();
+          if (!name) {
+            object.data.message = await ctx.t("view.ask", "Type your name.");
+            return;
+          }
+          const r = await ctx.command(Greet).settle({ name });
           object.data.message = "value" in r ? r.value.message : r.error.message;
         },
         /** Greets the name in the field in 10 seconds, as a job of the member's: the command of
@@ -109,6 +114,10 @@ export default defineFragment({
          * refused name shows why. */
         async greetLater({ object, ctx }) {
           const name = String(object.fields.name).trim();
+          if (!name) {
+            object.data.message = await ctx.t("view.ask", "Type your name.");
+            return;
+          }
           try {
             const { job } = await ctx.runtime.run(GreetLater, { name, seconds: LATER });
             object.data.message = await ctx.t(

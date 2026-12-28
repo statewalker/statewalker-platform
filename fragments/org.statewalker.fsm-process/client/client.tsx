@@ -60,6 +60,7 @@ import {
   TARGETS_COMPONENT,
   viewPrefixes,
 } from "../src/api.js";
+import { fieldLabel } from "../src/field-names.js";
 import { ProcessDebugger } from "./debug/debugger.js";
 import * as debuggerPanels from "./debugger.js";
 
@@ -229,7 +230,7 @@ function Field({
   onChange: (v: unknown) => void;
 }) {
   const id = useId();
-  const label = prop.title ?? name;
+  const label = prop.title ?? fieldLabel(name);
   if (prop.enum)
     return (
       <fieldset className="flex flex-col gap-1">

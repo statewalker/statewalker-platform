@@ -178,14 +178,14 @@ export async function sandboxChecks(
 
     // granted in the page: List Notes, the folder, the page's origin
     await grantPanel.getByRole("checkbox", { name: /List Notes/ }).click();
-    await tab.getByLabel(/^Folder/).fill("resource://notes/demo");
+    await tab.getByLabel(/^Folder/).fill("/notes/demo");
     await tab.getByLabel(/^Network/).fill(origin);
     await grantPanel.getByRole("button", { name: "Apply" }).click();
     await tab
       .getByTestId("grant-commands")
       .filter({ hasText: "org.statewalker.notes/list" })
       .waitFor({ timeout: 10_000 });
-    await tab.getByTestId("grant-folder").filter({ hasText: "resource://notes/demo" }).waitFor();
+    await tab.getByTestId("grant-folder").filter({ hasText: "/notes/demo" }).waitFor();
     // the broker narrows a new token for it
     await tab.waitForFunction(
       () => (window as Json).statewalkerSandbox?.broker.grant().commands.length === 1,

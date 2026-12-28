@@ -29,17 +29,15 @@ test("Alice shares from her view, Bob joins and syncs from his", async () => {
   expect(tabA.model(a).title).toBe("File sync");
   expect(tabA.model(a).self).toContain("peer-alice");
   expect(tabA.model(a).noShares).toBe("Nothing shared yet.");
-  await tabA.write(a, "/project", "resource://notes/shared");
+  await tabA.write(a, "/project", "/notes/shared");
   await tabA.write(a, "/peer", "peer-bob");
   await tabA.write(a, "/mode", ["write"]); // the Mode picker's value: a list of one
   await tabA.act(a, "share");
   await tabA.until(() => tabA.model(a).shares?.length === 1);
   const link = String(tabA.model(a).made);
   expect(link).toMatch(/^httpeers:\/\/peer-alice\//);
-  expect(tabA.model(a).shares[0].line).toBe(
-    "resource://notes/shared → peer-bob (pulls and pushes)",
-  );
-  expect(tabA.model(a).shareStatus).toBe("resource://notes/shared → peer-bob");
+  expect(tabA.model(a).shares[0].line).toBe("/notes/shared → peer-bob (pulls and pushes)");
+  expect(tabA.model(a).shareStatus).toBe("/notes/shared → peer-bob");
   expect(tabA.model(a).status).toBe("");
   expect(JSON.stringify(tabA.model(a).shares)).not.toContain(link.split("#")[1]);
 
@@ -47,7 +45,9 @@ test("Alice shares from her view, Bob joins and syncs from his", async () => {
   const { surfaceId: b } = (await bob.run(ShowSync)) as { surfaceId: string };
   await tabB.until(() => tabB.model(b)?.labels);
   await tabB.write(b, "/link", link);
-  await tabB.write(b, "/folder", "resource://notes/from-alice");
+  await tabB.act(b, "join");
+  await tabB.until(() => tabB.model(b).error === "Type the folder to put the files in.");
+  await tabB.write(b, "/folder", "/notes/from-alice");
   await tabB.act(b, "join");
   await tabB.until(() => tabB.model(b).joined?.length === 1);
   expect(tabB.model(b).error).toBe("");
@@ -71,8 +71,8 @@ test("the view's parts (#371): Mode a choice of two, the link a value to copy, e
   expect(tab.model(surfaceId).mode).toEqual(["write"]);
   expect(byId("made")).toMatchObject({ component: "CopyText" });
   const root = byId("root").children as string[];
-  expect(root.indexOf("shareStatus")).toBe(root.indexOf("shareForm") + 1);
-  expect(root.indexOf("status")).toBe(root.indexOf("joinForm") + 1);
+  expect(root.indexOf("shareStatus")).toBe(root.indexOf("shareForms") + 1);
+  expect(root.indexOf("status")).toBe(root.indexOf("joinForms") + 1);
 });
 
 test("an editor's Share is refused, and the view says why; each member has their own view", async () => {
@@ -113,7 +113,7 @@ test("the view reloads when the shares change, whoever changed them (SyncChanged
   await tab.until(() => tab.model(surfaceId).shares?.length === 1);
   expect(tab.model(surfaceId).shares[0]).toEqual({
     id: share.id,
-    line: "resource://notes/shared → peer-bob (pulls only)",
+    line: "/notes/shared → peer-bob (pulls only)",
   });
   await alice.run(Unshare, { id: share.id });
   // the model comes in parts: wait for both

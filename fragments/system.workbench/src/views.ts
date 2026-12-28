@@ -101,7 +101,7 @@ async function everySetting(workspace: Workspace) {
   return { groups, settings };
 }
 
-const stateOf = (ctx: Ctx) => ctx.get(Workbench) as WorkbenchState;
+const stateOf = (ctx: Ctx) => ctx.workspace.require(Workbench) as WorkbenchState;
 
 /** The command a menu item or a button names, by its id: the runtime runs it as the caller. */
 const byId = (id: string) => ({ kind: "command", id }) as CommandToken<object, unknown>;
@@ -115,6 +115,12 @@ const memberOf = (object: { params: Record<string, unknown> }) =>
 /** The user an action runs as (none: the runtime's own). */
 const callerOf = (ctx: Ctx) =>
   ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+
+/** Whoever asked, to tell them alone how it went. */
+const told = (ctx: Ctx) => {
+  const user = callerOf(ctx);
+  return user ? { user } : {};
+};
 
 /** Answers a dialog as the action's caller (none: the runtime's own). */
 async function answer({ input, ctx }: { input: Record<string, unknown>; ctx: Ctx }) {
@@ -223,7 +229,7 @@ export const views = () => [
           .run(byId(command), args)
           .then(shown)
           .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
-          .catch((e) => state.notify("error", message(e)));
+          .catch((e) => state.notify("error", message(e), told(ctx)));
       },
       fill,
       answer,
@@ -240,12 +246,13 @@ export const views = () => [
   viewType({
     type: DIALOGS_TYPE,
     on: [DialogsChanged],
-    data: ["dialog", "notifications", "focus", "moves"],
+    data: ["dialog", "onPages", "notifications", "focus", "moves"],
     async load(object, ctx) {
       const user = object.params.user;
       const state = stateOf(ctx);
       const member = typeof user === "string" && user ? user : undefined;
       object.data.dialog = member ? state.current(member) : null;
+      object.data.onPages = member ? state.currentOn(member) : {};
       object.data.notifications = member ? state.notificationsOf(member) : [];
       object.data.focus = member ? state.focusedOf(member) : null;
       object.data.moves = member ? state.movesOf(member) : [];
@@ -274,7 +281,7 @@ export const views = () => [
 
   viewType({
     type: SETTINGS_TYPE,
-    data: ["groups", "settings", "pages"],
+    data: ["groups", "settings", "pages", "on", "at"],
     async load(object, ctx) {
       const { workspace } = ctx;
       const settings = ctx.get(Settings);
@@ -327,6 +334,8 @@ export const views = () => [
         }),
       );
       object.data.pages = await l10n.menus(workspace.registry.menus("settings"));
+      object.data.on = stateOf(ctx).settingsOn();
+      object.data.at = stateOf(ctx).settingsAt();
       // the views groups show, open while the dialog is (not waited for: a view's load may read
       // the settings, and this load holds them)
       const views = ctx.get(Views);
@@ -348,7 +357,12 @@ export const views = () => [
         void ctx.runtime
           .run(byId(String(input.command)), {})
           .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
-          .catch((e) => state.notify("error", message(e)));
+          .catch((e) => state.notify("error", message(e), told(ctx)));
+      },
+      /** The dialog closes on the page that says so (`page`); the last one closes the view. */
+      async leave({ object, input, ctx }) {
+        if (stateOf(ctx).closeSettings(input.page ? String(input.page) : undefined))
+          ctx.get(Views).close(object.id);
       },
     },
   }),

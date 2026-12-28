@@ -73,9 +73,14 @@ export async function dataOf(
   };
 }
 
-/** The open previews per workspace (view id -> its output folder), and the change stream's
- * subscription that moves their `version` on: the runtime's own, shared by every member's
- * preview, so it reaches the change stream and the views as the runtime. */
+/** Whether `uri` says which projects there are: a manifest, or its folder. */
+const isManifest = (uri: string) => /\/\.project(\/manifest\.json)?$/.test(uri);
+
+/** The open previews per workspace (view id -> its output folder, "" while it shows no project),
+ * and the change stream's subscription that moves their `version` on (the output was written) and
+ * their `stale` (a project came or went: the panel reads the list again as its member): the
+ * runtime's own, shared by every member's preview, so it reaches the change stream and the views
+ * as the runtime. */
 const open = new WeakMap<Workspace, Map<string, string>>();
 
 function watch(workspace: Workspace, id: string, output: string) {
@@ -86,11 +91,18 @@ function watch(workspace: Workspace, id: string, output: string) {
     if (workspace.registry.has(ProjectChanges.id)) {
       const known = views;
       workspace.require(ProjectChanges).subscribe((batch) => {
+        const projects = batch.uris.some(isManifest);
         for (const [view, at] of known) {
-          if (!batch.uris.some((u) => u === at || u.startsWith(`${at}/`))) continue;
+          const written = !!at && batch.uris.some((u) => u === at || u.startsWith(`${at}/`));
+          // a folder above the project moved away or was removed, and the project with it
+          const gone = !!at && batch.uris.some((u) => at.startsWith(`${u}/`));
+          if (!written && !projects && !gone) continue;
           workspace
             .require(Views)
-            .update(view, { version: batch.seq, built: true })
+            .update(view, {
+              ...(written ? { version: batch.seq, built: true } : {}),
+              ...(projects || gone ? { stale: batch.seq } : {}),
+            })
             .catch(() => known.delete(view)); // closed meanwhile
         }
       });
@@ -109,6 +121,7 @@ export async function showPreview(ctx: Ctx, user: string, name?: string) {
   if (!name && !(await visible(ctx)).length) {
     const surfaceId = await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
     await views.update(id, { project: "", name: "", projects: [], built: false, error: "" });
+    watch(ctx.workspace, id, "");
     return surfaceId;
   }
   const project = await projectFor(ctx, name);
@@ -158,6 +171,7 @@ export const views = () => {
         "built",
         "session",
         "version",
+        "stale",
         "error",
       ],
       async load(object, ctx) {
@@ -168,6 +182,16 @@ export const views = () => {
       components: () => [{ id: "root", component: PREVIEW_PANEL }],
       actions: {
         refresh: acting(async () => {}),
+        /** The projects changed: the list again, and the first project where none was shown or the
+         * shown one is gone. */
+        async projects({ object, ctx }: ActionContext) {
+          const seen = await visible(ctx);
+          const shown = seen.find((p) => p.uri === object.data.project) ?? seen[0];
+          const none = { project: "", name: "", projects: [], output: "", built: false, error: "" };
+          const data = shown ? await dataOf(ctx, userOf(object), shown) : none;
+          Object.assign(object.data, data);
+          watch(ctx.workspace, object.id, String(data.output));
+        },
         /** Another project: the view shows it from now on. */
         project: acting(async () => {}),
         /** Builds the project now, as the member (who must be allowed to). */

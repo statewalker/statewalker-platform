@@ -1307,7 +1307,7 @@ edge answers 404 to a WebSocket from a peer).
 what).
 - **The explorer** (`fragments/system.explorer/views.ts`, `web/files-components.tsx` `FilesTree`):
   - two modes per explorer (field `mode`): the tree, and a list of one folder (field `folder`,
-    `..` first; the main explorer's list starts at "All projects");
+    `..` first; the main explorer's list starts at "All folders");
   - each row shows a compact date (the time today, the day this year, else the short date), the
     size, and a "…" button opening its context menu: shown on touch screens
     (`pointer-coarse:`), on hover elsewhere; container queries hide the date, then the size, in a

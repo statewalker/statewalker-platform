@@ -8,11 +8,13 @@
 // announces a change of the sessions (`on: [ChatsChanged]`). Their tabs' titles and icons are their
 // view types' (the client half places the Sessions view in the aside column).
 
-import { viewType } from "@statewalker/core.sdk";
+import { type Ctx, viewType } from "@statewalker/core.sdk";
 import type { ViewSlot } from "@statewalker/core.sdk/views";
 import { Suggested, streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
+import { GetAgentsStatus, MODEL_SETTINGS } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
@@ -31,6 +33,24 @@ import {
 import { shownSteps, takeStopped, whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** Why nobody would answer a message here, said before one is sent: this host runs no agents, or
+ * no model is chosen yet (`settings`: they say which). "" when an agent answers. */
+async function silenceOf(ctx: Ctx): Promise<{ why: string; settings: boolean }> {
+  const { registry } = ctx.workspace;
+  if (!registry.command(GetAgentsStatus.id)) return { why: "", settings: false };
+  const { available, configured } = await ctx.runtime.run(GetAgentsStatus, {});
+  if (!available)
+    return {
+      why: await ctx.t("session.noAgents", "No agent answers here: this server does not run them."),
+      settings: false,
+    };
+  if (configured) return { why: "", settings: false };
+  return {
+    why: await ctx.t("session.noModel", "No agent answers yet: no model is chosen."),
+    settings: !!registry.command(ShowSettings.id),
+  };
+}
 
 /** The messages of a session's view that got no answer, oldest first. */
 const unsentOf = (data: Record<string, unknown>) => (data.unsent ?? []) as Unsent[];
@@ -148,6 +168,8 @@ export const views = () => [
       "current",
       "labels",
       "status",
+      // why nobody would answer (`silenceOf`)
+      "silent",
       // each is its own frame, in this order: `busy` last, so that the page never sees a turn ended
       // without what became of it (it would send the next waiting message)
       "stopped",
@@ -200,7 +222,9 @@ export const views = () => [
         unsent: await ctx.t("session.unsent", "Not answered"),
         retry: await ctx.t("session.retry", "Retry"),
         remove: await ctx.t("session.remove", "Remove"),
+        choose: await ctx.t("session.choose", "Choose a model"),
       };
+      object.data.silent = await silenceOf(ctx).catch(() => null);
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;
@@ -248,6 +272,12 @@ export const views = () => [
           object.data.busy = false;
         }
       },
+      /** The settings, where the owner chooses the model. */
+      async choose({ ctx }) {
+        await ctx.runtime.run(ShowSettings, { group: MODEL_SETTINGS });
+      },
+      /** Reads again whether an agent answers here (the settings may have changed since). */
+      async look() {},
       /** Drops a message that was not answered. */
       async forget({ object, input }) {
         forget(object.data, input.id);

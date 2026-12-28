@@ -74,7 +74,7 @@ else if (command === "screenshots") {
       query: processes,
       act: async (page) => {
         await page.getByRole("button", { name: "Start review" }).click();
-        await page.getByLabel("title (required)").fill("Q4 report");
+        await page.getByLabel("Title (required)").fill("Q4 report");
         await page.getByRole("button", { name: "Start", exact: true }).click();
         await page.getByTestId("run-status").getByText("running").waitFor();
       },

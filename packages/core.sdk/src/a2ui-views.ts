@@ -3,7 +3,7 @@
 // runtime publishes that object (src/views), and every connection gets its surface.
 
 import { conflictBanner } from "@statewalker/webrun-views/declarative";
-import { act, bind, row, text } from "./a2ui-messages.js";
+import { bind } from "./a2ui-messages.js";
 import type { Bound, Component } from "./a2ui-types.js";
 import { viewToken } from "./index.js";
 import type { ViewRef } from "./views.js";
@@ -37,12 +37,10 @@ export const editorRef = (type: string, uri: string): ViewRef => ({
 export const watchesOwn = (object: { params: { uri?: string } }, uri: string) =>
   object.params.uri === uri;
 
-/** The head every editor surface starts with: its title and a Close button (the "close" action
- * every view object has). Ids `head`, `head.title`, `head.close`. */
+/** The head every editor surface starts with: its title, which the page draws where no tab says it
+ * (the editor shown in another view) and tells a screen reader anywhere. Id `head`. */
 export const editorHead = (title: Bound<string>): Component[] => [
-  row("head", ["head.title", "head.close"], { justify: "spaceBetween" }),
-  text("head.title", title, "h3"),
-  ...act("head.close", "Close", "close", {}, "borderless"),
+  { id: "head", component: "EditorHead", text: title },
 ];
 
 /** The conflict an editor shows when its file changed elsewhere while typing was not yet saved

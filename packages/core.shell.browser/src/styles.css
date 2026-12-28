@@ -37,7 +37,8 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /* 4.5:1 also on the muted and accent backgrounds */
+  --muted-foreground: oklch(0.505 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -180,6 +181,13 @@
   max-height: 100%;
   box-sizing: border-box;
 }
+/* A row button of A2UI views (Properties' "Open with …") has the height of one line; in a narrow
+ * panel its text takes two, and the button grows with it. */
+button.h-7.justify-start {
+  height: auto;
+  min-height: 1.75rem;
+}
+
 .dockview-theme-shadcn .dv-tab {
   border-inline-end: 1px solid var(--border);
   padding-inline: 0.75rem;

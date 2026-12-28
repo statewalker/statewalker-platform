@@ -62,6 +62,16 @@ it("skips a token whose name or value would break out of its declaration", () =>
   expect(css).not.toContain("color: red");
 });
 
+it("draws an icon from the title and the accent for a brand that brings none", () => {
+  document.head.innerHTML = '<link rel="icon" href="data:,">';
+  applyBrand({ title: "notes", accent: "#0f766e" }, base);
+  const icons = document.head.querySelectorAll('link[rel="icon"]');
+  expect(icons).toHaveLength(1);
+  const svg = decodeURIComponent(icons[0]?.getAttribute("href") ?? "");
+  expect(svg).toContain('fill="#0f766e"');
+  expect(svg).toMatch(/>N<\/text>/);
+});
+
 it("applies the brand to the document: title, favicon, styles and font stylesheets", () => {
   document.head.innerHTML = '<link rel="icon" href="/old.ico">';
   applyBrand(full, base);
@@ -79,7 +89,8 @@ it("applies the brand to the document: title, favicon, styles and font styleshee
   ]);
   // applied again (another runtime's brand), nothing piles up
   applyBrand({ title: "Other", accent: "#000" }, base);
-  expect(document.head.querySelectorAll("[data-sw-brand]")).toHaveLength(1);
+  // its icon, drawn, and its style
+  expect(document.head.querySelectorAll("[data-sw-brand]")).toHaveLength(2);
   expect(document.head.querySelector("style[data-sw-brand]")?.textContent).not.toContain(
     "--primary",
   );

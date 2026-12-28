@@ -92,6 +92,8 @@ export interface App {
   call(method: string, ...args: unknown[]): Promise<unknown>;
   /** A subscriber connection to the view hub, as `user` (core.host/testing's Port). */
   connect(user?: string): Promise<Port>;
+  /** The runtime goes to sleep; the next call wakes it from its storage. */
+  sleep(): void;
 }
 
 /** The runtime, owned by alice, shared with bob as an editor. */

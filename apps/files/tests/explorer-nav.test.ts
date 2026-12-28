@@ -42,7 +42,7 @@ test("list mode: one folder, `..`, Enter goes in, Left goes up; rows carry size 
   expect(one.size).toBe("8 B"); // "a/one.md"
   expect(one.modified).not.toBe("");
   // the breadcrumb: all projects, notes, a; a's folder lists its siblings
-  expect(ex().crumbs.map((c: Json) => c.label)).toEqual(["All projects", "notes", "a"]);
+  expect(ex().crumbs.map((c: Json) => c.label)).toEqual(["All folders", "notes", "a"]);
   expect(ex().crumbs[2].siblings.map((s: Json) => s.label)).toEqual(["a", "b", "c"]);
 
   // keys: Down twice lands on deep, Right enters it, Left goes back up

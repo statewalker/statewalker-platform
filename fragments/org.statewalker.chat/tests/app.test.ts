@@ -105,6 +105,12 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   expect([sessionView("test", id), sessionView("", id)]).toContain(surfaceId);
   await tab.until(() => tab.model(surfaceId)?.labels);
   expect(tab.model(surfaceId).events).toEqual([]);
+  // and it says so before anything is sent
+  await tab.until(() => tab.model(surfaceId).silent?.why);
+  expect(tab.model(surfaceId).silent).toEqual({
+    why: "No agent answers here: this server does not run them.",
+    settings: false,
+  });
   await tab.act(surfaceId, "send", { text: "hello" });
   await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
   expect(tab.model(surfaceId).busy).toBe(false);

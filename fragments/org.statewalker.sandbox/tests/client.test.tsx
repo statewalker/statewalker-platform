@@ -95,7 +95,7 @@ it("shows a granted grant", () => {
   };
   const { props } = stub({ grant, revision: 3, offered });
   render(<SandboxGrant {...(props as Parameters<typeof SandboxGrant>[0])} />);
-  expect(screen.getByTestId("grant-folder").textContent).toBe("resource://notes/demo");
+  expect(screen.getByTestId("grant-folder").textContent).toBe("/notes/demo");
   expect(screen.getByTestId("grant-commands").textContent).toBe("org.statewalker.notes/list");
   expect(screen.getByRole("checkbox", { name: /List Notes/ }).getAttribute("aria-checked")).toBe(
     "true",
@@ -128,7 +128,7 @@ it("a guide's example fills the grant form and the script, and applies and runs 
     "org.statewalker.notes/add",
   );
   fireEvent.click(screen.getByRole("button", { name: /One folder/ }));
-  expect((screen.getByLabelText(/Folder/) as HTMLInputElement).value).toBe("resource://notes/demo");
+  expect((screen.getByLabelText(/Folder/) as HTMLInputElement).value).toBe("/notes/demo");
   expect(screen.getByRole("checkbox", { name: /Add Note/ }).getAttribute("aria-checked")).toBe(
     "false",
   );

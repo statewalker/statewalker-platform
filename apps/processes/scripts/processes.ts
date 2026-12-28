@@ -464,7 +464,7 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
      * (#788), so the run's is brought to the front once both are there. */
     const startReview = async (title: string, n: number) => {
       await library.getByRole("button", { name: "Start review" }).click();
-      await start.getByLabel("title (required)").fill(title);
+      await start.getByLabel("Title (required)").fill(title);
       await start.getByRole("button", { name: "Start", exact: true }).click();
       const id = `r${String(n).padStart(4, "0")}`;
       await page
@@ -488,7 +488,7 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     await start.getByText("review: title is required").waitFor();
     // typing into the form's bound field, each key written to the view object and echoed back,
     // keeps the same input focused and draws none of the form anew (statewalker/webrun-views#25)
-    const title = start.getByLabel("title (required)");
+    const title = start.getByLabel("Title (required)");
     await title.click();
     await start.evaluate((root) => {
       for (const el of [root, ...root.querySelectorAll("*")]) (el as Json).__kept = true;
@@ -561,7 +561,7 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     // "answers requests of every kind: questions, files, approval, with a file preview" (#786)
     await library.getByRole("button", { name: "Start Expense" }).click();
     const expenseStart = panel("fsm-start-dave-expense");
-    await expenseStart.getByLabel("employee (required)").fill("Ada");
+    await expenseStart.getByLabel("Employee (required)").fill("Ada");
     await expenseStart.getByRole("button", { name: "Start", exact: true }).click();
     const expense = run(4);
     const requestsOf = () => expense.getByRole("region", { name: "Requests" });

@@ -559,7 +559,7 @@ export const views = () => [
       if (object.fields.mode === "list" && !object.params.root)
         crumbs.unshift({
           uri: "",
-          label: await ctx.t("explorer.allProjects", "All projects"),
+          label: await ctx.t("explorer.allProjects", "All folders"),
           siblings: [],
         });
       object.data.crumbs = crumbs;
@@ -576,7 +576,7 @@ export const views = () => [
         list: ctx.t("explorer.listMode", "List"),
         more: ctx.t("explorer.more", "More actions"),
         breadcrumb: ctx.t("panel.breadcrumb", "Breadcrumb"),
-        all: ctx.t("explorer.allProjects", "All projects"),
+        all: ctx.t("explorer.allProjects", "All folders"),
         ...mountLabels(ctx),
         options: ctx.t("explorer.options", "More options"),
         sort: ctx.t("explorer.sort", "Sort"),
@@ -827,12 +827,14 @@ export const views = () => [
     icon: "info",
     // the view in front, the selection of the view last used, a Refresh
     on: [ShownChanged, FilesRefreshed, FileInfoChanged],
-    data: ["uri", "title", "lines", "editors", "isFile", "labels", "info"],
+    data: ["uri", "title", "lines", "editors", "isFile", "labels", "info", "shown"],
     async load(object, ctx) {
       const { workspace, runtime } = ctx;
       const locale = await ctx.get(L10n).locale();
       const [uri] = await ctx.get(State).shown();
       object.data.uri = uri ?? "";
+      // the buttons' row, once: none while there is nothing to open
+      object.data.shown = uri ? [{}] : [];
       object.data.info = ctx.get(State).info;
       object.data.editors = [];
       object.data.isFile = false;
@@ -928,12 +930,13 @@ export const views = () => [
     },
     watches: () => true,
     components: () => [
-      column("root", ["title", "lines", "details", "buttons", "editors"]),
+      column("root", ["title", "lines", "details", "shown", "editors"]),
       text("title", bind("/title"), "h4"),
       { id: "lines", component: "Column", children: { componentId: "line", path: "/lines" } },
       text("line", bind("text"), "caption"),
       // what other fragments know about the file, asked by the page as its member
       { id: "details", component: "FileDetails" },
+      { id: "shown", component: "Column", children: { componentId: "buttons", path: "/shown" } },
       row("buttons", ["b.open", "b.copy", "b.reveal"]),
       ...act("b.open", bind("/labels/open"), "open", {}, "primary"),
       // the page writes the clipboard in the click (a browser allows it only in a user gesture)
@@ -1065,10 +1068,10 @@ export const views = () => [
         )),
       ];
       object.data.crumbs = [
-        { uri: TOP, label: await ctx.t("explorer.allProjects", "All projects") },
+        { uri: TOP, label: await ctx.t("explorer.allProjects", "All folders") },
         ...pathTo(TOP, folder).map((uri) => ({ uri, label: titleOf(workspace, uri) })),
       ];
-      object.data.title = folder || (await ctx.t("explorer.allProjects", "All projects"));
+      object.data.title = folder || (await ctx.t("explorer.allProjects", "All folders"));
       object.data.folderKind = await kindAt(workspace, folder);
       object.data.labels = await texts({
         options: ctx.t("explorer.options", "More options"),

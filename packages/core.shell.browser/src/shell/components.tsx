@@ -68,6 +68,15 @@ function Heading({ props }: ComponentProps) {
   return <Tag className={cn("font-semibold tracking-tight", size)}>{str(props.text)}</Tag>;
 }
 
+/** An editor's title (`editorHead`): drawn in another view's slot; in a panel its tab says it. */
+function EditorHead({ props }: ComponentProps) {
+  return (
+    <h2 className="sr-only text-base font-semibold tracking-tight in-data-in-slot:not-sr-only">
+      {str(props.text)}
+    </h2>
+  );
+}
+
 /** A2UI's Text, webrun-views-react's own, in a box that lets a long unbroken value (a share link,
  * a peer id) break anywhere: it wraps inside its panel instead of running past its edge
  * (statewalker-platform#370). The box is `display: contents`, so the layout is the Text's. */
@@ -234,6 +243,10 @@ export function pageRegistry(
       schema: schema("Heading", { text: def("DynamicString"), level: { type: "number" } }, [
         "text",
       ]),
+    },
+    EditorHead: {
+      render: EditorHead,
+      schema: schema("EditorHead", { text: def("DynamicString") }, ["text"]),
     },
     Text: { render: Text },
     CopyText: {

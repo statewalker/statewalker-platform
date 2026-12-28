@@ -6,7 +6,7 @@
 
 import { type ClientRenderer, draftText } from "@statewalker/core.sdk/client";
 import { CODE_EDITOR, type CodeEditorProps, OpenResource } from "./api.js";
-import { createCodeEditor, languageOf } from "./code-editor.js";
+import { createCodeEditor, labelOf, languageOf } from "./code-editor.js";
 
 export function activate(renderer: ClientRenderer): void {
   renderer.opensFiles?.(OpenResource.id);
@@ -28,6 +28,7 @@ export function activate(renderer: ClientRenderer): void {
           },
         },
         {
+          label: labelOf(uri),
           outline: (o) => context.outline?.(o),
           state: context.state,
           tools: (tools) => context.tools?.(tools),

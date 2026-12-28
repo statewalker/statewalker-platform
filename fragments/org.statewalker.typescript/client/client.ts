@@ -17,7 +17,7 @@ import type { Extension } from "@codemirror/state";
 import { EditorView, hoverTooltip, keymap, type Tooltip } from "@codemirror/view";
 import { type ClientRenderer, draftText } from "@statewalker/core.sdk/client";
 import { OpenResource } from "@statewalker/system.files/api";
-import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
+import { createCodeEditor, labelOf, languageOf } from "@statewalker/system.files/code-editor";
 import {
   type Completion,
   Completions,
@@ -230,6 +230,7 @@ export function activate(renderer: ClientRenderer): void {
           },
         },
         {
+          label: labelOf(uri),
           extensions: languageService(run, uri, context.open),
           outline: (o) => context.outline?.(o),
           places: (go) => context.places?.(go),

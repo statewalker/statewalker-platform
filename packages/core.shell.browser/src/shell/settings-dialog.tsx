@@ -38,7 +38,7 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useContext, useEffect, useState } from "react";
-import { runOn, useModel, useT } from "./workbench.js";
+import { PAGE, runOn, useModel, useT } from "./workbench.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -67,7 +67,13 @@ const SECTIONS = [
 /** The group shown last, shown again when the settings open again on this page. */
 let last: string | undefined;
 
-export function SettingsDialog({ client, surfaceId }: ComponentProps) {
+export function SettingsDialog(p: ComponentProps) {
+  const { on, groups } = useModel(p.client, p.surfaceId);
+  // opened on another page, by this member or another
+  return groups && (!on || on.includes(PAGE)) ? <OpenSettings {...p} /> : null;
+}
+
+function OpenSettings({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const mirror = useContext(SurfaceCtx)?.mirror;
   const t = useT();
@@ -76,29 +82,54 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
   const [chosen, setChosen] = useState(last);
   // on a narrow page: the group is on show, not the list
   const [opened, setOpened] = useState(false);
-  const close = () => runOn(client, surfaceId, "close");
+  // the group a command asked for, once, on the page it asked on
+  const at = model.at as { group: string; n: number; page?: string } | null | undefined;
+  const asks = at && (!at.page || at.page === PAGE) ? at : undefined;
+  useEffect(() => {
+    if (!asks?.group) return;
+    last = asks.group;
+    setChosen(asks.group);
+    setQuery("");
+    setOpened(true);
+  }, [asks?.n, asks?.group]);
+  const close = () => runOn(client, surfaceId, "leave", { page: PAGE });
 
   const all: Json[] = model.groups ?? [];
   const settings: Json[] = model.settings ?? [];
   // a group is a page when it has something to show: a parent of others alone is not
   const groups = all.filter((g) => g.view || settings.some((s) => s.group === g.id));
   const groupOf = (id: string) => all.find((g) => g.id === id) ?? { id, title: id };
+  // one nobody declares is only the start of an id (org.statewalker)
+  const isNamed = (g: Json) => !!g.source || !!g.icon || !!g.section || groups.includes(g);
   const path = (g: Json): string =>
-    g.parent ? `${path(groupOf(g.parent))} › ${g.title}` : str(g.title);
+    g.parent && isNamed(groupOf(g.parent))
+      ? `${path(groupOf(g.parent))} › ${g.title}`
+      : str(g.title);
   // a group with no icon has its parent's
   const iconOf = (g: Json): string => g.icon ?? (g.parent ? iconOf(groupOf(g.parent)) : "settings");
   // The list is flat: a group names its parent when its own title and icon do not tell it apart
   // (what agents may do with Git, beside Git's own settings).
   const parentOf = (g: Json): string | undefined =>
-    g.parent && (!g.icon || groups.some((o) => o.id !== g.id && o.title === g.title))
+    g.parent &&
+    isNamed(groupOf(g.parent)) &&
+    (!g.icon || groups.some((o) => o.id !== g.id && o.title === g.title))
       ? path(groupOf(g.parent))
       : undefined;
   const q = query.trim().toLowerCase();
   const found = settings.filter((s) => matches(s, q));
   // a group showing a view (the mounts) is found by its title
   const hits = groups.filter((g) => found.some((s) => s.group === g.id) || matches(g, q));
-  const current = groups.find((g) => g.id === chosen) ?? groups[0];
-  const shown = q ? hits : current ? [current] : [];
+  // a group with no icon of its own is a part of its parent's page, not an entry of the list (what
+  // agents may do with each fragment, under Agent policy)
+  const pageOf = (g: Json): Json => {
+    const parent = g.icon ? undefined : all.find((o) => o.id === g.parent);
+    return parent && isNamed(parent) ? pageOf(parent) : g;
+  };
+  const roots = new Set(groups.map(pageOf));
+  const listed = all.filter((g) => roots.has(g));
+  const asked = all.find((g) => g.id === chosen);
+  const current = asked ? pageOf(asked) : listed[0];
+  const shown = q ? hits : groups.filter((g) => pageOf(g) === current);
 
   const show = (id: string) => {
     last = id;
@@ -152,7 +183,7 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
             className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-auto", q && "max-md:hidden")}
           >
             {SECTIONS.map((section) => {
-              const own = groups.filter((g) => (g.section ?? "features") === section.id);
+              const own = listed.filter((g) => (g.section ?? "features") === section.id);
               const pages: Json[] = section.id === "features" ? (model.pages ?? []) : [];
               if (!own.length && !pages.length) return null;
               const title = `settings-${section.id}`;
@@ -232,7 +263,7 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
             >
               <TabsList aria-label={t("settings.scope", "Scope")}>
                 {SCOPES.map((s) => (
-                  <TabsTrigger key={s.id} value={s.id}>
+                  <TabsTrigger key={s.id} value={s.id} aria-controls="settings-shown">
                     {scopeLabel(t, s.id)}
                   </TabsTrigger>
                 ))}
@@ -241,6 +272,9 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
           </div>
           <div
             key={q ? "found" : current?.id}
+            id="settings-shown"
+            role="tabpanel"
+            aria-label={current && !q ? path(current) : t("settings.title", "Settings")}
             className="min-h-0 flex-1 overflow-auto px-6 pb-6 max-md:px-4"
           >
             {shown.length ? null : (
@@ -261,7 +295,10 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
                       {path(g)}
                     </button>
                   </h3>
-                ) : g.description ? (
+                ) : g !== current ? (
+                  <h4 className="pt-6 pb-1 text-base font-semibold">{g.title}</h4>
+                ) : null}
+                {!q && g.description ? (
                   <p className="pb-2 text-sm text-muted-foreground">{g.description}</p>
                 ) : null}
                 {(q ? found : settings)

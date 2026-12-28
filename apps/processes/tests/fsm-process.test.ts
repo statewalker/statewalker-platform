@@ -353,7 +353,7 @@ test("the explorer speaks the interface language: its one multi-locale sidecar (
   await tab.until(() => tab.model("fsm-start-test-review")?.labels);
   expect(tab.model("fsm-start-test-review").labels).toMatchObject({
     start: "Démarrer",
-    title: "title (obligatoire)",
+    title: "Title (obligatoire)",
   });
   const started = await run(StartRun, { process: "review", params: { title: "Q4" } });
   const { surfaceId: one } = await run(OpenRun, { run: started.run });

@@ -1690,6 +1690,24 @@ export function contribute(
   };
 }
 
+/** The method by which an adapter tells the pages apart (`OnPage`). A symbol: an adapter that is a
+ * proxy to a server part answers to any name. */
+export const ON_PAGE: unique symbol = Symbol.for("@statewalker/core.sdk/on-page");
+
+/** An adapter that answers a page: `[ON_PAGE]` gives it for a call that came from `page`, by
+ * `user`. */
+export interface OnPage<T> {
+  [ON_PAGE](call: { page: string; user: string }): T;
+}
+
+/** `value` for the page the call of `scope` came from, when it tells the pages apart (`OnPage`). */
+function onPage<T>(value: T, { page, caller, runtime }: CommandScope): T {
+  if (!page || !caller || typeof value !== "object" || value === null) return value;
+  if (!(ON_PAGE in value)) return value;
+  const { user } = runtime.principal({ caller });
+  return (value as unknown as OnPage<T>)[ON_PAGE]({ page, user });
+}
+
 /** `scope` as a call's context (`Ctx`): its adapters as its caller, kept for the call, and the
  * texts of `namespace`. */
 function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
@@ -1699,9 +1717,10 @@ function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
     ...scope,
     get<T>(token: AdapterToken<T>): T {
       if (bound.has(token.id)) return bound.get(token.id) as T;
-      const value = scope.workspace.getFor(token, scope.caller);
-      if (value === undefined)
+      const found = scope.workspace.getFor(token, scope.caller);
+      if (found === undefined)
         throw new Error(`No adapter "${token.id}" on ${scope.workspace.uri}`);
+      const value = onPage(found, scope);
       if (token.id === Views.id && (scope.target || scope.within)) {
         const at: CallPlace = { target: scope.target, within: scope.within };
         const views = value as unknown as ViewsApi;
