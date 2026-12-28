@@ -6,7 +6,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, test } from "vitest";
-import { freePort, runServer } from "../src/hosts/run.js";
+import { freePort, runServer, SERVER_PORTS } from "../src/hosts/run.js";
 
 let other: Server | undefined;
 afterEach(() => other?.close());
@@ -53,6 +53,13 @@ test("a server process that exits before it serves fails the run at once", async
   expect(ran).toBe(false);
   expect(Date.now() - started).toBeLessThan(10_000); // not the 60 s a server that never starts takes
 }, 30_000);
+
+test("a browser opens every port freePort may give: the last one it blocks is 10080", async () => {
+  await expect(fetch("http://127.0.0.1:10080/")).rejects.toMatchObject({
+    cause: { message: "bad port" },
+  });
+  expect(SERVER_PORTS.from).toBeGreaterThan(10_080);
+});
 
 test("freePort gives a port nothing listens on", async () => {
   const taken = await otherServer();

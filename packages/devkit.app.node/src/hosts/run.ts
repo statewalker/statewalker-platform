@@ -302,9 +302,10 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
   await runServer(scenario, "workerd", port, bin, args(`${app.root}workerd/config.capnp`));
 }
 
-/** The ports a server gets: below those a system hands out by itself (Linux from 32768, the others
- * from 49152). */
-const SERVER_PORTS = { from: 10_000, to: 32_767 };
+/** The ports a server gets: above 10080, the last one a browser refuses to open
+ * (https://fetch.spec.whatwg.org/#port-blocking), and below those a system hands out by itself
+ * (Linux from 32768, the others from 49152). */
+export const SERVER_PORTS = { from: 10_081, to: 32_767 };
 
 /** A port on 127.0.0.1 that nothing listens on now: each server a scenario starts gets its own, so
  * packages whose tests run at once never share one (statewalker/statewalker-platform#545). Never
