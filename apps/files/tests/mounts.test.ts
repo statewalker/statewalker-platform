@@ -45,7 +45,7 @@ test("mount points: nested ones resolve by the longest; a mount moved keeps its 
   await tab.until(() => tab.model("explorer")?.rows?.some((r: Json) => r.name === "Team"));
   const team = tab.model("explorer").rows.find((r: Json) => r.name === "Team");
   expect(team).toMatchObject({ uri: "resource://cloud/team", kind: "mount", root: true });
-  expect(team.detail).toBe("/cloud/team · sqlite: team");
+  expect(team.detail).toBe("/cloud/team · database");
 
   // renamed and moved: the same files at the new mount point, nothing at the old one
   expect(

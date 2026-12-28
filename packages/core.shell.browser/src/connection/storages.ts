@@ -39,7 +39,7 @@ async function open(spec: FilesSpec): Promise<FilesApi> {
     const state = (await rootHandle.queryPermission?.({ mode: "readwrite" })) ?? "granted";
     if (state !== "granted")
       throw new Error(
-        `Folder "${handle}" needs your permission again: File > Grant Folder Access Again`,
+        `The browser asks for access to the folder "${rootHandle.name}" again: Reconnect`,
       );
     return new BrowserFilesApi({ rootHandle });
   }

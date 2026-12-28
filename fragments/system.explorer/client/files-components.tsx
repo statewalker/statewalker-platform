@@ -6,8 +6,8 @@
 //                window of the whole tree is sent; a row is a root, a folder (a chevron) or a
 //                file: click, right-click (the context menu of the object's `/menu`), drag, drop
 //                onto a folder
-//   MountsTable  the mounts, in the settings dialog: name and mount point of each, edited in
-//                place; add one (a storage of the host, or one this browser holds), unmount
+//   MountsTable  the mounts, in the settings dialog: each configured, reconnected and unmounted, and
+//                a button for each kind of storage to mount; the forms are the runtime's
 //   FilePanel    a file panel: breadcrumb, columns sorted by a click, `..`, Ctrl/Shift-click to
 //                select several, double click or Enter to open, Backspace to go up, drag and drop
 //
@@ -28,37 +28,29 @@ import {
   useNarrow,
   useT,
 } from "@statewalker/core.shell.browser";
-import {
-  grantFolder,
-  pageStorages,
-  run,
-  runPageItem,
-} from "@statewalker/core.shell.browser/connection";
+import { runPageItem } from "@statewalker/core.shell.browser/connection";
 import {
   Button,
   cn,
   fileIconName,
   Icon,
-  Input,
   inlineKey,
   TreeItem as KitTreeItem,
   PointMenu,
   type PointMenuEntry,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Toolbar,
   ToolbarButton,
   Tree,
 } from "@statewalker/core.ui.view-shadcn";
-import type { Preview } from "@statewalker/system.files/api";
+import {
+  ConfigureMount,
+  MountStorage,
+  type Preview,
+  Reconnect,
+} from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Refresh } from "../src/api.js";
 import { columnsOf, offeredFor, RowInfo, useFileInfo, useStatusMenu } from "./file-info.js";
-import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
 import { Thumbnail } from "./thumbnails.js";
 import { type LongPress, longPress } from "./touch.js";
 
@@ -76,6 +68,85 @@ function scrollParent(el: HTMLElement): HTMLElement {
   for (let p = el.parentElement; p; p = p.parentElement)
     if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
   return document.scrollingElement as HTMLElement;
+}
+
+/** What a page does with a mount: opened anew (a picked folder's access is asked first, in this
+ * click), or its form. */
+const mountActs = (client: ComponentProps["client"], surfaceId: string, uri: string) => ({
+  reconnect: () => void runPageItem({ command: Reconnect.id, page: "reconnect" }, uri),
+  configure: () => runOn(client, surfaceId, "run", { command: ConfigureMount.id, uri }),
+});
+
+/** The kinds of storage of the object's `/menu`, as the entries of a Mount button's menu: each
+ * shows its form, for the folder `uri` ("" is the top of the tree). */
+function storageEntries(p: ComponentProps, model: Json, uri: string): PointMenuEntry[] {
+  const items = ((model.menu ?? []) as MenuItem[]).filter((m) => m.command === MountStorage.id);
+  return items.map((item) => ({
+    label: item.title,
+    ...(item.icon ? { icon: item.icon } : {}),
+    onSelect: () =>
+      runOn(p.client, p.surfaceId, "run", {
+        command: item.command,
+        ...(uri ? { uri } : {}),
+        args: item.args ?? {},
+      }),
+  }));
+}
+
+/** The menu of the Mount buttons, one at a time. */
+function useStorageMenu(p: ComponentProps, model: Json) {
+  const [open, setOpen] = useState<{ x: number; y: number; uri: string }>();
+  return {
+    show(e: React.MouseEvent, uri: string) {
+      e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect();
+      setOpen({ x: r.left, y: r.bottom + 4, uri });
+    },
+    element: open ? (
+      <PointMenu
+        label={str(model.labels?.mount)}
+        at={open}
+        items={storageEntries(p, model, open.uri)}
+        onClose={() => setOpen(undefined)}
+      />
+    ) : null,
+  };
+}
+
+/** Why a storage does not answer, with what mends it. */
+function StorageError({
+  p,
+  message,
+  mount,
+  labels,
+}: {
+  p: ComponentProps;
+  message: string;
+  mount: string;
+  labels: Json;
+}) {
+  const act = mountActs(p.client, p.surfaceId, mount);
+  const button = (label: string, run: () => void) => (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-6 shrink-0 px-2 text-xs"
+      onClick={(e) => {
+        e.stopPropagation();
+        run();
+      }}
+    >
+      {label}
+    </Button>
+  );
+  return (
+    <>
+      <Icon name="alert" className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">{message}</span>
+      {button(str(labels.reconnect), act.reconnect)}
+      {button(str(labels.configure), act.configure)}
+    </>
+  );
 }
 
 /** This connection's own view of `surfaceId` (its window of rows, statewalker/statewalker-root#909),
@@ -118,6 +189,7 @@ export function FilesTree(p: ComponentProps) {
   const asked = useRef("");
   const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined);
   const statuses = useStatusMenu(p);
+  const storages = useStorageMenu(p, model);
   const [touch] = useState(longPress);
   const t = useT();
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
@@ -200,12 +272,12 @@ export function FilesTree(p: ComponentProps) {
     (r) => r.index >= shown.first - OVERSCAN.draw && r.index < shown.last + OVERSCAN.draw,
   );
   const info = useFileInfo(
-    drawn.filter((r) => r.kind !== "up" && r.kind !== "error").map((r) => str(r.uri)),
+    drawn.filter((r) => !["up", "error", "virtual"].includes(r.kind)).map((r) => str(r.uri)),
     model.info,
   );
   return (
     <section aria-label={str(labels.title)} className="@container flex w-full flex-col gap-1">
-      <Tools p={p} model={model} act={act} />
+      <Tools p={p} model={model} act={act} onMount={storages.show} />
       {list ? (
         <Breadcrumb
           crumbs={(model.crumbs ?? []) as Json[]}
@@ -238,8 +310,8 @@ export function FilesTree(p: ComponentProps) {
               p={p}
               row={row}
               list={list}
-              more={str(labels.more)}
-              grant={str(labels.grant)}
+              labels={labels}
+              onMount={storages.show}
               onMenu={menu.show}
               info={
                 <RowInfo info={info.get(str(row.uri))} name={str(row.name)} show={statuses.show} />
@@ -260,6 +332,7 @@ export function FilesTree(p: ComponentProps) {
         ) : null}
         {menu.element}
         {statuses.element}
+        {storages.element}
       </Tree>
     </section>
   );
@@ -280,9 +353,11 @@ function Tools({
   p: { client, surfaceId },
   model,
   act,
+  onMount,
 }: {
   p: ComponentProps;
   model: Json;
+  onMount(e: React.MouseEvent, uri: string): void;
   act(name: string, context?: Json): void;
 }) {
   const [open, setOpen] = useState<{
@@ -305,7 +380,7 @@ function Tools({
   };
   const tool = (icon: string, label: string, onClick: (e: React.MouseEvent) => void, more = {}) => (
     <ToolbarButton
-      key={label}
+      key={`${icon} ${label}`}
       size="icon"
       className="size-8 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
       title={label}
@@ -325,6 +400,15 @@ function Tools({
     <>
       <Toolbar aria-label={str(labels.title)} className="flex-nowrap justify-center gap-0.5">
         {buttons.slice(0, 2).map(run)}
+        {labels.mount
+          ? tool(
+              "hard-drive",
+              str(labels.mount),
+              // the folder the explorer shows: the list's, else the one it starts at
+              (e) => onMount(e, str((mode === "list" && model.folder) || model.root)),
+              { "aria-haspopup": "menu" },
+            )
+          : null}
         {tool(
           "arrow-up-narrow-wide",
           str(labels.sort),
@@ -474,8 +558,8 @@ function TreeItem({
   p,
   row,
   list,
-  more,
-  grant,
+  labels,
+  onMount,
   onMenu,
   info,
   touch,
@@ -485,8 +569,9 @@ function TreeItem({
   p: ComponentProps;
   row: Json;
   list: boolean;
-  more: string;
-  grant: string;
+  labels: Json;
+  /** Its Mount button: the kinds of storage to mount in it. */
+  onMount(e: React.MouseEvent, uri: string): void;
   onMenu: ReturnType<typeof useContextMenu>["show"];
   /** What other fragments know about it, drawn. */
   info: React.ReactNode;
@@ -497,8 +582,11 @@ function TreeItem({
   const kind = str(row.kind);
   const uri = str(row.uri);
   const depth = list ? 0 : Number(row.depth ?? 0);
-  const folder = kind === "directory" || kind === "mount";
-  const drop = useDrop(p, folder ? uri : kind === "up" ? uri || undefined : undefined);
+  const folder = kind === "directory" || kind === "mount" || kind === "virtual";
+  const drop = useDrop(
+    p,
+    folder && kind !== "virtual" ? uri : kind === "up" ? uri || undefined : undefined,
+  );
   if (kind === "error")
     return (
       <p
@@ -507,9 +595,7 @@ function TreeItem({
         role="alert"
         title={str(row.name)}
       >
-        <Icon name="alert" className="size-3.5" />
-        <span className="truncate">{str(row.name)}</span>
-        {row.grant ? <GrantButton handle={str(row.grant)} label={grant} /> : null}
+        <StorageError p={p} message={str(row.name)} mount={str(row.mount)} labels={labels} />
       </p>
     );
   const selected = row.selected === true;
@@ -519,6 +605,28 @@ function TreeItem({
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     onMenu({ clientX: r.right - 8, clientY: r.bottom, preventDefault: () => {} }, uri, kind);
   };
+  /** A row's button, shown on the row under the pointer and the cursor's; on a touch screen, where
+   * a row has little room, `always` for one, the others in its menu. */
+  const tool = (
+    icon: string,
+    label: string,
+    onClick: (e: React.MouseEvent) => void,
+    always = false,
+  ) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        "size-6 place-items-center rounded-sm hover:bg-accent focus-visible:grid",
+        cursor ? "grid" : "hidden group-hover:grid",
+        always ? "pointer-coarse:grid" : "pointer-coarse:hidden",
+      )}
+    >
+      <Icon name={icon} plain className="size-4" />
+    </button>
+  );
   return (
     // the tree takes the focus and the keys; its keys act on the cursor's row
     <KitTreeItem
@@ -608,45 +716,21 @@ function TreeItem({
         {kind === "up" ? (
           <span className="size-6" />
         ) : (
-          <button
-            type="button"
-            aria-label={more || "More actions"}
-            title={more}
-            onClick={menuAt}
-            className={cn(
-              "grid size-6 place-items-center rounded-sm hover:bg-accent focus-visible:opacity-100",
-              "opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100",
-              cursor && "opacity-100",
-            )}
-          >
-            <Icon name="ellipsis" plain className="size-4" />
-          </button>
+          <span className="flex items-center">
+            {kind === "mount" && labels.reconnect
+              ? tool("refresh-cw", str(labels.reconnect), (e) => {
+                  e.stopPropagation();
+                  mountActs(p.client, p.surfaceId, uri).reconnect();
+                })
+              : null}
+            {folder && labels.mount
+              ? tool("hard-drive", str(labels.mount), (e) => onMount(e, uri))
+              : null}
+            {tool("ellipsis", str(labels.more) || "More actions", menuAt, true)}
+          </span>
         )}
       </span>
     </KitTreeItem>
-  );
-}
-
-/** A picked folder's access, asked again in this click (the browser asks for a user gesture);
- * then the explorer lists it again. */
-function GrantButton({ handle, label }: { handle: string; label: string }) {
-  const [missing, setMissing] = useState(false);
-  const t = useT();
-  return (
-    <Button
-      size="sm"
-      variant="outline"
-      className="ms-1 h-6 shrink-0 px-2 text-xs"
-      disabled={missing}
-      onClick={async (e) => {
-        e.stopPropagation();
-        const answer = await grantFolder(handle);
-        if (answer === "missing") setMissing(true);
-        if (answer === "granted") await run(Refresh, {});
-      }}
-    >
-      {missing ? t("grant.missing", "Not in this browser") : label || "Grant Access"}
-    </Button>
   );
 }
 
@@ -696,15 +780,20 @@ export function FilePanel(p: ComponentProps) {
   const statuses = useStatusMenu(p);
   const [touch] = useState(longPress);
   const t = useT();
-  const panelDrop = useDrop(p, model.folder);
+  const storages = useStorageMenu(p, model);
+  const labels: Json = model.labels ?? {};
+  // nothing can be put in a folder that only leads to storages (the top)
+  const virtual = model.folderKind === "virtual";
+  const panelDrop = useDrop(p, virtual ? undefined : model.folder);
   const list = useRef<HTMLDivElement>(null);
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
   const select = (uris: string[]) => act("select", { uris });
   const entries = rows.filter((r) => r.kind !== "up");
+  const known = entries.filter((r) => r.kind !== "virtual");
   const tiles = model.look === "thumbnails";
   const visible = useVisibleRows(list, tiles);
   const info = useFileInfo(
-    entries.slice(visible.first, visible.last).map((r) => str(r.uri)),
+    known.slice(visible.first, visible.last).map((r) => str(r.uri)),
     model.info,
     tiles,
   );
@@ -756,8 +845,32 @@ export function FilePanel(p: ComponentProps) {
             </span>
           ))}
         </nav>
+        {labels.mount ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground"
+            title={str(labels.mount)}
+            aria-label={str(labels.mount)}
+            aria-haspopup="menu"
+            onClick={(e) => storages.show(e, str(model.folder))}
+          >
+            <Icon name="hard-drive" plain />
+          </Button>
+        ) : null}
         <PanelOptions model={model} tiles={tiles} act={act} />
       </div>
+      {model.error ? (
+        <p role="alert" className="flex items-center gap-1.5 text-xs text-destructive">
+          <StorageError
+            p={p}
+            message={str(model.error.message)}
+            mount={str(model.error.mount)}
+            labels={labels}
+          />
+        </p>
+      ) : null}
       {/* biome-ignore lint/a11y/useSemanticElements: a file list with keys, as apps/files' panel */}
       <div
         ref={list}
@@ -776,7 +889,8 @@ export function FilePanel(p: ComponentProps) {
         )}
         {...panelDrop.props}
         onContextMenu={(e) => {
-          if (e.target === e.currentTarget) menu.show(e, model.folder, "directory");
+          if (e.target === e.currentTarget)
+            menu.show(e, str(model.folder), str(model.folderKind) || "directory");
         }}
         onKeyDown={(e) => {
           const at = rows.findIndex((r) => r.uri === cursor);
@@ -884,6 +998,7 @@ export function FilePanel(p: ComponentProps) {
       </p>
       {menu.element}
       {statuses.element}
+      {storages.element}
     </div>
   );
 }
@@ -983,7 +1098,7 @@ function Crumb({
   label: string;
   last: boolean;
 }) {
-  const drop = useDrop(p, uri);
+  const drop = useDrop(p, uri || undefined);
   return (
     <button
       type="button"
@@ -1031,9 +1146,16 @@ function PanelRow({
   /** A long press's handlers (#635): the row selected, then its menu. */
   press?: ReturnType<LongPress["row"]>;
 }) {
-  const folder = row.kind === "directory" || row.kind === "up";
-  const drop = useDrop(p, folder ? row.uri : undefined);
-  const icon = row.kind === "up" ? "arrow-up" : folder ? "folder" : fileIconName(row.name);
+  const folder = row.kind !== "file";
+  const drop = useDrop(p, folder && row.kind !== "virtual" ? row.uri || undefined : undefined);
+  const icon =
+    row.kind === "up"
+      ? "arrow-up"
+      : row.icon
+        ? str(row.icon)
+        : folder
+          ? "folder"
+          : fileIconName(row.name);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a grid row of a file list, as in apps/files
     <div
@@ -1046,7 +1168,7 @@ function PanelRow({
       onKeyDown={() => {}}
       onContextMenu={onMenu}
       {...press}
-      {...(row.kind === "up" ? {} : dragProps(drag))}
+      {...(row.kind === "file" || row.kind === "directory" ? dragProps(drag) : {})}
       {...drop.props}
       className={cn(
         "relative flex cursor-default items-center px-2 [--file-icon:0.5rem] select-none hover:bg-accent/60",
@@ -1093,160 +1215,61 @@ function PanelRow({
   );
 }
 
-/** An id for a new mount, from its mount point or name: lower case, digits and "-". */
-const idOf = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
-
-/** The mounts, in the settings dialog (Files › Mounts): each storage's name and mount point,
- * edited in place (Save when changed), Unmount, and a row to add one. What is typed stays in the
- * page until saved; `save`, `add` and `unmount` run the object's actions (the commands
- * EditMount, Mount, Unmount). A storage this browser holds is added by the page itself (it picks
- * the folder), and the page serves it (page-storages.ts). */
+/** The mounts, in the settings dialog (Files › Mounts): each storage's name, path and place, with
+ * what the explorer does with it (its form, Reconnect, Unmount), and a button for each kind of
+ * storage that can be mounted here, which shows the same form as the explorer's. */
 export function MountsTable(p: ComponentProps) {
   const { client, surfaceId } = p;
   const model = useModel(client, surfaceId);
   const labels: Json = model.labels ?? {};
-  const mounts: Json[] = model.mounts ?? [];
-  const backends: string[] = [
-    ...(model.backends ?? []),
-    ...(pageStorages.opfs ? ["page-opfs"] : []),
-    ...(pageStorages.local ? ["page-local"] : []),
-  ];
-  const [edits, setEdits] = useState<Record<string, { title: string; mountPoint: string }>>({});
-  const [draft, setDraft] = useState({ title: "", mountPoint: "", backend: "", root: "" });
-  const [problem, setProblem] = useState("");
-  const backend = draft.backend || backends[0] || "";
   const act = (name: string, context: Json) => runOn(client, surfaceId, name, context);
-
-  const add = async () => {
-    setProblem("");
-    const mountPoint = draft.mountPoint.trim().replace(/^\/+|\/+$/g, "");
-    const title = draft.title.trim();
-    const o = { ...(title ? { title } : {}), ...(mountPoint ? { mountPoint } : {}) };
-    try {
-      if (backend === "page-local") await mountLocalFolder(o);
-      else if (backend === "page-opfs")
-        await mountBrowserStorage({ ...o, ...(draft.root ? { root: idOf(draft.root) } : {}) });
-      else {
-        const name = idOf(mountPoint || title || backend);
-        act("add", { name, backend, ...o, ...(draft.root ? { root: draft.root } : {}) });
-      }
-      setDraft({ title: "", mountPoint: "", backend, root: "" });
-    } catch (e) {
-      setProblem(String((e as Error)?.message ?? e));
-    }
-  };
-
+  const button = (m: Json, icon: string, label: string, onClick: () => void) => (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      title={label}
+      aria-label={`${label} ${str(m.title)}`}
+      onClick={onClick}
+    >
+      <Icon name={icon} plain />
+    </Button>
+  );
   return (
-    <div className="flex flex-col gap-2" data-mounts>
-      <div className="grid grid-cols-[1.25rem_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1.4fr)_auto] items-center gap-x-2 gap-y-1.5 text-sm max-md:grid-cols-[1.25rem_1fr_auto]">
-        <span />
-        <span className="text-xs text-muted-foreground">{str(labels.name)}</span>
-        <span className="text-xs text-muted-foreground max-md:hidden">
-          {str(labels.mountPoint)}
-        </span>
-        <span className="text-xs text-muted-foreground max-md:hidden">{str(labels.storage)}</span>
-        <span className="max-md:hidden" />
-        {mounts.map((m) => {
-          const edit = edits[m.name] ?? { title: m.title, mountPoint: m.mountPoint };
-          const dirty = edit.title !== m.title || edit.mountPoint !== m.mountPoint;
-          const change = (k: "title" | "mountPoint", v: string) =>
-            setEdits((e) => ({ ...e, [m.name]: { ...edit, [k]: v } }));
-          return (
-            <div key={m.name} className="contents" data-mount={m.name}>
-              <Icon name={str(m.icon)} />
-              <Input
-                aria-label={`${str(labels.name)}: ${m.name}`}
-                value={edit.title}
-                onChange={(e) => change("title", e.target.value)}
-              />
-              <div className="flex items-center gap-1 max-md:col-start-2">
-                <span className="text-muted-foreground">/</span>
-                <Input
-                  aria-label={`${str(labels.mountPoint)}: ${m.name}`}
-                  className="font-mono text-[13px]"
-                  value={edit.mountPoint}
-                  onChange={(e) => change("mountPoint", e.target.value)}
-                />
-              </div>
-              <span
-                className="truncate text-xs text-muted-foreground max-md:col-start-2"
-                title={str(m.storage)}
-              >
-                {str(m.storage)}
+    <div className="flex flex-col gap-4" data-mounts>
+      <ul className="flex flex-col divide-y rounded-md border">
+        {((model.mounts ?? []) as Json[]).map((m) => (
+          <li key={m.name} data-mount={m.name} className="flex items-center gap-3 px-3 py-2">
+            <Icon name={str(m.icon)} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-medium">{str(m.title)}</span>
+              <span className="truncate text-xs text-muted-foreground">
+                {`${str(m.mountPoint)} · ${str(m.storage)}`}
               </span>
-              <span className="flex gap-1 max-md:col-start-3 max-md:row-span-1">
-                <Button
-                  size="sm"
-                  disabled={!dirty}
-                  onClick={() => {
-                    act("save", { name: m.name, ...edit });
-                    setEdits(({ [m.name]: _, ...rest }) => rest);
-                  }}
-                >
-                  {str(labels.save)}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => act("unmount", { name: m.name })}>
-                  {str(labels.unmount)}
-                </Button>
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-4 flex flex-wrap items-end gap-2" data-mount-add>
-        <Input
-          aria-label={str(labels.name)}
-          placeholder={str(labels.name)}
-          className="w-40"
-          value={draft.title}
-          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-        />
-        <div className="flex items-center gap-1">
-          <span className="text-muted-foreground">/</span>
-          <Input
-            aria-label={str(labels.mountPoint)}
-            placeholder={str(labels.mountPoint)}
-            className="w-40 font-mono text-[13px]"
-            value={draft.mountPoint}
-            onChange={(e) => setDraft({ ...draft, mountPoint: e.target.value })}
-          />
+            </span>
+            {button(m, "refresh-cw", str(labels.reconnect), () =>
+              mountActs(client, surfaceId, str(m.uri)).reconnect(),
+            )}
+            {button(m, "settings", str(labels.configure), () => act("configure", { name: m.name }))}
+            {button(m, "unplug", str(labels.unmount), () => act("unmount", { name: m.name }))}
+          </li>
+        ))}
+      </ul>
+      <section className="flex flex-col gap-2" data-mount-add>
+        <h3 className="text-sm font-medium">{str(labels.add)}</h3>
+        <div className="flex flex-wrap gap-2">
+          {((model.types ?? []) as Json[]).map((type) => (
+            <Button
+              key={type.id}
+              size="sm"
+              variant="outline"
+              onClick={() => act("mount", { type: type.id })}
+            >
+              <Icon name={str(type.icon)} />
+              {str(type.title)}
+            </Button>
+          ))}
         </div>
-        <Select value={backend} onValueChange={(v) => setDraft({ ...draft, backend: v })}>
-          <SelectTrigger aria-label={str(labels.storage)} className="w-auto">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {backends.map((b) => (
-              <SelectItem key={b} value={b}>
-                {str(labels.backend?.[b]) || b}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {backend === "page-local" ? null : (
-          <Input
-            aria-label={str(labels.root)}
-            placeholder={str(labels.root)}
-            className="w-48"
-            value={draft.root}
-            onChange={(e) => setDraft({ ...draft, root: e.target.value })}
-          />
-        )}
-        <Button size="sm" onClick={() => void add()}>
-          <Icon name="folder-plus" plain />
-          {str(labels.add)}
-        </Button>
-      </div>
-      {problem ? (
-        <p role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
-      ) : null}
+      </section>
     </div>
   );
 }

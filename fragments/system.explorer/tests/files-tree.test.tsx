@@ -40,7 +40,6 @@ const TOOLS = {
 function tree(mode: "tree" | "list" = "tree", more: object = {}) {
   const model = {
     mode,
-    ...more,
     total: 2,
     offset: 0,
     selectedIndex: 0,
@@ -67,6 +66,7 @@ function tree(mode: "tree" | "list" = "tree", more: object = {}) {
         icon: "file",
       },
     ],
+    ...more,
   };
   const run = vi.fn(async (_surface: string, _action: unknown) => undefined);
   const client = {
@@ -151,6 +151,63 @@ it("draws its tools as one row of icons and the others in the … menu", async (
     { name: "run", context: { command: "s3/add" } },
     { name: "sort", context: { by: "modified", desc: true } },
   ]);
+});
+
+// Storages in the tree (statewalker/statewalker-root#1135): each folder's Mount button lists the kinds
+// of storage, and mounts there; a mount is reconnected and configured from its row.
+it("mounts a storage in the folder whose button is pressed, or at the top", async () => {
+  const run = tree("tree", {
+    root: "",
+    labels: { ...TOOLS, more: "More", mount: "Mount storage here", reconnect: "Reconnect" },
+    menu: [
+      { command: "x/open", title: "Open" },
+      ...["memory", "s3"].map((type) => ({
+        ...{ command: "system.files/mount-storage", title: type, group: "storage" },
+        args: { type },
+      })),
+    ],
+  });
+  const [folder, file] = screen.getAllByRole("treeitem") as [HTMLElement, HTMLElement];
+  expect(within(folder).getByRole("button", { name: "Reconnect" })).toBeTruthy();
+  expect(within(file).queryByRole("button", { name: "Mount storage here" })).toBeNull();
+  fireEvent.click(within(folder).getByRole("button", { name: "Mount storage here" }));
+  expect((await screen.findAllByRole("menuitem")).map((e) => e.textContent)).toEqual([
+    "memory",
+    "s3",
+  ]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "s3" }));
+  fireEvent.click(
+    within(screen.getByRole("toolbar")).getByRole("button", { name: "Mount storage here" }),
+  );
+  fireEvent.click(await screen.findByRole("menuitem", { name: "memory" }));
+  const sent = run.mock.calls.map(([, a]) => a as unknown as { name: string; context: object });
+  const command = "system.files/mount-storage";
+  // the row itself is not clicked
+  expect(sent.filter((a) => a.name !== "scroll")).toMatchObject([
+    { name: "run", context: { command, uri: "resource://notes", args: { type: "s3" } } },
+    { name: "run", context: { command, args: { type: "memory" } } },
+  ]);
+  expect(sent.at(-1)?.context).not.toHaveProperty("uri");
+});
+
+it("says why a storage does not answer, with what mends it", () => {
+  const run = tree("tree", {
+    labels: { ...TOOLS, reconnect: "Reconnect", configure: "Configure…" },
+    rows: [
+      {
+        ...{ index: 0, uri: "resource://s3#error", kind: "error", name: "Access denied", depth: 1 },
+        ...{ mount: "resource://s3", icon: "alert" },
+      },
+    ],
+  });
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain("Access denied");
+  expect(within(alert).getByRole("button", { name: "Reconnect" })).toBeTruthy();
+  fireEvent.click(within(alert).getByRole("button", { name: "Configure…" }));
+  expect(run.mock.calls.at(-1)?.[1]).toMatchObject({
+    name: "run",
+    context: { command: "system.files/configure-mount", uri: "resource://s3" },
+  });
 });
 
 it("sends the keys to the runtime and keeps the focus on the tree", () => {

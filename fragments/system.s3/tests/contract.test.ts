@@ -10,7 +10,7 @@ import {
   contractProblems,
   declaredContributions,
 } from "@statewalker/core.sdk";
-import { TITLE_MENU } from "@statewalker/system.explorer/api";
+import { FilesRefreshed } from "@statewalker/system.explorer/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -66,6 +66,7 @@ test("its contributions are data; the runtime half has no version", () => {
     "command",
     "command",
     "command",
+    "adapter",
     "viewType",
   ]);
 });
@@ -78,33 +79,18 @@ test("no client half: the storages page's view type names its tab; its assets ar
     type: `${api.ID}/storages`,
     title: "S3 Storages",
     icon: "cloud",
-    on: [api.StoragesChanged.id],
+    on: [api.StoragesChanged.id, FilesRefreshed.id],
   });
   for (const asset of fragment.assets ?? [])
     expect(existsSync(new URL(`assets/${asset}`, src)), asset).toBe(true);
 });
 
-test("its commands carry their menu items, as before", () => {
+test("its commands carry their menu items; adding one is the explorer's Mount", () => {
   const items = (fragment.contributes ?? []).flatMap((c) =>
     c.kind === "command" ? (c.menus ?? []) : c.kind === "menu" ? [c] : [],
   );
   expect(items.map(({ menu, command, title, group }) => ({ menu, command, title, group }))).toEqual(
-    [
-      {
-        menu: "file",
-        command: api.AddConnection.id,
-        title: "Add S3 Storage…",
-        group: "open.storage",
-      },
-      {
-        menu: TITLE_MENU,
-        command: api.AddConnection.id,
-        title: "Add S3 Storage…",
-        group: "project",
-      },
-      { menu: "view", command: api.ShowStorages.id, title: "S3 Storages", group: "files" },
-      { menu: "settings", command: api.ShowStorages.id, title: "S3 Storages…", group: undefined },
-    ],
+    [{ menu: "view", command: api.ShowStorages.id, title: "S3 Storages", group: "files" }],
   );
 });
 

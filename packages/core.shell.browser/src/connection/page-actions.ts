@@ -2,11 +2,13 @@
 // files (in the click, a user gesture, as the browser requires) and passes them to the item's
 // command as base64; "download" runs the item's command and saves the `{ name, base64 }` it
 // answers; "copy" runs the item's command and writes the text it answers (`text`, else `uri`) to
-// the clipboard. The commands run on the runtime like any other, so an agent or the JSON API calls them
+// the clipboard; "reconnect" asks the browser for access to a picked folder again (in the click)
+// before its command opens the mount anew. The commands run on the runtime like any other, so an agent or the JSON API calls them
 // with the files itself. An error becomes a notification, as a menu's run does.
 
 import { fromBase64, toBase64 } from "@statewalker/core.sdk";
 import { rt } from "./platform.js";
+import { grantFolder } from "./storages.js";
 
 export interface PageItem {
   command: string;
@@ -33,6 +35,23 @@ const save = (name: string, base64: string) => {
   a.click();
   URL.revokeObjectURL(a.href);
 };
+
+/** Asks for access to the picked folder that the mount of `uri` is, if it is one. A folder this
+ * browser does not hold is left to the command: its answer says where the folder is. */
+async function grantMount(uri: string) {
+  type Mounted = {
+    name: string;
+    mountPoint?: string;
+    files?: { backend: string; handle?: string };
+  };
+  const { mounts } = (await rt("describe")) as { mounts: (string | Mounted)[] };
+  const at = uri.replace(/^resource:\/\//, "");
+  const mount = mounts.find(
+    (m): m is Mounted => typeof m !== "string" && (m.mountPoint ?? m.name) === at,
+  );
+  if (mount?.files?.backend === "page-local" && mount.files.handle)
+    await grantFolder(mount.files.handle);
+}
 
 /** Says an error in a notification. */
 export const notifyError = (e: unknown) =>
@@ -65,6 +84,12 @@ export function runPageItem(item: PageItem, uri?: string): boolean {
       };
       save(name, base64);
     })().catch(notifyError);
+    return true;
+  }
+  if (item.page === "reconnect") {
+    void grantMount(uri ?? "")
+      .then(() => rt("run", item.command, args))
+      .catch(notifyError);
     return true;
   }
   if (item.page === "copy") {

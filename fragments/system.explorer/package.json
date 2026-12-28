@@ -54,7 +54,6 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",

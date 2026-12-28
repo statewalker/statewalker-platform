@@ -12,7 +12,12 @@ import { attenuate } from "@statewalker/core.sdk/access/tokens";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { EditMount, Mount, Unmount } from "@statewalker/system.files/api";
 import { AddConnection, RemoveConnection } from "@statewalker/system.s3/api";
-import { SetSetting, ShowSettings, ToggleTheme } from "@statewalker/system.workbench/api";
+import {
+  dialogsView,
+  SetSetting,
+  ShowSettings,
+  ToggleTheme,
+} from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
@@ -229,25 +234,30 @@ describe("user mounts and the vault: the owner's profile", () => {
       for (let i = 0; i < 100 && !(await check()); i++) await new Promise((r) => setTimeout(r, 20));
     };
 
-    // Bob's Add Mount: the action is accepted, its command refused (an error notification)
-    const add = { name: "bobs", backend: USER, root: "x" };
-    expect(await b.tab.act("mounts", "add", add)).toEqual({ ok: true });
-    await new Promise((r) => setTimeout(r, 200)); // the command runs detached
-    expect(await mounts(s)).toEqual([]);
-
-    // Alice's: mounted in her profile
-    expect(await a.tab.act("mounts", "add", { name: "shared", backend: USER, root: "s" })).toEqual({
-      ok: true,
-    });
+    // Alice's button shows her a form; she fills it, and the mount is in her profile
+    const answer = async (who: typeof a, user: string, values: object) => {
+      const dialog = () => who.tab.model(dialogsView(user))?.dialog;
+      await who.tab.until(() => dialog());
+      await who.tab.act(dialogsView(user), "answer", { id: dialog().id, choice: "ok", values });
+    };
+    const form = { "parameter.root": "s" };
+    expect(await a.tab.act("mounts", "mount", { type: "browser" })).toEqual({ ok: true });
+    await answer(a, "alice", { title: "Shared", folder: "/", ...form });
     await until(async () => (await mounts(s)).length === 1);
-    expect((await mounts(s)).map((m) => m.name)).toEqual(["shared"]);
+    const [{ name }] = await mounts(s);
+    expect(name).toBe("browser-shared");
 
-    // Bob's Save (move it): refused, the mount unchanged
-    const save = { name: "shared", title: "Moved by Bob", mountPoint: "elsewhere" };
-    expect(await b.tab.act("mounts", "save", save)).toEqual({ ok: true });
+    // Bob's: the action is accepted, its command refused (an error notification)
+    expect(await b.tab.act("mounts", "mount", { type: "browser" })).toEqual({ ok: true });
+    await answer(b, "bob", { title: "Bobs", folder: "/", ...form });
+    await new Promise((r) => setTimeout(r, 200)); // the command runs detached
+    expect((await mounts(s)).map((m) => m.name)).toEqual([name]);
+
+    // Bob's Configure (move it): refused, the mount unchanged
+    expect(await b.tab.act("mounts", "configure", { name })).toEqual({ ok: true });
+    await answer(b, "bob", { title: "Moved by Bob", mountPoint: "/elsewhere", ...form });
     await new Promise((r) => setTimeout(r, 200));
-    expect((await mounts(s))[0]).not.toMatchObject({ title: "Moved by Bob" });
-    expect((await mounts(s))[0].mountPoint).toBeUndefined();
+    expect((await mounts(s))[0]).toMatchObject({ title: "Shared", mountPoint: "shared" });
   });
 
   test("an editor cannot remove the owner's S3 storage or its vault key", async () => {

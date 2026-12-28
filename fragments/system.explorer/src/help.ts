@@ -3,16 +3,19 @@
 
 import {
   ConfigureDefaultEditor,
+  ConfigureMount,
   Copy,
   CopyPath,
   Cut,
   Delete,
   Duplicate,
+  MountStorage,
   NewFile,
   NewFolder,
   OpenResource,
   OpenWith,
   Paste,
+  Reconnect,
   Rename,
   Unmount,
   Upload,
@@ -28,7 +31,7 @@ export const explorerHelp: HelpContribution = {
       id: "explorer",
       group: "files",
       title: "Files explorer",
-      text: `The explorer lists your storages, and in each its folders and files. A click opens a folder or a file.
+      text: `The explorer shows your storages as one tree of folders and files. A click opens a folder or a file.
 
 - The row of icons makes a file or a folder, sorts, follows the open file and closes all folders.
 - The **"…"** menu switches between tree and list, uploads, downloads and refreshes.
@@ -81,17 +84,17 @@ Files whose name starts with a dot are hidden. Settings › Files › Explorer s
     {
       id: "storages",
       group: "files",
-      title: "Add a storage",
-      text: `A storage is a place that holds files. File › Storage adds one:
+      title: "Mount a storage",
+      text: `A storage is a place that holds files. The explorer shows all of them as one tree, and a new one can go into any folder of it.
 
-- a folder of your computer, in a browser that allows it. The files stay in that folder;
-- the browser's own storage. Clearing the browser's data deletes it.
+- Point at a folder and press its **Mount storage here** button, or open its right-click menu. The button above the tree does the same at the top.
+- Choose a kind: in memory, this browser's storage, a folder of your computer, a database, an S3 bucket and others. A form asks for what that kind needs.
+- **Reconnect**, on a storage, opens it again. After a restart the browser may ask again for access to a folder of your computer.
+- **Configure…** shows the same form again, to change its name, its place or its access.
 
-After a restart the browser may ask again for access to a folder: File › Storage › Grant Folder Access Again.
-
-Settings › Files › Mounts renames a storage. **Unmount…** takes it out of the list and leaves its files where they are.`,
+Settings › Files › Mounts lists every storage, with the same buttons. **Unmount…** takes one out of the tree and leaves its files where they are.`,
       keywords: ["mount", "disk", "drive", "local folder", "connect", "unmount", "permission"],
-      commands: [Unmount.id],
+      commands: [MountStorage.id, ConfigureMount.id, Reconnect.id, Unmount.id],
     },
   ],
   terms: [

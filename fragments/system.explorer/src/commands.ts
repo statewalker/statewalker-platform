@@ -25,6 +25,7 @@ import {
 } from "./api.js";
 import { kindOf, type Located, locate, parentUri } from "./paths.js";
 import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State, showExplorer } from "./state.js";
+import { topOf } from "./tree.js";
 
 const cancelled = { cancelled: true as const };
 const FOLDERS = ["directory", "mount"];
@@ -141,7 +142,7 @@ export const commands = () => [
       if (!view) await showExplorer(ctx.workspace);
       await views.update(view?.id ?? EXPLORER_VIEW, {
         expanded: [],
-        closed: view?.params.root ? [view.params.root] : ctx.workspace.mounts().map((p) => p.root),
+        closed: view?.params.root ? [view.params.root] : topOf(ctx.workspace).map((e) => e.uri),
       });
       return { ok: true as const };
     },

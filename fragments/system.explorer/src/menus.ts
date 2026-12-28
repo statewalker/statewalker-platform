@@ -9,17 +9,20 @@
 import { menu, menuGroup } from "@statewalker/core.sdk";
 import {
   ConfigureDefaultEditor,
+  ConfigureMount,
   Copy,
   CopyPath,
   Cut,
   Delete,
   Download,
   Duplicate,
+  MountStorage,
   NewFile,
   NewFolder,
   OpenResource,
   OpenWith,
   Paste,
+  Reconnect,
   Rename,
   Unmount,
   Upload,
@@ -34,10 +37,22 @@ const ANY = ["file", "directory", "mount"];
 /** The groups of the explorer's "…" menu and of its rows' context menu, in the same order. */
 const GROUPS = ["open", "new", "clipboard", "change", "transfer", "project", "about", "refresh"];
 
-export const menuGroups = () =>
-  [CONTEXT_MENU, TITLE_MENU].flatMap((menu) =>
+/** The kinds of storage to mount in a folder, one item each (views.ts `menusOf`). */
+export const STORAGE_GROUP = "storage";
+
+export const menuGroups = () => [
+  ...[CONTEXT_MENU, TITLE_MENU].flatMap((menu) =>
     GROUPS.map((id, i) => menuGroup({ menu, id, order: (i + 1) * 10 })),
-  );
+  ),
+  menuGroup({
+    menu: CONTEXT_MENU,
+    id: STORAGE_GROUP,
+    title: "Mount Storage",
+    submenu: true,
+    icon: "hard-drive",
+    order: 55,
+  }),
+];
 
 export const menus = () => [
   menu(NewFile, {
@@ -67,6 +82,13 @@ export const menus = () => [
     group: "exchange",
     icon: "download",
     page: "download",
+  }),
+
+  menu(MountStorage, {
+    menu: "file",
+    title: "Mount Storage…",
+    group: "open.storage",
+    icon: "hard-drive",
   }),
 
   menu(Cut, { menu: "edit", title: "Cut", group: "clipboard", key: "Ctrl+X", icon: "scissors" }),
@@ -213,6 +235,21 @@ export const menus = () => [
     title: "Configure Default Editor…",
     group: "about",
     when: FILE,
+  }),
+  menu(Reconnect, {
+    menu: CONTEXT_MENU,
+    title: "Reconnect",
+    group: "project",
+    when: ["mount"],
+    icon: "refresh-cw",
+    page: "reconnect",
+  }),
+  menu(ConfigureMount, {
+    menu: CONTEXT_MENU,
+    title: "Configure Storage…",
+    group: "project",
+    when: ["mount"],
+    icon: "settings",
   }),
   menu(Unmount, {
     menu: CONTEXT_MENU,

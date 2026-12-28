@@ -293,7 +293,7 @@ Everything else is a package of its own. Its README says where its code is:
   closes its connections before each restart and at the end.
 - `This storage is kept by a browser (…): open the app there` as an explorer row: a Browser
   Storage or a local folder is served by the page that mounted it, and no page of that browser is
-  connected. A local folder after a reload says it needs access: File > Grant Folder Access Again.
+  connected. A local folder after a reload says it needs access: Reconnect asks for it.
 - `The vault is locked: its owner has to open the app in a browser and unlock it` under an S3 storage: the runtime
   woke without the storage's key, and no page of the user holds the unlocked vault. Open the app;
   it asks for the vault password when the key is needed.
@@ -319,10 +319,10 @@ Everything else is a package of its own. Its README says where its code is:
 - `browserType.launch: Executable doesn't exist at …/chromium_headless_shell-1243/…`:
   playwright-core wants a browser build that is not installed. The run then falls back to the
   machine's Chrome (`channel: "chrome"`). `CHROME=/path/to/chrome` picks one explicitly.
-- `Folder "…" needs your permission again`, in the explorer after a reload: a picked folder's
-  grant lasts only as long as the page. The row's Grant Access button asks again (File > Grant
-  Folder Access Again asks for every folder). "Not in this browser" on the button: the folder was
-  picked in another browser, whose IndexedDB holds its handle; mount it here again.
+- `The browser asks for access to the folder "…" again`, in the explorer after a reload: a picked
+  folder's grant lasts only as long as the page. The row's Reconnect button asks again. `This
+  browser has no folder "…"`: it was picked in another browser, whose IndexedDB holds its handle;
+  mount it here again.
 - A file changed on a mounted folder by another program shows its old text until the runtime
   sleeps: the runtime memoizes content per resource version and does not watch folders.
 - "This file could not be shown" in place of a sound PDF: PDFium did not start in 30 seconds.

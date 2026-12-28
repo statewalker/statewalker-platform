@@ -44,7 +44,7 @@ const settings = () => [
     title: "Mounts",
     icon: "hard-drive",
     description:
-      "Each storage's name, and its mount point: the path its files are at (resource://<mount point>/…)",
+      "Every storage and the folder of the tree it is in. Mount another, change one or connect it again.",
     order: -1,
     view: { id: MOUNTS_VIEW, type: MOUNTS_TYPE },
   }),

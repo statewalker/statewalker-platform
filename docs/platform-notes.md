@@ -885,8 +885,8 @@ point for every mounted storage, editable in the settings.
   survives a sleep (`test/mounts.test.ts`).
 - **Settings groups with a view.** A `settingsGroup` may name a view object
   (`view: { id, type }`), which the settings dialog shows in that group's section. Files ›
-  Mounts is one: the `MountsTable` component edits each mount's title and mount point, and adds
-  or unmounts one (`data/files-15-mounts.png`).
+  Mounts is one: the `MountsTable` component lists the mounts, each with Reconnect, Configure and
+  Unmount, and mounts any kind of storage with the explorer's forms (`data/files-15-mounts.png`).
 - **Browser storages on every host.** `page-opfs` (a folder of the page's OPFS) and
   `page-local` (a folder the person picked) are kept by the page, whatever runs the runtime.
   - The page connects a second WebSocket, `/ws/storage/<runtime>` (`servePageStorages`), and
@@ -894,8 +894,8 @@ point for every mounted storage, editable in the settings.
     `{ $bytes: base64 }` in JSON.
   - The runtime keeps the latest page (`PageFilesHub`, the `PageFiles` adapter); the files
     fragment routes a page backend's calls to it.
-  - File > Mount Browser Storage and Mount a Local Folder… are on every host now; Grant Folder
-    Access Again re-asks after a reload. Checked on CellB in a tab (page step 19) and on the Node
+  - Both are kinds of storage in the explorer's Mount menus, on every host; Reconnect asks for a
+    folder's access again after a reload. Checked on CellB in a tab (page step 19) and on the Node
     host (`serve node`, a throwaway script: a file the runtime wrote landed in the page's OPFS).
 - **Markdown editors, selectable.** Three providers open `text/markdown`:
   - `markdown/editor` (default): CodeMirror with Edit, Split and Preview, the preview rendered by

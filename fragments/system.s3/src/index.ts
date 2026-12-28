@@ -10,6 +10,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID as S3 } from "./api.js";
 import { commands } from "./commands.js";
+import { storageType } from "./storage-type.js";
 import { views } from "./views.js";
 
 export default defineFragment({
@@ -18,5 +19,5 @@ export default defineFragment({
   requires: [ProjectFiles, Views, Workbench, L10n],
   // its commands with their menu items (File, the explorer's toolbar, View, Settings), and its
   // storages page, whose view type names its tab: no client half. Its contributions are data.
-  contributes: [...commands(), ...views()],
+  contributes: [...commands(), storageType(), ...views()],
 });
