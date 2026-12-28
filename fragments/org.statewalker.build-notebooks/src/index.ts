@@ -7,7 +7,7 @@ import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
 import { Build, Builder } from "@statewalker/fragment.build/api";
 import { instanceStorage } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
-import { type BuilderState, ID, State } from "./api.js";
+import { ID, type NotebooksServerApi, State } from "./api.js";
 import { pipeline } from "./notebooks.js";
 import type { server } from "./server.js";
 
@@ -21,18 +21,21 @@ export default defineFragment({
   title: "Notebooks",
   requires: [Nature, Build],
   contributes: [
-    // its instance's storage, as the runtime: a build is the runtime's own work
-    adapter<BuilderState, typeof server>(State, (f) => ({
-      storage: instanceStorage(f.asRuntime()),
-    })),
+    // its instance, as the runtime: a build is the runtime's own work
+    adapter<NotebooksServerApi, typeof server>(State, (f) => {
+      const runtime = f.asRuntime();
+      return {
+        storage: instanceStorage(runtime),
+        page: (path, text, urls) => runtime.server.page(path, text, urls),
+      };
+    }),
     provide(Builder, {
       level: "workspace",
       facts: BUILDER,
-      create: (workspace) => ({
-        ...BUILDER,
-        storage: workspace.requireFor(State, undefined).storage,
-        pipeline,
-      }),
+      create: (workspace) => {
+        const { storage, page } = workspace.requireFor(State, undefined);
+        return { ...BUILDER, storage, pipeline: (target) => pipeline(target, page) };
+      },
     }),
     provide(Nature, {
       level: "workspace",

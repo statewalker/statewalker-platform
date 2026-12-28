@@ -6,18 +6,38 @@
 // `builders: [{ "id": "org.statewalker.build-notebooks", "cdn": "https://esm.sh/" }]`.
 
 import { declare } from "@statewalker/core.sdk";
+import type { Problem } from "@statewalker/fragment.build/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "org.statewalker.build-notebooks";
 const { adapter } = declare(ID);
 
-/** The fragment's own gateway to its server part (ADR fragment-declaration-api): the storage its
- * builder's engines keep their state in, its instance's, reached as the runtime (a build is the
- * runtime's own work). */
-export interface BuilderState {
-  storage: FilesApi;
+/** What a page imports and links. */
+export interface PageUrls {
+  /** Where an `npm:` import goes. */
+  cdn: string;
+  /** notebook-kit's runtime module. */
+  runtime: string;
+  styles: string;
 }
-export const State = adapter<BuilderState>("state");
+
+/** A notebook's page, none when the notebook can't be read, and its problems. */
+export interface Rendered {
+  page?: string;
+  problems: Problem[];
+}
+
+/** Makes the page of the notebook `path`, whose source is `text`. */
+export type Render = (path: string, text: string, urls: PageUrls) => Promise<Rendered>;
+
+/** The fragment's own gateway to its server part (ADR fragment-declaration-api), reached as the
+ * runtime (a build is the runtime's own work): the storage its builder's engines keep their state
+ * in, its instance's, and what makes a page. */
+export interface NotebooksServerApi {
+  storage: FilesApi;
+  page: Render;
+}
+export const State = adapter<NotebooksServerApi>("state");
 
 export interface NotebooksConfig {
   /** Where an `npm:` import goes (`npm:d3` → `<cdn>d3`; default `https://esm.sh/`). */
