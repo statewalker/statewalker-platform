@@ -1,7 +1,7 @@
 // S3 as a kind of storage the explorer mounts (system.files' `StorageTypes`): its form, the spec a
 // connection is stored as, and why a bucket does not answer.
 
-import { provide } from "@statewalker/core.sdk";
+import { type FilesSpec, provide } from "@statewalker/core.sdk";
 import { type StorageType, StorageTypes, type StorageValues } from "@statewalker/system.files/api";
 import type { S3Connection } from "./api.js";
 import { explain } from "./reasons.js";
@@ -9,6 +9,9 @@ import { explain } from "./reasons.js";
 export const S3_TYPE = "s3";
 
 const text = (value: unknown) => String(value ?? "").trim();
+
+/** The connection of a spec, as far as it says one: a mount may be declared without it. */
+const connection = (spec: FilesSpec) => (spec.s3 ?? {}) as Partial<S3Connection>;
 
 const type: StorageType = {
   id: S3_TYPE,
@@ -57,22 +60,23 @@ const type: StorageType = {
     } satisfies S3Connection,
   }),
   fromSpec(spec): StorageValues {
-    const s3 = spec.s3 as S3Connection;
+    const s3 = connection(spec);
     return {
-      endpoint: s3.endpoint,
-      region: s3.region,
-      bucket: s3.bucket,
+      endpoint: s3.endpoint ?? "",
+      region: s3.region ?? "us-east-1",
+      bucket: s3.bucket ?? "",
       prefix: s3.prefix ?? "",
       pathStyle: s3.pathStyle !== false,
-      accessKeyId: s3.accessKeyId,
-      secretAccessKey: s3.secretAccessKey,
+      accessKeyId: s3.accessKeyId ?? "",
+      secretAccessKey: s3.secretAccessKey ?? "",
     };
   },
   describe(spec) {
-    const { bucket, prefix, endpoint } = spec.s3 as S3Connection;
+    const { bucket, prefix, endpoint } = connection(spec);
+    if (!bucket) return "s3";
     return `s3: ${bucket}${prefix ? `/${prefix}` : ""} @ ${endpoint}`;
   },
-  explain: (ctx, spec, error) => explain(ctx, spec.s3 as S3Connection, error),
+  explain: (ctx, spec, error) => explain(ctx, connection(spec) as S3Connection, error),
 };
 
 export const storageType = () => provide(StorageTypes, { level: "workspace", create: () => type });

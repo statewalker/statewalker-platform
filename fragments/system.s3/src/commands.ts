@@ -16,6 +16,7 @@ import { command, fail, isVaultRef, Vault, Views } from "@statewalker/core.sdk";
 import { FilesRefreshed } from "@statewalker/system.explorer/api";
 import {
   ConfigureMount,
+  MAX_MOUNT_NAME,
   type MountedStorage,
   MountStorage,
   ProjectFiles,
@@ -153,11 +154,14 @@ export const commands = () => [
     const { workspace, runtime } = ctx;
     if (!(given.endpoint && given.bucket && given.accessKeyId && given.secretAccessKey)) {
       const { id, title, ...values } = given;
+      const name = id && `${PREFIX}${id}`.slice(0, MAX_MOUNT_NAME);
+      if (name && (await runtime.mountNames()).includes(name))
+        fail(AddConnection, "exists", { id: String(id) });
       // the same form as the explorer's, filled with what is given
       const mounted = await runtime.run(MountStorage, {
         type: S3_TYPE,
         ...(title ? { title } : {}),
-        ...(id ? { name: `${PREFIX}${id}` } : {}),
+        ...(name ? { name } : {}),
         values,
         ask: true,
       });
@@ -224,9 +228,8 @@ export const commands = () => [
         s3.secretAccessKey,
         stored.secretAccessKey,
       );
-    await runtime.removeMount(project.name);
-    await runtime.addMount({
-      name: project.name,
+    // where it is mounted, and the rules on its files, stay
+    await runtime.updateMount(project.name, {
       title: c.title || s3.bucket,
       files: { backend: "s3", s3, type: S3_TYPE },
     });

@@ -5,9 +5,17 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.sdk";
+import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
-import { MountStorage, Reconnect, WriteFile } from "@statewalker/system.files/api";
+import {
+  CopyTo,
+  Mount,
+  MountStorage,
+  ReadFile,
+  Reconnect,
+  StorageTypes,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -131,3 +139,36 @@ test("a storage that does not answer says so in its place, the rest of the tree 
     icon: "app-window",
   });
 }, 60_000);
+
+test("a storage its kind cannot describe stays in the tree by its backend's name, beside the others", async () => {
+  const strict = {
+    ...{ id: "strict", title: "Strict", icon: "cloud", backend: "nowhere", parameters: [] },
+    toSpec: () => ({ backend: "nowhere" }),
+    describe: (spec: Json) => `strict: ${spec.part.name}`,
+  };
+  const kinds = defineFragment({
+    id: "test.strict",
+    contributes: [
+      provide(StorageTypes, { level: "workspace", create: () => strict as never }) as never,
+    ],
+  });
+  const app = await testApplication([l10n, workbench, files, explorer, kinds], { owner: "alice" });
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  const tab = new Subscriber("tab", await app.connect());
+  await run(ShowExplorer);
+  await run(Mount, { name: "bad", backend: "nowhere" });
+  await run(MountStorage, memory("Later", "later"));
+  const rows = () => (tab.model("explorer")?.rows ?? []) as Json[];
+  await tab.until(() => rows().some((r) => r.name === "Later"));
+  expect(rows().find((r) => r.name === "bad")?.detail).toContain("nowhere");
+});
+
+test("a copy never replaces a storage mounted under the same name", async () => {
+  const { run } = await setup();
+  await run(WriteFile, { uri: "resource://notes/other/archive/new.md", text: "new" });
+  const from = ["resource://notes/other/archive"];
+  await expect(
+    run(CopyTo, { from, to: "resource://notes/docs", onClash: "replace" }),
+  ).rejects.toMatchObject({ code: "move-root" });
+  expect((await run(ReadFile, { uri: "resource://notes/docs/archive/old.md" })).text).toBe("old");
+});

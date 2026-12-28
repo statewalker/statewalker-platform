@@ -290,11 +290,16 @@ export async function transfer(
                 { folder: folder.uri, name, uri: from.uri },
               ),
               choices: [
-                {
-                  id: "replace",
-                  label: await t("clash.replace", "Replace"),
-                  variant: "destructive",
-                },
+                // a storage mounted there is never emptied to make room
+                ...(isRoot(target)
+                  ? []
+                  : [
+                      {
+                        id: "replace",
+                        label: await t("clash.replace", "Replace"),
+                        variant: "destructive" as const,
+                      },
+                    ]),
                 { id: "keep", label: await t("clash.keep", "Keep Both"), variant: "primary" },
                 { id: "skip", label: await t("clash.skip", "Skip") },
               ],
@@ -304,6 +309,8 @@ export async function transfer(
         if (choice === "keep")
           target = locate(at, childUri(folder.uri, await freeName(at, folder.uri, name)));
         else {
+          if (isRoot(target))
+            throw new Refusal("move-root", { uri: target.uri }, "{uri} is a project's root");
           await target.files.remove(target.path);
           await closeEditors(workspace, target.uri);
         }

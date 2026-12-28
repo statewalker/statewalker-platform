@@ -10,7 +10,7 @@ import { Vault } from "@statewalker/core.sdk";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { viaFetch } from "@statewalker/devkit.app.node/hosts";
 import { EditMount, Mount, Unmount } from "@statewalker/system.files/api";
-import { AddConnection, RemoveConnection } from "@statewalker/system.s3/api";
+import { AddConnection, EditConnection, RemoveConnection } from "@statewalker/system.s3/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
@@ -125,3 +125,21 @@ test("an S3 key is in the user's vault: sealed by a page, never stored in clear"
   expect(await h.api("profile", "alice", "getSetting", USER_MOUNTS)).toBeUndefined();
   h.sleep();
 }, 60_000);
+
+test("an S3 storage edited without its form stays where it is mounted; a taken id is said to be taken", async () => {
+  const { h, run, create, page } = host();
+  await create("alice/a", "alice");
+  page("alice/a");
+  const s3 = {
+    ...{ endpoint: "http://127.0.0.1:1", bucket: "b", accessKeyId: "k", secretAccessKey: "s" },
+  };
+  await run("alice/a", AddConnection, { ...s3, id: "team" });
+  await run("alice/a", EditMount, { name: "s3-team", mountPoint: "notes/team" });
+  await run("alice/a", EditConnection, { id: "team", ask: false, region: "eu-west-1" });
+  const stored = (await h.api("profile", "alice", "getSetting", USER_MOUNTS)) as Json[];
+  expect(stored.find((m) => m.name === "s3-team")).toMatchObject({
+    mountPoint: "notes/team",
+    files: { s3: { region: "eu-west-1" } },
+  });
+  await expect(run("alice/a", AddConnection, { id: "team" })).rejects.toThrow(/team/);
+});

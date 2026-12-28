@@ -137,6 +137,16 @@ export async function listTree(workspace: Workspace, folder: string): Promise<Li
 export const titleOf = (workspace: Workspace, uri: string) =>
   mountAt(workspace, uri)?.title ?? nameOf(uri);
 
+/** What its kind says of a storage; nothing of one it cannot read (a spec that misses a part), so
+ * that one mount never keeps the others from the tree. */
+function described(kind: StorageType | undefined, spec: FilesSpec): string | undefined {
+  try {
+    return kind?.describe(spec);
+  } catch {
+    return undefined;
+  }
+}
+
 /** How a mount's storage looks: its kind's icon and what the kind says of it ("s3: photos"). A
  * storage of no kind known here is named by its backend. */
 export function storageOf(workspace: Workspace, mount: Mount): { icon: string; text: string } {
@@ -148,6 +158,6 @@ export function storageOf(workspace: Workspace, mount: Mount): { icon: string; t
   const kind = kinds.find((t) => t.id === spec.type) ?? kinds[0];
   return {
     icon: kind?.icon ?? "folder",
-    text: kind?.describe(spec) ?? `${spec.backend}${spec.root ? `: ${spec.root}` : ""}`,
+    text: described(kind, spec) ?? `${spec.backend}${spec.root ? `: ${spec.root}` : ""}`,
   };
 }
