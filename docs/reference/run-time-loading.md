@@ -38,7 +38,7 @@ The code is minified. Classes keep their names, functions do not.
 
 - workerd and Cloudflare load no Worker over 64 MiB. The runtime's Worker holds the `runtime` halves of all the fragments installed in it, so there is room for at least 14 of the largest ones.
 - The `client` half is not counted: the page loads it. But the store keeps an archive as one database row, and Cloudflare allows 8 MB for a row, so an archive with a very large client half can't be uploaded there.
-- `pnpm run archives` prints the sizes of this repository's fragments. The largest are `org.statewalker.git` (4.0 MB) and `org.statewalker.typescript` (3.6 MB).
+- `pnpm run archives` prints the sizes of this repository's fragments. The largest are `org.statewalker.git` and `org.statewalker.file-sync`, which bundles git's library (4.0 MB each), and `org.statewalker.typescript` (3.6 MB).
 
 `buildRepositoryArchives(folders)` builds many fragments against one set of shared modules.
 
