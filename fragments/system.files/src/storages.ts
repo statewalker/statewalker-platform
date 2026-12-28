@@ -348,6 +348,10 @@ const NOTES = {
   connected: ["connected.ok", "{title} is connected"],
 } as const;
 
+/** Who runs the command: their dialogs and notes are theirs alone (a folder's name may be hidden
+ * from the others). Undefined for the runtime's own work: everyone's. */
+const callerOf = (ctx: Ctx) => (ctx.caller ? ctx.runtime.principal().user : undefined);
+
 /** Tells the caller how it went. */
 async function tell(ctx: Ctx, what: keyof typeof NOTES, m: MountedStorage) {
   const [key, english] = NOTES[what];
@@ -357,7 +361,8 @@ async function tell(ctx: Ctx, what: keyof typeof NOTES, m: MountedStorage) {
         title: m.title,
         error: m.status.error,
       });
-  ctx.get(Workbench).notify(m.status.ok ? "success" : "warning", message);
+  const user = callerOf(ctx);
+  ctx.get(Workbench).notify(m.status.ok ? "success" : "warning", message, user ? { user } : {});
 }
 
 // ---- the form ------------------------------------------------------------------------------------
@@ -397,7 +402,7 @@ async function filled<R>(
   let wrong = "";
   const secrets: StorageValues = {};
   const parameters = form.info?.parameters ?? [];
-  const user = ctx.caller ? ctx.runtime.principal().user : undefined;
+  const user = callerOf(ctx);
   for (;;) {
     const keep = await ctx.t("form.keep", "Leave empty to keep");
     const answer = await ask(ctx, {
@@ -459,7 +464,9 @@ async function kindOf(ctx: Ctx, id: string | undefined): Promise<Known | undefin
   const all = offered(ctx);
   let picked = id;
   if (picked === undefined) {
+    const user = callerOf(ctx);
     const answer = await ask(ctx, {
+      ...(user ? { answeredBy: user } : {}),
       title: await ctx.t("mount.title", "Mount storage"),
       choices: [
         ...(await Promise.all(all.map((k) => told(ctx, k)))).map((t) => ({
@@ -517,7 +524,8 @@ export const storages = () => [
           mountPoint ??
             free(points, (n) => `${inside ? `${inside}/` : ""}${numbered(base, 60)(n)}`),
         );
-        const names = new Set(mounts.map((m) => m.name));
+        // the owner's other runtimes have theirs too, and a name says where the secrets are
+        const names = new Set(await runtime.mountNames());
         const own = free(names, numbered(`${type.id}-${base}`, MAX_MOUNT_NAME));
         const { values: safe, undo } = await sealed(ctx, type, own, checked);
         try {

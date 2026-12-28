@@ -546,7 +546,7 @@ export const operations = () => [
 
   command(Mount, async (ctx, { name, backend, root, handle, title, mountPoint: point }) => {
     const { workspace, runtime } = ctx;
-    if (workspace.mounts().some((p) => p.name === name)) return fail(Mount, "mounted", { name });
+    if ((await runtime.mountNames()).includes(name)) return fail(Mount, "mounted", { name });
     const at = mountPoint(Mount, point ?? name);
     const taken = workspace.mounts().find((p) => p.mountPoint === at);
     if (taken) return fail(Mount, "mount-point-taken", { mountPoint: at, title: taken.title });

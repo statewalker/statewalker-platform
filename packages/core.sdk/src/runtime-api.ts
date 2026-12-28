@@ -209,8 +209,12 @@ export interface RuntimeApi {
   /** Takes a mount out of the workspace (its files stay where they are). */
   removeMount(name: string, options?: CallerOptions): Promise<void>;
   /** Renames a mount for people, moves it (`resource://<mountPoint>/…`), or changes its storage's
-   * parameters (`files`: a storage of the user's stays the user's, one of this runtime its own). */
+   * parameters (`files`: one outside this runtime stays outside it and needs the owner's token, one
+   * of this runtime stays its own). */
   updateMount(name: string, patch: MountPatch, options?: CallerOptions): Promise<void>;
+  /** The names no new mount may take: this runtime's mounts', and those of all the mounts in the
+   * owner's profile, one this runtime does not show included. */
+  mountNames(): Promise<string[]>;
   /** @deprecated `addMount`. Removed after the next release (statewalker-root#857). */
   addProject(declaration: MountDeclaration, options?: CallerOptions): Promise<void>;
   /** @deprecated `removeMount`. Removed after the next release. */
