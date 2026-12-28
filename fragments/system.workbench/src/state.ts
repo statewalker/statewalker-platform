@@ -13,7 +13,7 @@
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
 import type { Workspace } from "@statewalker/core.sdk";
-import { declare, ON_PAGE, Settings, Views } from "@statewalker/core.sdk";
+import { declare, Members, ON_PAGE, Settings, Views } from "@statewalker/core.sdk";
 import {
   type DialogAnswer,
   type DialogSpec,
@@ -27,6 +27,7 @@ import {
   type MemberText,
   type NotificationAction,
   type NotifyOptions,
+  SETTINGS_VIEW,
   WORKBENCH_VIEW,
   type WorkbenchApi,
   WorkbenchChanged,
@@ -89,6 +90,21 @@ export class WorkbenchState implements WorkbenchApi {
     this.#tabs = new OpenTabs((page, user) => !!workspace.require(Views).serves?.(page, user));
   }
 
+  /** While a page is asked something: a connection that ends says nothing, so what it was asked is
+   * shown again to its member, whose other pages take it over (`currentOn`). */
+  #followPages(): void {
+    const users = () => new Set(this.#dialogs.flatMap((d) => (d.page ? [audience(d.spec)] : [])));
+    if (this.#unfollow || !this.#workspace.registry.has(Members.id)) return;
+    this.#unfollow = this.#workspace.require(Members).onChange(() => {
+      const asked = users();
+      for (const user of asked) if (user) this.#show(user);
+      if (asked.size) return;
+      this.#unfollow?.();
+      this.#unfollow = undefined;
+    });
+  }
+  #unfollow: (() => void) | undefined;
+
   /** The workbench object reloads, so every connection sees the change; with `user`, that
    * member's dialogs view instead (opened for them). Announced as a typed change: the hub
    * reloads the open views whose type declares it, once per turn. */
@@ -137,6 +153,7 @@ export class WorkbenchState implements WorkbenchApi {
         resolve,
         ...(page ? { page } : {}),
       });
+      if (page) this.#followPages();
       this.#show(user);
     });
   }
@@ -221,6 +238,10 @@ export class WorkbenchState implements WorkbenchApi {
     const asked = this.#dialogs.filter((d) => d.page && user && audience(d.spec) === user);
     if (leaving) for (const d of asked) if (d.page === page) delete d.page;
     if (asked.length) this.#show(user);
+    // the settings it showed close with it
+    if (leaving && this.#settings.pages.has(page) && !this.#settings.everywhere) {
+      if (this.closeSettings(page)) this.#workspace.require(Views).close(SETTINGS_VIEW);
+    }
     return { ...this.#tabs.show(user, page, open, views, leaving), asked: this.#focuses };
   }
 
@@ -285,16 +306,21 @@ export class WorkbenchState implements WorkbenchApi {
    * none. */
   openSettings(page: string | undefined, user: string | undefined, group?: string): void {
     if (group) this.#settings.at = { group, n: ++this.#next, ...(page ? { page } : {}) };
-    if (page && this.#isServed(page, user)) this.#settings.pages.add(page);
+    if (page && this.#isServed(page, user)) this.#settings.pages.set(page, user);
     else this.#settings.everywhere = true;
   }
 
-  /** It closes on `page`, or everywhere. Whether no page shows it any more. */
+  /** It closes on `page`, or everywhere. Whether no page shows it any more: one that is gone,
+   * closed or not, shows nothing. */
   closeSettings(page: string | undefined): boolean {
-    if (this.#settings.everywhere || !page)
-      this.#settings = { everywhere: false, pages: new Set() };
-    else this.#settings.pages.delete(page);
-    return this.#settings.pages.size === 0;
+    const { everywhere, pages, at } = this.#settings;
+    if (everywhere || !page) pages.clear();
+    else pages.delete(page);
+    for (const [other, user] of pages) if (!this.#isServed(other, user)) pages.delete(other);
+    // the group asked for is that opening's alone
+    const kept = pages.size && at?.page !== page ? { at } : {};
+    this.#settings = { everywhere: false, pages, ...kept };
+    return pages.size === 0;
   }
 
   /** The group the settings were last asked to open at, and by which page. */
@@ -302,15 +328,18 @@ export class WorkbenchState implements WorkbenchApi {
     return this.#settings.at ?? null;
   }
 
-  /** The pages that show the settings; null: every page does. */
+  /** The pages that show the settings; null: every page does (also when the view is open and no
+   * page is known to have asked for it: the runtime restarted). */
   settingsOn(): string[] | null {
-    return this.#settings.everywhere ? null : [...this.#settings.pages];
+    const { everywhere, pages } = this.#settings;
+    return everywhere || !pages.size ? null : [...pages.keys()];
   }
   #settings: {
     everywhere: boolean;
-    pages: Set<string>;
+    /** By page, whose it is. */
+    pages: Map<string, string | undefined>;
     at?: { group: string; n: number; page?: string };
-  } = { everywhere: false, pages: new Set() };
+  } = { everywhere: false, pages: new Map() };
 
   /** `by`: the answering connection's user (none: the runtime's own). A member's dialog is
    * answered by that member alone: anyone else is told it does not exist, as it is not shown

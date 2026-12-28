@@ -66,3 +66,45 @@ test("the settings open on the page that asks, and close there alone", async () 
   await desk.until(() => !!desk.model(SETTINGS_VIEW)?.groups);
   expect(on()).toBeFalsy();
 });
+
+test("a page whose connection ends without a word: its dialog shows on the member's others", async () => {
+  const app = await start();
+  const desk = new Subscriber("desk", await app.connect("alice"));
+  const port = await app.connect("alice");
+  const phone = new Subscriber("phone", port);
+  await app.run(ShowWorkbench);
+  for (const page of [desk, phone]) await page.until(() => !!page.model(WORKBENCH_VIEW));
+  await phone.act(WORKBENCH_VIEW, "run", { command: SetLanguage.id });
+  await desk.until(() => !!desk.model(own)?.onPages?.phone);
+  (port as unknown as MessagePort).close();
+  await desk.until(() => !!desk.model(own).onPages[""]);
+  expect(desk.model(own).onPages.phone).toBeFalsy();
+});
+
+test("a page that leaves with the settings open does not keep them open", async () => {
+  const { app, desk, tab, asks } = await pages();
+  await asks(desk, ShowSettings);
+  await tab.until(() => !!tab.model(SETTINGS_VIEW));
+  await app.runAs("alice", PageTabs, { page: "desk", open: [], leaving: true });
+  await tab.until(() => !tab.surfaces().includes(SETTINGS_VIEW));
+});
+
+test("a group asked for is that opening's alone", async () => {
+  const { app, desk, tab, asks } = await pages();
+  await asks(tab, ShowSettings);
+  await desk.act(WORKBENCH_VIEW, "run", { command: ShowSettings.id, args: { group: "general" } });
+  await desk.until(() => desk.model(SETTINGS_VIEW)?.at?.group === "general");
+  await desk.act(SETTINGS_VIEW, "leave", { page: "desk" });
+  await tab.until(() => !tab.model(SETTINGS_VIEW)?.at);
+  expect(tab.model(SETTINGS_VIEW).on).toEqual(["phone"]);
+  await app.runAs("alice", PageTabs, { page: "phone", open: [], leaving: true });
+});
+
+test("the settings stay on show when the runtime restarts", async () => {
+  const { app, desk, asks } = await pages();
+  await asks(desk, ShowSettings);
+  await desk.until(() => desk.model(SETTINGS_VIEW)?.on?.length === 1);
+  app.sleep();
+  desk.reconnect(await app.connect("alice"));
+  await desk.until(() => desk.model(SETTINGS_VIEW)?.groups && !desk.model(SETTINGS_VIEW).on);
+});
