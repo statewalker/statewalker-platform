@@ -6,8 +6,8 @@
 // manifest (`fragment.json`: id, version, package, and per half its module file, hash and kept
 // imports) and its modules by file name. Its full layout and manifest are #965's and #963's; this
 // store needs only the id, the version and the halves. An upload is checked: every half's module
-// is there, its SHA-256 matches its hash, and the code Workers load is within
-// `WORKER_CODE_LIMIT`. The archive's own hash covers its id, its version
+// is there, its SHA-256 matches its hash, and each half Workers load is within its limit
+// (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`). The archive's own hash covers its id, its version
 // and its halves' hashes, so the same build uploaded twice is one entry.
 //
 // The store also knows which app runtimes use each archive (`use`, `release`: a runtime's
@@ -55,31 +55,33 @@ export interface ArchiveEntry {
   runtimes: string[];
 }
 
-/** The most code a fragment may have in the Workers a host loads for it, in bytes: its runtime half
- * and its server half together, uncompressed (4.5 MB). A larger fragment is split into several.
- * workerd and Cloudflare refuse to load a Worker over 64 MiB, and an app runtime's Worker holds
- * the runtime halves of all its fragments: at this size it has room for at least fourteen. The
- * client half is not counted: the page loads it, not a Worker. */
-export const WORKER_CODE_LIMIT = 4_500_000;
+/** The most code a fragment's runtime half may have, in bytes, uncompressed (1 MB). It runs in the
+ * application's own object, whose one Worker holds the runtime halves of all its fragments beside
+ * the platform, in 128 MB of memory on Cloudflare: what is large belongs in the server half. */
+export const RUNTIME_CODE_LIMIT = 1_000_000;
+/** The most code a fragment's server half may have, in bytes, uncompressed (16 MB). It is a Worker
+ * of its own. workerd and Cloudflare load none over 64 MiB, and this leaves its 128 MB of memory on
+ * Cloudflare room for its work. A larger one is split into several fragments. */
+export const SERVER_CODE_LIMIT = 16_000_000;
 
-/** The size of a fragment's code that Workers load, in bytes of UTF-8; a module that is both its
- * runtime and its server half counts once. */
-export function workerCodeSize({ manifest, files }: StoredArchive): number {
+/** Throws when a half of the archive is over its limit (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`):
+ * the build and the store ask it. A module that is both halves runs in the application's object, so
+ * the runtime half's limit holds. The client half has none: the page loads it, not a Worker. */
+export function checkCodeSize({ manifest, files }: StoredArchive): void {
   const { runtime, server } = manifest.halves;
-  const modules = new Set([runtime.file, ...(server ? [server.file] : [])]);
   const text = new TextEncoder();
-  return [...modules].reduce((n, file) => n + text.encode(files[file] ?? "").length, 0);
-}
-
-/** Throws when the archive's code is over `WORKER_CODE_LIMIT`: the build and the store ask it. */
-export function checkWorkerCodeSize(archive: StoredArchive): void {
-  const size = workerCodeSize(archive);
-  if (size <= WORKER_CODE_LIMIT) return;
-  // rounded up, so that a size just over the limit does not read as the limit
-  const mb = (n: number) => `${(Math.ceil(n / 10_000) / 100).toFixed(2)} MB`;
-  throw new Error(
-    `${archive.manifest.id}: its runtime and server code is ${mb(size)}, over the limit of ${mb(WORKER_CODE_LIMIT)} for one fragment; split it into several fragments`,
-  );
+  const check = (name: string, file: string, limit: number, advice: string) => {
+    const size = text.encode(files[file] ?? "").length;
+    if (size <= limit) return;
+    // rounded up, so that a size just over the limit does not read as the limit
+    const mb = (n: number) => `${(Math.ceil(n / 10_000) / 100).toFixed(2)} MB`;
+    throw new Error(
+      `${manifest.id}: its ${name} code is ${mb(size)}, over the limit of ${mb(limit)}; ${advice}`,
+    );
+  };
+  check("runtime", runtime.file, RUNTIME_CODE_LIMIT, "move what is large to its server part");
+  if (server && server.file !== runtime.file)
+    check("server", server.file, SERVER_CODE_LIMIT, "split it into several fragments");
 }
 
 /** The store's one object per host: `env.STORE.getByName(STORE_OBJECT)`. */
@@ -112,6 +114,16 @@ export async function repositoryVersion(
   if (!ids.length) return "";
   return hash16(ids.map((id) => `${id}@${resolved[id]?.archive}`).join("\n"));
 }
+
+/** An archive's row: its manifest. Its modules are rows of their own, in parts (`PART`), for a row
+ * holds 8 MB at most on Cloudflare; an archive stored before that has them beside the manifest. */
+interface ArchiveRow {
+  manifest: ArchiveManifest;
+  files?: Record<string, string>;
+}
+/** The characters of a module in one row: at most 1.5 MB of JSON, whatever they are, for some hosts
+ * allow 2 MB in a row. */
+const PART = 250_000;
 
 const ID = /^[a-z0-9][a-z0-9.-]*$/;
 const HASH = /^[0-9a-f]{16}$/;
@@ -194,10 +206,19 @@ export class ArchiveStoreCell {
         throw new Error(`${manifest.id}: ${half.file} doesn't match its hash ${half.hash}`);
       kept[half.file] = code;
     }
-    checkWorkerCodeSize({ manifest, files: kept });
+    checkCodeSize({ manifest, files: kept });
     const hash = await archiveHash(manifest);
     const key = `archive/${owner}/${manifest.id}@${hash}`;
-    if (!this.kv.get(key)) this.kv.put(key, { manifest, files: kept } satisfies StoredArchive);
+    if (!this.kv.get(key)) {
+      for (const [file, code] of Object.entries(kept))
+        for (let n = 0; n * PART < code.length; n++)
+          this.kv.put(
+            `${this.#code(owner, manifest.id, hash)}${file}/${String(n).padStart(4, "0")}`,
+            code.slice(n * PART, (n + 1) * PART),
+          );
+      // last: an archive that is listed has all its code
+      this.kv.put(key, { manifest } satisfies ArchiveRow);
+    }
     return { id: manifest.id, version: manifest.version, hash };
   }
 
@@ -208,7 +229,7 @@ export class ArchiveStoreCell {
     const prefix = `archive/${owner}/`;
     const out: ArchiveEntry[] = [];
     for (const [key, value] of this.kv.list(id ? `${prefix}${id}@` : prefix)) {
-      const { manifest } = value as StoredArchive;
+      const { manifest } = value as ArchiveRow;
       const hash = key.slice(key.lastIndexOf("@") + 1);
       out.push({
         id: manifest.id,
@@ -222,16 +243,38 @@ export class ArchiveStoreCell {
     );
   }
 
-  /** The archive `id`@`hash` that `owner` uploaded, or undefined. */
-  get(owner: string, id: string, hash: string): StoredArchive | undefined {
+  /** The archive `id`@`hash` that `owner` uploaded, or undefined; with `halves`, the modules of
+   * those halves alone. */
+  get(
+    owner: string,
+    id: string,
+    hash: string,
+    halves: readonly (typeof HALVES)[number][] = HALVES,
+  ): StoredArchive | undefined {
     checkOwner(owner);
-    return this.kv.get<StoredArchive>(`archive/${owner}/${id}@${hash}`);
+    const row = this.kv.get<ArchiveRow>(`archive/${owner}/${id}@${hash}`);
+    if (!row) return undefined;
+    const files: Record<string, string> = {};
+    for (const name of halves) {
+      const file = row.manifest.halves[name]?.file;
+      if (file && files[file] === undefined)
+        files[file] =
+          row.files?.[file] ??
+          this.kv
+            .list(`${this.#code(owner, id, hash)}${file}/`)
+            .map(([, part]) => part)
+            .join("");
+    }
+    return { manifest: row.manifest, files };
   }
+
+  /** Where the parts of an archive's modules are. */
+  #code = (owner: string, id: string, hash: string) => `code/${owner}/${id}@${hash}/`;
 
   /** The client half of `owner`'s archive `id`@`hash`: its hash and its code; undefined when the
    * archive has none. */
   client(owner: string, id: string, hash: string): { hash: string; code: string } | undefined {
-    const archive = this.get(owner, id, hash);
+    const archive = this.get(owner, id, hash, ["client"]);
     const half = archive?.manifest.halves.client;
     return half && { hash: half.hash, code: archive?.files[half.file] as string };
   }
@@ -247,11 +290,12 @@ export class ArchiveStoreCell {
     if (users.length)
       throw new Error(`${id}@${hash} is installed in app runtimes ${users.join(", ")}`);
     this.kv.delete(`archive/${owner}/${id}@${hash}`);
+    for (const [key] of this.kv.list(this.#code(owner, id, hash))) this.kv.delete(key);
   }
 
   /** App runtime `runtime` has installed `owner`'s `id`@`hash` (its install or upgrade). */
   use(owner: string, runtime: string, id: string, hash: string): void {
-    if (!this.get(owner, id, hash)) throw new Error(`No archive ${id}@${hash} in the store`);
+    if (!this.get(owner, id, hash, [])) throw new Error(`No archive ${id}@${hash} in the store`);
     this.kv.put(`user/${owner}/${id}@${hash}/${runtime}`, true);
   }
 

@@ -305,7 +305,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       });
     }
 
-    /** The installed archives of `repository`, from the host's store. */
+    /** The installed archives of `repository`, from the host's store: their runtime halves alone. */
     async #archives(repository: Repository | undefined): Promise<StoredArchive[]> {
       const resolved = Object.entries(repository?.resolved ?? {});
       if (!resolved.length) return [];
@@ -313,9 +313,12 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       if (!store) throw new Error("This host has no archive store");
       return Promise.all(
         resolved.map(async ([id, r]) => {
-          const archive = (await store.call("get", [repository?.owner, id, r.archive])) as
-            | StoredArchive
-            | undefined;
+          const archive = (await store.call("get", [
+            repository?.owner,
+            id,
+            r.archive,
+            ["runtime"],
+          ])) as StoredArchive | undefined;
           if (!archive) throw new Error(`No archive ${id}@${r.archive} in the store`);
           return archive;
         }),

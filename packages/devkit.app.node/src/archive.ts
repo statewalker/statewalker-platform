@@ -28,11 +28,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, isBuiltin as isNodeBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  type ArchiveHalf,
-  type ArchiveManifest,
-  checkWorkerCodeSize,
-} from "@statewalker/core.host";
+import { type ArchiveHalf, type ArchiveManifest, checkCodeSize } from "@statewalker/core.host";
 import type { AnyFragment } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
@@ -83,7 +79,7 @@ export function isRuntimeBuiltin(id: string): boolean {
 const isBuiltin = isRuntimeBuiltin;
 const CONDITIONS = ["workerd", "worker", "import", "module", "default"];
 
-/** Archives are minified: a fragment's code has a limit (`WORKER_CODE_LIMIT`), and comments and long
+/** Archives are minified: a fragment's code has a limit (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`), and comments and long
  * local names are not worth it. Class names stay: libraries compare `constructor.name`
  * (`@statewalker/vcs-core`'s staging edits), and errors show them. */
 const CLASS_NAMES = { function: false, class: true };
@@ -165,8 +161,8 @@ function write(
  * Builds the fragment in `folder` (its `package.json` and `src/index.ts`) alone into an archive
  * in `out` (default `<folder>/dist/archive`). The definition is imported to read its id
  * and client, from a copy in `<folder>/dist`, where its platform modules resolve. `shared`: the specifiers the
- * host's shared-modules map provides. A fragment whose runtime and server code is over
- * `WORKER_CODE_LIMIT` fails.
+ * host's shared-modules map provides. A half over its limit
+ * (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`) fails.
  */
 export async function buildFragmentArchive(
   folder: string,
@@ -240,7 +236,7 @@ export async function buildFragmentArchive(
     ...(definition.bindings?.loader ? { bindings: { loader: true as const } } : {}),
   };
   // the store refuses a fragment over the limit: its author learns it here
-  checkWorkerCodeSize({ manifest, files });
+  checkCodeSize({ manifest, files });
   writeFileSync(join(dir, "fragment.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return { manifest, dir };
 }
