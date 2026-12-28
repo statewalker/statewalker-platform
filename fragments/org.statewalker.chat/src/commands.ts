@@ -20,16 +20,19 @@ import {
   type SessionEvent,
   StopTurn,
   stepsOf,
+  Transcripts,
 } from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  type ChatSession,
   Chats,
   DeleteSession,
   FindFiles,
   FindSessions,
   ID,
+  LastChat,
   ListSessions,
   NewSession,
   OpenSession,
@@ -62,6 +65,33 @@ export const whose = (scope: CommandScope): string =>
 /** A session's thread on the agents' harness (statewalker/statewalker-root#943): each chat session
  * is a harness session of its member, which keeps its history. */
 export const threadOf = (id: string) => `${ID}/${id}`;
+
+/** The thread a session's turns run in. The one that took over the assistant's conversation goes on
+ * in the member's own session there, so the agent remembers what was said. */
+const inThread = ({ id, own }: ChatSession): { thread?: string } =>
+  own ? {} : { thread: threadOf(id) };
+
+/** Takes over, as one of `user`'s chats, what was said in their own session of the assistant (its
+ * simple view, before there were chats, or its `Send`). Kept here before it is dropped there; one
+ * at a time, so nothing is taken twice. */
+export async function adopt(ctx: Ctx, user: string): Promise<void> {
+  const { workspace } = ctx;
+  const before = adopting.get(workspace) ?? Promise.resolve();
+  const taken = before.then(async () => {
+    const transcripts = ctx.get(Transcripts);
+    const events = await transcripts.events(user);
+    if (!events.length) return;
+    const first = events.find((e) => e.role === "user")?.text ?? "";
+    await ctx.get(Chats).adopt(user, events, titleOf(first), Date.now());
+    await transcripts.drop(user, events);
+  });
+  adopting.set(
+    workspace,
+    taken.catch(() => {}),
+  );
+  await taken;
+}
+const adopting = new WeakMap<Workspace, Promise<void>>();
 
 /** The file `uri` names in the workspace, if it names one. */
 const fileAt = (workspace: Workspace, uri: unknown) => {
@@ -148,7 +178,18 @@ export const commands = () => [
     },
     { menu: { menu: "file", group: "new", order: 3, key: "Ctrl+Alt+C" } },
   ),
-  command(ListSessions, async (ctx) => ({ sessions: await ctx.get(Chats).list(whose(ctx)) })),
+  command(LastChat, async (ctx) => {
+    const user = whose(ctx);
+    await adopt(ctx, user);
+    const chats = ctx.get(Chats);
+    // one about a page is read in its page
+    const last = (await chats.list(user)).find((s) => !s.about);
+    return openSession(ctx, (last ?? (await chats.create(user, "", Date.now()))).id);
+  }),
+  command(ListSessions, async (ctx) => {
+    await adopt(ctx, whose(ctx));
+    return { sessions: await ctx.get(Chats).list(whose(ctx)) };
+  }),
   command(FindSessions, async (ctx, { query }) => ({
     found: await ctx.get(Chats).search(whose(ctx), query),
   })),
@@ -156,26 +197,26 @@ export const commands = () => [
     const said = text.trim();
     const user = whose(ctx);
     // the caller's own session, whose history the harness keeps
-    await theirs(ctx, SendMessage, id);
+    const session = await theirs(ctx, SendMessage, id);
     if (!said) return fail(SendMessage, "empty", {});
     // the turn's progress goes to `stream` (the assistant's TurnStreams) while it runs
     const { events } = await ctx.runtime.run(RunTurn, {
       text: said,
-      thread: threadOf(id),
+      ...inThread(session),
       ...(stream ? { stream } : {}),
     });
     await ctx.get(Chats).append(user, id, events, titleOf(said), Date.now());
     return { events };
   }),
   command(StopSession, async (ctx, { id }) => {
-    await theirs(ctx, StopSession, id);
+    const session = await theirs(ctx, StopSession, id);
     const marks = stopped.get(ctx.workspace) ?? new Set();
     stopped.set(ctx.workspace, marks);
     // marked first: the turn may end before the stop answers
     marks.add(stopKey(ctx, id));
     let done = false;
     try {
-      done = (await ctx.runtime.run(StopTurn, { thread: threadOf(id) })).stopped;
+      done = (await ctx.runtime.run(StopTurn, inThread(session))).stopped;
     } finally {
       if (!done) takeStopped(ctx, id);
     }
@@ -203,11 +244,11 @@ export const commands = () => [
     return ctx.get(Chats).rename(whose(ctx), id, title.trim(), Date.now());
   }),
   command(DeleteSession, async (ctx, { id }) => {
-    await theirs(ctx, DeleteSession, id);
+    const session = await theirs(ctx, DeleteSession, id);
     await ctx.get(Chats).remove(whose(ctx), id);
     // its harness session is forgotten (it stays in the harness, as the assistant's do)
     if (ctx.workspace.registry.has(Agents.id))
-      await ctx.get(Agents).clear(whose(ctx), threadOf(id));
+      await ctx.get(Agents).clear(whose(ctx), inThread(session).thread);
     ctx.get(Views).close(sessionView(whose(ctx), id));
     return { ok: true as const };
   }),

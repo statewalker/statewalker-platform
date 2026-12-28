@@ -1,6 +1,6 @@
 # @statewalker/fragment.notes
 
-Quick notes, and the links between Markdown notes: a Notes view where people write, list, copy and remove short notes; a Links panel that shows what links to the note worked in; links that follow a renamed or moved file; a Tags panel; a map of the notes around the one worked in; a note for each day; and commands that let agents and MCP do the same. The quick notes live in the fragment's own instance, and other fragments can add their own buttons to the view.
+Quick notes, and the links between Markdown notes: a Notes view where people write, list, copy and remove short notes; a Links panel that shows what links to the note worked in; links that follow a renamed or moved file; a Tags panel; a map of the notes around the one worked in; a note for each day; and commands that let agents and MCP do the same. Each quick note is a Markdown file of one folder, so the explorer, the search, links and tags see it like any other note. Other fragments can add their own buttons to the view.
 
 ## Provides
 
@@ -33,7 +33,7 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 **Menu items and keys**
 
 - File: New Note… (`new-note`, key `Ctrl+Alt+N`); Today's Note (`daily-note`)
-- `system.workbench/statusbar`: New Note (`new-note`); Notes view (`show`)
+- `system.workbench/statusbar`: New Note (`new-note`)
 - View: Notes (`show`); Links (`show-links`); Tags (`show-tags`); Map of Links (`show-map`)
 - `system.workbench/activitybar`: Notes (`show`)
 
@@ -55,12 +55,13 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 | `org.statewalker.notes/copy-buttons` | `true` | Copy buttons (boolean, group `notes`) |
 | `org.statewalker.notes/update-links` | `true` | Update links when files move (boolean, group `notes`) |
 | `org.statewalker.notes/links-below` | `false` | Links under each note (boolean, group `notes`) |
+| `org.statewalker.notes/notes-folder` | `"Quick notes"` | Folder of the quick notes (string, group `notes`) |
 | `org.statewalker.notes/daily-folder` | `"Daily"` | Folder of the daily notes (string, group `notes`) |
 | `org.statewalker.notes/daily-template` | `""` | Template of the daily notes (string, group `notes`) |
 
 **Halves**
 
-- Server part (its fragment instance): `list`, `add`, `remove`.
+- Server part (its fragment instance): `kept`, `add`, `remove`, `filed`, `added`, `gone`.
 - Client half (`../client/client.tsx`): the components `NoteEditor`, `NoteLinks`, `LinksOfNote`, `NoteTags`, `NoteMap`.
 
 **Requires**
@@ -68,12 +69,13 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 `system.l10n/api` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
-- `add` (`{ text }`) adds a note and answers it (`{ id, text, at }`); an empty note is refused as `invalid-input`. `list` answers `{ notes }` in the order they were added; `remove` (`{ id }`) removes one, or fails `not-found` (`{ id }`). These three are agents' and MCP's tools; a reader of the runtime may list but not add, and a stranger reaches nothing.
-- `new-note` asks for the text in a dialog when none is given (with no page to ask it fails `unavailable`: give the text; an empty one fails `empty`), then shows a notification whose Undo removes the note. `copy` answers a note's text, for the page to copy, with a notification (`not-found` for no such note). `show` opens the Notes view.
-- The view object `notes` (one per runtime, every connection sees the same list): the notes sorted by the `sort` setting (`added` or `alphabetical`), a Copy button on each when `copy-buttons` is on, and a field to add a note. Its tab's title and icon are its view type's. Every change, from whatever caller, reloads it: the server part announces `NotesChanged`.
+- `add` (`{ text }`) adds a note and answers it (`{ id, text, at }`, the id being its file's address); an empty note is refused as `invalid-input`. The file is named after the note's first line, never over another file. `list` answers `{ notes }` in the order they were added; `remove` (`{ id }`) removes one with its file, or fails `not-found` (`{ id }`). These three are agents' and MCP's tools; a reader of the runtime may list but not add, a caller lists only the files they may read, and a stranger reaches nothing.
+- The notes are the Markdown files right in the folder of the setting `notes-folder` (`Quick notes`), in the first project that keeps its files (one in memory does not), also those made there by other means; the newest 500 are listed. An application with no such project keeps the notes in the fragment's instance, their ids then `n1`, `n2`. The first time such notes are read in an application that has one, each becomes a file and keeps its date. While the storage does not take them, they stay where they are and are listed.
+- `new-note` asks for the text in a dialog when none is given (with no page to ask it fails `unavailable`: give the text; an empty one fails `empty`), then shows a notification whose Undo removes the note and whose Open shows its file. `copy` answers a note's text, for the page to copy, with a notification (`not-found` for no such note). `show` opens the Notes view.
+- The view object `notes-<user>` (`notesViewOf(user)`, one per member, with the notes they may read): the notes sorted by the `sort` setting (`added` or `alphabetical`), an Open button on each, a Copy button when `copy-buttons` is on, and a field to add a note. Its tab's title and icon are its view type's. Every change of a note's file, from whatever caller or editor, reloads it (`NotesChanged`).
 - The actions point `NoteActions` (`/api`): a fragment that provides one on the workspace gets a button on the Notes view, titled by its own messages (`providers.org.statewalker.notes/action`); the button runs it with the notes and shows its message. `@statewalker/fragment.notes-export` is one.
-- The adapter `Notes` (`/api`): the notes, the only gateway to the server part, acting as each call's caller, for this fragment and others.
-- The server part keeps the notes in the fragment's instance, so they survive the runtime's sleep.
+- The adapter `Notes` (`/api`): the notes, read and written as each call's caller (`src/quick.ts`), for this fragment and others.
+- The server part keeps when each note was added, since a file knows only its last change, and the notes of an application with no project.
 - The client half (`client/client.tsx`): the component `NoteEditor` (CodeMirror, from `@statewalker/system.files/code-editor`), where the view writes a note (its button or Mod-S runs the view's `add`).
 - `links` (`{ uri }`) answers where other notes link to a Markdown note (`backlinks`: the file, the line, its text) and the links written in it (`links`: as written, the file each leads to and whether it is there). `mentions` answers the lines that hold its name without a link. Both are agents' and MCP's tools, name only files the caller may read, answer 200 places of a kind at most (100 mentions; `more` says there may be others), and fail `no-index` in an application without `org.statewalker.build`.
 - The links read are GitHub's (`[words](Folder/Lamp%20room.md#part)`, relative to the note, or from the top of the project with a `/`), `[name]: address`, and `[[Lamp room]]`, which names the file of that name nearest to the top of the project. Those in code and in the properties at the top of a note are text.
@@ -112,7 +114,7 @@ import { server } from "@statewalker/fragment.notes/server";
 // its two halves are built and loaded apart: pair them (a host's loader does the same)
 const notes = withServer(runtimeHalf, server);
 const app = await testApplication([l10n, workbench, notes], { owner: "alice" });
-const bread = await app.run(AddNote, { text: "buy bread" }); // { id, text: "buy bread", at }
+const bread = await app.run(AddNote, { text: "buy bread" }); // { id, text: "buy bread", at }: with system.files, the file Quick notes/buy bread.md
 await app.run(NewNote, { text: "call Ada" }); // no dialog: the text is given
 await app.run(ListNotes); // { notes: [{ text: "buy bread", … }, { text: "call Ada", … }] }
 await app.run(RemoveNote, { id: bread.id }); // { id }
@@ -137,6 +139,7 @@ Its tests pair the halves by its package's entries and take its version from `pa
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it with their title, output and descriptions, its tokens are plain data, its menu items are as before, New Note with the notes application's key, `Ctrl+Alt+N`; the runtime half stands alone, its contributions data, and the package pairs it with its server part.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): notes added, listed, copied and removed, kept across a sleep, an empty one and a missing one refused with their codes; the Notes view follows the notes and adds one; agents and MCP reach `list`, `add` and `remove` but not `show`; a reader lists but adds nothing; a stranger is refused.
+- `tests/quick.test.ts`, with the files fragment: each note a file with a name of its own, the order kept after a change and a sleep, the notes kept before there was a project turned into files once, the folder's setting, what a member may not read left out of their list and view, and the view following the files.
 - `tests/markdown-links.test.ts`: which links of a text are read and where they lead, what they become when files move, and that a text made to be slow is read at once.
 - `tests/links.test.ts`, with the build, files and Markdown fragments: the links to a note and those in it, its mentions, what a member may not read left out, and links that follow a renamed note, a moved note and a moved folder.
 - `tests/markdown-tags.test.ts`: which tags of a text and its properties are read, and that a text made to be slow is read at once.

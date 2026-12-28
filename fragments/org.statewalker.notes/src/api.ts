@@ -15,11 +15,12 @@ export const ID = "org.statewalker.notes";
 const { command, adapter, change, key, viewObject } = declare(ID);
 
 const NoteSchema = s.object({
-  id: s.string({ description: "The note's id" }),
+  id: s.string({ description: "The note's id: its file's address, where it is a file" }),
   text: s.string({ description: "The note's text" }),
   at: s.number({ description: "When it was added (ms)" }),
 });
-/** A note as the fragment's instance keeps it: `at` is when it was added (ms). */
+/** A quick note: a Markdown file, or, in an application with no project, a text the fragment's
+ * instance keeps. `at` is when it was added (ms). */
 export type Note = Infer<typeof NoteSchema>;
 
 const Text = s.string({ pattern: /\S/, description: "The note's text (not empty)" });
@@ -27,8 +28,8 @@ const Id = s.string({ description: "The note's id (from list)" });
 const NotFound = s.object({ id: s.string() }, { description: 'No note "{id}"' });
 
 /** The notes, for this fragment's commands and views and for other fragments (on the workspace):
- * the only part of the runtime half that knows the server part. It acts as its caller. The
- * server part's methods are checked against it (`ServerOf<NotesApi>`, src/server.ts). */
+ * the only part of the runtime half that knows the server part. It acts as its caller, who lists
+ * only the files they may read (src/quick.ts). */
 export interface NotesApi {
   list(): Promise<Note[]>;
   /** Adds a note of `text`, trimmed. */
@@ -38,6 +39,20 @@ export interface NotesApi {
   remove(id: string): Promise<Note | Failed<"not-found", { id: string }>>;
 }
 export const Notes = adapter<NotesApi>("api");
+
+/** The server part's methods (`ServerOf<KeptNotesApi>`, src/server.ts), for the adapter alone. */
+export interface KeptNotesApi {
+  /** The notes that are not files, and when each file was added, by its address. */
+  kept(): Promise<{ notes: Note[]; added: Record<string, number> }>;
+  add(text: string): Promise<Note>;
+  remove(id: string): Promise<Note | Failed<"not-found", { id: string }>>;
+  /** The note `id` is the file `uri` now, added at `at`. */
+  filed(id: string, uri: string, at: number): Promise<void>;
+  /** The file `uri` was added, `there` being the files of the folder: when. */
+  added(uri: string, there: string[]): Promise<number>;
+  /** The file `uri` is no more. */
+  gone(uri: string): Promise<void>;
+}
 
 /** The actions point. Any fragment provides `NoteActions` on the workspace, with a `title`
  * (translated by its own messages, `providers.org.statewalker.notes/action`), and the notes view
@@ -57,15 +72,22 @@ export const NoteActions = adapter<NoteAction>("action");
 /** The notes changed: one added or removed, by whatever caller. */
 export const NotesChanged = change<{ added?: string; removed?: string }>("changed");
 
-/** The notes view's object (one per runtime): every connection sees the same list. */
+/** The notes view's object of the runtime's own work (no caller). A member has their own
+ * (`notesViewOf`): it lists only the notes they may read. */
 export const NotesView = viewObject("notes");
 export const NOTES_VIEW = NotesView.id;
+export const notesViewOf = (user: string) =>
+  user ? `${NOTES_VIEW}-${encodeURIComponent(user)}` : NOTES_VIEW;
 export const NOTES_TYPE = NotesView.type;
+
+/** The setting: the folder the quick notes are files of, in the first project. */
+export const NOTES_FOLDER_SETTING = key("notes-folder");
 
 /** The notes, in the order they were added. */
 export const ListNotes = command("list", {
   title: "List Notes",
-  description: "Lists the quick notes, in the order they were added.",
+  description:
+    "Lists the quick notes, in the order they were added: Markdown files of the notes folder.",
   categories: ["Notes"],
   tags: ["notes.inspect"],
   keywords: ["memo", "show"],
@@ -78,7 +100,8 @@ export const ListNotes = command("list", {
 /** Adds a note (its text not empty). */
 export const AddNote = command("add", {
   title: "Add Note",
-  description: "Adds a quick note.",
+  description:
+    "Adds a quick note: a Markdown file of the notes folder, named after its first line.",
   categories: ["Notes"],
   tags: ["notes.write"],
   keywords: ["write", "remember", "create", "memo"],
@@ -102,7 +125,7 @@ export const NewNote = command("new-note", {
 /** Removes a note. */
 export const RemoveNote = command("remove", {
   title: "Remove Note",
-  description: "Removes a quick note.",
+  description: "Removes a quick note and its file.",
   categories: ["Notes"],
   tags: ["notes.write"],
   keywords: ["delete", "erase", "memo"],

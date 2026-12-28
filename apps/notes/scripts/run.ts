@@ -348,7 +348,7 @@ else if (command === "sessions") {
   await runOnHost(app, kind as Host, (run) => sessionsScenario(run, { sessions, rounds }));
   console.log("\nOK: every step passed");
 } else if (command === "screenshots") {
-  const notesView = (page: Json) => page.locator('[data-panel="notes"]');
+  const notesView = (page: Json) => page.locator('[data-panel="notes-alice"]');
   await pageScreenshots(app, [
     // its layout: the explorer and the notes
     { name: "1-start", act: (page) => notesView(page).getByText("No notes yet").waitFor() },
@@ -370,7 +370,7 @@ else if (command === "sessions") {
     {
       name: "3-phone",
       viewport: { width: 390, height: 800 },
-      act: (page) => page.getByText("Explorer").first().waitFor(),
+      act: (page) => notesView(page).getByText("No notes yet").waitFor(),
     },
   ]);
 } else

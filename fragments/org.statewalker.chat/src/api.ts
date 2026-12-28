@@ -31,6 +31,9 @@ const SessionSchema = s.object({
   about: s.optional(
     s.string({ description: "The file it is about, whose page it is shown in: its resource URI" }),
   ),
+  own: s.optional(
+    s.literal(true, { description: "The conversation the assistant had before there were chats" }),
+  ),
 });
 /** A session, as the list shows it. */
 export type ChatSession = Infer<typeof SessionSchema>;
@@ -149,6 +152,12 @@ export const DeleteSession = command("delete", {
   output: s.object({ ok: s.literal(true, { description: "Deleted" }) }),
   errors: { "not-found": NotFound },
 });
+/** Opens the caller's last chat, a new one when they have none. */
+export const LastChat = command("last", {
+  title: "Last Chat",
+  access: "read",
+  output: Surface,
+});
 /** Opens a session's view. */
 export const OpenSession = command("open", {
   title: "Open Chat",
@@ -215,6 +224,9 @@ export interface ChatsApi {
   rename(user: string, id: string, title: string, now: number): Promise<ChatSession>;
   remove(user: string, id: string): Promise<void>;
   events(user: string, id: string): Promise<SessionEvent[]>;
+  /** Adds `events` to the member's `own` session, made when there is none; those it holds already
+   * are not added again. */
+  adopt(user: string, events: SessionEvent[], title: string, now: number): Promise<ChatSession>;
   /** Adds a turn's events; an untitled session takes `title`. */
   append(
     user: string,

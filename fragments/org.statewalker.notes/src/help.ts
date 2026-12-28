@@ -23,13 +23,14 @@ export const notesHelp: HelpContribution = {
       id: "notes",
       group: "notes",
       title: "Quick notes",
-      text: `The Notes view keeps short texts, all in one list. Everyone in the workspace sees the same list.
+      text: `The Notes view lists the Markdown files of one folder, **Quick notes** in the first project. Each quick note is one of them, so it is also in the explorer and in the search. Everyone in the workspace who may read the folder sees them.
 
 - Write in the field of the view and add the note with its button.
 - **New Note…** in the File menu adds one from anywhere. The message that follows has an **Undo** button.
-- Each note can be copied or removed.
+- **Open** shows a note in its editor. Each can also be copied or removed.
+- A Markdown file you put in the folder is in the list too.
 
-Settings › Notes sorts the list as added or by the alphabet, and hides the Copy buttons.`,
+Settings › Notes chooses the folder, sorts the list as added or by the alphabet, and hides the Copy buttons.`,
       keywords: ["memo", "list", "jot", "copy", "remember"],
       views: [NOTES_TYPE],
       commands: [ShowNotes.id, NewNote.id],

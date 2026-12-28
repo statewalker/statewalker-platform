@@ -32,6 +32,14 @@ const methods = {
     ctx.emit(changed(TranscriptChanged, { user }));
     return events;
   },
+  drop: (ctx, user: string, taken: SessionEvent[]): SessionEvent[] => {
+    // by what they say, not by how many: a turn that ended meanwhile may have pushed the oldest out
+    const gone = new Set(taken.map((e) => JSON.stringify(e)));
+    const left = read(ctx, user).filter((e) => !gone.has(JSON.stringify(e)));
+    write(ctx, user, left);
+    ctx.emit(changed(TranscriptChanged, { user }));
+    return left;
+  },
   clear: (ctx, user: string): SessionEvent[] => {
     const { emit } = ctx;
     write(ctx, user, []);

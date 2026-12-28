@@ -14,6 +14,7 @@ import {
   RemoveNote,
   ShowNotes,
 } from "@statewalker/fragment.notes/api";
+import { OpenFile } from "@statewalker/system.files/api";
 import {
   SetLanguage,
   SetSetting,
@@ -128,6 +129,11 @@ test("New Note's notification offers Undo, which removes the note it added (N3b)
   await tab.until(() => added());
   expect(added().actions).toEqual([
     { label: "Undo", command: RemoveNote.id, args: { id: note.id } },
+    {
+      label: "Open",
+      command: OpenFile.id,
+      args: { path: "resource://notes/Quick notes/call Carol.md" },
+    },
   ]);
   // the page runs an action as it runs a menu item: the workbench's `run`
   const [undo] = added().actions;
@@ -145,8 +151,6 @@ test("notes puts New Note in the status bar, the notes view in the activity bar 
   expect(status).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ command: NewNote.id, title: "New Note", align: "start" }),
-      // shown only while the notes view is in front
-      expect.objectContaining({ command: ShowNotes.id, align: "end", when: [NOTES_VIEW] }),
     ]),
   );
   expect(activity).toEqual([

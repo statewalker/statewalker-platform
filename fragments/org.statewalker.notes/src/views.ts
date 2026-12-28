@@ -1,5 +1,5 @@
-// The notes view: one object per runtime, every connection sees it. It lists the notes as the
-// settings "Sort" and "Copy buttons" say, in the interface language; its rows remove and copy. It
+// The notes view: one object per member, with the notes they may read. It lists them as the
+// settings "Sort" and "Copy buttons" say, in the interface language; its rows open, remove and copy. It
 // reads the notes through `Notes`, and reloads when they change (`on: [NotesChanged]`), whoever
 // changed them. Its tab's title and icon are the view type's.
 
@@ -7,6 +7,7 @@ import type { Ctx, Provider, Workspace } from "@statewalker/core.sdk";
 import { Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
 import type { View } from "@statewalker/core.sdk/views";
+import { OpenFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { OUTLINE_TYPE } from "@statewalker/system.workbench/api";
 import {
@@ -19,23 +20,28 @@ import {
   LinksChanged,
   MAP_PANEL,
   MAP_TYPE,
+  NOTES_TYPE,
   type Note,
   type NoteAction,
   NoteActions,
   Notes,
   NotesChanged,
-  NotesView,
+  notesViewOf,
   RemoveNote,
   TAGS_PANEL,
   TAGS_TYPE,
 } from "./api.js";
 import { LABELS } from "./labels.js";
 import { watchLinks } from "./links.js";
+import { isFile, seenBy, watchNotes } from "./quick.js";
 
 const sorted = (notes: Note[], sort: string) =>
   sort === "alphabetical"
     ? [...notes].sort((a, b) => a.text.localeCompare(b.text))
     : [...notes].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id, "en", { numeric: true }));
+
+/** A note in the list: its beginning, when it is long. */
+const excerpt = (text: string) => (text.length > 280 ? `${text.slice(0, 279)}…` : text);
 
 /** The actions other fragments provide on the workspace (notes' actions point), each with its
  * key: its fragment and its place among that fragment's actions (`<fragment id>#<n>`), so two
@@ -50,7 +56,7 @@ const actionsOf = (workspace: Workspace): { key: string; provider: Provider }[] 
 };
 
 export const notesView = viewType({
-  type: NotesView.type,
+  type: NOTES_TYPE,
   title: "Notes",
   icon: "notebook-pen",
   on: [NotesChanged],
@@ -63,18 +69,32 @@ export const notesView = viewType({
     "copy",
     "remove",
     "actions",
+    "open",
     "status",
     "labels",
   ],
   async load(object, ctx) {
     const { workspace } = ctx;
-    const [notes, sort, copyButtons] = await Promise.all([
-      ctx.get(Notes).list(),
+    watchNotes(workspace);
+    let failure = "";
+    const [all, sort, copyButtons] = await Promise.all([
+      // a folder out of reach (a storage not connected) says why, and the view stays
+      ctx
+        .get(Notes)
+        .list()
+        .catch((e: unknown) => {
+          failure = String((e as Error)?.message ?? e);
+          return [] as Note[];
+        }),
       ctx.setting<"added" | "alphabetical">("sort"),
       ctx.setting<boolean>("copy-buttons"),
     ]);
-    object.data.notes = sorted(notes, String(sort));
-    object.data.empty = notes.length ? "" : await ctx.t("view.empty", "No notes yet");
+    const { user } = object.params;
+    // it loads as the runtime, which reads every file
+    const notes = typeof user === "string" ? seenBy(workspace, user, all) : all;
+    object.data.notes = sorted(notes, String(sort)).map((n) => ({ ...n, text: excerpt(n.text) }));
+    object.data.empty = notes.length ? "" : failure || (await ctx.t("view.empty", "No notes yet"));
+    object.data.open = await ctx.t("view.open", "Open");
     object.data.copyButtons = copyButtons !== false;
     // the components are sent once, when the surface opens: both rows stay defined, and the
     // setting decides which list the notes fill
@@ -103,13 +123,15 @@ export const notesView = viewType({
     { id: "composer", component: "NoteEditor" },
     text("empty", bind("/empty"), "caption"),
     list("withCopy", "note", "/withCopy"),
-    row("note", ["note.text", "note.copy", "note.remove"]),
+    row("note", ["note.text", "note.open", "note.copy", "note.remove"]),
     text("note.text", bind("text")),
+    ...act("note.open", bind("/open"), "open", { id: bind("id") }),
     ...act("note.copy", bind("/copy"), "copy", { id: bind("id") }),
     ...act("note.remove", bind("/remove"), "remove", { id: bind("id") }),
     list("withoutCopy", "bare", "/withoutCopy"),
-    row("bare", ["bare.text", "bare.remove"]),
+    row("bare", ["bare.text", "bare.open", "bare.remove"]),
     text("bare.text", bind("text")),
+    ...act("bare.open", bind("/open"), "open", { id: bind("id") }),
     ...act("bare.remove", bind("/remove"), "remove", { id: bind("id") }),
     list("actions", "action", "/actions"),
     ...act("action", bind("title"), "action", { key: bind("key") }),
@@ -128,6 +150,12 @@ export const notesView = viewType({
       object.data.status = action
         ? (await action.run(await ctx.get(Notes).list(), ctx)).message
         : `No action "${String(input.key)}"`;
+    },
+    /** Opens a note's file. In an application with no project there is none. */
+    async open({ object, input, ctx }) {
+      const id = String(input.id);
+      if (isFile(id)) await ctx.runtime.run(OpenFile, { path: id });
+      else object.data.status = await ctx.t("view.noFile", "This note is not a file");
     },
     async remove({ input, ctx }) {
       await ctx.runtime.run(RemoveNote, { id: String(input.id) });
@@ -193,6 +221,17 @@ const showPanel = (type: string, name: string) => async (ctx: Ctx) => {
   const id = `${name}-${encodeURIComponent(user)}`;
   return {
     surfaceId: await ctx.get(Views).open({ id, type, params: user ? { user } : {} }),
+  };
+};
+/** Opens the caller's own notes view. */
+export const showNotes = async (ctx: Ctx) => {
+  const user = ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+  return {
+    surfaceId: await ctx.get(Views).open({
+      id: notesViewOf(user),
+      type: NOTES_TYPE,
+      params: user ? { user } : {},
+    }),
   };
 };
 export const showLinks = showPanel(LINKS_TYPE, "note-links");

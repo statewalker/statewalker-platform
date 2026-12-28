@@ -34,7 +34,7 @@ test("every command declares its title, its output and descriptions (statewalker
 
 test("its tokens are plain data: api.json is them as JSON", () => {
   for (const [name, value] of Object.entries(api))
-    expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+    if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });
 
 test("New Note has apps/notes' key, Ctrl+Alt+N (N3a), and its menu items as before", () => {
@@ -46,7 +46,6 @@ test("New Note has apps/notes' key, Ctrl+Alt+N (N3a), and its menu items as befo
     "file: New Note… (new-note)",
     "system.workbench/statusbar: New Note (new-note)",
     "view: Notes (show)",
-    "system.workbench/statusbar: Notes view (show)",
     "system.workbench/activitybar: Notes (show)",
     "view: Links (show-links)",
     "view: Tags (show-tags)",
@@ -100,6 +99,14 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "setting",
     "setting",
     "setting",
+    "setting",
   ]);
-  expect(Object.keys(fragment.server ?? {})).toEqual(["list", "add", "remove"]);
+  expect(Object.keys(fragment.server ?? {})).toEqual([
+    "kept",
+    "add",
+    "remove",
+    "filed",
+    "added",
+    "gone",
+  ]);
 });

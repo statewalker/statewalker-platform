@@ -5,7 +5,7 @@
 // granted (apps/sandbox's notebook), and the files fragment holds the folder it may be given.
 
 import type { Application } from "@statewalker/core.sdk";
-import { ID as NOTES } from "@statewalker/fragment.notes/api";
+import { ID as NOTES, NOTES_FOLDER_SETTING } from "@statewalker/fragment.notes/api";
 import { ID as SANDBOX, ShowSandbox } from "@statewalker/fragment.sandbox/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as HELP } from "@statewalker/system.help/api";
@@ -18,7 +18,8 @@ export const sandboxApp: Application = {
   title: "Sandbox",
   fragments: [FILES, L10N, WORKBENCH, HELP, NOTES, SANDBOX],
   branding: { title: "Sandbox", accent: "#0f766e" },
-  settings: {},
+  // the quick notes in the folder its examples grant: a script lists only the files it may read
+  settings: { [NOTES_FOLDER_SETTING]: "demo" },
   // its initial layout: the views its page opens, in order (statewalker-platform#340)
   layout: [{ command: ShowSandbox.id }],
 };

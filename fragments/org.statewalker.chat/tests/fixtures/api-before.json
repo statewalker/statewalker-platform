@@ -86,6 +86,10 @@
               "about": {
                 "type": "string",
                 "description": "The file it is about, whose page it is shown in: its resource URI"
+              },
+              "own": {
+                "const": true,
+                "description": "The conversation the assistant had before there were chats"
               }
             },
             "required": ["id", "title", "created", "updated"]
@@ -206,6 +210,10 @@
         "about": {
           "type": "string",
           "description": "The file it is about, whose page it is shown in: its resource URI"
+        },
+        "own": {
+          "const": true,
+          "description": "The conversation the assistant had before there were chats"
         }
       },
       "required": ["id", "title", "created", "updated"]

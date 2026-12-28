@@ -26,6 +26,7 @@ const Session = s.object({
   created: s.number(),
   updated: s.number(),
   about: s.optional(s.string()),
+  own: s.optional(s.literal(true)),
 });
 
 /** Its stored state: each member's sessions (`sessions/<user>`), each session's events
@@ -99,6 +100,26 @@ const methods = {
   events: (ctx, user: string, id: string): SessionEvent[] => {
     found(ctx, user, id);
     return eventsOf(ctx).get(`${user}/${id}`);
+  },
+  /** Adds `events` to the member's `own` session, made when there is none. Those it holds already
+   * are left out: a take-over cut short is done again. */
+  adopt: (ctx, user: string, events: SessionEvent[], title: string, now: number): ChatSession => {
+    const { state } = ctx;
+    let own = sessionsOf(ctx, user).find((s) => s.own);
+    if (!own) {
+      const n = state.get("next") + 1;
+      state.put("next", n);
+      own = { id: `s${n}`, title, created: events[0]?.at ?? now, updated: now, own: true };
+      state.map("sessions").put(user, [...sessionsOf(ctx, user), own]);
+    }
+    const there = new Set(
+      eventsOf(ctx)
+        .get(`${user}/${own.id}`)
+        .map((e) => JSON.stringify(e)),
+    );
+    const fresh = events.filter((e) => !there.has(JSON.stringify(e)));
+    if (!fresh.length) return own;
+    return methods.append(ctx, user, own.id, fresh, title, fresh.at(-1)?.at ?? now);
   },
   /** Adds a turn's events; an untitled session takes `title`. */
   append: (

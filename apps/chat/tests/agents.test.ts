@@ -9,7 +9,7 @@ import { servePageFiles } from "@statewalker/core.host/page";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { argsOf, stepsOf } from "@statewalker/fragment.assistant/api";
+import { argsOf, Send, stepsOf } from "@statewalker/fragment.assistant/api";
 import {
   DeleteSession,
   ListSessions,
@@ -145,6 +145,21 @@ test.each(HOSTS)(
       ]);
       expect(asked(from)[0]).toEqual(["grape"]);
 
+      // what was said to the assistant itself, before the chats: one of them now, whose next turn
+      // goes on where it stopped (the agent remembers)
+      await run(Send, { text: "melon" });
+      const own = (await run(ListSessions)).sessions.find((one: Json) => one.own);
+      expect(own?.title).toBe("melon");
+      from = model.requests.length;
+      await run(SendMessage, { id: own.id, text: "plum" });
+      expect(asked(from)[0]).toEqual(["melon", "plum"]);
+      expect(texts((await run(SessionHistory, { id: own.id })).events)).toEqual([
+        "user: melon",
+        "agent: OK",
+        "user: plum",
+        "agent: OK",
+      ]);
+
       // the wiki joins every session: its instructions are the agent's, its search a tool the
       // agent calls (a read: allowed), which finds the cited section
       await run(WriteFile, {
@@ -279,7 +294,7 @@ test.each(HOSTS)(
       // a deleted session is gone from the list
       await run(DeleteSession, { id: b.id });
       expect((await run(ListSessions)).sessions.map((s: Json) => s.id).sort()).toEqual(
-        [a.id, old.id, w.id].sort(),
+        [a.id, old.id, own.id, w.id].sort(),
       );
     });
   },

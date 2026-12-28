@@ -9,7 +9,7 @@ export const DAILY_FOLDER = "daily-folder";
 export const DAILY_TEMPLATE = "daily-template";
 
 /** `path` as an address: one already, or a path in the first project. */
-const addressIn = (root: string, path: string) =>
+export const addressIn = (root: string, path: string) =>
   /^resource:\/\//.test(path)
     ? path.replace(/\/+$/, "")
     : [root.replace(/\/+$/, ""), ...path.split("/").filter((part) => part)]

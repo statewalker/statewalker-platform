@@ -10,7 +10,7 @@ import { fragmentPackage, testApplication } from "@statewalker/core.host.node/te
 import { command, commandToken, defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import assistantRuntime from "@statewalker/fragment.assistant";
-import { Questions } from "@statewalker/fragment.assistant/api";
+import { Questions, type SessionEvent, Transcripts } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
@@ -29,6 +29,7 @@ import {
   DeleteSession,
   FindFiles,
   FindSessions,
+  LastChat,
   ListSessions,
   NewSession,
   OpenSession,
@@ -76,6 +77,76 @@ test("sessions are created, kept apart, and survive a sleep; where no agents run
     code: "not-found",
   });
   await expect(run(SendMessage, { id: a.id, text: "  " })).rejects.toMatchObject({ code: "empty" });
+});
+
+/** Says something to the assistant itself, as its simple view and its `Send` keep it. */
+const Say = commandToken("test.said/say", {
+  title: "Say",
+  input: { text: s.string() },
+  output: s.unknown(),
+});
+const Again = commandToken("test.said/again", {
+  title: "Say again",
+  input: { events: s.array(s.unknown()) },
+  output: s.unknown(),
+});
+const said = defineFragment({
+  id: "test.said",
+  requires: [Transcripts],
+  contributes: [
+    // a take-over that was cut short before the assistant let the events go
+    command(Again, (ctx, { events }) =>
+      ctx
+        .get(Transcripts)
+        .append(String(ctx.runtime.principal().user ?? ""), events as SessionEvent[]),
+    ),
+    command(Say, (ctx, { text }) =>
+      ctx.get(Transcripts).append(String(ctx.runtime.principal().user ?? ""), [
+        { role: "user", text: String(text), at: 5 },
+        { role: "agent", text: `answer to ${text}`, at: 6 },
+      ]),
+    ),
+  ],
+});
+
+test("the assistant's old conversation is kept as one of the member's chats, once", async () => {
+  const { app, run } = await chatRuntime(agents, said);
+  await app.call("share", "bob", "write");
+  await run(Say, { text: "plan the trip" });
+  await run(NewSession, { title: "Other" });
+  // two reads at once take it over once
+  const [{ sessions }] = await Promise.all([run(ListSessions), run(ListSessions)]);
+  const own = sessions.filter((one: Json) => one.own);
+  expect(own).toEqual([expect.objectContaining({ title: "plan the trip", created: 5 })]);
+  const { id } = own[0];
+  const texts = async () => (await run(SessionHistory, { id })).events.map((e: Json) => e.text);
+  expect(await texts()).toEqual(["plan the trip", "answer to plan the trip"]);
+  expect(((await app.runAs("bob", ListSessions)) as Json).sessions).toEqual([]);
+  // what is said to the assistant later goes on in it, in an open list too
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(ShowSessions);
+  await tab.until(() => tab.model(surfaceId)?.sessions?.length === 2);
+  await run(Say, { text: "and back" });
+  await expect.poll(texts).toHaveLength(4);
+  app.sleep();
+  expect((await run(ListSessions)).sessions).toHaveLength(2);
+  expect(await texts()).toHaveLength(4);
+  // the same events again, one of them new: only that one is added
+  const { events } = await run(SessionHistory, { id });
+  await run(Again, { events: [...events, { role: "user", text: "and then", at: 9 }] });
+  await run(ListSessions);
+  expect((await texts()).slice(3)).toEqual(["answer to and back", "and then"]);
+});
+
+test("Last Chat opens the chat last used, a new one when there is none", async () => {
+  const { run } = await chatRuntime();
+  const { surfaceId } = await run(LastChat);
+  const { sessions } = await run(ListSessions);
+  expect(sessions).toHaveLength(1);
+  expect(surfaceId).toBe(sessionView("test", sessions[0].id));
+  expect((await run(LastChat)).surfaceId).toBe(surfaceId);
+  const { surfaceId: next } = await run(NewSession);
+  expect((await run(LastChat)).surfaceId).toBe(next);
 });
 
 test("sessions are renamed and deleted; the commands are not agents' tools", async () => {

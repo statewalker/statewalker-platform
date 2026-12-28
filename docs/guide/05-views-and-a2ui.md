@@ -575,8 +575,9 @@ is opened for them alone (`params.user`). Its session is made by the first messa
       { id: "composer", component: "NoteEditor" },
       text("empty", bind("/empty"), "caption"),
       list("withCopy", "note", "/withCopy"),
-      row("note", ["note.text", "note.copy", "note.remove"]),
+      row("note", ["note.text", "note.open", "note.copy", "note.remove"]),
       text("note.text", bind("text")),
+      ...act("note.open", bind("/open"), "open", { id: bind("id") }),
       ...act("note.copy", bind("/copy"), "copy", { id: bind("id") }),
       ...act("note.remove", bind("/remove"), "remove", { id: bind("id") }),
   ```

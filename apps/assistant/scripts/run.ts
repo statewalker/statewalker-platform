@@ -19,15 +19,15 @@ else if (command === "browser") {
     if (!host) throw new Error("no page");
     console.log("\nThe assistant's page opens on the views of its layout (#340)");
     await host.open("runtime=alice/assistant");
-    // the exact title: a tab named by the surface's id ("assistant-chat-alice", "tally") would not match
+    // the exact title: a tab named by the surface's id ("tally") would not match
     const tab = (title: string) =>
       host.page
         .locator(".dv-tab")
         .filter({ hasText: new RegExp(`^${title}$`) })
         .first();
-    for (const title of ["Chat", "Todos", "Tally"]) await tab(title).waitFor();
+    for (const title of ["New chat", "Todos", "Tally"]) await tab(title).waitFor();
     const x = async (title: string) => (await tab(title).boundingBox())?.x ?? 0;
-    const chat = await x("Chat");
+    const chat = await x("New chat");
     if (!((await x("Todos")) > chat && (await x("Tally")) > chat))
       throw new Error("the todos and the tally are not aside, right of the chat");
     console.log("   the chat, with the todos and the tally aside, each tab named by its view");
@@ -36,7 +36,7 @@ else if (command === "browser") {
     const front = host.page.locator("nav[aria-label='Views'] button.bg-background");
     await front.waitFor();
     const shown = (await front.textContent())?.trim();
-    if (shown !== "Chat") throw new Error(`at phone width ${shown} is in front, not the chat`);
+    if (shown !== "New chat") throw new Error(`at phone width ${shown} is in front, not the chat`);
     console.log("   at phone width, the chat in front");
   });
   console.log("\nOK: every step passed");
