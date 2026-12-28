@@ -8,6 +8,7 @@ import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { ID } from "../../src/api.js";
 import { pipeline } from "../../src/bundle.js";
+import { bundleEntry } from "../../src/bundling.js";
 import { esbuildFrom, useEsbuild } from "../../src/esbuild.js";
 
 useEsbuild(esbuildFrom({ wasmURL: "http://builders.test/esbuild.wasm" }));
@@ -22,13 +23,16 @@ async function main() {
     'import { greet } from "./greet.ts";\nexport const answer: string = greet("page");\n',
   );
   await writeBytes(files, "src/greet.ts", "export const greet = (w: string) => 'hello, ' + w;\n");
-  const builders = pipeline({
-    project: { name: "p", uri: "resource://p" },
-    config: { entry: "src/main.ts" },
-    files,
-    output,
-    outputPath: "build",
-  });
+  const builders = pipeline(
+    {
+      project: { name: "p", uri: "resource://p" },
+      config: { entry: "src/main.ts" },
+      files,
+      output,
+      outputPath: "build",
+    },
+    bundleEntry,
+  );
   const once = (paths?: string[]) =>
     buildOnce({
       storage,

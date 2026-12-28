@@ -6,7 +6,7 @@
 
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
 import { Build, Builder } from "@statewalker/fragment.build/api";
-import { instanceStorage } from "@statewalker/fragment.build/builder";
+import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
 import { type BuilderState, ID, State } from "./api.js";
 import { pipeline } from "./bundle.js";
@@ -21,19 +21,25 @@ export default defineFragment({
   id: ID,
   title: "Server bundle",
   requires: [Nature, Build],
+  // the project's files, while its server part bundles them
+  answer: answerLent,
   contributes: [
-    // its instance's storage, as the runtime: a build is the runtime's own work
-    adapter<BuilderState, typeof server>(State, (f) => ({
-      storage: instanceStorage(f.asRuntime()),
-    })),
+    // its instance, as the runtime: a build is the runtime's own work
+    adapter<BuilderState, typeof server>(State, (f) => {
+      const runtime = f.asRuntime();
+      return {
+        storage: instanceStorage(runtime),
+        bundle: (files, output, ...asked) =>
+          lend(files, (from) => lend(output, (to) => runtime.server.bundle(from, to, ...asked))),
+      };
+    }),
     provide(Builder, {
       level: "workspace",
       facts: BUILDER,
-      create: (workspace) => ({
-        ...BUILDER,
-        storage: workspace.requireFor(State, undefined).storage,
-        pipeline,
-      }),
+      create: (workspace) => {
+        const { storage, bundle } = workspace.requireFor(State, undefined);
+        return { ...BUILDER, storage, pipeline: (target) => pipeline(target, bundle) };
+      },
     }),
     provide(Nature, {
       level: "workspace",

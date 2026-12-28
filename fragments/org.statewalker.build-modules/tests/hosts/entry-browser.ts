@@ -8,6 +8,7 @@ import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { ID } from "../../src/api.js";
 import { pipeline } from "../../src/modules.js";
+import { transformModule } from "../../src/transform.js";
 
 async function main() {
   const files = new MemFilesApi();
@@ -19,13 +20,16 @@ async function main() {
     'import { x } from "./x.ts";\nexport const y: number = x * 2;\n',
   );
   await writeBytes(files, "x.ts", "export const x: number = 21;\n");
-  const builders = pipeline({
-    project: { name: "p", uri: "resource://p" },
-    config: {},
-    files,
-    output,
-    outputPath: "build",
-  });
+  const builders = pipeline(
+    {
+      project: { name: "p", uri: "resource://p" },
+      config: {},
+      files,
+      output,
+      outputPath: "build",
+    },
+    transformModule,
+  );
   const once = (paths?: string[]) =>
     buildOnce({
       storage,

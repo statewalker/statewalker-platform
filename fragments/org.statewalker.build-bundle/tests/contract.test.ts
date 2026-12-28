@@ -1,10 +1,12 @@
 // The fragment's contract as a package: its id is its api's ID; it contributes one builder of
 // that id, which the build fragment runs, and the nature of a Worker project.
 
+import { fileURLToPath } from "node:url";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { declaredContributions } from "@statewalker/core.sdk";
 import { Builder } from "@statewalker/fragment.build/api";
 import { Nature } from "@statewalker/system.files/api";
+import { rolldown } from "rolldown";
 import { expect, test } from "vitest";
 import { ID, State } from "../src/api.js";
 import runtimeHalf from "../src/index.js";
@@ -20,7 +22,7 @@ test("it contributes its builder and its nature, keeping its state in its instan
   const ids = (declaredContributions(runtimeHalf) ?? []).map((c) => (c as { id?: string }).id);
   // its own adapter first: its instance, as the runtime (ADR fragment-declaration-api)
   expect(ids).toEqual([State.id, Builder.id, Nature.id]);
-  expect(Object.keys(fragment.server ?? {})).toEqual(["rpc"]);
+  expect(Object.keys(fragment.server ?? {})).toEqual(["rpc", "bundle"]);
 });
 
 // the amended declaration API (statewalker/statewalker-root#1022): what it builds and what it
@@ -44,4 +46,21 @@ test("the runtime half stands alone; the package pairs it with its server part a
   expect(runtimeHalf.server).toBeUndefined();
   expect(runtimeHalf.version).toBeUndefined();
   expect(fragment.version).toBe("0.0.0");
+});
+
+test("the runtime half carries no compiler", async () => {
+  const bundle = await rolldown({
+    input: fileURLToPath(new URL("../src/index.ts", import.meta.url)),
+    external: (id) => /^@statewalker\/core\.|^@statewalker\/fragment\.[^/]+\/api$|^node:/.test(id),
+    logLevel: "silent",
+  });
+  const { output } = await bundle.generate({ format: "esm" });
+  await bundle.close();
+  const modules = output.flatMap((o) =>
+    o.type === "chunk"
+      ? Object.entries(o.modules).flatMap(([id, m]) => (m.renderedLength ? [id] : []))
+      : [],
+  );
+  expect(modules.length).toBeGreaterThan(3);
+  expect(modules.filter((id) => /webrun-bundler|esbuild-wasm|sucrase|acorn/.test(id))).toEqual([]);
 });

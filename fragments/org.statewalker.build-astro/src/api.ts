@@ -14,25 +14,41 @@ export const ID = "org.statewalker.build-astro";
 const { adapter } = declare(ID);
 
 /** A build's failure, as it crosses the instance's RPC: esbuild's messages kept. */
-export interface IsolatedFailure {
+export interface SiteFailure {
   message: string;
   errors?: { text: string; location?: { file?: string; line?: number; column?: number } | null }[];
 }
 
-/** What a build in the isolate answers: the output (a ZIP) and its routes, or why it failed. */
-export type IsolatedBuild =
-  | { ok: true; files: Uint8Array; routes: number }
-  | { ok: false; error: IsolatedFailure };
+/** What a build answers: the site's routes and how many files it wrote, or why it failed. */
+export type BuiltSite =
+  | { ok: true; routes: number; files: number }
+  | { ok: false; error: SiteFailure };
+
+/** Where a host builds a site: in a Worker its Worker Loader loads (`isolate`), in the server
+ * part's own realm (`here`), or nowhere: it trusts no project's code (`untrusted`), or evaluates
+ * none (`inert`). */
+export type Place = "isolate" | "here" | "untrusted" | "inert";
+
+/** Where and how a site is built. */
+export interface SiteBuild {
+  place(): Promise<Place>;
+  /** Builds the project's `files` into its `output` folder, the project's `outputPath`; `npm`:
+   * packages from the npm registry too, after the project's `node_modules`. */
+  build(files: FilesApi, output: FilesApi, outputPath: string, npm: boolean): Promise<BuiltSite>;
+}
+
+/** The server part's own methods, beside its builder's state (`stateServer`). */
+export interface AstroServerMethods {
+  place(): Promise<Place>;
+  /** As `SiteBuild`'s, the two folders by the tokens they are lent under. */
+  build(files: string, output: string, outputPath: string, npm: boolean): Promise<BuiltSite>;
+}
 
 /** The fragment's own gateway to its server part (ADR fragment-declaration-api), reached as the
  * runtime (a build is the runtime's own work): the storage its engines keep their state in, and
- * the build in a Worker its host's Worker Loader loads (src/isolate.ts). */
-export interface AstroServerApi {
+ * the site's build. */
+export interface AstroServerApi extends SiteBuild {
   storage: FilesApi;
-  /** Whether the host gives a Worker Loader. */
-  isolated(): Promise<boolean>;
-  /** Builds the project (its files as a ZIP) in a loaded Worker. */
-  build(project: Uint8Array, npm: boolean): Promise<IsolatedBuild>;
 }
 export const AstroServer = adapter<AstroServerApi>("server");
 

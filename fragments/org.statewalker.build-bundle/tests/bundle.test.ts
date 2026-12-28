@@ -80,6 +80,21 @@ test("the entry is bundled with its imports into the output folder", async () =>
   expect(map.sources).toEqual(expect.arrayContaining(["~/src/worker.ts", "~/src/lib/greet.ts"]));
 });
 
+test("an entry that imports hundreds of modules is bundled", async () => {
+  const app = await project();
+  const names = Array.from({ length: 300 }, (_, i) => `m${i}`);
+  for (const n of names)
+    await app.write(app.alice, `${SITE}/src/${n}.ts`, `export const ${n} = "${n}";\n`);
+  await app.write(
+    app.alice,
+    `${SITE}/src/worker.ts`,
+    names.map((n) => `export * from "./${n}.ts";\n`).join(""),
+  );
+  await app.ok(app.alice, Build, { project: "api" });
+  expect(await problems(app)).toEqual([]);
+  expect(await text(app, `${SITE}/build/worker.js`)).toContain("m299");
+});
+
 test("editing an imported file builds the bundle again; editing another file does not", async () => {
   const app = await project();
   await app.ok(app.alice, Build, { project: "api" });

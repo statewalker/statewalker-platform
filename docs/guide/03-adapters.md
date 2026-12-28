@@ -157,8 +157,11 @@ runtime's own work. From `fragments/org.statewalker.build-astro/src/index.ts`:
       const runtime = f.asRuntime();
       return {
         storage: instanceStorage(runtime),
-        isolated: () => runtime.server.isolated(),
-        build: (project, npm) => runtime.server.build(project, npm),
+        place: () => runtime.server.place(),
+        build: (files, output, outputPath, npm) =>
+          lend(files, (from) =>
+            lend(output, (to) => runtime.server.build(from, to, outputPath, npm)),
+          ),
       };
     }),
 ```
@@ -472,8 +475,11 @@ declares `Builder`, and each builder fragment provides both. From
       const runtime = f.asRuntime();
       return {
         storage: instanceStorage(runtime),
-        isolated: () => runtime.server.isolated(),
-        build: (project, npm) => runtime.server.build(project, npm),
+        place: () => runtime.server.place(),
+        build: (files, output, outputPath, npm) =>
+          lend(files, (from) =>
+            lend(output, (to) => runtime.server.build(from, to, outputPath, npm)),
+          ),
       };
     }),
     provide(Builder, {
