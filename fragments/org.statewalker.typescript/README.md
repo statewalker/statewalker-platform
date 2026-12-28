@@ -23,10 +23,12 @@ TypeScript's language service for the files of a Project: symbols, problems, com
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.typescript/work` | workspace | any |  |
 | `org.statewalker.typescript/editor` | resource | ..ts, ..tsx, ..mts, ..cts, ..js, ..jsx, ..mjs, ..cjs | `editor` |
 
 **Halves**
 
+- Server part (its fragment instance): `work`.
 - Client half (`../client/client.ts`): the components `TypeScriptEditor`.
 
 **Requires**
@@ -44,7 +46,8 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - `completions`: what may be typed at a position, and where the word being typed starts (`from`). For editors only, not for agents.
 - The service (`src/service.ts`, host-free), built on TypeScript's JavaScript API.
   - **Two TypeScript versions.** The fragment depends on `typescript-js`, an alias pinned exactly to `npm:typescript@6.0.3` by its own catalog entry (external dependencies go through the catalog), used by this fragment alone. 6.x is the last line with a JavaScript language service. The catalog's `typescript` (7.x, used by every package's `tsc` and builds) is the native compiler, which has no language service to import, and it is left as it is.
-  - TypeScript is loaded on the first request, never when the runtime starts. While it evaluates, it is told it is not on Node (`src/not-node.ts`): a Worker's bundle otherwise makes it build Node's `sys` and call modules the Worker lacks. The service never uses `sys`.
+  - It runs in the server part, the fragment's own instance. The runtime half reads the project, keeps the files the caller sees and sends them there: all of them once, then only what changed. Nothing of them is stored; after a sleep they are sent again.
+  - TypeScript is loaded on the first request, never when the instance starts. While it evaluates, it is told it is not on Node (`src/not-node.ts`): a Worker's bundle otherwise makes it build Node's `sys` and call modules the Worker lacks. The service never uses `sys`.
   - The project's code and its `tsconfig.json` are held in memory. The options a project's `tsconfig.json` sets win over the defaults: ES2022 with the DOM, bundler resolution, JSX, strict.
   - A package's module (`import "preact"`) is not resolved, because the project's `node_modules` is not read, so it is not reported as an error. A missing file of the project is reported.
 - **Per caller:** a file's project is the folder holding `.project/manifest.json` above it (or a declared one), else its mount's root.
@@ -62,7 +65,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   Each is one of the commands above, run with the editor's unsaved text. A command that fails gives no completion, never an error.
 - `./libs`: how a host gives TypeScript's libraries (`lib.es2022.full.d.ts` and what it references).
   - Call `useTypeScriptLibs(loader)` once in the host's entry: `fetchLibs(url)` where a build copied them beside the page (`typescript-js/lib/lib.*.d.ts`).
-  - Without a loader, the commands say there is no language service on this host.
+  - Without a loader, the commands say there is no language service on this host. A fragment installed from its archive while the runtime runs gets none: a host's entry can't reach it.
 - `./node`: `nodeLibs`, the libraries read from the `typescript-js` package.
 - Its texts are translated by the sidecar `org.statewalker.typescript.l10n` (de, fr, ru).
 
@@ -79,6 +82,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import typescript from "@statewalker/fragment.typescript";
+import { server as typescriptServer } from "@statewalker/fragment.typescript/server";
 import { Diagnostics, Symbols } from "@statewalker/fragment.typescript/api";
 import { useTypeScriptLibs } from "@statewalker/fragment.typescript/libs";
 import { nodeLibs } from "@statewalker/fragment.typescript/node";
@@ -93,7 +97,7 @@ const app = await testApplication([
   l10n,
   workbench,
   withServer(files, filesServer),
-  typescript,
+  withServer(typescript, typescriptServer),
 ], { owner: "alice" });
 const uri = "resource://notes/web/src/main.ts";
 await app.run(WriteFile, { uri, text: "export function add(a: number, b: number) {\n  return a + b;\n}\nexport const n: string = add(1, 2);\n" });
@@ -103,7 +107,7 @@ await app.run(Diagnostics, { uri }); // { diagnostics: [{ line: 4, code: 2322, m
 
 An application includes it by listing `org.statewalker.typescript` in its `Application.fragments`, and its host's entry gives the libraries: `useTypeScriptLibs(nodeLibs)` on Node, or `useTypeScriptLibs(fetchLibs(new URL("typescript/", location.href)))` in a tab whose build copies `typescript-js/lib/lib.*.d.ts` to `typescript/`. A TypeScript or JavaScript file then opens in its editor, and agents get the four reads as tools.
 
-**Hosts.** TypeScript runs in the runtime, in the fragment's commands (it has no server part). It never runs on the page, which only draws the editor. Per host:
+**Hosts.** TypeScript runs in the fragment's server part. It never runs on the page, which only draws the editor. The host's entry that calls `useTypeScriptLibs` is the one both halves run from. Per host:
 
 - **Node:** the libraries come from the package (`./node`).
 - **Browser host:** the runtime runs in the tab's worker, which fetches the libraries the build copied beside the page.
@@ -112,6 +116,7 @@ An application includes it by listing `org.statewalker.typescript` in its `Appli
 ## Test
 
 - `tests/service.test.ts`: the service on its own, covering symbols, diagnostics (types, syntax, a package's module against a missing file), completions, quick info, definitions (a project file and a library), changed and removed files, `tsconfig.json`, JSX, and a file it does not have.
+- `tests/programs.test.ts`: what goes to the server part: the files once, then what changed, all again after a sleep; each caller's questions answered from their own files; many files in several calls.
 - `tests/commands.test.ts`: the commands on the fragment's test application (`tests/app.ts`). It covers:
   - the owner's answers, and an unsaved text answered but not written;
   - a write followed, and completions;
@@ -124,7 +129,7 @@ An application includes it by listing `org.statewalker.typescript` in its `Appli
 - `tests/editor.test.ts`: the editor on a test application (`core.host.node/testing`'s `testApplication`). A TypeScript file opens in it and saves; JavaScript and JSX open in it while JSON keeps the text editor; a member who may only read cannot save.
 - `tests/client.test.ts` (jsdom): completions, problems, hover and definitions through a fake runtime; failures as nothing; the component's draft and Mod-S.
 - `tests/workerd.test.ts`: the test application bundled as a Worker (Rolldown, minified), its gzipped size within Cloudflare's limit, and under `workerd serve` with the libraries fetched from the loopback. It covers symbols, diagnostics and definitions, a member's hidden file, and an agent.
-- `tests/contract.test.ts`: its id; every command is a read and `completions` is not an agent's; its client half ships in the package; its code is host-free, only `./node` reading Node's files. `tests/l10n.test.ts`: the sidecar's texts.
+- `tests/contract.test.ts`: its id; every command is a read and `completions` is not an agent's; its client half ships in the package; its code is host-free, only `./node` reading Node's files; the runtime half does not import TypeScript. `tests/l10n.test.ts`: the sidecar's texts.
 
 ## Layer
 

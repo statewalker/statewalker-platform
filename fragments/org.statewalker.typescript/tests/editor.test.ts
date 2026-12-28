@@ -12,10 +12,12 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { TYPESCRIPT_EDITOR } from "../src/api.js";
-import typescript from "../src/index.js";
+import typescriptRuntime from "../src/index.js";
+import { server as typescriptServer } from "../src/server.js";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer);
+const typescript = withServer(typescriptRuntime, typescriptServer);
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

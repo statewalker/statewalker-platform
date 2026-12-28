@@ -1,0 +1,48 @@
+// What the two halves of the fragment agree on. The server part runs TypeScript, on the files the
+// runtime half gives it (./programs.ts): those one caller sees of one project, a program. The
+// runtime half sends all of them once, then what changed since.
+
+import type { Failed } from "@statewalker/core.sdk";
+import type { TypeScriptProject } from "./service.js";
+
+/** What a program is asked, by the service's own names. */
+export const ANSWERS = [
+  "symbols",
+  "diagnostics",
+  "completions",
+  "quickInfo",
+  "definition",
+] as const;
+export type Answers = Pick<TypeScriptProject, (typeof ANSWERS)[number]>;
+
+/** What changed in a program's files. */
+export interface Change {
+  /** The revision it is a change of: 0 for a program of no file yet. Each change makes one. */
+  since: number;
+  put: [path: string, text: string][];
+  removed: string[];
+}
+
+export interface Question {
+  name: keyof Answers;
+  /** What the service takes: the file's path, and an offset. */
+  args: [path: string, offset?: number];
+  /** The file as an editor has it, unsaved: for this question only. */
+  text?: string;
+}
+
+/** The answer; or the program is not at the change's revision (the server part slept, or keeps it
+ * no more): every file is sent again. */
+export type Reply = { answer?: unknown } | { behind: true };
+
+export interface TypeScriptWorkApi {
+  /** Changes the files of the program `key`, then answers the question, if any. */
+  work(
+    key: string,
+    change: Change,
+    question?: Question,
+  ): Promise<Reply | Failed<"no-libs", object>>;
+}
+
+/** The most characters of files in one call: calls between a host's parts carry 32 MB at most. */
+export const PART = 4_000_000;

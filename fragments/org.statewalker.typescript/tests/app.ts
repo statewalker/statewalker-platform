@@ -12,12 +12,14 @@ import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import typescript from "../src/index.js";
+import typescriptRuntime from "../src/index.js";
 import { useTypeScriptLibs } from "../src/libs.js";
 import { nodeLibs } from "../src/node.js";
+import { server as typescriptServer } from "../src/server.js";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer);
+const typescript = withServer(typescriptRuntime, typescriptServer);
 
 useTypeScriptLibs(nodeLibs);
 
