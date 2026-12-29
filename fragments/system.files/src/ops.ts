@@ -202,14 +202,20 @@ export async function kindOf(l: Located): Promise<"file" | "directory" | undefin
   return (await l.files.stats(l.path))?.kind;
 }
 
-/** `name`, else "name copy", "name copy 2", … : the first not taken in `folder`. */
-export async function freeName(at: Acting, folder: string, name: string) {
+/** `name`, else "name copy", "name copy 2", … : the first not taken in `folder`, nor one of
+ * `given`. */
+export async function freeName(
+  at: Acting,
+  folder: string,
+  name: string,
+  given?: ReadonlySet<string>,
+) {
   const dot = name.lastIndexOf(".");
   const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   for (let i = 0; ; i++) {
     const candidate = i === 0 ? name : `${base} copy${i > 1 ? ` ${i}` : ""}${ext}`;
     const { files, path } = locate(at, childUri(folder, candidate));
-    if (!(await files.exists(path))) return candidate;
+    if (!given?.has(candidate) && !(await files.exists(path))) return candidate;
   }
 }
 

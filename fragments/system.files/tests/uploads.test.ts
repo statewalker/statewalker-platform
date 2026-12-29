@@ -70,6 +70,12 @@ test("what the folder has already is replaced, kept beside or left out, never un
     names: { "a.txt": "a copy.txt", "c.txt": "c.txt", photos: "photos copy" },
   });
 
+  // each its own name, also where a free one is another's
+  await run(WriteFile, { uri: `${N}/c.txt`, text: "old" });
+  expect(
+    await run(PlaceFiles, { uri: N, files: ["c.txt", "c copy.txt"], onClash: "keep" }),
+  ).toMatchObject({ names: { "c.txt": "c copy 2.txt", "c copy.txt": "c copy.txt" } });
+
   // a folder replaced keeps what it has
   await run(Upload, { uri: N, files, onClash: "replace" });
   expect(await text(`${N}/a.txt`)).toBe("new");

@@ -17,9 +17,11 @@ import {
 import { connectionViewOf } from "@statewalker/core.sdk/views";
 import filesRuntime from "@statewalker/system.files";
 import {
+  Delete,
   FileInfoChanged,
   FileStatus,
   ListFiles,
+  OpenResource,
   ReadFile,
   Upload,
   WriteFile,
@@ -121,6 +123,30 @@ test("a name with # ? % is shown whole, and what its row leads to is the file", 
   await run(Drop, { from: [row().uri], to: "resource://notes/docs", op: "move" });
   expect(names((await run(ListFiles, { uri: "resource://notes/docs" })).entries)).toContain(name);
   await tab.until(() => !row());
+}, 60_000);
+
+test("a file with # in its name opens, is saved and closes as itself, not as the file before it", async () => {
+  const { run, tab } = await explorerRuntime();
+  await run(WriteFile, { uri: "resource://notes/a", text: "other" });
+  const files = [{ name: "a#1.txt", base64: btoa("one") }];
+  const { uris } = await run(Upload, { uri: "resource://notes", files });
+  const uri = uris[0] as string;
+  expect(uri).toBe("resource://notes/a%231.txt");
+  const { surfaceId } = await run(OpenResource, { uri });
+  await tab.until(() => tab.model(surfaceId)?.text === "one");
+  // a write from elsewhere reloads it
+  await run(WriteFile, { uri, text: "two" });
+  await tab.until(() => tab.model(surfaceId)?.text === "two");
+  await tab.act(surfaceId, "save", { text: "three" });
+  const text = async (at: string) => (await run(ReadFile, { uri: at })).text;
+  await tab.until(() => String(tab.model(surfaceId)?.status).startsWith("Saved"));
+  expect(await text("resource://notes/a")).toBe("other");
+  // moved, its editor follows it; deleted, it closes
+  await run(Drop, { from: [uri], to: "resource://notes/docs", op: "move" });
+  const moved = "editor:resource://notes/docs/a%231.txt";
+  await tab.until(() => tab.model(moved)?.text !== undefined && !tab.model(surfaceId));
+  await run(Delete, { uri: "resource://notes/docs/a%231.txt", confirm: false });
+  await tab.until(() => !tab.model(moved));
 }, 60_000);
 
 test("a drop copies files where it lands, and a stranger is refused", async () => {

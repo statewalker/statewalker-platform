@@ -1,4 +1,5 @@
 ---
+"@statewalker/core.sdk": patch
 "@statewalker/core.shell.browser": minor
 "@statewalker/system.files": minor
 "@statewalker/system.explorer": minor

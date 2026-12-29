@@ -84,13 +84,18 @@ export async function place(
     choice = answer.choice;
   }
   const out: [string, string][] = [];
+  // names no other of them may get: "a copy.txt" may come in beside "a.txt"
+  const given = new Set(incoming.map((i) => i.name));
   for (const { name, folder: isFolder } of incoming) {
     const kind = kinds.get(name);
     // a file never takes a folder's place, nor a folder a file's
     const fits = (kind === "directory") === isFolder;
     if (!kind || (choice === "replace" && fits)) out.push([name, name]);
-    else if (choice === "keep" || choice === "replace")
-      out.push([name, await freeName(ctx, folder, name)]);
+    else if (choice === "keep" || choice === "replace") {
+      const free = await freeName(ctx, folder, name, given);
+      given.add(free);
+      out.push([name, free]);
+    }
   }
   return Object.fromEntries(out);
 }
