@@ -127,6 +127,8 @@ export interface FragmentFacts {
   client?: string;
   /** Whether its server half declares the binding `loader`. */
   loader?: boolean;
+  /** Whether the definition holds its server part itself (`server`). */
+  server?: boolean;
 }
 
 /** The fields of the fragment's `package.json` that the archive repeats. */
@@ -172,14 +174,13 @@ export async function archiveHalf(
 }
 
 /** The archive's manifest. Without a server module of its own, the runtime module carries the
- * server part when the definition declares one (`definitionServes`). */
+ * server part when the definition holds one (`facts.server`). */
 export function archiveManifest(
   pkg: FragmentPackage,
   facts: FragmentFacts,
   halves: ArchiveManifest["halves"],
-  definitionServes = false,
 ): ArchiveManifest {
-  const server = halves.server ?? (definitionServes ? halves.runtime : undefined);
+  const server = halves.server ?? (facts.server ? halves.runtime : undefined);
   return {
     id: facts.id,
     version: pkg.version ?? "0.0.0",
@@ -234,32 +235,99 @@ export function readFragmentFacts(index: string, api = ""): FragmentFacts {
     id: literal(value),
     ...(source ? { client: literal(source) } : {}),
     ...(bindings && /[{,]loader[:,}]/.test(bindings) ? { loader: true } : {}),
+    ...(field("server") ? { server: true } : {}),
   };
 }
 
 /** The fields of the object literal that `code` starts with, each value's text. A shorthand field's
- * value is its name; a method or a spread has none. */
+ * value is its name; a method has none. Throws where the text can't be followed, so that no field
+ * is left out unsaid. */
 function topLevel(code: string): { name: string; value: string }[] {
   const parts: string[] = [];
-  let depth = 0;
-  let from = 1;
-  for (let i = 0; i < code.length; i++) {
-    const c = code[i] as string;
-    if (c === '"' || c === "'" || c === "`") {
-      for (i++; i < code.length && code[i] !== c; i++) if (code[i] === "\\") i++;
-    } else if ("({[".includes(c)) depth++;
-    else if (")}]".includes(c)) {
-      if (--depth > 0) continue;
-      parts.push(code.slice(from, i));
-      break;
-    } else if (c === "," && depth === 1) {
-      parts.push(code.slice(from, i));
-      from = i + 1;
-    }
-  }
+  const end = objectEnd(code, 0, (from, to) => parts.push(code.slice(from, to)));
+  if (end < 0) throw unread(code);
   return parts.flatMap((part) => {
+    if (!part) return [];
     const m = /^(?:"([^"]+)"|([\w$]+))(?::([\s\S]+))?$/.exec(part);
     const name = m?.[1] ?? m?.[2];
-    return name ? [{ name, value: m?.[3] ?? name }] : [];
+    if (name) return [{ name, value: m?.[3] ?? name }];
+    if (/^(?:async |async\*|get |set |\*)?(?:"[^"]+"|[\w$]+)\(/.test(part)) return [];
+    throw unread(part);
   });
+}
+
+const unread = (code: string) =>
+  new Error(
+    `The definition in src/index.ts can't be read without running it, at: ${code.slice(0, 60)}`,
+  );
+
+/** Where the bracket that opens at `at` closes, or -1; `part` is told the parts that commas
+ * separate in it. */
+function objectEnd(code: string, at: number, part?: (from: number, to: number) => void): number {
+  let depth = 0;
+  let from = at + 1;
+  for (let i = at; i < code.length; i++) {
+    const c = code[i] as string;
+    if ("({[".includes(c)) depth++;
+    else if (")}]".includes(c)) {
+      if (--depth > 0) continue;
+      part?.(from, i);
+      return i;
+    } else if (c === "," && depth === 1) {
+      part?.(from, i);
+      from = i + 1;
+    } else {
+      i = tokenEnd(code, i);
+      if (i < 0) return -1;
+    }
+  }
+  return -1;
+}
+
+/** The last character of the string, template, comment or regular expression that starts at `at`,
+ * -1 when it does not end; `at` itself for anything else. */
+function tokenEnd(code: string, at: number): number {
+  const c = code[at];
+  if (c === '"' || c === "'") {
+    for (let i = at + 1; i < code.length; i++) {
+      if (code[i] === "\\") i++;
+      else if (code[i] === c) return i;
+    }
+    return -1;
+  }
+  if (c === "`") {
+    for (let i = at + 1; i < code.length; i++) {
+      if (code[i] === "\\") i++;
+      else if (code[i] === "`") return i;
+      else if (code[i] === "$" && code[i + 1] === "{") {
+        i = objectEnd(code, i + 1);
+        if (i < 0) return -1;
+      }
+    }
+    return -1;
+  }
+  if (c !== "/") return at;
+  if (code[at + 1] === "*") {
+    const end = code.indexOf("*/", at + 2);
+    return end < 0 ? -1 : end + 1;
+  }
+  return startsRegExp(code.slice(Math.max(0, at - 20), at)) ? (regExpEnd(code, at) ?? at) : at;
+}
+
+/** Whether a `/` after the text `before` starts a regular expression, rather than divides. */
+const startsRegExp = (before: string) =>
+  /(?:^|[(,=:[{!&|?;><*%~^]|(?:^|[^+])\+|(?:^|[^-])-|(?:^|[^\w$.])(?:return|typeof|case|in|of|void|delete|throw|else|do|new|instanceof|await|yield))\s*$/.test(
+    before,
+  );
+
+function regExpEnd(code: string, at: number): number | undefined {
+  let set = false;
+  for (let i = at + 1; i < code.length && code[i] !== "\n"; i++) {
+    const c = code[i];
+    if (c === "\\") i++;
+    else if (c === "[") set = true;
+    else if (c === "]") set = false;
+    else if (c === "/" && !set) return i;
+  }
+  return undefined;
 }

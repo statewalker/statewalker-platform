@@ -12,6 +12,7 @@ import {
 import type { Problem } from "@statewalker/fragment.build/api";
 import { esbuild } from "@statewalker/fragment.build-bundle/esbuild";
 import {
+  type BundleOptions,
   bundle,
   chainPackages,
   nodeModulesPackages,
@@ -19,6 +20,8 @@ import {
 } from "@statewalker/webrun-bundler";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type BuiltHalf, type FragmentBuildConfig, ID } from "./api.js";
+
+type Plugin = NonNullable<NonNullable<BundleOptions["esbuildOptions"]>["plugins"]>[number];
 
 /** esbuild's file ids (`webrun:~/src/a.ts`, `~/src/a.ts`): the project's `src/a.ts`. */
 const projectPath = (file: string | undefined) =>
@@ -44,6 +47,28 @@ const failure = (e: unknown, path: string): Problem[] => {
 };
 
 const BUILTIN = /^(node|cloudflare):/;
+
+const REQUIRED = "page-module";
+/** A CommonJS library's `require("react")` in a client half: a module has no `require`, so the
+ * page's module is imported and handed over. */
+const requiredFromPage: Plugin = {
+  name: REQUIRED,
+  setup(build) {
+    build.onResolve({ filter: /^[^./]/ }, ({ path, kind, namespace }) => {
+      if (namespace === REQUIRED) return { path, external: true };
+      return kind === "require-call" && isPageSpecifier(path)
+        ? { path, namespace: REQUIRED }
+        : undefined;
+    });
+    build.onLoad({ filter: /.*/, namespace: REQUIRED }, ({ path }) => {
+      const from = JSON.stringify(path);
+      // read by name at run time: a page's module may have no default export
+      return {
+        contents: `import * as page from ${from};\nexport * from ${from};\nexport default Reflect.get(page, "default");\n`,
+      };
+    });
+  },
+};
 
 /** The half `half` of the fragment in `files`, from `entry`: its module, none when it failed, and
  * esbuild's warnings or errors. */
@@ -76,7 +101,12 @@ export async function bundleHalf(
       minify: true,
       sourcemap: false,
       // libraries compare `constructor.name`, and errors show it; a page's stylesheets are its own
-      esbuildOptions: { keepNames: true, jsx: "automatic", loader: { ".css": "empty" } },
+      esbuildOptions: {
+        keepNames: true,
+        jsx: "automatic",
+        loader: { ".css": "empty" },
+        plugins: client ? [requiredFromPage] : [],
+      },
     });
     const kept = Object.values(metafile.outputs).flatMap((o) =>
       o.imports.filter((i) => i.external),

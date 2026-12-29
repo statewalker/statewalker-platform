@@ -153,6 +153,38 @@ test("a client half is built for the page; an edit of it leaves the runtime half
   expect(second.halves.client?.hash).not.toBe(first.halves.client?.hash);
 });
 
+test("a server part in the definition itself is in the archive, as Node's tooling has it", async () => {
+  const app = await project({
+    ...SMALL,
+    "src/index.ts": SMALL["src/index.ts"]
+      .replace("{ defineFragment }", "{ defineFragment, defineServer }")
+      .replace("contributes", "server: defineServer({ hi: () => 1 }), contributes"),
+  });
+  expect((await app.build())?.state).toBe("ok");
+  const { halves } = await app.manifest();
+  expect(halves.server).toEqual(halves.runtime);
+});
+
+test("a CommonJS library's require of a page's module is an import of it", async () => {
+  const app = await project({
+    ...SMALL,
+    "client/lib.cjs":
+      'var React = require("react");\nexports.name = React.default.name + React.useState();\n',
+    "client/client.tsx": 'import { name } from "./lib.cjs";\nexport const Small = () => name;\n',
+  });
+  expect((await app.build())?.state).toBe("ok");
+  const half = (await app.manifest()).halves.client;
+  expect(half).toMatchObject({ imports: ["react"] });
+  expect(half?.optional).toBeUndefined();
+  // loaded with a page's React in the import's place
+  const react = `data:text/javascript,${encodeURIComponent("export const useState = () => '!'; export default { name: 'react' };")}`;
+  const code = (await app.read(half?.file ?? "")).replaceAll('"react"', JSON.stringify(react));
+  const { Small } = await import(
+    /* @vite-ignore */ `data:text/javascript,${encodeURIComponent(code)}`
+  );
+  expect(Small()).toBe("react!");
+});
+
 test("building runs none of the project's code; an id that is computed is a problem", async () => {
   const app = await project({
     ...SMALL,

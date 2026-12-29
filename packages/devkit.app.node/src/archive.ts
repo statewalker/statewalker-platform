@@ -94,7 +94,11 @@ async function bundle(
     cwd,
     input,
     platform,
-    external,
+    // the page's modules are the plugin's: it leaves alone what is external already
+    external:
+      platform === "browser"
+        ? (id) => external(id) && !(PAGE_SPECIFIERS as readonly string[]).includes(id)
+        : external,
     logLevel: "silent",
     // a bundled CommonJS library's `require("react")` becomes an import too
     plugins: [
@@ -206,25 +210,21 @@ export async function buildFragmentArchive(
     id: definition.id,
     client: definition.client?.source,
     loader: !!definition.bindings?.loader,
+    server: !!definition.server,
   };
   const clientEntry = halfEntries(pkg, facts).client;
-  const manifest = archiveManifest(
-    pkg,
-    facts,
-    {
-      runtime: runtimeHalf,
-      ...(serverPart ? { server: await half("server", serverPart) } : {}),
-      ...(clientEntry
-        ? {
-            client: await half(
-              "client",
-              await bundle(root, join(root, clientEntry), "browser", isPageSpecifier),
-            ),
-          }
-        : {}),
-    },
-    !!definition.server,
-  );
+  const manifest = archiveManifest(pkg, facts, {
+    runtime: runtimeHalf,
+    ...(serverPart ? { server: await half("server", serverPart) } : {}),
+    ...(clientEntry
+      ? {
+          client: await half(
+            "client",
+            await bundle(root, join(root, clientEntry), "browser", isPageSpecifier),
+          ),
+        }
+      : {}),
+  });
   // the store refuses a fragment over the limit: its author learns it here
   checkCodeSize({ manifest, files });
   for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
