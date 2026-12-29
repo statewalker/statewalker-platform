@@ -2,7 +2,7 @@
 // both read, where each stands, and what waits for a person with its choices. A viewer's page only
 // reads, so its rows have no buttons.
 
-import { Access, type Ctx, viewType } from "@statewalker/core.sdk";
+import { Access, type Ctx, childUri, viewType } from "@statewalker/core.sdk";
 import { act, bind, type Component, column, list, text } from "@statewalker/core.sdk/a2ui";
 import {
   PAIRS_TYPE,
@@ -17,7 +17,7 @@ import {
 import { shown } from "./commands.js";
 import { otherSide, type PendingFile, SIDES } from "./engine.js";
 import { type PairStatus, pairsOf, sayIn } from "./pairs.js";
-import { addressOf, titleOf } from "./places.js";
+import { titleOf } from "./places.js";
 import { changesPair, type May, seesPair } from "./rights.js";
 import type { Say } from "./texts.js";
 
@@ -30,7 +30,7 @@ function rightsOf(ctx: Ctx, user: string): { may: May; acts: boolean } | undefin
   try {
     const { level } = ctx.runtime.member(user);
     const may = ctx.get(Access).ofMember?.(user);
-    return { may: (uri) => may?.(addressOf(uri)) ?? level, acts: level !== "read" };
+    return { may: (uri) => may?.(uri) ?? level, acts: level !== "read" };
   } catch {
     return undefined;
   }
@@ -76,7 +76,11 @@ function linesOf(ctx: Ctx, say: Say, status: PairStatus, info: PairInfo, acts: b
       buttons:
         acts && state === "conflict"
           ? SIDES.map((side) =>
-              button(say("view.keep", { folder: title(side) }), "keep", `${uris[side]}/${path}`),
+              button(
+                say("view.keep", { folder: title(side) }),
+                "keep",
+                childUri(uris[side] ?? "", path),
+              ),
             )
           : [],
     });

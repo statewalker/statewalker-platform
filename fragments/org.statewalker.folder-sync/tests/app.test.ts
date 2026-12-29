@@ -178,6 +178,19 @@ test("another storage under the same name overwrites nothing", async () => {
   expect(await readFile(join(second, "n.md"), "utf8")).toBe("second");
 }, 60_000);
 
+test("a name that an address reads otherwise: what came is what is read next", async () => {
+  const it = await app();
+  const name = "C%23 100%25 notes.md"; // "C# 100% notes.md"
+  await it.write(`${A}/${name}`, "one");
+  await it.run(PairFolders, { a: A, b: B });
+  await has(it, `${B}/${name}`, "one");
+  await it.write(`${A}/${name}`, "one, two");
+  await has(it, `${B}/${name}`, "one, two");
+  await it.write(`${B}/${name}`, "one, two, three");
+  await has(it, `${A}/${name}`, "one, two, three");
+  expect((await pairOf(it)).conflicts).toEqual([]);
+}, 60_000);
+
 test("folders that cannot be paired", async () => {
   const it = await app();
   for (const uri of [`${A}/x`, `${A}/x/in`, `${B}/y`])

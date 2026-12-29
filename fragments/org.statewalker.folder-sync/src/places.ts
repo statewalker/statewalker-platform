@@ -1,15 +1,12 @@
 // Where a pair's folders are: a mount and a path in it, and the place in its storage, by which two
 // mounts of one storage are known to hold the same files.
 
-import type { Mount, Workspace } from "@statewalker/core.sdk";
+import { childUri, type Mount, type Workspace } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import type { Pair, PairSide } from "./api.js";
 import { otherSide, SIDES, type Side } from "./engine.js";
-
-/** An address of a file named as it is: what an address reads otherwise is escaped. */
-export const addressOf = (uri: string) => uri.replace(/[%#?]/g, encodeURIComponent);
 
 const joined = (...parts: string[]) =>
   parts
@@ -32,10 +29,10 @@ export function sideOf(workspace: Workspace, uri: string): PairSide {
   return { mount: mount.name, path: joined(path) };
 }
 
-/** A path of a side as the explorer names it; undefined while its storage is not mounted. */
+/** The address of a path of a side; undefined while its storage is not mounted. */
 export function uriOf(workspace: Workspace, side: PairSide, path = ""): string | undefined {
   const mount = mountOf(workspace, side.mount);
-  return mount && [mount.root, joined(side.path, path)].filter(Boolean).join("/");
+  return mount && childUri(mount.root, joined(side.path, path));
 }
 
 /** A folder for a person to read: its storage's title and its path there. */
@@ -55,15 +52,22 @@ interface Place {
   path: string;
 }
 /** What does not say where a storage is: its kind's own name, and how one signs in to it. */
-const NO_PLACE = /^type$|^region$|key|secret|token|credential|password|sas/i;
+const NO_PLACE = /^type$|^region$|^pathStyle$|key|secret|token|credential|password|sas/i;
 export function placeOf(workspace: Workspace, side: PairSide): Place {
   const spec = mountOf(workspace, side.mount)?.require(ProjectFiles).spec;
   if (!spec) return { storage: `mount ${side.mount}`, path: side.path };
-  const { root = "", ...rest } = spec;
-  const told = Object.entries(rest).filter(([name]) => !NO_PLACE.test(name));
+  // (a connection's own parameters may stand together, as S3's do: `{ backend, s3: { bucket } }`)
+  const { root, prefix, ...rest } = Object.fromEntries(
+    Object.entries(spec).flatMap(([name, value]) =>
+      value && typeof value === "object" ? Object.entries(value) : [[name, value]],
+    ),
+  );
+  const told = Object.entries(rest)
+    .filter(([name, value]) => value !== undefined && !NO_PLACE.test(name))
+    .map(([name, value]) => [name, typeof value === "string" ? value.replace(/\/+$/, "") : value]);
   return {
-    storage: JSON.stringify(told.sort(([x], [y]) => (x < y ? -1 : 1))),
-    path: joined(root, side.path),
+    storage: JSON.stringify(told.sort(([x], [y]) => (String(x) < String(y) ? -1 : 1))),
+    path: joined(String(root ?? ""), String(prefix ?? ""), side.path),
   };
 }
 const inside = (outer: Place, inner: Place) =>

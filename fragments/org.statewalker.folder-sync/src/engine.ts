@@ -98,6 +98,8 @@ const STEP = 16;
 const TRIES = 3;
 /** A loss this large waits for a person: at least so many files, and half of those known. */
 const MANY = 5;
+/** So does the loss of all the files, at least so many, of a folder that is still there. */
+const SEVERAL = 2;
 
 /** Two times of one file. A store may give the full time when it lists and whole seconds when it
  * is asked about one file (S3's). */
@@ -110,6 +112,12 @@ const stampOf = (stats: FileStats | undefined): Stamp | undefined =>
   stats?.kind === "file" ? { size: stats.size, mtime: stats.lastModified } : undefined;
 
 const at = (path: string) => `/${path}`;
+/** The folders a path is in, the outermost first. */
+const above = (path: string) =>
+  path
+    .split("/")
+    .slice(0, -1)
+    .map((_, i, names) => names.slice(0, i + 1).join("/"));
 
 /** Whether a path is one no folder is synchronized with: a file or a folder whose name starts with
  * a dot, or `node_modules`, or anything in one. */
@@ -151,18 +159,27 @@ function hasher() {
   };
 }
 
-async function hashOf(files: FilesApi, path: string): Promise<string> {
+/** Some storages end the read of a file that they cannot read, as if it were shorter. */
+const NOT_WHOLE = "It could not be read whole";
+async function hashOf(files: FilesApi, path: string, size: number): Promise<string> {
   const h = hasher();
   for await (const chunk of files.read(at(path))) await h.add(chunk);
+  if (h.size !== size) throw new Error(NOT_WHOLE);
   return h.end();
 }
 
-/** Whether `part` holds the beginning of `whole`, or all of it. */
-async function isBeginning(part: AsyncIterable<Uint8Array>, whole: AsyncIterable<Uint8Array>) {
+/** Whether `part`, of `size` bytes, holds the beginning of `whole`, or all of it. */
+async function isBeginning(
+  part: AsyncIterable<Uint8Array>,
+  size: number,
+  whole: AsyncIterable<Uint8Array>,
+) {
   const rest = whole[Symbol.asyncIterator]();
   let have: Uint8Array = new Uint8Array();
+  let read = 0;
   try {
-    for await (let chunk of part)
+    for await (let chunk of part) {
+      read += chunk.length;
       while (chunk.length) {
         if (!have.length) {
           const next = await rest.next();
@@ -175,7 +192,8 @@ async function isBeginning(part: AsyncIterable<Uint8Array>, whole: AsyncIterable
         have = have.subarray(n);
         chunk = chunk.subarray(n);
       }
-    return true;
+    }
+    return read === size;
   } finally {
     await rest.return?.();
   }
@@ -248,6 +266,10 @@ export class FolderSync {
   readonly leftOut = new Set<string>();
   /** The sides that lost many files at once. */
   #lost = new Set<Side>();
+  /** Their folders that are there and list nothing, where several files were: some storages list a
+   * folder that they cannot read as an empty one, and so does a disk's while another one, mounted in
+   * it, is away. */
+  #emptied: Record<Side, Set<string>> = { a: new Set(), b: new Set() };
   /** The paths it changed in this run: the rows their tasks read, and what they are now. */
   #changed = new Map<string, { read: Rows; now: Rows }>();
   /** One look, choice or step at a time. */
@@ -332,7 +354,8 @@ export class FolderSync {
     if (stamp) {
       const row = await this.#row(side, path);
       // told changed, and nothing shows it: its content says
-      if (row && sameStamp(row, stamp)) stamp.hash = await hashOf(this.#files[side], path);
+      if (row && sameStamp(row, stamp))
+        stamp.hash = await hashOf(this.#files[side], path, stamp.size).catch(() => "unread");
       const { hash } = (await this.#known(path)) ?? {};
       if (!stamp.hash || stamp.hash !== (row?.hash ?? hash)) await this.#put(side, path, stamp);
       return;
@@ -385,6 +408,7 @@ export class FolderSync {
    * not there, or a person who did delete them. */
   async #weigh() {
     const gone = { a: 0, b: 0 };
+    const under = { a: new Map<string, number>(), b: new Map<string, number>() };
     let known = 0;
     const [a, b] = await Promise.all(
       SIDES.map(async (side) => new Set(await this.#engine.keys(side))),
@@ -395,13 +419,34 @@ export class FolderSync {
       known++;
       const path = key.slice(KNOWN.length);
       if (a?.has(path) === b?.has(path)) continue;
-      gone[a?.has(path) ? "b" : "a"]++;
+      const side = a?.has(path) ? "b" : "a";
+      gone[side]++;
+      for (const folder of above(path)) under[side].set(folder, (under[side].get(folder) ?? 0) + 1);
+    }
+    for (const [side, there] of [["a", a] as const, ["b", b] as const]) {
+      const emptied = [...under[side]].filter(([, n]) => n >= SEVERAL).map(([folder]) => folder);
+      const left = new Set([...(there ?? [])].flatMap(above));
+      this.#emptied[side] = new Set();
+      for (const folder of emptied)
+        if (!left.has(folder) && (await this.#isEmpty(side, folder)))
+          this.#emptied[side].add(folder);
     }
     this.#lost = new Set(
       SIDES.filter(
         (s) => gone[s] && (gone[s] === known || (gone[s] >= MANY && gone[s] * 2 >= known)),
       ),
     );
+  }
+
+  async #isEmpty(side: Side, folder: string): Promise<boolean> {
+    const files = this.#files[side];
+    try {
+      if ((await files.stats(at(folder)))?.kind !== "directory") return false;
+      for await (const _ of files.list(at(folder))) return false;
+    } catch {
+      // out of reach: nothing says that its files are gone
+    }
+    return true;
   }
 
   // ---- a run ----
@@ -449,7 +494,10 @@ export class FolderSync {
   }
 
   async failed(): Promise<Failed[]> {
-    return (await this.#engine.deadLetters()).map(({ key, error }) => ({ path: key, error }));
+    return (await this.#engine.deadLetters()).map(({ key, error }) => ({
+      path: key,
+      error: error.replace(/^Error: /, ""),
+    }));
   }
 
   /** How many files are the same on both sides. */
@@ -531,11 +579,9 @@ export class FolderSync {
       if (stats[otherSide(from)]?.kind === "directory") return { state: "kinds" };
       // (some storages take both, which others then cannot hold)
       if (!now[otherSide(from)])
-        for (let cut = path.indexOf("/"); cut > 0; cut = path.indexOf("/", cut + 1)) {
-          const above = path.slice(0, cut);
-          if (stampOf(await this.#files[otherSide(from)].stats(at(above))))
-            throw new Error(`"${above}" is a file on the other side`);
-        }
+        for (const folder of above(path))
+          if (stampOf(await this.#files[otherSide(from)].stats(at(folder))))
+            throw new Error(`"${folder}" is a file on the other side`);
       await this.#copy(path, from, now, known, rows);
       return;
     };
@@ -552,7 +598,7 @@ export class FolderSync {
         now[to] &&
         sameStamp(now[from], source) &&
         !sameStamp(now[to], known[to]) &&
-        (await isBeginning(files[to].read(at(path)), files[from].read(at(path))))
+        (await isBeginning(files[to].read(at(path)), now[to].size, files[from].read(at(path))))
       )
         return copy(from); // what a stopped host left of its own copy
       const { writing: _, ...rest } = known;
@@ -566,12 +612,15 @@ export class FolderSync {
       changed[side] = !sameStamp(was, is) || told(side);
       // written again with the same content
       if (changed[side] && was && is && was.size === is.size)
-        changed[side] = (await hashOf(this.#files[side], path)) !== known?.hash;
+        changed[side] = (await hashOf(this.#files[side], path, is.size)) !== known?.hash;
     }
     if (!changed.a && !changed.b) return same(known?.hash);
     if (changed.a && changed.b && now.a && now.b) {
       if (now.a.size === now.b.size) {
-        const [a, b] = await Promise.all(SIDES.map((side) => hashOf(this.#files[side], path)));
+        const { size } = now.a;
+        const [a, b] = await Promise.all(
+          SIDES.map((side) => hashOf(this.#files[side], path, size)),
+        );
         if (a === b) return same(a);
       }
       return { state: "conflict" };
@@ -582,36 +631,54 @@ export class FolderSync {
     const to = otherSide(from);
     // gone since it was looked at, with its storage maybe: a look says so first
     if (rows[from]) throw new Error("It was just deleted");
-    if (this.#lost.has(from) && !known?.drop) return { state: "held", side: from };
+    const lost = this.#lost.has(from) || above(path).some((x) => this.#emptied[from].has(x));
+    if (lost && !known?.drop) return { state: "held", side: from };
     await this.#remove(path, to);
     this.#changed.set(path, { read: rows, now: { a: undefined, b: undefined } });
     return;
   }
 
-  /** Copies a file over the other side's, which is still as `now` says. */
+  /** Copies a file over the other side's, which is still as `now` says. A storage replaces a file
+   * once the last byte came, so what is found wrong before that leaves the other side's as it was. */
   async #copy(path: string, from: Side, now: Rows, known: Known | undefined, read: Rows) {
     const to = otherSide(from);
     const { keep: _, drop: __, ...record } = known ?? {};
+    const target = async () => stampOf(await this.#files[to].stats(at(path)));
+    let before = now[to];
+    // (a new file may be there, empty, as soon as its first byte comes)
+    const untouched = (is: Stamp | undefined) =>
+      sameStamp(is, before) || (!before && is?.size === 0);
+    const CHANGED = "It changed on both sides while it was copied";
     for (let i = 0; i < TRIES; i++) {
       const source = stampOf(await this.#files[from].stats(at(path)));
       if (!source) throw new Error("It was deleted while it was copied");
-      if (!i && !sameStamp(stampOf(await this.#files[to].stats(at(path))), now[to]))
-        throw new Error("It changed on both sides while it was copied");
+      if (!untouched(await target())) throw new Error(CHANGED);
       await this.#know(path, { ...record, writing: { to, from: source } });
       const hash = hasher();
       const bytes = this.#files[from].read(at(path));
-      await this.#files[to].write(
-        at(path),
-        (async function* () {
-          for await (const chunk of bytes) {
-            await hash.add(chunk);
-            yield chunk;
-          }
-        })(),
-      );
+      let short = false;
+      try {
+        await this.#files[to].write(
+          at(path),
+          (async function* () {
+            for await (const chunk of bytes) {
+              await hash.add(chunk);
+              yield chunk;
+            }
+            short = hash.size !== source.size;
+            if (short) throw new Error(NOT_WHOLE);
+            if (!untouched(await target())) throw new Error(CHANGED);
+          })(),
+        );
+      } catch (e) {
+        // edited while it was read: once more; not read at all: the last try says so
+        if (short && i < TRIES - 1) continue;
+        throw e;
+      }
+      const written = await target();
+      before = written;
       const after = stampOf(await this.#files[from].stats(at(path)));
-      if (!sameStamp(after, source) || hash.size !== source.size) continue;
-      const written = stampOf(await this.#files[to].stats(at(path)));
+      if (!sameStamp(after, source)) continue;
       if (written?.size !== source.size) throw new Error("The copy is not whole");
       const both = from === "a" ? { a: source, b: written } : { a: written, b: source };
       await this.#know(path, { ...both, hash: await hash.end() });
@@ -626,6 +693,7 @@ export class FolderSync {
   async #remove(path: string, side: Side) {
     const [files, other] = [this.#files[side], this.#files[otherSide(side)]];
     await files.remove(at(path));
+    if (await files.stats(at(path))) throw new Error("It could not be deleted");
     await this.#know(path, undefined);
     this.#options.onWrite?.(side, path);
     for (let cut = path.lastIndexOf("/"); cut > 0; cut = path.lastIndexOf("/", cut - 1)) {

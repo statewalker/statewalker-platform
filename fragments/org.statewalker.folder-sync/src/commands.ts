@@ -1,7 +1,7 @@
 // The fragment's commands. Each acts as its caller: a pair is seen by those who may read both
 // folders, and changed by those who may change both.
 
-import { Access, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
+import { Access, type Ctx, childUri, command, fail, Views } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -21,7 +21,7 @@ import {
 } from "./api.js";
 import { isLeft, otherSide } from "./engine.js";
 import { pairsOf, sayIn } from "./pairs.js";
-import { addressOf, clashOf, filesOf, sideOf, uriOf } from "./places.js";
+import { clashOf, filesOf, sideOf, uriOf } from "./places.js";
 import { changesPair, mayOf, seesPair, writes } from "./rights.js";
 
 /** Who the caller is; "" for the runtime's own work. */
@@ -82,16 +82,13 @@ async function pair(ctx: Ctx, input: { a: string; b: string; create?: boolean })
   if (clash) return fail(PairFolders, clash, {});
   const access = ctx.get(Access);
   // any file of the two, no rule names it alone: those that one does are left out one by one
-  const [x, y] = [a, b].map((side) => addressOf(uriOf(workspace, side, "file") as string)) as [
-    string,
-    string,
-  ];
+  const [x, y] = [a, b].map((side) => uriOf(workspace, side, "file") as string) as [string, string];
   if (access.covers && !(access.covers(x, y) && access.covers(y, x)))
     return fail(PairFolders, "readers", {});
   await Promise.all([assertAll(ctx, a), assertAll(ctx, b)]);
   if (missing) {
     await workspace.mount(b.mount).require(ProjectFiles).files.mkdir(`/${b.path}`);
-    workspace.changed(addressOf(uriOf(workspace, b) as string));
+    workspace.changed(uriOf(workspace, b) as string);
   }
   return { pair: (await pairs.status(await pairs.add(a, b))).info };
 }
@@ -163,7 +160,7 @@ export const commands = () => [
         .map((x) => x.trim())
         .filter(Boolean)
         .join("/");
-      const b = addressOf([mount.root, path].filter(Boolean).join("/"));
+      const b = childUri(mount.root, path);
       const made = await ctx.command(PairFolders).settle({ a: uri, b, create: true });
       if ("value" in made) return made.value;
       problem = made.error.message;
@@ -209,7 +206,8 @@ export const commands = () => [
       const { pending, uris } = await pairs.status(found);
       if (!pending.some((p) => p.path === path && p.state === "conflict")) continue;
       for (const folder of Object.values(uris))
-        if (!writes(may, `${folder}/${path}`)) return fail(ResolveConflict, "read-only", { uri });
+        if (folder && !writes(may, childUri(folder, path)))
+          return fail(ResolveConflict, "read-only", { uri });
       await pairs.keep(found, path, keep === "this" ? side : otherSide(side));
       return { uri };
     }
@@ -241,7 +239,7 @@ export function shown(
   may: (uri: string) => string,
 ): PairInfo {
   const seen = (path: string) =>
-    [uris.a, uris.b].every((folder) => !folder || may(`${folder}/${path}`) !== "hidden");
+    [uris.a, uris.b].every((folder) => !folder || may(childUri(folder, path)) !== "hidden");
   return {
     ...info,
     conflicts: info.conflicts.filter(seen),

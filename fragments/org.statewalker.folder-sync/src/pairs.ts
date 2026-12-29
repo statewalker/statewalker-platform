@@ -9,7 +9,13 @@
 // What a synchronization writes is the runtime's own work: the pair was made by someone who may
 // change both folders. A file fewer people may read than its copy is left out.
 
-import { Access, Settings, type Workspace } from "@statewalker/core.sdk";
+import {
+  Access,
+  childUri,
+  Settings,
+  type Workspace,
+  pathIn as withinUri,
+} from "@statewalker/core.sdk";
 import { FileInfoChanged, ProjectChanges } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -28,7 +34,7 @@ import {
   ShowPairs,
 } from "./api.js";
 import { type FolderSync, openSync, type PendingFile, SIDES, type Side } from "./engine.js";
-import { addressOf, filesOf, pathIn, placeOf, sideOf, titleOf, uriOf } from "./places.js";
+import { filesOf, pathIn, placeOf, sideOf, titleOf, uriOf } from "./places.js";
 import { type Say, TEXTS, type TextKey } from "./texts.js";
 
 /** The settings' keys and defaults. */
@@ -263,14 +269,15 @@ export class Pairs {
       state,
       // a copy never shows a file to more people than may read it
       ignore: (path) => {
-        const { a, b } = this.uris(pair);
-        const [x, y] = [addressOf(`${a}/${path}`), addressOf(`${b}/${path}`)];
+        const [x, y] = [uriOf(ws, pair.a, path), uriOf(ws, pair.b, path)];
+        if (!x || !y) throw new Error("Its storage is not mounted");
         return !!access?.covers && !(access.covers(x, y) && access.covers(y, x));
       },
       onWrite: (side, path) => {
-        const uri = `${this.uris(pair)[side]}/${path}`;
+        const uri = uriOf(ws, pair[side], path);
+        if (!uri) return;
         live.own.set(uri, Date.now());
-        ws.changed(addressOf(uri));
+        ws.changed(uri);
       },
     });
   }
@@ -469,7 +476,7 @@ export class Pairs {
     if (!text || !ws.registry.has(Workbench.id)) return;
     ws.require(Workbench).notify(
       "warning",
-      ({ sees }) => (SIDES.every((s) => !uris[s] || sees(addressOf(uris[s]))) ? text : undefined),
+      ({ sees }) => (SIDES.every((s) => !uris[s] || sees(uris[s])) ? text : undefined),
       {
         setting: `${ID}/${NOTIFY}`,
         actions: [{ label: say("notice.show"), command: ShowPairs.id }],
@@ -500,7 +507,7 @@ export class Pairs {
       if (!pair) continue;
       const { pending, info, uris: at } = await this.status(pair);
       const marked = [...pending, ...info.failed].flatMap(({ path }) =>
-        SIDES.flatMap((s) => (at[s] ? [`${at[s]}/${path}`] : [])),
+        SIDES.flatMap((s) => (at[s] ? [childUri(at[s], path)] : [])),
       );
       this.#marked.set(id, marked);
       uris.push(...marked);
@@ -525,7 +532,7 @@ export class Pairs {
             if (!folder) continue;
             // (a folder above it was moved, removed or mounted: all of it)
             const path =
-              pathIn(folder, uri) ?? (pathIn(uri, folder) !== undefined ? "" : undefined);
+              withinUri(folder, uri) ?? (withinUri(uri, folder) !== undefined ? "" : undefined);
             if (path === undefined) continue;
             const own = live.own.get(uri);
             live.own.delete(uri);

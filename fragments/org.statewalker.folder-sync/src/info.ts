@@ -2,7 +2,7 @@
 // whose box names the other one, the run's progress, what waits for a person as badges on the
 // folders and on the files, and in the context menus what starts, checks and ends a pair.
 
-import { provide, type Workspace } from "@statewalker/core.sdk";
+import { plainUri, provide, type Workspace } from "@statewalker/core.sdk";
 import { Reveal } from "@statewalker/system.explorer/api";
 import {
   type FileAction,
@@ -82,7 +82,7 @@ const fileMarks = () =>
               lines: [
                 {
                   title: say("mark.folder"),
-                  value: uri ? uri.replace(/^resource:\//, "") : folder,
+                  value: uri ? plainUri(uri).replace(/^resource:\//, "") : folder,
                   ...(uri && { run: { command: Reveal.id, args: { uri } } }),
                 },
                 info.at

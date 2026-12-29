@@ -64,7 +64,8 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
   one side since the last run. A file deleted on one side is deleted on the other, unless it changed
   there: then it comes back. Nothing is overwritten when both sides changed: the file is a conflict,
   and both versions stay until a person keeps one (`resolve`, in the file's menu and in the view).
-- **Many files deleted at once** (all of them, or at least five and half of the folder) stay in the
+- **Many files deleted at once** (all of them, at least five and half of the folder, or two or more
+  that leave a folder there and empty) stay in the
   other folder until a person says whether to delete them there or bring them back
   (`settle-deleted`). A storage that comes back empty never empties the other one.
 - **What is left out.** Files and folders whose name starts with a dot, `node_modules`, what a

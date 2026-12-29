@@ -10,16 +10,14 @@ import {
 import type { Pair } from "./api.js";
 import { SIDES } from "./engine.js";
 import { pairsOf } from "./pairs.js";
-import { addressOf } from "./places.js";
 
-/** What someone may do at a file, named as it is. */
+/** What someone may do at an address. */
 export type May = (uri: string) => ResourceAccess;
 
 /** The caller's rights; everything for the runtime's own work. */
 export function mayOf({ workspace, caller }: Pick<CommandScope, "workspace" | "caller">): May {
   if (!caller) return () => "admin";
-  const may = workspace.require(Access).of({ caller });
-  return (uri) => may(addressOf(uri));
+  return workspace.require(Access).of({ caller });
 }
 
 /** A folder whose storage is not mounted now shows only its name. */

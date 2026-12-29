@@ -340,3 +340,117 @@ test("times in whole seconds from one call and in full from the other are one ti
   expect(await p.all()).toEqual([]);
   expect(read).toBeLessThanOrEqual(1); // (.projectignore)
 });
+
+/** `files`, but `path` reads as its first `bytes` bytes, without an error, as a disk's does when it
+ * may not be read. */
+const cutShort = (files: FilesApi, path: string, bytes = 0): FilesApi =>
+  new Proxy(files, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target);
+      if (prop !== "read") return typeof v === "function" ? v.bind(target) : v;
+      return (at: string) => files.read(at, at === path ? { start: 0, length: bytes } : {});
+    },
+  });
+
+test("a file that cannot be read whole replaces nothing, and is copied once it can be", async () => {
+  const p = await pair({ f: "good content", g: "g" });
+  await p.all();
+  await write(p.A, "f", "a newer version");
+  for (const bytes of [0, 5]) {
+    await p.reopen({ a: cutShort(p.A, "/f", bytes) });
+    expect(await p.all()).toEqual([]);
+    expect((await tree(p.B)).f).toBe("good content");
+    expect(await p.sync.failed()).toEqual([{ path: "f", error: "It could not be read whole" }]);
+  }
+  await p.reopen();
+  expect(await p.all()).toEqual(["b:f"]);
+  expect((await tree(p.B)).f).toBe("a newer version");
+});
+
+test("two files that cannot be read are not taken for the same", async () => {
+  const p = await pair({ f: "from A" }, { f: "from B" });
+  await p.reopen({ a: cutShort(p.A, "/f"), b: cutShort(p.B, "/f") });
+  await p.all();
+  expect(await p.sync.count()).toBe(0);
+  expect(await p.sync.failed()).toHaveLength(1);
+});
+
+test("a folder that is there and lists nothing: its files wait for a person", async () => {
+  const kept = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`k${i}`, "k"]));
+  const p = await pair({ ...kept, "p/one": "1", "p/q/two": "2" });
+  await p.all();
+  const { A } = p;
+  // as a disk does for a folder it may not read
+  const inP = (path: string) => path.replace(/^\/?/, "/").startsWith("/p/");
+  const closed = new Proxy(A, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target);
+      if (prop === "stats") return async (path: string) => (inP(path) ? undefined : A.stats(path));
+      if (prop === "list")
+        return async function* (path: string, options?: { recursive?: boolean }) {
+          if (path === "/p") return;
+          for await (const e of A.list(path, options)) if (!inP(e.path)) yield e;
+        };
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+  await p.reopen({ a: closed });
+  expect(await p.all()).toEqual([]);
+  expect((await p.sync.pending()).map(({ path, state }) => [path, state])).toEqual([
+    ["p/one", "held"],
+    ["p/q/two", "held"],
+  ]);
+  await p.reopen();
+  expect(await p.all()).toEqual([]);
+  expect(await p.sync.pending()).toEqual([]);
+  expect(await tree(p.B)).toEqual(await tree(A));
+  // a folder deleted whole goes at once; one emptied by a person, once they say so
+  await A.remove("/p/one");
+  await A.remove("/p/q");
+  await p.all();
+  expect(await p.sync.pending()).toHaveLength(2);
+  await p.sync.settleHeld("delete");
+  await drain(p.sync);
+  expect(Object.keys(await tree(p.B)).sort()).toEqual(Object.keys(kept).sort());
+});
+
+test("a file edited on the other side while its copy is on its way is kept: a conflict", async () => {
+  const p = await pair({ f: "one", g: "g" });
+  await p.all();
+  await write(p.A, "f", "one, changed on A");
+  let edit = true;
+  const A = p.A;
+  const slow = new Proxy(A, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target);
+      if (prop !== "read") return typeof v === "function" ? v.bind(target) : v;
+      return async function* (path: string) {
+        yield* A.read(path);
+        if (path === "/f" && edit) {
+          edit = false;
+          await write(p.B, "f", "typed on B meanwhile");
+        }
+      };
+    },
+  });
+  await p.reopen({ a: slow });
+  expect(await p.all()).toEqual([]);
+  expect((await tree(p.B)).f).toBe("typed on B meanwhile");
+  await p.all();
+  expect(await p.sync.pending()).toEqual([{ path: "f", state: "conflict" }]);
+});
+
+test("a deletion the storage refuses is told and tried again; the file does not come back", async () => {
+  const p = await pair({ "d/x": "x", k: "k", l: "l" });
+  await p.all();
+  await p.B.remove("/d/x");
+  const remove = p.A.remove.bind(p.A);
+  p.A.remove = async () => false;
+  for (let i = 0; i < 2; i++) {
+    expect(await p.all()).toEqual([]);
+    expect(await p.sync.failed()).toEqual([{ path: "d/x", error: "It could not be deleted" }]);
+  }
+  p.A.remove = remove;
+  expect(await p.all()).toEqual(["a:d/x"]);
+  expect(await tree(p.B)).toEqual({ k: "k", l: "l" });
+});
