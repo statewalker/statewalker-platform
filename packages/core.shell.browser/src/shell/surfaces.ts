@@ -48,6 +48,8 @@ const surfaces: SurfaceInfo[] = [];
 const items = new Map<string, PageItem[]>();
 /** The dock areas the application's layout gives its views (statewalker-platform#340). */
 const placed = new Map<string, NonNullable<SurfaceInfo["zone"]>>();
+/** The places it gives them in place of an area (`LayoutView.place`). */
+const wished = new Map<string, readonly ViewPlace[]>();
 /** The surfaces the application's layout opened, in its order (the phone's first tab in front). */
 let laidOut: readonly string[] = [];
 
@@ -63,8 +65,9 @@ export const pageSurfaces = {
   },
   /** Places a surface in a dock area, over what its client half declares (an application's
    * layout). */
-  place(surfaceId: string, zone: NonNullable<SurfaceInfo["zone"]>): void {
-    placed.set(surfaceId, zone);
+  place(surfaceId: string, at: NonNullable<SurfaceInfo["zone"]> | readonly ViewPlace[]): void {
+    if (typeof at === "string") placed.set(surfaceId, at);
+    else wished.set(surfaceId, at);
   },
   /** The dock area the application's layout gave a surface, if any. */
   layoutZone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> | undefined {
@@ -79,6 +82,12 @@ export const pageSurfaces = {
   places(model: unknown): readonly ViewPlace[] {
     const places = tabOf(model)?.place;
     return Array.isArray(places) ? places : [];
+  },
+  /** Where a surface would like to open, in order: the layout's places, then its view type's; none
+   * when the layout gives it an area. */
+  wishes(surfaceId: string, model: unknown): readonly ViewPlace[] {
+    if (placed.has(surfaceId)) return [];
+    return [...(wished.get(surfaceId) ?? []), ...this.places(model)];
   },
   /** The slot of another view a surface is shown in (`/surface`): drawn there, never a panel. */
   slot(
