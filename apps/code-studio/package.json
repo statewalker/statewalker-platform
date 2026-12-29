@@ -29,6 +29,7 @@
     "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.build": "workspace:^",
     "@statewalker/fragment.build-bundle": "workspace:^",
+    "@statewalker/fragment.build-fragment": "workspace:^",
     "@statewalker/fragment.build-modules": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.compare": "workspace:^",

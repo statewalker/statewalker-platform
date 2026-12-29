@@ -50,6 +50,13 @@ Each half that a Worker loads has its own limit, minified and not compressed. Th
 
 `buildRepositoryArchives(folders)` builds many fragments against one set of shared modules.
 
+### Built inside the platform
+
+[`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment/README.md) makes the same archive from a project of a running application, with no Node tooling, on every host. Both follow one recipe, `@statewalker/core.sdk/archive`: which imports stay the host's, what each half is built from, how a module is named by its content, and what `fragment.json` says. They differ in two ways:
+
+- **The bundler.** Node's tooling uses Rolldown, the builder esbuild-wasm. The same source gives the same `fragment.json` but for the hashes, and modules 1 to 6% larger, so an archive built by one and then the other is an upgrade.
+- **The id.** Node's tooling imports the fragment to read its id. The builder runs none of its code: it reads the text of `src/index.ts` and `src/api.ts`, where the id and the client half's `source` have to be plain strings or a constant set to one.
+
 ## The archive store
 
 `ArchiveStoreCell` keeps the archives of a host, by fragment and content. It checks each module against its hash on upload, and each half against [its size limit](#the-size-limit). A module is kept in parts of 250,000 characters, for a host allows 2 to 8 MB in one database row. It knows which runtimes use an archive, and refuses to remove one in use.
