@@ -15,7 +15,7 @@ TypeScript's language service for the files of a Project: symbols, problems, com
 | `quick-info` | Quick Info | read | agent, mcp | `no-libs` |
 | `definition` | Go to Definition | read | agent, mcp | `no-libs` |
 | `references` | Find References | read | agent, mcp | `no-libs` |
-| `rename` | Rename Symbol | write | agent, mcp | `no-libs`, `not-a-name`, `no-rename` |
+| `rename` | Rename Symbol | write | agent, mcp | `no-libs`, `not-a-name`, `no-rename`, `changed` |
 | `format` | Format Document | read |  | `no-libs` |
 
 **View types**

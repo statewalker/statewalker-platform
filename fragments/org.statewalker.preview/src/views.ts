@@ -197,6 +197,21 @@ export async function showPreview(ctx: Ctx, user: string, name?: string) {
   return surfaceId;
 }
 
+/** How often the builds of a workspace moved on, counted from a time: more than in any wake before. */
+const moves = new WeakMap<Workspace, { n: number }>();
+function movesOf(workspace: Workspace) {
+  let known = moves.get(workspace);
+  if (!known) {
+    const counted = { n: Date.now() };
+    known = counted;
+    moves.set(workspace, counted);
+    workspace.onPublish((change) => {
+      if (change === BuildsChanged.id) counted.n++;
+    });
+  }
+  return known;
+}
+
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 
 export const views = () => {
@@ -262,9 +277,11 @@ export const views = () => {
         "error",
       ],
       async load(object, ctx) {
+        const moved = movesOf(ctx.workspace);
         object.data.labels = await labelsOf(ctx);
-        // a build moved on, maybe: the panel reads where they stand, as its member
-        object.data.builds = Number(object.data.builds ?? 0) + 1;
+        // when a build moved on, the panel reads where they stand, as its member; its own reading
+        // loads the view too, and moves nothing
+        object.data.builds = moved.n;
         // the project its member works in: the panel, as them, follows it
         object.data.current = workbench(ctx)?.projectOf(userOf(object)) ?? "";
         // the tab: the type's title (`views.preview`, translated), with the project's name

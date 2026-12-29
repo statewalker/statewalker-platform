@@ -40,7 +40,13 @@ import {
   search,
   searchKeymap,
 } from "@codemirror/search";
-import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
+import {
+  Annotation,
+  Compartment,
+  EditorState,
+  type Extension,
+  Transaction,
+} from "@codemirror/state";
 import {
   crosshairCursor,
   drawSelection,
@@ -616,7 +622,7 @@ export function createCodeEditor(
       }
       view.dispatch({
         changes: { from, to: a, insert: next.slice(from, b) },
-        annotations: [remote.of(true)],
+        annotations: [remote.of(true), Transaction.remote.of(true)],
       });
       const back = pending && options.state ? cursorFor(view.state, options.state) : undefined;
       pending = false;

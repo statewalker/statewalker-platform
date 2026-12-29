@@ -3,6 +3,9 @@
 // holding it. The service reads only what the caller may read: a member a file is hidden from is
 // answered as if it were not there, and the refusal names nothing; an agent never exceeds its user.
 
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { afterEach, expect, test } from "vitest";
 import {
@@ -250,6 +253,39 @@ test("references, across the project's files; a rename changes them all, the edi
   await rules([{ path: GREET, mode: "read", user: "bob" }]);
   expect((await run(bob, RenameSymbol, { ...at, name: "hey" })).status).toBe(403);
   expect((await ok(alice, ReadFile, { uri: MAIN })).text).toBe(main);
+}, 60_000);
+
+test("a file that changed since the service read it is not touched, nor any other; again, it is renamed", async () => {
+  // a disk's folder: what another program writes there is told to nobody
+  const root = mkdtempSync(join(tmpdir(), "ts-rename-"));
+  try {
+    const disk = join(root, "greet.ts");
+    const user = 'import { greet } from "./greet";\ngreet();\n';
+    writeFileSync(disk, "export function greet() {}\n");
+    writeFileSync(join(root, "main.ts"), user);
+    const { ok, run, alice } = await start([
+      "notes",
+      { name: "disk", files: { backend: "node", root } },
+    ]);
+    const at = { uri: "resource://disk/main.ts", line: 2, column: 1 };
+    expect((await ok(alice, ReferencesAt, at)).references).toHaveLength(3);
+    // read as a file too, so that its text is kept here
+    await ok(alice, ReadFile, { uri: "resource://disk/greet.ts" });
+    const now = "// a comment from git pull, say\nexport function greet() {}\n";
+    writeFileSync(disk, now);
+    const refused = await run(alice, RenameSymbol, { ...at, name: "welcome" });
+    expect(refused.code).toBe("changed");
+    expect(refused.error).toContain("resource://disk/greet.ts");
+    expect(readFileSync(disk, "utf8")).toBe(now);
+    expect(readFileSync(join(root, "main.ts"), "utf8")).toBe(user);
+    await ok(alice, RenameSymbol, { ...at, name: "welcome" });
+    expect(readFileSync(disk, "utf8")).toBe(now.replace("greet", "welcome"));
+    expect(readFileSync(join(root, "main.ts"), "utf8")).toBe(
+      'import { welcome } from "./greet";\nwelcome();\n',
+    );
+  } finally {
+    rmSync(root, { recursive: true });
+  }
 }, 60_000);
 
 test("a build's output is no source: what it declares again is no error", async () => {

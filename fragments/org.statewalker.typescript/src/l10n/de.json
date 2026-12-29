@@ -6,5 +6,6 @@
   "editor.takeTheirs": "Andere übernehmen",
   "error.not-a-name": "„{name}“ ist kein Name",
   "error.no-rename": "Was hier steht, lässt sich nicht umbenennen",
+  "error.changed": "{file} hat sich inzwischen geändert, und nichts wurde umbenannt: Versuchen Sie es noch einmal",
   "editor.newName": "Neuer Name"
 }

@@ -299,6 +299,10 @@ export const RenameSymbol = command("rename", {
     ...errors,
     "not-a-name": s.object({ name: s.string() }, { description: '"{name}" is not a name' }),
     "no-rename": s.object({}, { description: "What is there can't be renamed" }),
+    changed: s.object(
+      { file: s.string() },
+      { description: "{file} changed meanwhile, and nothing was renamed: try again" },
+    ),
   },
 });
 

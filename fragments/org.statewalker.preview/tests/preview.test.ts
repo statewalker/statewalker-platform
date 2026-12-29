@@ -142,6 +142,10 @@ test("editing a file rebuilds incrementally, and the preview updates", async () 
   });
   await app.write(app.alice, `${WEB}/src/main.ts`, 'export const v: string = "two";\n');
   await builds((m) => !m.failed && !m.building);
+  // where the builds stand is read when they move on, not because it was read
+  const { builds: at } = tab.model(surfaceId) as Json;
+  for (let i = 0; i < 3; i++) await tab.act(surfaceId, "builds");
+  expect((tab.model(surfaceId) as Json).builds).toBe(at);
   // the frame reloads: what it reads now is the new build
   const main = await serveOutput(read, output, get("/src/main.js"));
   expect(main.headers.get("content-type")).toBe("text/javascript; charset=utf-8");

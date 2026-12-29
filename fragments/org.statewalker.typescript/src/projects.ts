@@ -94,6 +94,10 @@ export interface ProjectFile {
   path: string;
   /** The file's text: the editor's, else the saved one; none when it is not code. */
   text: string | undefined;
+  /** A file of the project as the language service reads it: the text its answers are about. */
+  read(path: string): string | undefined;
+  /** Forgets what was read of the project: something in it changed and nobody told. */
+  forget(): void;
   /** Asks the language service about it. */
   ask<N extends keyof Answers>(name: N, offset?: number): Promise<ReturnType<Answers[N]>>;
 }
@@ -121,6 +125,8 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
     root,
     path,
     text: text ?? visible.get(path),
+    read: (p) => visible.get(p),
+    forget: () => void kept.get(workspace)?.delete(root),
     ask: (name, offset) =>
       ask(workspace, `${whoOf(ctx)}\n${root}`, visible, {
         name,

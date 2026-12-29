@@ -4,6 +4,7 @@
 
 import { Access, type Ctx, childUri, command, fail } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
+import { tryReadText } from "@statewalker/webrun-files";
 import {
   Completions,
   type Definition,
@@ -67,8 +68,10 @@ export const commands = () => [
     const places = await file.ask("renames", file.offset);
     if (!places.length) return fail(RenameSymbol, "no-rename", {});
     const byFile = new Map<string, TextEdit[]>();
+    const pathOf = new Map<string, string>();
     for (const { path, from, to, before = "", after = "" } of places) {
       const at = path === file.path ? uri : childUri(file.root, path);
+      pathOf.set(at, path);
       byFile.set(at, [...(byFile.get(at) ?? []), { from, to, text: before + name + after }]);
     }
     // every file may be written, or none is
@@ -77,18 +80,22 @@ export const commands = () => [
     const files = [...byFile.keys()];
     const edits = args.text === undefined ? undefined : byFile.get(uri);
     if (args.text !== undefined) byFile.delete(uri);
-    // the texts as they are now, all read before any is written: in one that changed since the
-    // service read it, the name is elsewhere
-    const written = await Promise.all(
+    // the texts as they are stored now (not as last read here), before any is written: in one
+    // that changed since the service read it, the places are of another text
+    const writes = await Promise.all(
       [...byFile].map(async ([at, changes]) => {
         const content = ctx.workspace.resource(at).require(FileContent);
-        const text = (await content.text()) ?? "";
-        const names = new Set(changes.map((c) => text.slice(c.from, c.to)));
-        if (names.size > 1) throw new Error(`${at} changed meanwhile: rename again`);
-        return () => content.write(edited(text, changes));
+        const text = await tryReadText(content.files, content.path);
+        const same = text !== undefined && text === file.read(pathOf.get(at) as string);
+        return { at, same, write: () => content.write(edited(text ?? "", changes)) };
       }),
     );
-    for (const write of written) await write();
+    const moved = writes.find((w) => !w.same);
+    if (moved) {
+      file.forget();
+      return fail(RenameSymbol, "changed", { file: moved.at });
+    }
+    for (const { write } of writes) await write();
     return { files, ...(edits ? { edits } : {}) };
   }),
   command(FormatText, async (ctx, { uri, text }) => ({

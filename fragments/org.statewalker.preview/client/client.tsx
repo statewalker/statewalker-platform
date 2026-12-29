@@ -36,7 +36,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { PREVIEW_PANEL, PREVIEW_VIEW_PREFIX } from "../src/api.js";
 import { type FrameRequest, frameScript, type LogLevel, MESSAGE, told } from "./frame.js";
-import { type SourcePlace, sourceOf } from "./places.js";
+import { type SourcePlace, sourcePlaces } from "./places.js";
 import { serveOutput } from "./serve.js";
 import { withBreakpoints } from "./stops.js";
 
@@ -270,6 +270,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const count = useRef(0);
   useEffect(() => {
     if (!session) return;
+    let sourceOf = sourcePlaces(readText, project, output);
     const add = (line: Omit<Line, "id" | "times">) => {
       const id = ++count.current;
       setLines((all) => {
@@ -290,6 +291,8 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       if (message.kind === "start") {
         answers.current = true;
         setLines([]);
+        // it may be another build's
+        sourceOf = sourcePlaces(readText, project, output);
       }
       if (message.kind === "start" || message.kind === "path") setPath(message.path);
       if (message.kind === "reached") {
@@ -301,7 +304,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         const { level, text, at } = message;
         const id = add({ level, text });
         if (at)
-          void sourceOf(readText, project, output, at)
+          void sourceOf(at)
             .catch(() => undefined)
             .then((place) => {
               if (place) setLines((all) => all.map((x) => (x.id === id ? { ...x, place } : x)));
@@ -331,14 +334,23 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     return () => clearTimeout(timer);
   }, [version, styles, session, ask, reload]);
 
-  // a breakpoint set or taken away: what runs has it from its next load
-  useEffect(
-    () =>
-      onBreakpoints((uri) => {
-        if (!uri || uri.startsWith(`${project}/`)) reload();
-      }),
-    [project, reload],
-  );
+  // a breakpoint set or taken away: what runs has it from its next load. One that only moves with
+  // the text being typed waits for that text's build, which loads the page anyway
+  useEffect(() => {
+    const all = () =>
+      Object.entries(breakpoints())
+        .filter(([uri]) => uri.startsWith(`${project}/`))
+        .map(([uri, lines]) => `${uri} ${lines.length}`)
+        .sort()
+        .join("\n");
+    let before = all();
+    return onBreakpoints(() => {
+      const now = all();
+      if (now === before) return;
+      before = now;
+      reload();
+    });
+  }, [project, reload]);
 
   useEffect(() => {
     if (!m.builds) return;

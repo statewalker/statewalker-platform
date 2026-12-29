@@ -5,6 +5,7 @@
 // a new version reloads the frame; a page with no session origins says so; its buttons run the
 // view's actions.
 
+import { setBreakpoints } from "@statewalker/system.files/breakpoints";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -135,13 +136,10 @@ test("the panel reads the project worked in, unless it stays on one", () => {
 /** The panel over a session at `http://ps-<session>.localhost`, its page saying what it is told to
  * and hearing what it is asked. */
 async function previewed(id: string, over: object, files: Record<string, string> = {}) {
-  start({
-    content: {
-      read: async (uri: string) =>
-        files[uri] === undefined ? undefined : new TextEncoder().encode(files[uri]),
-      write: vi.fn(),
-    },
-  } as never);
+  const read = vi.fn(async (uri: string) =>
+    files[uri] === undefined ? undefined : new TextEncoder().encode(files[uri]),
+  );
+  start({ content: { read, write: vi.fn() } } as never);
   const session = `pv-${id}`;
   const origin = `http://ps-${session}.localhost`;
   setOpener(async (name) => ({
@@ -177,7 +175,7 @@ async function previewed(id: string, over: object, files: Record<string, string>
     view.rerender(<PreviewPanel {...props} />);
     await act(async () => void (await new Promise((r) => setTimeout(r, 200))));
   };
-  return { run, frame, asked, tell, move, origin };
+  return { run, frame, asked, tell, move, origin, read };
 }
 
 test("a new build loads the page again where it is; new styles alone are taken in place", async () => {
@@ -233,6 +231,59 @@ test("what the page writes and its errors show in the console, at their place in
   // a page that loads again starts with an empty console
   await tell({ kind: "start", path: "/" });
   expect(screen.queryByText("Uncaught Error: no")).toBeNull();
+});
+
+test("what a page tells that our script would not is not taken: the studio stays", async () => {
+  const { tell, origin } = await previewed("odd", {});
+  await tell({ kind: "start", path: "/" });
+  fireEvent.click(screen.getByText("Console"));
+  await tell({ kind: "log", level: "log", text: { a: 1 } });
+  await tell({ kind: "log", level: "loud", text: "no such level" });
+  await tell({ kind: "log", level: "log", text: "x".repeat(20_000) });
+  await tell({ kind: "path", path: { a: 1 } });
+  await tell({ kind: "reached", at: 7 });
+  await tell({ kind: "log", level: "log", text: "as ours", at: { a: 1 } });
+  expect(screen.getByText("as ours")).toBeTruthy();
+  expect(document.querySelectorAll("li[data-level]")).toHaveLength(1);
+  expect((screen.getByLabelText("Address in the site") as HTMLInputElement).value).toBe("/");
+  expect(origin).toContain("pv-odd");
+});
+
+test("a module's map is read once for all that the page writes, until it starts again", async () => {
+  const map = `${WEB}/build/src/main.js.map`;
+  const { tell, origin, read } = await previewed(
+    "maps",
+    {},
+    { [map]: JSON.stringify({ version: 3, sources: ["main.ts"], mappings: "AAAA;AACA" }) },
+  );
+  const reads = () => read.mock.calls.filter(([uri]) => uri === map).length;
+  await tell({ kind: "start", path: "/" });
+  for (let i = 0; i < 20; i++)
+    await tell({
+      kind: "log",
+      level: "log",
+      text: `frame ${i}`,
+      at: `${origin}/src/main.js:${(i % 2) + 1}:1`,
+    });
+  expect(reads()).toBe(1);
+  await tell({ kind: "start", path: "/" });
+  await tell({ kind: "log", level: "log", text: "again", at: `${origin}/src/main.js:1:1` });
+  expect(reads()).toBe(2);
+});
+
+test("a breakpoint set loads the page again; one that moves with the text typed does not", async () => {
+  const { asked, tell } = await previewed("stops", {});
+  const uri = `${WEB}/src/main.ts`;
+  await tell({ kind: "start", path: "/" });
+  await act(async () => setBreakpoints(uri, [3]));
+  expect(asked).toHaveBeenCalledTimes(1);
+  await tell({ kind: "start", path: "/" });
+  for (const line of [4, 5, 6]) await act(async () => setBreakpoints(uri, [line]));
+  await act(async () => setBreakpoints("resource://w/other/a.ts", [1]));
+  expect(asked).toHaveBeenCalledTimes(1);
+  await act(async () => setBreakpoints(uri, []));
+  expect(asked).toHaveBeenCalledTimes(2);
+  localStorage.clear();
 });
 
 test("a failed build says so over the last good one, with its errors", async () => {

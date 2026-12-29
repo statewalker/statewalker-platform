@@ -116,11 +116,43 @@ export async function mapOf(
   return { sources, mappings: mappingsOf(map.mappings ?? "") };
 }
 
+/** At most this many places are kept: a page that tells of more starts again. */
+const PLACES = 1000;
+
+/** Finds the places a page tells of, each map and each place read once: for one build of the
+ * output. */
+export function sourcePlaces(read: ReadText, project: string, output: string) {
+  const maps = new Map<string, Promise<ModuleMap | undefined>>();
+  const places = new Map<string, Promise<SourcePlace | undefined>>();
+  const map = (path: string) => {
+    let known = maps.get(path);
+    if (!known) {
+      known = mapOf(read, project, output, path);
+      maps.set(path, known);
+    }
+    return known;
+  };
+  return (at: string): Promise<SourcePlace | undefined> => {
+    let known = places.get(at);
+    if (!known) {
+      if (places.size >= PLACES) {
+        places.clear();
+        maps.clear();
+      }
+      known = placeOf(map, project, at);
+      places.set(at, known);
+    }
+    return known;
+  };
+}
+
 /** The place in the project of `at` ("https://<session>/src/main.js:4:7"). */
-export async function sourceOf(
-  read: ReadText,
+export const sourceOf = (read: ReadText, project: string, output: string, at: string) =>
+  sourcePlaces(read, project, output)(at);
+
+async function placeOf(
+  mapOf: (path: string) => Promise<ModuleMap | undefined>,
   project: string,
-  output: string,
   at: string,
 ): Promise<SourcePlace | undefined> {
   const parts = /^(https?:\/\/.+):(\d+):(\d+)$/.exec(at);
@@ -129,7 +161,7 @@ export async function sourceOf(
   const column = Number(parts[3]);
   let path = decodeURIComponent(new URL(parts[1]).pathname).replace(/^\/+/, "");
   if (!path || path.endsWith("/")) path += "index.html";
-  const map = await mapOf(read, project, output, path);
+  const map = await mapOf(path);
   if (!map) return { uri: copied(project, path), line, column };
   const on = map.mappings.filter((m) => m.line === line - 1);
   const found = on.filter((m) => m.column <= column - 1).at(-1) ?? on[0];

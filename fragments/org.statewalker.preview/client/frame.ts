@@ -14,7 +14,12 @@ export type FrameMessage =
   | { kind: "log"; level: LogLevel; text: string; at?: string }
   /** A line with a breakpoint was reached. */
   | { kind: "reached"; at: string };
-export type LogLevel = "debug" | "log" | "info" | "warn" | "error";
+const LEVELS = ["debug", "log", "info", "warn", "error"] as const;
+export type LogLevel = (typeof LEVELS)[number];
+/** At most this long is what a page tells in one message. */
+const MAX_TEXT = 10_000;
+const isText = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= MAX_TEXT;
 
 /** What the studio asks of it. */
 export type FrameRequest = { do: "reload" } | { do: "styles" } | { do: "go"; path: string };
@@ -31,7 +36,13 @@ export function told(
   if (!frame || event.source !== frame || event.origin !== origin) return undefined;
   const message = (event.data as Record<string, unknown> | null)?.[MESSAGE];
   if (!message || typeof message !== "object") return undefined;
-  return message as FrameMessage;
+  // the page may post what it likes: only what our script tells is taken
+  const { kind, path, level, text, at } = message as Record<string, unknown>;
+  if ((kind === "start" || kind === "path") && isText(path)) return { kind, path };
+  if (kind === "reached" && isText(at)) return { kind, at };
+  if (kind === "log" && isText(text) && LEVELS.includes(level as LogLevel))
+    return { kind, level: level as LogLevel, text, ...(isText(at) ? { at } : {}) };
+  return undefined;
 }
 
 /** `html` with the script first in its head, before any of its own. */

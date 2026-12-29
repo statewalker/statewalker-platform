@@ -1,14 +1,26 @@
 // The editor's breakpoints (./breakpoints.ts): a dot beside the line numbers, set and taken away
 // by a click there, or at the cursor by the editor's own act (`toggleBreakpointAt`). They move with their lines as
-// the text is typed.
+// the text is typed; of the editors that show one text, the one typed in keeps where they are.
 
-import { type Extension, RangeSet, StateEffect, StateField } from "@codemirror/state";
+import {
+  type EditorState,
+  type Extension,
+  MapMode,
+  RangeSet,
+  StateEffect,
+  StateField,
+  Transaction,
+} from "@codemirror/state";
 import { EditorView, GutterMarker, gutter, ViewPlugin } from "@codemirror/view";
 import { breakpointsOf, onBreakpoints, setBreakpoints, toggleBreakpoint } from "./breakpoints.js";
 
 const replaced = StateEffect.define<readonly number[]>();
 
 class Dot extends GutterMarker {
+  // it stays with the line's text: a line put before it, or the one before joined to it
+  override startSide = 1;
+  override endSide = 1;
+  override mapMode = MapMode.Simple;
   override toDOM() {
     const dot = document.createElement("span");
     dot.className = "cm-breakpoint";
@@ -17,10 +29,10 @@ class Dot extends GutterMarker {
 }
 const dot = new Dot();
 
-const linesOf = (view: EditorView, marks: RangeSet<GutterMarker>) => {
+const linesOf = (state: EditorState, marks: RangeSet<GutterMarker>) => {
   const lines: number[] = [];
-  marks.between(0, view.state.doc.length, (from) => {
-    lines.push(view.state.doc.lineAt(from).number);
+  marks.between(0, state.doc.length, (from) => {
+    lines.push(state.doc.lineAt(from).number);
   });
   return lines;
 };
@@ -64,7 +76,11 @@ export function breakpointGutter(uri: string): Extension {
         });
       show();
       const stop = onBreakpoints((changed) => {
-        if (!changed || changed === uri) show();
+        if (changed && changed !== uri) return;
+        // as many as here: they moved with a text typed in another editor, which comes here by
+        // itself and moves these; else one was set or taken away
+        if (breakpointsOf(uri).length !== linesOf(view.state, view.state.field(marks)).length)
+          show();
       });
       let empty = !view.state.doc.length;
       return {
@@ -75,8 +91,16 @@ export function breakpointGutter(uri: string): Extension {
             show();
             return;
           }
-          const before = breakpointsOf(uri);
-          if (before.length) setBreakpoints(uri, linesOf(view, update.state.field(marks)));
+          const kept = breakpointsOf(uri);
+          if (!kept.length) return;
+          // a text from elsewhere: another editor of it here has moved them already, unless
+          // they are still where this one had them
+          const typed = update.transactions.some(
+            (tr) => tr.docChanged && !tr.annotation(Transaction.remote),
+          );
+          const before = linesOf(update.startState, update.startState.field(marks));
+          if (typed || before.join() === kept.join())
+            setBreakpoints(uri, linesOf(update.state, update.state.field(marks)));
         },
         destroy() {
           gone = true;
