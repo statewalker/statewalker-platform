@@ -1,11 +1,13 @@
 // PROTOTYPE: the files application, apps/files on this platform: the explorer over every
-// storage (S3 buckets among them), the editors (Markdown with its preview, rich text, images,
+// storage (S3 buckets among them), folders
+// kept the same between them, the editors (Markdown with its preview, rich text, images,
 // office files with their versions, PDF, text in CodeMirror), and the
 // workbench (menus, dialogs, notifications, settings). Plain data, like every application.
 
 import type { Application } from "@statewalker/core.sdk";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as VERSIONS } from "@statewalker/fragment.doc-versions/api";
+import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as JAVASCRIPT } from "@statewalker/fragment.javascript/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
@@ -38,6 +40,7 @@ export const filesApp: Application = {
     COMPARE,
     PDF,
     S3,
+    FOLDER_SYNC,
   ],
   branding: { title: "Files", accent: "#2f6fde" },
   // its initial layout: the views its page opens, in order (statewalker-platform#340)

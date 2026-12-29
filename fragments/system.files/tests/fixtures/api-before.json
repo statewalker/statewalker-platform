@@ -3523,6 +3523,80 @@
                   "required": ["id", "title", "value"]
                 }
               },
+              "marks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "icon": {
+                      "type": "string",
+                      "description": "An icon's name"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "time": {
+                            "type": "number"
+                          },
+                          "run": {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string",
+                                "description": "The command's id"
+                              },
+                              "args": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["command"]
+                          }
+                        },
+                        "required": ["title"]
+                      }
+                    },
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "command": {
+                            "type": "string",
+                            "description": "The command's id"
+                          },
+                          "args": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": ["title", "command"]
+                      }
+                    }
+                  },
+                  "required": ["icon", "title", "lines", "actions"]
+                }
+              },
               "preview": {
                 "type": "object",
                 "properties": {
@@ -4652,5 +4726,9 @@
         "description": "Not a name: \"{name}\""
       }
     }
+  },
+  "FileMarks": {
+    "kind": "adapter",
+    "id": "system.files/file-marks"
   }
 }

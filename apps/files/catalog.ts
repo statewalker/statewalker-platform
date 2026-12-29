@@ -8,6 +8,12 @@ import versionsRuntime from "@statewalker/fragment.doc-versions";
 import versionsTexts from "@statewalker/fragment.doc-versions/l10n";
 import versionsPackage from "@statewalker/fragment.doc-versions/package.json" with { type: "json" };
 import { server as versionsServer } from "@statewalker/fragment.doc-versions/server";
+import folderSyncRuntime from "@statewalker/fragment.folder-sync";
+import folderSyncTexts from "@statewalker/fragment.folder-sync/l10n";
+import folderSyncPackage from "@statewalker/fragment.folder-sync/package.json" with {
+  type: "json",
+};
+import { server as folderSyncServer } from "@statewalker/fragment.folder-sync/server";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import javascript from "@statewalker/fragment.javascript";
@@ -56,11 +62,17 @@ const peers = withServer(peersRuntime, peersServer, { version: peersPackage.vers
 // so are the help's
 const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
+// so is the folder synchronization
+const folderSync = withServer(folderSyncRuntime, folderSyncServer, {
+  version: folderSyncPackage.version,
+});
+
 export const catalog = newCatalog(
   [filesApp],
   [
     compare,
     versions,
+    folderSync,
     image,
     javascript,
     markdown,
@@ -76,6 +88,7 @@ export const catalog = newCatalog(
     peers,
     compareTexts,
     versionsTexts,
+    folderSyncTexts,
     imageTexts,
     officeTexts,
     pdfTexts,
