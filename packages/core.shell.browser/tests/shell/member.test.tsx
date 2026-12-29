@@ -1,0 +1,96 @@
+// The menus of a member who may not do everything (statewalker-platform#651): the menu bar, Ctrl+P,
+// the keys and the bars leave out what they may not run; what one who only reads may run goes
+// through their own view.
+
+import type { ClientStub } from "@statewalker/webrun-views";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { Workbench } from "../../src/shell/workbench.js";
+
+const OWN = "workbench-dialogs-cleo";
+const menus = {
+  bar: [
+    {
+      id: "file",
+      title: "File",
+      items: [
+        { command: "f/new", title: "New File…", key: "Alt+N", access: "write" },
+        { command: "f/look", title: "Look", key: "Alt+L", access: "read" },
+      ],
+    },
+    { id: "tools", title: "Tools", items: [{ command: "t/x", title: "Members", access: "admin" }] },
+  ],
+  commands: [{ command: "c/w", title: "Rebuild", access: "write" }],
+};
+
+function page(level: string | undefined) {
+  const run = vi.fn();
+  let at = level;
+  const listeners = new Set<(id: string) => void>();
+  const client = {
+    surfaceIds: () => ["workbench", OWN],
+    model: (id: string) => (id === OWN ? { level: at } : { menus }),
+    run,
+    onChange: (l: (id: string) => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  } as unknown as ClientStub;
+  render(
+    <Workbench {...({ client, surfaceId: "workbench", props: {} } as unknown as ComponentProps)} />,
+  );
+  const becomes = (next: string) =>
+    act(() => {
+      at = next;
+      for (const l of listeners) l(OWN);
+    });
+  return { run, becomes };
+}
+const commands = async () => {
+  fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
+  await screen.findByPlaceholderText("Find a command");
+  return (await screen.findAllByRole("option")).map((o) => o.textContent);
+};
+const bar = () => screen.getAllByRole("menuitem").map((m) => m.textContent);
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+  Element.prototype.scrollIntoView ??= () => {};
+});
+afterEach(() => {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  cleanup();
+});
+
+it("one who only reads is offered the reading commands, run through their own view", async () => {
+  const { run } = page("read");
+  expect(bar()).toEqual(["File"]);
+  fireEvent.keyDown(document.body, { key: "n", altKey: true });
+  expect(run).not.toHaveBeenCalled();
+  expect(await commands()).toEqual(["LookFileAlt+L"]);
+  fireEvent.keyDown(screen.getByPlaceholderText("Find a command"), { key: "Enter" });
+  expect(run).toHaveBeenCalledWith(OWN, {
+    name: "run",
+    context: expect.objectContaining({ command: "f/look" }),
+  });
+});
+
+it("an editor is not offered what administers; made an owner, they are, at once", async () => {
+  const { run, becomes } = page("write");
+  expect(bar()).toEqual(["File"]);
+  becomes("admin");
+  expect(bar()).toEqual(["File", "Tools"]);
+  fireEvent.keyDown(document.body, { key: "n", altKey: true });
+  expect(run).toHaveBeenCalledWith("workbench", expect.objectContaining({ name: "run" }));
+  expect(await commands()).toHaveLength(4);
+});
+
+it("nothing is left out while the level is not known", async () => {
+  page(undefined);
+  expect(bar()).toEqual(["File", "Tools"]);
+});
