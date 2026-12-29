@@ -186,12 +186,30 @@ export async function explained(ctx: Ctx, mount: Mount, message: string): Promis
   }
 }
 
-/** Why each mount whose storage does not answer now does not, by its root: each is listed once. */
-export async function silent(ctx: Ctx): Promise<Record<string, string>> {
+/** Lists the root of `mount` once; fails when it takes longer than `limit`. */
+async function asked(mount: Mount, limit: number): Promise<void> {
+  const list = async () => {
+    for await (const _ of mount.require(ProjectFiles).files.list("/")) break;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, fail) => {
+    const seconds = Math.round(limit / 1000);
+    timer = setTimeout(() => fail(new Error(`TimeoutError: no answer in ${seconds} s`)), limit);
+  });
+  try {
+    await Promise.race([list(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Why each mount whose storage does not answer now does not, by its root: each is listed once. One
+ * that hangs is given up after `limit` ms, so that it does not keep the others' answers back. */
+export async function silent(ctx: Ctx, limit = 10_000): Promise<Record<string, string>> {
   const found = await Promise.all(
     ctx.workspace.mounts().map(async (mount) => {
       try {
-        for await (const _ of mount.require(ProjectFiles).files.list("/")) break;
+        await asked(mount, limit);
         return [];
       } catch (e) {
         return [[mount.root, await explained(ctx, mount, String((e as Error)?.message ?? e))]];

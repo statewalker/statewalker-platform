@@ -31,6 +31,7 @@ import {
   ShowExplorer,
 } from "../src/api.js";
 import explorer from "../src/index.js";
+import { silent } from "../src/tree.js";
 
 const files = withServer(filesRuntime, filesServer);
 
@@ -238,4 +239,27 @@ test("a copy never replaces a storage mounted under the same name", async () => 
     run(CopyTo, { from, to: "resource://notes/docs", onClash: "replace" }),
   ).rejects.toMatchObject({ code: "move-root" });
   expect((await run(ReadFile, { uri: "resource://notes/docs/archive/old.md" })).text).toBe("old");
+});
+
+test("a storage that hangs is given up, and does not hide another that refuses", async () => {
+  const mount = (root: string, list: () => AsyncGenerator<never>) => ({
+    root,
+    require: () => ({ spec: { backend: "none" }, files: { list } }),
+  });
+  const mounts = [
+    // biome-ignore lint/correctness/useYield: it never answers
+    mount("resource://hangs", async function* () {
+      await new Promise(() => {});
+    }),
+    // biome-ignore lint/correctness/useYield: it refuses
+    mount("resource://refuses", async function* () {
+      throw new Error("ECONNREFUSED");
+    }),
+    mount("resource://answers", async function* () {}),
+  ];
+  const workspace = { mounts: () => mounts, registry: { match: () => [] } };
+  expect(await silent({ workspace } as never, 1000)).toEqual({
+    "resource://hangs": "TimeoutError: no answer in 1 s",
+    "resource://refuses": "ECONNREFUSED",
+  });
 });
