@@ -10,6 +10,7 @@
 import {
   Access,
   type Ctx,
+  changeWhen,
   type ProjectData,
   Projects,
   Views,
@@ -19,6 +20,7 @@ import {
 import { AuthError } from "@statewalker/core.sdk/access";
 import { Build, outputFolder } from "@statewalker/fragment.build/api";
 import { ProjectChanges, StatFile } from "@statewalker/system.files/api";
+import { ProjectChosen, Workbench, type WorkbenchApi } from "@statewalker/system.workbench/api";
 import { PREVIEW_PANEL, PREVIEW_TYPE, previewView, sessionName } from "./api.js";
 import { TEXTS } from "./texts.js";
 
@@ -46,6 +48,26 @@ export async function projectFor(ctx: Ctx, name?: string): Promise<ProjectData> 
   const found = wanted ? projects.find((p) => p.name === wanted || p.uri === wanted) : projects[0];
   if (!found) throw new AuthError(404, wanted ? `No project "${wanted}"` : "No project to preview");
   return found;
+}
+
+/** The workbench, where the application has one: it knows the project a member works in. */
+const workbench = ({ workspace }: Ctx): WorkbenchApi | undefined =>
+  workspace.registry.has(Workbench.id) ? workspace.require(Workbench) : undefined;
+
+/** The project a preview shows when none is named: the one it stays on (`pinned`), the one its
+ * member works in, the one it shows (`shown`), or the first; undefined when they see none. */
+async function followed(
+  ctx: Ctx,
+  user: string,
+  { pinned, shown }: { pinned?: unknown; shown?: unknown } = {},
+): Promise<ProjectData | undefined> {
+  const projects = await visible(ctx);
+  const wanted = [pinned, workbench(ctx)?.projectOf(user), shown];
+  for (const uri of wanted) {
+    const found = uri ? projects.find((p) => p.uri === uri) : undefined;
+    if (found) return found;
+  }
+  return projects[0];
 }
 
 /** The view's data for `user`'s preview of `project`, read as the scope's caller. */
@@ -118,16 +140,19 @@ function watch(workspace: Workspace, id: string, output: string) {
 export async function showPreview(ctx: Ctx, user: string, name?: string) {
   const views = ctx.get(Views);
   const id = previewView(user);
-  if (!name && !(await visible(ctx)).length) {
+  const pinned = (await views.get(id))?.fields.pinned;
+  const project = name ? await projectFor(ctx, name) : await followed(ctx, user, { pinned });
+  if (!project) {
     const surfaceId = await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
     await views.update(id, { project: "", name: "", projects: [], built: false, error: "" });
     watch(ctx.workspace, id, "");
     return surfaceId;
   }
-  const project = await projectFor(ctx, name);
+  if (name && !pinned) workbench(ctx)?.workOn(project.uri, user);
   const surfaceId = await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
   const data = await dataOf(ctx, user, project);
-  await views.update(id, data);
+  // one that stays on a project stays on the one asked for
+  await views.update(id, { ...data, ...(name && pinned ? { pinned: project.uri } : {}) });
   watch(ctx.workspace, surfaceId, String(data.output));
   return surfaceId;
 }
@@ -156,11 +181,24 @@ export const views = () => {
       }
       object.data.error = error;
     };
+  const shows = acting(async () => {});
+  /** Shows the project the view follows, read as its member. */
+  const follow = async ({ object, ctx }: Pick<ActionContext, "object" | "ctx">) => {
+    const at = { pinned: object.fields.pinned, shown: object.data.project };
+    const shown = await followed(ctx, userOf(object), at);
+    const none = { project: "", name: "", projects: [], output: "", built: false, error: "" };
+    const data = shown ? await dataOf(ctx, userOf(object), shown) : none;
+    Object.assign(object.data, data);
+    watch(ctx.workspace, object.id, String(data.output));
+  };
   return [
     viewType({
       type: PREVIEW_TYPE,
       title: "Preview",
       icon: "play",
+      // the project it stays on, whatever its member works in ("" or none: it follows them)
+      fields: ["pinned"],
+      on: [changeWhen(ProjectChosen, ({ user }, params) => user === (params.user ?? ""))],
       data: [
         "title",
         "labels",
@@ -172,28 +210,41 @@ export const views = () => {
         "session",
         "version",
         "stale",
+        "current",
         "error",
       ],
       async load(object, ctx) {
         object.data.labels = await labelsOf(ctx);
+        // the project its member works in: the panel, as them, follows it
+        object.data.current = workbench(ctx)?.projectOf(userOf(object)) ?? "";
         // the tab: the type's title (`views.preview`, translated), with the project's name
         if (object.data.name) object.data.title = `${object.data.title}: ${object.data.name}`;
       },
       components: () => [{ id: "root", component: PREVIEW_PANEL }],
+      // a viewer's preview follows them too
+      readerActions: ["refresh", "projects", "follow", "project", "pin"],
       actions: {
-        refresh: acting(async () => {}),
-        /** The projects changed: the list again, and the first project where none was shown or the
-         * shown one is gone. */
-        async projects({ object, ctx }: ActionContext) {
-          const seen = await visible(ctx);
-          const shown = seen.find((p) => p.uri === object.data.project) ?? seen[0];
-          const none = { project: "", name: "", projects: [], output: "", built: false, error: "" };
-          const data = shown ? await dataOf(ctx, userOf(object), shown) : none;
-          Object.assign(object.data, data);
-          watch(ctx.workspace, object.id, String(data.output));
+        refresh: shows,
+        /** The projects changed: the list again, and another project where the one shown is gone. */
+        projects: follow,
+        /** Its member works in another project, or the view has shown none yet. */
+        follow,
+        /** Another project: the view shows it from now on, and those that follow its member too,
+         * unless it stays on a project of its own. */
+        project: async (action: ActionContext) => {
+          const { object, ctx } = action;
+          await shows(action);
+          if (object.data.error) return;
+          const uri = String(object.data.project);
+          if (object.fields.pinned) object.fields.pinned = uri;
+          else workbench(ctx)?.workOn(uri, userOf(object));
         },
-        /** Another project: the view shows it from now on. */
-        project: acting(async () => {}),
+        /** Stays on the project shown (`on`), or follows its member again. */
+        pin: async (action: ActionContext) => {
+          const { object, input } = action;
+          object.fields.pinned = input.on === true ? String(object.data.project ?? "") : "";
+          await follow(action);
+        },
         /** Builds the project now, as the member (who must be allowed to). */
         build: acting(async (ctx, project) => {
           if (ctx.workspace.registry.command(Build.id)) await ctx.runtime.run(Build, { project });

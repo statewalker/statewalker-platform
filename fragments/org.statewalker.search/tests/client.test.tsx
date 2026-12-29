@@ -397,3 +397,20 @@ it("draws what a search answered elsewhere: the blocks alone, or that there is n
   render(<SearchHits {...clientWith({ labels, result: { results: [] } }).props} />);
   expect(screen.getByText("Nothing matches.")).toBeTruthy();
 });
+
+it("searches the project worked in alone, or everywhere again", () => {
+  const texts = { ...labels, onlyIn: "Only in {project}" };
+  const { props, run } = clientWith({ labels: texts, query: "plan", current: "/notes/web" });
+  render(<SearchPanel {...props} />);
+  fireEvent.click(screen.getByText("Only in web"));
+  expect(run).toHaveBeenLastCalledWith(VIEW, {
+    name: "search",
+    context: { query: "plan", under: "/notes/web" },
+  });
+  expect((screen.getByLabelText("Under a folder") as HTMLInputElement).value).toBe("/notes/web");
+  fireEvent.click(screen.getByText("Only in web"));
+  expect(run).toHaveBeenLastCalledWith(VIEW, {
+    name: "search",
+    context: { query: "plan", under: "" },
+  });
+});

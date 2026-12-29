@@ -188,6 +188,7 @@ async function library(api: ActorApi, set: LibrarySet): Promise<LibraryProcess[]
       description: def.description,
       parameters: Object.keys(def.parameters?.properties ?? {}),
       required: def.parameters?.required ?? [],
+      properties: (def.parameters?.properties ?? {}) as LibraryProcess["properties"],
     });
   }
   return processes.sort((a, b) => (a.name < b.name ? -1 : 1));

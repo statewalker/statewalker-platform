@@ -14,6 +14,7 @@ import {
   AnswerApproval,
   Approvals,
   ID as ASSISTANT,
+  RunTurn,
   Send,
   StopTurn,
 } from "@statewalker/fragment.assistant/api";
@@ -160,6 +161,14 @@ test.each(HOSTS)(
       await holding;
       model.release(hold);
       expect(await run(alice, StopTurn)).toEqual({ stopped: false });
+      // a turn of another session is not theirs to stop without its name
+      const aside = `aside-${host}`;
+      const elsewhere = run(alice, RunTurn, { text: `HOLD ${aside}`, thread: "aside" });
+      await model.held(aside);
+      expect(await run(alice, StopTurn)).toEqual({ stopped: false });
+      expect(await run(alice, StopTurn, { thread: "aside" })).toEqual({ stopped: true });
+      await elsewhere;
+      model.release(aside);
 
       // with no page to ask, the write waits on alice's approval, kept while the runtime sleeps
       await h.restart(); // the pages' connections close

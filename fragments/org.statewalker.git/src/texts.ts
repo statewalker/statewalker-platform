@@ -5,6 +5,7 @@
 export const TEXTS = {
   "view.title": "Git",
   "view.project": "Project",
+  "view.pin": "Stay on this project",
   "view.refresh": "Refresh",
   "view.detached": "detached",
   "view.norepo": "This project is no repository yet.",

@@ -43,7 +43,7 @@ import type {
   SettingsGroup,
   Workspace,
 } from "@statewalker/core.sdk";
-import { declare, Settings, Views, viewType } from "@statewalker/core.sdk";
+import { declare, Projects, Settings, Views, viewType } from "@statewalker/core.sdk";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import {
   ACTIVITYBAR,
@@ -107,6 +107,21 @@ const stateOf = (ctx: Ctx) => ctx.workspace.require(Workbench) as WorkbenchState
 const byId = (id: string) => ({ kind: "command", id }) as CommandToken<object, unknown>;
 
 const message = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** The caller works in the project of the file the view `id` shows, if it shows one: a file of no
+ * project, or a view of none, leaves the project they worked in. */
+async function workOnFile(ctx: Ctx, id: string): Promise<void> {
+  const params = (await ctx.get(Views).get(id))?.params;
+  // a rendition (`resource+html://…`) names the file it is made from
+  const uri = params?.source ?? params?.uri;
+  if (typeof uri !== "string" || !uri || !ctx.workspace.registry.has(Projects.id)) return;
+  const { caller } = ctx;
+  const project = await ctx
+    .get(Projects)
+    .of(uri, caller ? { caller } : {})
+    .catch(() => undefined);
+  if (project) stateOf(ctx).workOn(project.uri, callerOf(ctx) ?? "");
+}
 
 /** The member a view is for (`params.user`), or undefined. */
 const memberOf = (object: { params: Record<string, unknown> }) =>
@@ -238,7 +253,10 @@ export const views = () => [
       },
       /** The page shows this view in front (`{ id }`). */
       async activate({ input, ctx }) {
-        if (input.id) stateOf(ctx).activate(String(input.id));
+        if (!input.id) return;
+        const id = String(input.id);
+        stateOf(ctx).activate(id);
+        await workOnFile(ctx, id);
       },
     },
   }),
@@ -258,11 +276,16 @@ export const views = () => [
       object.data.moves = member ? state.movesOf(member) : [];
     },
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
-    // what a text shows is drawn for those who only read it too: `fill` runs reading commands alone
-    readerActions: ["fill"],
+    // for those who only read too: what a text shows is drawn (`fill` runs reading commands
+    // alone), and their views follow the project of the file in front of them
+    readerActions: ["fill", "activate"],
     actions: {
       answer,
       fill,
+      /** Its member's page shows this view in front (`{ id }`). */
+      async activate({ input, ctx }) {
+        if (input.id) await workOnFile(ctx, String(input.id));
+      },
       // a notification's button: its command, run as whoever clicks it (the member); its
       // failure is theirs alone
       async run({ input, ctx, object }) {

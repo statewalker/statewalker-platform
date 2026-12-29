@@ -515,15 +515,30 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
       "   an empty title refused; started from the Start form; the runs list shows its request",
     );
 
-    // its request opens as a view of its own, announced by a notification, and is answered
+    // its request opens as a view of its own, listed in the bell while it waits, and is answered
     // there (statewalker/statewalker-root#788); "answers requests of every kind: …" (an approval)
     const asked = panel("fsm-request-dave-r0001-root-approved");
-    await page.getByText("review r0001 asks: Approve this?").first().waitFor();
+    const bell = page.locator("header").getByRole("button", { name: /^Notifications/ });
+    const notice = page.getByText("review r0001 asks: Approve this?");
+    await bell.click();
+    await notice.waitFor();
+    // its own button, the entry after it (the run's end is told in the bell too)
+    const opens = page
+      .locator("[data-notice]")
+      .filter({ has: notice })
+      .locator("xpath=following-sibling::*[1][normalize-space(.)='Open']");
+    await opens.waitFor();
+    await page.keyboard.press("Escape");
     await front("review r0001: approved");
     await asked.getByText("Approve this?").waitFor();
     await page.screenshot({ path: `${shots}processes-request.png` });
     await asked.getByRole("button", { name: "Approve" }).click();
     await asked.waitFor({ state: "detached" });
+    // answered: the bell keeps the line, and has nothing to open any more
+    await bell.click();
+    await notice.waitFor();
+    await opens.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
     await front("review r0001");
     await run(1).getByTestId("run-status").getByText("completed").waitFor();
     await front("Runs");
@@ -534,9 +549,14 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
 
     // "declines a request with a reason"
     await startReview("Q1", 2);
+    // the run's own view lists the request, and opens it where it is answered
     const requests = run(2).getByRole("region", { name: "Requests" });
-    await requests.getByLabel("Reason").fill("Not mine");
-    await requests.getByRole("button", { name: "Decline" }).click();
+    await requests.getByRole("button", { name: "Open the request" }).click();
+    const second = panel("fsm-request-dave-r0002-root-approved");
+    await second.getByLabel("Reason").fill("Not mine");
+    await second.getByRole("button", { name: "Decline" }).click();
+    await second.waitFor({ state: "detached" });
+    await front("review r0002");
     await run(2).getByTestId("run-status").getByText("completed").waitFor();
     console.log("   declined with a reason");
 
@@ -564,7 +584,8 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     await expenseStart.getByLabel("Employee (required)").fill("Ada");
     await expenseStart.getByRole("button", { name: "Start", exact: true }).click();
     const expense = run(4);
-    const requestsOf = () => expense.getByRole("region", { name: "Requests" });
+    // each request in its own view, opened as it is asked and closed once answered
+    const requestsOf = () => page.locator('[data-panel^="fsm-request-dave-r0004-"]');
     await requestsOf().getByLabel("Title").fill("Train to Basel");
     await requestsOf().getByLabel("Amount").fill("42.5");
     await requestsOf().getByRole("radio", { name: "travel" }).check();
@@ -575,10 +596,13 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
       .setInputFiles({ name: "receipt.txt", mimeType: "text/plain", buffer: Buffer.from("Basel") });
     await requestsOf().getByRole("status").getByText("receipt.txt: done").waitFor();
     await requestsOf().getByRole("button", { name: "Submit" }).click();
+    // the run's files stay in its own view, a click away
+    await requestsOf().getByRole("button", { name: "Open the run" }).click();
     await expense.getByRole("button", { name: "Open", exact: true }).click();
     await page.getByRole("dialog").getByText("# Train to Basel").waitFor();
     await page.keyboard.press("Escape");
     await requestsOf().getByRole("button", { name: "Approve" }).click();
+    await requestsOf().waitFor({ state: "detached" });
     await expense.getByTestId("run-status").getByText("completed").waitFor();
     const downloaded = page.waitForEvent("download");
     await expense

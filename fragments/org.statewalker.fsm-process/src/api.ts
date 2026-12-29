@@ -194,7 +194,16 @@ export const EXPLORER_ACTIONS = {
 export interface LibraryProcess extends EngineLibraryProcess {
   parameters: string[];
   required: string[];
+  /** Each parameter's JSON Schema, as the process declares it. */
+  properties: Record<string, ParameterProperty>;
 }
+/** What the Start form reads of a parameter's schema. */
+export type ParameterProperty = {
+  type?: string;
+  title?: string;
+  enum?: unknown[];
+  default?: unknown;
+};
 
 /** `run`: one run, its instances, open requests and its processes' charts. */
 export type RunModel = ExplorerModels["run"];
@@ -490,6 +499,9 @@ export const ListProcesses = command("processes", {
       description: s.string(),
       parameters: s.array(s.string()),
       required: s.array(s.string()),
+      properties: s.record(s.unknown(), {
+        description: "Each parameter's JSON Schema, by its name",
+      }),
     }),
     { description: "The processes the caller may start, with their parameters" },
   ),

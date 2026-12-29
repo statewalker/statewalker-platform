@@ -79,6 +79,7 @@
   "view.searching": "Поиск…",
   "view.size": "слишком большой",
   "view.slide": "слайд {slide}",
+  "view.onlyIn": "Только в {project}",
   "view.under": "В папке, например /notes/docs; пусто: везде",
   "view.unread": "Не прочитано файлов: {count}",
   "view.unreadable": "его текст здесь не прочитать",

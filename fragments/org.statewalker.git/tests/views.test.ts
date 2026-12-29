@@ -3,6 +3,9 @@
 // actions run as the member whose connection acts.
 
 import { Subscriber } from "@statewalker/core.host/testing";
+import { command, defineFragment } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
+import { Workbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { historyView, ShowHistory, type Status } from "../src/api.js";
 import { RT, start } from "./app.js";
@@ -76,4 +79,77 @@ test("a project with no repository: the view offers to make one, and checkpoints
   await tab.act(surfaceId, "init");
   await tab.until(() => (tab.model(surfaceId) as Json)?.repository === true);
   expect((tab.model(surfaceId) as Json).status.clean).toBe(true);
+});
+
+const TESTS = "test.works";
+const WorkOn = declare(TESTS).command("work-on", {
+  title: "Work on",
+  input: s.object({ uri: s.string(), user: s.string() }),
+  output: s.object({}),
+});
+/** Stands in for a file brought to the front. */
+const works = defineFragment({
+  id: TESTS,
+  title: "Works",
+  contributes: [
+    command(WorkOn, async (ctx, { uri, user }) => {
+      ctx.get(Workbench).workOn(uri, user);
+      return {};
+    }),
+  ],
+});
+
+test("a view opened for no project follows the one its member works in", async () => {
+  const { h, alice, ok } = await start([onDisk(project()), "q"], [works]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const own = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "p" });
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, {});
+  expect(surfaceId).toBe(historyView("alice", ""));
+  const m = (id = surfaceId) => tab.model(id) as Json;
+  await tab.until(() => m()?.project === "p" && m().follows && filled(m(own.surfaceId)));
+
+  await ok(alice, WorkOn, { uri: "resource://q", user: "alice" });
+  await tab.until(() => m().current === "resource://q");
+  await tab.act(surfaceId, "follow"); // what its panel does
+  await tab.until(() => m().project === "q" && m().repository === false);
+  // the one opened for a project stays there
+  await tab.act(own.surfaceId, "follow");
+  expect(m(own.surfaceId).project).toBe("p");
+
+  await tab.act(surfaceId, "pin", { on: true });
+  await ok(alice, WorkOn, { uri: "resource://p", user: "alice" });
+  await tab.act(surfaceId, "follow");
+  expect(m().project).toBe("q");
+  await tab.act(surfaceId, "pin", { on: false });
+  await tab.until(() => m().project === "p" && m().repository === true);
+  // a message written for the project shown is committed there, whatever the view follows since
+  await tab.act(surfaceId, "commit", { project: "p", message: "mine" });
+  await tab.until(() => m().commits?.length === 2);
+});
+
+test("a project's folder in a repository's storage shows that repository", async () => {
+  const dir = project();
+  put(dir, "site/.project/manifest.json", JSON.stringify({ name: "site" }));
+  const { h, alice, ok } = await start([onDisk(dir)], [works]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  await ok(alice, WorkOn, { uri: "resource://p/site", user: "alice" });
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, {});
+  await tab.until(() => (tab.model(surfaceId) as Json)?.repository === true);
+  expect((tab.model(surfaceId) as Json).project).toBe("p");
+  // chosen here, the folder itself is shown, and stays (to make a repository of it)
+  await tab.act(surfaceId, "project", { name: "resource://p/site" });
+  await tab.act(surfaceId, "follow"); // what its panel does
+  expect((tab.model(surfaceId) as Json).project).toBe("resource://p/site");
+  await ok(alice, ShowHistory, {}); // View › Git again
+  await tab.act(surfaceId, "refresh");
+  expect((tab.model(surfaceId) as Json).project).toBe("resource://p/site");
+});
+
+test("a storage whose name has a percent sign is shown by its name", async () => {
+  const { h, alice, ok } = await start([{ ...onDisk(project()), name: "a/50% off" }]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, {
+    project: "a/50% off",
+  });
+  await tab.until(() => String((tab.model(surfaceId) as Json)?.title).endsWith(": 50% off"));
 });

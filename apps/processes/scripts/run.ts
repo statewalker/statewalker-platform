@@ -101,7 +101,7 @@ else if (command === "screenshots") {
     },
     // at phone width: one view at a time
     { name: "4-phone", query: processes, viewport: { width: 390, height: 800 } },
-    // a run's request as a view of its own, announced by a notification (#788)
+    // a run's request as a view of its own (#788)
     {
       name: "5-request",
       query: processes,
@@ -110,11 +110,10 @@ else if (command === "screenshots") {
           process: "review",
           params: { title: "Q4 report" },
         });
-        await page.getByText("review r0001 asks: Approve this?").first().waitFor();
         await page.getByTestId("request-run-status").waitFor();
       },
     },
-    // the same at phone width: the notification's Open brings the request to the front
+    // the same at phone width: the notification's Open, in the bell, brings it to the front
     {
       name: "6-request-phone",
       query: processes,
@@ -124,8 +123,9 @@ else if (command === "screenshots") {
           process: "review",
           params: { title: "Q4 report" },
         });
-        await page.getByText("review r0001 asks: Approve this?").first().waitFor();
-        await page.getByRole("button", { name: "Open", exact: true }).first().click();
+        await page.getByRole("button", { name: /^Notifications/ }).click();
+        await page.getByText("review r0001 asks: Approve this?").waitFor();
+        await page.getByRole("menuitem", { name: "Open", exact: true }).click();
         await page.getByTestId("request-run-status").waitFor();
       },
     },

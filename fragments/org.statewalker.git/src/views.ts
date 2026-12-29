@@ -10,12 +10,15 @@
 import {
   type CommandFailure,
   type Ctx,
+  changeWhen,
   Projects,
+  shownPath,
   Views,
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { ProjectChanges } from "@statewalker/system.files/api";
+import { ProjectChosen, Workbench, type WorkbenchApi } from "@statewalker/system.workbench/api";
 import {
   type Branches,
   type Checkpoint,
@@ -70,6 +73,35 @@ async function projectsOf(ctx: Ctx): Promise<string[]> {
         .filter((uri) => !roots.has(uri))
     : [];
   return [...mounts.map((m) => m.name), ...folders.sort()];
+}
+
+/** The workbench, where the application has one: it knows the project a member works in. */
+const workbench = ({ workspace }: Ctx): WorkbenchApi | undefined =>
+  workspace.registry.has(Workbench.id) ? workspace.require(Workbench) : undefined;
+
+/** The project a view shows that was opened for none: the one it stays on (`pinned`), the one its
+ * member works in, the one it shows (`shown`), or the first; undefined with no storage at all. A
+ * project's folder in a storage kept in one repository is that repository's. */
+async function followed(
+  ctx: Ctx,
+  user: string,
+  { pinned, shown }: { pinned?: unknown; shown?: unknown } = {},
+): Promise<string | undefined> {
+  const projects = await projectsOf(ctx);
+  const mounts = ctx.workspace.mounts();
+  const uri = workbench(ctx)?.projectOf(user);
+  const works = mounts.find((m) => m.root === uri)?.name ?? uri;
+  const found = [pinned, works, shown].find((p) => typeof p === "string" && projects.includes(p));
+  // the one shown already stays: chosen in this view, perhaps, to make a repository of it
+  if (typeof found !== "string" || found !== works || found === pinned || found === shown)
+    return (found as string | undefined) ?? projects[0];
+  const around = mounts.find((m) => found.startsWith(`${m.root}/`))?.name;
+  const tracked = (project: string) =>
+    ctx.runtime.run(GetStatus, { project }).then(
+      () => true,
+      () => false,
+    );
+  return around && !(await tracked(found)) && (await tracked(around)) ? around : found;
 }
 
 /** The history views open per workspace (id -> its project's folder URI), and the change
@@ -151,14 +183,19 @@ export async function dataOf(
   };
 }
 
-/** Opens (or brings back) the caller's view of `project`, filled as the caller. */
-export async function showHistory(ctx: Ctx, user: string, project: string) {
+/** Opens (or brings back) the caller's view of `project`, filled as the caller; with none named,
+ * their view that follows the project they work in. Undefined when there is none to show. */
+export async function showHistory(ctx: Ctx, user: string, name?: string) {
   const views = ctx.get(Views);
-  const id = historyView(user, project);
+  const id = historyView(user, name ?? "");
+  const shown = await views.get(id);
+  const at = { pinned: shown?.fields.pinned, shown: shown?.data.project };
+  const project = name ?? (await followed(ctx, user, at));
+  if (!project) return undefined;
   const surfaceId = await views.open({
     id,
     type: HISTORY_TYPE,
-    params: { ...(user ? { user } : {}), project },
+    params: { ...(user ? { user } : {}), ...(name ? { project: name } : {}) },
   });
   await views.update(id, await dataOf(ctx, project));
   watch(ctx, surfaceId, projectOf(ctx, project).root);
@@ -171,10 +208,11 @@ export const views = () => {
   const acting =
     (fn: (ctx: Ctx, project: string, input: Record<string, unknown>) => Promise<unknown>) =>
     async ({ object, input, ctx }: ActionContext) => {
-      const project = String(
-        object.data.project ?? (object.params as { project?: string }).project,
-      );
       const given = (input ?? {}) as Record<string, unknown>;
+      // the project the page showed: the view may have followed its member to another since
+      const project = String(
+        given.project ?? object.data.project ?? (object.params as { project?: string }).project,
+      );
       let error = "";
       try {
         await fn(ctx, project, given);
@@ -185,6 +223,19 @@ export const views = () => {
       Object.assign(object.data, await dataOf(ctx, project, selected));
       if (error) object.data.error = error;
     };
+  const userOf = (object: ActionContext["object"]) =>
+    String((object.params as { user?: string } | undefined)?.user ?? "");
+  const shows = async ({ object, ctx }: Pick<ActionContext, "object" | "ctx">, project: string) => {
+    Object.assign(object.data, await dataOf(ctx, project));
+    watch(ctx, object.id, projectOf(ctx, project).root);
+  };
+  /** Shows the project a view opened for none follows. */
+  const follow = async ({ object, ctx }: Pick<ActionContext, "object" | "ctx">) => {
+    if ((object.params as { project?: string }).project) return;
+    const at = { pinned: object.fields.pinned, shown: object.data.project };
+    const project = await followed(ctx, userOf(object), at);
+    if (project && project !== object.data.project) await shows({ object, ctx }, project);
+  };
   return [
     viewType({
       type: HISTORY_TYPE,
@@ -192,6 +243,9 @@ export const views = () => {
       icon: "git-branch",
       // under the explorer: committing goes on beside the editors, never over them
       place: { zone: "side" },
+      // the project it stays on, whatever its member works in ("" or none: it follows them)
+      fields: ["pinned"],
+      on: [changeWhen(ProjectChosen, ({ user }, p) => !p.project && user === (p.user ?? ""))],
       data: [
         "title",
         "labels",
@@ -208,16 +262,26 @@ export const views = () => {
         "comparable",
         "error",
         "stale",
+        "follows",
+        "current",
       ],
       async load(object, ctx) {
         const labels = await labelsOf(ctx);
-        const project = String((object.params as { project?: string })?.project ?? "");
+        const own = String((object.params as { project?: string })?.project ?? "");
+        const project = String(object.data.project || own);
+        // opened for no project: the panel, as its member, follows the one they work in
+        object.data.follows = !own;
+        object.data.current = own ? "" : (workbench(ctx)?.projectOf(userOf(object)) ?? "");
         object.data.labels = labels;
         // the tab's title: the type's ("Git", translated as `views.history`) and the project
-        object.data.title = `${object.data.title ?? labels["view.title"]}: ${project}`;
-        object.data.project ??= project;
+        const name = shownPath(project).split("/").pop();
+        const title = object.data.title ?? labels["view.title"];
+        object.data.title = name ? `${title}: ${name}` : title;
+        object.data.project ||= project;
       },
       components: () => [{ id: "root", component: GIT_PANEL }],
+      // a viewer's view follows them too
+      readerActions: ["refresh", "select", "follow", "project", "pin"],
       actions: {
         refresh: acting(async () => {}),
         select: acting(async () => {}),
@@ -249,11 +313,22 @@ export const views = () => {
         restoreCheckpoint: acting((ctx, project, { id }) =>
           ctx.runtime.run(RestoreCheckpoint, { project, id: String(id) }),
         ),
-        /** Another project: the view shows it from now on. */
+        /** Another project: the view shows it from now on, and the views that follow its member
+         * too, unless it was opened for a project or stays on one. */
         project: async ({ object, input, ctx }) => {
           const project = String((input as { name?: unknown })?.name ?? "");
-          Object.assign(object.data, await dataOf(ctx, project));
-          watch(ctx, object.id, projectOf(ctx, project).root);
+          await shows({ object, ctx }, project);
+          if ((object.params as { project?: string }).project) return;
+          if (object.fields.pinned) object.fields.pinned = project;
+          else workbench(ctx)?.workOn(projectOf(ctx, project).root, userOf(object));
+        },
+        /** Its member works in another project, or the view has shown none yet. */
+        follow,
+        /** Stays on the project shown (`on`), or follows its member again. */
+        pin: async (action) => {
+          const { object, input } = action;
+          object.fields.pinned = input.on === true ? String(object.data.project ?? "") : "";
+          await follow(action);
         },
       },
     }),

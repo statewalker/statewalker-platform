@@ -19,6 +19,7 @@ import {
   LIBRARY_TYPE,
   type LibraryProcess,
   viewPrefixes as P,
+  type ParameterProperty,
   processUri,
   REQUEST_COMPONENT,
   REQUEST_TYPE,
@@ -244,6 +245,36 @@ const onItsRequest = (context: Action): Action => ({
 /** Where the run view keeps the files staged for a request: by its instance and key. */
 const stagedKey = (instance: string, key: string) => `${instance}/${key}`;
 
+/** Whether the engine reads a parameter's draft as JSON: one whose schema names no single kind of
+ * value, as a list, an object, or a choice that names no kind. */
+const isJson = ({ type }: ParameterProperty) =>
+  !["string", "number", "integer", "boolean"].includes(type as string);
+/** A parameter's value as its draft has it. */
+const drafted = (property: ParameterProperty, value: unknown) =>
+  isJson(property) ? JSON.stringify(value) : String(value);
+
+/** One parameter of the Start form, by its property in the process's schema: a checkbox for a yes
+ * or no, a choice of the values named, a number, longer text for a value that is JSON, or text. */
+function parameterField(name: string, property: ParameterProperty = {}): ReturnType<typeof field> {
+  const id = draftId(name);
+  const label = bind(`/labels/${name}`);
+  const value = bind(`/${draftField(name)}`);
+  if (property.enum)
+    return {
+      id,
+      component: "ChoicePicker",
+      label,
+      variant: "mutuallyExclusive",
+      options: property.enum.map((v) => ({ label: String(v), value: drafted(property, v) })),
+      value,
+    };
+  if (property.type === "boolean") return { id, component: "CheckBox", label, value };
+  if (property.type === "number" || property.type === "integer")
+    return field(id, label, value, "number");
+  const long = property.type === "object" || property.type === "array";
+  return field(id, label, value, long ? "longText" : "shortText");
+}
+
 const draftField = (parameter: string) => `draft/${parameter}`;
 const draftId = (parameter: string) => `draft.${part(parameter)}`;
 const parametersOf = (object: View): string[] => object.data.process?.parameters ?? [];
@@ -299,8 +330,11 @@ export const views = [
         );
         const process = processes.find((p) => p.name === object.params.process);
         if (!process) throw new RangeError(`No process ${object.params.process} to start`);
-        const { name, hash, version, description, parameters, required } = process;
-        object.data.process = { name, hash, version, description, parameters, required };
+        const { name, hash, version, description, parameters, required, properties } = process;
+        object.data.process = {
+          ...{ name, hash, version, description, parameters, required, properties },
+        };
+        const said = (p: string) => fieldLabel(properties[p]?.title ?? p);
         object.data.labels = {
           start: await scope.t("start.start", "Start"),
           ...Object.fromEntries(
@@ -308,13 +342,17 @@ export const views = [
               parameters.map(async (p) => [
                 p,
                 required.includes(p)
-                  ? await scope.t("start.required", "{name} (required)", { name: fieldLabel(p) })
-                  : fieldLabel(p),
+                  ? await scope.t("start.required", "{name} (required)", { name: said(p) })
+                  : said(p),
               ]),
             ),
           ),
         };
-        for (const p of parameters) object.fields[draftField(p)] ??= "";
+        for (const p of parameters) {
+          const { default: value, ...property } = properties[p] ?? {};
+          const draft = value !== undefined && isJson(property) ? drafted(property, value) : value;
+          object.fields[draftField(p)] ??= draft ?? "";
+        }
       });
     },
     components: (object) => [
@@ -327,9 +365,7 @@ export const views = [
       ]),
       text("title", bind("/title"), "h4"),
       text("description", bind("/process/description"), "caption"),
-      ...parametersOf(object).map((p) =>
-        field(draftId(p), bind(`/labels/${p}`), bind(`/${draftField(p)}`)),
-      ),
+      ...parametersOf(object).map((p) => parameterField(p, object.data.process?.properties?.[p])),
       row("actions", ["start"]),
       ...act("start", bind("/labels/start"), A.start, {}, "primary"),
       text("status", bind("/status"), "caption"),
@@ -339,7 +375,11 @@ export const views = [
         await guarded(object, async () => {
           const who = toStart(callerOf(scope), object.params.process);
           const params = Object.fromEntries(
-            parametersOf(object).map((p) => [p, object.fields[draftField(p)]]),
+            parametersOf(object).map((p) => {
+              const draft = object.fields[draftField(p)];
+              // a choice's value is a list of one (A2UI's ChoicePicker)
+              return [p, Array.isArray(draft) ? (draft[0] ?? "") : draft];
+            }),
           );
           const run = await scope.get(Engine).start(who, object.params.process, params);
           await openFor(scope, RUN_TYPE, (u) => viewIds.run(u, run.run), { run: run.run });

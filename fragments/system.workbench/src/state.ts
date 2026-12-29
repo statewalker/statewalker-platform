@@ -27,6 +27,7 @@ import {
   type MemberText,
   type NotificationAction,
   type NotifyOptions,
+  ProjectChosen,
   SETTINGS_VIEW,
   WORKBENCH_VIEW,
   type WorkbenchApi,
@@ -55,6 +56,8 @@ export interface Notification {
   actions?: NotificationAction[];
   /** Listed by the page's bell, with no toast. */
   quiet?: true;
+  /** What it is about (`NotifyOptions.key`). */
+  key?: string;
 }
 
 type Focused = { id: string; n: number };
@@ -132,10 +135,13 @@ export class WorkbenchState implements WorkbenchApi {
     return {
       ask: (spec) => all.#ask({ ...spec, answeredBy: audience(spec) ?? user }, page),
       notify: (...given) => all.notify(...given),
+      withdraw: (...given) => all.withdraw(...given),
       focus: (...given) => all.focus(...given),
       moved: (...given) => all.moved(...given),
       focusOutput: (...given) => all.focusOutput(...given),
       onActive: (listener) => all.onActive(listener),
+      projectOf: (user) => all.projectOf(user),
+      workOn: (...given) => all.workOn(...given),
       get active() {
         return all.active;
       },
@@ -159,7 +165,10 @@ export class WorkbenchState implements WorkbenchApi {
   }
 
   notify(level: Level, message: string | MemberText, options?: NotifyOptions): void {
-    const actions = options?.actions?.length ? { actions: options.actions } : {};
+    const more = {
+      ...(options?.actions?.length ? { actions: options.actions } : {}),
+      ...(options?.key ? { key: options.key } : {}),
+    };
     const user = options?.user || undefined;
     // the texts are worked out now, whatever the setting says: a sender may count on its
     // function having been called
@@ -167,7 +176,7 @@ export class WorkbenchState implements WorkbenchApi {
     const to = (member: string | undefined, text: string) =>
       notes.push({
         member,
-        note: { id: `note-${++this.#next}`, level, message: text, at: Date.now(), ...actions },
+        note: { id: `note-${++this.#next}`, level, message: text, at: Date.now(), ...more },
       });
     if (typeof message === "string") to(user, message);
     else this.#each(message, user, to);
@@ -189,9 +198,20 @@ export class WorkbenchState implements WorkbenchApi {
   }
 
   #add(note: Notification, member?: string): void {
-    if (member === undefined) this.notifications = [...this.notifications, note].slice(-KEEP);
-    else this.#mine.set(member, [...(this.#mine.get(member) ?? []), note].slice(-KEEP));
+    const others = (notes: Notification[]) => notes.filter((n) => !note.key || n.key !== note.key);
+    if (member === undefined)
+      this.notifications = [...others(this.notifications), note].slice(-KEEP);
+    else this.#mine.set(member, [...others(this.#mine.get(member) ?? []), note].slice(-KEEP));
     this.#show(member);
+  }
+
+  withdraw(key: string, user?: string): void {
+    const notes = user ? this.notificationsOf(user) : this.notifications;
+    const kept = notes.filter((n) => n.key !== key);
+    if (kept.length === notes.length) return;
+    if (user) this.#mine.set(user, kept);
+    else this.notifications = kept;
+    this.#show(user || undefined);
   }
 
   /** The text `message` gives each member served now (or `user` alone). */
@@ -233,7 +253,11 @@ export class WorkbenchState implements WorkbenchApi {
 
   /** The page's tabs show `open`: what no page shows any more, and what none shows. */
   async pageTabs(page: string, open: readonly string[], user?: string, leaving?: boolean) {
-    const views = await this.#workspace.require(Views).list();
+    const hub = this.#workspace.require(Views);
+    // the member's own view: what a page tells that a reader may tell too goes there
+    if (user && !leaving)
+      await hub.open({ id: dialogsView(user), type: DIALOGS_TYPE, params: { user } });
+    const views = await hub.list();
     // a page came or goes: what the one gone was asked is asked on the others
     const asked = this.#dialogs.filter((d) => d.page && user && audience(d.spec) === user);
     if (leaving) for (const d of asked) if (d.page === page) delete d.page;
@@ -280,6 +304,18 @@ export class WorkbenchState implements WorkbenchApi {
     if (surfaceId === this.active) return;
     this.active = surfaceId;
     for (const listener of this.#onActive) listener(surfaceId);
+  }
+
+  #projects = new Map<string, string>();
+
+  projectOf(user: string): string | undefined {
+    return this.#projects.get(user);
+  }
+
+  workOn(uri: string, user: string): void {
+    if (this.#projects.get(user) === uri) return;
+    this.#projects.set(user, uri);
+    this.#workspace.publish(ProjectChosen, { user });
   }
 
   /** The dialog waiting longest for `user` (their dialogs view), or (without `user`) for anyone

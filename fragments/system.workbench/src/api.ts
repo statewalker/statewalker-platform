@@ -128,6 +128,9 @@ export interface NotifyOptions {
   /** The setting that says how this kind shows (its full key; `NOTICES_GROUP`, `NOTICE_CHOICES`).
    * A toast when absent. */
   setting?: string;
+  /** What it is about, for its sender: it takes the place of an earlier one of the same key, and
+   * `withdraw` takes it back. Namespace it with the fragment's id. */
+  key?: string;
 }
 
 /** A member's page: `page` is what the page sends with each `run` action, and a call's
@@ -157,6 +160,8 @@ export interface WorkbenchApi {
    * own pages alone, and nothing where it gives undefined: a notice about what some members may
    * not see (statewalker-platform#415). Each member keeps their last 20. */
   notify(level: Level, message: string | MemberText, options?: NotifyOptions): void;
+  /** Takes back the notification of `key` (with `user`, that member's own): what it told of is over. */
+  withdraw(key: string, user?: string): void;
   /** Brings a view to the front on every connection's page (an editor opened again); with `on`,
    * on that page of that member alone (every page of theirs without `page`), and no other member
    * is told the view's id. A file's editor opens there in a tab. */
@@ -171,6 +176,12 @@ export interface WorkbenchApi {
   readonly active: string | null;
   /** Called with each view a page brings to the front; returns what stops it. */
   onActive(listener: (surfaceId: string) => void): () => void;
+  /** The project `user` works in, by its folder's URI: that of the file they last brought to the
+   * front, or the one they chose since (`workOn`). Undefined until then, and after a restart. The
+   * views of a member that show one project follow it (`ProjectChosen`). */
+  projectOf(user: string): string | undefined;
+  /** `user` chose the project at `uri` in a view: their views that follow show it. */
+  workOn(uri: string, user: string): void;
 }
 
 export const Workbench = adapter<WorkbenchApi>("api");
@@ -407,3 +418,5 @@ export const Notify = command("notify", {
 export const WorkbenchChanged = change<Record<string, never>>("workbench-changed");
 /** A member's dialogs or notifications changed: the members' dialogs views reload. */
 export const DialogsChanged = change<{ user: string }>("dialogs-changed");
+/** The project a member works in changed (`WorkbenchApi.projectOf`). */
+export const ProjectChosen = change<{ user: string }>("project-chosen");

@@ -222,9 +222,14 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
     const timer = setTimeout(() => setTurned((n) => n + 1), PREPARING_MS);
     return () => clearTimeout(timer);
   }, [idle, reading]);
-  const search = (how: { byPattern: boolean; matchCase: boolean }) => {
+  const search = (how: { byPattern: boolean; matchCase: boolean }, where = under) => {
     if (idle || busy) return;
-    run("search", { query, under, ...(how.byPattern ? how : {}) });
+    run("search", { query, under: where, ...(how.byPattern ? how : {}) });
+  };
+  /** Another place to search: what is typed is searched there at once. */
+  const searchUnder = (where: string) => {
+    setUnder(where);
+    search({ byPattern, matchCase }, where);
   };
   /** Another way to search: what is typed is searched so at once. */
   const choose = (choice: { byPattern?: boolean; matchCase?: boolean }) => {
@@ -236,6 +241,9 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
     e.preventDefault();
     search({ byPattern, matchCase });
   };
+  // the project worked in: one press searches it alone, another everywhere again
+  const current = String(model.current ?? "");
+  const inCurrent = !!current && under.trim().replace(/\/+$/, "") === current;
   const queryLabel = byPattern ? labels.patternQuery : labels.query;
   return (
     // a scroll area lays its content out as a table, as wide as its longest line
@@ -278,6 +286,18 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
                   Aa
                 </span>
                 {labels.matchCase}
+              </Toggle>
+            )}
+            {current && (
+              <Toggle
+                size="sm"
+                variant="outline"
+                pressed={inCurrent}
+                disabled={busy}
+                onPressedChange={(on) => searchUnder(on ? current : "")}
+              >
+                <Icon name="folder" plain />
+                {fill(labels.onlyIn, { project: current.slice(current.lastIndexOf("/") + 1) })}
               </Toggle>
             )}
           </div>

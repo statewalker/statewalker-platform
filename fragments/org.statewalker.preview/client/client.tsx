@@ -13,11 +13,13 @@ import {
   AlertDescription,
   Badge,
   Button,
+  Icon,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Toggle,
 } from "@statewalker/core.ui.view-shadcn";
 import {
   APP_SERVICE_KEY,
@@ -43,6 +45,10 @@ interface Model {
   version?: number;
   /** The change stream's batch that last changed which projects there are: the list is read again. */
   stale?: number;
+  /** The project the member works in, which the view follows. */
+  current?: string;
+  /** The project it stays on instead. */
+  pinned?: string;
   error?: string;
 }
 
@@ -130,6 +136,13 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     if (m.stale) runOn(client, surfaceId, "projects", {});
   }, [m.stale, client, surfaceId]);
 
+  // told of the project worked in, or shown again with none read yet: read as this member
+  const { project = "", pinned, current } = m;
+  useEffect(() => {
+    if (!project || (!pinned && current && current !== project))
+      runOn(client, surfaceId, "follow", {});
+  }, [project, pinned, current, client, surfaceId]);
+
   const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
   return (
     <div className="flex h-full flex-col gap-2 p-2">
@@ -146,6 +159,18 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
             ))}
           </SelectContent>
         </Select>
+        {(m.projects?.length ?? 0) > 1 ? (
+          <Toggle
+            size="sm"
+            variant="outline"
+            aria-label={t("view.pin", "Stay on this project")}
+            title={t("view.pin", "Stay on this project")}
+            pressed={!!m.pinned}
+            onPressedChange={(on) => act("pin", { on })}
+          >
+            <Icon name="pin" plain />
+          </Toggle>
+        ) : null}
         <Button size="sm" variant="outline" onClick={() => setReloads((n) => n + 1)}>
           {t("view.reload", "Reload")}
         </Button>

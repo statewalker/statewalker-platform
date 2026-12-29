@@ -204,6 +204,9 @@ const front = {
   listeners: new Set<() => void>(),
   set(client: ClientStub, id: string) {
     if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id });
+    // and to their own view, which a member who only reads may use too: the project they work in
+    const own = client.surfaceIds().find((one) => one.startsWith(DIALOGS_VIEW_PREFIX));
+    if (own) runOn(client, own, "activate", { id });
     if (id === front.id) return;
     front.id = id;
     const file = fileOf(id);

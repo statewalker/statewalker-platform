@@ -10,7 +10,8 @@
 //               keeps it, so a page that connects again, even after the runtime slept, gets it
 //               back. An admin opens one from the runs or the run (`open-request`).
 //   notify      the addressee is told once per request (`Workbench.notify`, theirs alone), with a
-//               button that opens it; the instance keeps which requests were told, so a request is
+//               button that opens it: in the bell, since its view opens by itself (the setting
+//               `notify` makes it a toast), and taken back once it is answered; the instance keeps which requests were told, so a request is
 //               told once whether the runtime half hears of it after an act or a timer.
 //   when        after every act and when the instance says its runs moved by themselves (its
 //               alarm), each announced as `RunsChanged`, and at the runtime's start; the alarm
@@ -39,9 +40,12 @@ import { type RequestRef, viewIds } from "./views.js";
 const same = (q: AddressedRequest, p: Partial<RequestRef>) =>
   q.run === p.run && q.instance === p.instance && q.key === p.key;
 
+/** What a request's notification is about: it is taken back once the request is answered. */
+const noteKey = (q: Partial<RequestRef>) => `${ID}/${q.run}/${q.instance}/${q.key}`;
+
 /** Opens each open request's view for its addressee, closes those answered, and tells each
  * addressee of their new requests. */
-async function sync(scope: Ctx) {
+async function sync(scope: Ctx, told: Map<string, string>) {
   const { workspace } = scope;
   // the runtime's own work: its own adapter and the runtime's views, as the runtime
   const { open, fresh } = await scope.get(Engine).requests();
@@ -61,16 +65,24 @@ async function sync(scope: Ctx) {
       })
       .catch((e) => console.error(`${ID}: a request's view did not open:`, e));
   }
+  const workbench = workspace.get(Workbench);
   for (const id of await views.list()) {
     if (!id.startsWith(viewPrefixes.request)) continue;
     const params = (await views.get(id))?.params as Partial<RequestRef> | undefined;
     if (params && !open.some((q) => same(q, params))) views.close(id);
   }
-  const workbench = workspace.get(Workbench);
+  // what a notification told of is over: it goes from the bell
+  const waiting = new Set(open.map(noteKey));
+  for (const [key, user] of told) {
+    if (waiting.has(key)) continue;
+    told.delete(key);
+    workbench?.withdraw(key, user);
+  }
   if (!workbench || !fresh.length) return;
   const t = await workspace.require(L10n).translator(ID);
   for (const q of fresh) {
     if (hidden(q)) continue;
+    told.set(noteKey(q), q.owner);
     workbench.notify(
       "info",
       t("notify.request", "{process} {run} asks: {message}", {
@@ -80,6 +92,7 @@ async function sync(scope: Ctx) {
       }),
       {
         user: q.owner,
+        key: noteKey(q),
         setting: `${ID}/notify`,
         actions: [
           {
@@ -98,9 +111,11 @@ export function startRequests(scope: Ctx): () => void {
   const { workspace } = scope;
   // one sync at a time, each reading the requests when its turn comes
   let syncing = Promise.resolve();
+  // the notifications sent and not taken back, by their key: whose (kept, as they are, in memory)
+  const told = new Map<string, string>();
   const next = () => {
     syncing = syncing
-      .then(() => sync(scope))
+      .then(() => sync(scope, told))
       .catch((e) => console.error(`${ID}: its requests were not brought in line:`, e));
     return syncing;
   };

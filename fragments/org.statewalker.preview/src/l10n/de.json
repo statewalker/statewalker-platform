@@ -6,6 +6,7 @@
   "view.noprojects": "Kein Projekt für die Vorschau.",
   "view.nosessions": "Hier gibt es keinen Sitzungs-Ursprung: Der Host der Seite stellt keinen bereit, also ist keine Vorschau möglich.",
   "view.open": "In neuem Tab öffnen",
+  "view.pin": "Bei diesem Projekt bleiben",
   "view.project": "Projekt",
   "view.reload": "Neu laden",
   "views.preview": "Vorschau"

@@ -6,7 +6,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
 import { dialogsView, SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
-import { NOTIFIER, NotifyKind, NotifySeen, NotifyTo, start } from "./app.js";
+import { NOTIFIER, NotifyKind, NotifySeen, NotifyTo, start, Withdraw } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
 type Json = any;
@@ -101,4 +101,17 @@ test("a kind's setting: shown, listed alone (quiet), or not kept at all", async 
     ["shown", undefined],
     ["listed", true],
   ]);
+});
+
+test("one of the same key takes the place of the last, and is taken back once it is over", async () => {
+  const { app, bob, notes } = await members();
+  const texts = () => notes(bob, dialogsView("bob")).map((n) => n.message);
+  await app.run(NotifyTo, { message: "other", user: "bob" });
+  await app.run(NotifyTo, { message: "one", user: "bob", key: "q" });
+  await app.run(NotifyTo, { message: "two", user: "bob", key: "q" });
+  await bob.until(() => texts().join() === "other,two");
+  // everyone's of that key is another one
+  await app.run(Withdraw, { key: "q" });
+  await app.run(Withdraw, { key: "q", user: "bob" });
+  await bob.until(() => texts().join() === "other");
 });

@@ -158,7 +158,7 @@ export const AnswerApproval = command("answer-approval", {
   errors: { unavailable: Unavailable },
 });
 /** Stops the caller's running turn: whether one was running. `thread` names the harness session
- * whose turn it is (as `RunTurn` takes it); none, their latest turn. */
+ * whose turn it is (as `RunTurn` takes it); none, their own session's. */
 export const StopTurn = command("stop", {
   title: "Stop",
   access: "read",

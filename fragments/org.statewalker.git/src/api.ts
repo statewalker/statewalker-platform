@@ -446,12 +446,14 @@ export const RestoreCheckpoint = command("checkpoint-restore", {
 /** The history view's component (the client half's). */
 export const GIT_PANEL = "GitPanel";
 export const HISTORY_TYPE = key("history");
-/** A member's history view of a project; the runtime's own work has its own. */
+/** A member's history view of a project ("": the one that follows the project they work in); the
+ * runtime's own work has its own. */
 export const historyView = (user: string, project: string) =>
   `git-${user ? `${encodeURIComponent(user)}-` : ""}${encodeURIComponent(project)}`;
 export const HISTORY_VIEW_PREFIX = "git-";
 
-/** Opens the caller's history view of a project (the first project by default). */
+/** Opens the caller's history view of a project; by default the one that follows the project they
+ * work in, the first until they work in one. */
 export const ShowHistory = command("show", {
   title: "Git",
   access: "read",

@@ -6,7 +6,13 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { Build } from "@statewalker/fragment.build/api";
-import { Delete, ReadFile } from "@statewalker/system.files/api";
+import { Delete, OpenResource, ReadFile } from "@statewalker/system.files/api";
+import {
+  dialogsView,
+  PageTabs,
+  ShowWorkbench,
+  WORKBENCH_VIEW,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { serveOutput } from "../client/serve.js";
 import { previewView, ShowPreview, sessionName } from "../src/api.js";
@@ -248,4 +254,74 @@ test("projects made and removed while the preview is open: it is marked stale, a
   await follow(at);
   await tab.until(() => model().project === second);
   expect(model().projects.map((p: Json) => p.name)).toEqual(["other"]);
+});
+
+test("the preview follows the project of the file in front, unless it stays on one", async () => {
+  const app = await project();
+  const { alice, bob, write } = app;
+  await write(alice, "resource://w/api/.project/manifest.json", JSON.stringify({ name: "api" }));
+  await write(alice, "resource://w/api/a.txt", "a\n");
+  await write(alice, "resource://w/loose.txt", "l\n");
+  const tab = new Subscriber("alice", await app.h.connectWith(alice, RT));
+  const theirs = new Subscriber("bob", await app.h.connectWith(bob, RT));
+  await app.ok(alice, ShowWorkbench, {});
+  await tab.until(() => !!tab.model(WORKBENCH_VIEW));
+  const id = previewView("alice");
+  const front = async (uri: string) => {
+    const { surfaceId } = await app.ok<{ surfaceId: string }>(alice, OpenResource, { uri });
+    await tab.until(() => tab.surfaces().includes(surfaceId));
+    await tab.act(WORKBENCH_VIEW, "activate", { id: surfaceId });
+  };
+  const m = () => tab.model(id) as Json;
+  await front(`${WEB}/src/main.ts`);
+  // opened for no project: the one worked in
+  await app.ok(alice, ShowPreview, {});
+  await tab.until(() => m()?.project === WEB);
+  await app.ok(bob, ShowPreview, {});
+  const bobs = previewView("bob");
+  await theirs.until(() => !!(theirs.model(bobs) as Json)?.project);
+
+  await front("resource://w/api/a.txt");
+  await tab.until(() => m().current === "resource://w/api");
+  await tab.act(id, "follow"); // what its panel does
+  await tab.until(() => m().name === "api");
+  // a file of no project leaves it, and nobody else's preview moved
+  await front("resource://w/loose.txt");
+  expect(m().current).toBe("resource://w/api");
+  expect((theirs.model(bobs) as Json).current).toBeFalsy();
+
+  await tab.act(id, "pin", { on: true });
+  await front(`${WEB}/src/main.ts`);
+  await tab.until(() => m().current === WEB);
+  await tab.act(id, "follow");
+  expect(m().name).toBe("api");
+  // another one asked for by name: it stays on that one from now on
+  await app.ok(alice, ShowPreview, { project: WEB });
+  await tab.until(() => m().name === "web" && m().pinned === WEB);
+  await tab.act(id, "projects");
+  expect(m().name).toBe("web");
+  await tab.act(id, "project", { project: "resource://w/api" });
+  await tab.until(() => m().name === "api");
+  await tab.act(id, "pin", { on: false });
+  await tab.until(() => m().name === "web");
+  // a project chosen here is the one worked in
+  await tab.act(id, "project", { project: "resource://w/api" });
+  await tab.until(() => m().current === "resource://w/api");
+  expect(m().name).toBe("api");
+});
+
+test("a viewer's preview follows the file in front of them too", async () => {
+  const app = await project();
+  const { carol } = app;
+  const tab = new Subscriber("carol", await app.h.connectWith(carol, RT));
+  // what a page says as it starts
+  await app.ok(carol, PageTabs, { page: "p1", open: [] });
+  const own = dialogsView("carol");
+  await tab.until(() => !!tab.model(own));
+  await app.ok(carol, ShowPreview, {});
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, OpenResource, {
+    uri: `${WEB}/src/main.ts`,
+  });
+  await tab.act(own, "activate", { id: surfaceId });
+  await tab.until(() => (tab.model(previewView("carol")) as Json)?.current === WEB);
 });

@@ -4,6 +4,7 @@
 
 export const TEXTS = {
   "view.project": "Project",
+  "view.pin": "Stay on this project",
   "view.reload": "Reload",
   "view.build": "Build",
   "view.open": "Open in a new tab",

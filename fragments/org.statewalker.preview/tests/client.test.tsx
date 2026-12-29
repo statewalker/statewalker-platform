@@ -108,3 +108,24 @@ test("nothing built yet: the panel says so", () => {
   render(<PreviewPanel {...props} />);
   expect(screen.getByText(TEXTS["view.nooutput"])).toBeTruthy();
 });
+
+test("the panel reads the project worked in, unless it stays on one", () => {
+  setOpener(undefined);
+  const projects = [
+    { uri: WEB, name: "web" },
+    { uri: "resource://w/api", name: "api" },
+  ];
+  const view = { ...model("pv-4"), projects, current: "resource://w/api" };
+  const following = clientWith("preview-dan", view);
+  const { unmount } = render(<PreviewPanel {...following.props} />);
+  expect(following.run).toHaveBeenCalledWith("preview-dan", { name: "follow", context: {} });
+  fireEvent.click(screen.getByLabelText("Stay on this project"));
+  expect(following.run).toHaveBeenLastCalledWith("preview-dan", {
+    name: "pin",
+    context: { on: true },
+  });
+  unmount();
+  const staying = clientWith("preview-eve", { ...view, pinned: WEB });
+  render(<PreviewPanel {...staying.props} />);
+  expect(staying.run).not.toHaveBeenCalled();
+});
