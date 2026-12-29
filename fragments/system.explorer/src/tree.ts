@@ -5,13 +5,14 @@
 // a storage can be mounted in it, and nothing else. The explorers and the file panels show this
 // tree. A folder is named by its URI, the top by "".
 
-import type { Mount, Workspace } from "@statewalker/core.sdk";
+import type { Ctx, Mount, Workspace } from "@statewalker/core.sdk";
 import {
   type FilesSpec,
   ProjectFiles,
   type StorageType,
   StorageTypes,
 } from "@statewalker/system.files/api";
+import { L10n } from "@statewalker/system.l10n/api";
 import { kindOf, locate, nameOf, within } from "./paths.js";
 
 /** The top of the tree. */
@@ -147,17 +148,55 @@ function described(kind: StorageType | undefined, spec: FilesSpec): string | und
   }
 }
 
+/** A mount's spec and its kind of storage (undefined when none known here opens it), with the
+ * fragment that contributes the kind. */
+function kindOfMount(workspace: Workspace, mount: Mount) {
+  const spec: FilesSpec = mount.require(ProjectFiles).spec;
+  const kinds = workspace.registry.match(workspace, StorageTypes.id).flatMap((p) => {
+    const kind = p.create(workspace) as StorageType | undefined;
+    return kind?.backend === spec.backend ? [{ kind, source: p.source }] : [];
+  });
+  return { spec, ...(kinds.find((k) => k.kind.id === spec.type) ?? kinds[0]) };
+}
+
 /** How a mount's storage looks: its kind's icon and what the kind says of it ("s3: photos"). A
  * storage of no kind known here is named by its backend. */
 export function storageOf(workspace: Workspace, mount: Mount): { icon: string; text: string } {
-  const spec: FilesSpec = mount.require(ProjectFiles).spec;
-  const kinds = workspace.registry
-    .match(workspace, StorageTypes.id)
-    .flatMap((p) => (p.create(workspace) as StorageType | undefined) ?? [])
-    .filter((t) => t.backend === spec.backend);
-  const kind = kinds.find((t) => t.id === spec.type) ?? kinds[0];
+  const { spec, kind } = kindOfMount(workspace, mount);
   return {
     icon: kind?.icon ?? "folder",
     text: described(kind, spec) ?? `${spec.backend}${spec.root ? `: ${spec.root}` : ""}`,
   };
+}
+
+/** Why `mount`'s storage failed, in the words its kind has for it (what to change), else as it
+ * came. */
+export async function explained(ctx: Ctx, mount: Mount, message: string): Promise<string> {
+  try {
+    const { spec, kind, source } = kindOfMount(ctx.workspace, mount);
+    if (!kind?.explain || !source) return message;
+    const say = await ctx.get(L10n).translator(source);
+    const texts = {
+      t: async (key: string, english: string, params?: Record<string, unknown>) =>
+        say(key, english, params),
+    };
+    return await kind.explain(texts, spec, message);
+  } catch {
+    return message;
+  }
+}
+
+/** Why each mount whose storage does not answer now does not, by its root: each is listed once. */
+export async function silent(ctx: Ctx): Promise<Record<string, string>> {
+  const found = await Promise.all(
+    ctx.workspace.mounts().map(async (mount) => {
+      try {
+        for await (const _ of mount.require(ProjectFiles).files.list("/")) break;
+        return [];
+      } catch (e) {
+        return [[mount.root, await explained(ctx, mount, String((e as Error)?.message ?? e))]];
+      }
+    }),
+  );
+  return Object.fromEntries(found.flat());
 }

@@ -6,7 +6,7 @@
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { FilesTree } from "../client/files-components.js";
+import { FilesTree, MountsTable } from "../client/files-components.js";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -208,6 +208,28 @@ it("says why a storage does not answer, with what mends it", () => {
     name: "run",
     context: { command: "system.files/configure-mount", uri: "resource://s3" },
   });
+});
+
+it("says in the settings which storage does not answer, and why", () => {
+  const model = {
+    labels: { silent: "Not connected", reconnect: "Reconnect" },
+    mounts: [
+      { name: "notes", title: "Notes", mountPoint: "/notes", storage: "database" },
+      { name: "s3", title: "Archive", mountPoint: "/s3", storage: "s3: a", error: "No answer" },
+    ],
+  };
+  const run = vi.fn();
+  const client = {
+    ...{ onChange: () => () => {}, surface: () => ({ dataModel: model }), surfaceIds: () => [] },
+    ...{ model: () => model, run },
+  } as unknown as ComponentProps["client"];
+  const props = { client, surfaceId: "mounts" } as unknown as ComponentProps;
+  const { container } = render(<MountsTable {...props} />);
+  expect(run.mock.calls.map(([, a]) => a)).toMatchObject([{ name: "check" }]);
+  expect(screen.getByRole("alert").textContent).toBe("Not connected: No answer");
+  expect(container.querySelector('[data-mount="s3"]')?.contains(screen.getByRole("alert"))).toBe(
+    true,
+  );
 });
 
 it("sends the keys to the runtime and keeps the focus on the tree", () => {

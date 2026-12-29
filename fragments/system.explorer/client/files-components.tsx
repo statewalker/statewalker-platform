@@ -1224,6 +1224,10 @@ export function MountsTable(p: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels: Json = model.labels ?? {};
   const act = (name: string, context: Json) => runOn(client, surfaceId, name, context);
+  // shown again: the view stayed open in the runtime, and a storage may have gone since
+  useEffect(() => {
+    runOn(client, surfaceId, "check", {});
+  }, [client, surfaceId]);
   const button = (m: Json, icon: string, label: string, onClick: () => void) => (
     <Button
       size="icon-sm"
@@ -1246,6 +1250,12 @@ export function MountsTable(p: ComponentProps) {
               <span className="truncate text-xs text-muted-foreground">
                 {`${str(m.mountPoint)} · ${str(m.storage)}`}
               </span>
+              {m.error ? (
+                <span role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
+                  <Icon name="alert" className="mt-px size-3.5 shrink-0" />
+                  <span className="min-w-0 break-words">{`${str(labels.silent)}: ${m.error}`}</span>
+                </span>
+              ) : null}
             </span>
             {button(m, "refresh-cw", str(labels.reconnect), () =>
               mountActs(client, surfaceId, str(m.uri)).reconnect(),
