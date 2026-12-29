@@ -2305,6 +2305,18 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      '@statewalker/vcs-utils':
+        specifier: 'catalog:'
+        version: 0.15.0
+      '@statewalker/webrun-builder':
+        specifier: 'catalog:'
+        version: 0.5.1
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@statewalker/webrun-files-composite':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
         version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2321,6 +2333,9 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.4.0
