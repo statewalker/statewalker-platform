@@ -244,6 +244,7 @@ async function resolve(ctx: Ctx, wanted: Wanted[], prereleases = false) {
             requiredBy: r.requiredBy,
             now,
             development: builds.has(r.id),
+            brought: !wanted.some((w) => w.id === r.id),
           };
         }),
     );
@@ -317,7 +318,7 @@ export async function installApproved(
   if (!plan.length) return [];
   try {
     const releases: ReleaseToInstall[] = [];
-    for (const { release, manifest, digest, development } of plan) {
+    for (const { release, manifest, digest, development, brought } of plan) {
       const files: Record<string, string> = {};
       for (const { file } of manifest.files)
         files[file] ??= await offers.repositories.file(release.repository, release, file);
@@ -329,6 +330,7 @@ export async function installApproved(
           manifest: digest,
           ...(development ? { development } : {}),
         },
+        ...(brought ? { brought } : {}),
       });
     }
     await ctx.get(Fragments).install(releases, callerOf(ctx));

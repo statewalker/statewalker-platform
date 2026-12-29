@@ -22,6 +22,7 @@
   "proposal.install": "Installer {id}",
   "proposal.remove": "Supprimer {id}",
   "remove.data": "Ses données sont supprimées aussi, définitivement.",
+  "remove.along": "Ce qui est venu avec est retiré aussi : {ids}.",
   "remove.message": "Ses données restent, pour le jour où vous l’installez à nouveau.",
   "remove.title": "Supprimer {id} ?",
   "status.back": "{id} est revenu à la version {version}",

@@ -270,3 +270,74 @@ test("of two installs at once each gets its own result", async () => {
   installs[1]?.answer();
   expect(await third).toBe("installed 1");
 });
+
+/** A supervisor whose `entry` (a command) asks for new code, then answers when told. */
+function commanding() {
+  let answer = () => {};
+  let ran = () => {};
+  const asked = new Promise<void>((done) => {
+    ran = done;
+  });
+  const others: (() => void)[] = [];
+  const its = supervisor({
+    describe: () => new Promise((done) => others.push(() => done("described"))),
+    dump: { config: { id: "alice/a" } },
+    alarm: undefined,
+    entry: () => {
+      its.object.reload("alice/a", { owner: "alice", resolved });
+      ran();
+      return new Promise((done) => {
+        answer = () => done("removed");
+      });
+    },
+  });
+  return { ...its, asked, others, answer: () => answer() };
+}
+
+test("no other call that ends starts the new code while the command that asked for it runs", async () => {
+  const { object, loaded, asked, others, answer, settled } = commanding();
+  const before = object.call("describe");
+  await vi.waitFor(() => expect(others).toHaveLength(1));
+  const command = object.call("entry", ["token", "alice/a", "run", []]);
+  await asked;
+  const after = object.call("describe");
+  await vi.waitFor(() => expect(others).toHaveLength(2));
+
+  await object.alarm();
+  others[1]?.();
+  expect(await after).toBe("described");
+  others[0]?.();
+  await settled();
+  expect(loaded.map((l) => l.id)).toEqual(["runtime@"]);
+
+  answer();
+  expect(await command).toBe("removed");
+  expect(await before).toBe("described");
+  await settled();
+  expect(loaded).toHaveLength(2);
+});
+
+test("a call that began before the code changed does not bring the old code back", async () => {
+  const { object, installs, running, loaded, settled } = installing(true, true);
+  const first = object.call("install", ["y"]);
+  await running(1);
+  installs[0]?.answer();
+  await first;
+  const second = object.call("install", ["z"]);
+  await running(2);
+  // it read which code runs, and takes long to name it
+  const { subtle } = globalThis.crypto;
+  const digest = subtle.digest.bind(subtle);
+  const slow = vi.spyOn(subtle, "digest").mockImplementationOnce(async (...args) => {
+    await new Promise((done) => setTimeout(done, 30));
+    return digest(...args);
+  });
+  const late = object.call("describe");
+  expect(slow).toHaveBeenCalledOnce();
+  installs[1]?.answer();
+  await Promise.all([second, late]);
+  slow.mockRestore();
+  await settled();
+  // the host's own code, then that of each install
+  expect(loaded).toHaveLength(3);
+});

@@ -16,6 +16,7 @@ import {
   newCatalog,
   provide,
   type ReleaseToInstall,
+  Settings,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { asAgent, issueToken } from "@statewalker/core.sdk/access/tokens";
@@ -53,10 +54,12 @@ const host = {
   ...defineFragment({
     id: "org.example.host",
     title: "Host",
+    settings: { colour: "red" },
     contributes: [
       command(Do, async (ctx, { op, args = [] }) => {
         // biome-ignore lint/suspicious/noExplicitAny: whichever method the test names
         const api = ctx.get(Fragments) as any;
+        if (op === "setting") return await ctx.get(Settings).resolve("org.example.host/colour");
         // as a builder calls it, for nobody
         if (op === "follow") return await api.install((args as never[])[0] as never).catch(refused);
         if (typeof api[op as string] !== "function") return api[op as string];
@@ -83,6 +86,15 @@ const definitions: Record<string, AnyFragment> = {
     contributes: [provide(Said, { level: "workspace", create: () => "said" })],
   }),
 };
+/** An application: its views, its defaults, and what it brings. */
+definitions["org.example.suite"] = defineFragment({
+  id: "org.example.suite",
+  title: "Suite",
+  application: {
+    layout: [{ command: "org.example.host/do", zone: "side" }],
+    settings: { "org.example.host/colour": "blue" },
+  },
+});
 async function release(
   id: string,
   version: string,
@@ -170,7 +182,8 @@ async function setUp({ supervised = true } = {}) {
     );
   const stored = () =>
     (store.list("alice") as ArchiveEntry[]).map((a) => `${a.id}@${a.version}`).sort();
-  return { run, installed, stored, share: (...a: [string, never]) => cell.share(...a) };
+  const describe = async () => cell.describe();
+  return { run, describe, installed, stored, share: (...a: [string, never]) => cell.share(...a) };
 }
 
 test("releases are installed as one change, each with where it came from", async () => {
@@ -294,6 +307,43 @@ test("the owner agrees once to the builds of a repository, and to no more than t
   await run(alice, "install", [{ ...last, origin: stable }]);
   expect((await now())?.origin).toEqual(stable);
   expect(await follow(await build("4"))).toMatch(/Nobody asked/);
+});
+
+test("an application is installed with what it needs, and takes it away again", async () => {
+  const { run, installed, describe } = await setUp();
+  const suite = async (version: string, needs: string[]) => {
+    const { archive, origin } = await release("org.example.suite", version);
+    const { manifest, files } = archive as BuiltArchive;
+    const requires = needs.map((fragment) => ({
+      kind: "fragment",
+      token: fragment,
+      fragment,
+      range: "*",
+    }));
+    return { archive: { manifest: { ...manifest, requires }, files }, origin } as ReleaseToInstall;
+  };
+  const [a, b] = ["org.example.a", "org.example.b"];
+  const along = async (id: string) => ({ ...(await release(id, "1.0.0")), brought: true });
+  const all = [await suite("1.0.0", [a, b]), await along(a), await along(b)];
+  expect((await run(alice, "install", all)).error).toBeUndefined();
+  expect((await describe()).layout).toEqual([{ command: "org.example.host/do", zone: "side" }]);
+  expect((await run(alice, "setting")).value).toMatchObject({ value: "blue", from: "application" });
+  expect((await installed())[a]?.installed?.brought).toBe(true);
+  expect((await run(alice, "remove", b)).error).toMatch(/required by/);
+  await run(alice, "install", [await release(b, "1.1.0")]);
+  expect((await run(alice, "leaving", "org.example.suite")).value).toEqual([
+    "org.example.suite",
+    a,
+    b,
+  ]);
+  expect((await run(alice, "remove", "org.example.suite")).error).toBeUndefined();
+  expect(await installed()).toEqual({});
+  expect((await describe()).layout).toEqual([]);
+
+  // what the owner asked for, or another needs, stays
+  await run(alice, "install", [await suite("1.0.0", [b]), await release(b, "1.0.0")]);
+  await run(alice, "remove", "org.example.suite");
+  expect(Object.keys(await installed())).toEqual([b]);
 });
 
 test("a host that loads no code says so", async () => {

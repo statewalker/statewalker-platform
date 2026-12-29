@@ -63,6 +63,8 @@ Most of it is read from the definition and from `package.json`: a range is the o
 }
 ```
 
+`requires` also takes a fragment that the definition requires no token of: it comes along at an install. [An application](fragment-repositories.md#applications) lists its fragments that way.
+
 ### Styles
 
 `client.css` holds the Tailwind classes that the client half uses, so its views look the same in a page that was built without it. The page applies them inside that fragment's views alone, and in the menus and dialogs those open. They use the page's theme, so its brand and its dark theme apply.

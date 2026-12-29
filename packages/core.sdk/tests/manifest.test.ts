@@ -162,14 +162,18 @@ test("the author says its hosts, addresses, data version and other ranges in pac
         hosts: ["node"],
         network: ["https://api.example.org"],
         dataVersion: 3,
-        requires: { "com.acme.maps": "^2.0.0" },
+        requires: { "com.acme.maps": "^2.0.0", "com.acme.notes": "^1.0.0" },
       },
     },
   });
   expect(manifest).toMatchObject({
     hosts: ["node"],
     dataVersion: 3,
-    requires: [{ fragment: "com.acme.maps", range: "^2.0.0" }],
+    requires: [
+      { fragment: "com.acme.maps", range: "^2.0.0" },
+      // no token of it is required: an application lists its fragments this way
+      { kind: "fragment", token: "com.acme.notes", fragment: "com.acme.notes", range: "^1.0.0" },
+    ],
     permissions: { declared: { network: ["https://api.example.org"] } },
   });
 });

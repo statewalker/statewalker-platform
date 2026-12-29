@@ -272,6 +272,8 @@ export interface ResolvedFragment {
   origin?: ReleaseOrigin;
   /** Its manifest's `dataVersion`. */
   data?: number;
+  /** It came along with one that needs it (`ReleaseToInstall`). */
+  brought?: boolean;
   /** What a rollback goes back to: its archive is kept until the next update. */
   previous?: Omit<ResolvedFragment, "previous">;
 }
@@ -1678,7 +1680,9 @@ export class RuntimeCell {
   /** Installs fragments found only in the archive store, on a supervised host: their code is not
    * in this runtime's yet, so the change waits for the next code (`settle`), which the supervisor
    * starts once this call returns. Several are one change: one repository version. */
-  async #installLoaded(archives: (ArchiveEntry & Pick<ResolvedFragment, "origin" | "data">)[]) {
+  async #installLoaded(
+    archives: (ArchiveEntry & Pick<ResolvedFragment, "origin" | "data" | "brought">)[],
+  ) {
     const store = this.#store();
     const { owner, id: runtime } = this.config;
     if (this.kv.get("pending"))
@@ -1737,6 +1741,8 @@ export class RuntimeCell {
         archive: a.hash,
         ...(a.origin ? { origin: a.origin } : {}),
         ...(a.data ? { data: a.data } : {}),
+        // an update, a rollback and a new build leave that as it is
+        ...((before.archive ? before.brought : a.brought) ? { brought: true } : {}),
       };
       if (before.archive !== a.hash) {
         // what an owner uploaded is theirs to upload again; a release's is kept for a rollback, and
@@ -1958,17 +1964,17 @@ export class RuntimeCell {
    * refused. The instances' data is kept (ADR fragment-lifecycle), unless `deleteData`: then the
    * instances of the fragments that left are purged, and a later install starts empty (T4). The
    * person's confirmation is the caller's: this is an admin operation. */
-  async remove(id: string, options: { deleteData?: boolean } = {}) {
+  async remove(id: string, options: { deleteData?: boolean; along?: string[] } = {}) {
     this.#known(id);
     // what the caller named: the fragment, or the fragments a feature includes itself; never one
     // that leaves only because nothing requires it any more (system.files holds the projects)
-    const named = this.#named(id);
+    const named = [...this.#named(id), ...(options.along ?? [])];
     const present = this.fragmentIds();
     // already out (removed earlier without its data): only its data is left to delete
     const fragments =
       options.deleteData && !this.#catalog.features.has(id) && !present.includes(id)
         ? present
-        : this.#removeFromConfig(id);
+        : this.#removeFromConfig([id, ...(options.along ?? [])]);
     await this.#releaseLeft(fragments);
     if (options.deleteData) {
       for (const f of named.filter((f) => !fragments.includes(f))) {
@@ -2016,17 +2022,19 @@ export class RuntimeCell {
     return feature ? feature.includes.flatMap((x) => this.#named(x, seen)) : [id];
   }
 
-  #removeFromConfig(id: string) {
+  #removeFromConfig(ids: string[]) {
     const config = structuredClone(this.config);
-    const added = config.overlay.add.includes(id);
-    config.overlay.add = config.overlay.add.filter((x) => x !== id);
-    if (
-      (!added || this.#includes(config, id) || this.sidecarIds(config).includes(id)) &&
-      !config.overlay.exclude.includes(id)
-    )
-      config.overlay.exclude.push(id);
-    const required = this.#resolve(config).required.get(id);
-    if (required) throw new Error(`Fragment "${id}" is required by "${required.join('", "')}"`);
+    for (const id of ids) {
+      const added = config.overlay.add.includes(id);
+      config.overlay.add = config.overlay.add.filter((x) => x !== id);
+      if (
+        (!added || this.#includes(config, id) || this.sidecarIds(config).includes(id)) &&
+        !config.overlay.exclude.includes(id)
+      )
+        config.overlay.exclude.push(id);
+      const required = this.#resolve(config).required.get(id);
+      if (required) throw new Error(`Fragment "${id}" is required by "${required.join('", "')}"`);
+    }
     this.#commit(config);
     return this.fragmentIds(config);
   }
@@ -3280,7 +3288,7 @@ export class RuntimeCell {
     };
     const installed = async (
       id: string,
-      { version, archive, origin }: Omit<ResolvedFragment, "previous">,
+      { version, archive, origin, brought }: Omit<ResolvedFragment, "previous">,
     ): Promise<InstalledArchive> => {
       const stored = (await this.#store()?.call("get", [this.config.owner, id, archive, []])) as
         | StoredArchive
@@ -3291,7 +3299,32 @@ export class RuntimeCell {
         archive,
         ...(origin ? { origin } : {}),
         ...(manifest ? { manifest } : {}),
+        ...(brought ? { brought } : {}),
       };
+    };
+    /** Who says in its manifest that it needs what, of those installed: its code need not ask. */
+    const needs = async () => {
+      const out = new Map<string, string[]>();
+      for (const [id, now] of Object.entries(this.config.resolved ?? {}))
+        if (this.#includes(this.config, id)) {
+          const { manifest } = await installed(id, now);
+          out.set(
+            id,
+            (manifest?.requires ?? []).flatMap((r) => r.fragment ?? []),
+          );
+        }
+      return out;
+    };
+    const leaving = async (id: string) => {
+      const needed = await needs();
+      const out = [id];
+      for (const gone of out)
+        for (const other of needed.get(gone) ?? []) {
+          const stays = [...needed].some(([by, its]) => !out.includes(by) && its.includes(other));
+          if (this.config.resolved?.[other]?.brought && !stays && !out.includes(other))
+            out.push(other);
+        }
+      return out;
     };
     /** Throws unless the owner's consent to the development builds of a repository covers it. */
     const follows = async (releases: ReleaseToInstall[]) => {
@@ -3358,16 +3391,17 @@ export class RuntimeCell {
       },
       remove: async (id, { caller, deleteData }) => {
         owns("remove", caller);
-        // what a release says it needs, which its code need not ask for
-        const needed: string[] = [];
-        for (const [other, now] of Object.entries(this.config.resolved ?? {}))
-          if (other !== id && this.#includes(this.config, other)) {
-            const { manifest } = await installed(other, now);
-            if (manifest?.requires?.some((r) => r.fragment === id)) needed.push(other);
-          }
+        const needed = [...(await needs())].flatMap(([other, its]) =>
+          other !== id && its.includes(id) ? [other] : [],
+        );
         if (needed.length)
           throw new Error(`Fragment "${id}" is required by "${needed.join('", "')}"`);
-        return this.remove(id, { deleteData: !!deleteData });
+        const [, ...along] = await leaving(id);
+        return this.remove(id, { deleteData: !!deleteData, along });
+      },
+      leaving: async (id, o) => {
+        member(o?.caller);
+        return leaving(id);
       },
       block: async (id, blocked, { caller }) => {
         owns("consent", caller);
@@ -3382,10 +3416,10 @@ export class RuntimeCell {
     if (!store || !this.#repository)
       throw new Error("This host runs only the fragments it was built with");
     const { owner } = this.config;
-    const entries: (ArchiveEntry & Pick<ResolvedFragment, "origin" | "data">)[] = [];
+    const entries: (ArchiveEntry & Pick<ResolvedFragment, "origin" | "data" | "brought">)[] = [];
     const stored: UsedArchive[] = [];
     try {
-      for (const { archive, origin } of releases) {
+      for (const { archive, origin, brought } of releases) {
         let at: { id: string; hash: string };
         if ("hash" in archive) at = archive;
         else {
@@ -3412,6 +3446,7 @@ export class RuntimeCell {
           runtimes: [],
           data,
           ...(origin ? { origin } : {}),
+          ...(brought ? { brought } : {}),
         });
       }
       return await this.#installLoaded(entries);
@@ -4002,7 +4037,12 @@ export class RuntimeCell {
       // the application's brand, as its page shows it (statewalker-platform#333)
       branding: { title: app.title ?? app.id, ...app.branding },
       // the views its page opens when it starts (statewalker-platform#340)
-      layout: app.layout ?? [],
+      layout: [
+        ...(app.layout ?? []),
+        ...this.fragmentIds(config).flatMap(
+          (id) => this.#catalog.fragments.get(id)?.application?.layout ?? [],
+        ),
+      ],
       mounts: this.#allMounts(),
       projects: config.projects ?? [],
       fragments: this.fragmentIds(config),
@@ -4041,6 +4081,16 @@ export class RuntimeCell {
     const resolved = this.#resolve(config);
     const app = resolved.application;
     const features = resolved.features.map((id) => catalog.features.get(id) as Feature);
+    // its own application's defaults, then those of the applications installed into it
+    const defaults = {
+      ...Object.assign(
+        {},
+        ...[...resolved.included, ...resolved.required.keys()]
+          .reverse()
+          .map((id) => catalog.fragments.get(id)?.application?.settings),
+      ),
+      ...app.settings,
+    } as Record<string, unknown>;
 
     // Settings, by precedence: (a project's, system.files) > mount > workspace (this runtime) > user profile > application
     // > its features (in the order they are included) > fragment default. Keys are "<fragment-id>/<key>". `resolve` tells where a value came from.
@@ -4090,8 +4140,7 @@ export class RuntimeCell {
         if (own !== undefined) return { value: own, from: "workspace" };
         const fromProfile = await getUser(key);
         if (fromProfile !== undefined) return { value: fromProfile, from: "profile" };
-        if (app.settings?.[key] !== undefined)
-          return { value: app.settings[key], from: "application" };
+        if (defaults[key] !== undefined) return { value: defaults[key], from: "application" };
         const feature = features.find((f) => f.settings?.[key] !== undefined);
         if (feature) return { value: feature.settings?.[key], from: "feature" };
         return { value: fragmentDefault(key), from: "fragment" };
@@ -4111,7 +4160,7 @@ export class RuntimeCell {
       async inspect(key) {
         return {
           default: fragmentDefault(key),
-          application: app.settings?.[key],
+          application: defaults[key],
           feature: features.find((f) => f.settings?.[key] !== undefined)?.settings?.[key],
           user: await getUser(key),
           workspace: await get("settings/workspace/", key),

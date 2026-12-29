@@ -23,6 +23,7 @@ import { installsApp, prepareInstalls } from "./installs-app.ts";
 const RT = "alice/studio";
 const HELLO = "org.statewalker.hello";
 const TOOL = "org.example.tool";
+const SUITE = "org.example.suite";
 const SHELF = "resource://notes/releases";
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -39,6 +40,18 @@ export default defineFragment({ id: "${TOOL}", version: "${version}", contribute
   command(commandToken("${TOOL}/version", { title: "Its version" }), async () => ({ version: "${version}" })),
 ] });`,
 });
+
+/** An application: no code of its own, but the view it opens. */
+const suite = {
+  id: SUITE,
+  version: "1.0.0",
+  title: "Suite",
+  requires: { [TOOL]: "^1.0.0" },
+  imports: ["@statewalker/core.sdk"],
+  code: `import { defineFragment } from "@statewalker/core.sdk";
+export default defineFragment({ id: "${SUITE}", version: "1.0.0",
+  application: { layout: [{ command: "${fragments.ShowFragments.id}" }] } });`,
+};
 
 const served = mkdtempSync(join(tmpdir(), "tools-"));
 let server: Awaited<ReturnType<typeof serveGit>>;
@@ -122,8 +135,23 @@ async function scenario(run: HostRun) {
   await expect(call(fragments.RemoveFragment, { id: HELLO, confirm: false })).rejects.toThrow(TOOL);
   await call(fragments.RemoveFragment, { id: TOOL, confirm: false });
   await expect(version()).rejects.toThrow();
-  expect(await here()).toEqual([[HELLO, "1.2.0", undefined]]);
-  expect(await greet()).toMatchObject({ count: 2 });
+  expect(await here()).toEqual([]);
+
+  // an application of the same fragments: they come along, with its view and its defaults
+  await release(served, `suite-${run.host}`, suite);
+  await call(fragments.AddRepository, { uri: server.url(`suite-${run.host}/.git`) });
+  const asked = [{ id: SUITE }];
+  const { releases: all } = await call(fragments.PlanInstall, { wanted: asked });
+  expect(all.map((r: Json) => r.id).sort()).toEqual([SUITE, HELLO, TOOL].sort());
+  await call(fragments.InstallFragments, { wanted: asked, approved: all.map(seen) });
+  const { layout } = await api("describe");
+  expect(layout).toHaveLength((codeStudioApp.layout?.length ?? 0) + 1);
+  expect(layout.at(-1)).toEqual({ command: fragments.ShowFragments.id });
+  // the data of its fragment is what it was
+  expect(await greet()).toMatchObject({ message: "Hello, Ada!", count: 2 });
+  await call(fragments.RemoveFragment, { id: SUITE, confirm: false });
+  expect(await here()).toEqual([]);
+  expect((await api("describe")).layout).toEqual(codeStudioApp.layout ?? []);
 }
 
 const seen = ({ id, version, manifest }: Json) => ({ id, version, manifest });

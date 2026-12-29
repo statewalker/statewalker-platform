@@ -67,8 +67,11 @@ made.
 - `install` takes what the plan showed (`approved`) and applies all of it, or nothing. It refuses
   when a repository has something else by then (`changed`). It updates too.
 - `rollback` goes back to the version before the last update. `remove` asks on the caller's page
-  first, unless `confirm` is false, and keeps the fragment's data, unless `deleteData` is true.
+  first, unless `confirm` is false, and keeps the fragment's data, unless `deleteData` is true. What
+  came along with it and nothing else needs leaves too.
   `block` keeps a fragment out.
+- An **application** is installed the same way, into this workspace: a fragment that brings others,
+  with the views it opens and its defaults for their settings.
 - `propose` asks the owner to install or remove a fragment. An editor and an agent may do that; only
   the owner's own token changes what runs here.
 - `publish` copies a stable version from one folder of repositories to another: the same commit and
@@ -132,7 +135,8 @@ settings: { "system.fragments/repositories": ["https://git.example.org/fragments
 - `tests/app.test.ts` (Node): the order of the repositories, what comes along, what does not fit, who
   may do what, a stable version copied to another folder and checked with git.
 - `apps/code-studio`'s `tests/repositories.test.ts`, on workerd and CellB: a fragment and what it
-  needs installed from two repositories, updated, taken back and removed. Its
+  needs installed from two repositories, updated, taken back and removed, then an application of
+  both. Its
   `tests/installs.test.ts`: a project's builds run as they are made.
 
 ## Layer

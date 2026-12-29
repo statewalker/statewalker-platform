@@ -132,13 +132,22 @@ export default defineFragment({
     }),
     command(RemoveFragment, async (ctx, { id, deleteData = false, confirm = true }) => {
       if (confirm) {
+        const [, ...along] = await ctx.get(Fragments).leaving(id, callerOf(ctx));
         const answeredBy = whose(ctx);
         const answer = await ctx.get(Workbench).ask({
           ...(answeredBy ? { answeredBy } : {}),
           title: await ctx.t("remove.title", "Remove {id}?", { id }),
-          message: deleteData
-            ? await ctx.t("remove.data", "Its data is deleted too, and cannot be brought back.")
-            : await ctx.t("remove.message", "Its data stays, for when you install it again."),
+          message: [
+            along.length &&
+              (await ctx.t("remove.along", "What came with it leaves too: {ids}.", {
+                ids: along.join(", "),
+              })),
+            deleteData
+              ? await ctx.t("remove.data", "Its data is deleted too, and cannot be brought back.")
+              : await ctx.t("remove.message", "Its data stays, for when you install it again."),
+          ]
+            .filter(Boolean)
+            .join(" "),
           choices: [
             { id: "remove", label: await ctx.t("view.remove", "Remove"), variant: "destructive" },
             { id: "cancel", label: await ctx.t("view.cancel", "Cancel") },

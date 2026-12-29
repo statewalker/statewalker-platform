@@ -47,7 +47,7 @@ A repository with no release may hold an `index.json`:
 
 ## Which repository is asked
 
-The list has three parts, asked in this order. **The first repository that has the fragment wins**, also when a later one has a newer version.
+The list has three parts, asked in this order. **The first repository that has a version that fits wins**, also when a later one has a newer version.
 
 1. **The workspace's**, which its owner sets.
 2. **The owner's own**, which hold in all their workspaces.
@@ -76,9 +76,43 @@ When nothing fits, the answer names the fragment, who needs which range and whic
 - **Only the owner installs**, with their own token. Editors and agents look, plan and propose.
 - **Releases are not signed yet.** The plan says so. An installed fragment can do in the workspace [what the runtime can](run-time-loading.md#supervisors), so install only what you trust that much.
 - After an update, `rollback` goes back to the version before it, while the data allows that.
+- A removal also takes away [what came along](#applications).
 - `block` keeps a fragment out, whoever needs it.
 
 The host keeps its own copy of what is installed. It starts without the repositories, and removing one from the list removes no fragment.
+
+## Applications
+
+An application is installed the same way, into the workspace that is open: a fragment whose manifest names the fragments it is made of, as a package group does in a Linux distribution. It may add the views it opens and defaults for the settings of its fragments:
+
+```ts
+// src/index.ts
+export default defineFragment({
+  id: "org.example.studio",
+  title: "Studio",
+  application: {
+    layout: [{ command: "org.example.maps/show", zone: "side" }],
+    settings: { "org.example.maps/zoom": 12 },
+  },
+});
+```
+
+```json
+{
+  "name": "@example/studio",
+  "version": "1.0.0",
+  "statewalker": {
+    "requires": { "org.example.maps": "^1.2.0", "org.example.notes": "^2.0.0" }
+  }
+}
+```
+
+- Its views open after those of the workspace's own application, and that application's defaults win over its own. What a person set wins over both.
+- The brand and the texts of the page stay those of the workspace's own application.
+- Removing it removes what came along with it and nothing else needs. A fragment the owner asked for stays. The question before the removal names what leaves.
+- All data stays, unless its owner says otherwise.
+
+The same holds for any fragment: what came along because it was needed leaves with the last fragment that needs it.
 
 ## Builds of a project
 
@@ -103,7 +137,7 @@ The sources' own repository, searches, folder synchronization and agents all lea
 2. The owner sees the proposal in the Fragments view, and agrees **once**.
 3. The newest build is installed. From then on, each new build replaces it, and the workspace reloads with its data kept.
 
-The owner's consent covers that repository and what the first build asked the host for. A build that asks for more is not taken, and a warning of the build says so: the owner agrees again. **Everyone who may change the project, its agents too, then decides what runs in the workspace.**
+The owner's consent covers that repository and the host bindings the first build needs (`permissions.enforced`). A build that needs another one is not taken, and a warning of the build says so: the owner agrees again. What a build adds to its declared permissions, such as network addresses, is not asked about. **Everyone who may change the project, its agents too, then decides what runs in the workspace.**
 
 A development build has the version of `package.json`, which may stay the same from one to the next. A build that is replaced is removed at once. `rollback` goes back to the release that ran before the builds.
 
@@ -125,7 +159,7 @@ git --git-dir .git-dist push https://git.example.org/hello.git 'refs/tags/org.ex
 
 ## Limits
 
-- A repository on a server is read without a password.
+- A repository on a server is read without a password. A host in a browser cannot read one on GitHub or GitLab, which do not allow it: use a bundle or a mounted folder there.
 - What a server answered is used again for a minute, so a new release may take that long to appear.
 - Of a folder, the first 1,000 entries are looked at. A file of a release has at most 32 MB, `fragment.json` and `index.json` 4 MB.
 - Repositories with SHA-256 names are not read from bundles.

@@ -206,6 +206,10 @@ const CREATES = ["create", "importRuntime"];
  * runtime does not say which call asked for its new code, and only that one may get its error. */
 const CHANGES = ["install", "remove", "upgradeFragment", "consent"];
 
+/** How long new code waits for the calls that ran when it was asked for, once one of them is over
+ * (ms): the others may include one that runs for minutes, which then ends with the old code. */
+const OTHERS = 10_000;
+
 /** What the runtime's own objects tell it or ask of it: often in the middle of the change of
  * another call, or of a view's action, which such a call's end does not end. */
 const INTERNAL: readonly string[] = METHODS.runtime.internal;
@@ -295,14 +299,18 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
     /** How often this object's runtime went (`alarm`): a start asked for before is asked again. */
     #gone = 0;
 
+    /** How often the repository changed. */
+    #version = 0;
+
     /** The facet on the code of the runtime's repository (started, or started again on new code).
      * Installed code never starts without a record of whose it is. */
     async #facet(): Promise<Facet> {
       const [gone, repository, scope] = [this.#gone, this.#repository, this.#scope];
       if (!scope && Object.keys(repository?.resolved ?? {}).length)
         throw new Error("This app runtime has installed fragments and no record of its owner");
-      const id = await this.#codeId(repository);
-      if (gone !== this.#gone) return this.#facet();
+      const [version, id] = [this.#version, await this.#codeId(repository)];
+      // its code may have changed meanwhile: the old one does not come back
+      if (gone !== this.#gone || version !== this.#version) return this.#facet();
       return this.#slot.get(id, async () => {
         // a loaded worker is kept, with its env, under its id: installed code gets one for each
         // runtime and owner, never another user's with the same archives
@@ -380,17 +388,32 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
      * code and settles the change: the call fails if the change doesn't apply. While a call of
      * `CHANGES` runs, that is its alone (`changes`), whichever call ends first. */
     async #around(call: (facet: Facet) => Promise<unknown>, changes = false): Promise<unknown> {
-      this.#calls++;
+      const its = {};
+      this.#calls.add(its);
       try {
-        return await this.#callAndSettle(call, changes);
+        return await this.#callAndSettle(call, changes, its);
       } finally {
-        this.#calls--;
+        this.#over(its);
       }
     }
 
-    /** The calls in progress whose end starts the code asked for, and the runtime's objects' own. */
-    #calls = 0;
+    /** The calls in progress whose end starts the code asked for. */
+    #calls = new Set<object>();
+    /** Those that ran when it was asked for: the one that asked is among them, and the supervisor
+     * can't tell which. The new code would end them, so it starts once they all answered. */
+    #asking = new Set<object>();
+    /** Told when `#asking` gets empty. */
+    #answered: (() => void)[] = [];
+    /** The start in progress, for the calls that waited with the one that makes it. */
+    #settling: Promise<unknown> | undefined;
+    /** The runtime's objects' own calls in progress. */
     #told = 0;
+
+    #over(call: object) {
+      this.#calls.delete(call);
+      if (this.#asking.delete(call) && !this.#asking.size)
+        for (const go of this.#answered.splice(0)) go();
+    }
 
     /** Runs a call of `INTERNAL`: it neither starts new code nor fails with it. */
     async #tell(call: (facet: Facet) => Promise<unknown>): Promise<unknown> {
@@ -403,7 +426,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       }
     }
 
-    async #callAndSettle(call: (facet: Facet) => Promise<unknown>, changes: boolean) {
+    async #callAndSettle(call: (facet: Facet) => Promise<unknown>, changes: boolean, its: object) {
       let value: unknown;
       let error: unknown;
       let failed = false;
@@ -412,6 +435,45 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       } catch (e) {
         [error, failed] = [e, true];
       }
+      const asked = this.#asking.has(its);
+      this.#over(its);
+      // a call that began later leaves the new code to those that ran before it, and never waits for
+      // it: the runtime may be making that call as it starts
+      if (asked || changes || (!this.#asking.size && !this.#settling)) {
+        if (!changes && this.#asking.size) await this.#others();
+        await this.#settling;
+        const settling = this.#settle(changes);
+        const over = settling.catch(() => {});
+        this.#settling = over;
+        try {
+          await settling;
+        } catch (e) {
+          if (!failed) [error, failed] = [e, true];
+        } finally {
+          if (this.#settling === over) this.#settling = undefined;
+        }
+      }
+      if (failed) throw error;
+      return value;
+    }
+
+    /** Until the other calls of `#asking` answered, for a while: one may take very long. */
+    async #others() {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        new Promise<void>((go) => this.#answered.push(go)),
+        new Promise<void>((go) => {
+          timer = setTimeout(go, OTHERS);
+        }),
+      ]);
+      clearTimeout(timer);
+    }
+
+    /** Starts the code asked for, if it may start now, and settles the change; throws when it does
+     * not apply. */
+    async #settle(changes: boolean): Promise<void> {
+      let error: unknown;
+      let failed = false;
       // at most a change and the way back to the previous code, twice over
       const may = () => this.#requested && this.#ready && (changes || !this.#changing);
       for (let i = 0; may() && i < 4; i++) {
@@ -419,6 +481,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
         const previous = this.#repository;
         const requested = this.#requested as Repository;
         this.#ctx.storage.kv.put("repository", requested);
+        this.#version++;
         this.#requested = undefined;
         try {
           await (await this.#facet()).call("settle", [requested]);
@@ -435,7 +498,6 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
         }
       }
       if (failed) throw error;
-      return value;
     }
 
     async call(method: string, args: unknown[] = []): Promise<unknown> {
@@ -490,7 +552,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
      * name, on the host's own code. The facet says whether it is gone; one that lies loses its own
      * runtime only. */
     async #close() {
-      await this.#around((facet) => facet.call("alarm", []));
+      await this.#tell((facet) => facet.call("alarm", []));
       const left = (await (await this.#facet()).call("dump", [])) as { config?: unknown };
       if (left?.config !== undefined) return;
       this.#gone++;
@@ -516,7 +578,8 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       const scope = this.#scope ?? { runtime, owner: repository.owner };
       this.#ctx.storage.kv.put("scope", scope);
       this.#requested = { owner: scope.owner, resolved: { ...repository.resolved } };
-      this.#ready = !acting || this.#calls > 0;
+      this.#ready = !acting || this.#calls.size > 0;
+      this.#asking = new Set(this.#calls);
     }
 
     /** The code asked for may start: no view's action runs. */
@@ -528,7 +591,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
     /** Starts the code asked for, unless a call runs, whose end does. Answers at once: the facet
      * that asks goes as its new code starts. */
     #start() {
-      if (this.#requested && !this.#calls && !this.#told)
+      if (this.#requested && !this.#calls.size && !this.#told)
         // its failure is the runtime's to tell (`Fragments.failed`)
         this.#ctx.waitUntil(this.#around(async () => {}).catch(() => {}));
     }

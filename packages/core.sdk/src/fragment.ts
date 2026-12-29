@@ -26,6 +26,7 @@
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
 import { type Call, type Calls, callOf, commandsOf } from "./calls.js";
+import type { LayoutView } from "./catalog.js";
 import { type Failed, fail, fillParams, isChangeEvent, isFailed } from "./errors.js";
 import { checkInstanceKey } from "./instances.js";
 import type { ServerJobs } from "./jobs.js";
@@ -1406,6 +1407,14 @@ export interface Fragment<
    * `entries`: other modules of the page side, name -> source (as `source`), built beside it and
    * served at `fragments/<id>/<name>.js`: a page an iframe loads (a sandbox's runtime). */
   client?: { source: string; components: string[]; entries?: Readonly<Record<string, string>> };
+  /** What makes it an application that is installed into a workspace: the views it opens there,
+   * after those of the workspace's own application, and its defaults for other fragments' settings
+   * ("<fragment id>/<key>"), under those of the workspace's own application. Its fragments are what
+   * its manifest `requires`. */
+  application?: {
+    layout?: readonly LayoutView[];
+    settings?: Readonly<Record<string, unknown>>;
+  };
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: a catalog holds fragments of every server shape

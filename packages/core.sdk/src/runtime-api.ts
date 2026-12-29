@@ -387,6 +387,8 @@ export interface InstalledArchive {
   origin?: ReleaseOrigin;
   /** Absent for an archive built before manifests had a version. */
   manifest?: FragmentManifest;
+  /** It came along with one that needs it: it leaves with the last that does. */
+  brought?: boolean;
 }
 
 /** A fragment this runtime runs, or could: one of the host's own, or an installed one. */
@@ -408,6 +410,9 @@ export interface HostFragment {
 export interface ReleaseToInstall {
   archive: UploadedArchive | { id: string; hash: string };
   origin?: ReleaseOrigin;
+  /** Nobody asked for it: another of the releases needs it. For one that is here already, what it
+   * was stays. */
+  brought?: boolean;
 }
 
 /** The fragments of this runtime, for the commands that show and change them (system.fragments).
@@ -432,7 +437,10 @@ export interface FragmentsApi {
   /** Without a caller: a new development build in place of one from the same repository, which gets
    * nothing more from the host than that has. */
   install(releases: ReleaseToInstall[], options?: CallerOptions): Promise<string[]>;
-  /** Refused while another fragment requires it. The data stays unless `deleteData`. */
+  /** What `remove` takes away: `id`, and what came along with it that no other fragment needs. */
+  leaving(id: string, options?: CallerOptions): Promise<string[]>;
+  /** Removes `leaving(id)`. Refused while another fragment requires `id`. The data stays unless
+   * `deleteData`. */
   remove(id: string, options: CallerOptions & { deleteData?: boolean }): Promise<string[]>;
   /** A blocked fragment is removed, and refused from then on. */
   block(id: string, blocked: boolean, options: CallerOptions): Promise<void>;
