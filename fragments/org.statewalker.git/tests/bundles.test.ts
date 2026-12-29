@@ -198,6 +198,76 @@ test("what cannot be imported is refused, and leaves nothing", async () => {
   expect(readdirSync(dir)).toEqual(["own.txt"]);
 });
 
+test("a .git that cannot be opened is left as it is", async () => {
+  const from = seeded();
+  // a repository that lost its HEAD, with files and without, and the file that links a worktree
+  const damaged = seeded();
+  rmSync(`${damaged}/.git/HEAD`);
+  const bare = seeded();
+  for (const name of [".git/HEAD", "a.txt", "docs"]) rmSync(`${bare}/${name}`, { recursive: true });
+  const worktree = `${folder()}/tree`;
+  git(seeded(), "worktree", "add", "-q", worktree, "topic");
+  for (const dir of [damaged, bare, worktree]) {
+    const { alice, run, bundle } = await started(dir);
+    git(from, "bundle", "create", "-q", bundle, "--all");
+    const before = readdirSync(dir, { recursive: true }).sort();
+    const refused = await run(alice, ImportBundle, { project: "p", file: FILE });
+    expect(refused.code).toBe("refused");
+    expect(refused.error).toContain(".git is there");
+    expect(readdirSync(dir, { recursive: true }).sort()).toEqual(before);
+  }
+});
+
+test("a bundle is not replaced by a file of its own history", async () => {
+  const from = seeded();
+  commit(from, "p.bundle", "an older one", "an exported bundle, committed");
+  const dir = folder();
+  git(from, "bundle", "create", "-q", `${dir}/p.bundle`, "--all");
+  const bytes = readFileSync(`${dir}/p.bundle`);
+  const { alice, run } = await started(dir);
+  const refused = await run(alice, ImportBundle, { project: "p", file: "resource://p/p.bundle" });
+  expect(refused.code).toBe("refused");
+  expect(refused.error).toContain("p.bundle: move the bundle");
+  expect(readFileSync(`${dir}/p.bundle`).equals(bytes)).toBe(true);
+  expect(readdirSync(dir)).toEqual(["p.bundle"]);
+});
+
+test("a first checkout that fails leaves none of its files", async () => {
+  const from = seeded();
+  // a name no folder takes, which only the index and a tree can hold
+  const blob = git(from, "rev-parse", "HEAD:a.txt").trim();
+  git(from, "update-index", "--add", "--cacheinfo", `100644,${blob},${"n".repeat(300)}`);
+  git(from, "commit", "-q", "-m", "a long name");
+  const fresh = folder();
+  const unborn = folder();
+  git(unborn, "init", "-q", "-b", "main");
+  for (const dir of [fresh, unborn]) {
+    const had = readdirSync(dir);
+    const { alice, run, bundle } = await started(dir);
+    git(from, "bundle", "create", "-q", bundle, "--all");
+    for (let i = 0; i < 2; i++) {
+      const refused = await run(alice, ImportBundle, { project: "p", file: FILE });
+      expect(refused.code).toBe("refused");
+      expect(readdirSync(dir)).toEqual(had);
+    }
+  }
+  expect(git(unborn, "for-each-ref")).toBe("");
+});
+
+test("a branch that went apart is left out where an earlier import's is in its way", async () => {
+  const from = seeded();
+  const dir = folder();
+  git(dir, "clone", "-q", from, ".");
+  commit(from, "theirs.txt", "theirs\n", "theirs");
+  git(dir, "update-ref", "refs/remotes/bundle/x", "HEAD");
+  git(dir, "branch", "x/y", `${git(dir, "commit-tree", "-m", "mine", "HEAD^{tree}").trim()}`);
+  git(from, "branch", "x/y");
+  const { bundle, imports } = await started(dir);
+  git(from, "bundle", "create", "-q", bundle, "main", "x/y");
+  expect(await imports()).toEqual({ ...none, updated: ["main"], kept: ["x/y"] });
+  expect(tip(dir)).toBe(tip(from));
+});
+
 test("a name that leaves the refs is not written", async () => {
   const from = seeded();
   const dir = folder();

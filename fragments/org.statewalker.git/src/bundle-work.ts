@@ -1,8 +1,9 @@
 // A project's history as one file, a git bundle, written and read by the server part
 // (statewalker/statewalker-platform#814). A bundle may be larger than the memory of its host (a
 // Durable Object has 128 MB), so none is ever held whole: its bytes go to the runtime half, and
-// come from it, a part at a time (./bundles.ts), and the packs are written and indexed within the
-// limits for small hosts.
+// come from it, a part at a time (./bundles.ts). A pack is imported within the limits for small
+// hosts; an exported one is written with the library's usual caches, whose limits its bundle command
+// does not take yet (statewalker/webrun-vcs#998).
 
 import { fail } from "@statewalker/core.sdk";
 import {
@@ -23,7 +24,16 @@ import { ExportBundle, ImportBundle, type Imported } from "./api.js";
 import type { Ask } from "./halves.js";
 import { GIT_DIR } from "./project.js";
 import { openRepository } from "./repo.js";
-import { changedBetween, filesOf, headOf, making } from "./work.js";
+import {
+  broughtBy,
+  changedBetween,
+  EMPTY_TREE,
+  filesOf,
+  headOf,
+  making,
+  takenBack,
+  Wrote,
+} from "./work.js";
 
 /** The bytes of a bundle that go from one half to the other at once. */
 export const BUNDLE_PART = 1024 * 1024;
@@ -119,6 +129,27 @@ const holdsFiles = async (files: FilesApi, at?: string) =>
 const fits = (name: string, refs: Iterable<string>) =>
   [...refs].every((r) => !r.startsWith(`${name}/`) && !name.startsWith(`${r}/`));
 
+/** Checks out `id` as the branch `name`, which has no commit yet, in a folder that holds nothing but
+ * the bundle at `at`: all of it, or nothing. The files it brought. */
+async function firstCheckout(git: Git, name: string, id: string, files: FilesApi, at?: string) {
+  const store = git.workingCopy.history.refs;
+  const brings = await changedBetween(git, EMPTY_TREE, id);
+  if (at && brings.includes(at))
+    throw new Error(`The history has a file where the bundle lies, ${at}: move the bundle`);
+  const index = `/${GIT_DIR}/index`;
+  const indexed = await files.exists(index);
+  await store.set(name, id, { message: "bundle: imported" });
+  try {
+    await git.checkout().setName(name.slice(HEADS.length)).setForced(true).call();
+  } catch (e) {
+    await takenBack(files, await broughtBy(git).catch(() => []));
+    if (!indexed) await files.remove(index);
+    await store.remove(name);
+    throw e;
+  }
+  return brings;
+}
+
 /** Brings the bundle's branches and tags to a repository that holds its objects. No commit of the
  * project's own is lost: a branch only moves forward. */
 async function bringRefs(git: Git, header: BundleHeader, files: FilesApi, at?: string) {
@@ -133,52 +164,62 @@ async function bringRefs(git: Git, header: BundleHeader, files: FilesApi, at?: s
     .filter(({ name }) => (name.startsWith(HEADS) || name.startsWith(TAGS)) && isValidRefName(name))
     // the branch that is checked out first: when its files cannot follow, no ref has moved
     .sort((a, b) => Number(b.name === current) - Number(a.name === current));
-  for (const { name, id } of theirs) {
-    const short = name.replace(/^refs\/(heads|tags)\//, "");
-    const mine = had.get(name);
-    if (mine === id) continue;
-    if (!mine) {
-      // (the branch that is checked out has no commit yet: its files come with it)
-      if (name === current) {
-        if (await holdsFiles(files, at)) {
+  try {
+    for (const { name, id } of theirs) {
+      const short = name.replace(/^refs\/(heads|tags)\//, "");
+      const mine = had.get(name);
+      if (mine === id) continue;
+      if (!mine) {
+        // (the branch that is checked out has no commit yet: its files come with it)
+        if (name === current) {
+          if (await holdsFiles(files, at)) {
+            value.kept.push(short);
+            continue;
+          }
+          changed = await firstCheckout(git, name, id, files, at);
+        } else if (fits(name, had.keys())) await store.set(name, id, log);
+        else {
           value.kept.push(short);
           continue;
         }
-        await store.set(name, id, log);
-        await git.checkout().setName(short).setForced(true).call();
-        changed = (await filesOf(files)).filter((path) => path !== at);
-      } else if (fits(name, had.keys())) await store.set(name, id, log);
-      else {
+        had.set(name, id);
+        value.created.push(short);
+        continue;
+      }
+      if (name.startsWith(TAGS)) {
         value.kept.push(short);
         continue;
       }
-      had.set(name, id);
-      value.created.push(short);
-      continue;
+      if (await commits.isAncestor(id, mine)) continue;
+      if (await commits.isAncestor(mine, id)) {
+        if (name === current) {
+          const result = await git
+            .merge()
+            .include(id)
+            .setFastForwardMode(FastForwardMode.FF_ONLY)
+            .call();
+          if ((await git.workingCopy.getHead()) !== id)
+            throw new Error(
+              `${short} stays as it is: ${[...(result.failingPaths?.keys() ?? [])].join(", ") || result.message || result.status}`,
+            );
+          changed = await changedBetween(git, mine, id);
+        } else await store.set(name, id, log);
+        value.updated.push(short);
+        continue;
+      }
+      const beside = `refs/remotes/${THEIRS}/${short}`;
+      // (an earlier import may have left `bundle/x` where `bundle/x/y` would go)
+      if (!fits(beside, had.keys())) {
+        value.kept.push(short);
+        continue;
+      }
+      await store.set(beside, id, log);
+      had.set(beside, id);
+      value.diverged.push(`${THEIRS}/${short}`);
     }
-    if (name.startsWith(TAGS)) {
-      value.kept.push(short);
-      continue;
-    }
-    if (await commits.isAncestor(id, mine)) continue;
-    if (await commits.isAncestor(mine, id)) {
-      if (name === current) {
-        const result = await git
-          .merge()
-          .include(id)
-          .setFastForwardMode(FastForwardMode.FF_ONLY)
-          .call();
-        if ((await git.workingCopy.getHead()) !== id)
-          throw new Error(
-            `${short} stays as it is: ${[...(result.failingPaths?.keys() ?? [])].join(", ") || result.message || result.status}`,
-          );
-        changed = await changedBetween(git, mine, id);
-      } else await store.set(name, id, log);
-      value.updated.push(short);
-      continue;
-    }
-    await store.set(`refs/remotes/${THEIRS}/${short}`, id, log);
-    value.diverged.push(`${THEIRS}/${short}`);
+  } catch (e) {
+    // (the files that moved before it failed are news all the same)
+    throw changed.length ? new Wrote(e, changed) : e;
   }
   return { value, changed };
 }
@@ -230,12 +271,17 @@ export const bundling = {
     const opened = await readBundleStream(lentBundle(ask));
     if (!opened.ok) return fail(ImportBundle, "not-a-bundle", { file });
     const { header, pack, close } = opened.bundle;
-    const made = !(await files.exists(`/${GIT_DIR}/HEAD`));
+    const isNew = !(await files.exists(`/${GIT_DIR}/HEAD`));
+    let made = false;
     try {
       if (header.objectFormat.name !== "sha1" || header.filter !== undefined)
         throw new Error("A bundle with SHA-256 names, or without some of its files, is not read");
-      if (made) {
+      if (isNew) {
+        // a damaged repository, or the file that links a worktree: its history is not ours to replace
+        if (await files.exists(`/${GIT_DIR}`))
+          throw new Error(`${GIT_DIR} is there, but is no repository that can be opened`);
         if (await holdsFiles(files, at)) fail(ImportBundle, "holds-files", { project });
+        made = true;
         await making.init(files, { branch: branchOf(header) });
       }
       const git = await open(files, project);
@@ -265,7 +311,11 @@ export const bundling = {
         await git.close?.();
       }
     } catch (e) {
-      if (made) await files.remove(`/${GIT_DIR}`);
+      // an import that failed leaves no repository of its making, nor the files it brought
+      if (made) {
+        if (e instanceof Wrote) await takenBack(files, e.changed);
+        await files.remove(`/${GIT_DIR}`);
+      }
       throw e;
     } finally {
       await close();

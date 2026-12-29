@@ -62,7 +62,7 @@ const LETTERS: Record<ChangeType, string> = {
   [ChangeType.COPY]: "C",
 };
 /** The tree of no files, every repository's: what a first commit is compared with. */
-const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 const short = (ref: string | undefined) => ref?.replace(/^refs\/heads\//, "") || undefined;
 
@@ -661,16 +661,29 @@ export const operations = {
   },
 };
 
-/** The files a clone checked out before it failed, as they were checked out. */
-async function broughtBy(files: FilesApi, project: string, options: GitOptions) {
-  const git = await openRepository(files, project, options);
-  try {
-    const { head } = await headOf(git);
-    if (!head) return [];
-    const others = new Set((await statusOf(git)).entries.map((e) => e.path));
-    return (await changedBetween(git, EMPTY_TREE, head)).filter((path) => !others.has(path));
-  } finally {
-    await git.close?.();
+/** The files a first checkout brought before it failed, as they were checked out. */
+export async function broughtBy(git: Git) {
+  const { head } = await headOf(git);
+  if (!head) return [];
+  // (a checkout writes its index last: without one, every file would look like another's)
+  await git.reset().call();
+  const others = new Set((await statusOf(git)).entries.map((e) => e.path));
+  return (await changedBetween(git, EMPTY_TREE, head)).filter((path) => !others.has(path));
+}
+
+/** Removes the files at `paths`, and the folders that this leaves empty. */
+export async function takenBack(files: FilesApi, paths: string[]) {
+  const folders = new Set<string>();
+  for (const path of paths) {
+    await files.remove(`/${path}`);
+    for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1))
+      folders.add(path.slice(0, at));
+  }
+  // the deepest first
+  for (const folder of [...folders].sort((a, b) => b.length - a.length)) {
+    let empty = await files.exists(`/${folder}`);
+    if (empty) for await (const _ of files.list(`/${folder}`)) empty = false;
+    if (empty) await files.remove(`/${folder}`);
   }
 }
 
@@ -721,8 +734,10 @@ export const making = {
     } catch (e) {
       // a clone that failed leaves no repository, nor the files it brought; what others put in
       // the folder meanwhile stays
-      const brought = await broughtBy(files, project, options).catch(() => []);
-      for (const path of brought) await files.remove(`/${path}`);
+      const git = await openRepository(files, project, options).catch(() => undefined);
+      const brought = git ? await broughtBy(git).catch(() => []) : [];
+      await git?.close?.();
+      await takenBack(files, brought);
       await files.remove("/.git");
       throw e;
     }
