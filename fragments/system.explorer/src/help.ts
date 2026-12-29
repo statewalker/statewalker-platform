@@ -21,8 +21,8 @@ import {
   Upload,
 } from "@statewalker/system.files/api";
 import { ANY_EDITOR, type HelpContribution } from "@statewalker/system.workbench/api";
-import { NewExplorer, NewPanel, Properties, ShowExplorer } from "./api.js";
-import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE } from "./state.js";
+import { NewExplorer, NewPanel, Properties, ShowExplorer, ShowPanes } from "./api.js";
+import { EXPLORER_TYPE, PANE_TYPE, PANEL_TYPE, PROPERTIES_TYPE } from "./state.js";
 
 export const explorerHelp: HelpContribution = {
   groups: [{ id: "files", title: "Files", order: 10 }],
@@ -76,10 +76,26 @@ Files whose name starts with a dot are hidden. Settings › Files › Explorer s
       title: "File panels and properties",
       text: `A file panel shows one folder as a list, with sizes and dates. Open two side by side and drag files from one to the other. **Thumbnails**, in its **"…"** menu, shows pictures and first pages instead.
 
+**Two File Panes**, in the **View** menu, puts two folders side by side. A file opened from one shows in the other, over its list, and the keys stay in the first:
+
+- \`Enter\` opens, \`F4\` opens to edit, \`Ctrl+Enter\` opens a folder in the opposite pane or a file in one more tab.
+- \`Escape\` closes the file, and the list it covered is back. In a file, it returns to the list.
+- \`Tab\` goes to the opposite pane.
+- \`F5\` copies and \`F6\` moves what is picked to the opposite folder. The buttons under the list do the same.
+
 **Properties** follows the file you choose: its size and dates, a preview, and what other parts of the application know about it, such as its versions.`,
-      keywords: ["details", "size", "date", "preview", "thumbnails", "two panels", "commander"],
-      views: [PANEL_TYPE, PROPERTIES_TYPE],
-      commands: [NewPanel.id, Properties.id],
+      keywords: [
+        "details",
+        "size",
+        "date",
+        "preview",
+        "thumbnails",
+        "two panels",
+        "two panes",
+        "commander",
+      ],
+      views: [PANEL_TYPE, PANE_TYPE, PROPERTIES_TYPE],
+      commands: [NewPanel.id, ShowPanes.id, Properties.id],
       related: ["explorer"],
     },
     {

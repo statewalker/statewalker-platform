@@ -430,5 +430,54 @@
     "kind": "change",
     "id": "system.explorer/shown-changed"
   },
-  "TITLE_MENU": "system.explorer/title"
+  "TITLE_MENU": "system.explorer/title",
+  "PANES": ["pane-1", "pane-2"],
+  "ShowPanes": {
+    "kind": "command",
+    "id": "system.explorer/show-panes",
+    "title": "Two File Panes",
+    "input": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string",
+          "description": "The folder of the first pane, at the start"
+        },
+        "end": {
+          "type": "string",
+          "description": "The folder of the second pane, at the end"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's surface id"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "\"{uri}\" is in no mount of this workspace"
+      },
+      "no-mount": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nothing is mounted to show"
+      }
+    }
+  }
 }

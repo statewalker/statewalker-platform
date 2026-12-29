@@ -15,16 +15,25 @@ import {
   NewExplorer,
   NewPanel,
   OpenPanel,
+  PANES,
   PROPERTIES_VIEW,
   Properties,
   Refresh,
   Reveal,
   ShowExplorer,
   ShownChanged,
+  ShowPanes,
   TITLE_MENU,
 } from "./api.js";
 import { kindOf, type Located, locate, parentUri, within } from "./paths.js";
-import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State, showExplorer } from "./state.js";
+import {
+  EXPLORER_TYPE,
+  PANE_TYPE,
+  PANEL_TYPE,
+  PROPERTIES_TYPE,
+  State,
+  showExplorer,
+} from "./state.js";
 import { topOf } from "./tree.js";
 
 const cancelled = { cancelled: true as const };
@@ -73,7 +82,11 @@ async function openPanel(ctx: Ctx, folder: string) {
 
 /** The folder `uri` names (a file's folder), else the selection's: `not-found` for a URI no mount
  * holds, `no-mount` when nothing is mounted. */
-async function folderOf(token: typeof NewExplorer | typeof OpenPanel, ctx: Ctx, uri?: string) {
+async function folderOf<A, R>(
+  token: CommandToken<A, R, { "not-found": { uri: string }; "no-mount": object }>,
+  ctx: Ctx,
+  uri?: string,
+) {
   if (!ctx.workspace.mounts().length) fail(token, "no-mount", {});
   if (uri) found(token, ctx, uri);
   return ctx.get(State).folder(uri);
@@ -227,5 +240,22 @@ export const commands = () => [
       return { surfaceId: await openPanel(ctx, folder) };
     },
     { menu: { menu: "file", group: "open", icon: "columns-2" } },
+  ),
+
+  command(
+    ShowPanes,
+    async (ctx, { start, end }) => {
+      const roots = ctx.workspace.mounts().map((m) => m.root);
+      const first = roots[0] ?? fail(ShowPanes, "no-mount", {});
+      const views = ctx.get(Views);
+      // each on a storage of its own, when there are two
+      const folders = await Promise.all(
+        [start, end].map((uri, i) => (uri ? folderOf(ShowPanes, ctx, uri) : (roots[i] ?? first))),
+      );
+      for (const [i, id] of PANES.entries())
+        await views.open({ id, type: PANE_TYPE, params: { folder: folders[i] } });
+      return { surfaceId: PANES[0] };
+    },
+    { menu: { menu: "view", group: "files", order: 2, icon: "columns-2" } },
   ),
 ];

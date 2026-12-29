@@ -7,15 +7,23 @@
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openPicker } from "@statewalker/core.shell.browser";
-import { EXPLORER_VIEW, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW } from "../src/api.js";
+import {
+  EXPLORER_VIEW,
+  isExplorerId,
+  MOUNTS_VIEW,
+  oppositePane,
+  PANES,
+  PROPERTIES_VIEW,
+} from "../src/api.js";
 import { readsContent } from "./content.js";
 import { FileDetails } from "./file-info.js";
 import { filePicker } from "./file-picker.js";
-import { FilePanel, FilesTree, MountsTable } from "./files-components.js";
+import { FilePane, FilePanel, FilesTree, MountsTable } from "./files-components.js";
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.("FilesTree", FilesTree);
   renderer.component?.("FilePanel", FilePanel);
+  renderer.component?.("FilePane", FilePane);
   renderer.component?.("FileDetails", FileDetails);
   renderer.component?.("MountsTable", MountsTable);
 
@@ -53,6 +61,20 @@ export function activate(renderer: ClientRenderer): void {
     title: (id, _model, t) => t("panel.files", "Panel {n}", { n: Number(id.slice(6)) }),
     icon: "columns-2",
   });
+
+  for (const [i, id] of PANES.entries())
+    renderer.surface?.({
+      match: id,
+      // the folder this page shows in it
+      title: (_id, model, t) => {
+        const crumbs = (model as { crumbs?: { label: string }[] } | undefined)?.crumbs;
+        return crumbs?.at(-1)?.label ?? t("stack.files", "Files");
+      },
+      icon: "folder",
+      opposite: oppositePane(id),
+      // the second splits the centre, at the end of the first
+      ...(i ? { group: { id, direction: "end" as const } } : {}),
+    });
 
   renderer.pageItems?.("file", [
     {

@@ -14,7 +14,14 @@ export const goIn = (id: string, way: "back" | "forward") =>
   void pageTabs.go(id, way).catch(notifyError);
 
 /** The two buttons, for the tab `id`; nothing for a view that is no file's tab. */
-export function TabHistory({ id }: { id: string | undefined }) {
+export function TabHistory({
+  id,
+  leave,
+}: {
+  id: string | undefined;
+  /** What Back does when the tab showed nothing before. */
+  leave?: (() => void) | undefined;
+}) {
   const t = useT();
   const tab = useSyncExternalStore(pageTabs.subscribe, () => pageTabs.get(id));
   if (!tab) return null;
@@ -24,8 +31,8 @@ export function TabHistory({ id }: { id: string | undefined }) {
       variant="ghost"
       aria-label={label}
       title={label}
-      disabled={!tab[way].length}
-      onClick={() => goIn(tab.id, way)}
+      disabled={!tab[way].length && !(way === "back" && leave)}
+      onClick={() => (way === "back" && !tab.back.length && leave ? leave() : goIn(tab.id, way))}
     >
       <Icon name={way === "back" ? "arrow-left" : "arrow-right"} />
     </Button>

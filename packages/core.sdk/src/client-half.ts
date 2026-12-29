@@ -227,7 +227,8 @@ export interface SurfaceGroup {
 export interface SurfaceInfo {
   match: string | ((surfaceId: string) => boolean);
   /** The tab's title: a key of the workbench's texts and its English, or computed from the
-   * surface's id and its view object's data model. */
+   * surface's id and its view object's data model, with that of this page's own connection view of
+   * it over it, if there is one. */
   title?:
     | [key: string, english: string]
     | ((surfaceId: string, model: unknown, t: PageTranslate) => string);
@@ -246,6 +247,10 @@ export interface SurfaceInfo {
    * `from` names (if open) or the editors; the views of a fragment with many panels open in an
    * arrangement this way (statewalker-platform#356). */
   group?: SurfaceGroup;
+  /** The id of the view it is one of a pair with, side by side (the file panes): a file opened
+   * from one (`openOpposite` of core.shell.browser) shows over the other, and so does one opened
+   * from elsewhere, over the one opposite the one last used. */
+  opposite?: string;
   /** The page's home view: the phone's first tab, and closed only to hide (it comes back with a
    * fresh layout). */
   home?: boolean;
