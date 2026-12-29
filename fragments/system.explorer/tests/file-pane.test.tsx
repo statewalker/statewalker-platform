@@ -5,6 +5,7 @@
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { FilePane } from "../client/files-components.js";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -68,7 +69,6 @@ function connection() {
 
 it("comes back to this page's own folders after a drop and after a reload", async () => {
   sessionStorage.clear();
-  const { FilePane } = await import("../client/files-components.js");
   const page = connection();
   const props = { client: page.client, surfaceId: "pane-1", props: {}, node: {} };
   render(<FilePane {...(props as unknown as ComponentProps)} />);
@@ -102,4 +102,5 @@ it("comes back to this page's own folders after a drop and after a reload", asyn
   render(<again.FilePane {...({ ...props, client: next.client } as unknown as ComponentProps)} />);
   expect(next.asked("pane-1")).toEqual([docs]);
   expect(next.asked("pane-2")).toEqual([src]);
-});
+  // the components are loaded a second time, which takes seconds on a busy machine
+}, 30_000);
