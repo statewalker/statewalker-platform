@@ -7,6 +7,7 @@
 import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as BUILD } from "@statewalker/fragment.build/api";
+import { ID as CHARTS } from "@statewalker/fragment.charts/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
@@ -41,6 +42,8 @@ export const chatApp: Application = {
     IMAGE,
     OFFICE,
     PDF,
+    // a table of a file as a chart, in a page or an answer
+    CHARTS,
     // the text of scanned pages and pictures, for the search
     OCR,
     AGENTS,
