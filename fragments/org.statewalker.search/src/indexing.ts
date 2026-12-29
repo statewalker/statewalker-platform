@@ -12,6 +12,7 @@ import {
   type Mount,
   type ProjectData,
   Projects as ProjectsToken,
+  plainUri,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { Products } from "@statewalker/fragment.build/api";
@@ -49,7 +50,7 @@ const trim = (uri: string) => uri.replace(/\/+$/, "");
 /** Every index's scope: the projects, and each mount's root unless a project is there. */
 export async function scopesOf(ws: Workspace): Promise<ProjectScope[]> {
   const projects = ws.registry.has(ProjectsToken.id)
-    ? new Map((await ws.require(ProjectsToken).list()).map((p) => [trim(p.uri), p]))
+    ? new Map((await ws.require(ProjectsToken).list()).map((p) => [plainUri(trim(p.uri)), p]))
     : new Map<string, ProjectData>();
   const out: ProjectScope[] = [];
   for (const mount of ws.mounts()) {
@@ -219,7 +220,8 @@ export class Indexes {
   /** Has the chain work on the projects that need it now, and on those made later. */
   async ahead(ways: () => Promise<Ways>): Promise<void> {
     if (this.#ws.registry.has(ProjectChanges.id))
-      this.#ws.require(ProjectChanges).subscribe(({ uris }) => {
+      this.#ws.require(ProjectChanges).subscribe((batch) => {
+        const uris = batch.uris.map(plainUri);
         // a change there may make a project, or choose another index for one
         if (uris.some((u) => u.split("/").includes(".project")))
           void this.#first(ways).catch((e) => console.error("indexing a new project failed:", e));

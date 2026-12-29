@@ -33,10 +33,9 @@ export const editorRef = (type: string, uri: string): ViewRef => ({
   params: { uri },
 });
 
-/** An editor watches its own resource: a write from anywhere reloads it. A change names the file as
- * it is; the editor's address has what a URI would read otherwise ("a #1.md") escaped. */
+/** An editor watches its own resource: a write from anywhere reloads it. */
 export const watchesOwn = (object: { params: { uri?: string } }, uri: string) =>
-  object.params.uri === uri || object.params.uri === uri.replace(/[%#?]/g, encodeURIComponent);
+  object.params.uri === uri;
 
 /** The head every editor surface starts with: its title, which the page draws where no tab says it
  * (the editor shown in another view) and tells a screen reader anywhere. Id `head`. */

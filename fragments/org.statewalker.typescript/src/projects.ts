@@ -5,7 +5,7 @@
 // so a hidden file is neither in their program nor named in an answer. The service itself runs in
 // the server part (./programs.ts), one program per caller and project, the last few kept.
 
-import { Access, type Ctx, Projects, type Workspace } from "@statewalker/core.sdk";
+import { Access, type Ctx, childUri, Projects, type Workspace } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { FileContent, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { tryReadText } from "@statewalker/webrun-files";
@@ -97,11 +97,14 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
   if (!(await workspace.resource(uri).require(FileContent).exists()))
     throw new AuthError(404, `No ${uri}`);
   const root = await rootOf(ctx, uri);
-  const path = uri.slice(root.length).replace(/^\/+/, "");
+  const path = workspace
+    .resource(uri)
+    .path.slice(workspace.resource(root).path.length)
+    .replace(/^\/+/, "");
   const snapshot = await snapshotOf(ctx, root);
   const may = caller ? access.of({ caller }) : undefined;
   const visible = new Map<string, string>();
-  for (const [p, t] of snapshot.files) if (may?.(`${root}/${p}`) !== "hidden") visible.set(p, t);
+  for (const [p, t] of snapshot.files) if (may?.(childUri(root, p)) !== "hidden") visible.set(p, t);
   return {
     root,
     path,

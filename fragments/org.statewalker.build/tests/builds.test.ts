@@ -561,3 +561,27 @@ test("Clean forgets an output left unbuilt: no stale warning after it (#411)", a
   expect(await problems(app, app.alice)).toEqual([]);
   expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
 });
+
+test("a project and files whose names an address reads otherwise are built and followed", async () => {
+  const app = await start(["w"]);
+  const folder = "resource://w/site %231";
+  await app.write(
+    app.alice,
+    `${folder}/.project/manifest.json`,
+    JSON.stringify({ name: "site", builders: [UPPER] }),
+  );
+  await app.write(app.alice, `${folder}/a%23.txt`, "one\n");
+  await app.write(app.alice, `${folder}/b 100%25.txt`, "two\n");
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await text(app, `${folder}/build/a%23.txt`)).toBe("ONE\n");
+  // changed, and with a problem whose address leads to the file
+  await app.write(app.alice, `${folder}/b 100%25.txt`, "an ERROR here\n");
+  await until(async () => (await status(app))[0]?.state === "failed");
+  expect(Object.fromEntries(runs)).toEqual({ "a#.txt": 1, "b 100%.txt": 2 });
+  const { problems } = await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {});
+  expect(problems[0]).toMatchObject({
+    project: folder,
+    uri: `${folder}/b 100%25.txt`,
+    path: "b 100%.txt",
+  });
+});

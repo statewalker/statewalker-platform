@@ -9,7 +9,7 @@
 // on no change stream. One reading at a time, with a rest after a long one: whoever asks meanwhile
 // gets the answer before it, and is told to ask again once it is there.
 
-import { Access, provide, type Workspace } from "@statewalker/core.sdk";
+import { Access, childUri, pathIn, provide, type Workspace } from "@statewalker/core.sdk";
 import {
   FileInfoChanged,
   FileStatus,
@@ -142,7 +142,7 @@ export function repositories(workspace: Workspace) {
     // what is inside a `.git` is git's own
     if (path.split("/").includes(GIT_DIR)) return undefined;
     for (let at = path; ; at = above(at)) {
-      const root = at ? `${mount.root}/${at}` : mount.root;
+      const root = childUri(mount.root, at);
       if (await isRepository(root)) return root;
       if (!at) return undefined;
     }
@@ -207,7 +207,7 @@ export const fileStatus = () =>
               args: { project: path ? root : mount.name },
             };
             for (const uri of asked) {
-              const at = uri.slice(root.length + 1);
+              const at = pathIn(root, uri) ?? "";
               const state = stateOf(states, at);
               if (state) {
                 const kind = kindOf(state);

@@ -20,11 +20,13 @@
 import {
   Access,
   type CommandScope,
+  childUri,
   type JobInfo,
   Jobs,
   type ProjectData,
   type ProjectManifest,
   Projects,
+  pathIn,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
@@ -207,7 +209,7 @@ export const outputOf = (project: ProjectData): string => outputFolder(project);
 /** The output folder's URI, or undefined while the manifest names one outside the project. */
 const outputUriOf = (project: ProjectData): string | undefined => {
   try {
-    return `${project.uri}/${outputFolder(project)}`;
+    return childUri(project.uri, outputFolder(project));
   } catch {
     return undefined;
   }
@@ -445,13 +447,13 @@ export class Builds {
         .filter((p) => uri === p.uri || uri.startsWith(`${p.uri}/`))
         .sort((a, b) => b.uri.length - a.uri.length)[0];
       if (!project) continue;
-      const path = uri.slice(project.uri.length + 1);
+      const path = pathIn(project.uri, uri) ?? "";
       // its own output (written by a build) is no source: a build never builds again on the
       // echo of what it wrote. `.project/` is its configuration, which the manifest carries.
       const out = outputUriOf(project);
       if (out && (uri === out || uri.startsWith(`${out}/`))) {
         // ...but a file in the way of an output left unbuilt may have gone (#411)
-        const at = uri.slice(out.length + 1);
+        const at = pathIn(out, uri);
         for (const entry of this.entriesOf([project]))
           if ([...entry.kept].some((k) => !at || k === at || k.startsWith(`${at}/`)))
             freed.add(entry);
@@ -596,11 +598,11 @@ export class Builds {
       : () => "admin" as const;
     return entries.flatMap((e) =>
       e.problems
-        .filter((p) => access(p.path ? `${e.project.uri}/${p.path}` : e.project.uri) !== "hidden")
+        .filter((p) => access(childUri(e.project.uri, p.path)) !== "hidden")
         .map((p) => ({
           ...p,
           project: e.project.uri,
-          uri: p.path ? `${e.project.uri}/${p.path}` : e.project.uri,
+          uri: childUri(e.project.uri, p.path),
         })),
     );
   }
@@ -956,7 +958,7 @@ export class Builds {
     // step reads `entry.callers` as it runs; a job of the runtime's own has none)
     const ws = this.#ws;
     const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-    const outputUri = `${project.uri}/${outputPath}`;
+    const outputUri = childUri(project.uri, outputPath);
     const hiddenFromCaller = (p: string) => {
       if (!p || !access) return false;
       let caller: string | undefined;
@@ -965,7 +967,7 @@ export class Builds {
       } catch {
         return true; // a member's build with none of their steps acting reads nothing
       }
-      return !!caller && access.of({ caller })(`${project.uri}/${p}`) === "hidden";
+      return !!caller && access.of({ caller })(childUri(project.uri, p)) === "hidden";
     };
     const output = guarded(
       new CompositeFilesApi(files, `/${outputPath}`),
@@ -975,14 +977,14 @@ export class Builds {
       (p) => written.add(p),
       (p) => {
         const caller = this.#callerOf(entry);
-        if (caller) access?.assert(p ? `${outputUri}/${p}` : outputUri, "write", { caller });
+        if (caller) access?.assert(childUri(outputUri, p), "write", { caller });
       },
     );
     // its output is read by whoever reads the output folder: a source whose path rules are
     // narrower than the folder's is no source, and no builder reads it (its content would reach
     // people it is hidden from)
     const narrower = (p: string) =>
-      !!p && !!access?.covers && !access.covers(`${project.uri}/${p}`, outputUri);
+      !!p && !!access?.covers && !access.covers(childUri(project.uri, p), outputUri);
     entry.narrower = narrower;
     entry.files = files;
     const target: BuildTarget = {
@@ -1205,8 +1207,7 @@ export class Builds {
           ({ user, sees }) => {
             if (!sees(project.uri)) return undefined;
             const errors = problems.filter(
-              (p) =>
-                p.severity === "error" && sees(p.path ? `${project.uri}/${p.path}` : project.uri),
+              (p) => p.severity === "error" && sees(childUri(project.uri, p.path)),
             ).length;
             // failed for them: a run that could not start (the build's, shown to all), or
             // errors they see

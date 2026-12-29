@@ -2,7 +2,7 @@
 // never their text: the page asks for it as its member (`ReadSide`), and again when `rev` changes,
 // which a change to the file makes, and what its source tells of it (a commit moves `HEAD`).
 
-import { type Ctx, changeWhen, command, Views, viewType } from "@statewalker/core.sdk";
+import { type Ctx, changeWhen, command, nameOf, Views, viewType } from "@statewalker/core.sdk";
 import { FileInfoChanged } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { COMPARISON, COMPARISON_TYPE, Compare, ReadSide, type Side } from "./api.js";
@@ -16,8 +16,6 @@ interface Params {
   before: Side;
   after: Side;
 }
-
-const nameOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /** A view's id of its own for each member and pair. */
 const viewId = ({ user = "", before, after }: Params) =>

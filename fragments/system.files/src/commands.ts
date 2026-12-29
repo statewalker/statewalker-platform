@@ -2,9 +2,8 @@
 // URI. Each goes through `FileContent` / `ProjectFiles` (so writes mark the resource changed and
 // open views follow); none knows a backend.
 
-import { Access, command, fail, fromBase64, toBase64 } from "@statewalker/core.sdk";
+import { Access, childUri, command, fail, fromBase64, toBase64 } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { childUri } from "./addresses.js";
 import {
   type Entry,
   FileContent,

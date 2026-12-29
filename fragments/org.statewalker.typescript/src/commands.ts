@@ -2,7 +2,7 @@
 // definitions, each answered by the language service of the file's project as the caller sees it
 // (./projects.ts). A definition in another file of the project carries that file's URI.
 
-import { type Ctx, command } from "@statewalker/core.sdk";
+import { type Ctx, childUri, command } from "@statewalker/core.sdk";
 import {
   Completions,
   type Definition,
@@ -39,7 +39,7 @@ export const commands = () => [
   command(DefinitionAt, async (ctx, args) => {
     const { ask, offset, root } = await at(ctx, args);
     const definitions = (await ask("definition", offset)).map(
-      (d): Definition => (d.path ? { ...d, uri: `${root}/${d.path}` } : d),
+      (d): Definition => (d.path ? { ...d, uri: childUri(root, d.path) } : d),
     );
     return { definitions };
   }),

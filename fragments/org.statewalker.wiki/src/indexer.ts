@@ -3,7 +3,7 @@
 // project, fed by the change stream, filtered per caller; a wiki is searched, counted and indexed
 // again as the files under its folder.
 
-import { type CommandScope, fail, type Workspace } from "@statewalker/core.sdk";
+import { type CommandScope, childUri, fail, type Workspace } from "@statewalker/core.sdk";
 import { Reindex, Status } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { type IndexReport, SearchWiki } from "./api.js";
@@ -30,8 +30,7 @@ export async function wikisOf(workspace: Workspace): Promise<WikiRef[]> {
       if (e.kind === "directory" && !isDot(e.name))
         found.push({
           id: `${root.replace(/^resource:\/\//, "")}/${e.name}`,
-          // an address reads these otherwise
-          uri: `${root}/${e.name.replace(/[%#?]/g, encodeURIComponent)}`,
+          uri: childUri(root, e.name),
           title: e.name,
         });
   }
@@ -43,7 +42,7 @@ export async function pick(workspace: Workspace, wiki?: string): Promise<WikiRef
   const all = await wikisOf(workspace);
   if (!wiki) return all;
   const id = wiki.replace(/^resource:\/\//, "").replace(/\/$/, "");
-  const found = all.filter((w) => w.id === id);
+  const found = all.filter((w) => w.id === id || w.uri === `resource://${id}`);
   // each command that names a wiki declares "no-wiki" alike
   if (!found.length) fail(SearchWiki, "no-wiki", { wiki });
   return found;

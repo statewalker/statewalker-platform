@@ -6,7 +6,14 @@
 // (`ctx.get(SyncStore)`), ends with a declared error where its caller can act (`fail`), and the
 // Sync view's menu item is its command's.
 
-import { CommandFailure, type CommandScope, type Ctx, command, fail } from "@statewalker/core.sdk";
+import {
+  CommandFailure,
+  type CommandScope,
+  type Ctx,
+  childUri,
+  command,
+  fail,
+} from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { attenuate, forRuntime } from "@statewalker/core.sdk/access/tokens";
 import {
@@ -72,7 +79,7 @@ export function parseLink(link: unknown) {
 /** Whether a file still holds git's conflict markers. */
 async function marked(scope: CommandScope, root: string, path: string) {
   try {
-    const { text = "" } = await scope.runtime.run(ReadFile, { uri: `${root}/${path}` });
+    const { text = "" } = await scope.runtime.run(ReadFile, { uri: childUri(root, path) });
     return /^<{7} |^>{7} /m.test(text);
   } catch {
     return false;

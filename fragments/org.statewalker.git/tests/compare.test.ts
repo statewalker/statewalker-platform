@@ -18,6 +18,7 @@ function project() {
   git(dir, "init", "-q", "-b", "main");
   put(dir, "docs/a.txt", "one\n");
   put(dir, "secret/key.txt", "old key\n");
+  put(dir, "docs/b #1.txt", "one\n");
   git(dir, "add", ".");
   git(dir, "commit", "-q", "-m", "first");
   put(dir, "docs/a.txt", "one\ntwo\n");
@@ -48,6 +49,11 @@ test("the history view opens the comparison of a file's last commit with the fil
   const read = (side: object) => ok<SideText>(bob, ReadSide, { side });
   expect(await read(before)).toEqual({ kind: "text", text: "one\n" });
   expect(await read({ uri: A })).toEqual({ kind: "text", text: "one\ntwo\n" });
+  // a name an address reads otherwise
+  expect(await read({ ...before, uri: "resource://p/docs/b %231.txt" })).toEqual({
+    kind: "text",
+    text: "one\n",
+  });
   const first = git(dir, "rev-parse", "HEAD").trim();
   expect((await read({ uri: A, source: ID, version: first })).text).toBe("one\n");
   // a file the commit does not have

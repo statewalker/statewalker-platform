@@ -3,9 +3,10 @@
 // address reads otherwise (`#`, `?`, `%`) is escaped in one and not in the other.
 
 import type { Workspace } from "@statewalker/core.sdk";
+import { uriPath } from "@statewalker/core.sdk";
 
 /** The address of a project, a folder or a file named as it is. */
-export const addressOf = (name: string) => name.replace(/[%#?]/g, encodeURIComponent);
+export const addressOf = uriPath;
 
 /** What the address `uri` names; undefined when that is no file or folder of the workspace. */
 export function nameOf(ws: Workspace, uri: string): string | undefined {
