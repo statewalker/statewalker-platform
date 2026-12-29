@@ -4,3 +4,5 @@
 export * from "./flows-fragment.js";
 export * from "./server-instance.js";
 export * from "./subscriber.js";
+export * from "./test-application.js";
+export * from "./test-upgrade.js";

@@ -105,6 +105,38 @@ test("the open Hello view shows a greeting run elsewhere, and its tab's title", 
 }, 60_000);
 ```
 
+### An upgrade keeps the data
+
+`upgradeKeeps(fragments, options)` (from `@statewalker/core.host.node/testing`) installs the
+fragment, writes with `write`, reads with `read`, replaces the fragment over the same storage, and
+fails unless `read` gives the same value and the open view still shows it. From
+`fragments/org.statewalker.hello/tests/upgrade.test.ts`:
+
+```ts
+test("an upgrade keeps the greetings, and the open view shows them", () =>
+  upgradeKeeps([l10n, workbench, hello], {
+    write: (app) => app.run(Greet, { name: "Ada" }),
+    read: (app) => app.run(CountGreetings),
+    view: { open: ShowHello, shows: (model) => model.count === "Greetings so far: 1" },
+  }));
+```
+
+By default the fragment is replaced by itself, which finds data kept only in memory. Give the
+earlier version's fragments as `from` to test a change of the stored data.
+
+### The same tests inside workerd
+
+hello's `vitest.config.ts` is one line, the preset of
+[devkit.app.node](../../packages/devkit.app.node/README.md): its test files run on Node
+(`node`), inside workerd (`workerd`), and on the fragment's built archive installed in workerd
+(`archive`).
+
+```sh
+cd fragments/org.statewalker.hello
+npx vitest --project node        # while editing: runs again on each save
+npx vitest run                   # before a pull request: the three projects
+```
+
 hello's other test files cover the rest of the guide: `adapters.test.ts` (acting as the caller or
 as the runtime), `calls.test.ts`, `views.test.ts`, `schema-types.test.ts` and
 `stored-state.test.ts`. Run them:
@@ -218,6 +250,8 @@ reader's tab on CellB.
 | --- | --- | --- | --- |
 | `testApplication(fragments, { owner, settings, offered, messages })` | a minimal application, in process | `packages/core.host.node/src/testing.ts` | today |
 | `fragmentPackage(dir)` | a package's halves, paired by its entries | `packages/core.host.node/src/testing.ts` | today |
+| `upgradeKeeps(fragments, { from, write, read, view })` | fails when an upgrade loses data | `packages/core.host.node/src/testing.ts` | today |
+| `fragmentConfig(url, { workerd, node, testTimeout })` | the Vitest projects `node`, `workerd`, `archive` | `@statewalker/devkit.app.node/vitest` | today |
 | `Subscriber` | a member's tab: models, writes, actions | `@statewalker/core.host/testing` | today |
 | `contractProblems(api)` | commands missing a title, an output or descriptions | `packages/core.sdk/src/contract.ts` | today |
 | `scripts/run.ts <host>` | an app's scenario on a host | each app's `scripts/run.ts` | today |

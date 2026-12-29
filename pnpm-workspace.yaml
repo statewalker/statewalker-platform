@@ -76,6 +76,9 @@ catalog:
   turbo: ^2.11.7
   typescript: ^7.0.2
   vitest: ^5.0.3
+  # Vitest's tests inside workerd (devkit.app.node's `./vitest` preset). Its miniflare brings the
+  # workerd this catalog pins below: move both together.
+  "@cloudflare/vitest-plugin": 1.13.2
   # S3 mounts (system.s3, webrun-files-s3's peer).
   "@aws-sdk/client-s3": ^3.1032.0
   # The editors' fragments (CodeMirror, Portable Text, Markdown).

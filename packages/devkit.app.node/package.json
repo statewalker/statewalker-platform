@@ -30,6 +30,12 @@
       "types": "./dist/hosts/index.d.ts",
       "import": "./dist/hosts/index.js",
       "default": "./dist/hosts/index.js"
+    },
+    "./vitest": {
+      "source": "./src/vitest/index.ts",
+      "types": "./dist/vitest/index.d.ts",
+      "import": "./dist/vitest/index.js",
+      "default": "./dist/vitest/index.js"
     }
   },
   "bin": {
@@ -62,7 +68,20 @@
     "playwright-core": "catalog:",
     "rolldown": "catalog:"
   },
+  "peerDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "vitest": "^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@cloudflare/vitest-plugin": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
     "@statewalker/core.host.browser": "workspace:^",
     "@types/node": "catalog:platform",
     "@valibot/to-json-schema": "catalog:",

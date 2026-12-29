@@ -8,6 +8,7 @@ Builds, serves and tests an application from Node. It bundles the application fo
 | --- | --- |
 | `.` | `appBuilder(options)`: the application's builds. `servePage(options)`: a small web server for its page. `buildFragmentArchive`, `buildSharedModules`, `buildRuntimeRelease`, `buildRepositoryArchives`: fragments built to be installed at run time |
 | `./hosts` | `runOnHost(app, host, scenario)`: runs a scenario on one of the `HOSTS`. `serve(app, host, port)`: serves the application for a person. `serverCommand(app, args)`: installs, starts, backs up and restores it on a server. `pageScreenshots(app, shots)`: pictures of its page |
+| `./vitest` | `fragmentConfig(url, options?)`: the Vitest configuration of a fragment. It runs the fragment's test files on Node, inside workerd, and on the built archive |
 
 | Host | What runs |
 | --- | --- |
@@ -24,6 +25,7 @@ Builds, serves and tests an application from Node. It bundles the application fo
 
 - Node 24. For the `bun` host, Bun.
 - In the application: `workerd` for the `workerd` host, `wrangler` for `cloudflare`, and a Chromium that Playwright can find for `browser` and for screenshots.
+- For `./vitest`: `vitest`, and `@cloudflare/vitest-plugin` when the tests run inside workerd too.
 - `rolldown` (the bundler), `@statewalker/cellb`, and the packages of the hosts.
 
 Packages are looked up from the application's folder, so it decides their versions.
@@ -90,6 +92,30 @@ for (const host of HOSTS) {
 }
 ```
 
+### Test a fragment on Node and inside workerd
+
+One line in the fragment's `vitest.config.ts`:
+
+```ts
+import { fragmentConfig } from "@statewalker/devkit.app.node/vitest";
+
+export default fragmentConfig(import.meta.url, { workerd: true });
+```
+
+The same test files then run as three Vitest projects:
+
+| Project | What it tests | When |
+| --- | --- | --- |
+| `node` | The sources, on the in-process host. All the test files | While you edit: `vitest --project node` runs again on each save |
+| `workerd` | The sources, inside workerd, with real Durable Objects | Before a pull request: `vitest run` runs all three |
+| `archive` | The fragment's built archive, installed in workerd as from a store | The same |
+
+- `workerd` is `true` for all the test files, or a list of globs. Without it, only `node` runs.
+- A test file that runs inside workerd cannot read files or start processes. Import a JSON file instead of reading it.
+- `node` and `workerd` need no build of the workspace's packages. `archive` needs the packages the fragment imports built, and does not build again while you edit.
+- `testHost`, from `@statewalker/core.host.node/testing`, names the project a test runs in, to skip a test one of them cannot run.
+- A fragment installed from its archive is given no shipped files, so a test that needs one is skipped in `archive`.
+
 `apps/template` is a complete application made this way, and the one to copy.
 
 ## Architecture
@@ -109,6 +135,7 @@ for (const host of HOSTS) {
 - **Builds**: assets copied, a missing one refused, the page's parts, and the schema libraries each fragment's bundle carries.
 - **The page's server**: it serves the page's folder and nothing outside it, and passes on requests and connections. The origins untrusted code runs on (`sbx-<id>.localhost`) get the files only, under a policy with no network, frames or workers.
 - **Fragments installed at run time**, on workerd, CellB, in a browser tab and under `wrangler dev`: install, upgrade, restart, remove, and workflows that finish on the code they started with.
+- **The Vitest preset**: a small fragment's test files pass in the three projects, and the upgrade test fails on a version that loses its data.
 
 The hosts are also tested by every application's own scenario.
 
