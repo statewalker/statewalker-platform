@@ -2,6 +2,7 @@
 // import of a package is answered with its declarations, from the project's node_modules, else from
 // the npm registry (here one on the loopback, tests/registry.ts) unless the setting says no.
 
+import { gzipSync } from "node:zlib";
 import { WriteFile } from "@statewalker/system.files/api";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import {
@@ -14,7 +15,7 @@ import {
 } from "../src/api.js";
 import { typesRegistry, useTypesRegistry } from "../src/libs.js";
 import { type Json, RT, start } from "./app.js";
-import { testRegistry } from "./registry.js";
+import { tar, testRegistry } from "./registry.js";
 
 const DECLARED = (type: string) => `/** The client. */
 export declare class Client {
@@ -22,6 +23,8 @@ export declare class Client {
   send(text: string): ${type};
 }
 `;
+/** Types that fit the limit of a program once or twice, not three times. */
+const BIG = `export declare const big: 1;/*${"x".repeat(5_800_000)}*/`;
 let registry: Awaited<ReturnType<typeof testRegistry>>;
 const before = typesRegistry();
 
@@ -64,6 +67,28 @@ beforeAll(async () => {
         },
       },
     },
+    // files that declare nothing, beside its types
+    mixed: {
+      "1.0.0": {
+        files: {
+          "index.d.ts": "export declare const m: 1;\n",
+          "style.css": "a {}",
+          "data.json": "{}",
+          "sub.js": "exports.a = 1;",
+        },
+      },
+    },
+    big: { "1.0.0": { files: { "index.d.ts": BIG } } },
+    bigger: { "1.0.0": { files: { "index.d.ts": BIG } } },
+    // an archive that says a file of it goes back
+    broken: {
+      "1.0.0": {
+        files: {},
+        archive: gzipSync(tar({ "index.d.ts": "" }, "package", "-0000001000\0")),
+      },
+    },
+    // 160 MB of nothing, in a small archive
+    bomb: { "1.0.0": { files: {}, archive: gzipSync(tar({ "a.bin": "\0".repeat(160_000_000) })) } },
     huge: { "1.0.0": { files: { "index.d.ts": `/*${"x".repeat(6_100_000)}*/` } } },
   });
 });
@@ -255,4 +280,84 @@ test("a registry that is not reached is no error of the code", async () => {
   useTypesRegistry("http://127.0.0.1:9/");
   const { problems } = await project({}, `import { readFile } from "node:fs/promises";\n${USE}`);
   expect(await problems()).toEqual([]);
+}, 60_000);
+
+test("another version in an import, or in the package.json while one comes, is followed", async () => {
+  const at = (range: string) => `import { Client } from "npm:@acme/sdk@${range}";
+export const n: null = new Client().send("a");
+export const s: number = new Client().send("a");
+`;
+  const { write, problems } = await project({}, at("1"));
+  expect(await problems()).toEqual([[2322, 2, "error"]]);
+  await write("main.ts", at("9"));
+  // no such version: nothing is known of it
+  expect(await problems()).toEqual([]);
+  await write("main.ts", at("2"));
+  expect(await problems()).toEqual([
+    [2322, 2, "error"],
+    [2322, 3, "error"],
+  ]);
+
+  const listed = (range: string) => JSON.stringify({ dependencies: { "@acme/sdk": range } });
+  await write("main.ts", USE);
+  await write("package.json", listed("^1.0.0"));
+  registry.asked();
+  const fresh = await project({ "package.json": listed("^1.0.0") }, USE);
+  const go = registry.hold();
+  const early = fresh.problems();
+  await fresh.write("package.json", listed("^2.0.0"));
+  const later = fresh.problems();
+  go();
+  await Promise.all([early, later]);
+  expect(await fresh.problems()).toEqual([[2322, 3, "error"]]);
+}, 60_000);
+
+test("a package installed after the registry's was read goes first", async () => {
+  const { write, problems } = await project({}, USE);
+  expect(await problems()).toEqual([[2322, 3, "error"]]);
+  await write("node_modules/@acme/sdk/own.d.ts", DECLARED("{ id: string }"));
+  await write(
+    "node_modules/@acme/sdk/package.json",
+    '{ "name": "@acme/sdk", "version": "9.0.0", "types": "own.d.ts" }',
+  );
+  expect(await problems()).toEqual([]);
+}, 60_000);
+
+test("a package's files without types are no errors, a side effect's import neither", async () => {
+  const main = `import "mixed";
+import "mixed/style.css";
+import css from "mixed/style.css";
+import data from "mixed/data.json";
+import { a } from "mixed/sub";
+import "node:fs";
+import "nothing-here";
+import { b } from "mixed/nothing";
+export { css, data, a, b };
+`;
+  const { problems } = await project({}, main);
+  expect(await problems()).toEqual([
+    [2882, 7, "error"],
+    [2307, 8, "error"],
+  ]);
+}, 60_000);
+
+test("questions at once count a package's types once", async () => {
+  const { problems } = await project(
+    {},
+    'import { big } from "big";\nimport { big as b } from "bigger";\nexport const x: 2 = big, y: 2 = b;\n',
+  );
+  const all = await Promise.all([problems(), problems(), problems(), problems()]);
+  const both = [
+    [2322, 3, "error"],
+    [2322, 3, "error"],
+  ];
+  expect(all).toEqual(all.map(() => both));
+}, 60_000);
+
+test("an archive that unpacks to too much, or lies about its files, is left at that", async () => {
+  const { problems } = await project(
+    {},
+    'import { x } from "bomb";\nimport { y } from "broken";\nexport { x, y };\n',
+  );
+  expect(await problems()).toEqual([[2307, 1, "info"]]);
 }, 60_000);

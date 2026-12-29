@@ -52,10 +52,12 @@ const DEFAULTS: ts.CompilerOptions = {
 /** "Cannot find module", and the same with a hint about the options. */
 const NO_MODULE = 2307;
 const NO_MODULE_HERE = 2792;
+/** The same of an import for its side effects: `import "x"`. */
+const NO_SIDE_EFFECT = 2882;
 /** "Cannot find name", of what Node's types declare: a module of Node's, when an import names it. */
 const NO_NODE = 2591;
 /** "Cannot find module", a declaration file missing, a JSX runtime missing: about packages. */
-const PACKAGE_CODES = new Set([NO_MODULE, NO_MODULE_HERE, 7016, 2875]);
+const PACKAGE_CODES = new Set([NO_MODULE, NO_MODULE_HERE, NO_SIDE_EFFECT, 7016, 2875]);
 
 /** Where packages are. */
 const PACKAGES = "/node_modules/";
@@ -100,6 +102,9 @@ function isShorthand(file: ts.SourceFile, at: number): boolean {
 /** Symbols in the order of the file (TypeScript's tree groups them by kind). */
 const inOrder = (symbols: SymbolInfo[]) => symbols.sort((a, b) => a.offset - b.offset);
 
+/** A package given, and the version it was asked at. */
+export type Given = Asked & { got: Package };
+
 export interface TypeScriptProject {
   /** Replaces every file: the project's files (paths and texts) as the caller sees them. */
   setFiles(files: ReadonlyMap<string, string>): void;
@@ -107,10 +112,10 @@ export interface TypeScriptProject {
   setFile(path: string, text: string | undefined): void;
   /** A file's text as the service has it. */
   file(path: string): string | undefined;
-  /** The packages given beside the files, by name. */
-  setPackages(packages: ReadonlyMap<string, Package>): void;
-  /** The packages the program imports and has no types of, as far as it is known: with those here,
-   * it may import more. */
+  /** The packages given beside the files, by name, each with the version it was asked at. */
+  setPackages(packages: ReadonlyMap<string, Given>): void;
+  /** The packages the program imports and has no types of, or was given at a version it asks for no
+   * more, as far as it is known: with those here, it may import more. */
   missing(): Asked[];
   symbols(path: string): SymbolInfo[];
   diagnostics(path: string): Diagnostic[];
@@ -148,7 +153,7 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
   const versions = new Map<string, number>();
   let options = compilerOptionsOf(undefined);
   let names: string[] = [];
-  let packages: ReadonlyMap<string, Package> = new Map();
+  let packages: ReadonlyMap<string, Given> = new Map();
   /** The given packages' files, by path. */
   let given = new Map<string, string>();
   let folders = new Set<string>();
@@ -222,6 +227,56 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
     return [...given.keys()].some(own) || [...files.keys()].some(own);
   };
   const isPackage = (path: string) => path.startsWith(PACKAGES);
+  /** Whether a package here has the module `path` of it ("" for the package's own), by its `exports`
+   * or among its files, though it has no types of it. The project's own packages are not known to
+   * lack one: only their declarations are read. */
+  const offers = (name: string, path: string): boolean => {
+    const got = files.has(`${PACKAGES}${name}/package.json`) ? undefined : packages.get(name)?.got;
+    if (!path || got?.state !== "here") return true;
+    if (["", ".js", ".mjs", ".cjs", ".json", "/index.js"].some((end) => got.others.has(path + end)))
+      return true;
+    try {
+      const { exports } = JSON.parse(read(`${PACKAGES}${name}/package.json`) ?? "{}");
+      return Object.entries(exports ?? {}).some(([key, target]) => {
+        const [before = "", after] = key.split("*");
+        const at = `./${path}`;
+        if (target === null) return false;
+        return after === undefined ? key === at : at.startsWith(before) && at.endsWith(after);
+      });
+    } catch {
+      return true;
+    }
+  };
+  /** What each file of the project imports, by its source file as it was parsed. */
+  const imported = new WeakMap<ts.SourceFile, Asked[]>();
+  const importsOf = (file: ts.SourceFile): Asked[] => {
+    const known = imported.get(file);
+    if (known) return known;
+    // (TypeScript's own list of them, not in its declarations; the version is pinned)
+    const { imports = [] } = file as { imports?: readonly ts.StringLiteralLike[] };
+    const asked = imports.flatMap(({ text }) => askedBy(text) ?? []);
+    imported.set(file, asked);
+    return asked;
+  };
+  /** The packages given at a version no file of the project asks for now, though some asks for
+   * another. */
+  const moved = (program: ts.Program): Asked[] => {
+    const asks = new Map<string, Asked[]>();
+    for (const name of names) {
+      const file = program.getSourceFile(name);
+      for (const asked of file ? importsOf(file) : [])
+        if (packages.has(asked.name) && !files.has(`${PACKAGES}${asked.name}/package.json`))
+          asks.set(asked.name, [
+            ...(asks.get(asked.name) ?? []),
+            { name: asked.name, range: asked.range ?? rangeOf(asked.name, name) },
+          ]);
+    }
+    return [...asks.values()].flatMap((all) => {
+      const [first] = all;
+      if (!first || first.range === "") return [];
+      return all.some(({ name, range }) => packages.get(name)?.range === range) ? [] : [first];
+    });
+  };
 
   const host: ts.LanguageServiceHost = {
     getCompilationSettings: () => options,
@@ -351,11 +406,12 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
     if (d.code === NO_NODE && at !== spec && BUILTIN.test(spec)) return [];
     if (!PACKAGE_CODES.has(d.code)) return [d];
     if (spec.startsWith(".") || spec.startsWith("/")) return [d];
-    const asked = d.code === NO_MODULE || d.code === NO_MODULE_HERE ? askedBy(spec) : undefined;
+    const missed = [NO_MODULE, NO_MODULE_HERE, NO_SIDE_EFFECT].includes(d.code);
+    const asked = missed ? askedBy(spec) : undefined;
     if (!asked) return [];
     const { name } = asked;
-    if (has(name)) return declares(name) ? [d] : [];
-    const state = packages.get(name)?.state;
+    if (has(name)) return offers(name, asked.as.slice(name.length + 1)) ? [] : [d];
+    const state = packages.get(name)?.got.state;
     if (state === "too-large") {
       const messageText = `The types of '${name}' are not loaded: they are too large.`;
       return [{ ...d, category: ts.DiagnosticCategory.Message, messageText }];
@@ -386,9 +442,9 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
       packages = new Map(next);
       const before = given;
       given = new Map();
-      for (const [name, p] of packages)
-        if (p.state === "here")
-          for (const [path, text] of p.files) given.set(`${PACKAGES}${name}/${path}`, text);
+      for (const [name, { got }] of packages)
+        if (got.state === "here")
+          for (const [path, text] of got.files) given.set(`${PACKAGES}${name}/${path}`, text);
       for (const [path, text] of [...before, ...given])
         if (before.get(path) !== given.get(path) || text !== given.get(path))
           versions.set(path, (versions.get(path) ?? 0) + 1);
@@ -397,10 +453,13 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
     missing: () => {
       const program = service.getProgram();
       const all = new Map<string, Asked>();
-      for (const [from, lacks] of lacking) {
+      for (const asked of program ? moved(program) : []) all.set(asked.name, asked);
+      // the project's files first: a package is there at their version
+      const lacks = [...lacking].sort(([a], [b]) => Number(isPackage(a)) - Number(isPackage(b)));
+      for (const [from, asks] of lacks) {
         const typed = from.endsWith("__inferred type names__.ts");
         if (!typed && !program?.getSourceFile(from)) continue;
-        for (const asked of lacks)
+        for (const asked of asks)
           if (!has(asked.name) && !packages.has(asked.name) && !all.has(asked.name))
             all.set(asked.name, asked);
       }

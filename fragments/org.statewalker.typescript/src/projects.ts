@@ -33,7 +33,11 @@ interface OwnPackage {
   /** Its package.json's size and time. */
   stamp: string;
   files: Map<string, string>;
+  size: number;
 }
+
+/** The most characters of declarations taken from the project's node_modules, as from the registry. */
+const MAX_OWN = 16_000_000;
 
 /** The fragment's setting: whether the types of packages the project does not hold come from the npm
  * registry. */
@@ -126,7 +130,7 @@ async function ownPackage(files: FilesApi, folder: string): Promise<OwnPackage |
     if (texts.size >= MAX_FILES || size > MAX_DECLARATIONS) return undefined;
     texts.set(inside, text);
   }
-  return { stamp, files: texts };
+  return { stamp, files: texts, size };
 }
 
 /** Who answers: the caller's principal (a member, an agent of one), or the runtime itself. */
@@ -172,31 +176,45 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
   /** The files with those packages of the project's node_modules that were needed so far. */
   const withPackages = async () => {
     const all = new Map(visible);
-    for (const [name, own] of snapshot.packages)
-      for (const [p, t] of (await own)?.files ?? []) {
+    let size = 0;
+    for (const [name, own] of snapshot.packages) {
+      const got = await own;
+      // one too many is left out: its imports have no types
+      if (!got || size + got.size > MAX_OWN) continue;
+      size += got.size;
+      for (const [p, t] of got.files) {
         const at = `node_modules/${name}/${p}`;
         if (sees(at)) all.set(at, t);
       }
+    }
     return all;
   };
-  /** Gets the types of `names`: the project's own packages, else the registry's when the setting
-   * says so. Whether there may be more to answer with. */
-  const get = async (names: string[]): Promise<boolean> => {
+  /** Looks for `names` in the project's node_modules: whether one is there that was not seen before, and
+   * those that are not, for this caller. */
+  const look = async (names: string[]) => {
     const { mount, path: folder } = workspace.resource(root);
     const { files } = mount.require(ProjectFiles);
     const base = `${folder ? `/${folder}` : ""}/node_modules`;
     let found = false;
     const others: string[] = [];
+    const any = await files.exists(base).catch(() => false);
     await Promise.all(
       names.map(async (name) => {
         const known = snapshot.packages.get(name);
-        const own = known ?? ownPackage(files, `${base}/${name}`).catch(() => undefined);
-        snapshot.packages.set(name, own);
+        const own =
+          known ?? (any ? ownPackage(files, `${base}/${name}`).catch(() => undefined) : undefined);
+        snapshot.packages.set(name, Promise.resolve(own));
         const has = (await own) && sees(`node_modules/${name}/package.json`);
         if (has && !known) found = true;
         if (!has) others.push(name);
       }),
     );
+    return { found, others };
+  };
+  /** Gets the types of `names`: the project's own packages, else the registry's when the setting
+   * says so. Whether there may be more to answer with. */
+  const get = async (names: string[]): Promise<boolean> => {
+    const { found, others } = await look(names);
     if (!others.length || !(await ctx.setting<boolean>(PACKAGE_TYPES))) return found;
     await getTypes(workspace, key, others);
     return true;
@@ -211,11 +229,14 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
       const until = Date.now() + WAIT;
       const asked = new Set<string>();
       for (;;) {
-        const { answer, missing } = await ask(workspace, key, await withPackages(), {
+        const { answer, missing, given } = await ask(workspace, key, await withPackages(), {
           name,
           args: offset === undefined ? [path] : [path, offset],
           ...(text === undefined ? {} : { text }),
         });
+        // one the registry gave may have been installed since
+        const unseen = given.filter((name) => !snapshot.packages.has(name));
+        if (unseen.length && (await look(unseen)).found) continue;
         if (missing.every((name) => asked.has(name))) return answer;
         for (const name of missing) asked.add(name);
         const more = get(missing).catch(() => false);

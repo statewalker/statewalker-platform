@@ -10,6 +10,7 @@ import { hostLibs, loadLibs, typeScriptLibs } from "./libs.js";
 import { hideNode } from "./not-node.js";
 import { type Package, packageStore } from "./packages.js";
 import type { TypeScriptProject } from "./service.js";
+import { type Asked, typesOf } from "./specifiers.js";
 
 /** TypeScript itself (9 MB of JavaScript): evaluated on the first request, never at start, and
  * told it is not on Node while it evaluates (./not-node.ts). */
@@ -28,20 +29,26 @@ const typescript = () => {
 /** Programs kept per instance (one per caller and project). */
 export const KEEP = 8;
 
-/** The most characters of packages' declarations in one program. */
+/** The most characters of packages' declarations in one program, those of the project's
+ * node_modules too. */
 const MAX_PACKAGES = 16_000_000;
 
 /** How long a program whose files are still arriving waits for the rest, in ms: it is not dropped
  * for another meanwhile. */
 const ARRIVAL = 60_000;
 
+/** A package.json of the project, not of a package it installed. */
+const isManifest = (path: string) =>
+  /(?:^|\/)package\.json$/.test(path) && !path.startsWith("node_modules/");
+
 interface Program {
   /** When the last of its files came, while more follow. */
   arriving?: number;
   revision: number;
   files: Map<string, string>;
-  /** The packages from the registry it has, or knows it can't have. */
-  packages: Map<string, Package>;
+  /** The packages from the registry it has, or knows it can't have, each with the version it was
+   * asked at. Another map once the project's package.json changed. */
+  packages: Map<string, Asked & { got: Package }>;
   /** The service, and the project's tsconfig.json whose libraries it has. */
   service?: { tsconfig: string | undefined; made: Promise<TypeScriptProject> };
 }
@@ -77,10 +84,9 @@ const methods = {
     for (const path of removed) program.files.delete(path);
     for (const [path, text] of put) program.files.set(path, text);
     // the versions are the project's to say: said anew, they are looked at again
-    if ([...removed, ...put.map(([path]) => path)].some((p) => /(?:^|\/)package\.json$/.test(p)))
-      program.packages.clear();
-    for (const [name, p] of program.packages)
-      if (p.state === "failed" && p.until < Date.now()) program.packages.delete(name);
+    if ([...removed, ...put.map(([path]) => path)].some(isManifest)) program.packages = new Map();
+    for (const [name, { got }] of program.packages)
+      if (got.state === "failed" && got.until < Date.now()) program.packages.delete(name);
     program.arriving = question ? undefined : Date.now();
     programs.delete(id);
     programs.set(id, program);
@@ -110,7 +116,8 @@ const methods = {
     service.setFiles(program.files);
     if (text !== undefined) service.setFile(args[0], text);
     const answer = service[name](args[0], args[1] ?? 0);
-    return { answer, missing: service.missing().map((p) => p.name) };
+    const missing = service.missing().map((p) => p.name);
+    return { answer, missing, given: [...program.packages.keys()] };
   },
   async types({ storage }, id, names) {
     const program = instances.get(storage)?.get(id);
@@ -118,16 +125,29 @@ const methods = {
     if (!program || !service) return;
     const store = stores.get(storage) ?? packageStore();
     stores.set(storage, store);
-    const asked = service.missing().filter((p) => names.includes(p.name));
-    await Promise.all(
-      asked.map(async ({ name, range }) => {
+    const { packages } = program;
+    const wanted = service.missing().filter((p) => names.includes(p.name));
+    const get = async () => {
+      for (let next = wanted.shift(); next; next = wanted.shift()) {
+        const { name, range } = next;
         let got = await store.load(name, range);
+        // the project asks for others meanwhile, or another question got it
+        if (program.packages !== packages) return;
+        const has = packages.get(name);
+        if (has?.got.state === "here" && has.range === range) continue;
         let size = 0;
-        for (const p of program.packages.values()) if (p.state === "here") size += p.size;
+        for (const [path, text] of program.files)
+          if (path.startsWith("node_modules/")) size += text.length;
+        for (const p of packages.values())
+          if (p.name !== name && p.got.state === "here") size += p.got.size;
         if (got.state === "here" && size + got.size > MAX_PACKAGES) got = { state: "too-large" };
-        program.packages.set(name, got);
-      }),
-    );
+        packages.set(name, { name, range, got });
+        // its types apart, of the version there was
+        if (has) packages.delete(typesOf(name));
+      }
+    };
+    // a few at once: an archive is held while it is read
+    await Promise.all([get(), get()]);
   },
 } satisfies ServerOf<TypeScriptWorkApi>;
 

@@ -3,13 +3,19 @@
 // brings the archive, so a package of hundreds of files is not hundreds of requests. They are kept
 // in memory, for every program of the fragment's instance, and never stored.
 
-import { tryReadText } from "@statewalker/webrun-files";
 import type { npmRegistrySource } from "@statewalker/webrun-modules";
 import { typesRegistry } from "./libs.js";
+import { atMost, TOO_LARGE, unpack } from "./unpack.js";
 
 /** A package as a program has it: its declarations; or why it has none. */
 export type Package =
-  | { state: "here"; files: ReadonlyMap<string, string>; size: number }
+  | {
+      state: "here";
+      files: ReadonlyMap<string, string>;
+      size: number;
+      /** The paths of its other files: a module of it without types is still there. */
+      others: ReadonlySet<string>;
+    }
   /** The registry has no package of that name. */
   | { state: "absent" }
   /** Its archive or its declarations are over the limits. */
@@ -17,8 +23,10 @@ export type Package =
   /** The registry was not reached, or has no such version: asked again after a while. */
   | { state: "failed"; until: number };
 
-/** The largest archive taken, in bytes, and the most characters of one package's declarations. */
+/** The largest archive taken and the longest list of versions, in bytes, and the most characters of
+ * one package's declarations. */
 const MAX_ARCHIVE = 10_000_000;
+const MAX_VERSIONS = 30_000_000;
 export const MAX_DECLARATIONS = 6_000_000;
 /** The most characters of declarations kept, beyond those a program uses. */
 const KEEP = 24_000_000;
@@ -29,33 +37,32 @@ const RETRY = 60_000;
 /** The files TypeScript reads of a package. */
 export const DECLARATIONS = /(?:\.d\.(?:[^/]+\.)?[cm]?ts|(?:^|\/)package\.json)$/;
 
-const TOO_LARGE = "too large";
+/** At most this many files of an archive are looked at. */
+const MAX_FILES = 50_000;
 
-/** The body of `res`, or an error once it is over the limit. */
-async function bounded(res: Response): Promise<Uint8Array<ArrayBuffer>> {
-  if (Number(res.headers.get("content-length")) > MAX_ARCHIVE) {
-    await res.body?.cancel();
-    throw new Error(TOO_LARGE);
-  }
-  const parts: Uint8Array[] = [];
+/** What the language service needs of an archive, the rest passed over. */
+async function declarationsOf(archive: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Package> {
+  const files = new Map<string, string>();
+  const others = new Set<string>();
   let size = 0;
-  for (const reader = res.body?.getReader(); reader; ) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > MAX_ARCHIVE) {
-      await reader.cancel();
-      throw new Error(TOO_LARGE);
+  let count = 0;
+  const wanted = (path: string, bytes: number) => {
+    if (++count > MAX_FILES) throw new Error(TOO_LARGE);
+    if (!DECLARATIONS.test(path)) return false;
+    // a character is a byte, or a few
+    if (size + bytes / 3 > MAX_DECLARATIONS) throw new Error(TOO_LARGE);
+    return true;
+  };
+  for await (const { path, text } of unpack(archive.pipeThrough(atMost(MAX_ARCHIVE)), wanted)) {
+    if (text === undefined) {
+      others.add(path);
+      continue;
     }
-    parts.push(value);
+    size += text.length;
+    if (size > MAX_DECLARATIONS) throw new Error(TOO_LARGE);
+    files.set(path, text);
   }
-  const all = new Uint8Array(size);
-  let at = 0;
-  for (const part of parts) {
-    all.set(part, at);
-    at += part.length;
-  }
-  return all;
+  return { state: "here", files, others, size };
 }
 
 async function download(
@@ -65,6 +72,8 @@ async function download(
 ): Promise<Package> {
   let absent = false;
   let first = true;
+  let got: Package | undefined;
+  // it finds the version; the archive is read here, for it would unpack all of it
   const source = sourceOf({
     registryUrl: typesRegistry(),
     fetch: async (url: RequestInfo | URL) => {
@@ -76,29 +85,20 @@ async function download(
         signal: AbortSignal.timeout(PATIENCE),
       });
       if (describing && res.status === 404) absent = true;
-      return res.ok ? new Response(await bounded(res)) : res;
+      if (!res.ok || !res.body) return res;
+      if (describing) return new Response(res.body.pipeThrough(atMost(MAX_VERSIONS)));
+      got = await declarationsOf(res.body);
+      throw new Error("Read");
     },
   });
   try {
-    const { files } = await source.load({ pkg: name, ...(range ? { version: range } : {}) });
-    const texts = new Map<string, string>();
-    let size = 0;
-    // an archive holds one folder: "package", which the source takes off, or, in those of
-    // DefinitelyTyped, one of the package's name
-    const top = (await files.exists("/package.json")) ? /^\/+/ : /^\/*[^/]+\//;
-    for await (const { kind, path } of files.list("/", { recursive: true })) {
-      if (kind !== "file" || !DECLARATIONS.test(path)) continue;
-      const text = (await tryReadText(files, path)) ?? "";
-      size += text.length;
-      if (size > MAX_DECLARATIONS) return { state: "too-large" };
-      texts.set(path.replace(top, ""), text);
-    }
-    return { state: "here", files: texts, size };
+    await source.load({ pkg: name, ...(range ? { version: range } : {}) });
   } catch (e) {
+    if (got) return got;
     if (absent) return { state: "absent" };
     if ((e as Error)?.message === TOO_LARGE) return { state: "too-large" };
-    return { state: "failed", until: Date.now() + RETRY };
   }
+  return { state: "failed", until: Date.now() + RETRY };
 }
 
 /** The packages of an instance, each version asked for taken once. */

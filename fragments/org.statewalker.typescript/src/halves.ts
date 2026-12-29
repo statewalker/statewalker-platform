@@ -34,9 +34,10 @@ export interface Question {
   text?: string;
 }
 
-/** The answer, with the packages the program imports and has no types of; or the program is not at the change's revision (the server part slept, or keeps it
- * no more): every file is sent again. */
-export type Reply = { answer?: unknown; missing?: string[] } | { behind: true };
+/** The answer, with the packages the program imports and has no types of (`missing`), and those it was
+ * given from the registry (`given`); or the program is not at the change's revision (the server part
+ * slept, or keeps it no more): every file is sent again. */
+export type Reply = { answer?: unknown; missing?: string[]; given?: string[] } | { behind: true };
 
 export interface TypeScriptWorkApi {
   /** Changes the files of the program `id`, then answers the question; none while more of its

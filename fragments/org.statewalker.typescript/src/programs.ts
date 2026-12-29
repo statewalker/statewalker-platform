@@ -63,10 +63,11 @@ export function changesOf(
   return parts;
 }
 
-/** What a program answers, and the packages it imports and has no types of. */
+/** What a program answers, the packages it imports and has no types of, and those it was given. */
 export interface Answered<T> {
   answer: T;
   missing: string[];
+  given: string[];
 }
 
 /** Asks the program `key`, whose files are `files`. */
@@ -110,8 +111,8 @@ export function ask<N extends keyof Answers>(
       const { reply } = done;
       // every command declares it: the runtime tells it in the caller's language
       if (isFailed(reply)) return fail(Symbols, "no-libs", {});
-      const { answer, missing = [] } = reply as { answer?: unknown; missing?: string[] };
-      return { answer: answer as ReturnType<Answers[N]>, missing };
+      const { answer, missing = [], given = [] } = reply as Partial<Answered<unknown>>;
+      return { answer: answer as ReturnType<Answers[N]>, missing, given };
     } catch (e) {
       // what the server part has is not known
       forget();

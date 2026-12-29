@@ -6,17 +6,21 @@ import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 
 /** A package's versions: the files of each, beside a package.json made here (`manifest` adds to it). */
-export type Published = Record<string, { manifest?: object; files: Record<string, string> }>;
+export type Published = Record<
+  string,
+  { manifest?: object; files: Record<string, string>; archive?: Buffer }
+>;
 
-/** A tar archive of `files` under one folder, `package` as `npm pack` makes it. */
-function tar(files: Record<string, string>, folder: string): Buffer {
+/** A tar archive of `files` under one folder, `package` as `npm pack` makes it; `size`, what each
+ * file's header says instead of its size. */
+export function tar(files: Record<string, string>, folder = "package", size?: string): Buffer {
   const parts: Buffer[] = [];
   for (const [path, text] of Object.entries(files)) {
     const body = Buffer.from(text);
     const head = Buffer.alloc(512);
     head.write(`${folder}/${path}`, 0);
     head.write("0000644\0", 100);
-    head.write(`${body.length.toString(8).padStart(11, "0")}\0`, 124);
+    head.write(size ?? `${body.length.toString(8).padStart(11, "0")}\0`, 124);
     head.write("        ", 148);
     head.write("0", 156);
     head.write("ustar\0", 257);
@@ -37,7 +41,11 @@ export async function testRegistry(packages: Record<string, Published>) {
     const [, archive, version = ""] = /^-\/(.+)@([^@]+)\.tgz$/.exec(url) ?? [];
     if (archive) {
       asked.push(`${archive}@${version}`);
-      const { manifest, files = {} } = packages[archive]?.[version] ?? {};
+      const { manifest, files = {}, archive: made } = packages[archive]?.[version] ?? {};
+      if (made) {
+        res.end(made);
+        return;
+      }
       const own = JSON.stringify({ name: archive, version, ...manifest });
       // DefinitelyTyped's archives have a folder of the package's name
       const folder = /^@types\/(.+)$/.exec(archive)?.[1] ?? "package";
