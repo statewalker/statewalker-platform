@@ -56,7 +56,7 @@ interface Place {
 }
 /** What does not say where a storage is: its kind's own name, and how one signs in to it. */
 const NO_PLACE = /^type$|^region$|key|secret|token|credential|password|sas/i;
-function placeOf(workspace: Workspace, side: PairSide): Place {
+export function placeOf(workspace: Workspace, side: PairSide): Place {
   const spec = mountOf(workspace, side.mount)?.require(ProjectFiles).spec;
   if (!spec) return { storage: `mount ${side.mount}`, path: side.path };
   const { root = "", ...rest } = spec;

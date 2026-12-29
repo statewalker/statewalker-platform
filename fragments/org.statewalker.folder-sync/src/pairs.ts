@@ -13,6 +13,7 @@ import { Access, Settings, type Workspace } from "@statewalker/core.sdk";
 import { FileInfoChanged, ProjectChanges } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { tryReadText, writeText } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import {
@@ -27,7 +28,7 @@ import {
   ShowPairs,
 } from "./api.js";
 import { type FolderSync, openSync, type PendingFile, SIDES, type Side } from "./engine.js";
-import { addressOf, filesOf, pathIn, sideOf, titleOf, uriOf } from "./places.js";
+import { addressOf, filesOf, pathIn, placeOf, sideOf, titleOf, uriOf } from "./places.js";
 import { type Say, TEXTS, type TextKey } from "./texts.js";
 
 /** The settings' keys and defaults. */
@@ -36,6 +37,8 @@ export const NOTIFY = "notify";
 
 /** How long changes rest before their files are looked at, and how long that may be put off (ms). */
 export const TIMES = { rest: 700, atMost: 5000, slice: 10_000, tell: 300 };
+/** Which storages a pair's state is about. */
+const PLACES = "/places.json";
 /** An own write is heard as a change within this time (ms). */
 const ECHO = 5000;
 const MINUTE = 60_000;
@@ -56,6 +59,10 @@ export async function sayIn(ws: Workspace): Promise<Say> {
 /** What is known of a pair while this runtime is awake. */
 interface Live {
   sync?: Promise<FolderSync>;
+  /** The storages `sync` is over: a mount can be changed, or replaced, under the same name. */
+  places: string;
+  /** What it does now. */
+  step?: Promise<unknown>;
   /** Paths told changed and not looked at yet, and since when, and until when they rest. */
   touched: Record<Side, Set<string>>;
   since: number;
@@ -194,6 +201,7 @@ export class Pairs {
     const kept = this.#live.get(pair.id);
     if (kept) return kept;
     const live: Live = {
+      places: "",
       touched: { a: new Set(), b: new Set() },
       since: 0,
       rests: 0,
@@ -210,14 +218,18 @@ export class Pairs {
     return live;
   }
 
+  #places = (pair: Pair) => JSON.stringify(SIDES.map((side) => placeOf(this.#ws, pair[side])));
+
   /** The pair's synchronization, over the state it kept. */
   sync(pair: Pair): Promise<FolderSync> {
     const live = this.#of(pair);
-    live.sync ??= this.#before
-      .catch(() => {})
+    const places = this.#places(pair);
+    if (live.places !== places) live.sync = undefined;
+    live.places = places;
+    live.sync ??= Promise.allSettled([this.#before, live.step])
       .then(() => this.#open(pair, live))
       .catch((e) => {
-        live.sync = undefined;
+        if (live.places === places) live.sync = undefined;
         throw e;
       });
     return live.sync;
@@ -237,10 +249,18 @@ export class Pairs {
           store.rpc(String(method), args),
     });
     const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+    // What is known holds for these storages: with another one mounted under the same name, its files
+    // would pass for changes, and be copied over the other folder's. All is then compared anew.
+    const state = new CompositeFilesApi(newFilesRpcClient({ rpc }), `/${pair.id}`);
+    const { places } = live;
+    if ((await tryReadText(state, PLACES)) !== places) {
+      await state.remove("/state");
+      await writeText(state, PLACES, places);
+    }
     return openSync({
       a: files("a"),
       b: files("b"),
-      state: new CompositeFilesApi(newFilesRpcClient({ rpc }), `/${pair.id}`),
+      state,
       // a copy never shows a file to more people than may read it
       ignore: (path) => {
         const { a, b } = this.uris(pair);
@@ -363,6 +383,7 @@ export class Pairs {
     let left = 0;
     try {
       const sync = await this.sync(pair);
+      const { places } = live;
       left = await sync.left();
       live.asked = false;
       live.touched = { a: new Set(), b: new Set() };
@@ -371,17 +392,24 @@ export class Pairs {
         live.phase = "looking";
         live.done = live.total = 0;
         this.#tell(pair);
-        left = await sync.look();
+        live.step = sync.look();
+        left = (await live.step) as number;
       } else
         for (const side of SIDES)
-          if (touched[side].size) left = await sync.touch(side, touched[side]);
+          if (touched[side].size) {
+            live.step = sync.touch(side, touched[side]);
+            left = (await live.step) as number;
+          }
       if (live.phase !== "syncing") live.done = 0;
       live.phase = "syncing";
       live.total = live.done + left;
       // (until this runtime, or the pair, goes)
       while (left && !this.#stopped && this.#live.get(pair.id) === live) {
+        if (this.#places(pair) !== places) throw new Error("Its storage was changed");
         this.#tell(pair);
-        const step = await sync.step();
+        const stepped = sync.step();
+        live.step = stepped;
+        const step = await stepped;
         left = step.left;
         live.done += step.done;
         live.total = Math.max(live.total, live.done + left);
@@ -399,6 +427,7 @@ export class Pairs {
       await this.#notice(pair);
     } catch (e) {
       // the paths stay to be looked at, in a whole look as soon as the storages answer
+      if (this.#live.get(pair.id) !== live) return;
       live.phase = undefined;
       live.asked = true;
       live.fresh = false;

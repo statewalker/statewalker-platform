@@ -5,7 +5,14 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Delete, FileActionsFor, FilesInfo, NewFolder } from "@statewalker/system.files/api";
+import {
+  Delete,
+  FileActionsFor,
+  FilesInfo,
+  Mount,
+  NewFolder,
+  Unmount,
+} from "@statewalker/system.files/api";
 import { afterEach, expect, test } from "vitest";
 import {
   ListPairs,
@@ -151,6 +158,24 @@ test("many files deleted at once stay in the other folder until a person says", 
   await until(async () => (await pairOf(it)).deleted === 6);
   await it.run(SettleDeleted, { id, do: "delete" });
   await until(async () => (await it.read(`${B}/d/3.md`)) === undefined);
+}, 60_000);
+
+test("another storage under the same name overwrites nothing", async () => {
+  const [first, second] = [await folder(), await folder()];
+  await writeFile(join(first, "n.md"), "first");
+  await writeFile(join(second, "n.md"), "second");
+  const it = await app();
+  const mount = (root: string) => it.run(Mount, { name: "disk", backend: "node", root });
+  await mount(first);
+  await it.run(PairFolders, { a: A, b: "resource://disk" });
+  await has(it, `${A}/n.md`, "first");
+  await settled(it);
+  await it.run(Unmount, { name: "disk", confirm: false });
+  await mount(second);
+  await it.run(SyncNow);
+  await until(async () => (await pairOf(it)).conflicts.length === 1);
+  expect(await it.read(`${A}/n.md`)).toBe("first");
+  expect(await readFile(join(second, "n.md"), "utf8")).toBe("second");
 }, 60_000);
 
 test("folders that cannot be paired", async () => {
