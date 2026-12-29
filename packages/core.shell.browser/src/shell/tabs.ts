@@ -23,6 +23,8 @@ export interface Tab {
   /** What it showed before, the last one last; what Back left, the next one last. */
   readonly back: readonly string[];
   readonly forward: readonly string[];
+  /** The view it was opened from, when that is one of a pair (the file panes). */
+  readonly opener?: string;
 }
 
 /** The editor (a provider id) an editor's view names, when it is not the file's default. */
@@ -47,6 +49,8 @@ const newId = () => `tab-${Date.now().toString(36)}-${(++made).toString(36)}`;
 
 export class PageTabs {
   #tabs: readonly Tab[] = [];
+  /** Who the keys go to once the file opened from a pane comes to the front. */
+  #keys: { opener: string; toFile: boolean } | undefined;
   /** The tab to bring to the front, until the dock has. */
   #wanted: string | undefined;
   /** The file tab last in front. */
@@ -207,6 +211,41 @@ export class PageTabs {
       });
     this.#want(tab.id);
     return tab.id;
+  }
+
+  /** Opens a file from the view `opener`, one of a pair, over the opposite one: in the tab of the
+   * file opened from it before, or in a new one (`newTab`). `focus`: the keys go to the file; else
+   * they stay in the view. Returns the tab, none for a folder. */
+  async openFrom(
+    opener: string,
+    uri: string,
+    { newTab, focus }: { newTab?: boolean; focus?: boolean } = {},
+  ): Promise<string | undefined> {
+    // the selection the commands act on stays the pane's
+    const surfaceId = await this.#opened({ uri, reveal: false });
+    if (!surfaceId) return undefined;
+    const own = this.#tabs.filter((t) => t.opener === opener);
+    const tab = own.find((t) => t.surfaceId === surfaceId) ?? (newTab ? undefined : own.at(-1));
+    const id = tab?.id ?? newId();
+    this.#wanted = id;
+    this.#keys = { opener, toFile: !!focus };
+    if (!tab) this.#set([...this.#tabs, { id, surfaceId, back: [], forward: [], opener }]);
+    // looking through files leaves no history: Back is for what is followed in one
+    else if (tab.surfaceId !== surfaceId) this.#change(id, { surfaceId, back: [], forward: [] });
+    else this.#emit();
+    return id;
+  }
+
+  /** The panel the keys go to now that the tab `id`, opened from a pane, came to the front: the
+   * pane or the file. Said once. */
+  keysTo(id: string): string | undefined {
+    const keys = this.#keys;
+    this.#keys = undefined;
+    return keys && this.get(id)?.opener === keys.opener
+      ? keys.toFile
+        ? id
+        : keys.opener
+      : undefined;
   }
 
   canGo = (id: string | undefined, way: "back" | "forward"): boolean =>

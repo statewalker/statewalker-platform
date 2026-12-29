@@ -26,6 +26,10 @@ export const MOUNTS_VIEW = "mounts";
 /** File Properties (one per workspace): follows the selection. */
 export const PROPERTIES_VIEW = "properties";
 
+/** The two file panes: each id and the one opposite. A page keeps its own folders in them. */
+export const PANES = ["pane-1", "pane-2"] as const;
+export const oppositePane = (id: string) => (id === PANES[0] ? PANES[1] : PANES[0]);
+
 const Shown = s.object({ surfaceId: s.string({ description: "The view's surface id" }) });
 const Ok = s.object({ ok: s.literal(true) });
 /** A command's optional `uri`: the selection's when absent (a context menu gives its row's). */
@@ -134,6 +138,19 @@ export const NewPanel = command("new-panel", {
 export const OpenPanel = command("open-panel", {
   title: "Open in File Panel",
   input: At("The folder it shows (a file's folder); the selection's when absent"),
+  output: Shown,
+  errors: { "not-found": NotFound, "no-mount": NoMount },
+});
+
+/** The two file panes side by side in the centre, or the pair already open: a file opened from one
+ * shows in the other. `start` and `end` are the folders a page starts from; one that had the pair
+ * before keeps its own. */
+export const ShowPanes = command("show-panes", {
+  title: "Two File Panes",
+  input: {
+    start: s.optional(s.string({ description: "The folder of the first pane, at the start" })),
+    end: s.optional(s.string({ description: "The folder of the second pane, at the end" })),
+  },
   output: Shown,
   errors: { "not-found": NotFound, "no-mount": NoMount },
 });

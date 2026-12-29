@@ -9,7 +9,7 @@ import { pageSurfaces } from "../../src/shell/surfaces.js";
 
 test("runs the views' commands in order and places those that name an area", async () => {
   const ran: string[] = [];
-  const placed: [string, string][] = [];
+  const placed: [string, unknown][] = [];
   const opened = await openLayout(
     [
       { command: "org.example.chat/show" },
@@ -33,6 +33,26 @@ test("runs the views' commands in order and places those that name an area", asy
     ["todos", "aside"],
     ["tally", "side"],
   ]);
+});
+
+test("a view placed beside another, before what its own type wishes", async () => {
+  await openLayout(
+    [
+      { command: "org.example.chat/show", place: { beside: "t/note", side: "end", width: 300 } },
+      { command: "org.example.todos/show", place: [{ zone: "floating" }] },
+    ],
+    ["org.example.chat", "org.example.todos"],
+    async (command) => ({ surfaceId: `layout-${command.split("/")[0]?.split(".").pop()}` }),
+    (id, at) => pageSurfaces.place(id, at),
+  );
+  const model = { surface: { type: "t/any", place: [{ zone: "aside" }] } };
+  expect(pageSurfaces.wishes("layout-chat", model)).toEqual([
+    { beside: "t/note", side: "end", width: 300 },
+    { zone: "aside" },
+  ]);
+  expect(pageSurfaces.wishes("layout-todos", model)[0]).toEqual({ zone: "floating" });
+  pageSurfaces.place("layout-area", "side");
+  expect(pageSurfaces.wishes("layout-area", model)).toEqual([]);
 });
 
 test("skips a view whose fragment the runtime does not run, and one that fails", async () => {
