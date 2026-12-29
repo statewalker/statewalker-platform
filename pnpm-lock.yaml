@@ -836,6 +836,9 @@ importers:
       '@statewalker/fragment.file-sync':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.file-sync
+      '@statewalker/fragment.folder-sync':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.folder-sync
       '@statewalker/fragment.git':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.git

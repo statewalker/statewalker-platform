@@ -80,6 +80,9 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
 - **Who may.** Pairing needs the right to change everything in both folders. A pair is shown to
   those who may read both of its folders, and changed by those who may change both. From then on a
   change by anyone who may write in one folder reaches the other.
+- **In any application.** An application that lists the fragment, or installs it while it runs, has all of
+  the above with nothing else to write: the explorer draws what the fragment tells it. Removing the
+  fragment takes it all away and keeps the pairs for when it comes back.
 - **The engine alone**: `openSync({ a, b, state })` from `./engine` keeps any two `FilesApi` the same,
   with what it knows kept in a third one. It needs nothing of the platform.
 
@@ -144,5 +147,5 @@ await sync.keep("plan.md", "a");
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/files`](../../apps/files).
+- Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files).
 <!-- layer:end -->

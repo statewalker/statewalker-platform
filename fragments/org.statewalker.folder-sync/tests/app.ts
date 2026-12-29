@@ -23,6 +23,13 @@ import { server } from "../src/server.js";
 const files = withServer(filesRuntime, filesServer);
 const sync = withServer(runtimeHalf, server, { version: "0.0.0" });
 const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, explorer, sync];
+/** Any application with files and an explorer, which does not list this fragment. */
+export const without: Application = {
+  id: "org.statewalker.folder-sync.tests.without",
+  version: "1.0.0",
+  title: "An application of its own (tests)",
+  fragments: FRAGMENTS.filter((f) => f !== sync).map((f) => f.id),
+};
 const application: Application = {
   id: "org.statewalker.folder-sync.tests",
   version: "1.0.0",
@@ -34,15 +41,15 @@ const RT = "alice/sync";
 /** A runtime owned by alice; bob is an editor, carol a viewer. */
 export async function start(
   mounts: (string | MountDeclaration)[] = ["a", "b"],
-  { data }: { data?: string } = {},
+  { data, app = application }: { data?: string; app?: Application } = {},
 ) {
-  const catalog = newCatalog([application], FRAGMENTS);
+  const catalog = newCatalog([application, without], FRAGMENTS);
   let h = localHost(catalog, data ? { data } : {});
   await h.login("alice");
   await h.api("runtime", RT, "create", {
     id: RT,
     owner: "alice",
-    application: application.id,
+    application: app.id,
     mounts,
   });
   await h.api("runtime", RT, "share", "bob", "editor");
