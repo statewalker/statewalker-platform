@@ -7,6 +7,8 @@ const { command } = declare(ID);
 
 /** The most rows a chart is made of. */
 export const MAX_ROWS = 5000;
+/** The most columns of a table it is made from. */
+export const MAX_COLUMNS = 200;
 /** The largest file read for one, in bytes. */
 export const MAX_BYTES = 2_000_000;
 /** The most that is answered, as JSON: the host draws no answer over 256 KiB. */
@@ -75,10 +77,10 @@ export const DrawChart = command("chart", {
       { description: "No rows in {file}: a chart reads .csv, .tsv and .json (a list of objects)" },
     ),
     "too-large": s.object(
-      { rows: s.integer(), bytes: s.integer(), drawn: s.integer() },
+      { rows: s.integer(), columns: s.integer(), bytes: s.integer(), drawn: s.integer() },
       {
         description:
-          "Too much for a chart: at most {rows} rows, {bytes} bytes of a file, and {drawn} characters in the columns drawn",
+          "Too much for a chart: at most {rows} rows, {columns} columns, {bytes} bytes of a file, and {drawn} characters in the columns drawn",
       },
     ),
     "no-column": s.object(

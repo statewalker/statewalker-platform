@@ -1,7 +1,8 @@
 // The rows of a file: a table by its first line, a list of objects.
 
 import { expect, test } from "vitest";
-import { rowsOf } from "../src/rows.js";
+import { MAX_COLUMNS, MAX_ROWS } from "../src/api.js";
+import { rowsOf, tooLarge } from "../src/rows.js";
 
 const read = (name: string, text: string) => rowsOf(name, new TextEncoder().encode(text));
 
@@ -28,3 +29,17 @@ test("a list of objects, and nothing else, of a JSON file", () => {
     expect(read("a.json", text)).toBeUndefined();
   expect(read("a.xlsx", "a,b\n1,2")).toBeUndefined();
 });
+
+test("a table too large for a chart is refused before its rows are made", () => {
+  const wide = (n: number) => `${",".repeat(n - 1)}\n1\n`;
+  expect(read("a.csv", wide(MAX_COLUMNS))).toHaveLength(1);
+  expect(read("a.csv", wide(2_000_000))).toBe("too-large");
+  expect(read("a.csv", `a\n${"1\n\n".repeat(MAX_ROWS)}`)).toHaveLength(MAX_ROWS);
+  // 900,000 rows of 3,000 columns ran out of memory
+  const names = Array.from({ length: MAX_COLUMNS }, (_, i) => `c${i}`).join(",");
+  expect(read("a.csv", `${names}\n${"1\n".repeat(900_000)}`)).toBe("too-large");
+  // as many columns as rows
+  const own = Array.from({ length: MAX_COLUMNS + 1 }, (_, i) => ({ [`c${i}`]: 1 }));
+  expect(tooLarge(own)).toBe(true);
+  expect(tooLarge(own.slice(1))).toBe(false);
+}, 10_000);

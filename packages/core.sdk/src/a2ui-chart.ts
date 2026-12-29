@@ -55,6 +55,9 @@ export interface ChartData {
 export const MAX_SERIES = 8;
 
 const NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i;
+/** Beyond this a number is none (1e999 is infinite), and under its inverse it is 0: the sums and the
+ * axes of what is left are finite. */
+const LARGEST = 1e100;
 const COMMA = /^[-+]?\d+,\d+$/;
 const DATE = /^\d{4}-\d\d(?:-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[-+]\d\d:?\d\d)?)?)?$/;
 
@@ -72,7 +75,9 @@ function numbersOf(rows: readonly Row[], column: string): (number | undefined)[]
   const decimal = commas.some((t) => !/,\d{3}$/.test(t)) && given.every((t) => !t.includes("."));
   const read = (t: string) => (decimal ? t.replace(",", ".") : t);
   if (!given.every((t) => NUMBER.test(read(t)))) return;
-  return texts.map((t) => (t ? Number(read(t)) : undefined));
+  const numbers = texts.map((t) => (t ? Number(read(t)) : undefined));
+  if (numbers.some((n) => n !== undefined && Math.abs(n) > LARGEST)) return;
+  return numbers.map((n) => (n !== undefined && Math.abs(n) < 1 / LARGEST ? 0 : n));
 }
 
 /** The values of a column as dates (ms); undefined when one of them is none. */
@@ -107,8 +112,8 @@ export function chartData(spec: ChartSpec): ChartData | ChartProblem {
   const x = spec.x ?? columns.find((c) => c !== spec.by && !asked.includes(c));
   if (x === undefined) return { problem: "no-numbers" };
   const free = columns.filter((c) => c !== x && c !== spec.by);
-  const ys = spec.y === undefined ? free.filter((c) => numbersOf(rows, c)).slice(0, 1) : spec.y;
-  const measures = typeof ys === "string" ? [ys] : [...ys];
+  const first = spec.y === undefined ? free.find((c) => numbersOf(rows, c)) : undefined;
+  const measures = spec.y === undefined ? (first === undefined ? [] : [first]) : [...given];
   const numbers = measures.map((c) => numbersOf(rows, c));
   const none = numbers.findIndex((n) => !n);
   if (!measures.length || none >= 0)

@@ -23,7 +23,7 @@ args: { file: data/costs.csv, x: month, y: cost, by: room }
 
 Only **file** is needed. In place of it, **rows** takes a few rows as they are: [{ room: Kitchen, cost: 40 }, { room: Bath, cost: 25 }].
 
-Point at the chart, or go through it with the arrow keys, to read its numbers. The button over it shows them as a table. **Refresh** reads the file again. A chart takes 5,000 rows, 8 series and 250,000 characters in the columns it draws at the most, and rows with the same **x** are added up, except as dots.`,
+Point at the chart, or go through it with the arrow keys, to read its numbers. The button over it shows them as a table. **Refresh** reads the file again. A chart takes 5,000 rows, 200 columns, 8 series and 250,000 characters in the columns it draws at the most, and rows with the same **x** are added up, except as dots.`,
       keywords: ["chart", "graph", "plot", "diagram", "csv", "bars", "line"],
       order: 80,
     },

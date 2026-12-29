@@ -100,7 +100,7 @@ export function draw(
   const perBand = (stack ? 1 : series.length) * (THICKEST + GAP) * 1.3;
   const height = lying ? 48 + xs.length * Math.max(28, Math.min(80, perBand)) : 260;
   const frame = {
-    left: lying ? Math.min(longest + 14, width * 0.4) : digits + 16,
+    left: Math.min(lying ? longest + 14 : digits + 16, width * 0.4),
     right: width - (lying ? digits / 2 + 12 : 16),
     top: data.y && !lying ? 28 : 12,
     bottom: height - 40,

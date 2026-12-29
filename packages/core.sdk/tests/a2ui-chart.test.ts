@@ -74,6 +74,15 @@ test("dots keep every row", () => {
   expect(read({ rows, kind: "dot" })).toMatchObject({ xs: [1, 1], values: [[2, 3]] });
 });
 
+test("a number no axis can hold is none, and one next to nothing is 0", () => {
+  for (const n of ["1e999", "-1e999", "1e308"])
+    expect(chartData({ rows: [{ a: "x", n }], y: "n" })).toEqual({
+      problem: "no-numbers",
+      column: "n",
+    });
+  expect(read({ rows: [{ a: "x", n: "5e-324" }] }).values).toEqual([[0]]);
+});
+
 test("what can't be drawn says why", () => {
   expect(chartData({ rows: [] })).toEqual({ problem: "no-rows" });
   expect(chartData({ rows: COSTS, y: "price" })).toEqual({ problem: "no-column", column: "price" });

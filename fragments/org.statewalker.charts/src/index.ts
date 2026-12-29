@@ -9,9 +9,9 @@ import { addressOf, pathOf } from "@statewalker/system.files/addresses";
 import { ReadFile, StatFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { DrawChart, ID, MAX_BYTES, MAX_DRAWN, MAX_ROWS } from "./api.js";
+import { DrawChart, ID, MAX_BYTES, MAX_COLUMNS, MAX_DRAWN, MAX_ROWS } from "./api.js";
 import { chartsHelp } from "./help.js";
-import { type Row, rowsOf } from "./rows.js";
+import { type Row, rowsOf, tooLarge } from "./rows.js";
 
 const ROOT = /^resource:\/\/[^/]+/;
 
@@ -35,7 +35,7 @@ export default defineFragment({
   requires: [L10n, Views],
   contributes: [
     command(DrawChart, async (ctx, { file, rows: given, page, ...how }) => {
-      const large = { rows: MAX_ROWS, bytes: MAX_BYTES, drawn: MAX_DRAWN };
+      const large = { rows: MAX_ROWS, columns: MAX_COLUMNS, bytes: MAX_BYTES, drawn: MAX_DRAWN };
       let rows = given as Row[] | undefined;
       if (file !== undefined) {
         const uri = fileFrom(file, page);
@@ -46,14 +46,16 @@ export default defineFragment({
         if (at.kind !== "file") return fail(DrawChart, "not-rows", { file });
         if ((at.size ?? 0) > MAX_BYTES) return fail(DrawChart, "too-large", large);
         const { base64 = "" } = await ctx.runtime.run(ReadFile, { uri, encoding: "base64" });
-        rows = rowsOf(
+        const read = rowsOf(
           uri,
           Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
         );
-        if (!rows) return fail(DrawChart, "not-rows", { file });
+        if (!read) return fail(DrawChart, "not-rows", { file });
+        if (read === "too-large") return fail(DrawChart, read, large);
+        rows = read;
       }
       if (!rows) return fail(DrawChart, "nothing-given", {});
-      if (rows.length > MAX_ROWS) return fail(DrawChart, "too-large", large);
+      if (tooLarge(rows)) return fail(DrawChart, "too-large", large);
       const read = chartData({ ...how, rows });
       if ("problem" in read) {
         const { problem, column = "" } = read;

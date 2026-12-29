@@ -183,3 +183,17 @@ it("keeps the bars of a place in its band, and a series on its side of zero", as
   // zero, under the five of the other series
   expect(heights[1]).toBeGreaterThan(area.stops[0]?.shown[0]?.y as number);
 });
+
+it("draws the largest and smallest numbers with as many labels as there is room for", async () => {
+  const at = ["2017-01-01 10:00", "2027-01-01 10:00"];
+  for (const [a, b] of [
+    [1, 1e100],
+    [-1e100, 1e100],
+    [0, 1e-100],
+    [1, 1 + Number.EPSILON],
+  ] as const) {
+    const svg = await draw({ rows: [a, b].map((y, i) => ({ at: at[i], y })) });
+    expect(svg.querySelectorAll("text").length).toBeLessThan(40);
+    expect(svg.outerHTML).not.toMatch(/NaN|Infinity/);
+  }
+});

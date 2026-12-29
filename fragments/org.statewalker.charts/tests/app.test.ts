@@ -14,7 +14,7 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { DrawChart, MAX_ROWS } from "../src/api.js";
+import { DrawChart, MAX_COLUMNS, MAX_ROWS } from "../src/api.js";
 import charts from "../src/index.js";
 
 const files = withServer(filesRuntime, server);
@@ -90,6 +90,10 @@ test("what can't be drawn says why", async () => {
     at: `a name that is long enough to pass what is drawn ${row.at}`,
   }));
   await refused({ rows: wide, y: "n" }, { code: "too-large" });
+  await write("data/wide.csv", `${",".repeat(MAX_COLUMNS)}\n1\n`);
+  await refused({ file: "resource://notes/data/wide.csv" }, { code: "too-large" });
+  const own = Array.from({ length: MAX_COLUMNS + 1 }, (_, i) => ({ [`c${i}`]: 1 }));
+  await refused({ rows: own }, { code: "too-large" });
   // the refusals of the file's own commands
   await refused({ file: "resource://nots/costs.csv" }, { code: "bad-uri" });
 }, 60_000);
