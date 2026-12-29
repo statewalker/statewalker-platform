@@ -25,6 +25,7 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { CODE_EDITOR, ID as FILES, FileContent, OpenResource, Text } from "./api.js";
+import { baseMayMove, newBase } from "./baseline.js";
 
 const TEXT_EDITOR = `${FILES}/text-editor`;
 const TextEditor = adapterToken<View<ViewRef>>(TEXT_EDITOR);
@@ -109,7 +110,7 @@ export const views = () => [
   viewType({
     type: TEXT_EDITOR,
     fields: ["text"],
-    data: ["uri", "title", "status", "labels"],
+    data: ["uri", "title", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {
         body: await ctx.t("editor.body", "Text"),
@@ -123,16 +124,24 @@ export const views = () => [
       const resource = ctx.workspace.resource(object.params.uri);
       object.data.uri = resource.uri;
       object.data.title = `${resource.path} (${resource.mime})`;
+      object.data.options = { base: newBase() };
       object.data.status ??= "";
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
+    on: [baseMayMove],
     watches: watchesOwn,
     autosave: "save",
     components: (object) => [
       column("root", ["head", "conflict", "body", "status"]),
       ...editorHead(bind("/title")),
       ...editorConflict(),
-      { id: "body", component: CODE_EDITOR, text: bind("/text"), uri: object.params.uri },
+      {
+        id: "body",
+        component: CODE_EDITOR,
+        text: bind("/text"),
+        base: bind("/options/base"),
+        uri: object.params.uri,
+      },
       text("status", bind("/status"), "caption"),
     ],
     actions: {

@@ -17,6 +17,7 @@ import {
   serve,
 } from "@statewalker/devkit.app.node/hosts";
 import { app } from "./build.ts";
+import { changedSite } from "./git.ts";
 import { filesScenario } from "./scenario.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window
@@ -168,6 +169,18 @@ else if (command === "screenshots") {
         await call(page, "system.explorer/reveal", { uri: "resource://backup/docs/plan.md" });
         await page.locator("[data-mark]").first().click();
         await page.getByRole("dialog").waitFor();
+      },
+    },
+    // a folder under git (org.statewalker.git): its state in the explorer, the panel, the editor
+    {
+      name: "13-git",
+      act: async (page) => {
+        await tree(page);
+        const site = await changedSite((id, args) => call(page, id, args));
+        await call(page, "system.files/open", { uri: `${site}/src/main.ts` });
+        await call(page, "org.statewalker.git/show", { project: site, panel: true });
+        await page.locator(".cm-change").first().waitFor();
+        await page.locator('[data-sign="M"]').first().waitFor();
       },
     },
     // right-to-left (statewalker-root#914): the explorer's context menu, the File menu, a dialog

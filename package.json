@@ -32,6 +32,7 @@
     "archives": "tsx --conditions=source scripts/fragment-archives.ts"
   },
   "devDependencies": {
+    "ajv": "catalog:",
     "@biomejs/biome": "catalog:",
     "@changesets/cli": "catalog:",
     "@types/node": "catalog:",

@@ -85,6 +85,7 @@ import { createRoot } from "react-dom/client";
 import {
   APPLICATION,
   activateInstalled,
+  addStyles,
   BASE,
   BOOT,
   type ClientHalfSource,
@@ -1099,6 +1100,12 @@ function Stack({
   const shown = drawer && at(drawer);
   const inDrawer = drawer && shown?.find((id) => id === last[drawer]);
   const drawn = inDrawer ?? shown?.[0];
+  // the view in an open drawer is the one in front: its tools are shown, then the file's again
+  const over = drawer ? drawn : undefined;
+  useEffect(() => {
+    const at = over ?? active;
+    if (at) pageTools.inFront(at, false);
+  }, [over, active]);
   const sideAction = (side: Side): PhoneAction[] => {
     const there = at(side);
     const id = there.find((v) => v === last[side]) ?? there[0];
@@ -1624,13 +1631,14 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
       refuse(loaded);
       continue;
     }
-    const { half } = loaded;
+    const { half, styles } = loaded;
     if (hash === undefined) {
       half.activate?.(page);
       halves.push({ id, contributes: half.contributes });
     } else
       try {
-        halves.push(activateInstalled(id, half, page, link, halves));
+        halves.push(activateInstalled(id, half, page.installed(id), link, halves));
+        if (styles !== undefined) addStyles(id, styles);
       } catch (error) {
         // an installed fragment's failure is its own: the page starts without it
         refuse({ refused: "failed", error });

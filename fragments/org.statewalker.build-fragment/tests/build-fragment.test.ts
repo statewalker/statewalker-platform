@@ -2,13 +2,12 @@
 // org.statewalker.hello, as a project, built into the archive Node's tooling makes of the same
 // folder; one half built again by an edit of its own files; a failed half keeping the last good
 // archive, its error at its file and line; what the host does not share refused; none of the
-// project's code run.
+// project's code run but its definition, apart (statewalker/statewalker-root#1138).
 
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ArchiveManifest } from "@statewalker/core.sdk/archive";
-import { hash16 } from "@statewalker/core.sdk/archive";
+import { type FileRole, type FragmentManifest, sha256 } from "@statewalker/core.sdk/archive";
 import { buildFragmentArchive } from "@statewalker/devkit.app.node";
 import {
   Build,
@@ -20,6 +19,7 @@ import { ListFiles, ReadFile } from "@statewalker/system.files/api";
 import { afterAll, expect, test } from "vitest";
 import { ID } from "../src/api.js";
 import { start } from "./app.js";
+import { threads } from "./loader.js";
 
 const HELLO = join(import.meta.dirname, "..", "..", "org.statewalker.hello");
 const PROJECT = "resource://w/hello";
@@ -35,8 +35,13 @@ const sourcesOf = (folder: string) =>
     ].map((f) => [f, readFileSync(join(folder, f), "utf8")]),
   );
 
-async function project(files: Record<string, string>, config: object = {}) {
-  const app = await start(["w"]);
+/** `loader`: the host's Worker Loader, `null` for a host with none. */
+async function project(
+  files: Record<string, string>,
+  config: object = {},
+  loader: ReturnType<typeof threads>["loader"] | null = threads().loader,
+) {
+  const app = await start(["w"], [], loader ?? undefined);
   const write = (path: string, text: string) => app.write(app.alice, `${PROJECT}/${path}`, text);
   const read = async (path: string) =>
     (
@@ -58,7 +63,7 @@ async function project(files: Record<string, string>, config: object = {}) {
     problems: async () =>
       (await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, { project: "hello" }))
         .problems,
-    manifest: async () => JSON.parse(await read("fragment.json")) as ArchiveManifest,
+    manifest: async () => JSON.parse(await read("fragment.json")) as FragmentManifest,
     files: async () =>
       (
         await app.ok<{ entries: { name: string }[] }>(app.alice, ListFiles, {
@@ -73,29 +78,27 @@ async function project(files: Record<string, string>, config: object = {}) {
 const out = mkdtempSync(join(tmpdir(), "hello-archive-"));
 afterAll(() => rmSync(out, { recursive: true, force: true }));
 
+const fileOf = ({ files }: FragmentManifest, role: FileRole) => files.find((f) => f.role === role);
+
 test("hello's sources become the archive Node's tooling makes, but for the bundler's text", async () => {
   const app = await project(sourcesOf(HELLO));
   expect(await app.build()).toEqual(expect.objectContaining({ builder: ID, state: "ok" }));
+  expect(await app.problems()).toEqual([]);
   const ours = await app.manifest();
-  const imports = Object.values(ours.halves).flatMap((h) => h.imports);
+  const imports = ours.files.flatMap((f) => f.imports);
   const { manifest: theirs } = await buildFragmentArchive(HELLO, { shared: imports, out });
-  // everything but the names their content gives the modules
-  const shape = (m: ArchiveManifest) => ({
+  // everything but the commit, which a project has none of, and what each bundler wrote
+  const shape = ({ source, files, ...m }: FragmentManifest) => ({
     ...m,
-    halves: Object.fromEntries(
-      Object.entries(m.halves).map(([name, { imports, optional }]) => [
-        name,
-        { imports, optional },
-      ]),
-    ),
+    files: files.map(({ sha256, size, ...f }) => f),
   });
   expect(shape(ours)).toEqual(shape(theirs));
-  // the folder holds the archive alone, each module named by its content
-  expect(await app.files()).toEqual(
-    ["fragment.json", ...Object.values(ours.halves).map((h) => h.file)].sort(),
+  expect(ours.commands).toContainEqual(
+    expect.objectContaining({ id: "org.statewalker.hello/greet", access: "write", agents: true }),
   );
-  for (const { file, hash } of Object.values(ours.halves))
-    expect(await hash16(await app.read(file))).toBe(hash);
+  expect(await app.files()).toEqual(["fragment.json", ...ours.files.map((f) => f.file)].sort());
+  for (const { file, sha256: hash } of ours.files)
+    expect(await sha256(await app.read(file))).toBe(hash);
 });
 
 test("an edit builds its own half again; a failed one leaves the last good archive", async () => {
@@ -107,15 +110,14 @@ test("an edit builds its own half again; a failed one leaves the last good archi
   await app.write("src/server.ts", `${server}\nexport const edited = true;\n`);
   await app.build();
   const second = await app.manifest();
-  expect(second.halves.runtime).toEqual(first.halves.runtime);
-  expect(second.halves.server?.hash).not.toBe(first.halves.server?.hash);
-  // the module it replaced is gone
-  expect(await app.files()).not.toContain(first.halves.server?.file);
+  expect(fileOf(second, "runtime")).toEqual(fileOf(first, "runtime"));
+  expect(fileOf(second, "server")?.sha256).not.toBe(fileOf(first, "server")?.sha256);
+  const code = await app.read("server.js");
 
   await app.write("src/server.ts", `${server}\nexport const edited = ;\n`);
   expect((await app.build())?.state).toBe("failed");
   expect(await app.manifest()).toEqual(second);
-  expect(await app.files()).toContain(second.halves.server?.file);
+  expect(await app.read("server.js")).toBe(code);
   expect(await app.problems()).toEqual([
     expect.objectContaining({
       path: "src/server.ts",
@@ -139,18 +141,54 @@ const SMALL = {
     'import { useState } from "react";\nexport const Small = () => <b>{useState(0)[0]}</b>;\n',
 };
 
-test("a client half is built for the page; an edit of it leaves the runtime half as it is", async () => {
-  const app = await project(SMALL);
+test("a client half is built for the page, with its styles; an edit of it leaves the runtime half as it is", async () => {
+  const { loader, loaded } = threads();
+  const app = await project(SMALL, {}, loader);
   await app.build();
   const first = await app.manifest();
   expect(first).toMatchObject({ id: "org.example.small", version: "2.0.0" });
-  expect(first.halves.server).toBeUndefined();
-  expect(first.halves.client?.imports).toEqual(["react", "react/jsx-runtime"]);
-  await app.write("client/client.tsx", SMALL["client/client.tsx"].replace("<b>", "<b id='x'>"));
+  expect(first.files.map((f) => f.role)).toEqual(["runtime", "client", "styles"]);
+  expect(fileOf(first, "client")?.imports).toEqual(["react", "react/jsx-runtime"]);
+  expect(await app.read("client.css")).not.toContain(".pt-7");
+  await app.write(
+    "client/client.tsx",
+    SMALL["client/client.tsx"].replace("<b>", "<b className='pt-7'>"),
+  );
   await app.build();
   const second = await app.manifest();
-  expect(second.halves.runtime).toEqual(first.halves.runtime);
-  expect(second.halves.client?.hash).not.toBe(first.halves.client?.hash);
+  expect(fileOf(second, "runtime")).toEqual(fileOf(first, "runtime"));
+  expect(fileOf(second, "client")?.sha256).not.toBe(fileOf(first, "client")?.sha256);
+  expect(await app.read("client.css")).toContain(".pt-7");
+  // its definition did not change, and ran once
+  expect(loaded).toHaveLength(1);
+});
+
+test("the package's own stylesheet, and what it imports, are among the styles; one missing is a problem", async () => {
+  const app = await project({
+    ...SMALL,
+    "package.json": JSON.stringify({
+      name: "@example/small",
+      version: "2.0.0",
+      exports: { "./styles.css": "./src/styles.css" },
+    }),
+    "src/styles.css": '@import "./more.css";\n.small { color: red }\n',
+    "src/more.css": ".more { color: blue }\n",
+  });
+  expect((await app.build())?.state).toBe("ok");
+  const css = await app.read("client.css");
+  expect(css).toContain(".small");
+  expect(css).toContain(".more");
+  // and an edit of the imported one builds them again
+  await app.write("src/more.css", ".other { color: blue }\n");
+  await app.build();
+  expect(await app.read("client.css")).toContain(".other");
+  await app.write("src/styles.css", '@import "./none.css";\n');
+  expect((await app.build())?.state).toBe("failed");
+  expect((await app.problems())[0]).toMatchObject({
+    path: "src/styles.css",
+    message: expect.stringContaining("none.css"),
+  });
+  expect(await app.read("client.css")).toContain(".other");
 });
 
 test("a server part in the definition itself is in the archive, as Node's tooling has it", async () => {
@@ -161,8 +199,9 @@ test("a server part in the definition itself is in the archive, as Node's toolin
       .replace("contributes", "server: defineServer({ hi: () => 1 }), contributes"),
   });
   expect((await app.build())?.state).toBe("ok");
-  const { halves } = await app.manifest();
-  expect(halves.server).toEqual(halves.runtime);
+  const manifest = await app.manifest();
+  const { role: _, ...runtime } = fileOf(manifest, "runtime") as FragmentManifest["files"][number];
+  expect(fileOf(manifest, "server")).toEqual({ role: "server", ...runtime });
 });
 
 test("a CommonJS library's require of a page's module is an import of it", async () => {
@@ -173,7 +212,7 @@ test("a CommonJS library's require of a page's module is an import of it", async
     "client/client.tsx": 'import { name } from "./lib.cjs";\nexport const Small = () => name;\n',
   });
   expect((await app.build())?.state).toBe("ok");
-  const half = (await app.manifest()).halves.client;
+  const half = fileOf(await app.manifest(), "client");
   expect(half).toMatchObject({ imports: ["react"] });
   expect(half?.optional).toBeUndefined();
   // loaded with a page's React in the import's place
@@ -185,10 +224,10 @@ test("a CommonJS library's require of a page's module is an import of it", async
   expect(Small()).toBe("react!");
 });
 
-test("building runs none of the project's code; an id that is computed is a problem", async () => {
+test("none of the project's code runs in the host; an id that is computed is a problem", async () => {
   const app = await project({
     ...SMALL,
-    "src/index.ts": `globalThis.ran = true;\nthrow new Error("run");\n${SMALL["src/index.ts"]}`,
+    "src/index.ts": `globalThis.ran = true;\n${SMALL["src/index.ts"]}`,
   });
   expect((await app.build())?.state).toBe("ok");
   expect((globalThis as { ran?: boolean }).ran).toBeUndefined();
@@ -198,6 +237,36 @@ test("building runs none of the project's code; an id that is computed is a prob
     path: "src/index.ts",
     message: expect.stringContaining("not a string"),
   });
+});
+
+test("a definition that fails when it runs is a problem; the last good archive stays", async () => {
+  const app = await project(SMALL);
+  await app.build();
+  const good = await app.manifest();
+  await app.write("src/index.ts", `throw new Error("no luck");\n${SMALL["src/index.ts"]}`);
+  expect((await app.build())?.state).toBe("failed");
+  expect((await app.problems())[0]).toMatchObject({
+    path: "src/index.ts",
+    severity: "error",
+    message: expect.stringContaining("no luck"),
+  });
+  expect(await app.manifest()).toEqual(good);
+});
+
+test("a host that can't run a definition leaves out what only that says, and warns", async () => {
+  const app = await project(sourcesOf(HELLO), {}, null);
+  expect((await app.build())?.state).toBe("ok");
+  const manifest = await app.manifest();
+  expect(manifest).toMatchObject({ id: "org.statewalker.hello", manifestVersion: 1 });
+  expect(manifest.commands).toBeUndefined();
+  expect(manifest.requires).toBeUndefined();
+  expect(manifest.permissions.declared).toBeUndefined();
+  expect(await app.problems()).toEqual([
+    expect.objectContaining({
+      severity: "warning",
+      message: expect.stringContaining("Worker Loader"),
+    }),
+  ]);
 });
 
 test("a platform module the host does not share is a problem", async () => {
@@ -228,5 +297,5 @@ export default defineFragment({ id: ID, contributes: [command(Ping, async () => 
   });
   expect((await p.build())?.state).toBe("ok");
   expect(await p.manifest()).toMatchObject({ id: "org.example.ping", version: "1.0.0" });
-  expect(await p.files()).toEqual(["fragment.json", expect.stringMatching(/^runtime\.\w+\.js$/)]);
+  expect(await p.files()).toEqual(["fragment.json", "runtime.js"]);
 });

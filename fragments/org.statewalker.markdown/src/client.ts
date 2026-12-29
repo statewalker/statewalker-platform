@@ -24,7 +24,12 @@ import {
 import { headingAt } from "@statewalker/system.files/addresses";
 import { OpenResource } from "@statewalker/system.files/api";
 import { cellsDrawer } from "@statewalker/system.files/cells";
-import { createCodeEditor, labelOf, languageOf } from "@statewalker/system.files/code-editor";
+import {
+  baselineOf,
+  createCodeEditor,
+  labelOf,
+  languageOf,
+} from "@statewalker/system.files/code-editor";
 import {
   ID,
   MARKDOWN_EDITOR,
@@ -262,6 +267,7 @@ export function activate(renderer: ClientRenderer): void {
     MARKDOWN_EDITOR,
     (props: MarkdownEditorProps, context) => {
       const text = props.text ?? "";
+      let { base } = props;
       const element = el("div", "flex flex-col gap-2");
       element.dataset.markdownEditor = "";
       const panes = el("div", "sw-fill grid min-h-64");
@@ -341,6 +347,7 @@ export function activate(renderer: ClientRenderer): void {
         },
         {
           label: labelOf(props.uri),
+          baseline: baselineOf(context, props.uri),
           state: context.state,
           extensions: [formattingKeys],
           tools: (tools) => {
@@ -375,6 +382,8 @@ export function activate(renderer: ClientRenderer): void {
         element,
         update(next) {
           draft.remote(next.text ?? "");
+          if (next.base !== base) editor.rebase();
+          base = next.base;
           labels = layoutsOf(next as unknown as MarkdownEditorProps);
           tell();
         },
@@ -386,6 +395,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "editLabel", "splitLabel", "previewLabel", "cells"],
+    ["text", "uri", "editLabel", "splitLabel", "previewLabel", "cells", "base"],
   );
 }

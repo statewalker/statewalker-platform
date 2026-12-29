@@ -4,6 +4,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import compare from "@statewalker/fragment.compare";
 import { Compare, ReadSide, type SideText } from "@statewalker/fragment.compare/api";
+import { BaselineOf } from "@statewalker/system.files/api";
 import { dialogsView } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { Commit, ID, ShowHistory } from "../src/api.js";
@@ -88,4 +89,21 @@ test("without the compare fragment, the view offers no comparison", async () => 
   const { surfaceId } = await ok<{ surfaceId: string }>(bob, ShowHistory, { project: "p" });
   await tab.until(() => typeof (tab.model(surfaceId) as Json)?.comparable === "boolean");
   expect((tab.model(surfaceId) as Json).comparable).toBe(false);
+});
+
+test("the editor compares a file with the last commit's, for who may read the repository", async () => {
+  const dir = folder();
+  git(dir, "init", "-q", "-b", "main");
+  put(dir, "a.txt", "one\n");
+  git(dir, "add", ".");
+  git(dir, "commit", "-q", "-m", "first");
+  put(dir, "a.txt", "two\n");
+  put(dir, "new.txt", "new\n");
+  const { alice, agent, ok, run } = await start([
+    { name: "p", files: { backend: "node", root: dir } },
+  ]);
+  const uri = "resource://p/a.txt";
+  expect(await ok(alice, BaselineOf, { uri })).toEqual({ text: "one\n" });
+  expect(await ok(alice, BaselineOf, { uri: "resource://p/new.txt" })).toEqual({});
+  expect((await run(agent, BaselineOf, { uri })).status).toBe(403);
 });

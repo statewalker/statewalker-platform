@@ -23,7 +23,7 @@ declare module "cloudflare:test" {
 declare module "virtual:statewalker/archive" {
   export const ARCHIVED:
     | {
-        archive: import("@statewalker/core.host").StoredArchive;
+        archive: import("@statewalker/core.host").BuiltArchive;
         shared: import("@statewalker/core.host.workerd").SharedModulesMap;
       }
     | undefined;

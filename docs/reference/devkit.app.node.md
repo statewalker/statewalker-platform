@@ -82,7 +82,9 @@ Helpers for scenarios: `viaFetch`, `devLogin`, `userOf`, `nodeMount`, `s3Target`
 
 | Function | Makes |
 | --- | --- |
-| `buildFragmentArchive(folder, { shared, out })` | One fragment's archive |
+| `buildFragmentArchive(folder, { shared, out, release })` | One fragment's archive. With `release`, one that names its commit and has all that a release needs |
+| `checkFragmentRelease(folder, dir)` | Nothing: it fails when the archive in `dir` is not what the source gives |
+| `readArchive(dir)` | An archive read from its folder, as `uploadArchive` takes it |
 | `buildSharedModules(specifiers, { from })` | The platform's modules that archives import |
 | `modulesFor(shared, specifiers)` | The part of them that some modules need. Give a loaded Worker no more: each module costs memory |
 | `buildRuntimeRelease({ catalog, from, specifiers? })` | The runtime's own modules, for `runtimeSupervisor` |

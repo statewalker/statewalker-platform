@@ -32,6 +32,7 @@ import { openPicker } from "@statewalker/core.shell.browser";
 import { OpenResource } from "@statewalker/system.files/api";
 import { breakpointGutter, toggleBreakpointAt } from "@statewalker/system.files/breakpoint-gutter";
 import {
+  baselineOf,
   createCodeEditor,
   type EditorAct,
   labelOf,
@@ -332,6 +333,7 @@ export function activate(renderer: ClientRenderer): void {
     (props: TypeScriptEditorProps, context) => {
       let latest: Partial<TypeScriptEditorProps> = props;
       const { text, uri } = props;
+      let { base } = props;
       const element = document.createElement("div");
       element.className = "typescript-editor sw-fill min-h-64 overflow-hidden";
       const draft = draftText(context, "text", text ?? "", (t) => editor.setText(t));
@@ -422,6 +424,7 @@ export function activate(renderer: ClientRenderer): void {
         },
         {
           label: labelOf(uri),
+          baseline: baselineOf(context, uri),
           extensions: [breakpointGutter(uri), ...languageService(run, uri, open)],
           outline: (o) => context.outline?.(o),
           places: (go) => context.places?.(go),
@@ -436,6 +439,8 @@ export function activate(renderer: ClientRenderer): void {
         update: (props) => {
           latest = { ...latest, ...props };
           draft.remote(props.text ?? "");
+          if (props.base !== base) editor.rebase();
+          base = props.base;
         },
         dispose: () => {
           draft.flush();
@@ -444,6 +449,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "newName"],
+    ["text", "uri", "base", "newName"],
   );
 }

@@ -74,6 +74,26 @@ export interface MenuItem {
   page?: "upload" | "download" | "copy" | "reconnect" | "view" | "today";
   /** In the status bar, the end it sits at; its `when` names the surfaces in front it shows for. */
   align?: "start" | "end";
+  /** An offered item's: the entry it is under, with the others of the same one. */
+  submenu?: { title: string; icon?: string };
+}
+
+/** The groups of the submenus that offered items name, and the items in them. */
+function offeredMenus(items: readonly MenuItem[]) {
+  const groups = new Map<string, MenuGroupModel>();
+  const placed = items.map(({ submenu, ...item }) => {
+    if (!submenu) return item;
+    const { title, icon } = submenu;
+    const group = groups.get(title) ?? {
+      id: `offered-${groups.size}`,
+      title,
+      submenu: true,
+      ...(icon ? { icon } : {}),
+    };
+    groups.set(title, group);
+    return { ...item, group: group.id };
+  });
+  return { items: placed, groups: [...groups.values()] };
 }
 
 /** Items only the page can run, by menu id ("file", "view"). An entry's `hint` is its key, which
@@ -216,6 +236,7 @@ export function useContextMenu(
   const level = useLevel(p.client);
   const menu = allowed((model?.menu ?? []) as MenuItem[], level);
   const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
+  const late = offeredMenus(offered?.items ?? []);
   const act = (item: MenuItem, { uri }: { uri?: string }) => {
     const args = item.args ?? {};
     // their own view has no selection to follow: the entry is an argument there
@@ -239,7 +260,9 @@ export function useContextMenu(
         ),
         // at the end, as they come late: nothing moves under the pointer
         ...(offered?.at === open
-          ? menuEntries(offered.items, [], (item) => act(item, {}))
+          ? menuEntries(late.items, narrow ? unfolded(late.groups) : late.groups, (item) =>
+              act(item, {}),
+            )
           : []
         ).map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
       ]}
@@ -362,6 +385,8 @@ const TOOL_MENUS: Record<string, string> = {
   run: "Run",
 };
 
+const capital = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+
 /** The menu bar's menus with those only the document worked in has (Format), after Edit. */
 function withToolMenus(
   menus: Json[],
@@ -373,7 +398,7 @@ function withToolMenus(
     ...new Set((tools ?? []).flatMap((i) => (i.menu && i.menu !== "statusbar" ? [i.menu] : []))),
   ]
     .filter((id) => !known.has(id))
-    .map((id) => ({ id, title: t(`menu.${id}`, TOOL_MENUS[id] ?? id), items: [] }));
+    .map((id) => ({ id, title: t(`menu.${id}`, TOOL_MENUS[id] ?? capital(id)), items: [] }));
   const at = menus.findIndex((m) => m.id === "edit") + 1 || menus.findIndex((m) => m.id !== "file");
   return at < 0 ? [...menus, ...own] : [...menus.slice(0, at), ...own, ...menus.slice(at)];
 }

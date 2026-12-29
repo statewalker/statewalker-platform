@@ -1,8 +1,15 @@
 // The compare fragment's client half: the two versions side by side in CodeMirror's merge view, as
-// the code editor looks, read-only. The page asks for each side's text as its member, so a view
+// the code editor looks, read-only; in a narrow panel or on a phone one text, what went above what
+// came. The page asks for each side's text as its member, so a view
 // holds none of it.
 
-import { goToNextChunk, goToPreviousChunk, MergeView } from "@codemirror/merge";
+import {
+  getChunks,
+  goToNextChunk,
+  goToPreviousChunk,
+  MergeView,
+  unifiedMergeView,
+} from "@codemirror/merge";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { ClientContext, ClientRenderer, EditorTool } from "@statewalker/core.sdk/client";
@@ -11,7 +18,7 @@ import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadc
 import { codeAppearance, languageOf } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { COMPARISON, ReadSide, type Side, type SideText } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 
@@ -95,6 +102,9 @@ const MARKS = EditorView.theme({
   "&.cm-merge-a .cm-changedText": {
     background: "color-mix(in oklab, var(--destructive) 28%, transparent)",
   },
+  ".cm-deletedChunk .cm-deletedText": {
+    background: "color-mix(in oklab, var(--destructive) 28%, transparent)",
+  },
   "&.cm-merge-b .cm-changedText": {
     background: "color-mix(in oklab, oklch(0.65 0.17 150) 35%, transparent)",
   },
@@ -104,6 +114,26 @@ const MARKS = EditorView.theme({
     padding: "2px 12px",
   },
 });
+
+/** Two texts side by side need this much (px); in less they are one. */
+const SIDE_BY_SIDE = 640;
+
+/** Whether an element is too narrow for two texts; undefined until it is measured. */
+function useTooNarrow(box: RefObject<HTMLElement | null>): boolean | undefined {
+  const [narrow, setNarrow] = useState<boolean>();
+  useEffect(() => {
+    const at = box.current;
+    if (!at) return;
+    // (a hidden tab has no width: it keeps what it was)
+    const measure = () => at.clientWidth && setNarrow(at.clientWidth < SIDE_BY_SIDE);
+    const seen = new ResizeObserver(measure);
+    seen.observe(at);
+    if (!at.clientWidth) setNarrow((was) => was ?? false);
+    measure();
+    return () => seen.disconnect();
+  }, [box]);
+  return narrow;
+}
 
 function Sides(p: {
   surfaceId: string;
@@ -116,7 +146,9 @@ function Sides(p: {
   onTools(tools: readonly EditorTool[] | undefined): void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const merge = useRef<MergeView>(null);
+  const narrow = useTooNarrow(box);
+  /** The text the changes are gone through in: the newer one. */
+  const editor = useRef<EditorView>(null);
   const [count, setCount] = useState<number>();
   const before = p.before.text ?? "";
   const after = p.after.text ?? "";
@@ -124,7 +156,8 @@ function Sides(p: {
   const document = p.after.kind === "document" || p.before.kind === "document";
   const unchanged = p.t("compare.unchanged");
   useEffect(() => {
-    let view: MergeView | undefined;
+    if (narrow === undefined) return;
+    let view: { destroy(): void } | undefined;
     let live = true;
     void codeAppearance(languageOf(document ? "text.txt" : name)).then((appearance) => {
       if (!live || !box.current) return;
@@ -135,26 +168,47 @@ function Sides(p: {
         EditorState.readOnly.of(true),
         EditorState.phrases.of({ "$ unchanged lines": unchanged }),
       ];
-      view = new MergeView({
+      // a long text is compared for at most this long, then more coarsely
+      const diffConfig = { scanLimit: 5000, timeout: 1500 };
+      const collapseUnchanged = { margin: 3, minSize: 6 };
+      if (narrow) {
+        const one = new EditorView({
+          parent: box.current,
+          doc: after,
+          extensions: [
+            extensions,
+            unifiedMergeView({
+              original: before,
+              mergeControls: false,
+              collapseUnchanged,
+              diffConfig,
+            }),
+          ],
+        });
+        view = one;
+        editor.current = one;
+        setCount(getChunks(one.state)?.chunks.length ?? 0);
+        return;
+      }
+      const two = new MergeView({
         parent: box.current,
         a: { doc: before, extensions },
         b: { doc: after, extensions },
-        collapseUnchanged: { margin: 3, minSize: 6 },
-        // a long text is compared for at most this long, then more coarsely
-        diffConfig: { scanLimit: 5000, timeout: 1500 },
+        collapseUnchanged,
+        diffConfig,
       });
-      merge.current = view;
-      setCount(view.chunks.length);
+      view = two;
+      editor.current = two.b;
+      setCount(two.chunks.length);
     });
     return () => {
       live = false;
-      merge.current = null;
+      editor.current = null;
       view?.destroy();
     };
-  }, [before, after, name, document, unchanged]);
+  }, [before, after, name, document, unchanged, narrow]);
   const go = (to: typeof goToNextChunk) => {
-    const editor = merge.current?.b;
-    if (editor) to(editor);
+    if (editor.current) to(editor.current);
   };
   const [previous, next] = [p.t("compare.previous"), p.t("compare.next")];
   const { onTools } = p;

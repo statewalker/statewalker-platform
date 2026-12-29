@@ -12,10 +12,12 @@ import {
 } from "@statewalker/core.sdk";
 import {
   type AskedBy,
+  BaselineOf,
   type FileAction,
   type FileActionSource,
   FileActions,
   FileActionsFor,
+  FileBaseline,
   FileFields,
   type FileInfoEntry,
   type FileInfoSource,
@@ -123,5 +125,17 @@ export const fileInfo = () => [
       (source) => source.offer(uris, askedBy(ctx)),
     );
     return { actions: offered.flat() };
+  }),
+
+  command(BaselineOf, async (ctx, { uri: asked }) => {
+    const [uri] = seen(ctx, [asked]);
+    if (!uri) return {};
+    const found = await askAll<FileInfoSource<string>, string | undefined>(
+      ctx,
+      FileBaseline,
+      async (source) => (await source.read([uri], askedBy(ctx)))[uri],
+    );
+    const text = found.find((t) => t !== undefined);
+    return text === undefined ? {} : { text };
   }),
 ];

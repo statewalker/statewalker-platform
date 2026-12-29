@@ -3,7 +3,11 @@
 // runtime half's (the workspace's `GitMesh`), so each request to a peer goes through it
 // (./mesh.ts): its body, then the answer's, in parts a call between a host's parts can carry.
 
-import { createDefaultTransports, type GitTransportRegistry } from "@statewalker/vcs-transport";
+import {
+  createDefaultTransports,
+  type GitTransportConnector,
+  GitTransportRegistry,
+} from "@statewalker/vcs-transport";
 import { createHttpeersConnector } from "@statewalker/vcs-transport-httpeers";
 import { type Ask, type Lent, MESH_ORIGIN, type MeshAnswer, PART } from "./halves.js";
 
@@ -53,4 +57,85 @@ export function transportsOf(mesh: Lent["mesh"], ask: Ask): GitTransportRegistry
       }),
     );
   return transports;
+}
+
+/** Has `command` send `token` to `urls` alone. Not its credentials: those would also go to whatever
+ * else the repository's configuration makes git contact on the way, such as the remote a partial
+ * clone fetches missing objects from, and anyone who writes the project's files writes that. */
+export function sendToken(
+  command: {
+    getTransports(): GitTransportRegistry;
+    setTransports(transports: GitTransportRegistry): unknown;
+  },
+  token: string | undefined,
+  urls: readonly string[],
+): void {
+  if (!token) return;
+  const guarded = new GitTransportRegistry();
+  // (the highest first: among equals, the last one registered wins)
+  for (const connector of [...command.getTransports().list()].reverse())
+    guarded.register(withToken(connector, token, urls));
+  command.setTransports(guarded);
+}
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 20;
+
+/** What `asked` sends to another address: nothing that tells who the person is. */
+function plain(asked: Request): RequestInit {
+  const headers = new Headers(asked.headers);
+  for (const name of ["authorization", "cookie", "proxy-authorization"]) headers.delete(name);
+  return { headers, redirect: "follow", signal: asked.signal };
+}
+
+function withToken(
+  connector: GitTransportConnector,
+  token: string,
+  urls: readonly string[],
+): GitTransportConnector {
+  return {
+    ...connector,
+    async connect(request) {
+      const session = await connector.connect(request);
+      if (session.kind !== "http" || !urls.includes(request.url.raw)) return session;
+      const { origin } = new URL(session.baseUrl);
+      const bytes = new TextEncoder().encode(`x-access-token:${token}`);
+      const authorization = `Basic ${btoa(String.fromCharCode(...bytes))}`;
+      return {
+        ...session,
+        async fetchImpl(asked) {
+          if (new URL(asked.url).origin !== origin) return session.fetchImpl(asked);
+          const headers = new Headers(asked.headers);
+          headers.set("Authorization", authorization);
+          const signed = (url: string | Request) =>
+            session.fetchImpl(
+              new Request(url, { headers, redirect: "manual", signal: asked.signal }),
+            );
+          if (asked.method !== "GET") return signed(asked);
+          // redirects are followed here, as the token goes on to the same origin alone; a server
+          // may show one only to a request that carries it (a private repository that was renamed)
+          let url = asked.url;
+          for (let hops = 0; ; hops++) {
+            const answer = await signed(hops ? url : asked);
+            const location = answer.headers.get("location");
+            const hidden = answer.type === "opaqueredirect";
+            const redirects = hidden || (REDIRECTS.has(answer.status) && location !== null);
+            if (!redirects || asked.redirect !== "follow") return answer;
+            if (hops >= MAX_REDIRECTS) throw new Error("too many redirects");
+            await answer.body?.cancel();
+            // a browser hides where it leads: asked again without the token, to see where it ends
+            const landed = hidden
+              ? await session.fetchImpl(new Request(url, plain(asked)))
+              : undefined;
+            const next = landed ? landed.url : new URL(location ?? "", url).href;
+            if (landed && (!next || next === url || new URL(next).origin !== origin)) return landed;
+            await landed?.body?.cancel();
+            if (new URL(next).origin !== origin)
+              return session.fetchImpl(new Request(next, plain(asked)));
+            url = next;
+          }
+        },
+      };
+    },
+  };
 }

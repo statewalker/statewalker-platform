@@ -67,6 +67,7 @@ import type {
   GoToPlace,
   InstanceState,
 } from "@statewalker/core.sdk/client";
+import { askAgain, type Baseline, changeBars } from "./change-bars.js";
 import { changesState, cursorFor, keepState, startState } from "./editor-state.js";
 import { outlineExtension } from "./outline.js";
 
@@ -330,6 +331,8 @@ export interface CodeEditor {
   readonly view: EditorView;
   /** The text from elsewhere: applied as the smallest change, not reported to `onChange`. */
   setText(text: string): void;
+  /** The file's base version may have moved: it is asked for again. */
+  rebase(): void;
   dispose(): void;
 }
 
@@ -362,6 +365,8 @@ export interface CodeEditorOptions {
   /** What is edited, told to a screen reader (`labelOf` a file's URI). */
   label?: string;
   extensions?: readonly Extension[];
+  /** The file's base version (`baselineOf`): the lines that differ from it are marked. */
+  baseline?: Baseline;
   /** Hears the text's outline, read from its syntax (./outline.ts), as it is typed and as the
    * cursor moves: what an editor passes to its page's `context.outline`. */
   outline?(outline: DocumentOutline): void;
@@ -385,6 +390,7 @@ export interface CodeEditorOptions {
 /** A CodeMirror editor in `parent` holding `text`, in `language`'s mode. */
 /** An editor's label: the name of the file it shows. */
 export const labelOf = nameOf;
+export { baselineOf } from "./change-bars.js";
 
 export function createCodeEditor(
   parent: HTMLElement,
@@ -524,6 +530,7 @@ export function createCodeEditor(
       lineNumbers(),
       highlightActiveLineGutter(),
       foldGutter(),
+      options.baseline ? changeBars(options.baseline) : [],
       highlightSpecialChars(),
       history(),
       drawSelection(),
@@ -629,6 +636,7 @@ export function createCodeEditor(
       if (back) view.dispatch(back);
       if (wanted) goTo(wanted);
     },
+    rebase: () => view.dispatch({ effects: askAgain.of(null) }),
     dispose() {
       gone = true;
       clearTimeout(resting);
