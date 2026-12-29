@@ -154,7 +154,7 @@ test("on workerd: a repository in a project the runtime stores, its history, che
   expect(await ok(alice, Init, { project: "p" })).toEqual({ created: true });
   await write("resource://p/a.txt", "one\n");
   expect((await ok<Status>(alice, GetStatus, { project: "p" })).entries).toEqual([
-    { path: "a.txt", state: "untracked" },
+    { path: "a.txt", state: "untracked", unstaged: "?" },
   ]);
   const first = await ok<{ id: string }>(alice, Commit, { project: "p", message: "first" });
   await ok(alice, CreateBranch, { project: "p", name: "topic" });

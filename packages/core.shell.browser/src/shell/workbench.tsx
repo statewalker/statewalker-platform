@@ -68,6 +68,26 @@ export interface MenuItem {
   page?: "upload" | "download" | "copy" | "reconnect" | "view" | "today";
   /** In the status bar, the end it sits at; its `when` names the surfaces in front it shows for. */
   align?: "start" | "end";
+  /** An offered item's: the entry it is under, with the others of the same one. */
+  submenu?: { title: string; icon?: string };
+}
+
+/** The groups of the submenus that offered items name, and the items in them. */
+function offeredMenus(items: readonly MenuItem[]) {
+  const groups = new Map<string, MenuGroupModel>();
+  const placed = items.map(({ submenu, ...item }) => {
+    if (!submenu) return item;
+    const { title, icon } = submenu;
+    const group = groups.get(title) ?? {
+      id: `offered-${groups.size}`,
+      title,
+      submenu: true,
+      ...(icon ? { icon } : {}),
+    };
+    groups.set(title, group);
+    return { ...item, group: group.id };
+  });
+  return { items: placed, groups: [...groups.values()] };
 }
 
 /** Items only the page can run, by menu id ("file", "view"). An entry's `hint` is its key, which
@@ -186,6 +206,7 @@ export function useContextMenu(
   const model = p.client.model(p.surfaceId) as Json;
   const menu = (model?.menu ?? []) as MenuItem[];
   const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
+  const late = offeredMenus(offered?.items ?? []);
   const act = (item: MenuItem, context: Json) =>
     runOn(p.client, p.surfaceId, "run", {
       command: item.command,
@@ -204,7 +225,9 @@ export function useContextMenu(
         ),
         // at the end, as they come late: nothing moves under the pointer
         ...(offered?.at === open
-          ? menuEntries(offered.items, [], (item) => act(item, {}))
+          ? menuEntries(late.items, narrow ? unfolded(late.groups) : late.groups, (item) =>
+              act(item, {}),
+            )
           : []
         ).map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
       ]}

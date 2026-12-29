@@ -61,7 +61,14 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { oppositePane } from "../src/api.js";
 import { takeFiles } from "./drop-files.js";
-import { columnsOf, offeredFor, RowInfo, useFileInfo, useStatusMenu } from "./file-info.js";
+import {
+  columnsOf,
+  nameTone,
+  offeredFor,
+  RowInfo,
+  useFileInfo,
+  useStatusMenu,
+} from "./file-info.js";
 import { Thumbnail } from "./thumbnails.js";
 import { type LongPress, longPress } from "./touch.js";
 
@@ -348,6 +355,7 @@ export function FilesTree(p: ComponentProps) {
               labels={labels}
               onMount={storages.show}
               onMenu={menu.show}
+              tone={nameTone(info.get(str(row.uri)))}
               info={
                 <RowInfo info={info.get(str(row.uri))} name={str(row.name)} statuses={statuses} />
               }
@@ -598,6 +606,7 @@ function TreeItem({
   onMount,
   onMenu,
   info,
+  tone,
   touch,
   editing,
   onEdited,
@@ -610,8 +619,9 @@ function TreeItem({
   /** Its Mount button: the kinds of storage to mount in it. */
   onMount(e: React.MouseEvent, uri: string): void;
   onMenu: ReturnType<typeof useContextMenu>["show"];
-  /** What other fragments know about it, drawn. */
+  /** What other fragments know about it, drawn; `tone`: its name's colour. */
   info: React.ReactNode;
+  tone?: string | undefined;
   touch: LongPress;
   editing: boolean;
   onEdited(name?: string): void;
@@ -740,7 +750,7 @@ function TreeItem({
       {editing ? (
         <RenameInput name={str(row.name)} done={onEdited} />
       ) : (
-        <span className="min-w-0 truncate">{str(row.name)}</span>
+        <span className={cn("min-w-0 truncate", tone)}>{str(row.name)}</span>
       )}
       {row.detail ? (
         <span className="min-w-0 truncate text-xs font-normal text-muted-foreground @max-[28rem]:hidden">
@@ -1206,6 +1216,7 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
             key={row.uri + row.name}
             p={p}
             row={row}
+            tone={nameTone(info.get(str(row.uri)))}
             preview={tiles ? { of: info.get(str(row.uri))?.preview } : undefined}
             info={
               row.kind === "up" ? null : (
@@ -1373,6 +1384,7 @@ function PanelRow({
   row,
   preview,
   info,
+  tone,
   extra,
   cursor,
   selected,
@@ -1386,8 +1398,9 @@ function PanelRow({
   row: Json;
   /** Drawn as a tile, with its thumbnail. */
   preview: { of: Preview | undefined } | undefined;
-  /** What other fragments know about it, drawn. */
+  /** What other fragments know about it, drawn; `tone`: its name's colour. */
   info: React.ReactNode;
+  tone?: string | undefined;
   /** The values of the columns they add. */
   extra: string[];
   cursor: boolean;
@@ -1441,7 +1454,7 @@ function PanelRow({
             <Icon name={icon} className="size-10" />
           </Thumbnail>
           <span className="flex max-w-full min-w-0 items-center gap-1 text-xs" title={row.name}>
-            <span className="min-w-0 truncate">{row.name}</span>
+            <span className={cn("min-w-0 truncate", tone)}>{row.name}</span>
             {info}
           </span>
         </>
@@ -1449,7 +1462,7 @@ function PanelRow({
         <>
           <span className="flex min-w-0 flex-1 items-center gap-2">
             <Icon name={icon} />
-            <span className="min-w-0 flex-auto truncate">{row.name}</span>
+            <span className={cn("min-w-0 flex-auto truncate", tone)}>{row.name}</span>
             {info}
           </span>
           <span className="w-20 text-end text-xs text-muted-foreground tabular-nums @max-xs:hidden">

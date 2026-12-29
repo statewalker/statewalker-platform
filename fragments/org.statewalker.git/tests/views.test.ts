@@ -5,7 +5,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { command, defineFragment } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { dialogsView, Workbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { historyView, ShowHistory, type Status } from "../src/api.js";
 import { RT, start } from "./app.js";
@@ -58,7 +58,7 @@ test("a member's view: theirs alone, filled as them, its actions run as them", a
   ).toEqual(["a.txt", "secret/"]);
 
   // bob selects a.txt: its diff; bob's commit is refused (the project hides a path from him)
-  await bobTab.act(surfaceId, "select", { path: "a.txt" });
+  await bobTab.act(surfaceId, "show", { show: { selected: "a.txt" } });
   await bobTab.until(() => (bobTab.model(surfaceId) as Json)?.diff?.includes("+two"));
   await bobTab.act(surfaceId, "commit", { message: "by bob" });
   await bobTab.until(() => /may not change/.test((bobTab.model(surfaceId) as Json)?.error ?? ""));
@@ -152,4 +152,64 @@ test("a storage whose name has a percent sign is shown by its name", async () =>
     project: "a/50% off",
   });
   await tab.until(() => String((tab.model(surfaceId) as Json)?.title).endsWith(": 50% off"));
+});
+
+test("changes are staged and committed from the view, a commit's files and a file's history shown", async () => {
+  const dir = project();
+  const { h, alice, ok } = await start([onDisk(dir)]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "p" });
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => filled(m()));
+  await tab.act(surfaceId, "stage", { paths: ["a.txt"] });
+  await tab.until(() => m().status.entries.some((e: Json) => e.staged === "M"));
+  await tab.act(surfaceId, "commit", { message: "second", staged: true });
+  await tab.until(() => m().commits.length === 2);
+  expect(git(dir, "status", "--short").trim()).toBe("?? secret/");
+
+  await tab.act(surfaceId, "show", { show: { commit: m().commits[0].id } });
+  await tab.until(() => m().files?.length === 1);
+  expect(m().files).toEqual([{ path: "a.txt", change: "M" }]);
+
+  await tab.act(surfaceId, "commit", { message: "third" });
+  await tab.until(() => m().commits.length === 3);
+  await ok(alice, ShowHistory, { project: "p", path: "a.txt" });
+  await tab.until(() => m().path === "a.txt");
+  expect(m().commits.map((c: Json) => c.message.trim())).toEqual(["second", "first"]);
+  // told again, it stays on what it shows
+  await ok(alice, ShowHistory, { project: "p" });
+  expect(m().path).toBe("a.txt");
+});
+
+test("what is lost is asked for first, a branch with commits of its own too", async () => {
+  const dir = project();
+  const { h, alice, ok } = await start([onDisk(dir)]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "p" });
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => filled(m()));
+  /** Answers the dialog that opens. */
+  const answers = async (title: string, choice: string) => {
+    const dialog = () => (tab.model(dialogsView("alice")) as Json)?.dialog;
+    await tab.until(() => dialog()?.title === title);
+    await tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice });
+    await tab.until(() => dialog()?.title !== title);
+  };
+  const kept = tab.act(surfaceId, "discard", { paths: ["a.txt"] });
+  await answers("Discard the changes in a.txt?", "cancel");
+  await kept;
+  expect(git(dir, "status", "--short")).toContain(" M a.txt");
+  const gone = tab.act(surfaceId, "discard", { paths: ["a.txt"] });
+  await answers("Discard the changes in a.txt?", "yes");
+  await gone;
+  await tab.until(() => !m().status.entries.some((e: Json) => e.path === "a.txt"));
+
+  git(dir, "switch", "-q", "-c", "side");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "side");
+  git(dir, "switch", "-q", "main");
+  const deleted = tab.act(surfaceId, "deleteBranch", { name: "side" });
+  await answers("Delete the branch side?", "yes");
+  await deleted;
+  await tab.until(() => m().branches.branches.length === 1);
+  expect(git(dir, "branch", "--list").trim()).toBe("* main");
 });

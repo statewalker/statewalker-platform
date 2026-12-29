@@ -6,11 +6,23 @@
 
 import { fail } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { Git, isPushSuccessful } from "@statewalker/vcs-commands";
+import {
+  ChangeType,
+  CheckoutStage,
+  Git,
+  type GitOptions,
+  isPushSuccessful,
+  ListBranchMode,
+  MergeOperation,
+  NotMergedError,
+} from "@statewalker/vcs-commands";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
   type Branches,
+  Clone,
+  type CommitFile,
   type CommitInfo,
+  DeleteBranch,
   type FileState,
   Pull,
   Push,
@@ -19,6 +31,7 @@ import {
   type StatusEntry,
 } from "./api.js";
 import type { Done } from "./halves.js";
+import { openRepository } from "./repo.js";
 
 /** An open repository, and its project as the caller named it. */
 export interface Repo {
@@ -39,7 +52,21 @@ const STATES: readonly FileState[] = [
   "untracked",
 ];
 
+/** git's letter for what a commit did to a file. */
+const LETTERS: Record<ChangeType, string> = {
+  [ChangeType.ADD]: "A",
+  [ChangeType.MODIFY]: "M",
+  [ChangeType.DELETE]: "D",
+  [ChangeType.RENAME]: "R",
+  [ChangeType.COPY]: "C",
+};
+/** The tree of no files, every repository's: what a first commit is compared with. */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 const short = (ref: string | undefined) => ref?.replace(/^refs\/heads\//, "") || undefined;
+
+/** A remote's branch without the remote's name (origin/main: main). */
+const afterRemote = (name: string) => name.slice(name.indexOf("/") + 1);
 
 /** The current branch's short name and HEAD's commit (none before the first commit). */
 async function headOf(git: Git): Promise<{ branch?: string; head?: string }> {
@@ -49,19 +76,63 @@ async function headOf(git: Git): Promise<{ branch?: string; head?: string }> {
   return { ...(branch ? { branch } : {}), ...(head ? { head } : {}) };
 }
 
-/** The status, every entry of it. */
-export async function statusOf(git: Git): Promise<Status> {
-  const s = await git.status().call();
+/** The branch the current one follows and how far apart they are, from the header lines of `git
+ * status --porcelain=v2 --branch`. */
+function upstreamOf(text: string): Status["upstream"] {
+  const name = /^# branch\.upstream (.+)$/m.exec(text)?.[1];
+  if (!name) return undefined;
+  const apart = /^# branch\.ab \+(\d+) -(\d+)$/m.exec(text);
+  return {
+    name,
+    ahead: Number(apart?.[1] ?? 0),
+    behind: Number(apart?.[2] ?? 0),
+    gone: !apart,
+  };
+}
+
+/** What a merge under way merges, as its message names it; undefined when there is none. */
+async function mergingOf(git: Git): Promise<string | undefined> {
+  const merge = await git.workingCopy.getMergeState();
+  if (!merge) return undefined;
+  return (
+    /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(merge.message ?? "")?.[1] ??
+    merge.mergeHead.slice(0, 7)
+  );
+}
+
+/** The status, every entry of it; `ignored` too: what the ignore rules leave out, a folder as one
+ * entry ("node_modules/"), none entered. */
+export async function statusOf(git: Git, ignored = false): Promise<Status & { ignored: string[] }> {
+  const command = git.status();
+  if (ignored) command.setIgnored("matching");
+  const { status: s, text } = await command.callText({ format: "porcelain-v2", branch: true });
+  const columns = new Map<string, Pick<StatusEntry, "staged" | "unstaged">>();
+  // (a path removed from the index and still in the working tree has two lines)
+  for (const { path, index, worktree } of s.files) {
+    const its = columns.get(path) ?? {};
+    if (index !== " " && index !== "?") its.staged = index;
+    if (worktree !== " ") its.unstaged = worktree;
+    columns.set(path, its);
+  }
   const seen = new Set<string>();
   const entries: StatusEntry[] = [];
   for (const state of STATES)
     for (const path of (s as unknown as Record<FileState, Set<string>>)[state] ?? []) {
       if (seen.has(path)) continue;
       seen.add(path);
-      entries.push({ path, state });
+      entries.push({ path, state, ...columns.get(path) });
     }
   entries.sort((a, b) => a.path.localeCompare(b.path));
-  return { ...(await headOf(git)), clean: entries.length === 0, entries };
+  const upstream = upstreamOf(text);
+  const merging = await mergingOf(git);
+  return {
+    ...(await headOf(git)),
+    clean: entries.length === 0,
+    entries,
+    ...(upstream ? { upstream } : {}),
+    ...(merging ? { merging } : {}),
+    ignored: [...s.ignored],
+  };
 }
 
 /** Every change staged (`git add -A`), or only `paths`. */
@@ -150,6 +221,13 @@ async function currentBranch(git: Git, project: string): Promise<string> {
   return (await headOf(git)).branch || fail(Push, "detached", { project });
 }
 
+/** A repository as the files panels show it. */
+export interface Overview {
+  status: Status & { ignored: string[] };
+  remotes: string[];
+  last: CommitInfo | undefined;
+}
+
 /** A push or a pull: the remote, the branch, and the token to send (never a `vault:` reference:
  * the runtime half gave its secret). */
 interface Exchange {
@@ -158,10 +236,52 @@ interface Exchange {
   token?: string;
 }
 
+/** What a remote says to who may not reach it, or not without a token. */
+async function signedIn<T>(remote: string, exchange: () => Promise<T>): Promise<T> {
+  try {
+    return await exchange();
+  } catch (e) {
+    for (let at: unknown = e; at instanceof Error; at = at.cause)
+      if (at.name === "AuthenticationError") fail(Push, "needs-token", { remote });
+    throw e;
+  }
+}
+
+/** Has the current branch follow the remote's of its name, as `git push -u` does, when it follows
+ * none and the remote has one: `status` then counts the commits apart. */
+async function followRemote(git: Git, remote: string, branch: string): Promise<void> {
+  const current = (await headOf(git)).branch;
+  if (current !== branch || (await statusOf(git)).upstream) return;
+  const known = await git.branchList().setListMode(ListBranchMode.REMOTE).call();
+  if (known.some((r) => r.name === `refs/remotes/${remote}/${branch}`))
+    await git.branchSetUpstream().setUpstream(`${remote}/${branch}`).call();
+}
+
+/** An operation that failed after it wrote: `changed` as `Done`'s. */
+export class Wrote extends Error {
+  constructor(
+    readonly why: unknown,
+    readonly changed: string[],
+  ) {
+    super(String(why));
+  }
+}
+
 /** The operations, each on an open repository. */
 export const operations = {
-  status: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Status>> => ({
-    value: await statusOf(git),
+  status: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Status>> => {
+    const { ignored, ...status } = await statusOf(git);
+    return { value: status };
+  },
+
+  /** What the files panels show of a repository: its status, what it ignores, the names of its
+   * remotes and its last commit. */
+  overview: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Overview>> => ({
+    value: {
+      status: await statusOf(git, true),
+      remotes: (await remotesOf(git)).map((r) => r.name),
+      last: (await logOf(git, 1))[0],
+    },
   }),
 
   /** The whole text: the runtime half leaves out the files the caller may not see. */
@@ -177,18 +297,129 @@ export const operations = {
     {
       message,
       paths,
+      staged,
+      amend,
       name,
       email,
-    }: Record<"message" | "name" | "email", string> & { paths: string[] },
+    }: Record<"message" | "name" | "email", string> & {
+      paths: string[];
+      staged?: boolean;
+      amend?: boolean;
+    },
   ) => {
-    await stage(git, paths);
-    const c = await git
-      .commit()
-      .setMessage(message)
-      .setAuthor(name, email)
-      .setCommitter(name, email)
-      .call();
+    if (!staged) await stage(git, paths);
+    const commit = git.commit().setMessage(message).setCommitter(name, email);
+    // an amended commit keeps its author, as git's
+    if (amend) commit.setAmend(true);
+    else commit.setAuthor(name, email);
+    const c = await commit.call();
     return { value: { id: c.id } };
+  },
+
+  stage: async ({ git }: Repo, { paths }: { paths: string[] }) => {
+    await stage(git, paths);
+    return { value: { paths } };
+  },
+
+  unstage: async ({ git }: Repo, { paths }: { paths: string[] }) => {
+    const reset = git.reset();
+    for (const p of paths.length ? paths : ["."]) reset.addPath(p);
+    await reset.call();
+    return { value: { paths } };
+  },
+
+  discard: async ({ git, files }: Repo, { paths }: { paths: string[] }) => {
+    const { entries } = await statusOf(git);
+    const covers = (path: string) =>
+      paths.some((p) => {
+        const at = p.replace(/\/$/, "");
+        return path === p || path.replace(/\/$/, "") === at || path.startsWith(`${at}/`);
+      });
+    const lost = entries.filter((e) => e.unstaged && e.state !== "conflicting" && covers(e.path));
+    // (`?` in a folder git tells of whole: only the file or the folder that was named goes)
+    const inNew = paths.filter(
+      (p) =>
+        !lost.some((e) => e.path.replace(/\/$/, "") === p.replace(/\/$/, "")) &&
+        entries.some(
+          (e) => e.state === "untracked" && e.path.endsWith("/") && p.startsWith(e.path),
+        ),
+    );
+    const untracked = lost.filter((e) => e.unstaged === "?").map((e) => e.path);
+    const tracked = lost.filter((e) => e.unstaged !== "?").map((e) => e.path);
+    if (tracked.length) {
+      const restore = git.restore().setWorktree(true);
+      for (const p of tracked) restore.addPath(p);
+      await restore.call();
+    }
+    const gone = [...untracked, ...inNew].map((p) => p.replace(/\/$/, ""));
+    for (const p of gone) await files.remove(`/${p}`);
+    return { value: { paths: [...tracked, ...gone] }, changed: [...tracked, ...gone] };
+  },
+
+  resolve: async ({ git }: Repo, { paths, side }: { paths: string[]; side: "ours" | "theirs" }) => {
+    const { files: lines } = await git.status().call();
+    const stages = new Map(lines.flatMap((f) => (f.stages ? [[f.path, f.stages] as const] : [])));
+    for (const path of paths) {
+      const its = stages.get(path);
+      if (!its) throw new Error(`${path} is in no conflict`);
+      // a side that deleted the file: resolved by deleting it
+      if (its[side === "ours" ? 1 : 2])
+        await git
+          .restore()
+          .addPath(path)
+          .setStage(side === "ours" ? CheckoutStage.OURS : CheckoutStage.THEIRS)
+          .setWorktree(true)
+          .call();
+      else await git.rm().addFilepattern(path).setForce(true).setQuiet(true).call();
+      if (its[side === "ours" ? 1 : 2]) await stage(git, [path]);
+    }
+    return { value: { paths }, changed: paths };
+  },
+
+  merge: async ({ git }: Repo, { name, by, email }: Record<"name" | "by" | "email", string>) => {
+    const before = (await headOf(git)).head;
+    const who = {
+      name: by,
+      email,
+      timestamp: Math.floor(Date.now() / 1000),
+      tzOffset: "+0000",
+    };
+    const result = await git.merge().include(name).setAuthor(who).setCommitter(who).call();
+    const status = String(result.status);
+    const conflicts = result.conflicts ?? [];
+    if (status === "failed" || status === "aborted")
+      throw new Error(
+        result.message ??
+          `Not merged: ${[...(result.failingPaths?.keys() ?? [])].join(", ") || status}`,
+      );
+    const changed = conflicts.length
+      ? (await statusOf(git)).entries.map((e) => e.path)
+      : await changedBetween(git, before, (await headOf(git)).head);
+    return { value: { status, conflicts }, changed };
+  },
+
+  abortMerge: async ({ git }: Repo, _: Record<string, never>) => {
+    const changed = (await statusOf(git)).entries.map((e) => e.path);
+    await git.merge().setOperation(MergeOperation.ABORT).call();
+    return { value: {}, changed };
+  },
+
+  commitFiles: async ({ git }: Repo, { id }: { id: string }) => {
+    const log = git.log().setMaxCount(1).add(id);
+    let parent: string | undefined;
+    for await (const c of await log.call()) parent = c.parents[0];
+    const diff = git.diff().setNewTree(id).setRenames(true);
+    const entries = await diff.setOldTree(parent ?? EMPTY_TREE).call();
+    const files: CommitFile[] = entries.map((e) => {
+      const change = LETTERS[e.changeType];
+      const path = change === "D" ? e.oldPath : e.newPath;
+      return {
+        path: String(path),
+        change,
+        ...(change === "R" || change === "C" ? { from: String(e.oldPath) } : {}),
+      };
+    });
+    return { value: { files, ...(parent ? { parent } : {}) } };
   },
 
   log: async ({ git }: Repo, { max, path }: { max?: number; path?: string }) => ({
@@ -198,7 +429,18 @@ export const operations = {
   branches: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Branches>> => {
     const branches = (await git.branchList().call()).map((r) => short(r.name) ?? r.name).sort();
     const { branch } = await headOf(git);
-    return { value: { ...(branch ? { current: branch } : {}), branches } };
+    const known = await git.branchList().setListMode(ListBranchMode.REMOTE).call();
+    const remote = known
+      .map((r) => r.name.replace(/^refs\/remotes\//, ""))
+      .filter((name) => !name.endsWith("/HEAD") && !branches.includes(afterRemote(name)))
+      .sort();
+    return {
+      value: {
+        ...(branch ? { current: branch } : {}),
+        branches,
+        ...(remote.length ? { remote } : {}),
+      },
+    };
   },
 
   createBranch: async ({ git }: Repo, { name, from }: { name: string; from?: string }) => {
@@ -209,15 +451,32 @@ export const operations = {
   },
 
   deleteBranch: async ({ git }: Repo, { name, force }: { name: string; force: boolean }) => {
-    await git.branchDelete().setBranchNames(name).setForce(force).call();
+    try {
+      await git.branchDelete().setBranchNames(name).setForce(force).call();
+    } catch (e) {
+      if (e instanceof NotMergedError) fail(DeleteBranch, "unmerged", { branch: name });
+      throw e;
+    }
     return { value: { name } };
   },
 
   switch: async ({ git }: Repo, { name, create }: { name: string; create: boolean }) => {
     const before = (await headOf(git)).head;
-    const checkout = git.checkout().setName(name);
-    if (create) checkout.setCreateBranch(true);
+    // a branch only a remote has: a branch of that name is made, and follows it (as git does)
+    const branches = await git.branchList().setListMode(ListBranchMode.ALL).call();
+    const has = (ref: string) => branches.some((r) => r.name === ref);
+    const theirs =
+      create || has(`refs/heads/${name}`)
+        ? undefined
+        : branches
+            .filter((r) => r.name.startsWith("refs/remotes/"))
+            .map((r) => r.name.slice("refs/remotes/".length))
+            .find((r) => r === name || afterRemote(r) === name);
+    const checkout = git.checkout().setName(theirs ? afterRemote(theirs) : name);
+    if (create || theirs) checkout.setCreateBranch(true);
+    if (theirs) checkout.setStartPoint(theirs);
     await checkout.call();
+    if (theirs) await git.branchSetUpstream().setUpstream(theirs).call();
     const after = await headOf(git);
     return {
       value: { branch: after.branch ?? name },
@@ -275,9 +534,11 @@ export const operations = {
       .push()
       .setRemote(its.remote)
       .setRefSpecs(`refs/heads/${name}:refs/heads/${name}`);
+    // as `git push -u`: `status` counts the commits apart from now on
+    push.setSetUpstream(true);
     if (its.force) push.setForce(true);
     if (its.token) push.setCredentials({ token: its.token });
-    const result = await push.call();
+    const result = await signedIn(its.remote, () => push.call());
     const updates = result.remoteUpdates.map((u) => ({
       ref: u.remoteName,
       status: String(u.status),
@@ -289,6 +550,17 @@ export const operations = {
     return { value: { updates } };
   },
 
+  fetch: async ({ git }: Repo, its: Exchange) => {
+    await checkedRemote(git, its.remote);
+    // a branch deleted there is forgotten here
+    const fetch = git.fetch().setRemote(its.remote).setRemoveDeletedRefs(true);
+    if (its.token) fetch.setCredentials({ token: its.token });
+    const result = await signedIn(its.remote, () => fetch.call());
+    const { branch } = await headOf(git);
+    if (branch) await followRemote(git, its.remote, branch);
+    return { value: { updates: result.trackingRefUpdates.map((u) => u.localRef) } };
+  },
+
   pull: async ({ git, files, project }: Repo, its: Exchange) => {
     await checkedRemote(git, its.remote);
     const name = its.branch ?? (await currentBranch(git, project));
@@ -296,9 +568,18 @@ export const operations = {
     // fetch and merge: diverged branches are merged (git's `--no-rebase`), never refused
     const pull = git.pull().setRemote(its.remote).setRemoteBranchName(name).setRebase(false);
     if (its.token) pull.setCredentials({ token: its.token });
-    const result = await pull.call();
+    const result = await signedIn(its.remote, () => pull.call());
+    await followRemote(git, its.remote, name);
     const status = String(result.mergeResult?.status ?? result.rebaseResult?.status ?? "");
-    if (!result.successful) fail(Pull, "not-merged", { status });
+    if (!result.successful) {
+      // conflicts are written in the files: whoever shows them reads them again
+      const changed = (await statusOf(git)).entries.map((e) => e.path);
+      try {
+        fail(Pull, "not-merged", { status });
+      } catch (e) {
+        throw new Wrote(e, changed);
+      }
+    }
     const head = await git.workingCopy.getHead();
     let changed: string[] = [];
     if (before && head) changed = await changedBetween(git, before, head);
@@ -320,5 +601,41 @@ export const making = {
       .call();
     await git.close?.();
     return { value: { created: true } };
+  },
+
+  /** `git clone` into the project's folder, which holds no file. */
+  clone: async (
+    files: FilesApi,
+    { url, token }: { url: string; token?: string },
+    { project, options }: { project: string; options: GitOptions },
+  ) => {
+    assertRemoteUrl(url);
+    for await (const _ of files.list("/")) fail(Clone, "not-empty", { project });
+    try {
+      await making.init(files, {});
+      const git = await openRepository(files, project, options);
+      try {
+        const remote = "origin";
+        await git.remoteAdd().setName(remote).setUri(url).call();
+        const list = git.lsRemote().setRemote(remote);
+        if (token) list.setCredentials({ token });
+        const { refs, defaultBranch } = await signedIn(url, () => list.call());
+        const branch = short(defaultBranch) ?? "main";
+        await git.workingCopy.setHead(`refs/heads/${branch}`);
+        // (a repository of no commit yet has nothing to pull)
+        if (refs.some((r) => r.name === `refs/heads/${branch}`))
+          await operations.pull(
+            { git, files, project, give: async () => {} },
+            { remote, branch, token },
+          );
+        return { value: { branch }, changed: await filesOf(files) };
+      } finally {
+        await git.close?.();
+      }
+    } catch (e) {
+      // a clone that failed leaves no repository, as git's
+      for await (const { name } of files.list("/")) await files.remove(`/${name}`);
+      throw e;
+    }
   },
 };

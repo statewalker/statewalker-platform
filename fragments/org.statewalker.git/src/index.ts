@@ -43,8 +43,8 @@ export default defineFragment({
     ...views(),
     ...remoteCommands(),
     ...checkpointCommands(),
-    // what the explorer shows of the files git knows changed (#1075)
-    fileStatus(),
+    // what the explorer shows of a repository and its files, and offers to do with them (#1075)
+    ...fileStatus(),
     // the versions of a file it can be compared with
     fileVersions(),
     // a nature (#857): a project whose folder holds `.git` is a git repository; a manifest naming

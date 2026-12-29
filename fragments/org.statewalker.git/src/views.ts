@@ -11,21 +11,27 @@ import {
   type CommandFailure,
   type Ctx,
   changeWhen,
+  childUri,
   Projects,
   shownPath,
   Views,
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { ProjectChanges } from "@statewalker/system.files/api";
+import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
 import { ProjectChosen, Workbench, type WorkbenchApi } from "@statewalker/system.workbench/api";
 import {
+  AbortMerge,
+  AddRemote,
   type Branches,
   type Checkpoint,
+  Clone,
   Commit,
   type CommitInfo,
-  CreateBranch,
+  DeleteBranch,
   Diff,
+  Discard,
+  Fetch,
   GetStatus,
   GIT_PANEL,
   HISTORY_TYPE,
@@ -33,23 +39,31 @@ import {
   Init,
   ListBranches,
   ListCheckpoints,
+  ListCommitFiles,
   ListRemotes,
   Log,
+  Merge,
+  OpenChanges,
   Pull,
   Push,
   type Remote,
-  Restore,
+  RemoveRemote,
+  Resolve,
   RestoreCheckpoint,
+  Stage,
   type Status,
   Switch,
+  Sync,
   TakeCheckpoint,
+  Unstage,
 } from "./api.js";
 import { projectOf } from "./project.js";
 import { TEXTS } from "./texts.js";
-import { compares, compareWithHead } from "./versions.js";
+import { compares } from "./versions.js";
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
 /** Every text of the client half, in the interface language. */
@@ -131,11 +145,24 @@ function watch(ctx: Ctx, id: string, root: string) {
   views.set(id, root);
 }
 
+/** What a view shows of its project: the changed file whose diff it draws, the path whose history
+ * alone it lists, and the commit whose files it lists ("": none). */
+interface Shown {
+  selected?: string;
+  path?: string;
+  commit?: string;
+}
+const shownIn = (data: Record<string, unknown>): Shown => ({
+  selected: String(data.selected ?? ""),
+  path: String(data.path ?? ""),
+  commit: String(data.commit ?? ""),
+});
+
 /** The view's data, read as the scope's caller: what their commands answer them. */
 export async function dataOf(
   ctx: Ctx,
   project: string,
-  selected = "",
+  { selected = "", path = "", commit = "" }: Shown = {},
 ): Promise<Record<string, unknown>> {
   const run = ctx.runtime.run.bind(ctx.runtime);
   const projects = await projectsOf(ctx);
@@ -151,7 +178,7 @@ export async function dataOf(
   const empty = { commits: [] as CommitInfo[] };
   const [log, branches, remotes, checkpoints] = repository
     ? await Promise.all([
-        run(Log, { project, max: 100 }).catch(() => empty),
+        run(Log, { project, max: 100, ...(path ? { path } : {}) }).catch(() => empty),
         run(ListBranches, { project }).catch((): Branches => ({ branches: [] })),
         run(ListRemotes, { project }).catch(() => ({ remotes: [] as Remote[] })),
         run(ListCheckpoints, { project }).catch(() => ({ checkpoints: [] as Checkpoint[] })),
@@ -162,21 +189,32 @@ export async function dataOf(
         { remotes: [] as Remote[] },
         await run(ListCheckpoints, { project }).catch(() => ({ checkpoints: [] as Checkpoint[] })),
       ];
-  const inList = status?.entries.some((e) => e.path === selected);
+  const entry = status?.entries.find((e) => e.path === selected);
   const diff =
-    repository && selected && inList
-      ? (await run(Diff, { project, path: selected }).catch(() => ({ text: "" }))).text
+    entry && entry.state !== "untracked"
+      ? (
+          await run(Diff, { project, path: selected, staged: !entry.unstaged }).catch(() => ({
+            text: "",
+          }))
+        ).text
       : "";
+  const listed = log.commits.some((c) => c.id === commit);
+  const files = listed
+    ? (await run(ListCommitFiles, { project, id: commit }).catch(() => ({ files: [] }))).files
+    : [];
   return {
     project,
     projects,
     repository,
     status,
     commits: log.commits,
+    path,
+    commit: listed ? commit : "",
+    files,
     branches,
     remotes: remotes.remotes,
     checkpoints: checkpoints.checkpoints,
-    selected: inList ? selected : "",
+    selected: entry ? selected : "",
     diff,
     comparable: compares(ctx),
     error,
@@ -185,7 +223,7 @@ export async function dataOf(
 
 /** Opens (or brings back) the caller's view of `project`, filled as the caller; with none named,
  * their view that follows the project they work in. Undefined when there is none to show. */
-export async function showHistory(ctx: Ctx, user: string, name?: string) {
+export async function showHistory(ctx: Ctx, user: string, name?: string, path?: string) {
   const views = ctx.get(Views);
   const id = historyView(user, name ?? "");
   const shown = await views.get(id);
@@ -197,7 +235,9 @@ export async function showHistory(ctx: Ctx, user: string, name?: string) {
     type: HISTORY_TYPE,
     params: { ...(user ? { user } : {}), ...(name ? { project: name } : {}) },
   });
-  await views.update(id, await dataOf(ctx, project));
+  // asked for a path's history, else what it showed stays
+  const its = shown?.data.project === project ? shownIn(shown.data) : {};
+  await views.update(id, await dataOf(ctx, project, path === undefined ? its : { path }));
   watch(ctx, surfaceId, projectOf(ctx, project).root);
   return surfaceId;
 }
@@ -219,8 +259,9 @@ export const views = () => {
       } catch (e) {
         error = failure(e);
       }
-      const selected = String(given.path ?? object.data.selected ?? "");
-      Object.assign(object.data, await dataOf(ctx, project, selected));
+      const its = object.data.project === project ? shownIn(object.data) : {};
+      const { show } = given as { show?: Shown };
+      Object.assign(object.data, await dataOf(ctx, project, { ...its, ...show }));
       if (error) object.data.error = error;
     };
   const userOf = (object: ActionContext["object"]) =>
@@ -254,6 +295,9 @@ export const views = () => {
         "repository",
         "status",
         "commits",
+        "path",
+        "commit",
+        "files",
         "branches",
         "remotes",
         "checkpoints",
@@ -281,31 +325,89 @@ export const views = () => {
       },
       components: () => [{ id: "root", component: GIT_PANEL }],
       // a viewer's view follows them too
-      readerActions: ["refresh", "select", "follow", "project", "pin"],
+      readerActions: ["refresh", "show", "compare", "edit", "follow", "project", "pin"],
       actions: {
         refresh: acting(async () => {}),
-        select: acting(async () => {}),
-        compare: acting((ctx, project, { path, page }) =>
-          compareWithHead(ctx, project, String(path), page as string | undefined),
+        /** Another part of the project (`show`): a file's diff, a commit's files, a path's
+         * history. */
+        show: acting(async () => {}),
+        compare: acting((ctx, project, { path, commit, page }) =>
+          ctx.runtime.run(OpenChanges, {
+            project,
+            path: String(path),
+            ...(commit ? { commit: String(commit) } : {}),
+            ...(page ? { page: String(page) } : {}),
+          }),
+        ),
+        /** The file itself, in its editor (to resolve a conflict in it). */
+        edit: acting((ctx, project, { path }) =>
+          ctx.runtime.run(OpenResource, {
+            uri: childUri(projectOf(ctx, project).root, String(path)),
+          }),
         ),
         init: acting((ctx, project) => ctx.runtime.run(Init, { project })),
-        commit: acting((ctx, project, { message }) =>
-          ctx.runtime.run(Commit, { project, message: String(message ?? "") }),
+        clone: acting((ctx, project, { url }) =>
+          ctx.runtime.run(Clone, { project, url: String(url ?? "").trim() }),
         ),
-        restore: acting((ctx, project, { path }) =>
-          ctx.runtime.run(Restore, { project, paths: [String(path)] }),
+        stage: acting((ctx, project, { paths }) =>
+          ctx.runtime.run(Stage, { project, paths: strings(paths) }),
         ),
+        unstage: acting((ctx, project, { paths }) =>
+          ctx.runtime.run(Unstage, { project, paths: strings(paths) }),
+        ),
+        discard: acting((ctx, project, { paths }) =>
+          ctx.runtime.run(Discard, { project, paths: strings(paths), ask: true }),
+        ),
+        resolve: acting((ctx, project, { paths, side }) =>
+          ctx.runtime.run(Resolve, {
+            project,
+            paths: strings(paths),
+            side: side === "theirs" ? "theirs" : "ours",
+          }),
+        ),
+        commit: acting((ctx, project, { message, staged, amend }) =>
+          ctx.runtime.run(Commit, {
+            project,
+            message: String(message ?? ""),
+            ...(staged ? { staged: true } : {}),
+            ...(amend ? { amend: true } : {}),
+          }),
+        ),
+        merge: acting(async (ctx, project, { name }) => {
+          await ctx.runtime.run(Merge, { project, name: String(name) });
+        }),
+        abort: acting((ctx, project) => ctx.runtime.run(AbortMerge, { project, ask: true })),
         switch: acting((ctx, project, { name }) =>
           ctx.runtime.run(Switch, { project, name: String(name) }),
         ),
+        /** Makes a branch and works in it, as `git switch -c`. */
         branch: acting((ctx, project, { name }) =>
-          ctx.runtime.run(CreateBranch, { project, name: String(name) }),
+          ctx.runtime.run(Switch, { project, name: String(name), create: true }),
+        ),
+        deleteBranch: acting((ctx, project, { name }) =>
+          ctx.runtime.run(DeleteBranch, { project, name: String(name), ask: true }),
+        ),
+        sync: acting((ctx, project, { remote }) =>
+          ctx.runtime.run(Sync, { project, ...(remote ? { remote: String(remote) } : {}) }),
+        ),
+        fetch: acting((ctx, project, { remote }) =>
+          ctx.runtime.run(Fetch, { project, ...(remote ? { remote: String(remote) } : {}) }),
         ),
         push: acting((ctx, project, { remote }) =>
-          ctx.runtime.run(Push, { project, remote: String(remote ?? "origin") }),
+          ctx.runtime.run(Push, { project, ...(remote ? { remote: String(remote) } : {}) }),
         ),
         pull: acting((ctx, project, { remote }) =>
-          ctx.runtime.run(Pull, { project, remote: String(remote ?? "origin") }),
+          ctx.runtime.run(Pull, { project, ...(remote ? { remote: String(remote) } : {}) }),
+        ),
+        addRemote: acting((ctx, project, { name, url }) =>
+          ctx.runtime.run(AddRemote, {
+            project,
+            name: String(name ?? "").trim(),
+            url: String(url ?? "").trim(),
+          }),
+        ),
+        removeRemote: acting((ctx, project, { name }) =>
+          ctx.runtime.run(RemoveRemote, { project, name: String(name) }),
         ),
         checkpoint: acting((ctx, project) =>
           ctx.runtime.run(TakeCheckpoint, { project, message: "Taken by hand" }),

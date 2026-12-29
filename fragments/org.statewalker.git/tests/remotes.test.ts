@@ -2,17 +2,24 @@
 // application against the git CLI's own `http-backend`; a remote's URL is only http(s) or
 // HTTPeers, never the host's own files.
 
+import { readdirSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
 import {
   AddRemote,
+  Clone,
   Commit,
   type CommitInfo,
+  Fetch,
+  GetStatus,
   ListRemotes,
   Log,
   Pull,
   Push,
   type Remote,
   RemoveRemote,
+  type Status,
+  Switch,
+  Sync,
 } from "../src/api.js";
 import { start } from "./app.js";
 import { folder, git, put } from "./cli.js";
@@ -127,4 +134,74 @@ test("a vault secret is the owner's to name as a token: an editor's or an agent'
   const byAgent = await run(agent, Push, leak);
   expect(byAgent.status).toBe(403);
   expect(byAgent.error).toMatch(/owner names a vault secret/);
+});
+
+const apart = async (t: Awaited<ReturnType<typeof start>>) =>
+  (await t.ok<Status>(t.alice, GetStatus, { project: "p" })).upstream;
+
+test("status counts the commits apart as last fetched; sync pulls, then pushes", async () => {
+  const { dir, bare } = await served();
+  const t = await start([onDisk(dir)]);
+  expect(await apart(t)).toEqual({ name: "origin/main", ahead: 0, behind: 0, gone: false });
+  const other = folder();
+  git(other, "clone", "-q", bare, ".");
+  put(other, "c.txt", "theirs\n");
+  git(other, "add", ".");
+  git(other, "commit", "-q", "-m", "other");
+  git(other, "push", "-q", "origin", "main");
+  put(dir, "b.txt", "b\n");
+  await t.ok(t.alice, Commit, { project: "p", message: "mine" });
+  expect(await apart(t)).toMatchObject({ ahead: 1, behind: 0 });
+  await t.ok(t.alice, Fetch, { project: "p" });
+  expect(await apart(t)).toMatchObject({ ahead: 1, behind: 1 });
+  expect(await t.ok(t.alice, Sync, { project: "p" })).toEqual({ pulled: true, pushed: true });
+  expect(await apart(t)).toMatchObject({ ahead: 0, behind: 0 });
+  expect(git(bare, "rev-parse", "main")).toBe(git(dir, "rev-parse", "main"));
+  expect(await t.ok(t.alice, Sync, { project: "p" })).toEqual({ pulled: false, pushed: false });
+});
+
+test("a new branch is published by sync, and follows the remote's from then on", async () => {
+  const { dir, bare } = await served();
+  const t = await start([onDisk(dir)]);
+  await t.ok(t.alice, Switch, { project: "p", name: "topic", create: true });
+  expect(await apart(t)).toBeUndefined();
+  expect(await t.ok(t.alice, Sync, { project: "p" })).toEqual({ pulled: false, pushed: true });
+  expect(await apart(t)).toEqual({ name: "origin/topic", ahead: 0, behind: 0, gone: false });
+  expect(git(dir, "rev-parse", "--abbrev-ref", "topic@{upstream}").trim()).toBe("origin/topic");
+  expect(git(bare, "branch", "--list", "topic").trim()).toBe("topic");
+});
+
+test("a pull that conflicts says so, and the conflicts wait in the files", async () => {
+  const { dir, bare } = await served();
+  const other = folder();
+  git(other, "clone", "-q", bare, ".");
+  put(other, "a.txt", "theirs\n");
+  git(other, "commit", "-q", "-am", "other");
+  git(other, "push", "-q", "origin", "main");
+  put(dir, "a.txt", "mine\n");
+  git(dir, "commit", "-q", "-am", "mine");
+  const t = await start([onDisk(dir)]);
+  const reply = await t.run(t.alice, Sync, { project: "p" });
+  expect(reply.code).toBe("not-merged");
+  const status = await t.ok<Status>(t.alice, GetStatus, { project: "p" });
+  expect(status.entries).toMatchObject([{ path: "a.txt", state: "conflicting" }]);
+  expect(status.merging).toBeTruthy();
+});
+
+test("a repository is cloned into an empty folder, on its branch, and only there", async () => {
+  const { bare, server } = await served({ token: "s3cret" });
+  git(bare, "branch", "-m", "main", "trunk");
+  const dir = folder();
+  const t = await start([onDisk(dir)]);
+  const clone = { project: "p", url: server.url("repo.git") };
+  const refused = await t.run(t.alice, Clone, clone);
+  expect(refused.code).toBe("needs-token");
+  // a clone that failed leaves nothing
+  expect(readdirSync(dir)).toEqual([]);
+  expect(await t.ok(t.alice, Clone, { ...clone, token: "s3cret" })).toEqual({ branch: "trunk" });
+  expect(git(dir, "status", "--short", "--branch").trim()).toBe("## trunk...origin/trunk");
+  expect(git(dir, "log", "--format=%s").trim()).toBe("first");
+  expect((await t.run(t.alice, Clone, { ...clone, token: "s3cret" })).code).toBe("not-empty");
+  expect((await t.run(t.alice, Clone, { project: "p", url: bare })).status).toBe(403);
+  expect(git(dir, "log", "--format=%s").trim()).toBe("first");
 });
