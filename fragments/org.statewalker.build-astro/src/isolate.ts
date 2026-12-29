@@ -3,7 +3,8 @@
 // `loader.ts` and `loaded-builder.ts` do (vendored). The project's config is bundled here, by
 // esbuild, which runs none of its code; the config, its integrations and their Vite plugins then
 // run in the loaded Worker, whose env is empty: it reaches none of the host's bindings, no Durable
-// Object storage and no files but the project's, which it is sent. So no project code runs with
+// Object storage and no files but the project's, which it is sent. Nor has it a network: the npm
+// registry is read for it, here (./registry.ts). So no project code runs with
 // the host's authority, and the build needs no `trustProjectCode()`.
 
 import { esbuild } from "@statewalker/fragment.build-bundle/esbuild";
