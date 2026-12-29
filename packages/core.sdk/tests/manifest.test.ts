@@ -317,6 +317,6 @@ test("a host provides the core packages and the system fragments' tokens, and no
 });
 
 test("the published JSON Schema is the one a host checks with", () => {
-  const file = new URL("../fragment.schema.json", import.meta.url);
+  const file = new URL("../src/fragment.schema.json", import.meta.url);
   expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(FRAGMENT_SCHEMA);
 });

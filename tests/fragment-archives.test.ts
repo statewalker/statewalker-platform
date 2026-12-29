@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, onTestFinished, test } from "vitest";
-import schema from "../packages/core.sdk/fragment.schema.json" with { type: "json" };
 import { isHostSpecifier, PAGE_SPECIFIERS } from "../packages/core.sdk/src/archive.js";
+import schema from "../packages/core.sdk/src/fragment.schema.json" with { type: "json" };
 import {
   buildRepositoryArchives,
   isRuntimeBuiltin,

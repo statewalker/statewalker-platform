@@ -1,6 +1,6 @@
 // A fragment's manifest, `fragment.json` (ADR fragment-manifest): what an index, a host and a
 // consent screen read of a fragment without running it. The build writes it, never a person. Here:
-// its type, its JSON Schema (published beside the package, `fragment.schema.json`), how it is made
+// its type, its JSON Schema (published, `fragment.schema.json`), how it is made
 // from the package, the definition's facts and the built files, and what a host reads of it.
 
 import { checkJson } from "./json-check.js";

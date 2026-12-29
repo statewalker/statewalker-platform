@@ -173,16 +173,14 @@ function staticImportsOf(code: string): Set<string> {
   return out;
 }
 
-/** Tailwind and the platform's texts, for the styles of a client half. */
-let styleSources: Promise<StyleSources> | undefined;
-async function readStyleSources(): Promise<StyleSources> {
-  const { compile } = await import("tailwindcss");
+/** The platform's texts that the styles of a client half are made with: this builder reads them, and
+ * the platform's own carries them. */
+export function styleTexts(): Omit<StyleSources, "compile"> {
   const from = createRequire(import.meta.url);
   const read = (specifier: string) => readFileSync(from.resolve(specifier), "utf8");
   // the package carries its sources, its theme beside them
   const components = dirname(from.resolve(`${COMPONENTS_PACKAGE}/theme.css`));
   return {
-    compile,
     theme: read("tailwindcss/theme.css"),
     tokens: read(`${COMPONENTS_PACKAGE}/theme.css`),
     components: classCandidates(
@@ -194,6 +192,12 @@ async function readStyleSources(): Promise<StyleSources> {
     ),
   };
 }
+
+let styleSources: Promise<StyleSources> | undefined;
+const readStyleSources = async (): Promise<StyleSources> => ({
+  compile: (await import("tailwindcss")).compile,
+  ...styleTexts(),
+});
 
 /** Reads a stylesheet that the package in `root` imports: a file, or a package's. */
 const loadStylesheet = (root: string) => async (id: string, base: string) => {

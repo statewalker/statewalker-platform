@@ -18,19 +18,61 @@ It works on workerd, CellB on Node, CellB in a browser tab, and on Cloudflare as
 
 ## Archives
 
-An archive is a folder with `fragment.json` and one module per half:
+An archive is a folder with `fragment.json` and the files it lists. Their names never change, so a git repository that keeps releases stores only what changed between two of them:
 
-| Half | Built from |
+| File | Built from |
 | --- | --- |
-| `runtime` | `src/index.ts` |
-| `server` | The server part, when there is one |
-| `client` | The client half it declares |
+| `runtime.js` | `src/index.ts` |
+| `server.js` | `src/server.ts`, when the package has a `./server` entry |
+| `client.js` | The client half the definition declares |
+| `client.css` | The styles of that client half |
 
-`fragment.json` has the fragment's id and version, and each half's file, SHA-256 hash and remaining imports. The same source always gives the same hashes.
-
-The platform's modules (`@statewalker/core.*`, the `/api` entries of other fragments, and the readers of texts `@statewalker/system.files/content`, `/embeds` and `/embedded-calls`) are not bundled. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Every other library is bundled in. The client half imports the modules the page shares, listed in `PAGE_SPECIFIERS`, and bundles the rest.
+The platform's modules are not bundled: the `@statewalker/core.*` packages and the `/api` entries of the `system.*` fragments. The archive imports them, and the host provides them from its **shared modules**, made by `buildSharedModules`. The build fails when a module is missing there. Everything else is bundled in, the `/api` of other fragments too, so an archive loads on a host that lacks them. The client half imports the modules the page shares, listed in `PAGE_SPECIFIERS`, and bundles the rest.
 
 The code is minified. Classes keep their names, functions do not.
+
+### The manifest
+
+`fragment.json` says what the archive is, so that a host, a store or a person can decide about it without running it. Its schema is published as `@statewalker/core.sdk/fragment.schema.json`.
+
+| Field | What it says |
+| --- | --- |
+| `manifestVersion` | `1`. A host refuses a version it does not know, and ignores fields it does not know |
+| `id`, `version`, `package`, `title`, `description` | What the fragment is. A release needs a version other than `0.0.0` |
+| `source` | The repository and the commit it was built from, in a release |
+| `platform` | The range of `@statewalker/core.sdk` it needs |
+| `requires` | The tokens it requires, each with its fragment and the range of that fragment |
+| `hosts` | Where it runs: `node`, `workerd`, `cellb`, `browser` |
+| `commands` | Each command's id, title, access level, and whether agents may run it |
+| `permissions` | `enforced`: the bindings the host gives it. `declared`: its admin commands, those open to agents, and the network addresses it says it uses, which nothing enforces |
+| `dataVersion` | Raised when older code cannot read the data this version writes |
+| `files` | Each file's role, name, SHA-256, size and remaining imports |
+
+Most of it is read from the definition and from `package.json`: a range is the one of the dependency on the fragment's package. The author adds what neither says, under `statewalker` in `package.json`, every field optional:
+
+```json
+{
+  "statewalker": {
+    "hosts": ["workerd", "cellb"],
+    "network": ["https://api.example.org"],
+    "dataVersion": 2,
+    "requires": { "org.example.maps": "^1.2.0" }
+  }
+}
+```
+
+### Styles
+
+`client.css` holds the Tailwind classes that the client half uses, so its views look the same in a page that was built without it. The page applies them inside that fragment's views alone, and in the menus and dialogs those open. They use the page's theme, so its brand and its dark theme apply.
+
+- A stylesheet of your own goes in too, when `package.json` exports it as `./styles.css`. The page applies its rules everywhere, so start their selectors with a class of your own.
+- What a component draws elsewhere with its own `createPortal` is outside its view, and gets none of these classes. The dialogs and menus of `@statewalker/core.ui.view-shadcn` take care of that.
+
+### Releases
+
+`buildFragmentArchive(folder, { release: true })` builds a release. It names the commit in `source`, and fails when files are not committed, when the version is `0.0.0` or when a range is not known. Without `release`, the archive is for development and may lack all of that.
+
+`checkFragmentRelease(folder, dir)` checks one: it builds the archive again from the commit, which has to be checked out in `folder`, and fails when a field of `fragment.json` differs from the source or a file from its hash.
 
 ### The size limit
 
@@ -52,14 +94,16 @@ Each half that a Worker loads has its own limit, minified and not compressed. Th
 
 ### Built inside the platform
 
-[`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment/README.md) makes the same archive from a project of a running application, with no Node tooling, on every host. Both follow one recipe, `@statewalker/core.sdk/archive`: which imports stay the host's, what each half is built from, how a module is named by its content, and what `fragment.json` says. They differ in two ways:
+[`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment/README.md) makes the same archive from a project of a running application, with no Node tooling, on every host. Both follow one recipe, `@statewalker/core.sdk/archive`, and the same source gives the same `fragment.json` but for `source` and the hashes and sizes of the files. They differ in two ways:
 
-- **The bundler.** Node's tooling uses Rolldown, the builder esbuild-wasm. The same source gives the same `fragment.json` but for the hashes, and modules 1 to 6% larger, so an archive built by one and then the other is an upgrade.
-- **The id.** Node's tooling imports the fragment to read its id. The builder runs none of its code: it reads the text of `src/index.ts` and `src/api.ts`, where the id and the client half's `source` have to be plain strings or a constant set to one.
+- **The bundler.** Node's tooling uses Rolldown, the builder esbuild-wasm. Its modules are 1 to 6% larger, so an archive built by one and then the other is an upgrade.
+- **Running the definition.** What a fragment's commands are is known only when its definition runs. Node's tooling imports it. The builder never runs it with the host's authority: it loads the built runtime half in a Worker of its own, with no bindings and no network, and asks what it declares. On a host with no Worker Loader it leaves out `commands`, `requires` and `permissions.declared`, and warns. The id and the client half's `source` are read from the text of `src/index.ts` and `src/api.ts`, where each has to be a plain string or a constant set to one.
 
 ## The archive store
 
 `ArchiveStoreCell` keeps the archives of a host, by fragment and content. It checks each module against its hash on upload, and each half against [its size limit](#the-size-limit). A module is kept in parts of 250,000 characters, for a host allows 2 to 8 MB in one database row. It knows which runtimes use an archive, and refuses to remove one in use.
+
+Archives built before manifests had a version (2026-12), whose files are named by their hashes, are still taken, and an archive of today's form upgrades them with the data kept. An older host refuses today's form: after going back to one, a runtime keeps its data, and its owner installs an archive of the earlier form.
 
 An owner sees, installs and removes only the archives they uploaded.
 
@@ -103,7 +147,7 @@ A view made of the standard components needs nothing more: the page draws it. A 
 appBuilder({ root, catalog, fragmentFolder, runtimeRelease: { catalog: "catalog.ts" }, installedClients: true });
 ```
 
-`buildWeb` then writes the page's shared modules: React, the platform's modules and its component library. When the page starts, it reads the client half of each installed fragment from the runtime, checks it against its hash, links its imports to those modules and runs it. An address the runtime did not issue is refused.
+`buildWeb` then writes the page's shared modules: React, the platform's modules and its component library. When the page starts, it reads the client half of each installed fragment from the runtime, checks it and its styles against their hashes, links its imports to those modules and runs it. An address the runtime did not issue is refused.
 
 **The code runs in the page with the session of the person signed in.** So it is off by default, and runs for the runtime's owner only. Everyone who may install fragments in a runtime can then act as its owner, in the owner's other runtimes too, and so can the code of a fragment already installed there. Turn it on only where you trust them all that much.
 
@@ -112,7 +156,7 @@ When a client half does not run, the page starts without it and shows the reason
 Limits:
 
 - An installed or upgraded client half is loaded the next time the page is opened.
-- The page's styles are built with the application: a Tailwind class that only the installed fragment uses has no effect. Use the components of `@statewalker/core.ui.view-shadcn` and inline styles.
+- An archive built before 2026-12-29 has no `client.css`: a Tailwind class that only it uses has no effect until it is built again.
 - The `entries` of a client half, the fragment's `assets`, and the workers and WebAssembly files a library loads from beside itself are not in archives.
 
 ## Workflows of loaded fragments

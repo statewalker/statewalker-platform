@@ -184,7 +184,8 @@ export async function hash16(text: string): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).slice(0, 16);
 }
 
-const sha256 = async (text: string) =>
+/** The SHA-256 of a file's text, in hexadecimal, as the manifest has it. */
+export const sha256 = async (text: string) =>
   hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 
 /** A built file as the manifest lists it, under its role's name. */
