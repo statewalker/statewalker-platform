@@ -76,6 +76,9 @@ catalog:
   turbo: ^2.11.7
   typescript: ^7.0.2
   vitest: ^5.0.3
+  # Vitest's tests inside workerd (devkit.app.node's `./vitest` preset). Its miniflare brings the
+  # workerd this catalog pins below: move both together.
+  "@cloudflare/vitest-plugin": 1.13.2
   # S3 mounts (system.s3, webrun-files-s3's peer).
   "@aws-sdk/client-s3": ^3.1032.0
   # The editors' fragments (CodeMirror, Portable Text, Markdown).
@@ -239,6 +242,9 @@ catalogs:
     # the schema library a fragment writes its contracts in (statewalker-root#1004, S1)
     "@valibot/to-json-schema": ^1.8.1
     valibot: ^1.6.0
+    # a fragment's tests, with devkit.app.node's `./vitest`
+    "@cloudflare/vitest-plugin": ^1.13.2
+    vitest: ^5.0.0
   # The platform's versions where they differ from the default catalog (statewalker-root#759):
   # CellB and webrun-biscuit 0.3 are what it runs on; the default entries serve the rest of the
   # repository.
