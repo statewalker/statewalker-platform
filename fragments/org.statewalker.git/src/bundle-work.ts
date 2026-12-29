@@ -19,7 +19,7 @@ import {
   SMALL_HOST_MEMORY_PROFILE,
 } from "@statewalker/vcs-core";
 import { connectivityErrors, createRepositoryFacade } from "@statewalker/vcs-transport";
-import type { FilesApi } from "@statewalker/webrun-files";
+import { type FilesApi, readFile } from "@statewalker/webrun-files";
 import { ExportBundle, ImportBundle, type Imported } from "./api.js";
 import type { Ask } from "./halves.js";
 import { GIT_DIR } from "./project.js";
@@ -125,7 +125,7 @@ async function storeObjects(
 const holdsFiles = async (files: FilesApi, at?: string) =>
   (await filesOf(files)).some((path) => path !== at);
 
-/** Whether git can have the ref `name` beside `refs`: `a` and `a/b` cannot both be. */
+/** Whether the path `name` can be beside `refs`, of git's refs or of files: `a` and `a/b` cannot both be. */
 const fits = (name: string, refs: Iterable<string>) =>
   [...refs].every((r) => !r.startsWith(`${name}/`) && !name.startsWith(`${r}/`));
 
@@ -134,16 +134,18 @@ const fits = (name: string, refs: Iterable<string>) =>
 async function firstCheckout(git: Git, name: string, id: string, files: FilesApi, at?: string) {
   const store = git.workingCopy.history.refs;
   const brings = await changedBetween(git, EMPTY_TREE, id);
-  if (at && brings.includes(at))
+  // (a file where the bundle's folder is, or a folder in its place, would remove it too)
+  if (at && (brings.includes(at) || !fits(at, brings)))
     throw new Error(`The history has a file where the bundle lies, ${at}: move the bundle`);
   const index = `/${GIT_DIR}/index`;
-  const indexed = await files.exists(index);
+  const staged = (await files.exists(index)) ? await readFile(files, index) : undefined;
   await store.set(name, id, { message: "bundle: imported" });
   try {
     await git.checkout().setName(name.slice(HEADS.length)).setForced(true).call();
   } catch (e) {
     await takenBack(files, await broughtBy(git).catch(() => []));
-    if (!indexed) await files.remove(index);
+    if (staged) await files.write(index, [staged]);
+    else await files.remove(index);
     await store.remove(name);
     throw e;
   }

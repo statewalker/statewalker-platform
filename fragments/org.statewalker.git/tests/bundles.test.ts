@@ -219,17 +219,26 @@ test("a .git that cannot be opened is left as it is", async () => {
 });
 
 test("a bundle is not replaced by a file of its own history", async () => {
-  const from = seeded();
-  commit(from, "p.bundle", "an older one", "an exported bundle, committed");
-  const dir = folder();
-  git(from, "bundle", "create", "-q", `${dir}/p.bundle`, "--all");
-  const bytes = readFileSync(`${dir}/p.bundle`);
-  const { alice, run } = await started(dir);
-  const refused = await run(alice, ImportBundle, { project: "p", file: "resource://p/p.bundle" });
-  expect(refused.code).toBe("refused");
-  expect(refused.error).toContain("p.bundle: move the bundle");
-  expect(readFileSync(`${dir}/p.bundle`).equals(bytes)).toBe(true);
-  expect(readdirSync(dir)).toEqual(["p.bundle"]);
+  // the bundle's path, and what its history has: the same, its folder as a file, a folder there
+  for (const [at, path] of [
+    ["p.bundle", "p.bundle"],
+    ["in/p.bundle", "in"],
+    ["p.bundle", "p.bundle/x"],
+  ] as const) {
+    const from = seeded();
+    commit(from, path, "in its way", "a file in the bundle's way");
+    const dir = folder();
+    put(dir, at, "");
+    rmSync(`${dir}/${at}`);
+    git(from, "bundle", "create", "-q", `${dir}/${at}`, "--all");
+    const bytes = readFileSync(`${dir}/${at}`);
+    const { alice, run } = await started(dir);
+    const refused = await run(alice, ImportBundle, { project: "p", file: `resource://p/${at}` });
+    expect(refused.code).toBe("refused");
+    expect(refused.error).toContain(`${at}: move the bundle`);
+    expect(readFileSync(`${dir}/${at}`).equals(bytes)).toBe(true);
+    expect(readdirSync(dir)).toEqual([at.split("/")[0]]);
+  }
 });
 
 test("a first checkout that fails leaves none of its files", async () => {
@@ -241,6 +250,9 @@ test("a first checkout that fails leaves none of its files", async () => {
   const fresh = folder();
   const unborn = folder();
   git(unborn, "init", "-q", "-b", "main");
+  put(unborn, "mine.txt", "staged\n");
+  git(unborn, "add", "mine.txt");
+  rmSync(`${unborn}/mine.txt`);
   for (const dir of [fresh, unborn]) {
     const had = readdirSync(dir);
     const { alice, run, bundle } = await started(dir);
@@ -252,6 +264,7 @@ test("a first checkout that fails leaves none of its files", async () => {
     }
   }
   expect(git(unborn, "for-each-ref")).toBe("");
+  expect(git(unborn, "status", "--porcelain")).toBe("AD mine.txt\n");
 });
 
 test("a branch that went apart is left out where an earlier import's is in its way", async () => {
