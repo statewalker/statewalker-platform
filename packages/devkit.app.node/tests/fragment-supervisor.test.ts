@@ -105,6 +105,7 @@ const scenario = async (host: "workerd" | "cellb" | "browser") => {
     out.count1 = [await cmd(t.Inc), await cmd(t.Inc)];
     out.env = await cmd(t.Env);
     out.sandbox = await cmd(t.Sandbox);
+    out.lent = await cmd(t.Lent);
     out.stats1 = (await stats()).loaded;
 
     // a warm call, through the runtime: the edge, the runtime, the supervisor and its facet
@@ -174,6 +175,8 @@ for (const host of ["workerd", "cellb", "browser"] as const)
     // the facet's env: only the loader the archive declares, no secret of the host
     expect(r.env).toEqual({ names: ["LOADER"], secret: null });
     expect(r.sandbox).toBe("hello from a sandbox");
+    // its dynamic worker's own methods too, functions among their arguments (statewalker-platform#419)
+    expect(r.lent).toBe("project package-a package-b refused");
     expect(s1.code).toMatch(new RegExp(`^${ID.replaceAll(".", "\\.")}@[0-9a-f]{16}\\+loader$`));
     expect(s1.workers).toEqual([s1.code]);
     expect(r.afterRestart).toBe(2);

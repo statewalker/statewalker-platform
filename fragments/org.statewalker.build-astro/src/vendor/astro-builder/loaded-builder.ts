@@ -7,16 +7,19 @@
  *
  *   modules: builder.js (this file, bundled by scripts/build.mjs), config.js (the bundled
  *            astro.config.mjs), esbuild.wasm, astro.wasm (Astro's compiler)
- *   POST /   body: the project as a ZIP; header x-astro-spec: the AstroSpec; header x-astro-npm:
- *            "false" for the project's node_modules only (default: them, then the npm registry)
+ *   build(request, registry)   the request's body: the project as a ZIP; header x-astro-spec: the
+ *            AstroSpec. registry: the host's function that reads the npm registry (the Worker has no
+ *            network of its own), null for the project's node_modules only
  *            → the output (wrangler.json, server/entry.mjs, client/…) as a ZIP, with the build's
  *              log in /.astro-log.json
  */
 
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { chainPackages, nodeModulesPackages, npmPackages } from "@statewalker/webrun-bundler";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { npmRegistrySource } from "@statewalker/webrun-modules";
 import * as esbuild from "esbuild-wasm/esm/browser.js";
+import type { Registry } from "../../registry.js";
 import { projectPeers } from "../platform-core/peers.js";
 import { unzip, zip } from "../platform-core/util.js";
 // A module of the loaded Worker (`*.wasm` modules are declared in ../loaded-modules.d.ts).
@@ -31,15 +34,15 @@ let ready: Promise<AstroTransform> | undefined;
  * files, the working directory), and Workers loaded with the same code are one Worker. */
 let queue: Promise<unknown> = Promise.resolve();
 
-export default {
-  fetch(request: Request): Promise<Response> {
-    const run = queue.then(() => build(request));
+export default class extends WorkerEntrypoint {
+  build(request: Request, registry: Registry | null): Promise<Response> {
+    const run = queue.then(() => build(request, registry));
     queue = run.catch(() => undefined);
     return run;
-  },
-};
+  }
+}
 
-async function build(request: Request): Promise<Response> {
+async function build(request: Request, registry: Registry | null): Promise<Response> {
   try {
     ready ??= (async () => {
       (globalThis as { self?: unknown }).self ??= globalThis;
@@ -53,12 +56,16 @@ async function build(request: Request): Promise<Response> {
       await files.write(p, [b]);
     const log: string[] = [];
     const packages = await projectPeers(
-      request.headers.get("x-astro-npm") === "false"
-        ? nodeModulesPackages()
-        : chainPackages(
+      registry
+        ? chainPackages(
             nodeModulesPackages(),
-            npmPackages({ source: npmRegistrySource() as never }),
-          ),
+            npmPackages({
+              source: npmRegistrySource({
+                fetch: ((input) => registry(String(input))) as typeof fetch,
+              }) as never,
+            }),
+          )
+        : nodeModulesPackages(),
       files,
     );
     const out = await buildAstroProject({
