@@ -13,6 +13,7 @@ import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as BUILD, ShowProblems } from "@statewalker/fragment.build/api";
 import { ID as BUILD_BUNDLE } from "@statewalker/fragment.build-bundle/api";
+import { ID as BUILD_FRAGMENT } from "@statewalker/fragment.build-fragment/api";
 import { ID as BUILD_MODULES } from "@statewalker/fragment.build-modules/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
@@ -47,6 +48,7 @@ export const codeStudioApp: Application = {
     // builders and the previewer (statewalker/statewalker-root#859)
     BUILD,
     BUILD_BUNDLE,
+    BUILD_FRAGMENT,
     BUILD_MODULES,
     PREVIEW,
     // the assistant's chats: agents on the harness (system.agents), else on the user's model provider

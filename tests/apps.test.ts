@@ -13,7 +13,14 @@ const APPS = join(ROOT, "apps");
 const FRAGMENTS = join(ROOT, "fragments");
 
 /** What a build or a run leaves in an application's folder (its .gitignore), from its root. */
-const GENERATED = new Set(["data", "workerd", "cloudflare", "web/build"]);
+const GENERATED = new Set([
+  "data",
+  "workerd",
+  "cloudflare",
+  "web/build",
+  "tests/installs/data",
+  "tests/installs/workerd",
+]);
 
 const apps = readdirSync(APPS).filter((d) => existsSync(join(APPS, d, "package.json")));
 
@@ -105,6 +112,9 @@ describe("every application is a folder of configuration, hosts and tests", () =
       /^server\/(README\.md|Caddyfile|[a-z-]+(\.service)?)$/,
       // its tests
       /^tests\/[a-z0-9-]+(\.test)?\.tsx?$/,
+      // a test's own host, that takes installs when the application's does not
+      // (statewalker-root#1102)
+      /^tests\/installs\/(catalog\.ts|wrangler\.jsonc|\.gitignore|src\/hosts\/entry-[a-z]+\.ts)$/,
       // its views' screenshots (statewalker-platform#338: `node scripts/run.ts screenshots`)
       /^tests\/screenshots\/[a-z0-9-]+\.png$/,
     ];
@@ -286,18 +296,21 @@ describe("the import rules between fragments", () => {
         ),
       ]
         .flatMap((m) =>
-          m[2] && m[2] !== "/schema"
-            ? [`@statewalker/core.sdk${m[2]}`]
-            : (m[1] ?? "")
-                .split(",")
-                .map(
-                  (n) =>
-                    n
-                      .trim()
-                      .replace(/^type /, "")
-                      .split(/\s+as\s+/)[0] ?? "",
-                )
-                .filter(Boolean),
+          // the archive's data types, as types alone (statewalker/statewalker-root#1102)
+          m[2] === "/archive" && m[0].startsWith("import type ")
+            ? []
+            : m[2] && m[2] !== "/schema"
+              ? [`@statewalker/core.sdk${m[2]}`]
+              : (m[1] ?? "")
+                  .split(",")
+                  .map(
+                    (n) =>
+                      n
+                        .trim()
+                        .replace(/^type /, "")
+                        .split(/\s+as\s+/)[0] ?? "",
+                  )
+                  .filter(Boolean),
         )
         .filter((name) => !allowed.has(name))
         .map((name) => `${relative(ROOT, file)} -> ${name}`),

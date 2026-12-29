@@ -7,6 +7,7 @@ export default defineConfig({
     "src/a2ui.ts",
     "src/client-half.ts",
     "src/schema.ts",
+    "src/archive.ts",
     "src/access/index.ts",
     "src/access/tokens.ts",
     "src/access/peer.ts",

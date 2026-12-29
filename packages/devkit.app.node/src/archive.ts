@@ -28,16 +28,29 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, isBuiltin as isNodeBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type ArchiveHalf, type ArchiveManifest, checkCodeSize } from "@statewalker/core.host";
 import type { AnyFragment } from "@statewalker/core.sdk";
+import {
+  type ArchiveManifest,
+  archiveHalf,
+  archiveManifest,
+  type BuiltModule,
+  checkCodeSize,
+  type HalfName,
+  halfEntries,
+  isHostSpecifier,
+} from "@statewalker/core.sdk/archive";
 import { rolldown } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
 import { esmExternalRequirePlugin } from "rolldown/plugins";
 import { isPageSpecifier, PAGE_SPECIFIERS } from "./page-modules.js";
 import { stylesLeftOut } from "./styles.js";
 
-// The archive's manifest is the store's (core.host archive-store.ts, statewalker-root#980)
-export type { ArchiveHalf, ArchiveManifest } from "@statewalker/core.host";
+// What an archive is, and the recipe: core.sdk's archive.ts, which the platform's own builder follows too
+export {
+  type ArchiveHalf,
+  type ArchiveManifest,
+  isHostSpecifier,
+} from "@statewalker/core.sdk/archive";
 
 /** The host release's shared modules, as a Worker Loader modules map named by specifier. */
 export interface SharedModules {
@@ -50,23 +63,6 @@ export interface SharedModules {
   hash: string;
   /** The map's size, in bytes of source. */
   bytes: number;
-}
-
-/** The core packages, the token modules (`/api`) of the platform's fragments, and the readers of
- * texts of `system.files`: the fragments that show a Markdown text or read a type of file need them
- * in the runtime, which has their parsers once. */
-const PLATFORM = [
-  /^@statewalker\/core\./,
-  /^@statewalker\/(system|fragment)\.[^/]+\/api$/,
-  /^@statewalker\/system\.files\/(content|embeds|embedded-calls)$/,
-];
-
-/** Whether `specifier` names a platform module, which the host provides (not the fragment): a core
- * package, a fragment's `/api`, or a reader of texts (`system.files/content`). Another fragment's
- * other entries (`fragment.git/project`) are library code, bundled into the archive that imports
- * them. */
-export function isHostSpecifier(specifier: string): boolean {
-  return PLATFORM.some((p) => p.test(specifier));
 }
 
 const hashOf = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
@@ -91,7 +87,7 @@ async function bundle(
   input: string,
   platform: "neutral" | "browser",
   external: (id: string) => boolean,
-): Promise<{ code: string; imports: string[]; optional: string[] }> {
+): Promise<BuiltModule> {
   const build = await rolldown({
     // paths in the output (region comments) are relative to the fragment's folder, so the hash
     // depends on the source, not on where the folder is
@@ -146,17 +142,6 @@ function staticImportsOf(code: string): Set<string> {
   return out;
 }
 
-function write(
-  dir: string,
-  half: string,
-  { code, imports, optional }: { code: string; imports: string[]; optional: string[] },
-): ArchiveHalf {
-  const hash = hashOf(code);
-  const file = `${half}.${hash}.js`;
-  writeFileSync(join(dir, file), code);
-  return { file, hash, imports, ...(optional.length ? { optional } : {}) };
-}
-
 /**
  * Builds the fragment in `folder` (its `package.json` and `src/index.ts`) alone into an archive
  * in `out` (default `<folder>/dist/archive`). The definition is imported to read its id
@@ -187,18 +172,24 @@ export async function buildFragmentArchive(
     if (!shared.has(id)) missing.add(id);
     return true;
   };
-  const runtime = await bundle(root, join(root, "src", "index.ts"), "neutral", external);
+  const files: Record<string, string> = {};
+  const half = async (name: HalfName, built: BuiltModule) => {
+    const out = await archiveHalf(name, built);
+    files[out.file] = built.code;
+    return out;
+  };
+  const { runtime: entry, server: serverEntry } = halfEntries(pkg, {});
+  const runtime = await bundle(root, join(root, entry), "neutral", external);
   // a `./server` entry: the server part built alone (ADR fragment-declaration-api, amendment of
   // 2026-12-21); without one, the definition carries it
-  const serverPart = pkg.exports?.["./server"]
-    ? await bundle(root, join(root, "src", "server.ts"), "neutral", external)
+  const serverPart = serverEntry
+    ? await bundle(root, join(root, serverEntry), "neutral", external)
     : undefined;
   if (missing.size)
     throw new Error(
       `${pkg.name}: imports ${[...missing].map((s) => `"${s}"`).join(", ")}, which the shared modules don't provide`,
     );
-  const runtimeHalf = write(dir, "runtime", runtime);
-  const files = { [runtimeHalf.file]: runtime.code };
+  const runtimeHalf = await half("runtime", runtime);
   // read the definition from a copy inside the fragment's folder, where its imports resolve,
   // whatever `out` is
   const probe = join(root, "dist", `.archive-probe-${runtimeHalf.hash}.js`);
@@ -211,32 +202,32 @@ export async function buildFragmentArchive(
     rmSync(probe, { force: true });
   }
   if (!definition?.id) throw new Error(`${pkg.name}: src/index.ts exports no fragment definition`);
-  // the id names the archive; a rebuilt definition must keep it
-  const halves: ArchiveManifest["halves"] = { runtime: runtimeHalf };
-  if (serverPart) {
-    halves.server = write(dir, "server", serverPart);
-    files[halves.server.file] = serverPart.code;
-  } else if (definition.server) halves.server = runtimeHalf;
-  if (definition.client) {
-    const client = await bundle(
-      root,
-      join(root, "src", definition.client.source),
-      "browser",
-      isPageSpecifier,
-    );
-    halves.client = write(dir, "client", client);
-  }
-  const manifest: ArchiveManifest = {
+  const facts = {
     id: definition.id,
-    // the version is the package's (amendment of 2026-12-21)
-    version: pkg.version ?? "0.0.0",
-    package: pkg.name,
-    halves,
-    // the bindings its facet's env may hold (statewalker/statewalker-root#981): the loader only
-    ...(definition.bindings?.loader ? { bindings: { loader: true as const } } : {}),
+    client: definition.client?.source,
+    loader: !!definition.bindings?.loader,
   };
+  const clientEntry = halfEntries(pkg, facts).client;
+  const manifest = archiveManifest(
+    pkg,
+    facts,
+    {
+      runtime: runtimeHalf,
+      ...(serverPart ? { server: await half("server", serverPart) } : {}),
+      ...(clientEntry
+        ? {
+            client: await half(
+              "client",
+              await bundle(root, join(root, clientEntry), "browser", isPageSpecifier),
+            ),
+          }
+        : {}),
+    },
+    !!definition.server,
+  );
   // the store refuses a fragment over the limit: its author learns it here
   checkCodeSize({ manifest, files });
+  for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
   writeFileSync(join(dir, "fragment.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return { manifest, dir };
 }
