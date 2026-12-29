@@ -18,6 +18,7 @@ import { callIn, type EmbeddedCall, isViewBlock } from "@statewalker/system.file
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { cellOf } from "./cells/note.js";
 import { CellBlock } from "./cells/page.js";
+import { CodeField } from "./code-field.js";
 import { languageOf } from "./document.js";
 import { t } from "./i18n.js";
 import {
@@ -199,9 +200,9 @@ function CodeBlock({ node, path }: { node: PortableTextObject; path: unknown }) 
         path={path}
         line
       />
-      <OwnField
+      <CodeField
         value={str(node.code)}
-        field="code"
+        language={str(node.language)}
         label={t("code.code", {}, "Code")}
         path={path}
       />
@@ -327,8 +328,8 @@ const callout = defineBlockObject({
   ),
 });
 
-/** A block's own text (its Markdown, its code) edited inside the document, which has what is
- * typed at once; Escape and Mod-Enter leave the field, Tab indents code. */
+/** A block's own text (its Markdown, its language) edited inside the document, which has what is
+ * typed at once; Escape and Mod-Enter leave the field. */
 function OwnField({
   value,
   field: name,
@@ -339,7 +340,7 @@ function OwnField({
 }: {
   value: string;
   /** The block's field it edits. */
-  field: "markdown" | "code" | "language";
+  field: "markdown" | "language";
   label: string;
   placeholder?: string;
   path: unknown;
@@ -388,10 +389,6 @@ function OwnField({
         if (event.key === "Escape" || (event.key === "Enter" && (mod || line))) {
           event.preventDefault();
           el.blur();
-        } else if (event.key === "Tab" && name === "code" && !event.shiftKey && !mod) {
-          event.preventDefault();
-          el.setRangeText("  ", el.selectionStart ?? 0, el.selectionEnd ?? 0, "end");
-          typed();
         }
       }
       event.stopPropagation();

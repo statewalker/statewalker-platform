@@ -10,7 +10,7 @@ import {
   PdfZoomMode,
 } from "@embedpdf/models";
 import { expect, test } from "vitest";
-import { flatBookmarks, targetAddress, targetPlace } from "../client/targets.js";
+import { bookmarkAt, flatBookmarks, targetAddress, targetPlace } from "../client/targets.js";
 import { thumbnailSize } from "../client/thumbnail.js";
 
 const page = { size: { width: 600, height: 800 }, rotation: 0 };
@@ -63,6 +63,23 @@ test("bookmarks are listed in reading order, however deep, up to a limit", () =>
   let deep: PdfBookmarkObject = { title: "end" };
   for (let i = 0; i < 50_000; i++) deep = { title: "x", children: [deep] };
   expect(flatBookmarks([deep], pdf, 100)).toHaveLength(100);
+});
+
+test("the bookmark read is the last one before what is at the top", () => {
+  const marks = [
+    { level: 1, label: "One", place: { page: 1, y: 100 } },
+    { level: 1, label: "Nowhere", place: undefined },
+    { level: 1, label: "Three", place: { page: 3, y: 0 } },
+    { level: 1, label: "Two", place: { page: 2, y: 400 } },
+  ];
+  const at = (page: number, y: number) => marks[bookmarkAt(marks, { page, y })]?.label;
+  expect([at(1, 0), at(1, 90), at(2, 0), at(2, 500), at(9, 0)]).toEqual([
+    undefined,
+    "One",
+    "One",
+    "Two",
+    "Three",
+  ]);
 });
 
 test("a thumbnail keeps the page's shape, turned with it, and is never empty", () => {

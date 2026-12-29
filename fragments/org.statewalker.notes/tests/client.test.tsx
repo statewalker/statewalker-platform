@@ -4,6 +4,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { DocumentOutline, EditorTool } from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -22,10 +23,16 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+/** What the view told the page of its document. */
+const told = vi.hoisted(() => ({
+  tools: [] as readonly EditorTool[],
+  outline: undefined as DocumentOutline | undefined,
+}));
 const opened = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@statewalker/core.shell.browser", async (real) => ({
   ...(await real<object>()),
   openFile: opened,
+  useDocument: (_id: string, document: typeof told) => void Object.assign(told, document),
 }));
 
 it("is the client half the fragment declares, and in the package", () => {
@@ -64,6 +71,45 @@ it("adds what is written with its button, then empties itself", async () => {
   fireEvent.click(add);
   expect(run).toHaveBeenCalledWith("notes", { name: "add", context: { text: "buy bread" } });
   expect(view?.state.doc.toString()).toBe("");
+});
+
+it("its menus write, format and run what others offer; its outline goes to a note", async () => {
+  const client = new ClientStub("test");
+  vi.spyOn(client, "model").mockReturnValue({
+    notes: [
+      { id: "1", text: "# Shopping\n\nbuy bread" },
+      { id: "2", text: "\n- call Ada" },
+    ],
+    actions: [{ key: "x#0", title: "Count" }],
+  } as never);
+  const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
+  const props = { client, surfaceId: "tools", props: {}, node: {} } as unknown as ComponentProps;
+  const { container } = render(
+    <section data-surface="tools">
+      <NoteEditor {...props} />
+      <p data-variant="body">Shopping</p>
+      <p data-variant="body">call Ada</p>
+    </section>,
+  );
+  // jsdom measures nothing
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  const tool = (id: string) => told.tools.find((t) => t.id === id);
+  expect(tool("save")).toMatchObject({ label: "Add Note", menu: "file", enabled: false });
+  const { EditorView } = await import("@codemirror/view");
+  const view = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement);
+  await act(async () => view?.dispatch({ changes: { from: 0, insert: "milk" } }));
+  await act(async () => tool("heading-2")?.run());
+  await act(async () => tool("save")?.run());
+  expect(run).toHaveBeenLastCalledWith("tools", { name: "add", context: { text: "## milk" } });
+  tool("action-x#0")?.run();
+  expect(run).toHaveBeenLastCalledWith("tools", { name: "action", context: { key: "x#0" } });
+  expect(told.outline?.entries.map((e) => e.label)).toEqual(["Shopping", "call Ada"]);
+  const shown = vi.fn();
+  Element.prototype.scrollIntoView = function () {
+    shown(this.textContent);
+  };
+  told.outline?.go("2");
+  expect(shown).toHaveBeenCalledWith("call Ada");
 });
 
 it("the Links panel shows the links of the note worked in, and opens one", async () => {

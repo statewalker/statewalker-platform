@@ -88,7 +88,7 @@ What would show itself is shown once, and a link stands for the rest. A note sho
 - A name that one cell defines can be used in every other cell of the note.
 - **Inputs**, **Plot**, **d3** and **html** are Observable's. For example, **const reserve = view(Inputs.range([0, 30]))** draws a slider whose value the other cells can use.
 
-The button beside a result shows its code. A cell whose language is **js cell echo** always shows it. A code block that is not marked **cell** never runs.
+The button beside a result shows its code. **Code of Cells** in the View menu shows it for all of them. A cell whose language is **js cell echo** always shows it. A code block that is not marked **cell** never runs.
 
 Cells run apart from the page: they can't load anything from the network, and can't reach your other files or your account. In a note from someone you don't trust, a cell could still pass on what that note itself holds. So each note asks before its cells run; to run them as soon as a note opens, turn on **Run the cells of a note** in the settings.`,
       keywords: [

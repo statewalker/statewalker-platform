@@ -3,6 +3,7 @@
 // that of a part of it, which follow their file; a note that holds itself, one that isn't there and
 // one that holds many; and what is written stays as it was.
 
+import { EditorView } from "@codemirror/view";
 import type { ClientRenderer, InstanceContext } from "@statewalker/core.sdk/client";
 import { callsIn } from "@statewalker/system.files/embedded-calls";
 import { slotOf } from "@statewalker/system.files/embeds";
@@ -208,14 +209,19 @@ test("a `view` block and a file are places the page fills; their code stays with
   await waitFor(() => expect([...places.keys()]).toEqual(names.slice(0, 2)));
   expect(names[0]).toBe(slotOf({ command: "x/search", args: { q: "roof" } }));
   const code = () =>
-    screen.queryAllByLabelText("Code").map((c) => (c as HTMLTextAreaElement).value);
+    screen
+      .queryAllByLabelText("Code")
+      .map((c) => EditorView.findFromDOM(c as HTMLElement)?.state.doc.toString());
   expect(code()).toEqual(["not a call"]);
   fireEvent.click(screen.getByRole("button", { name: "Show code" }));
   expect(code()).toHaveLength(2);
   // code that comes to name a call stays under the person's hands
-  const [, unnamed] = screen.getAllByLabelText("Code") as HTMLTextAreaElement[];
+  const [, unnamed] = screen.getAllByLabelText("Code") as HTMLElement[];
   unnamed?.focus();
-  await act(async () => fireEvent.input(unnamed as Element, { target: { value: "command: x/o" } }));
+  const typed = EditorView.findFromDOM(unnamed as HTMLElement);
+  await act(async () =>
+    typed?.dispatch({ changes: { from: 0, to: typed.state.doc.length, insert: "command: x/o" } }),
+  );
   await waitFor(() => expect(places.size).toBe(3));
   expect(document.activeElement).toBe(unnamed);
   // what is pasted in a view is not the note's

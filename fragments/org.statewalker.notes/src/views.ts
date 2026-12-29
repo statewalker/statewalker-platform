@@ -113,6 +113,7 @@ export const notesView = viewType({
     // NoteEditor's (the client half's)
     object.data.labels = {
       add: await ctx.t("view.add", "Add"),
+      addNote: await ctx.t("view.addNote", "Add Note"),
       placeholder: await ctx.t("view.placeholder", "Write a note"),
     };
   },

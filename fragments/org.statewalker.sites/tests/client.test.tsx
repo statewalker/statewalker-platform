@@ -1,13 +1,24 @@
 // @vitest-environment jsdom
 // The tree of a site's topics in jsdom: its levels, its menus and its keys run the view's `edit`.
 
+import type { DocumentOutline, EditorTool } from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, SiteSources, SiteTopics, treeOf } from "../client/client.js";
 import { SOURCES, TOPICS, type TopicRow } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
+
+/** What the view told the page of its document. */
+const told = vi.hoisted(() => ({
+  tools: [] as readonly EditorTool[],
+  outline: undefined as DocumentOutline | undefined,
+}));
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<typeof import("@statewalker/core.shell.browser")>()),
+  useDocument: (_id: string, document: typeof told) => void Object.assign(told, document),
+}));
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -96,4 +107,33 @@ test("the masks are drawn as they are written", () => {
     />,
   );
   expect(screen.getByText("!**/drafts/**")).toBeTruthy();
+});
+
+test("the menus act on the contents and on the topic selected in the outline", async () => {
+  Element.prototype.scrollIntoView = () => {};
+  const uri = "resource://n/s/contents.md";
+  const next = [{ label: "Write", go: "write", at: "resource://n/s" }];
+  const { said, item } = draw({ topics, acts: [{ uri }], next, read: [{ label: "Read" }] });
+  const tool = (id: string) => told.tools.find((x) => x.id === id);
+  expect(tool("rename")?.enabled).toBe(false);
+  expect(told.outline?.entries.map((e) => [e.label, e.children?.length])).toEqual([
+    ["Budget", 1],
+    ["Planning", 0],
+  ]);
+  await act(async () => told.outline?.go("b.0"));
+  expect(told.outline?.active).toBe("b.0");
+  await waitFor(() => expect(document.activeElement).toBe(item("b.0")));
+  for (const id of ["next", "read", "rename", "up", "sources", "text"]) tool(id)?.run();
+  expect(
+    said()
+      .split("\n")
+      .map((line) => JSON.parse(line)[1]),
+  ).toEqual([
+    { name: "go", context: { go: "write", at: "resource://n/s" } },
+    { name: "read", context: {} },
+    { name: "edit", context: { at: "b.0", do: "title" } },
+    { name: "edit", context: { at: "b.0", do: "move", to: "up" } },
+    { name: "edit", context: { do: "sources" } },
+    { name: "open", context: { at: uri } },
+  ]);
 });

@@ -2,6 +2,7 @@
 // The editor over a real document (client/client.tsx): opening a file changes nothing in it, and
 // the Markdown its blocks can't hold is a field that writes to the document.
 
+import { EditorView } from "@codemirror/view";
 import type { ClientRenderer, EditorTool, InstanceContext } from "@statewalker/core.sdk/client";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -153,7 +154,11 @@ test("a code block's language and code are written as they are typed", async () 
       field.value = value;
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
-  await type("Code", "one()\n  two()");
+  const code = EditorView.findFromDOM(screen.getByRole("textbox", { name: "Code" }));
+  await act(async () => {
+    code?.focus();
+    code?.dispatch({ changes: { from: 5, insert: "\n  two()" } });
+  });
   await waitFor(() => expect(written.at(-1)).toBe(NOTE.replace("one()", "one()\n  two()")), {
     timeout: 3000,
   });
@@ -231,6 +236,19 @@ test("a key typed in the text runs its tool; in a field only the note's own do",
   expect(action).toHaveBeenCalledWith("save");
   expect(await press(screen.getByTestId("pt-editable"), "e")).toBe(false);
   expect(tool("reading")?.pressed).toBe(true);
+});
+
+test("a key typed in a code block's field formats nothing of the note", async () => {
+  const { written } = await opened("# Para\n\n```js\none()\n```\n\nlast\n");
+  const content = screen.getByRole("textbox", { name: "Code" });
+  await act(async () => EditorView.findFromDOM(content)?.focus());
+  await act(async () =>
+    fireEvent.keyDown(content, { key: "2", code: "Digit2", ctrlKey: true, altKey: true }),
+  );
+  await act(async () => fireEvent.keyDown(content, { key: "b", code: "KeyB", ctrlKey: true }));
+  await later(400);
+  expect(written).toEqual([]);
+  expect(document.activeElement).toBe(content);
 });
 
 test("Mod-S in such a field saves what is typed there", async () => {

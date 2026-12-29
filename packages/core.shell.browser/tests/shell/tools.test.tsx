@@ -163,3 +163,15 @@ it("a key pressed in a document is the document's, but in a field it is the fiel
   tools.keep(["files"]);
   expect(owner(around)).toEqual({ document: false, tool: undefined });
 });
+
+it("a view's own controls have no box of their own, so they wrap in the tools' row", () => {
+  const tools = new Tools();
+  render(<Toolbox tools={tools} />);
+  act(() => {
+    tools.publish("note", {}, [tool("bold")]);
+    tools.inFront("note", true);
+  });
+  const slot = tools.slot() as HTMLElement;
+  expect(slot.parentElement?.hasAttribute("data-toolbox")).toBe(true);
+  expect(slot.classList.contains("contents")).toBe(true);
+});

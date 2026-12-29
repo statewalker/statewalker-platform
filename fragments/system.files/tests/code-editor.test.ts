@@ -111,7 +111,16 @@ test("its tools: Undo and Redo as there is something to undo, and an editing fra
     { tools: (t) => told.push(t), more: [own] },
   );
   const tool = (id: string) => told.at(-1)?.find((t) => t.id === id);
-  expect(told.at(-1)?.map((t) => t.id)).toEqual(["undo", "redo", "find", "save", "bold"]);
+  expect(told.at(-1)?.map((t) => t.id)).toEqual([
+    "save",
+    "undo",
+    "redo",
+    "find",
+    "go-to-line",
+    "fold-all",
+    "unfold-all",
+    "bold",
+  ]);
   expect([tool("undo")?.enabled, tool("redo")?.enabled]).toEqual([false, false]);
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });

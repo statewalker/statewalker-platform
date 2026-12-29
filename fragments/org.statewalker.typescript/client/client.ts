@@ -236,6 +236,21 @@ export function activate(renderer: ClientRenderer): void {
           places: (go) => context.places?.(go),
           state: context.state,
           tools: (tools) => context.tools?.(tools),
+          more: [
+            {
+              id: "definition",
+              label: ["tools.definition", "Go to Definition"],
+              icon: "corner-down-right",
+              group: "find",
+              menu: "edit",
+              menuOnly: true,
+              key: "F12",
+              run: () => {
+                const { view } = editor;
+                void goToDefinition(run, uri, view, view.state.selection.main.head, context.open);
+              },
+            },
+          ],
         },
       );
       return {

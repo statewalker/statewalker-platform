@@ -2,8 +2,8 @@
 // PeerShare's shell, apart from the application's: the page answers its requests (website.ts) for
 // as long as the application is open.
 
-import type { ClientContext } from "@statewalker/core.sdk/client";
-import { useModel } from "@statewalker/core.shell.browser";
+import type { ClientContext, EditorTool } from "@statewalker/core.sdk/client";
+import { runOn, useDocument, useModel } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import {
   APP_SERVICE_KEY,
@@ -14,9 +14,9 @@ import {
 } from "@statewalker/fragment.peershare/session";
 import { OpenResource } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WebPage } from "../src/api.js";
-import { serveSite, type Website } from "./website.js";
+import { pathOf, same, serveSite, type Website } from "./website.js";
 
 /** The page's context: what it reads and runs, it does as its member. */
 let page: ClientContext | undefined;
@@ -44,6 +44,8 @@ interface Open {
   site: Website;
   /** The page read last: the frame comes back to it when it is drawn again. */
   at: string;
+  /** Hears the page shown. */
+  heard?(at: string): void;
 }
 /** One address per website, while the page lives: its own window goes on when the view closes. */
 const opened = new Map<string, Open>();
@@ -60,8 +62,10 @@ function sessionOf(name: string, site: Website, open: Opener): Open {
   };
   const answer: Handler = async (request) => {
     const response = await serveSite(made.site, reach, request);
-    if (response.ok && response.headers.get("content-type")?.startsWith("text/html"))
+    if (response.ok && response.headers.get("content-type")?.startsWith("text/html")) {
       made.at = new URL(request.url).pathname;
+      made.heard?.(made.at);
+    }
     return response;
   };
   const made: Open = {
@@ -78,6 +82,20 @@ function sessionOf(name: string, site: Website, open: Opener): Open {
   return made;
 }
 
+/** The site's next step (Write, Stop, its report) as a tool. */
+export const nextTools = (
+  next: readonly { label: string; go: string; at: string }[] | undefined,
+  run: (action: string, input: Record<string, string>) => void,
+): EditorTool[] =>
+  (next ?? []).map(({ label, go, at }) => ({
+    id: "next",
+    label,
+    icon: go === "stop" ? "square" : go === "write" ? "pencil" : "file-text",
+    group: "change",
+    menu: "edit",
+    run: () => run("go", { go, at }),
+  }));
+
 export function SiteReader({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId) as {
     labels?: Record<string, string>;
@@ -85,11 +103,17 @@ export function SiteReader({ client, surfaceId }: ComponentProps) {
     pages?: WebPage[];
     session?: string;
     version?: string;
+    next?: { label: string; go: string; at: string }[];
   };
   const { labels = {}, name = "", pages = [], session, version = "" } = model;
   const [address, setAddress] = useState<{ url: string; version: string }>();
   const [failure, setFailure] = useState("");
   const none = !pages.length;
+  /** The page in the frame, which its address tells. */
+  const [shown, setShown] = useState("/");
+  /** A page asked for from the Outline: another frame, for the reader may have left it since. */
+  const [asked, setAsked] = useState(0);
+  const link = useRef<HTMLAnchorElement>(null);
   // `version` stands for the pages and their texts
   useEffect(() => {
     if (!session || none) return;
@@ -98,10 +122,12 @@ export function SiteReader({ client, surfaceId }: ComponentProps) {
     let live = true;
     const { lang, dir } = document.documentElement;
     const own = sessionOf(session, { name, pages, labels, lang, dir }, open);
+    own.heard = (at) => live && setShown(at);
     own.session.then(
       (s) => {
         if (!live) return;
         setFailure("");
+        setShown(own.at);
         setAddress({ url: s.url(own.at), version });
       },
       (e: Error) => live && setFailure(e.message),
@@ -110,6 +136,48 @@ export function SiteReader({ client, surfaceId }: ComponentProps) {
       live = false;
     };
   }, [session, name, version, none]);
+
+  const window = labels["reader.window"] ?? "";
+  const ready = !!address && !failure && !none;
+  const next = JSON.stringify(model.next ?? []);
+  const tools = useMemo<EditorTool[]>(
+    () => [
+      ...nextTools(JSON.parse(next), (action, input) => runOn(client, surfaceId, action, input)),
+      ...(ready
+        ? [
+            {
+              id: "window",
+              label: window,
+              icon: "external-link",
+              group: "pages",
+              menu: "view",
+              run: () => link.current?.click(),
+            },
+          ]
+        : []),
+    ],
+    [next, client, surfaceId, ready, window],
+  );
+  const listed = JSON.stringify(ready ? pages.map((p) => [pathOf(p), p.title]) : []);
+  const outline = useMemo(() => {
+    const entries = (JSON.parse(listed) as [string, string][]).map(([id, label]) => ({
+      id,
+      label,
+    }));
+    const active = shown === "/" ? entries[0]?.id : entries.find((e) => same(e.id, shown))?.id;
+    return {
+      entries,
+      ...(active ? { active } : {}),
+      go(id: string) {
+        const own = session ? opened.get(session) : undefined;
+        void own?.session.then((s) => {
+          setAddress({ url: s.url(id), version });
+          setAsked((n) => n + 1);
+        });
+      },
+    };
+  }, [listed, shown, session, version]);
+  useDocument(surfaceId, { tools, outline });
 
   if (failure)
     return (
@@ -123,12 +191,12 @@ export function SiteReader({ client, surfaceId }: ComponentProps) {
     <div className="sw-fill flex flex-col gap-2">
       {/* the address answers only a page that comes from its application: it must say so */}
       <Button size="sm" variant="ghost" className="self-start" asChild>
-        <a href={address.url} target="_blank" rel="noopener" referrerPolicy="origin">
-          {labels["reader.window"]}
+        <a ref={link} href={address.url} target="_blank" rel="noopener" referrerPolicy="origin">
+          {window}
         </a>
       </Button>
       <iframe
-        key={address.version}
+        key={`${address.version} ${asked}`}
         title={name}
         src={address.url}
         className="min-h-0 w-full flex-1 bg-background"

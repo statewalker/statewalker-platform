@@ -7,6 +7,7 @@
 // URI and marked with data attributes, so the preview opens them through the runtime
 // (and loads images through its `read`) instead of letting the browser follow a file:// URL.
 import { headingAt } from "@statewalker/system.files/addresses";
+import { isCell } from "@statewalker/system.files/cells";
 import {
   callOfBlock,
   type EmbeddedCall,
@@ -69,10 +70,15 @@ const embed = (call: EmbeddedCall, instead: string) =>
 /** A renderer of Markdown for a document at `baseUri`; its properties are shown as they are.
  * `embeds`: the calls it names (`view` blocks, pictures that are files) are places the page fills
  * (`InstanceContext.embed`, `ViewSlot.call`). `remote: false`: pictures of other sites are links,
- * for loading one tells its site that the text was read, and what its address says. */
+ * for loading one tells its site that the text was read, and what its address says. `cells`: each
+ * live cell is a place too (`data-cell`), its code there until it is filled. */
 export function createRenderer(
   baseUri: string | undefined,
-  { embeds = false, remote = true }: { embeds?: boolean; remote?: boolean } = {},
+  {
+    embeds = false,
+    remote = true,
+    cells = false,
+  }: { embeds?: boolean; remote?: boolean; cells?: boolean } = {},
 ): (text: string) => string {
   const marked = new Marked({
     gfm: true,
@@ -89,7 +95,10 @@ export function createRenderer(
               isFence(token.raw.trimEnd().split("\n").at(-1) ?? ""),
             )
           : undefined;
-        return call ? embed(call, `<code>${escapeHtml(token.text)}</code>`) : false;
+        if (call) return embed(call, `<code>${escapeHtml(token.text)}</code>`);
+        return cells && isCell(token.lang)
+          ? `<div data-cell><pre><code>${escapeHtml(token.text)}\n</code></pre></div>\n`
+          : false;
       },
       link(token: Tokens.Link): string {
         const inner = this.parser.parseInline(token.tokens);
@@ -150,10 +159,20 @@ export function placesOf(embed: (place: HTMLElement, slot: string) => () => void
     drawn(element: HTMLElement) {
       const before = places;
       places = new Map();
-      for (const at of element.querySelectorAll<HTMLElement>("[data-embed-slot]")) {
+      // the text's own: a view shown in it may show another text
+      const all = [...element.querySelectorAll<HTMLElement>("[data-embed-slot]")].filter((at) => {
+        const around = at.parentElement?.closest("[data-embed-slot]");
+        return !around || !element.contains(around);
+      });
+      const there = new Set(all);
+      for (const at of all) {
         const slot = at.dataset.embedSlot ?? "";
-        const kept = before.get(slot)?.shift();
-        if (kept) at.replaceWith(kept.at);
+        // one still in the text stays where it is: moved, its frames would load again
+        const known = before.get(slot) ?? [];
+        const own = known.findIndex((place) => place.at === at);
+        const free = own < 0 ? known.findIndex((place) => !there.has(place.at)) : own;
+        const kept = free < 0 ? undefined : known.splice(free, 1)[0];
+        if (kept && kept.at !== at) at.replaceWith(kept.at);
         const place = kept ?? { at, stop: embed(at, slot) };
         places.set(slot, [...(places.get(slot) ?? []), place]);
       }

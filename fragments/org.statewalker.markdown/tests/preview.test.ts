@@ -2,11 +2,17 @@
 // The views a text shows, in the preview: the places the page fills are those the runtime lists for
 // the same text, and stay as they are while the text around them is typed.
 
-import type { ClientElement, ComponentRender, InstanceContext } from "@statewalker/core.sdk/client";
+import type {
+  ClientElement,
+  ComponentRender,
+  EditorTool,
+  InstanceContext,
+} from "@statewalker/core.sdk/client";
+import { provideCells } from "@statewalker/system.files/cells";
 import { callsIn } from "@statewalker/system.files/embedded-calls";
 import { slotOf } from "@statewalker/system.files/embeds";
 import { expect, test, vi } from "vitest";
-import { MARKDOWN_NOTE } from "../src/api.js";
+import { MARKDOWN_EDITOR, MARKDOWN_NOTE } from "../src/api.js";
 import { activate } from "../src/client.js";
 import { createRenderer, sectionOf } from "../src/render.js";
 
@@ -121,4 +127,50 @@ test("a section ends at the next heading as high", () => {
   expect(sectionOf(text, "the-costs")).toBe("## The *costs*\n\nTen.\n\n### More\n\nOne.\n\n");
   expect(sectionOf(text, "Rest")).toBe("## Rest\n");
   expect(sectionOf(text, "none")).toBeUndefined();
+});
+
+test("the live cells are drawn by who runs them, in places that stay while the text changes", () => {
+  const made = new Map<string, ComponentRender<never>>();
+  activate({ define: (name: string, render: never) => made.set(name, render) } as never);
+  const shown: { markdown: string; places: readonly HTMLElement[] }[] = [];
+  const dispose = vi.fn();
+  const drawer = vi.fn(() => ({
+    show: (markdown: string, places: readonly HTMLElement[]) => shown.push({ markdown, places }),
+    dispose,
+  }));
+  provideCells(drawer as never);
+  let tools: readonly EditorTool[] = [];
+  const text = "one\n\n```js cell\n1 + 1\n```\n\n```js\nconst x = 1\n```\n";
+  const editor = made.get(MARKDOWN_EDITOR)?.(
+    { uri: HERE, text } as never,
+    {
+      set: vi.fn(),
+      action: vi.fn(),
+      open: vi.fn(),
+      content: { read: async () => undefined },
+      tools: (told: readonly EditorTool[]) => {
+        tools = told;
+      },
+    } as unknown as InstanceContext,
+  ) as ClientElement;
+  expect(drawer).toHaveBeenCalledWith(expect.objectContaining({ ask: true }));
+  expect(shown.at(-1)?.places).toHaveLength(1);
+  const place = shown.at(-1)?.places[0];
+  expect(place?.textContent).toContain("1 + 1");
+  vi.useFakeTimers();
+  editor.update?.({ uri: HERE, text: text.replace("one", "two") });
+  vi.runAllTimers();
+  vi.useRealTimers();
+  expect(shown.at(-1)?.markdown).toContain("two");
+  expect(shown.at(-1)?.places[0]).toBe(place);
+  // the layouts are tools: one is on
+  const on = () => tools.filter((t) => t.group === "layout" && t.pressed).map((t) => t.id);
+  tools.find((t) => t.id === "layout-preview")?.run();
+  expect(on()).toEqual(["layout-preview"]);
+  expect(editor.element.querySelector<HTMLElement>("[data-preview]")?.hidden).toBe(false);
+  tools.find((t) => t.id === "layout-edit")?.run();
+  expect(on()).toEqual(["layout-edit"]);
+  expect(editor.element.querySelector<HTMLElement>("[data-preview]")?.hidden).toBe(true);
+  editor.dispose?.();
+  expect(dispose).toHaveBeenCalledTimes(1);
 });

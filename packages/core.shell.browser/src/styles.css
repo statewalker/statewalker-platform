@@ -560,6 +560,21 @@ button.h-7.justify-start {
   resize: none;
   field-sizing: content;
 }
+/* The code of a block, on CodeMirror: the block has the look, the editor the colours. */
+.sw-pt-code-field .cm-editor {
+  outline: none;
+}
+.sw-pt-code-field .cm-scroller {
+  font-family: inherit;
+  line-height: inherit;
+}
+.sw-pt-code-field .cm-content {
+  padding: 0;
+  caret-color: var(--foreground);
+}
+.sw-pt-code-field .cm-line {
+  padding: 0;
+}
 /* A code block's language, on the corner of its code. */
 .sw-pt-language {
   display: block;
@@ -717,6 +732,21 @@ button.h-7.justify-start {
    (refusal, transfers, preview), so the menubar lines up with the brand. */
 header > [data-surface] {
   gap: 0;
+}
+/* An editor's menus (six and more) do not fit beside the brand on a phone: they take the second row
+   whole, and the bell stays on the first, not on a third. */
+@media (width < 48rem) {
+  header > [data-surface]:has([role="menubar"] > :nth-child(6)) {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+/* An editor's conflict, a column that is empty without one, leaves no gap: every editor starts at the
+   same distance under its tab. Only that column: a list of rows, empty for a moment while they are
+   read, keeps its height, or what it scrolls in would go back to its top. */
+[data-panel^="editor:"] .flex-col.gap-3 > .flex-col.gap-3:empty {
+  display: none;
 }
 
 /* Touch screens (statewalker/statewalker-root#635): every button and menu entry at least 44 px

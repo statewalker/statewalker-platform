@@ -10,6 +10,7 @@ import {
 } from "@portabletext/editor/selectors";
 import type { EditorTool, InstanceContext } from "@statewalker/core.sdk/client";
 import { useEffect, useRef } from "react";
+import type { CellsState } from "./cells/page.js";
 import { table } from "./table.js";
 
 const MARKS = [
@@ -102,6 +103,9 @@ export function PageTools({
   addProperty,
   editLink,
   onSave,
+  cells,
+  codes,
+  setCodes,
   keys,
 }: {
   context: InstanceContext;
@@ -110,6 +114,10 @@ export function PageTools({
   addProperty(): void;
   editLink(): void;
   onSave(): void;
+  /** The note's live cells, and whether their code is in view. */
+  cells?: CellsState;
+  codes: boolean;
+  setCodes(on: boolean): void;
   keys: Keys;
 }) {
   const editor = useEditor();
@@ -123,8 +131,8 @@ export function PageTools({
       LISTS.find((l) => l.name === getActiveListItem(snapshot))?.id ?? "",
     ].join(" "),
   );
-  const now = useRef({ setReading, addProperty, editLink, onSave });
-  now.current = { setReading, addProperty, editLink, onSave };
+  const now = useRef({ setReading, addProperty, editLink, onSave, setCodes });
+  now.current = { setReading, addProperty, editLink, onSave, setCodes };
   useEffect(() => {
     const active = new Set(on.split(" "));
     const act = (run: () => void) => () => {
@@ -245,12 +253,40 @@ export function PageTools({
       id: "save",
       label: ["tools.save", "Save"],
       icon: "save",
+      group: "save",
       menu: "file",
-      menuOnly: true,
       key: "Ctrl+S",
       run: () => now.current.onSave(),
     };
-    const tools = reading ? [view] : [...writing, save, view];
+    const ofCells: EditorTool[] = [
+      ...(cells?.waiting
+        ? [
+            {
+              id: "cells-run",
+              label: ["tools.cells-run", "Run Cells"] as const,
+              icon: "play",
+              group: "cells",
+              menu: "view",
+              run: cells.allow,
+            },
+          ]
+        : []),
+      ...(cells?.some
+        ? [
+            {
+              id: "cells-code",
+              label: ["tools.cells-code", "Code of Cells"] as const,
+              icon: "code-xml",
+              group: "cells",
+              menu: "view",
+              menuOnly: true,
+              pressed: codes,
+              run: () => now.current.setCodes(!codes),
+            },
+          ]
+        : []),
+    ];
+    const tools = reading ? [view, ...ofCells] : [save, ...writing, view, ...ofCells];
     // Undo and Redo are the editor's own keys
     const pressed = tools.filter((tool) => tool.key && tool.group !== "undo");
     keys.press = (e, where) => {
@@ -260,6 +296,6 @@ export function PageTools({
       return !!tool;
     };
     context.tools?.(tools);
-  }, [editor, context, keys, on, reading]);
+  }, [editor, context, keys, on, reading, cells, codes]);
   return null;
 }

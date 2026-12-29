@@ -80,6 +80,10 @@ test("a note opened in its editor: its text, saved, listed among the last opened
   const { surfaceId } = await run(OpenResource, { uri: NOTE });
   await tab.until(() => tab.model(surfaceId)?.uri === NOTE);
   expect(tab.model(surfaceId).text).toBe("# Plan\n");
+  // a page writes nothing of a component marked read-only: the text typed there would be lost
+  const body = tab.components(surfaceId).find((c) => c.id === "body");
+  expect(body).toBeDefined();
+  expect(JSON.stringify(body)).not.toContain("readOnly");
   await run(OpenResource, { uri: "resource://notes/other.md" });
   expect(await run(RecentOf)).toEqual(["resource://notes/other.md", NOTE]);
 

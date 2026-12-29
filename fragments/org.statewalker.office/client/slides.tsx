@@ -18,7 +18,9 @@ import {
   Thumbnails,
   ThumbnailsToggle,
   type Translate,
+  useAsked,
   useFile,
+  useViewTools,
   type Zoom,
   ZoomControl,
 } from "./frame.js";
@@ -61,7 +63,9 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   const count = titles.length;
   // before its first slide is drawn, the engine goes nowhere
   const [drawn, setDrawn] = useState<OfficeFile>();
-  const [slide, setSlide] = useState(1);
+  const [first, setSlide] = useState(1);
+  const { asked, ask, moves } = useAsked<number>();
+  const slide = asked ?? first;
   const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "fit-width", isZoom);
   const [percent, setPercent] = useState(100);
   const [strip, setStrip] = useViewState(surfaceId, "strip", true);
@@ -73,10 +77,10 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   });
   const go = useCallback(
     (to: number) => {
-      setSlide(to);
+      ask(to);
       void controller?.goToSlide(to - 1, { behavior: "auto", block: "start" });
     },
-    [controller],
+    [controller, ask],
   );
   const outline = useMemo(
     () => ({
@@ -93,7 +97,12 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
     ({ slide: to }: DocumentPlace) => to && go(Math.min(to, count)),
     [go, count],
   );
-  useDocument(surfaceId, { outline, goTo: count && drawn === file ? goTo : undefined });
+  const tools = useViewTools(t, {
+    strip: { on: strip, onChange: setStrip },
+    pages: { of: "slide", page: slide, count, onGo: go },
+    zoom: { zoom, percent, fits: true, onZoom: setZoom },
+  });
+  useDocument(surfaceId, { tools, outline, goTo: count && drawn === file ? goTo : undefined });
   if (refused === file) return <Failed>{t("viewer.unreadable")}</Failed>;
   return (
     <Frame
@@ -129,7 +138,7 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
           }}
         </Thumbnails>
       ) : null}
-      <div className="min-w-0 flex-1 bg-muted/40">
+      <div className="min-w-0 flex-1 bg-muted/40" {...moves}>
         <ReactPptxViewer
           ref={ref}
           source={file.bytes}

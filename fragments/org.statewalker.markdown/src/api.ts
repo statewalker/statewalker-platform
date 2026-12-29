@@ -21,6 +21,8 @@ export interface MarkdownEditorProps {
   editLabel: string;
   splitLabel: string;
   previewLabel: string;
+  /** "run": the text's live cells run in the preview at once; else once the reader says so. */
+  cells?: string;
 }
 
 /** The client half's component of a note shown to read inside another view, or of its section. */

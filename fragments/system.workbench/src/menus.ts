@@ -8,6 +8,7 @@ const groups = (menu: string, list: Omit<MenuGroup, "menu" | "order">[]) =>
 
 export const menuGroups = () => [
   ...groups("file", [
+    { id: "save" },
     { id: "new", title: "New", submenu: true, icon: "file-plus" },
     { id: "open", title: "Open" },
     { id: "open.storage", title: "Storage", submenu: true, icon: "database" },
@@ -17,6 +18,15 @@ export const menuGroups = () => [
   ]),
   ...groups("edit", [{ id: "undo" }, { id: "clipboard" }, { id: "find" }, { id: "change" }]),
   ...groups("view", [
+    // the document worked in: how it is drawn, where the reader is in it, how large
+    { id: "layout" },
+    { id: "reading" },
+    { id: "pages" },
+    { id: "changes" },
+    { id: "zoom" },
+    { id: "beside" },
+    { id: "cells" },
+    { id: "folds" },
     { id: "history" },
     { id: "commands" },
     { id: "files", title: "Files" },

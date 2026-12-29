@@ -42,9 +42,20 @@ interface NoteCells {
   allowed: boolean;
   /** The page's colour scheme. */
   scheme: string;
+  /** Whether each cell's code is in view, as the reader last asked for all of them. */
+  codes: boolean;
   allow(): void;
 }
-const Live = createContext<NoteCells>({ allowed: false, scheme: "", allow() {} });
+const Live = createContext<NoteCells>({ allowed: false, scheme: "", codes: false, allow() {} });
+
+/** What the view around the note knows of its cells, for its tools. */
+export interface CellsState {
+  /** The note has some. */
+  some: boolean;
+  /** They wait for the reader. */
+  waiting: boolean;
+  allow(): void;
+}
 
 /** A frame's page on the note's origin. */
 const address = ({ origin, run }: Place, page: string, cell = "") => {
@@ -95,11 +106,17 @@ export type Tell = (blocks: readonly PortableTextBlock[], front: string | undefi
 export function CellsOfNote({
   ask,
   tell,
+  codes = false,
+  onState,
   children,
 }: {
   /** They run only once the reader says so. */
   ask: boolean;
   tell: RefObject<Tell | undefined>;
+  /** Shows the code of every cell. */
+  codes?: boolean;
+  /** Hears what there is to run. */
+  onState?(state: CellsState): void;
   children: ReactNode;
 }) {
   const [allowed, setAllowed] = useState(!ask);
@@ -158,8 +175,13 @@ export function CellsOfNote({
     return () => themes.disconnect();
   }, []);
   const value = useMemo(
-    () => ({ ...where, allowed, scheme, allow: () => setAllowed(true) }),
-    [where, allowed, scheme],
+    () => ({ ...where, allowed, scheme, codes, allow: () => setAllowed(true) }),
+    [where, allowed, scheme, codes],
+  );
+  const waiting = some && !!place && !allowed;
+  useEffect(
+    () => onState?.({ some, waiting, allow: () => setAllowed(true) }),
+    [onState, some, waiting],
   );
   return (
     <Live.Provider value={value}>
@@ -193,8 +215,13 @@ export function CellBlock({
   echo: boolean;
   code: ReactNode;
 }) {
-  const { place, problem, allowed, allow } = useContext(Live);
-  const [open, setOpen] = useState(empty);
+  const { place, problem, allowed, codes, allow } = useContext(Live);
+  const [open, setOpen] = useState(empty || codes);
+  const asked = useRef(codes);
+  useEffect(() => {
+    if (asked.current !== codes) setOpen(codes);
+    asked.current = codes;
+  }, [codes]);
   const shown = echo || open;
   const label = shown ? t("cells.hide", {}, "Hide code") : t("cells.show", {}, "Show code");
   return (

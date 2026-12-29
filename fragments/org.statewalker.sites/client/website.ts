@@ -36,8 +36,9 @@ const IMAGES: Record<string, string> = {
 const POLICY =
   "default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'";
 
-const pathOf = (page: WebPage) => `/${encodeURIComponent(page.file)}`;
-const same = (a: string, b: string) => {
+export const pathOf = (page: WebPage) => `/${encodeURIComponent(page.file)}`;
+/** Whether two paths or addresses are one, however they are encoded. */
+export const same = (a: string, b: string) => {
   try {
     return decodeURI(a) === decodeURI(b);
   } catch {
