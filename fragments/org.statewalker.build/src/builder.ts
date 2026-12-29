@@ -161,6 +161,24 @@ export function reportProblems(ctx: TaskContext, def: string, problems: Problem[
   if (problems.length) ctx.emit(PROBLEMS, `${def}:${ctx.key}`, problems as unknown as Json);
 }
 
+/** `files`, every path that is asked of it added to `heard` (without its "/"), found or not: a task
+ * whose compiler reads the project then names what it depends on. */
+export function hearing(files: FilesApi, heard: Set<string>): FilesApi {
+  const reads = new Set(["read", "stats", "exists", "list"]);
+  return new Proxy(files, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof value !== "function") return value;
+      if (reads.has(String(prop)))
+        return (path: string, ...rest: unknown[]) => {
+          heard.add(String(path).replace(/^\/+/, ""));
+          return value.call(target, path, ...rest);
+        };
+      return value.bind(target);
+    },
+  });
+}
+
 /** A file's text, or undefined. */
 export async function readText(files: FilesApi, path: string): Promise<string | undefined> {
   const at = path.startsWith("/") ? path : `/${path}`;

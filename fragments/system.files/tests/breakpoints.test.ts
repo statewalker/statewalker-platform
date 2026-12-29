@@ -106,3 +106,23 @@ test("in two editors of one text: they move once, and stay with their line in bo
   one.destroy();
   other.destroy();
 });
+
+test("its dot stays drawn as its line is indented, typed in and joined to another", async () => {
+  setBreakpoints(A, [2]);
+  const view = new EditorView({
+    parent: document.body,
+    doc: "one\ntwo\nthree",
+    extensions: [breakpointGutter(A)],
+  });
+  // one more is the gutter's spacer
+  const dots = () => view.dom.querySelectorAll(".cm-gutterElement .cm-breakpoint").length - 1;
+  await vi.waitFor(() => expect(dots()).toBe(1));
+  const start = () => view.state.doc.line(2).from;
+  view.dispatch({ changes: { from: start(), insert: "  " } });
+  expect([dots(), breakpointsOf(A)]).toEqual([1, [2]]);
+  view.dispatch({ changes: { from: start() + 2, insert: "x" } });
+  expect([dots(), breakpointsOf(A)]).toEqual([1, [2]]);
+  view.dispatch({ changes: { from: start() - 1, to: start() } });
+  expect([dots(), breakpointsOf(A)]).toEqual([1, [1]]);
+  view.destroy();
+});

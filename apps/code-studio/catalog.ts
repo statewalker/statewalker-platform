@@ -14,6 +14,12 @@ import buildBundlePackage from "@statewalker/fragment.build-bundle/package.json"
   type: "json",
 };
 import { server as buildBundleServer } from "@statewalker/fragment.build-bundle/server";
+import buildFragmentRuntime from "@statewalker/fragment.build-fragment";
+import buildFragmentTexts from "@statewalker/fragment.build-fragment/l10n";
+import buildFragmentPackage from "@statewalker/fragment.build-fragment/package.json" with {
+  type: "json",
+};
+import { server as buildFragmentServer } from "@statewalker/fragment.build-fragment/server";
 import buildModulesRuntime from "@statewalker/fragment.build-modules";
 import buildModulesTexts from "@statewalker/fragment.build-modules/l10n";
 import buildModulesPackage from "@statewalker/fragment.build-modules/package.json" with {
@@ -108,6 +114,9 @@ const build = withServer(buildRuntime, buildServer, { version: buildPackage.vers
 const buildBundle = withServer(buildBundleRuntime, buildBundleServer, {
   version: buildBundlePackage.version,
 });
+const buildFragment = withServer(buildFragmentRuntime, buildFragmentServer, {
+  version: buildFragmentPackage.version,
+});
 const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
   version: buildModulesPackage.version,
 });
@@ -135,6 +144,7 @@ export const catalog = newCatalog(
     markdown,
     build,
     buildBundle,
+    buildFragment,
     buildModules,
     preview,
     agents,
@@ -156,6 +166,7 @@ export const catalog = newCatalog(
     markdownTexts,
     buildTexts,
     buildBundleTexts,
+    buildFragmentTexts,
     buildModulesTexts,
     previewTexts,
     chatTexts,
