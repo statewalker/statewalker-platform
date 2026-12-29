@@ -19,7 +19,7 @@ export function Toolbox({ tools = pageTools }) {
   return (
     <div
       data-toolbox
-      className="flex min-h-10 flex-wrap items-center gap-2 border-b bg-background px-3 py-1 max-md:flex-nowrap max-md:overflow-x-auto"
+      className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-background px-3 py-1 max-md:flex-nowrap max-md:overflow-x-auto"
     >
       {buttons.length ? (
         <ToolbarRow aria-label={t("tools.label", "Tools")} className="shrink-0 flex-nowrap gap-0.5">
@@ -45,10 +45,9 @@ export function Toolbox({ tools = pageTools }) {
           })}
         </ToolbarRow>
       ) : null}
-      <div
-        ref={tools.setSlot}
-        className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:flex-none max-md:flex-nowrap"
-      />
+      {/* no box of its own: the controls follow the tools on their row and go on from the next
+          one's start, where a box beside the tools would stack them and leave a gap around these */}
+      <div ref={tools.setSlot} data-tool-controls className="contents *:shrink-0" />
     </div>
   );
 }

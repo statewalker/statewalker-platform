@@ -133,6 +133,13 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       await row("file", "welcome.md").tap();
       const editor = page.locator(".cm-content:visible").first();
       await editor.waitFor();
+      // its menus take a second row of the header at most, the bell staying on the first
+      const bell = await page.locator("header > button:visible").last().boundingBox();
+      const menus = await bar.boundingBox();
+      check(!!bell && !!menus && bell.y <= menus.y + 8, "the bell is on a row under the menus");
+      const field = await page.locator(".cm-editor:visible").first().boundingBox();
+      const around = await page.locator("[data-panel]:visible").first().boundingBox();
+      check(!!field && !!around && field.y - around.y < 12, "a gap over the editor");
       await editor.tap();
       await page.keyboard.press("Control+End");
       await page.keyboard.type("\nSaved on a phone.");
