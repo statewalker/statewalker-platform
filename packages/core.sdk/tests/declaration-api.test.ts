@@ -217,8 +217,16 @@ describe("command", () => {
         group: "5",
         icon: "info",
         source: "org.example.hi",
+        access: "write",
       },
-      { command: Show.id, title: "Hi", menu: "status", align: "end", source: "org.example.hi" },
+      {
+        command: Show.id,
+        title: "Hi",
+        menu: "status",
+        align: "end",
+        source: "org.example.hi",
+        access: "write",
+      },
     ]);
   });
 
@@ -228,7 +236,13 @@ describe("command", () => {
     );
     expect(registry.command(Show.id)?.title).toBe("Show it");
     expect(registry.menus("view")).toEqual([
-      { command: Show.id, title: "Show it", menu: "view", source: "org.example.hi" },
+      {
+        command: Show.id,
+        title: "Show it",
+        menu: "view",
+        source: "org.example.hi",
+        access: "write",
+      },
     ]);
   });
 });

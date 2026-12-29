@@ -8,10 +8,18 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import type { HostRun } from "@statewalker/devkit.app.node/hosts";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
+import { ListPairs, PairFolders } from "@statewalker/fragment.folder-sync/api";
 import { AddRemote, Commit, GetStatus, Init, Log, Push } from "@statewalker/fragment.git/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { Diagnostics, Symbols } from "@statewalker/fragment.typescript/api";
-import { OpenResource, ProjectOf, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  FilesInfo,
+  Mount,
+  OpenResource,
+  ProjectOf,
+  ReadFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -19,6 +27,8 @@ type Json = any;
 export const RT = "alice/code-studio";
 export const PROJECT = "resource://notes/web";
 export const MAIN = `${PROJECT}/src/main.ts`;
+/** The folder of another storage its files are copied to. */
+export const COPY = "resource://backup/web";
 export const GREET = `${PROJECT}/src/greet.ts`;
 
 /** The web app: a page, its module and a module it imports, built as client modules. */
@@ -117,6 +127,25 @@ export async function codeStudioScenario(run: HostRun, remote: string, bare: () 
   ok("git sees src/greet.ts changed; the build has the edit");
   const log = await call(Log, { project: PROJECT });
   expect(log.commits.length === 1, "nothing else committed");
+
+  step("Its folder is kept the same in another storage, and says so in the explorer");
+  await call(Mount, { name: "backup", backend: "sqlite", root: "backup" });
+  await call(PairFolders, { a: PROJECT, b: COPY, create: true });
+  const copied = async (text: string) =>
+    (await call(ReadFile, { uri: `${COPY}/src/greet.ts` })).text === text;
+  await waitFor(() => copied(agentText), "the project copied");
+  await call(WriteFile, { uri: GREET, text: `${agentText}// copied\n` });
+  await waitFor(() => copied(`${agentText}// copied\n`), "the edit copied");
+  await waitFor(
+    async () => (await call(ListPairs)).pairs[0]?.state === "synced",
+    "the folders the same",
+  );
+  const { files } = await call(FilesInfo, { uris: [PROJECT] });
+  expect(
+    files[0]?.marks?.[0]?.lines[0].value === "/backup/web",
+    "the project's row names its copy",
+  );
+  ok("an edit of web/src/greet.ts came to backup/web; web's row names /backup/web");
   return { preview: preview.surfaceId };
 }
 

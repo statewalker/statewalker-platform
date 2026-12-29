@@ -177,11 +177,15 @@ export class Registry {
   }
 
   /** The items of `menu` (every menu's when omitted) whose command exists, in contribution order;
-   * `source` (who contributed it) is whose texts translate its title. */
-  menus(menu?: string): (MenuItem & { source: string })[] {
-    return this.#menus
-      .filter((m) => (!menu || m.menu === menu) && this.#commands.has(m.command))
-      .map(({ kind: _, ...item }: MenuItem & { source: string; kind?: string }) => item);
+   * `source` (who contributed it) is whose texts translate its title, `access` what its command
+   * asks of who runs it. */
+  menus(menu?: string): (MenuItem & { source: string; access: CommandAccess })[] {
+    return this.#menus.flatMap((m) => {
+      const command = this.#commands.get(m.command);
+      if (!command || (menu && m.menu !== menu)) return [];
+      const { kind: _, ...item } = m as MenuItem & { source: string; kind?: string };
+      return [{ ...item, access: command.access }];
+    });
   }
 
   addMenuGroup(group: MenuGroup & { source: string }): void {

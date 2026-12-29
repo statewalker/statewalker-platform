@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
 import { app } from "./build.ts";
-import { codeStudioScenario, FILES, PROJECT, RT } from "./code-studio.ts";
+import { COPY, codeStudioScenario, FILES, PROJECT, RT } from "./code-studio.ts";
 import { serveGit } from "./git-server.ts";
 
 /** The tabs of its layout, exactly. */
@@ -112,6 +112,10 @@ async function onThePage(page: Page, preview: string) {
   const frame = page.frameLocator("iframe").first();
   await frame.locator("#greeting", { hasText: "Hi, Alice and Bob!" }).waitFor({ timeout: 30_000 });
   console.log(`   the preview (${preview}) shows the built page: "Hi, Alice and Bob!"`);
+  await page.locator("[data-mark]").first().click();
+  await page.getByRole("dialog").getByText("/backup/web", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  console.log("   the icon of the synchronized folder opens its box, with the other folder's path");
 }
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
@@ -141,6 +145,42 @@ else if (command === "browser" || command === "node") {
         await run("system.files/open", { uri: `${PROJECT}/src/main.ts` });
         await page.locator(".cm-content").first().waitFor();
         await page.waitForTimeout(2000);
+      },
+    },
+    // the project's folder kept the same in another storage: the icon on both, and its box
+    {
+      name: "4-folder-sync",
+      act: async (page) => {
+        const run = (id: string, args: object = {}) =>
+          page.evaluate(
+            ([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args),
+            [RT, id, args] as const,
+          );
+        for (const [path, text] of Object.entries(FILES))
+          await run("system.files/write", { uri: `${PROJECT}/${path}`, text });
+        await run("system.files/mount", { name: "backup", backend: "sqlite", root: "backup" });
+        await run("org.statewalker.folder-sync/pair", { a: PROJECT, b: COPY, create: true });
+        await page.waitForFunction(async (rt) => {
+          const { pairs } = await (window as Json).pm.call(
+            "runtime",
+            rt,
+            "run",
+            "org.statewalker.folder-sync/list",
+            {},
+          );
+          return pairs[0].state === "synced";
+        }, RT);
+        await run("system.files/open", { uri: `${PROJECT}/src/main.ts` });
+        await page.locator(".cm-content").first().waitFor();
+        await run("system.explorer/reveal", { uri: `${COPY}/src/main.ts` });
+        await page.locator("[data-mark]").first().click();
+        await page.getByRole("dialog").getByText("Last checked").waitFor();
+        // the rows and the box follow the run a moment later
+        await page.getByText("Not yet", { exact: true }).waitFor({ state: "detached" });
+        await page
+          .getByText(/Synchronizing/)
+          .first()
+          .waitFor({ state: "detached" });
       },
     },
     // at phone width: one view at a time
