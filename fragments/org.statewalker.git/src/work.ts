@@ -32,6 +32,7 @@ import {
 } from "./api.js";
 import type { Done } from "./halves.js";
 import { openRepository } from "./repo.js";
+import { sendToken } from "./transports.js";
 
 /** An open repository, and its project as the caller named it. */
 export interface Repo {
@@ -222,25 +223,24 @@ async function remotesOf(git: Git): Promise<Remote[]> {
 
 /** The remote's URL(s), each checked: a remote named in `.git/config` may have been written by
  * anyone who writes the project's files. */
-async function checkedRemote(git: Git, name: string): Promise<void> {
-  const config = (await git.remoteList().call()).find((r) => r.name === name);
-  if (!config) fail(Push, "unknown-remote", { remote: name });
-  for (const url of [...config.urls, ...config.pushUrls]) assertRemoteUrl(url);
+async function checkedRemote(git: Git, its: Exchange, push: boolean): Promise<string[]> {
+  const { remote, token, to } = its;
+  const config = (await git.remoteList().call()).find((r) => r.name === remote);
+  // (one that `.git/remotes` alone names has no address here)
+  if (!config?.urls.length) return fail(Push, "unknown-remote", { remote });
+  const urls = await contactedOf(git, remote, push);
+  for (const url of [...config.urls, ...config.pushUrls, ...urls]) assertRemoteUrl(url);
+  if (token && urls.join(" ") !== to)
+    throw new AuthError(403, `The address of ${remote} changed: nothing was sent`);
+  return urls;
 }
 
-/** The URLs a push to `remote`, or a fetch from it, contacts, as one text: git's own reading of
- * the configuration (`pushurl`, `insteadOf`), which anyone who writes the project's files may have
+/** The URLs a push to `remote`, or a fetch from it, contacts: git's own reading of the
+ * configuration (`pushurl`, `insteadOf`), which anyone who writes the project's files may have
  * written. An unknown remote's is its name. */
-async function contactedOf(git: Git, remote: string, push: boolean): Promise<string> {
-  if (!(await remotesOf(git)).some((r) => r.name === remote)) return remote;
-  const urls = await git.remoteGetUrl().setRemoteName(remote).setPush(push).setAll(push).call();
-  return urls.join(" ");
-}
-
-/** Throws when the token of `its` was given for other URLs than those contacted now. */
-async function assertTokenFor(git: Git, its: Exchange, push: boolean): Promise<void> {
-  if (its.token && (await contactedOf(git, its.remote, push)) !== its.to)
-    throw new AuthError(403, `The address of ${its.remote} changed: nothing was sent`);
+async function contactedOf(git: Git, remote: string, push: boolean): Promise<string[]> {
+  if (!(await git.remoteList().call()).find((r) => r.name === remote)?.urls.length) return [remote];
+  return git.remoteGetUrl().setRemoteName(remote).setPush(push).setAll(push).call();
 }
 
 async function currentBranch(git: Git, project: string): Promise<string> {
@@ -576,7 +576,7 @@ export const operations = {
   }),
 
   contacted: async ({ git }: Repo, { remote, push }: { remote: string; push: boolean }) => ({
-    value: await contactedOf(git, remote, push),
+    value: (await contactedOf(git, remote, push)).join(" "),
   }),
 
   addRemote: async ({ git }: Repo, { name, url }: Remote) => {
@@ -590,24 +590,24 @@ export const operations = {
   },
 
   push: async ({ git, project }: Repo, its: Exchange & { force: boolean }) => {
-    await checkedRemote(git, its.remote);
-    await assertTokenFor(git, its, true);
+    const urls = await checkedRemote(git, its, true);
     const current = its.branch ? (await headOf(git)).branch : await currentBranch(git, project);
     const name = its.branch ?? String(current);
     const followed = name === current ? (await statusOf(git)).upstream : undefined;
-    // the branch it follows on that remote may have another name
+    // the branch it follows on that remote may have another name; one asked for by name goes to its
+    // own, as `git push <remote> <branch>`
     const theirs =
-      followed && !followed.gone && followed.name.startsWith(`${its.remote}/`)
+      !its.branch && followed && !followed.gone && followed.name.startsWith(`${its.remote}/`)
         ? followed.name.slice(its.remote.length + 1)
         : name;
     const push = git
       .push()
       .setRemote(its.remote)
       .setRefSpecs(`refs/heads/${name}:refs/heads/${theirs}`);
-    // one that follows none, as `git push -u`: `status` counts the commits apart from now on
-    if (name === current && !followed) push.setSetUpstream(true);
+    // one that follows none, or one that is gone, as `git push -u`: `status` counts the commits apart from now on
+    if (name === current && (!followed || followed.gone)) push.setSetUpstream(true);
     if (its.force) push.setForce(true);
-    if (its.token) push.setCredentials({ token: its.token });
+    sendToken(push, its.token, urls);
     const result = await signedIn(its.remote, () => push.call());
     const updates = result.remoteUpdates.map((u) => ({
       ref: u.remoteName,
@@ -621,11 +621,10 @@ export const operations = {
   },
 
   fetch: async ({ git }: Repo, its: Exchange) => {
-    await checkedRemote(git, its.remote);
-    await assertTokenFor(git, its, false);
+    const urls = await checkedRemote(git, its, false);
     // a branch deleted there is forgotten here
     const fetch = git.fetch().setRemote(its.remote).setRemoveDeletedRefs(true);
-    if (its.token) fetch.setCredentials({ token: its.token });
+    sendToken(fetch, its.token, urls);
     const result = await signedIn(its.remote, () => fetch.call());
     const { branch } = await headOf(git);
     if (branch) await followRemote(git, its.remote, branch);
@@ -633,13 +632,14 @@ export const operations = {
   },
 
   pull: async ({ git, files, project }: Repo, its: Exchange) => {
-    await checkedRemote(git, its.remote);
-    await assertTokenFor(git, its, false);
+    const urls = await checkedRemote(git, its, false);
     const name = its.branch ?? (await currentBranch(git, project));
     const before = await git.workingCopy.getHead();
     // fetch and merge: diverged branches are merged (git's `--no-rebase`), never refused
     const pull = git.pull().setRemote(its.remote).setRemoteBranchName(name).setRebase(false);
-    if (its.token) pull.setCredentials({ token: its.token });
+    // (a pull keeps a token to the URLs it is for by itself)
+    const { token } = its;
+    if (token) pull.setCredentialsForUrl((url) => (urls.includes(url) ? { token } : undefined));
     const result = await signedIn(its.remote, () => pull.call());
     await followRemote(git, its.remote, name);
     const status = String(result.mergeResult?.status ?? result.rebaseResult?.status ?? "");
@@ -703,7 +703,8 @@ export const making = {
         const remote = "origin";
         await git.remoteAdd().setName(remote).setUri(url).call();
         const list = git.lsRemote().setRemote(remote);
-        if (token) list.setCredentials({ token });
+        const urls = await checkedRemote(git, { remote, token, to: url }, false);
+        sendToken(list, token, urls);
         const { refs, defaultBranch } = await signedIn(url, () => list.call());
         const branch = short(defaultBranch) ?? "main";
         await git.workingCopy.setHead(`refs/heads/${branch}`);
@@ -711,7 +712,7 @@ export const making = {
         if (refs.some((r) => r.name === `refs/heads/${branch}`))
           await operations.pull(
             { git, files, project, give: async () => {} },
-            { remote, branch, token, to: await contactedOf(git, remote, false) },
+            { remote, branch, token, to: url },
           );
         return { value: { branch }, changed: await filesOf(files) };
       } finally {

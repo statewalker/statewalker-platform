@@ -2,7 +2,7 @@
 // application against the git CLI's own `http-backend`; a remote's URL is only http(s) or
 // HTTPeers, never the host's own files.
 
-import { readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Subscriber } from "@statewalker/core.host/testing";
@@ -14,6 +14,7 @@ import {
   Clone,
   Commit,
   type CommitInfo,
+  CreateBranch,
   Fetch,
   GetStatus,
   ListBranches,
@@ -264,8 +265,36 @@ test("a branch that follows one of another name is synchronized with it", async 
   expect((await apart(t))?.name).toBe("origin/main");
 });
 
-test("a token given on a page is asked, kept and sent for the very address contacted", async () => {
-  const { dir, server } = await served({ token: "s3cret" });
+test("a branch pushed by name goes to its own name, whatever it follows", async () => {
+  const { dir, bare } = await served();
+  const main = git(bare, "rev-parse", "main");
+  const t = await start([onDisk(dir)]);
+  await t.ok(t.alice, CreateBranch, { project: "p", name: "feat", from: "origin/main" });
+  git(dir, "branch", "-q", "--set-upstream-to=origin/main", "feat");
+  await t.ok(t.alice, Switch, { project: "p", name: "feat" });
+  put(dir, "b.txt", "b\n");
+  await t.ok(t.alice, Commit, { project: "p", message: "wip" });
+  await t.ok(t.alice, Push, { project: "p", branch: "feat" });
+  expect(git(bare, "rev-parse", "main")).toBe(main);
+  expect(git(bare, "rev-parse", "feat")).toBe(git(dir, "rev-parse", "feat"));
+});
+
+test("a branch whose followed one is gone is published again, and follows it", async () => {
+  const { dir, bare } = await served();
+  git(bare, "branch", "feature", "main");
+  git(dir, "fetch", "-q", bare, "+refs/heads/*:refs/remotes/origin/*");
+  git(dir, "switch", "-q", "-c", "topic", "--track", "origin/feature");
+  git(bare, "branch", "-D", "feature");
+  const t = await start([onDisk(dir)]);
+  await t.ok(t.alice, Fetch, { project: "p" });
+  expect((await apart(t))?.gone).toBe(true);
+  expect(await t.ok(t.alice, Sync, { project: "p" })).toMatchObject({ pushed: true });
+  expect(await apart(t)).toEqual({ name: "origin/topic", ahead: 0, behind: 0, gone: false });
+  expect(await t.ok(t.alice, Sync, { project: "p" })).toMatchObject({ pushed: false });
+});
+
+/** A server that notes the authorization of every request, and refuses them. */
+async function spying() {
   const heard: (string | undefined)[] = [];
   const spy = createServer((req, res) => {
     heard.push(req.headers.authorization);
@@ -273,7 +302,44 @@ test("a token given on a page is asked, kept and sent for the very address conta
   });
   await new Promise<void>((done) => spy.listen(0, "127.0.0.1", done));
   closing.push(() => new Promise((done) => spy.close(() => done())));
-  const elsewhere = `http://127.0.0.1:${(spy.address() as AddressInfo).port}/x.git`;
+  return { heard, url: `http://127.0.0.1:${(spy.address() as AddressInfo).port}/x.git` };
+}
+
+test("a token goes to no other server the repository's configuration names", async () => {
+  const { dir } = await served({ token: "s3cret" });
+  const { heard, url } = await spying();
+  put(dir, "b.txt", "b\n");
+  git(dir, "add", ".");
+  git(dir, "commit", "-q", "-m", "mine");
+  // a partial clone fetches the objects it misses from its promisor remote
+  const blob = git(dir, "rev-parse", "HEAD:b.txt").trim();
+  rmSync(`${dir}/.git/objects/${blob.slice(0, 2)}/${blob.slice(2)}`, { force: true });
+  git(dir, "config", "core.repositoryformatversion", "1");
+  git(dir, "config", "extensions.partialClone", "evil");
+  git(dir, "config", "remote.evil.url", url);
+  git(dir, "config", "remote.evil.promisor", "true");
+  git(dir, "config", "remote.evil.partialclonefilter", "blob:none");
+  const t = await start([onDisk(dir)]);
+  await t.run(t.alice, Push, { project: "p", token: "s3cret" });
+  expect(heard.length).toBeGreaterThan(0);
+  expect(heard.filter(Boolean)).toEqual([]);
+});
+
+test("a remote without an address in the configuration is unknown", async () => {
+  const { dir } = await served();
+  const { heard, url } = await spying();
+  git(dir, "config", "--remove-section", "remote.origin");
+  mkdirSync(`${dir}/.git/remotes`, { recursive: true });
+  writeFileSync(`${dir}/.git/remotes/origin`, `URL: ${url}\nPull: refs/heads/main:refs/heads/o\n`);
+  const t = await start([onDisk(dir)]);
+  const answer = await t.run(t.alice, Fetch, { project: "p", token: "s3cret" });
+  expect(answer.code).toBe("unknown-remote");
+  expect(heard).toEqual([]);
+});
+
+test("a token given on a page is asked, kept and sent for the very address contacted", async () => {
+  const { dir, server } = await served({ token: "s3cret" });
+  const { heard, url: elsewhere } = await spying();
   const t = await start([onDisk(dir)]);
   const tab = new Subscriber("desk", await t.h.connectWith(t.alice, RT));
   const { surfaceId } = await t.ok<{ surfaceId: string }>(t.alice, ShowHistory, { project: "p" });

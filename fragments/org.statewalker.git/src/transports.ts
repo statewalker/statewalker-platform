@@ -3,7 +3,11 @@
 // runtime half's (the workspace's `GitMesh`), so each request to a peer goes through it
 // (./mesh.ts): its body, then the answer's, in parts a call between a host's parts can carry.
 
-import { createDefaultTransports, type GitTransportRegistry } from "@statewalker/vcs-transport";
+import {
+  createDefaultTransports,
+  type GitTransportConnector,
+  GitTransportRegistry,
+} from "@statewalker/vcs-transport";
 import { createHttpeersConnector } from "@statewalker/vcs-transport-httpeers";
 import { type Ask, type Lent, MESH_ORIGIN, type MeshAnswer, PART } from "./halves.js";
 
@@ -53,4 +57,63 @@ export function transportsOf(mesh: Lent["mesh"], ask: Ask): GitTransportRegistry
       }),
     );
   return transports;
+}
+
+/** Has `command` send `token` to `urls` alone. Not its credentials: those would also go to whatever
+ * else the repository's configuration makes git contact on the way, such as the remote a partial
+ * clone fetches missing objects from, and anyone who writes the project's files writes that. */
+export function sendToken(
+  command: {
+    getTransports(): GitTransportRegistry;
+    setTransports(transports: GitTransportRegistry): unknown;
+  },
+  token: string | undefined,
+  urls: readonly string[],
+): void {
+  if (!token) return;
+  const guarded = new GitTransportRegistry();
+  // (the highest first: among equals, the last one registered wins)
+  for (const connector of [...command.getTransports().list()].reverse())
+    guarded.register(withToken(connector, token, urls));
+  command.setTransports(guarded);
+}
+
+function withToken(
+  connector: GitTransportConnector,
+  token: string,
+  urls: readonly string[],
+): GitTransportConnector {
+  return {
+    ...connector,
+    async connect(request) {
+      const session = await connector.connect(request);
+      if (session.kind !== "http" || !urls.includes(request.url.raw)) return session;
+      const { origin } = new URL(session.baseUrl);
+      const bytes = new TextEncoder().encode(`x-access-token:${token}`);
+      const authorization = `Basic ${btoa(String.fromCharCode(...bytes))}`;
+      return {
+        ...session,
+        async fetchImpl(asked) {
+          if (new URL(asked.url).origin !== origin) return session.fetchImpl(asked);
+          const headers = new Headers(asked.headers);
+          headers.set("Authorization", authorization);
+          if (asked.method !== "GET")
+            return session.fetchImpl(new Request(asked, { headers, redirect: "manual" }));
+          // a redirect is followed without the token, which goes again only to the same origin
+          const answer = await session.fetchImpl(
+            new Request(asked, { headers, redirect: "manual" }),
+          );
+          const redirects =
+            answer.type === "opaqueredirect" || (answer.status > 300 && answer.status < 309);
+          if (!redirects || asked.redirect !== "follow") return answer;
+          await answer.body?.cancel();
+          const landed = await session.fetchImpl(new Request(asked, { redirect: "follow" }));
+          if (!landed.url || landed.url === asked.url || new URL(landed.url).origin !== origin)
+            return landed;
+          await landed.body?.cancel();
+          return session.fetchImpl(new Request(landed.url, { headers, redirect: "manual" }));
+        },
+      };
+    },
+  };
 }
