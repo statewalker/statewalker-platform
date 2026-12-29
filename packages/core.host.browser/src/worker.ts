@@ -81,6 +81,14 @@ export function holdPool(pool: string, ms: number): Promise<boolean> {
   });
 }
 
+/** Whether `id` is the code id of a loaded Worker of the platform's own: an app runtime's
+ * (core.host.workerd runtime-supervisor.ts, `[<owner>/<runtime>/]runtime@<repository version>`) or
+ * an installed fragment's server half (fragment-supervisor.ts `codeIdOf`). What a fragment loads
+ * has the fragment's own ids, or those behind its code id and a "/". */
+export const isPlatformCode = (id: string): boolean =>
+  /^(?:[^@]*\/)?runtime@[0-9a-f]*$/.test(id) ||
+  /^[\w-]+(?:\.[\w-]+)+@[0-9a-f]{16}(?:\+loader)?$/.test(id);
+
 /** Where an application's runtime keeps its cells and files in OPFS. */
 export function storageOf(name: string): { pool: string; filesDir: string } {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
@@ -137,6 +145,11 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
           filesDir,
           // as on the other hosts, a model or a service on this machine is reached too
           network: PRIVATE_NETWORK,
+          // A Worker a fragment loads runs in a Dedicated Worker of its own, so that one that never
+          // yields can be ended and stops nobody else. The platform's own loaded code stays in this
+          // realm, its facets' data in `pool` (statewalker/statewalker-platform#820).
+          isolateScript: new URL("./cellb-isolate.js", base),
+          isolates: (id: string) => !isPlatformCode(id),
         } as Parameters<typeof browserProjectRuntime>[0]);
       } catch (e) {
         if (attempt >= (options.attempts ?? 20)) throw e;

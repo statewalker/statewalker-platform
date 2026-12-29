@@ -16,7 +16,7 @@
 //                   halves (fragments/<id>.js, and the entries they declare, fragments/<id>/<name>.js)
 //                   in one build, sharing chunks/, with the workers and the WebAssembly modules
 //                   their packages name by `import.meta.url` (urls.ts); CellB's worker host
-//                   (cellb-host.js), the page's own assets (assets/, from web/assets/), the
+//                   (cellb-host.js) and its isolate's (cellb-isolate.js), the page's own assets (assets/, from web/assets/), the
 //                   fragments' assets (fragments/<id>/assets/: icons, a sidecar's per language),
 //                   the Worker for the browser (worker.js, by cellb's bundleWorkerForBrowser),
 //                   wrangler.json, and the files the page loads at run time
@@ -505,6 +505,14 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
     );
     await bundle(`${root}web/cellb-host.ts`, `${out}/cellb-host.js`, "browser");
+    // CellB's isolate worker beside it: what a fragment loads runs there (core.host.browser)
+    await bundle(
+      createRequire(require.resolve("@statewalker/core.host.browser/worker")).resolve(
+        "@statewalker/cellb/isolate-worker",
+      ),
+      `${out}/cellb-isolate.js`,
+      "browser",
+    );
 
     // The page's own assets (its brand's logo, favicon and fonts, statewalker-root#915):
     // web/assets/ -> build/assets/, where the brand's relative URLs point

@@ -32,6 +32,14 @@ const TYPES: Record<string, string> = {
   ".wasm": "application/wasm",
 };
 
+/** CellB's isolate worker, as one file beside the host worker `host`. */
+async function buildIsolate(host: string, file: string) {
+  const input = createRequire(host).resolve("@statewalker/cellb/isolate-worker");
+  const build = await rolldown({ input, platform: "browser", logLevel: "warn" });
+  await build.write({ file, format: "esm", codeSplitting: false });
+  await build.close();
+}
+
 /** Builds `<root>tab/`: the Worker, its configuration, the host worker and a page that starts it. */
 async function buildTab(root: string): Promise<string> {
   const out = join(root, "tab");
@@ -54,8 +62,9 @@ async function buildTab(root: string): Promise<string> {
   const build = await rolldown({ input: entry, platform: "browser", logLevel: "warn" });
   await build.write({ file: join(out, "host.js"), format: "esm", codeSplitting: false });
   await build.close();
-  // SQLite's wasm, beside the host worker that loads it
   const host = createRequire(import.meta.url).resolve("@statewalker/core.host.browser/worker");
+  await buildIsolate(host, join(out, "cellb-isolate.js"));
+  // SQLite's wasm, beside the host worker that loads it
   const sqlite = dirname(createRequire(host).resolve("@sqlite.org/sqlite-wasm"));
   cpSync(join(sqlite, "sqlite3.wasm"), join(out, "sqlite3.wasm"));
   writeFileSync(
