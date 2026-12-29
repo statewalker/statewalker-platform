@@ -6,10 +6,10 @@
 
 import { CommandFailure, defineServer, type ServerOf } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { type Bundled, bundling } from "./bundle-work.js";
 import { checkpoints } from "./checkpoint-work.js";
 import { type Ask, type Done, type Failure, type GitWorkApi, type Lent, PART } from "./halves.js";
+import { lentFiles } from "./lent-files.js";
 import { listedOnce } from "./listing.js";
 import { openRepository } from "./repo.js";
 import { type Served, serving } from "./serve-work.js";
@@ -18,17 +18,6 @@ import { making, operations, type Repo, Wrote } from "./work.js";
 
 /** The instance's storage of the checkpoints: one hidden repository per project, by its URI. */
 export const STORAGE = { backend: "sqlite", root: "checkpoints" } as const;
-
-/** The project's files, each call answered by the runtime half. */
-const filesOf = (ask: Ask) =>
-  newFilesRpcClient({
-    rpc: new Proxy({} as FilesRpc, {
-      get:
-        (_, method) =>
-        (...args: unknown[]) =>
-          ask("files", method, args),
-    }),
-  });
 
 /** Why an operation failed, as data. A bug (a `TypeError`, …) is none: it is thrown. */
 function failureOf(e: unknown): Failure {
@@ -51,7 +40,7 @@ const methods = {
   async run({ ask: askRuntime, files: storages }, operation, lent: Lent, input) {
     const { project, root } = lent;
     const ask: Ask = (op, ...args) => askRuntime(op, [lent.token, ...args]);
-    const files = filesOf(ask);
+    const files = lentFiles(ask);
     try {
       const make = own<typeof files>(making, operation);
       if (make) {

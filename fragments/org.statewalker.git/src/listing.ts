@@ -3,7 +3,9 @@
 // and the stats of its files several times over. So a folder's listing is kept, and answers `list`,
 // `stats` and `exists` in it; what the operation writes is asked again. Only the folders git enters
 // are listed, never the whole project ahead: `status` enters no ignored folder, and one such as
-// `node_modules` holds more files than the rest.
+// `node_modules` holds more files than the rest. Apart from the listings, which every write drops,
+// the folders met are kept until something is removed or moved: a checkout asks for each folder
+// above each file it writes.
 
 import type { FileInfo, FileStats, FilesApi, ListOptions } from "@statewalker/webrun-files";
 
@@ -19,6 +21,20 @@ export function listedOnce(files: FilesApi): FilesApi {
   const folders = new Map<string, Entries>();
   /** Counts the writes: a listing that one overtook is not kept. */
   let writes = 0;
+  /** What was met at a path, whether its folder is listed or not: a folder with its stats, or that
+   * it is a file. */
+  const met = new Map<string, FileStats>();
+  const isFolder = (path: string) => met.get(clean(path))?.kind === "directory";
+  /** Forgets what was met at `path`, in it, and above it: a storage may drop an emptied folder. */
+  const unmeet = (path: string) => {
+    const at = clean(path);
+    for (const its of met.keys())
+      if (its === at || its.startsWith(`${at}/`) || at.startsWith(`${its}/`)) met.delete(its);
+  };
+  const replacing = <T>(paths: string[], change: () => Promise<T>) => {
+    paths.forEach(unmeet);
+    return writing(paths, change).finally(() => paths.forEach(unmeet));
+  };
 
   /** Forgets what a write at `path` changes: the listings of the folders above it, and those of
    * what was in it. */
@@ -57,6 +73,8 @@ export function listedOnce(files: FilesApi): FilesApi {
         return;
       }
       const at = clean(path);
+      // (git lists a file to learn that it is no folder)
+      if (met.get(at)?.kind === "file") return;
       let entries = folders.get(at);
       if (!entries) {
         const before = writes;
@@ -68,20 +86,34 @@ export function listedOnce(files: FilesApi): FilesApi {
     },
     async stats(path) {
       const its = known(path);
-      if (!its) return files.stats(path);
+      if (!its) {
+        const at = clean(path);
+        const folder = met.get(at);
+        if (folder?.kind === "directory") return folder;
+        const before = writes;
+        const stats = await files.stats(path);
+        if (stats && before === writes) met.set(at, stats);
+        else met.delete(at);
+        return stats;
+      }
       if (!its.entry) return undefined;
       const { name: _name, path: _path, ...stats } = its.entry;
       return stats as FileStats;
     },
     async exists(path) {
       const its = known(path);
-      return its ? its.entry !== undefined : files.exists(path);
+      return its ? its.entry !== undefined : isFolder(path) || files.exists(path);
     },
-    write: (path, content) => writing([path], () => files.write(path, content)),
-    mkdir: (path) => writing([path], () => files.mkdir(path)),
-    remove: (path) => writing([path], () => files.remove(path)),
-    move: (from, to) => writing([from, to], () => files.move(from, to)),
-    copy: (from, to) => writing([from, to], () => files.copy(from, to)),
+    write: (path, content) =>
+      isFolder(path)
+        ? replacing([path], () => files.write(path, content))
+        : writing([path], () => files.write(path, content)),
+    mkdir: async (path) => {
+      if (!isFolder(path)) await replacing([path], () => files.mkdir(path));
+    },
+    remove: (path) => replacing([path], () => files.remove(path)),
+    move: (from, to) => replacing([from, to], () => files.move(from, to)),
+    copy: (from, to) => replacing([from, to], () => files.copy(from, to)),
   };
   // `append` is optional in a FilesApi: git's reflogs use it where there is one
   const { append } = files as { append?: FilesApi["write"] };
