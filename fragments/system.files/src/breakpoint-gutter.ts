@@ -37,19 +37,27 @@ const linesOf = (state: EditorState, marks: RangeSet<GutterMarker>) => {
   return lines;
 };
 
+/** The marks of `lines`, each at its line's start. */
+const atLines = (state: EditorState, lines: readonly number[]): RangeSet<GutterMarker> =>
+  RangeSet.of(
+    [...new Set(lines)].map((n) => dot.range(state.doc.line(n).from)),
+    true,
+  );
+
 /** The breakpoints of the file `uri` in its editor. */
 export function breakpointGutter(uri: string): Extension {
   const marks = StateField.define<RangeSet<GutterMarker>>({
     create: () => RangeSet.empty,
     update(value, tr) {
       let next = value.map(tr.changes);
+      // back at their lines' starts, where alone a gutter draws them: a text put there (an
+      // indent) moved them after it
+      if (tr.docChanged && next.size) next = atLines(tr.state, linesOf(tr.state, next));
       for (const effect of tr.effects)
         if (effect.is(replaced))
-          next = RangeSet.of(
-            [...new Set(effect.value)]
-              .filter((n) => n <= tr.state.doc.lines)
-              .map((n) => dot.range(tr.state.doc.line(n).from)),
-            true,
+          next = atLines(
+            tr.state,
+            effect.value.filter((n) => n <= tr.state.doc.lines),
           );
       return next;
     },
