@@ -64,7 +64,9 @@ export const gitOf = (workspace: Workspace): GitWork => workspace.requireFor(Git
 export interface Lending {
   mesh?: GitMeshApi;
   /** Hears the bytes of a file, in parts. */
-  take?: (part: Uint8Array) => void;
+  take?: (part: Uint8Array) => void | Promise<void>;
+  /** A bundle's bytes from `start`, none after its end. */
+  bundle?: (start: number, length: number) => Promise<Uint8Array>;
   /** The body of a peer's request. */
   body?: Uint8Array;
   /** Whether a push may not write `path`. */
@@ -89,7 +91,8 @@ export async function answerLent(op: string, args: unknown[]): Promise<unknown> 
       const [method, values] = its as [keyof FilesRpc, unknown[]];
       return await (loan.files[method] as (...a: unknown[]) => Promise<unknown>)(...values);
     }
-    if (op === "part") return loan.take?.(its[0] as Uint8Array);
+    if (op === "part") return await loan.take?.(its[0] as Uint8Array);
+    if (op === "bundle") return await loan.bundle?.(Number(its[0]), Number(its[1]));
     if (op === "body") return loan.body?.slice(Number(its[0]), Number(its[0]) + PART);
     // the first path a push may not write; without a rule lent, none may be
     if (op === "refused") return (its[0] as string[]).find(loan.refuses ?? (() => true));

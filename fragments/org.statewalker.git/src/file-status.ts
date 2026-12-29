@@ -28,9 +28,11 @@ import {
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   Discard,
+  ExportBundle,
   type FileState,
   ID,
   Ignore,
+  ImportBundle,
   Init,
   OpenChanges,
   Resolve,
@@ -420,6 +422,15 @@ function markOf({ project, overview, entries, writes }: Seen, say: Say): Mark {
   };
 }
 
+const isBundle = (path: string) => /\.bundle$/i.test(path);
+/** A bundle, wherever it lies, is imported into the folder its person names. */
+const importing = (say: Say, file: string): FileAction => ({
+  title: say("action.import"),
+  icon: "file-input",
+  command: ImportBundle.id,
+  args: { file, ask: true },
+});
+
 /** What git can do with the files of one repository, under one entry of the context menu; and, on
  * a folder in none, to make one of it. */
 const fileActions = () =>
@@ -441,6 +452,7 @@ const fileActions = () =>
           if (await repositories(workspace)(first)) return []; // one they may not see
           const { mount, path } = workspace.resource(first);
           const at = path ? await mount.require(ProjectFiles).files.stats(`/${path}`) : undefined;
+          if (at?.kind === "file" && isBundle(path)) return [importing(say, first)];
           if (path && at?.kind !== "directory") return [];
           return [
             {
@@ -448,6 +460,12 @@ const fileActions = () =>
               icon: "git-branch",
               command: Init.id,
               args: { project: path ? first : mount.name },
+            },
+            {
+              title: say("action.import"),
+              icon: "file-input",
+              command: ImportBundle.id,
+              args: { project: path ? first : mount.name, ask: true },
             },
           ];
         }
@@ -509,7 +527,10 @@ const fileActions = () =>
         }
         if (alone && overview.last && its?.state !== "untracked" && its?.state !== "added")
           add("action.history", "history", ShowHistory, { path, panel: true });
+        if (alone && first && isBundle(path)) out.push(importing(say, first));
         if (alone && !path) {
+          if (overview.last) add("action.export", "save", ExportBundle, { ask: true });
+          if (writes) add("action.import", "file-input", ImportBundle, { ask: true });
           const { branch, head, upstream } = overview.status;
           if (writes && branch && head && overview.remotes.length)
             add(upstream && !upstream.gone ? "action.sync" : "action.publish", "refresh-cw", Sync);

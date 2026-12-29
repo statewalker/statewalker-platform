@@ -35,6 +35,8 @@ export type Does =
   | "push"
   | "branches"
   | "addRemote"
+  | "exportBundle"
+  | "importBundle"
   | "checkpoint"
   | "refresh";
 
@@ -58,10 +60,14 @@ export function toolsOf(can: Can, t: Text, run: (does: Does) => void): EditorToo
   const clone = tool("clone", t("view.cloneOpen", "Clone a repository…"), "more", {
     menuOnly: true,
   });
+  const importBundle = tool("importBundle", t("bundle.importOpen", "Import from Bundle…"), "more", {
+    menuOnly: true,
+  });
   if (!can.repository)
     return [
       tool("init", t("view.init", "Make it a repository"), "make", { icon: "git-branch" }),
       { ...clone, icon: "download", group: "make", menuOnly: false },
+      { ...importBundle, group: "make" },
       checkpoint,
       refresh,
     ];
@@ -99,6 +105,8 @@ export function toolsOf(can: Can, t: Text, run: (does: Does) => void): EditorToo
     tool("branches", t("branches.open", "Branches…"), "branch", { icon: "git-branch" }),
     ...(can.merging ? [tool("abort", t("merge.abort", "Abort"), "branch", { icon: "x" })] : []),
     clone,
+    tool("exportBundle", t("bundle.exportOpen", "Export as Bundle…"), "more", { menuOnly: true }),
+    importBundle,
     checkpoint,
     refresh,
   ];

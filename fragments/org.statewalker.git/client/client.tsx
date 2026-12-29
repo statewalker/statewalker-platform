@@ -812,33 +812,40 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
                 : t("sync.publish", "Publish branch")}
             </Button>
           ) : null}
-          {remote ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  className="ms-auto pointer-coarse:size-9"
-                  aria-label={t("view.more", "More actions")}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="ms-auto pointer-coarse:size-9"
+                aria-label={t("view.more", "More actions")}
+              >
+                <Icon name="ellipsis" plain />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {(
+                [
+                  ...(remote
+                    ? [
+                        ["fetch", "sync.fetch", "Fetch"],
+                        ["pull", "sync.pull", "Pull"],
+                        ["push", "sync.push", "Push"],
+                      ]
+                    : []),
+                  ["exportBundle", "bundle.exportOpen", "Export as Bundle…"],
+                  ["importBundle", "bundle.importOpen", "Import from Bundle…"],
+                ] as [string, TextKey, string][]
+              ).map(([action, key, english]) => (
+                <DropdownMenuItem
+                  key={action}
+                  onSelect={() => act(action, remote ? { remote } : {})}
                 >
-                  <Icon name="ellipsis" plain />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {(
-                  [
-                    ["fetch", "sync.fetch", "Fetch"],
-                    ["pull", "sync.pull", "Pull"],
-                    ["push", "sync.push", "Push"],
-                  ] as const
-                ).map(([action, key, english]) => (
-                  <DropdownMenuItem key={action} onSelect={() => act(action, { remote })}>
-                    {t(key, english)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
+                  {t(key, english)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ) : null}
       {m.repository ? (

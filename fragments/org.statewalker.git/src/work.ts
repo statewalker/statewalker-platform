@@ -70,7 +70,7 @@ const short = (ref: string | undefined) => ref?.replace(/^refs\/heads\//, "") ||
 const afterRemote = (name: string) => name.slice(name.indexOf("/") + 1);
 
 /** The current branch's short name and HEAD's commit (none before the first commit). */
-async function headOf(git: Git): Promise<{ branch?: string; head?: string }> {
+export async function headOf(git: Git): Promise<{ branch?: string; head?: string }> {
   const wc = git.workingCopy;
   const branch = short(await wc.getCurrentBranch());
   const head = await wc.getHead();

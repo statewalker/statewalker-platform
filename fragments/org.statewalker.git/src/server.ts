@@ -7,6 +7,7 @@
 import { CommandFailure, defineServer, type ServerOf } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
+import { type Bundled, bundling } from "./bundle-work.js";
 import { checkpoints } from "./checkpoint-work.js";
 import { type Ask, type Done, type Failure, type GitWorkApi, type Lent, PART } from "./halves.js";
 import { listedOnce } from "./listing.js";
@@ -80,6 +81,8 @@ const methods = {
         const open = () => openRepository(listedOnce(files), project);
         return await serve({ files, project, open, ask, give }, input);
       }
+      const bundle = own<Bundled>(bundling, operation);
+      if (bundle) return await bundle({ files: listedOnce(files), project, ask, give }, input);
       const work = own<Repo>(operations, operation);
       if (!work) throw new TypeError(`No such operation: ${operation}`);
       const listed = listedOnce(files);
