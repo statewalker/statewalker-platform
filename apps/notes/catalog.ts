@@ -8,6 +8,8 @@ import buildRuntime from "@statewalker/fragment.build";
 import buildTexts from "@statewalker/fragment.build/l10n";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
 import { server as buildServer } from "@statewalker/fragment.build/server";
+import charts from "@statewalker/fragment.charts";
+import chartsTexts from "@statewalker/fragment.charts/l10n";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import markdownRuntime from "@statewalker/fragment.markdown";
@@ -76,6 +78,7 @@ const sidecars = [
   imageTexts,
   ocrTexts,
   pdfTexts,
+  chartsTexts,
   searchTexts,
   markdownTexts,
   notesTexts,
@@ -105,6 +108,7 @@ export const catalog = newCatalog(
     image,
     explorer,
     pdf,
+    charts,
     ocr,
     notes,
     notesExport,

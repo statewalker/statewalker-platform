@@ -15,6 +15,8 @@
   "settings.theme.title": "Farbschema",
   "settings.theme.choices.light": "Hell",
   "settings.theme.choices.dark": "Dunkel",
+  "page.chart.chart": "Diagramm",
+  "page.chart.table": "Tabelle",
   "page.embed.refresh": "Aktualisieren",
   "page.dialog.ok": "OK",
   "page.dialog.cancel": "Abbrechen",
