@@ -3,6 +3,7 @@
 // contributes a view of its command's result (`resultView`).
 
 import {
+  Button,
   Table,
   TableBody,
   TableCell,
@@ -31,11 +32,11 @@ const labelOf = (key: string) => {
 const short = (v: unknown): string =>
   v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
 
-function Rows({ rows }: { rows: Row[] }) {
+function Rows({ rows, most }: { rows: Row[]; most: number }) {
   const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   // what a person reads first: plain values before lists and objects
   const plain = (key: string) => rows.every((row) => typeof row[key] !== "object");
-  const columns = [...keys.filter(plain), ...keys.filter((k) => !plain(k))].slice(0, MAX_COLUMNS);
+  const columns = [...keys.filter(plain), ...keys.filter((k) => !plain(k))].slice(0, most);
   return (
     <Table>
       <TableHeader>
@@ -60,16 +61,28 @@ function Rows({ rows }: { rows: Row[] }) {
   );
 }
 
-function Value({ value }: { value: unknown }) {
+/** A value as a person reads it: rows as a table, an object as its properties. With `onMore`, the
+ * count of what is left out asks for it. */
+export function Value({
+  value,
+  rows = MAX_ROWS,
+  columns = MAX_COLUMNS,
+  onMore,
+}: {
+  value: unknown;
+  rows?: number;
+  columns?: number;
+  onMore?: () => void;
+}) {
   if (Array.isArray(value)) {
-    const shown = value.slice(0, MAX_ROWS);
+    const shown = value.slice(0, rows);
     const more = value.length - shown.length;
     return (
       <div className="flex min-w-0 flex-col gap-1">
         {!value.length ? (
           <span className="text-muted-foreground">0</span>
         ) : shown.every(isObject) ? (
-          <Rows rows={shown} />
+          <Rows rows={shown} most={columns} />
         ) : (
           <ul className="flex flex-col gap-1">
             {shown.map((item, i) => (
@@ -79,7 +92,20 @@ function Value({ value }: { value: unknown }) {
             ))}
           </ul>
         )}
-        {more > 0 && <span className="text-muted-foreground">+ {more}</span>}
+        {more > 0 &&
+          (onMore ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="self-start text-muted-foreground"
+              onClick={onMore}
+            >
+              + {more}
+            </Button>
+          ) : (
+            <span className="text-muted-foreground">+ {more}</span>
+          ))}
       </div>
     );
   }

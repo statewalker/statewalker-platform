@@ -122,6 +122,52 @@ else if (command === "browser") {
     }
     console.log("   a page shows a search, a section, a PDF, and itself no further");
 
+    // a file's rows as charts, in the page's text: what the pointer is at is told, and the table
+    await runIn(page, "system.files/write", {
+      uri: "resource://notes/guide/costs.csv",
+      text: [
+        "month,room,cost",
+        "2027-01,Kitchen,1200",
+        "2027-01,Bath,400",
+        "2027-02,Kitchen,2600",
+        "2027-02,Bath,900",
+        "2027-03,Kitchen,1700",
+        "2027-03,Bath,2100",
+        "2027-04,Kitchen,600",
+        "2027-04,Bath,1300",
+      ].join("\n"),
+    });
+    const draw = (args: object) => block("org.statewalker.charts/chart", args);
+    await runIn(page, "system.files/write", {
+      uri: "resource://notes/guide/costs.md",
+      text: [
+        "# What the house costs\n\nMonth by month:\n",
+        draw({ file: "costs.csv", by: "room", title: "Costs by month" }),
+        "Room by room:\n",
+        draw({ file: "costs.csv", x: "room", title: "Costs by room" }),
+        draw({ file: "costs.csv", y: "price" }),
+      ].join("\n"),
+    });
+    await runIn(page, "system.files/open", { uri: "resource://notes/guide/costs.md" });
+    await page
+      .locator("[data-toolbox]")
+      .getByRole("button", { name: "Preview", exact: true })
+      .click();
+    const charts = page.locator("[data-preview]:visible [data-chart]");
+    await charts.nth(1).getByRole("slider").locator("svg").waitFor();
+    const months = charts.first().getByRole("slider");
+    await months.locator("svg").waitFor();
+    await months.hover();
+    await charts.first().getByText("2,600").or(charts.first().getByText("1,700")).waitFor();
+    await page.locator("[data-preview]:visible").getByText("There is no column price").waitFor();
+    if (process.env.SHOTS) {
+      await page.waitForTimeout(1000);
+      await page.screenshot({ path: `${process.env.SHOTS}/chart-page.png` });
+    }
+    await charts.nth(1).getByRole("button", { name: "Table" }).click();
+    await charts.nth(1).getByRole("cell", { name: "Kitchen" }).first().waitFor();
+    console.log("   a page draws a file's rows as charts, and says why one can't be drawn");
+
     // the agent's calls, folded in the chat, show what they answered (a scripted model calls them)
     const { header } = await createVault(PASSWORD);
     await api("profile", "alice", "vaultCreate", header);
