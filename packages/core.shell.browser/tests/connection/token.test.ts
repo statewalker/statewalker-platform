@@ -26,7 +26,11 @@ it("signs in again after a refused connection", async () => {
     class {
       onopen?: () => void;
       onerror?: () => void;
+      onclose?: () => void;
       addEventListener() {}
+      close() {
+        this.onclose?.();
+      }
       constructor(url: URL) {
         const ok = !away && url.searchParams.get("token") === valid;
         queueMicrotask(() => (ok ? this.onopen?.() : this.onerror?.()));
