@@ -526,7 +526,11 @@ export const Fetch = command("fetch", {
   ...tools,
   input: { project, remote: s.optional(remote), token },
   output: s.object({ updates: s.array(s.string()) }),
-  errors: { ...onRepo, "unknown-remote": errors["unknown-remote"] },
+  errors: {
+    ...onRepo,
+    "unknown-remote": errors["unknown-remote"],
+    "needs-token": errors["needs-token"],
+  },
 });
 /** Pulls, then pushes, the current branch: one the remote does not have yet is published. */
 export const Sync = command("sync", {

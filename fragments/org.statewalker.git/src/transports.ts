@@ -78,6 +78,16 @@ export function sendToken(
   command.setTransports(guarded);
 }
 
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 20;
+
+/** What `asked` sends to another address: nothing that tells who the person is. */
+function plain(asked: Request): RequestInit {
+  const headers = new Headers(asked.headers);
+  for (const name of ["authorization", "cookie", "proxy-authorization"]) headers.delete(name);
+  return { headers, redirect: "follow", signal: asked.signal };
+}
+
 function withToken(
   connector: GitTransportConnector,
   token: string,
@@ -97,21 +107,33 @@ function withToken(
           if (new URL(asked.url).origin !== origin) return session.fetchImpl(asked);
           const headers = new Headers(asked.headers);
           headers.set("Authorization", authorization);
-          if (asked.method !== "GET")
-            return session.fetchImpl(new Request(asked, { headers, redirect: "manual" }));
-          // a redirect is followed without the token, which goes again only to the same origin
-          const answer = await session.fetchImpl(
-            new Request(asked, { headers, redirect: "manual" }),
-          );
-          const redirects =
-            answer.type === "opaqueredirect" || (answer.status > 300 && answer.status < 309);
-          if (!redirects || asked.redirect !== "follow") return answer;
-          await answer.body?.cancel();
-          const landed = await session.fetchImpl(new Request(asked, { redirect: "follow" }));
-          if (!landed.url || landed.url === asked.url || new URL(landed.url).origin !== origin)
-            return landed;
-          await landed.body?.cancel();
-          return session.fetchImpl(new Request(landed.url, { headers, redirect: "manual" }));
+          const signed = (url: string | Request) =>
+            session.fetchImpl(
+              new Request(url, { headers, redirect: "manual", signal: asked.signal }),
+            );
+          if (asked.method !== "GET") return signed(asked);
+          // redirects are followed here, as the token goes on to the same origin alone; a server
+          // may show one only to a request that carries it (a private repository that was renamed)
+          let url = asked.url;
+          for (let hops = 0; ; hops++) {
+            const answer = await signed(hops ? url : asked);
+            const location = answer.headers.get("location");
+            const hidden = answer.type === "opaqueredirect";
+            const redirects = hidden || (REDIRECTS.has(answer.status) && location !== null);
+            if (!redirects || asked.redirect !== "follow") return answer;
+            if (hops >= MAX_REDIRECTS) throw new Error("too many redirects");
+            await answer.body?.cancel();
+            // a browser hides where it leads: asked again without the token, to see where it ends
+            const landed = hidden
+              ? await session.fetchImpl(new Request(url, plain(asked)))
+              : undefined;
+            const next = landed ? landed.url : new URL(location ?? "", url).href;
+            if (landed && (!next || next === url || new URL(next).origin !== origin)) return landed;
+            await landed?.body?.cancel();
+            if (new URL(next).origin !== origin)
+              return session.fetchImpl(new Request(next, plain(asked)));
+            url = next;
+          }
         },
       };
     },

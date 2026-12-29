@@ -34,7 +34,7 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 | `remote-remove` | Git: Remove Remote | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `push` | Git: Push | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `needs-token`, `detached`, `push-refused` |
 | `pull` | Git: Pull | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `needs-token`, `detached`, `not-merged` |
-| `fetch` | Git: Fetch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote` |
+| `fetch` | Git: Fetch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `needs-token` |
 | `sync` | Git: Synchronize | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `needs-token`, `detached`, `push-refused`, `not-merged` |
 | `clone` | Git: Clone Repository | write | agent, mcp | `unknown-project`, `refused`, `needs-token`, `not-empty` |
 | `bundle-export` | Git: Export as Bundle | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `nothing-to-export`, `file-exists` |

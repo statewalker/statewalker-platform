@@ -325,6 +325,49 @@ test("a token goes to no other server the repository's configuration names", asy
   expect(heard.filter(Boolean)).toEqual([]);
 });
 
+test("a renamed private repository is found by its old address, with the token", async () => {
+  const { dir, server, bare } = await served({ token: "s3cret" });
+  const elsewhere = await spying();
+  // as git hosts do: a request without the token learns nothing, not even that it was renamed
+  const front = createServer(async (req, res) => {
+    if (!req.headers.authorization) return void res.writeHead(401).end();
+    const path = req.url ?? "";
+    if (path.startsWith("/old.git"))
+      return void res.writeHead(301, { location: path.replace("/old", "/repo") }).end();
+    if (path.startsWith("/gone.git"))
+      return void res.writeHead(301, { location: elsewhere.url + path.slice(9) }).end();
+    const body: Buffer[] = [];
+    for await (const part of req) body.push(part as Buffer);
+    const headers = new Headers();
+    for (const name of ["authorization", "content-type", "content-encoding", "git-protocol"])
+      if (req.headers[name]) headers.set(name, String(req.headers[name]));
+    const answer = await fetch(server.url(path.slice(1)), {
+      method: req.method,
+      headers,
+      ...(req.method === "POST" ? { body: Buffer.concat(body) } : {}),
+    });
+    res.writeHead(answer.status, { "content-type": answer.headers.get("content-type") ?? "" });
+    res.end(Buffer.from(await answer.arrayBuffer()));
+  });
+  await new Promise<void>((done) => front.listen(0, "127.0.0.1", done));
+  closing.push(() => new Promise((done) => front.close(() => done())));
+  const at = `http://127.0.0.1:${(front.address() as AddressInfo).port}`;
+  git(dir, "remote", "set-url", "origin", `${at}/old.git`);
+  const t = await start([onDisk(dir)]);
+  const token = "s3cret";
+  expect((await t.run(t.alice, Fetch, { project: "p" })).code).toBe("needs-token");
+  await t.ok(t.alice, Fetch, { project: "p", token });
+  put(dir, "b.txt", "b\n");
+  await t.ok(t.alice, Commit, { project: "p", message: "mine" });
+  await t.ok(t.alice, Push, { project: "p", token });
+  expect(git(bare, "rev-parse", "main")).toBe(git(dir, "rev-parse", "main"));
+  // and one that moved to another server does not take the token there
+  git(dir, "remote", "set-url", "origin", `${at}/gone.git`);
+  await t.run(t.alice, Push, { project: "p", token });
+  expect(elsewhere.heard.length).toBeGreaterThan(0);
+  expect(elsewhere.heard.filter(Boolean)).toEqual([]);
+});
+
 test("a remote without an address in the configuration is unknown", async () => {
   const { dir } = await served();
   const { heard, url } = await spying();
