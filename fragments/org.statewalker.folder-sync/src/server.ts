@@ -14,8 +14,11 @@ import {
 import type { Looked, Pair, PairStoreApi } from "./api.js";
 
 const STORAGE = { backend: "sqlite", root: "pairs" } as const;
-/** When the runtime half could not work (it was stopped), it is asked again after so long (ms). */
+/** When the runtime half could not work (it was stopped), it is asked again after so long (ms),
+ * twice as long each time, to a day: the fragment may have been removed. Started again, it asks for
+ * the alarm itself. */
 const AGAIN = 60_000;
+const DAY = 24 * 60 * AGAIN;
 /** An alarm this late was lost. */
 const LATE = 60_000;
 
@@ -27,6 +30,8 @@ const state = {
   ),
   /** When the alarm comes; 0: it is not set. */
   wake: s.number({ default: 0 }),
+  /** How many times in a row the runtime half could not work. */
+  unanswered: s.number({ default: 0 }),
 };
 
 const servers = new WeakMap<FilesApi, FilesRpcServer>();
@@ -74,10 +79,16 @@ const methods = {
   },
   alarm: async ({ state, alarm, ask, appRuntime }): Promise<void> => {
     state.put("wake", 0);
-    const wait = (await ask("work", [appRuntime]).catch((e) => {
+    let wait: number | null;
+    try {
+      wait = (await ask("work", [appRuntime])) as number | null;
+      if (state.get("unanswered")) state.put("unanswered", 0);
+    } catch (e) {
       console.error("org.statewalker.folder-sync: the folders were not synchronized:", e);
-      return AGAIN;
-    })) as number | null;
+      const times = state.get("unanswered");
+      state.put("unanswered", times + 1);
+      wait = Math.min(DAY, AGAIN * 2 ** Math.min(times, 20));
+    }
     // what was asked for meanwhile, if it is sooner
     const times = [...(wait === null ? [] : [Date.now() + wait]), state.get("wake")].filter(
       Boolean,

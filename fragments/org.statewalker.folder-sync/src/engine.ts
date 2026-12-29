@@ -266,9 +266,8 @@ export class FolderSync {
   readonly leftOut = new Set<string>();
   /** The sides that lost many files at once. */
   #lost = new Set<Side>();
-  /** Their folders that are there and list nothing, where several files were: some storages list a
-   * folder that they cannot read as an empty one, and so does a disk's while another one, mounted in
-   * it, is away. */
+  /** Their folders that cannot be read, and those that are there and list nothing, where several
+   * files were: a disk's does while another one, mounted in it, is away. */
   #emptied: Record<Side, Set<string>> = { a: new Set(), b: new Set() };
   /** The paths it changed in this run: the rows their tasks read, and what they are now. */
   #changed = new Map<string, { read: Rows; now: Rows }>();
@@ -424,12 +423,14 @@ export class FolderSync {
       for (const folder of above(path)) under[side].set(folder, (under[side].get(folder) ?? 0) + 1);
     }
     for (const [side, there] of [["a", a] as const, ["b", b] as const]) {
-      const emptied = [...under[side]].filter(([, n]) => n >= SEVERAL).map(([folder]) => folder);
       const left = new Set([...(there ?? [])].flatMap(above));
       this.#emptied[side] = new Set();
-      for (const folder of emptied)
-        if (!left.has(folder) && (await this.#isEmpty(side, folder)))
+      for (const [folder, n] of under[side]) {
+        if (left.has(folder)) continue;
+        const is = await this.#folder(side, folder);
+        if (is === "unreadable" || (is === "empty" && n >= SEVERAL))
           this.#emptied[side].add(folder);
+      }
     }
     this.#lost = new Set(
       SIDES.filter(
@@ -438,15 +439,16 @@ export class FolderSync {
     );
   }
 
-  async #isEmpty(side: Side, folder: string): Promise<boolean> {
+  /** What a folder where files were is now. */
+  async #folder(side: Side, folder: string): Promise<"empty" | "unreadable" | undefined> {
     const files = this.#files[side];
     try {
-      if ((await files.stats(at(folder)))?.kind !== "directory") return false;
-      for await (const _ of files.list(at(folder))) return false;
+      // (with all that is under it: a disk that cannot read it says so, instead of nothing)
+      for await (const _ of files.list(at(folder), { recursive: true })) return undefined;
+      return (await files.stats(at(folder)))?.kind === "directory" ? "empty" : undefined;
     } catch {
-      // out of reach: nothing says that its files are gone
+      return "unreadable"; // nothing says that its files are gone
     }
-    return true;
   }
 
   // ---- a run ----

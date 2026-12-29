@@ -475,3 +475,31 @@ test("a deletion the storage refuses is told and tried again; the file does not 
   expect(await p.all()).toEqual(["a:d/x"]);
   expect(await tree(p.B)).toEqual({ k: "k", l: "l" });
 });
+
+test("one file in a folder that cannot be read is not taken for deleted", async () => {
+  const p = await pair({ "p/one": "1", k: "k", l: "l" });
+  await p.all();
+  const { A } = p;
+  const closed = new Proxy(A, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target);
+      if (prop === "stats")
+        return async (path: string) => (path === "/p/one" ? undefined : A.stats(path));
+      if (prop === "list")
+        return async function* (path: string, options?: { recursive?: boolean }) {
+          if (path === "/p") throw new Error("EACCES: permission denied");
+          for await (const e of A.list(path, options)) if (e.path !== "/p/one") yield e;
+        };
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+  await p.reopen({ a: closed });
+  expect(await p.all()).toEqual([]);
+  expect(await p.sync.pending()).toEqual([{ path: "p/one", state: "held", side: "a" }]);
+  await p.reopen();
+  expect(await p.all()).toEqual([]);
+  expect(await p.sync.pending()).toEqual([]);
+  // the last file of a folder that a person deleted goes at once
+  await A.remove("/p/one");
+  expect(await p.all()).toEqual(["b:p/one"]);
+});
