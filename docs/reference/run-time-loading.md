@@ -42,7 +42,7 @@ The code is minified. Classes keep their names, functions do not.
 | `source` | The repository and the commit it was built from, in a release |
 | `platform` | The range of `@statewalker/core.sdk` it needs |
 | `requires` | The tokens it requires, each with its fragment and the range of that fragment |
-| `hosts` | Where it runs: `node`, `workerd`, `cellb`, `browser` |
+| `hosts` | Where it runs: `node`, `workerd`, `cloudflare`, `browser` |
 | `commands` | Each command's id, title, access level, and whether agents may run it |
 | `permissions` | `enforced`: the bindings the host gives it. `declared`: its admin commands, those open to agents, and the network addresses it says it uses, which nothing enforces |
 | `dataVersion` | Raised when older code cannot read the data this version writes |
@@ -53,7 +53,7 @@ Most of it is read from the definition and from `package.json`: a range is the o
 ```json
 {
   "statewalker": {
-    "hosts": ["workerd", "cellb"],
+    "hosts": ["workerd", "cloudflare"],
     "network": ["https://api.example.org"],
     "dataVersion": 2,
     "requires": { "org.example.maps": "^1.2.0" }
