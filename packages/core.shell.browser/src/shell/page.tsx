@@ -1095,6 +1095,12 @@ function Stack({
   const shown = drawer && at(drawer);
   const inDrawer = drawer && shown?.find((id) => id === last[drawer]);
   const drawn = inDrawer ?? shown?.[0];
+  // the view in an open drawer is the one in front: its tools are shown, then the file's again
+  const over = drawer ? drawn : undefined;
+  useEffect(() => {
+    const at = over ?? active;
+    if (at) pageTools.inFront(at, false);
+  }, [over, active]);
   const sideAction = (side: Side): PhoneAction[] => {
     const there = at(side);
     const id = there.find((v) => v === last[side]) ?? there[0];

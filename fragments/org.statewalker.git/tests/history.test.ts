@@ -48,8 +48,8 @@ describe("a repository made by the git CLI round-trips", () => {
     expect(status.branch).toBe("main");
     expect(status.head).toBe(git(dir, "rev-parse", "HEAD").trim());
     expect(status.entries).toEqual([
-      { path: "a.txt", state: "modified" },
-      { path: "new.txt", state: "untracked" },
+      { path: "a.txt", state: "modified", unstaged: "M" },
+      { path: "new.txt", state: "untracked", unstaged: "?" },
     ]);
     const { text } = await ok<{ text: string }>(alice, Diff, { project: "p" });
     expect(text).toContain("+three");
@@ -95,7 +95,7 @@ describe("a repository made by the git CLI round-trips", () => {
     await ok(alice, Commit, { project: "p", message: "third" });
     await ok(alice, CreateBranch, { project: "p", name: "feature" });
     git(dir, "branch", "cli-made");
-    expect(await ok<Branches>(alice, ListBranches, { project: "p" })).toEqual({
+    expect(await ok<Branches>(alice, ListBranches, { project: "p" })).toMatchObject({
       current: "main",
       branches: ["cli-made", "feature", "main"],
     });
@@ -136,7 +136,7 @@ describe("a repository the fragment makes", () => {
     );
     expect(write.uri).toBe("resource://p/hello.md");
     const before = await ok<Status>(alice, GetStatus, { project: "p" });
-    expect(before.entries).toEqual([{ path: "hello.md", state: "untracked" }]);
+    expect(before.entries).toEqual([{ path: "hello.md", state: "untracked", unstaged: "?" }]);
     const { id } = await ok<{ id: string }>(alice, Commit, { project: "p", message: "hello" });
     const { commits } = await ok<{ commits: CommitInfo[] }>(alice, Log, { project: "p" });
     expect(commits.map((c) => c.id)).toEqual([id]);

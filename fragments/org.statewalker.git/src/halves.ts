@@ -34,7 +34,7 @@ export type Failure =
   /** What git refused, in its words. */
   | { kind: "refused"; reason: string };
 
-export type Outcome<T> = Done<T> | { failure: Failure };
+export type Outcome<T> = Done<T> | { failure: Failure; changed?: string[] };
 
 type Operations = typeof making & typeof operations & typeof checkpoints & typeof serving;
 /** The names of the operations, and what each takes and gives. */

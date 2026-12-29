@@ -14,6 +14,10 @@ import folderSyncPackage from "@statewalker/fragment.folder-sync/package.json" w
   type: "json",
 };
 import { server as folderSyncServer } from "@statewalker/fragment.folder-sync/server";
+import gitRuntime from "@statewalker/fragment.git";
+import gitTexts from "@statewalker/fragment.git/l10n";
+import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
+import { server as gitServer } from "@statewalker/fragment.git/server";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import javascript from "@statewalker/fragment.javascript";
@@ -67,12 +71,16 @@ const folderSync = withServer(folderSyncRuntime, folderSyncServer, {
   version: folderSyncPackage.version,
 });
 
+// and git
+const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
+
 export const catalog = newCatalog(
   [filesApp],
   [
     compare,
     versions,
     folderSync,
+    git,
     image,
     javascript,
     markdown,
@@ -89,6 +97,7 @@ export const catalog = newCatalog(
     compareTexts,
     versionsTexts,
     folderSyncTexts,
+    gitTexts,
     imageTexts,
     officeTexts,
     pdfTexts,

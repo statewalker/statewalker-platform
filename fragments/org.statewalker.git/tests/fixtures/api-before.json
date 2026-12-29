@@ -106,6 +106,14 @@
           },
           "description": "Paths in the project (every change if none)"
         },
+        "staged": {
+          "type": "boolean",
+          "description": "Only what is staged"
+        },
+        "amend": {
+          "type": "boolean",
+          "description": "Replace the last commit instead of adding one"
+        },
         "author": {
           "type": "string",
           "description": "The author's name (the caller's by default)"
@@ -263,6 +271,10 @@
         "force": {
           "type": "boolean",
           "description": "Delete it even if it is not merged"
+        },
+        "ask": {
+          "type": "boolean",
+          "description": "Ask the person first, on their page: what is lost cannot be brought back"
         }
       },
       "required": ["project", "name"],
@@ -273,6 +285,9 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "kept": {
+          "type": "boolean"
         }
       },
       "required": ["name"]
@@ -310,6 +325,16 @@
         },
         "required": ["project", "reason"],
         "description": "Git refused it in {project}: {reason}"
+      },
+      "unmerged": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string"
+          }
+        },
+        "required": ["branch"],
+        "description": "The branch {branch} has commits that are not merged"
       }
     }
   },
@@ -442,10 +467,37 @@
                   "conflicting"
                 ],
                 "type": "string"
+              },
+              "staged": {
+                "type": "string"
+              },
+              "unstaged": {
+                "type": "string"
               }
             },
             "required": ["path", "state"]
           }
+        },
+        "upstream": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "ahead": {
+              "type": "number"
+            },
+            "behind": {
+              "type": "number"
+            },
+            "gone": {
+              "type": "boolean"
+            }
+          },
+          "required": ["name", "ahead", "behind", "gone"]
+        },
+        "merging": {
+          "type": "string"
         }
       },
       "required": ["clean", "entries"]
@@ -570,6 +622,27 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "remote": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tips": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": ["name", "id"]
           }
         }
       },
@@ -778,6 +851,10 @@
           "type": "string",
           "minLength": 1,
           "description": "A path in the project (src/a.ts)"
+        },
+        "incoming": {
+          "type": "boolean",
+          "description": "Only the remote branch's commits, as last fetched, not here yet"
         }
       },
       "required": ["project"],
@@ -946,6 +1023,16 @@
         "required": ["remote"],
         "description": "No remote \"{remote}\""
       },
+      "needs-token": {
+        "type": "object",
+        "properties": {
+          "remote": {
+            "type": "string"
+          }
+        },
+        "required": ["remote"],
+        "description": "{remote} asks who you are: give a token it accepts"
+      },
       "detached": {
         "type": "object",
         "properties": {
@@ -1071,6 +1158,16 @@
         },
         "required": ["remote"],
         "description": "No remote \"{remote}\""
+      },
+      "needs-token": {
+        "type": "object",
+        "properties": {
+          "remote": {
+            "type": "string"
+          }
+        },
+        "required": ["remote"],
+        "description": "{remote} asks who you are: give a token it accepts"
       },
       "detached": {
         "type": "object",
@@ -1325,6 +1422,14 @@
           "type": "string",
           "minLength": 1,
           "description": "The project: a mount's name (notes) or a project folder's URI"
+        },
+        "path": {
+          "type": "string",
+          "description": "Only the commits that changed this file or folder (all: empty)"
+        },
+        "panel": {
+          "type": "boolean",
+          "description": "In the one Git panel that follows the caller, instead of the project's own view"
         }
       },
       "required": [],
