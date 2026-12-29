@@ -247,6 +247,25 @@ export async function filesPageChecks(
     .filter({ hasText: "Copied resource://notes/welcome.md" })
     .waitFor();
   console.log("   Ctrl+C: a notification");
+  // what a person reads on top while a dialog is open; nothing outside it takes the pointer then
+  await page.locator("body").press("Delete");
+  await dialog.getByText("Delete welcome.md?").waitFor();
+  const above = await page
+    .locator("[data-sonner-toast]")
+    .last()
+    .evaluate((toast) => {
+      const all = document.createElement("style");
+      all.textContent = "* { pointer-events: auto !important }";
+      document.head.append(all);
+      const { left, top, width, height } = toast.getBoundingClientRect();
+      const there = document.elementFromPoint(left + width / 2, top + height / 2);
+      all.remove();
+      return toast.contains(there);
+    });
+  if (!above) throw new Error("an open dialog covers the notification");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  console.log("   the notification stays above an open dialog");
   await page.screenshot({ path: `${root}data/browser.png` });
   // a floating window's edge reaches out of the dock, as the dock itself does by a fraction of a
   // pixel at a fractional scale: a page that scrolled for it got a scrollbar, which resized the
