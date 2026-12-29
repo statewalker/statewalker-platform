@@ -16,11 +16,11 @@ import { join } from "node:path";
 import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
 import { app } from "./build.ts";
-import { COPY, codeStudioScenario, FILES, PROJECT, RT } from "./code-studio.ts";
+import { COPY, codeStudioScenario, FILES, GREET, PROJECT, RT, TESTS } from "./code-studio.ts";
 import { serveGit } from "./git-server.ts";
 
 /** The tabs of its layout, exactly. */
-export const LAYOUT = ["Explorer", "Preview", "Git: notes", "Chats", "Problems"];
+export const LAYOUT = ["Explorer", "Preview", "Git: notes", "Chats", "Problems", "Tests"];
 
 /** A bare repository the scenario pushes to, served over smart HTTP on the loopback. */
 async function remote() {
@@ -131,6 +131,65 @@ async function editAndRun(page: Page) {
   console.log("   undone: it builds again");
 }
 
+/** A runtime command as the page's member. */
+const commandOn =
+  (page: Page) =>
+  (id: string, args: object = {}) =>
+    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+      RT,
+      id,
+      args,
+    ] as const) as Promise<Json>;
+
+/** The project's tests run in this tab after each edit (statewalker/statewalker-root#1104): only
+ * the files it reaches, a failure in the Tests view opens its line, and the page still reloads. */
+async function runTests(page: Page) {
+  const run = commandOn(page);
+  const write = (path: string, text: string) =>
+    run("system.files/write", { uri: `${PROJECT}/${path}`, text });
+  for (const [path, text] of Object.entries({ ...FILES, ...TESTS })) await write(path, text);
+  const all = await run("org.statewalker.build-tests/run", { project: "web" });
+  if (all.passed !== 4 || all.failed) throw new Error(`the tests: ${JSON.stringify(all)}`);
+  console.log("   the project's 4 tests pass, run by Vitest in this tab");
+  const results = async (): Promise<Json> =>
+    Object.fromEntries(
+      (await run("org.statewalker.build-tests/list")).files.map((f: Json) => [f.path, f]),
+    );
+  const before = await results();
+  const start = Date.now();
+  await run("system.files/write", {
+    uri: GREET,
+    text: FILES["src/greet.ts"]?.replace("Hello", "Hey"),
+  });
+  let now = before;
+  while (now["tests/greet.test.ts"].state !== "fail") {
+    if (Date.now() - start > 30_000) throw new Error("the edit ran no test");
+    await page.waitForTimeout(25);
+    now = await results();
+  }
+  const ms = Date.now() - start;
+  if (now["tests/sum.test.ts"].at !== before["tests/sum.test.ts"].at)
+    throw new Error("the edit ran a test file it does not reach");
+  console.log(`   an edit of src/greet.ts ran tests/greet.test.ts alone, its failure in ${ms} ms`);
+  await page
+    .locator(".dv-tab")
+    .filter({ hasText: /^Tests$/ })
+    .first()
+    .click();
+  await page
+    .locator('[data-panel^="tests-"]')
+    .getByRole("button", { name: /tests\/greet\.test\.ts:6/ })
+    .click();
+  await page.locator(".cm-activeLine", { hasText: "Hello, Alice!" }).waitFor();
+  const frame = page.frameLocator("iframe").first();
+  await frame.locator("#greeting", { hasText: "Hey, Alice!" }).waitFor({ timeout: 30_000 });
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "The build failed" })
+    .waitFor({ state: "detached" });
+  console.log("   it opens its line; the page that runs has the edit, and no build failed");
+}
+
 /** What a person sees: the editor's tab, the preview's frame showing the built page. */
 async function onThePage(page: Page, preview: string) {
   console.log("\nOn the page");
@@ -157,16 +216,12 @@ async function onThePage(page: Page, preview: string) {
   await page.keyboard.press("Escape");
   console.log("   the icon of the synchronized folder opens its box, with the other folder's path");
   await editAndRun(page);
+  await runTests(page);
 }
 
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
 const inUse = async (page: Page) => {
-  const run = (id: string, args: object) =>
-    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
-      RT,
-      id,
-      args,
-    ] as const);
+  const run = commandOn(page);
   for (const [path, text] of Object.entries(FILES))
     await run("system.files/write", { uri: `${PROJECT}/${path}`, text });
   await run("org.statewalker.build/build", { project: "web" });
@@ -203,15 +258,22 @@ else if (command === "browser" || command === "node") {
         await page.getByRole("alert").filter({ hasText: "src/main.ts" }).first().waitFor();
       },
     },
+    // its tests run after an edit that breaks one: its failure in the Tests view
+    {
+      name: "6-tests",
+      act: async (page) => {
+        await inUse(page);
+        await runTests(page);
+        // its notification covers the view
+        await page.getByRole("button", { name: "Close toast" }).first().click();
+        await page.waitForTimeout(1000);
+      },
+    },
     // the project's folder kept the same in another storage: the icon on both, and its box
     {
       name: "5-folder-sync",
       act: async (page) => {
-        const run = (id: string, args: object = {}) =>
-          page.evaluate(
-            ([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args),
-            [RT, id, args] as const,
-          );
+        const run = commandOn(page);
         for (const [path, text] of Object.entries(FILES))
           await run("system.files/write", { uri: `${PROJECT}/${path}`, text });
         await run("system.files/mount", { name: "backup", backend: "sqlite", root: "backup" });

@@ -5,7 +5,9 @@
 // incrementally, and the preview updates", end to end below the page.
 
 import { Subscriber } from "@statewalker/core.host/testing";
-import { Build } from "@statewalker/fragment.build/api";
+import { defineFragment, provide } from "@statewalker/core.sdk";
+import { Build, Builder, ListProblems } from "@statewalker/fragment.build/api";
+import { reportProblems } from "@statewalker/fragment.build/builder";
 import { Delete, OpenResource, ReadFile } from "@statewalker/system.files/api";
 import {
   dialogsView,
@@ -13,6 +15,7 @@ import {
   ShowWorkbench,
   WORKBENCH_VIEW,
 } from "@statewalker/system.workbench/api";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { serveOutput } from "../client/serve.js";
 import { previewView, ShowPreview, sessionName } from "../src/api.js";
@@ -23,8 +26,8 @@ type Json = any;
 
 const WEB = "resource://w/web";
 
-async function project() {
-  const app = await start(["w"]);
+async function project(extra: Parameters<typeof start>[1] = []) {
+  const app = await start(["w"], extra);
   const { alice, write } = app;
   await write(alice, `${WEB}/.project/manifest.json`, JSON.stringify({ name: "web" }));
   await write(
@@ -351,4 +354,45 @@ test("a viewer's preview follows the file in front of them too", async () => {
   });
   await tab.act(own, "activate", { id: surfaceId });
   await tab.until(() => (tab.model(previewView("carol")) as Json)?.current === WEB);
+});
+
+test("a builder that judges the others (a project's tests) says nothing of the page it shows", async () => {
+  const storage = new MemFilesApi();
+  const judge = defineFragment({
+    id: "org.example.judge",
+    contributes: [
+      provide(Builder, {
+        level: "workspace",
+        create: () => ({
+          id: "org.example.judge",
+          nature: "org.statewalker.build-modules",
+          last: true,
+          storage,
+          pipeline: () => [
+            {
+              id: "judge",
+              inputs: ["sources"],
+              outputs: ["problems"],
+              async run(ctx) {
+                reportProblems(ctx, "judge", [
+                  { builder: "org.example.judge", path: ctx.key, severity: "error", message: "no" },
+                ]);
+              },
+            },
+          ],
+        }),
+      }),
+    ],
+  });
+  const app = await project([judge]);
+  await app.ok(app.alice, Build, { project: "web" });
+  const { problems } = await app.ok<{ problems: object[] }>(app.alice, ListProblems, {});
+  expect(problems.length).toBeGreaterThan(0);
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowPreview, {
+    project: "web",
+  });
+  await tab.until(() => (tab.model(surfaceId) as Json)?.built === true);
+  await tab.act(surfaceId, "builds");
+  expect(tab.model(surfaceId)).toMatchObject({ failed: "", building: false, problems: [] });
 });

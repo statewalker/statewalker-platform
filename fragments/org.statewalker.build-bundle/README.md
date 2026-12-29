@@ -83,5 +83,5 @@ An application includes it by listing `org.statewalker.build-bundle` in `Applica
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files).
-- Used by: [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-fragment`](../org.statewalker.build-fragment), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-fragment`](../org.statewalker.build-fragment), [`org.statewalker.build-tests`](../org.statewalker.build-tests), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->
