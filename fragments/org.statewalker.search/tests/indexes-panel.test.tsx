@@ -88,6 +88,7 @@ function panel(
           projects: [
             { uri: NOTES, name: "Notes" },
             { uri: SITE, name: "Site" },
+            { uri: "resource://w/app %231", name: "App" },
           ],
         };
       ran.push([id, args]);
@@ -283,4 +284,14 @@ it("asks again after no answer, from the first time on", async () => {
   await vi.advanceTimersByTimeAsync(5100);
   expect(await screen.findByText("2 of 3")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("knows a project whose folder's name an address reads otherwise, and names it by its address", async () => {
+  const project = "resource://w/app #1";
+  const ran = panel({ indexes: [index({ project })] });
+  fireEvent.click(await screen.findByRole("button", { name: "refresh App" }));
+  await waitFor(() =>
+    expect(ran.at(-1)).toEqual([Reindex.id, { under: "resource://w/app %231", wait: false }]),
+  );
+  expect(((await toggle("meaning App")) as HTMLButtonElement).disabled).toBe(false);
 });

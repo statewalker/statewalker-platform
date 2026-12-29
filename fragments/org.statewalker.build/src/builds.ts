@@ -565,7 +565,7 @@ export class Builds {
       const dirs = new Set<string>();
       for (const p of entry.outputs) {
         if (await files.remove(`${folder}/${p}`)) removed = true;
-        this.#ws.changed(`${entry.info.output}/${p}`);
+        this.#ws.changed(childUri(entry.info.output, p));
         for (let d = p.lastIndexOf("/"); d > 0; d = p.lastIndexOf("/", d - 1))
           dirs.add(p.slice(0, d));
       }
@@ -1115,7 +1115,7 @@ export class Builds {
         writing,
       };
     if (record?.output) {
-      const old = ownedRecord(`${entry.project.uri}/${record.output}`);
+      const old = ownedRecord(childUri(entry.project.uri, record.output));
       if (await entry.spec.storage.exists(old)) await entry.spec.storage.remove(old);
     }
     await writeBytes(
@@ -1171,7 +1171,7 @@ export class Builds {
     const written = this.#written.get(entry.key);
     if (!written?.size) return;
     for (const path of written)
-      this.#ws.changed(`${entry.info.output}/${path.replace(/^\/+/, "")}`.replace(/\/+$/, ""));
+      this.#ws.changed(childUri(entry.info.output, path.replace(/^\/+|\/+$/g, "")));
     written.clear();
   }
 

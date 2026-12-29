@@ -2,6 +2,7 @@
 "@statewalker/system.explorer": patch
 "@statewalker/system.files": patch
 "@statewalker/core.sdk": minor
+"@statewalker/core.host": patch
 ---
 
 A file or a folder whose name holds `#`, `?` or `%` is the same file for every fragment: `Resource.uri`, `ResourceView.uri`, the change stream and a project's `uri` are addresses with these characters escaped, so each leads back to its file. Builds, git's status, versions of documents, wikis, the search, sites and TypeScript follow such files, and projects in such folders.
