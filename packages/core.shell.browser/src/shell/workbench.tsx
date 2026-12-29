@@ -41,6 +41,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
 import { matches, typing } from "./keys.js";
@@ -550,13 +551,15 @@ export function Toasts({
 }) {
   const t = useT();
   useToasts("workbench", notes, run, dismiss);
-  return (
+  // in the body, as the dialogs are: inside the page's fixed root an open dialog would cover them
+  return createPortal(
     <Toaster
       position="bottom-right"
       visibleToasts={4}
       closeButton
       containerAriaLabel={t("notifications", "Notifications")}
-    />
+    />,
+    document.body,
   );
 }
 
