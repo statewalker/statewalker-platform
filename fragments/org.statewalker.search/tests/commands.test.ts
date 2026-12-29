@@ -5,6 +5,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { testHost } from "@statewalker/core.host.node/testing";
 import { command, defineFragment } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import { afterEach, expect, test } from "vitest";
@@ -143,7 +144,11 @@ test("the index follows the fragments installed and removed, and is kept while t
   expect(ids(await app.ok(app.agent, FindCommands, parking))).toEqual([]);
 });
 
-test("with a model, a command is found by its meaning too", async () => {
+test("with a model, a command is found by its meaning too", async ({ skip }) => {
+  skip(
+    testHost === "archive",
+    "an installed fragment is given no shipped files, so no model (#767)",
+  );
   app = await start(["notes"], { shipped: await shipModel() });
   await app.owner("install", GARAGE);
   // the model knows a car for an automobile; no command says "car"

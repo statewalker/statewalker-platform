@@ -1,11 +1,11 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
 // that id, search and status are agents' and MCP's reads, reindex is not exposed.
 
-import { readFileSync } from "node:fs";
 import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
+import before from "./fixtures/api-before.json" with { type: "json" };
 
 const commands = () =>
   Object.values(api)
@@ -91,9 +91,6 @@ test("the search view's opener keeps its menu item (View, with the files, the se
 // `declare(ID)` from core.sdk's schemas equal those of the Valibot API before it, kept in
 // tests/fixtures/api-before.json.
 test("its tokens are those of the API before declare(ID) and core.sdk's schemas", () => {
-  const before = JSON.parse(
-    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
-  ) as Record<string, unknown>;
   for (const [name, value] of Object.entries(before))
     expect(JSON.parse(JSON.stringify((api as Record<string, unknown>)[name])), name).toEqual(value);
 });

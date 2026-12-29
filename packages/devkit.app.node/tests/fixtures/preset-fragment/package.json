@@ -1,0 +1,17 @@
+{
+  "name": "@example/fragment.preset",
+  "version": "1.2.3",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts"
+    },
+    "./api": {
+      "source": "./src/api.ts"
+    },
+    "./server": {
+      "source": "./src/server.ts"
+    }
+  }
+}

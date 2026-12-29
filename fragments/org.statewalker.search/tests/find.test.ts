@@ -1,6 +1,7 @@
 // The searches beside words: only by the indexes asked for, the documents closest in meaning to
 // one, and the lines a regular expression matches.
 
+import { testHost } from "@statewalker/core.host.node/testing";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { afterEach, expect, test } from "vitest";
 import {
@@ -42,7 +43,11 @@ async function seeded(files: Record<string, string>, options: Parameters<typeof 
   return { ...app, write, full };
 }
 
-test("a search asks only the indexes it names", async () => {
+test("a search asks only the indexes it names", async ({ skip }) => {
+  skip(
+    testHost === "archive",
+    "an installed fragment is given no shipped files, so no model (#767)",
+  );
   const { run, ok, alice, full } = await seeded(
     {
       "site/a.md": "# A\nA car.",
@@ -66,7 +71,13 @@ test("a search asks only the indexes it names", async () => {
   expect((await run(alice, Search, { query: "car", by: [] })).code).toBe("invalid-input");
 }, 30_000);
 
-test("the documents closest in meaning to a document, a section or a text, as the caller sees them", async () => {
+test("the documents closest in meaning to a document, a section or a text, as the caller sees them", async ({
+  skip,
+}) => {
+  skip(
+    testHost === "archive",
+    "an installed fragment is given no shipped files, so no model (#767)",
+  );
   const { run, ok, owner, alice, bob, full } = await seeded(
     {
       "site/car.md": "# Car\nA car.\n\n# Pay\nMoney.",

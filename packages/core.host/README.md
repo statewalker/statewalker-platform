@@ -10,7 +10,7 @@ The app runtime itself: what loads an application's fragments, runs their comman
 | `./edge` | `edge(request, env, peer?)`: the one HTTP entry. JSON API, files, WebSockets, MCP, fragments' own routes, OpenAPI |
 | `./page` | A page's end of its connection to the runtime, without the cells: the paths to call (`apiPath`, `contentPath`, `connectionPath`) and `servePageFiles`, which serves storages only the browser holds |
 | `./facet` | The part of a fragment instance that runs beside code loaded at run time (`ServerFacetCell`) |
-| `./testing` | `Subscriber`, a client of the view hub for tests, and `flowsFragment`, a fragment with a Workflow for testing a host |
+| `./testing` | `Subscriber`, a client of the view hub for tests, and `flowsFragment`, a fragment with a Workflow for testing a host. `testApplicationOn` and `upgradeKeepsOn`, the test application and the upgrade test for any host: `core.host.node` binds them to its own |
 
 Reference: [the cells, commands and jobs](../../docs/reference/core.host.md), [the HTTP API](../../docs/reference/http-api.md), [loading fragments at run time](../../docs/reference/run-time-loading.md).
 
