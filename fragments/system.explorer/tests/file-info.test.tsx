@@ -334,3 +334,41 @@ it("shows files in sight by their thumbnails, drawn once for each version of a f
   expect(pictures()).toBe(0);
   vi.unstubAllGlobals();
 });
+
+it("a mark is an icon whose box names the other folder, runs its commands, and leaves the row alone", async () => {
+  known = [
+    {
+      uri: A,
+      statuses: [],
+      fields: [],
+      marks: [
+        {
+          icon: "arrow-left-right",
+          title: "Synchronized with Cloud",
+          lines: [
+            { title: "With", value: "Cloud/docs", run: { command: "t/reveal", args: { uri: B } } },
+            { title: "Last checked", time: Date.UTC(2026, 0, 5, 12) },
+          ],
+          actions: [{ title: "Synchronize Now", command: "t/sync", args: { uri: A } }],
+        },
+      ],
+    },
+  ];
+  const { ran } = tree();
+  await settle();
+  const icon = screen.getByRole("button", { name: "a.md: Synchronized with Cloud" });
+  expect(screen.queryByText("Cloud/docs")).toBeNull();
+  fireEvent.click(icon);
+  await settle();
+  expect(screen.getByRole("dialog").textContent).toMatch(/Last checked.*2026/);
+  fireEvent.click(screen.getByRole("button", { name: "Cloud/docs" }));
+  await settle();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(icon);
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Synchronize Now" }));
+  expect(ran()).toEqual([
+    { command: "t/reveal", args: { uri: B } },
+    { command: "t/sync", args: { uri: A } },
+  ]);
+});

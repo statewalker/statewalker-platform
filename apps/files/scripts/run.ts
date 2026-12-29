@@ -138,6 +138,38 @@ else if (command === "screenshots") {
         await editor.getByRole("button", { name: "Take theirs" }).waitFor();
       },
     },
+    // two folders kept the same (org.statewalker.folder-sync): the icon on both, and its box
+    {
+      name: "12-folder-sync",
+      act: async (page) => {
+        await tree(page);
+        const docs = "resource://notes/docs";
+        await call(page, "system.files/mount", {
+          name: "backup",
+          backend: "sqlite",
+          root: "backup",
+        });
+        await call(page, "system.files/write", { uri: `${docs}/plan.md`, text: "# Plan\n" });
+        await call(page, "org.statewalker.folder-sync/pair", {
+          a: docs,
+          b: "resource://backup/docs",
+          create: true,
+        });
+        await page.waitForFunction(async () => {
+          const { pairs } = await (window as Json).pm.call(
+            "runtime",
+            "alice/files",
+            "run",
+            "org.statewalker.folder-sync/list",
+            {},
+          );
+          return pairs[0].state === "synced";
+        });
+        await call(page, "system.explorer/reveal", { uri: "resource://backup/docs/plan.md" });
+        await page.locator("[data-mark]").first().click();
+        await page.getByRole("dialog").waitFor();
+      },
+    },
     // right-to-left (statewalker-root#914): the explorer's context menu, the File menu, a dialog
     // and the settings in Arabic, all in logical CSS
     {

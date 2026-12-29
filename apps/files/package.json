@@ -31,6 +31,7 @@
     "@statewalker/devkit.app.node": "workspace:^",
     "@statewalker/fragment.compare": "workspace:^",
     "@statewalker/fragment.doc-versions": "workspace:^",
+    "@statewalker/fragment.folder-sync": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.javascript": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
