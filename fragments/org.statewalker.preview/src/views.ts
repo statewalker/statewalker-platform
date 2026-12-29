@@ -151,7 +151,8 @@ export async function showPreview(ctx: Ctx, user: string, name?: string) {
   if (name && !pinned) workbench(ctx)?.workOn(project.uri, user);
   const surfaceId = await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
   const data = await dataOf(ctx, user, project);
-  await views.update(id, data);
+  // one that stays on a project stays on the one asked for
+  await views.update(id, { ...data, ...(name && pinned ? { pinned: project.uri } : {}) });
   watch(ctx.workspace, surfaceId, String(data.output));
   return surfaceId;
 }

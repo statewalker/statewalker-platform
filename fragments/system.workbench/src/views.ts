@@ -276,11 +276,16 @@ export const views = () => [
       object.data.moves = member ? state.movesOf(member) : [];
     },
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
-    // what a text shows is drawn for those who only read it too: `fill` runs reading commands alone
-    readerActions: ["fill"],
+    // for those who only read too: what a text shows is drawn (`fill` runs reading commands
+    // alone), and their views follow the project of the file in front of them
+    readerActions: ["fill", "activate"],
     actions: {
       answer,
       fill,
+      /** Its member's page shows this view in front (`{ id }`). */
+      async activate({ input, ctx }) {
+        if (input.id) await workOnFile(ctx, String(input.id));
+      },
       // a notification's button: its command, run as whoever clicks it (the member); its
       // failure is theirs alone
       async run({ input, ctx, object }) {

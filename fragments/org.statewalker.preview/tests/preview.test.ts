@@ -7,7 +7,12 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { Build } from "@statewalker/fragment.build/api";
 import { Delete, OpenResource, ReadFile } from "@statewalker/system.files/api";
-import { ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
+import {
+  dialogsView,
+  PageTabs,
+  ShowWorkbench,
+  WORKBENCH_VIEW,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { serveOutput } from "../client/serve.js";
 import { previewView, ShowPreview, sessionName } from "../src/api.js";
@@ -290,10 +295,33 @@ test("the preview follows the project of the file in front, unless it stays on o
   await tab.until(() => m().current === WEB);
   await tab.act(id, "follow");
   expect(m().name).toBe("api");
+  // another one asked for by name: it stays on that one from now on
+  await app.ok(alice, ShowPreview, { project: WEB });
+  await tab.until(() => m().name === "web" && m().pinned === WEB);
+  await tab.act(id, "projects");
+  expect(m().name).toBe("web");
+  await tab.act(id, "project", { project: "resource://w/api" });
+  await tab.until(() => m().name === "api");
   await tab.act(id, "pin", { on: false });
   await tab.until(() => m().name === "web");
   // a project chosen here is the one worked in
   await tab.act(id, "project", { project: "resource://w/api" });
   await tab.until(() => m().current === "resource://w/api");
   expect(m().name).toBe("api");
+});
+
+test("a viewer's preview follows the file in front of them too", async () => {
+  const app = await project();
+  const { carol } = app;
+  const tab = new Subscriber("carol", await app.h.connectWith(carol, RT));
+  // what a page says as it starts
+  await app.ok(carol, PageTabs, { page: "p1", open: [] });
+  const own = dialogsView("carol");
+  await tab.until(() => !!tab.model(own));
+  await app.ok(carol, ShowPreview, {});
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, OpenResource, {
+    uri: `${WEB}/src/main.ts`,
+  });
+  await tab.act(own, "activate", { id: surfaceId });
+  await tab.until(() => (tab.model(previewView("carol")) as Json)?.current === WEB);
 });

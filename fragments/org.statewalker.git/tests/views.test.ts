@@ -136,4 +136,17 @@ test("a project's folder in a repository's storage shows that repository", async
   const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, {});
   await tab.until(() => (tab.model(surfaceId) as Json)?.repository === true);
   expect((tab.model(surfaceId) as Json).project).toBe("p");
+  // chosen here, the folder itself is shown, and stays (to make a repository of it)
+  await tab.act(surfaceId, "project", { name: "resource://p/site" });
+  await tab.act(surfaceId, "follow"); // what its panel does
+  expect((tab.model(surfaceId) as Json).project).toBe("resource://p/site");
+});
+
+test("a storage whose name has a percent sign is shown by its name", async () => {
+  const { h, alice, ok } = await start([{ ...onDisk(project()), name: "a/50% off" }]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, {
+    project: "a/50% off",
+  });
+  await tab.until(() => String((tab.model(surfaceId) as Json)?.title).endsWith(": 50% off"));
 });

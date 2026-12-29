@@ -643,6 +643,23 @@ test("declines a request with a reason (Expense)", async () => {
   await t.until(() => t.model(view).run.status === "completed");
 }, 60_000);
 
+test("a choice of the Start form is given as the process has it", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  await explorer(run, t);
+  await t.act(LIBRARY, "choose", { process: "Hello" });
+  const start = "fsm-start-alice-hello";
+  await t.until(() => t.model(start)?.process);
+  const { components } = t.stub.surface(start) as Json;
+  const { options } = components.find((c: Json) => c.id === "draft_greeting");
+  expect(options.map((o: Json) => o.label)).toEqual(["Hi", "Hello"]);
+  await t.write(start, "/draft/greeting", [options[1].value]);
+  await t.act(start, "start");
+  const view = () => t.stub.surfaceIds().find((id: string) => id.startsWith("fsm-run-alice-"));
+  await t.until(() => view() || t.model(start).status);
+  expect(t.model(start).status).toBe("");
+});
+
 test("shows a run's sub-processes, each with its own request to answer", async () => {
   const { run, tab } = await processes();
   const t = await tab();

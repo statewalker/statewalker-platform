@@ -12,6 +12,7 @@ import {
   type Ctx,
   changeWhen,
   Projects,
+  shownPath,
   Views,
   viewType,
   type Workspace,
@@ -91,7 +92,8 @@ async function followed(
   const uri = workbench(ctx)?.projectOf(user);
   const works = mounts.find((m) => m.root === uri)?.name ?? uri;
   const found = [pinned, works, shown].find((p) => typeof p === "string" && projects.includes(p));
-  if (typeof found !== "string" || found !== works || found === pinned)
+  // the one shown already stays: chosen in this view, perhaps, to make a repository of it
+  if (typeof found !== "string" || found !== works || found === pinned || found === shown)
     return (found as string | undefined) ?? projects[0];
   const around = mounts.find((m) => found.startsWith(`${m.root}/`))?.name;
   const tracked = (project: string) =>
@@ -271,7 +273,7 @@ export const views = () => {
         object.data.current = own ? "" : (workbench(ctx)?.projectOf(userOf(object)) ?? "");
         object.data.labels = labels;
         // the tab's title: the type's ("Git", translated as `views.history`) and the project
-        const name = decodeURIComponent(project.slice(project.lastIndexOf("/") + 1));
+        const name = shownPath(project).split("/").pop();
         const title = object.data.title ?? labels["view.title"];
         object.data.title = name ? `${title}: ${name}` : title;
         object.data.project ||= project;

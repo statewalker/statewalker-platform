@@ -245,6 +245,14 @@ const onItsRequest = (context: Action): Action => ({
 /** Where the run view keeps the files staged for a request: by its instance and key. */
 const stagedKey = (instance: string, key: string) => `${instance}/${key}`;
 
+/** Whether the engine reads a parameter's draft as JSON: one whose schema names no single kind of
+ * value, as a list, an object, or a choice that names no kind. */
+const isJson = ({ type }: ParameterProperty) =>
+  !["string", "number", "integer", "boolean"].includes(type as string);
+/** A parameter's value as its draft has it. */
+const drafted = (property: ParameterProperty, value: unknown) =>
+  isJson(property) ? JSON.stringify(value) : String(value);
+
 /** One parameter of the Start form, by its property in the process's schema: a checkbox for a yes
  * or no, a choice of the values named, a number, longer text for a value that is JSON, or text. */
 function parameterField(name: string, property: ParameterProperty = {}): ReturnType<typeof field> {
@@ -257,14 +265,14 @@ function parameterField(name: string, property: ParameterProperty = {}): ReturnT
       component: "ChoicePicker",
       label,
       variant: "mutuallyExclusive",
-      options: property.enum.map((v) => ({ label: String(v), value: String(v) })),
+      options: property.enum.map((v) => ({ label: String(v), value: drafted(property, v) })),
       value,
     };
   if (property.type === "boolean") return { id, component: "CheckBox", label, value };
   if (property.type === "number" || property.type === "integer")
     return field(id, label, value, "number");
-  const json = property.type === "object" || property.type === "array";
-  return field(id, label, value, json ? "longText" : "shortText");
+  const long = property.type === "object" || property.type === "array";
+  return field(id, label, value, long ? "longText" : "shortText");
 }
 
 const draftField = (parameter: string) => `draft/${parameter}`;
@@ -340,7 +348,11 @@ export const views = [
             ),
           ),
         };
-        for (const p of parameters) object.fields[draftField(p)] ??= properties[p]?.default ?? "";
+        for (const p of parameters) {
+          const { default: value, ...property } = properties[p] ?? {};
+          const draft = value !== undefined && isJson(property) ? drafted(property, value) : value;
+          object.fields[draftField(p)] ??= draft ?? "";
+        }
       });
     },
     components: (object) => [

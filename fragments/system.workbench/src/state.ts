@@ -253,7 +253,11 @@ export class WorkbenchState implements WorkbenchApi {
 
   /** The page's tabs show `open`: what no page shows any more, and what none shows. */
   async pageTabs(page: string, open: readonly string[], user?: string, leaving?: boolean) {
-    const views = await this.#workspace.require(Views).list();
+    const hub = this.#workspace.require(Views);
+    // the member's own view: what a page tells that a reader may tell too goes there
+    if (user && !leaving)
+      await hub.open({ id: dialogsView(user), type: DIALOGS_TYPE, params: { user } });
+    const views = await hub.list();
     // a page came or goes: what the one gone was asked is asked on the others
     const asked = this.#dialogs.filter((d) => d.page && user && audience(d.spec) === user);
     if (leaving) for (const d of asked) if (d.page === page) delete d.page;
