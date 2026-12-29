@@ -183,3 +183,18 @@ test("a tsconfig.json naming a target but no lib gets that target's libraries", 
   const text = "export const b = [3, 1].toSorted();\ndocument.title = String(b);\n";
   expect((await ok(alice, Diagnostics, { uri, text })).diagnostics).toEqual([]);
 }, 60_000);
+
+test("files whose names an address reads otherwise: asked about, and defined in, by their address", async () => {
+  const { ok, alice } = await start();
+  const root = "resource://notes/web %231";
+  const write = (path: string, text: string) =>
+    ok(alice, WriteFile, { uri: `${root}/${path}`, text });
+  await write(".project/manifest.json", '{ "name": "web" }');
+  await write("greet%23.ts", greet);
+  await write("main.ts", main.replace("./greet", "./greet#").replace(/import .*secret";/, ""));
+  const at = { uri: `${root}/main.ts`, line: 4, column: 18 };
+  const { definitions } = await ok(alice, DefinitionAt, at);
+  expect(definitions[0]).toMatchObject({ uri: `${root}/greet%23.ts`, path: "greet#.ts" });
+  const { symbols } = await ok(alice, Symbols, { uri: definitions[0].uri });
+  expect(symbols.map((s: Json) => s.name)).toEqual(["greet"]);
+}, 60_000);

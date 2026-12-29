@@ -7,6 +7,7 @@ import {
   Access,
   type CommandScope,
   type Ctx,
+  childUri,
   Projects,
   provide,
   Settings,
@@ -125,8 +126,7 @@ const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/
 const under = (path: string, folder: string) =>
   !folder || path === folder || path.startsWith(`${folder}/`);
 /** The address of a file of the mount at `root`, named as it is: what an address reads otherwise is escaped. */
-export const uriOf = (root: string, path: string) =>
-  `${root}/${path.replace(/[%#?]/g, encodeURIComponent)}`;
+export const uriOf = (root: string, path: string) => childUri(root, path);
 
 /** Whether the application keeps an index of links: it has the build fragment. */
 export const indexed = (ws: Workspace) => ws.registry.has(Products.id);
@@ -134,7 +134,8 @@ export const indexed = (ws: Workspace) => ws.registry.has(Products.id);
 interface Place {
   /** The mount's address ("resource://notes"). */
   root: string;
-  /** Where the chain keeps what it knows of the file: a project's folder, or the mount. */
+  /** Where the chain keeps what it knows of the file: a project's folder, or the mount, with its
+   * names as they are. */
   uri: string;
   /** That folder in the mount; "" for the mount itself. */
   folder: string;
@@ -152,7 +153,7 @@ export async function placeOf(ws: Workspace, uri: string): Promise<Place & { pat
     .sort((a, b) => b.length - a.length)[0];
   return folder === undefined
     ? { root, uri: root, folder: "", path }
-    : { root, uri: uriOf(root, folder), folder, path };
+    : { root, uri: `${root}/${folder}`, folder, path };
 }
 
 /** The products as the runtime reads them: a member who has one folder of a project is refused the

@@ -2,7 +2,7 @@
 // org.statewalker.compare): a file as a commit has it, `HEAD` the last one. For who may read the
 // project's `.git` and the file.
 
-import { type Ctx, provide } from "@statewalker/core.sdk";
+import { type Ctx, childUri, pathIn, provide } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { Compare, type Side, VersionSource } from "@statewalker/fragment.compare/api";
 import { ID } from "./api.js";
@@ -22,7 +22,7 @@ export const fileVersions = () =>
       async read(uri, version, { caller }) {
         const root = await repositories(workspace)(uri);
         if (!root) return undefined;
-        const path = uri.slice(root.length + 1);
+        const path = pathIn(root, uri) ?? "";
         return withRepo({ workspace, caller }, root, "read", async (repo) => {
           if (!repo.visible(path)) throw new AuthError(404, `Unknown file: ${uri}`);
           const parts: Uint8Array<ArrayBuffer>[] = [];
@@ -39,7 +39,7 @@ export const compares = ({ workspace }: Ctx) => Boolean(workspace.registry.comma
 
 /** Opens the caller's comparison of the project's file `path`: the last commit and now. */
 export async function compareWithHead(ctx: Ctx, project: string, path: string, page?: string) {
-  const uri = `${projectOf(ctx, project).root}/${path}`;
+  const uri = childUri(projectOf(ctx, project).root, path);
   const before: Side = {
     uri,
     source: ID,

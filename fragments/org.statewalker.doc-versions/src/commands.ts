@@ -7,8 +7,10 @@ import {
   adapter,
   type CommandScope,
   type Ctx,
+  childUri,
   command,
   fail,
+  pathIn,
   toBase64,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
@@ -115,18 +117,21 @@ export function cameFrom(message: string, author: string): Pick<Version, "kind" 
  * beside the document as "report (v3).docx" by default. */
 export function targetOf(doc: Doc, to: unknown, n: number): string {
   const dir = doc.uri.slice(0, doc.uri.lastIndexOf("/"));
-  if (to === undefined || to === null || to === "") return `${dir}/${versionName(doc.name, n)}`;
+  if (to === undefined || to === null || to === "") return childUri(dir, versionName(doc.name, n));
   const given = String(to);
   const root = doc.resource.mount.root;
   const refused = () => fail(ReconstructVersion, "bad-target", { to: given });
   let uri: string;
   if (given.startsWith("resource://")) uri = given;
   else if (given.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(given)) return refused();
-  else uri = `${dir}/${given}`;
+  else uri = childUri(dir, given);
   // in the document's own project, a plain path
-  if (!uri.startsWith(`${root}/`)) return refused();
-  const path = uri.slice(root.length + 1);
-  if (path.includes("\\") || path.split("/").some((x) => x === "" || x === "." || x === ".."))
+  const path = pathIn(root, uri);
+  if (
+    !path ||
+    path.includes("\\") ||
+    path.split("/").some((x) => x === "" || x === "." || x === "..")
+  )
     return refused();
   return uri;
 }

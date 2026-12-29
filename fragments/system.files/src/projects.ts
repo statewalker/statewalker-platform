@@ -23,9 +23,12 @@ import type {
 } from "@statewalker/core.sdk";
 import {
   Access,
+  childUri,
   command,
   fail,
   Projects as ProjectsToken,
+  pathIn,
+  plainUri,
   provide,
   Settings,
 } from "@statewalker/core.sdk";
@@ -184,9 +187,8 @@ export class Finder implements ProjectsApi {
     const depth = Number(await mount.require(Settings).get(`${ID}/project-depth`));
     // the runtime configuration's declarations of folders on this mount, by their paths in it
     const declared = this.#ws.declaredProjects().flatMap((d) => {
-      const uri = String(d.path ?? "").replace(/\/+$/, "");
-      if (uri !== mount.root && !uri.startsWith(`${mount.root}/`)) return [];
-      return [{ ...d, path: trim(uri.slice(mount.root.length)) }];
+      const path = pathIn(mount.root, String(d.path ?? "").replace(/\/+$/, ""));
+      return path === undefined ? [] : [{ ...d, path: trim(path) }];
     });
     const out: Found[] = [];
     const take = async (path: string) => {
@@ -218,7 +220,7 @@ export class Finder implements ProjectsApi {
   }
 
   async #info(mount: Mount, found: Found, caller?: string): Promise<ProjectData | undefined> {
-    const uri = found.path ? `${mount.root}/${found.path}` : mount.root;
+    const uri = childUri(mount.root, found.path);
     const access = caller ? this.#ws.require(Access).of({ caller }) : undefined;
     if (access && access(uri) === "hidden") return undefined;
     const readable = access?.(`${uri}/${MANIFEST}`) !== "hidden";
@@ -398,7 +400,7 @@ export const projects = (describe?: Describe, suggest?: SuggestNatures) => {
         if (project?.uri !== folder) return fail(SetNatures, "not-a-project", {});
         const declared = workspace
           .declaredProjects()
-          .find((d) => String(d.path ?? "").replace(/\/+$/, "") === folder);
+          .find((d) => plainUri(String(d.path ?? "").replace(/\/+$/, "")) === plainUri(folder));
         if (declared?.natures !== undefined) return fail(SetNatures, "declared", {});
         const refused = await workspace
           .require(ProjectManifests)

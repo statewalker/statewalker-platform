@@ -7,12 +7,19 @@
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
 import type { CommandScope, Ctx, Resource, ResourceAccess } from "@statewalker/core.sdk";
-import { Access, parentUri, Workspace, within } from "@statewalker/core.sdk";
+import {
+  Access,
+  childUri,
+  nameOf,
+  parentUri,
+  uriPath,
+  Workspace,
+  within,
+} from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
-import { childUri, nameOf, uriPath } from "./addresses.js";
 import { type OnClash, ProjectFiles } from "./api.js";
 import { closeEditors, followEditors } from "./editors.js";
 import { Refusal, resourceAt } from "./failures.js";
@@ -183,7 +190,7 @@ export function locate(at: Acting, uri: string): Located {
   const files = resource.mount.require(ProjectFiles).files;
   const caller = at instanceof Workspace ? undefined : at.caller;
   return {
-    uri: resource.path ? childUri(resource.mount.root, resource.path) : resource.mount.root,
+    uri: resource.path ? resource.uri : resource.mount.root,
     resource,
     files: caller
       ? guard(files, resource.mount.root, workspace.require(Access).of({ caller }), (uri) =>

@@ -1,7 +1,7 @@
 // All the sites of the workspace, each with its most urgent state: for the Sites view and the
 // `list` command, as whoever asks may see and change them.
 
-import { Projects, type ResourceAccess, type Workspace } from "@statewalker/core.sdk";
+import { Projects, plainUri, type ResourceAccess, type Workspace } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { SiteInfo, SiteStanding } from "./api.js";
 import { CONTENTS, REPORT } from "./contents.js";
@@ -28,7 +28,7 @@ export interface SiteLine extends SiteInfo {
 /** The projects whose sites are listed; the mounts, which may hold a site outside any. */
 async function roots(ws: Workspace): Promise<string[]> {
   const projects = ws.registry.has(Projects.id) ? await ws.require(Projects).list({}) : [];
-  const all = [...projects.map((p) => p.uri), ...ws.mounts().map((m) => m.root)];
+  const all = [...projects.map((p) => plainUri(p.uri)), ...ws.mounts().map((m) => m.root)];
   return [...new Set(all.map((uri) => uri.replace(/\/+$/, "")))];
 }
 

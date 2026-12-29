@@ -7,6 +7,7 @@ import {
   type JobInfo,
   Jobs,
   Members,
+  plainUri,
   Settings,
   type Workspace,
 } from "@statewalker/core.sdk";
@@ -527,8 +528,9 @@ export class Sites {
     };
     const offChanges = ws.registry.has(ProjectChanges.id)
       ? ws.require(ProjectChanges).subscribe((batch) => {
-          for (const uri of batch.uris) if (!uri.includes("/.site/")) uris.set(uri, Date.now());
-          this.#moved(batch.uris);
+          const moved = batch.uris.map(plainUri);
+          for (const uri of moved) if (!uri.includes("/.site/")) uris.set(uri, Date.now());
+          this.#moved(moved);
           if (!uris.size) return;
           clearTimeout(timer);
           timer = setTimeout(() => {

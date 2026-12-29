@@ -245,3 +245,15 @@ test("one release: a user's mount moved keeps the projects it declares itself", 
   await run(EditMount, { name: "disk", mountPoint: "d2" }, alice);
   expect((await run(Projects, {})).projects.map((p) => p.uri)).toEqual(["resource://d2/site"]);
 });
+
+test("a project folder whose name an address reads otherwise is found, and holds its files", async () => {
+  const { run } = await testRuntime({ mounts: ["notes"] });
+  const uri = "resource://notes/web %231";
+  await run(WriteFile, manifest(uri, { name: "Web" }));
+  await run(WriteFile, { uri: `${uri}/50%25.md`, text: "x" });
+  expect((await run(Projects, {})).projects.map((p) => p.uri)).toEqual([uri]);
+  expect((await run(ProjectOf, { uri: `${uri}/50%25.md` })).project?.uri).toBe(uri);
+  await expect(run(OpenAsProject, { uri, name: "x" })).rejects.toMatchObject({
+    code: "already-a-project",
+  });
+});

@@ -7,7 +7,14 @@
 // It asks as the runtime, never as a member: a change batch names no author, and the index is the
 // runtime's. Each search filters what it answers per caller (`access.check`).
 
-import { type Ctx, Projects, type Workspace } from "@statewalker/core.sdk";
+import {
+  type Ctx,
+  childUri,
+  Projects,
+  pathIn,
+  plainUri,
+  type Workspace,
+} from "@statewalker/core.sdk";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { ID } from "./api.js";
 import { refresh, type WikiRef } from "./indexer.js";
@@ -21,22 +28,22 @@ export async function wikiOf(workspace: Workspace, uri: string): Promise<string 
   for (const mount of workspace.mounts()) {
     const root = trim(mount.root);
     if (!uri.startsWith(`${root}/`)) continue;
-    const rest = uri.slice(root.length + 1);
+    const rest = pathIn(root, uri) ?? "";
     const top = rest.split("/")[0] ?? "";
     if (!top || top.startsWith(".")) return undefined;
-    if (rest.includes("/")) return `${root}/${top}`;
+    if (rest.includes("/")) return childUri(root, top);
     const stats = await mount
       .get(ProjectFiles)
       ?.files.stats(`/${top}`)
       .catch(() => undefined);
-    if (stats ? stats.kind === "directory" : !/\.[^.]+$/.test(top)) return `${root}/${top}`;
+    if (stats ? stats.kind === "directory" : !/\.[^.]+$/.test(top)) return childUri(root, top);
     return undefined;
   }
   return undefined;
 }
 
 const refOf = (uri: string): WikiRef => {
-  const id = uri.replace(/^resource:\/\//, "");
+  const id = plainUri(uri.replace(/^resource:\/\//, ""));
   return { id, uri, title: id.split("/").pop() ?? id };
 };
 

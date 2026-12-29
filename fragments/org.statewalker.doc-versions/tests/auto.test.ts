@@ -135,3 +135,20 @@ test("a named version is kept for good, until its name is taken away", async () 
   expect(again.taken).toBe(false);
   expect((await versionsOf())[0]?.name).toBe("Final");
 });
+
+test("a document whose name an address reads otherwise is followed, and copied beside itself", async () => {
+  const { ok, alice, versionsOf, upload } = await withDocument();
+  const uri = "resource://p/plan %231.docx";
+  await upload("plan #1.docx", "one");
+  await ok(alice, SaveVersion, { uri, message: "first" });
+  await settle();
+  await upload("plan #1.docx", "two");
+  await settle();
+  const versions = await versionsOf(uri);
+  expect(versions).toHaveLength(2);
+  const { uri: made } = await ok<{ uri: string }>(alice, ReconstructVersion, {
+    uri,
+    id: versions[1]?.id,
+  });
+  expect(made).toBe("resource://p/plan %231 (v1).docx");
+}, 30_000);

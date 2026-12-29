@@ -2,7 +2,7 @@
 // cut into pieces, then, each while its setting is on, the one of parts of words and the vectors.
 // They run as the runtime's own work and write through the server part (./server.ts).
 
-import { Projects, type Workspace } from "@statewalker/core.sdk";
+import { Projects, plainUri, type Workspace } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
 import {
   PIECES,
@@ -75,7 +75,7 @@ export function searchSteps(ws: Workspace): StepSpec[] {
   /** The choice for a project, now. */
   const chosen = async (uri: string): Promise<Choice> => {
     const project = ws.registry.has(Projects.id)
-      ? (await ws.require(Projects).list()).find((p) => p.uri.replace(/\/+$/, "") === uri)
+      ? (await ws.require(Projects).list()).find((p) => plainUri(p.uri.replace(/\/+$/, "")) === uri)
       : undefined;
     const { settings = {}, damaged } = project ?? {};
     const { server, ways } = store();
