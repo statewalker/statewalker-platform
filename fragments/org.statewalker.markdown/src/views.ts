@@ -13,7 +13,6 @@ import {
   viewType,
 } from "@statewalker/core.sdk";
 import {
-  act,
   bind,
   column,
   Editor,
@@ -22,7 +21,6 @@ import {
   editorRef,
   fileRef,
   Inline,
-  row,
   slot,
   text,
   watchesOwn,
@@ -35,6 +33,8 @@ import { createRenderer, sectionOf } from "./render.js";
 
 const own = declare(MARKDOWN);
 const HtmlView = own.adapter<View<Rendition>>("html");
+/** org.statewalker.portable-text's setting; unknown, and so not on, without that fragment. */
+const RUN_CELLS = "org.statewalker.portable-text/run-cells";
 const EditorView = own.adapter<View<ViewRef>>("editor");
 const NoteView = own.adapter<View<ViewRef>>("note");
 const EDITOR = EditorView.id;
@@ -112,10 +112,9 @@ export const views = () => [
   viewType({
     type: EDITOR,
     fields: ["text"],
-    data: ["uri", "title", "status", "labels"],
+    data: ["uri", "title", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {
-        save: await ctx.t("editor.save", "Save"),
         edit: await ctx.t("editor.edit", "Edit"),
         split: await ctx.t("editor.split", "Split"),
         preview: await ctx.t("editor.preview", "Preview"),
@@ -130,6 +129,8 @@ export const views = () => [
       if (!object.data.uri) await ctx.get(RecentNotes).opened(resource.uri);
       object.data.uri = resource.uri;
       object.data.title = resource.path;
+      // the rich-text editor's setting: whether a note's cells run as it opens
+      object.data.options = { cells: (await ctx.setting(RUN_CELLS)) === true ? "run" : "ask" };
       object.data.status ??= "";
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
@@ -140,7 +141,7 @@ export const views = () => [
       [BELOW_FILE]: { many: true },
     }),
     components: (object) => [
-      column("root", ["head", "conflict", "body", "actions", "status", "below"]),
+      column("root", ["head", "conflict", "body", "status", "below"]),
       ...editorHead(bind("/title")),
       ...editorConflict(),
       {
@@ -151,9 +152,10 @@ export const views = () => [
         editLabel: bind("/labels/edit"),
         splitLabel: bind("/labels/split"),
         previewLabel: bind("/labels/preview"),
+        // under `options`: bound to a data field itself, which no page writes, the whole editor
+        // would be read-only
+        cells: bind("/options/cells"),
       },
-      row("actions", ["save"]),
-      act("save", bind("/labels/save"), "save", {}, "primary"),
       text("status", bind("/status"), "caption"),
       slot("below", BELOW_FILE),
     ],

@@ -7,8 +7,9 @@
 import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
+import type { EditorTool } from "@statewalker/core.sdk/client";
 import { OpenResource } from "@statewalker/system.files/api";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   activate,
   completionSource,
@@ -162,7 +163,13 @@ test("the editor component: the file's text, typing as the draft, Mod-S as save"
   });
   const writes: [string, unknown][] = [];
   const actions: string[] = [];
-  const { run } = runtime({ [Diagnostics.id]: { diagnostics: [] } });
+  const { run } = runtime({
+    [Diagnostics.id]: { diagnostics: [] },
+    [DefinitionAt.id]: {
+      definitions: [{ name: "a", kind: "const", uri: URI, offset: 13, line: 1, column: 14 }],
+    },
+  });
+  let tools: readonly EditorTool[] = [];
   const instance = render(
     { text: "export const a = 1;\n", uri: URI },
     {
@@ -170,6 +177,7 @@ test("the editor component: the file's text, typing as the draft, Mod-S as save"
       content: { read: async () => undefined, write: async () => undefined },
       write: (prop: string, value: unknown) => writes.push([prop, value]),
       action: (name: string) => actions.push(name),
+      tools: (given: readonly EditorTool[]) => (tools = given),
     },
   );
   document.body.append(instance.element);
@@ -181,5 +189,10 @@ test("the editor component: the file's text, typing as the draft, Mod-S as save"
   expect(view && runScopeHandlers(view, key, "editor")).toBe(true);
   expect(writes.at(-1)).toEqual(["text", "export const a = 2;\n"]);
   expect(actions).toEqual(["save"]);
+  // the Edit menu's Go to Definition, from the cursor
+  const definition = tools.find((tool) => tool.id === "definition");
+  expect(definition).toMatchObject({ menu: "edit", key: "F12" });
+  definition?.run();
+  await vi.waitFor(() => expect(view?.state.selection.main.head).toBe(13));
   instance.dispose();
 });

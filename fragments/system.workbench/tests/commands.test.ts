@@ -91,6 +91,14 @@ test("its menu items and keys, and the groups of the View menu", () => {
     },
   ]);
   expect(registry.menuGroups("view").map((g) => g.id)).toEqual([
+    "layout",
+    "reading",
+    "pages",
+    "changes",
+    "zoom",
+    "beside",
+    "cells",
+    "folds",
     "history",
     "commands",
     "files",

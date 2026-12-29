@@ -60,7 +60,9 @@ import {
   Thumbnails,
   ThumbnailsToggle,
   type Translate,
+  useAsked,
   useFile,
+  useViewTools,
   type Zoom,
   ZoomControl,
 } from "@statewalker/fragment.office/frame";
@@ -71,7 +73,7 @@ import { LABELS, type LabelKey } from "../src/labels.js";
 import { type Engine, newEngine } from "./engine.js";
 import { FindBar } from "./find.js";
 import { Links } from "./links.js";
-import { type Bookmark, flatBookmarks, type Place } from "./targets.js";
+import { type Bookmark, bookmarkAt, flatBookmarks, type Place } from "./targets.js";
 import { PageThumbnail, thumbnailSize } from "./thumbnail.js";
 
 /** The largest file opened (bytes): PDFium holds all of it, and at most 2 GB. */
@@ -269,16 +271,23 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   const [finding, setFinding] = useState(false);
   const [selected, setSelected] = useState(false);
   const [bookmarks, setBookmarks] = useState<readonly Bookmark[]>([]);
+  const marks = useRef(bookmarks);
+  marks.current = bookmarks;
   const page = scrolled.currentPage;
+  /** The bookmark read: the last one before what is at the top. */
+  const [reading, setReading] = useState(-1);
+  const { asked, ask, moves } = useAsked<number>();
 
   const go = useCallback(
-    ({ page: pageNumber, y }: Place) =>
+    ({ page: pageNumber, y }: Place) => {
+      ask(undefined);
       scroll?.scrollToPage({
         pageNumber,
         ...(y ? { pageCoordinates: { x: 0, y } } : {}),
         behavior: "instant",
-      }),
-    [scroll],
+      });
+    },
+    [scroll, ask],
   );
 
   // turned pages are laid out anew: the reader stays on the page
@@ -327,6 +336,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         const { scaled, viewportY } = first;
         const y = (scaled.pageY - viewportY - GAP) / scaled.scale;
         at.current = { ...at.current, page: first.pageNumber, y };
+        setReading(bookmarkAt(marks.current, { page: first.pageNumber, y }));
         state.changed();
       }),
     [scrolling, at, state],
@@ -358,22 +368,29 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     [selection],
   );
 
-  const outline = useMemo(() => {
-    const { entries, ids } = headingEntries(bookmarks);
-    return {
-      entries,
+  const headings = useMemo(() => headingEntries(bookmarks), [bookmarks]);
+  const active = headings.ids[asked ?? reading];
+  const outline = useMemo(
+    () => ({
+      entries: headings.entries,
+      active,
       go(id: string) {
-        const place = bookmarks[ids.indexOf(id)]?.place;
-        if (place) go(place);
+        const n = headings.ids.indexOf(id);
+        const place = bookmarks[n]?.place;
+        if (!place) return;
+        go(place);
+        ask(n);
       },
-    };
-  }, [bookmarks, go]);
-  const tools = useMemo<EditorTool[]>(
+    }),
+    [headings, active, bookmarks, ask, go],
+  );
+  const own = useMemo<EditorTool[]>(
     () => [
       {
         id: "find",
         label: t("viewer.find"),
         icon: "search",
+        group: "find",
         menu: "edit",
         key: "Ctrl+F",
         pressed: finding,
@@ -382,6 +399,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       {
         id: "copy-text",
         label: t("viewer.copy"),
+        group: "clipboard",
         menu: "edit",
         menuOnly: true,
         key: "Ctrl+C",
@@ -390,6 +408,40 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       },
     ],
     [t, finding, selected, selection],
+  );
+  const level = zoomed.zoomLevel;
+  const percent = zoomed.currentZoomLevel * 100;
+  const zooming = {
+    zoom: (typeof level === "number" ? percent : level) as Zoom,
+    percent,
+    fits: true,
+    onZoom: (z: Zoom) => zoom?.requestZoom((typeof z === "number" ? z / 100 : z) as ZoomLevel),
+  };
+  const viewing = useViewTools(t as Translate, {
+    strip: { on: strip, onChange: setStrip },
+    pages: { of: "page", page, count: pdf.pageCount, onGo: (n) => go({ page: n, y: 0 }) },
+    zoom: zooming,
+  });
+  const turn = useRef(() => {});
+  turn.current = () => {
+    turning.current = page;
+    rotate?.rotateForward();
+  };
+  const tools = useMemo<EditorTool[]>(
+    () => [
+      ...own,
+      ...viewing,
+      {
+        id: "rotate",
+        label: t("viewer.rotate"),
+        icon: "rotate-cw",
+        group: "zoom",
+        menu: "view",
+        menuOnly: true,
+        run: () => turn.current(),
+      },
+    ],
+    [own, viewing, t],
   );
   useDocument(surfaceId, { tools, outline, goTo });
 
@@ -430,8 +482,6 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     [engine, pdf, go],
   );
 
-  const level = zoomed.zoomLevel;
-  const percent = zoomed.currentZoomLevel * 100;
   return (
     <Frame
       surfaceId={surfaceId}
@@ -447,22 +497,13 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
             count={pdf.pageCount}
             onGo={(n) => go({ page: n, y: 0 })}
           />
-          <ZoomControl
-            t={frameText(t)}
-            zoom={(typeof level === "number" ? percent : level) as Zoom}
-            percent={percent}
-            fits
-            onZoom={(z) => zoom?.requestZoom((typeof z === "number" ? z / 100 : z) as ZoomLevel)}
-          />
+          <ZoomControl t={frameText(t)} {...zooming} />
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label={t("viewer.rotate")}
             title={t("viewer.rotate")}
-            onClick={() => {
-              turning.current = page;
-              rotate?.rotateForward();
-            }}
+            onClick={() => turn.current()}
           >
             <RotateCwIcon />
           </Button>
@@ -489,6 +530,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         <Viewport
           documentId={DOCUMENT}
           data-keeps-scroll=""
+          {...moves}
           className="size-full overflow-auto bg-muted/40 [overflow-anchor:none]"
         >
           <ZoomGestureWrapper documentId={DOCUMENT}>

@@ -3,6 +3,7 @@
 // is unsaved, what a save writes, and what it asks first.
 
 import type { DocxEditorController } from "@extend-ai/react-docx";
+import type { DocumentOutline, EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
@@ -76,6 +77,23 @@ vi.mock("@extend-ai/react-docx", () => ({
     />
   ),
 }));
+
+/** What the viewer told the page. */
+const told = vi.hoisted(() => ({
+  goTo: undefined as GoToPlace | undefined,
+  tools: [] as readonly EditorTool[],
+  outline: undefined as DocumentOutline | undefined,
+}));
+vi.mock("@statewalker/core.shell.browser", async (original) => {
+  const page = await original<typeof import("@statewalker/core.shell.browser")>();
+  return {
+    ...page,
+    useDocument: (id: string, given: Partial<typeof told>) => {
+      Object.assign(told, given);
+      page.useDocument(id, given);
+    },
+  };
+});
 
 afterEach(() => {
   cleanup();
@@ -367,4 +385,40 @@ test("Ctrl+S pressed in the engine's text field, right after typing, saves", asy
   fireEvent.keyDown(field, { key: "s", ctrlKey: true });
   await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
   expect(textOf(write.mock.calls[0]?.[1] as Uint8Array)).toBe("Hello you");
+});
+
+test("the outline marks the entry gone to, until the reader goes elsewhere by any way", async () => {
+  const heading = (text: string) => ({
+    type: "paragraph",
+    style: { headingLevel: 1 },
+    children: [{ type: "text", text }],
+  });
+  shown.editor = {
+    model: { nodes: ["One", "Two", "Three"].map(heading) },
+    isImporting: false,
+    status: "",
+    availableParagraphStyles: [],
+    setDocumentTheme() {},
+  };
+  const run = vi.fn(async (id: string) => (id === CanEdit.id ? { editable: false } : {}));
+  start({ run, content: { read: async () => word("Hello"), write: vi.fn() } } as never);
+  const client = new ClientStub("test");
+  const model = { uri: "resource://notes/marks.docx", title: "marks.docx", rev: "1" };
+  vi.spyOn(client, "model").mockImplementation((() => model) as never);
+  Element.prototype.scrollTo = vi.fn() as never;
+  Element.prototype.scrollBy = vi.fn() as never;
+  render(
+    <DocumentViewer
+      {...({ client, surfaceId: "marks", props: {}, node: {} } as unknown as ComponentProps)}
+    />,
+  );
+  await waitFor(() => expect(told.outline?.entries).toHaveLength(3));
+  const [one, , three] = told.outline?.entries ?? [];
+  act(() => told.outline?.go(three?.id ?? ""));
+  expect(told.outline?.active).toBe(three?.id);
+  act(() => told.tools.find((tool) => tool.id === "next-page")?.run());
+  expect(told.outline?.active).toBe(one?.id);
+  act(() => told.outline?.go(three?.id ?? ""));
+  act(() => told.goTo?.({ section: "One" }));
+  expect(told.outline?.active).toBe(one?.id);
 });

@@ -2,8 +2,8 @@
 // Tree. It changes nothing itself: a menu on each topic, and its keys, run the view's `edit`,
 // which asks in the workbench's dialog for what it needs. A viewer's tree has no menus.
 
-import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
+import type { ClientContext, ClientRenderer, EditorTool } from "@statewalker/core.sdk/client";
+import { runOn, useDocument, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Button,
   DropdownMenu,
@@ -18,7 +18,7 @@ import {
   TreeItemContent,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   SOURCES,
   type SourceRow,
@@ -27,7 +27,7 @@ import {
   WEBSITE,
   WEBSITE_PREFIX,
 } from "../src/api.js";
-import { SiteReader, setPage } from "./reader.js";
+import { nextTools, SiteReader, setPage } from "./reader.js";
 
 interface Branch extends TopicRow {
   under: Branch[];
@@ -53,12 +53,89 @@ const MOVES: Record<string, string> = {
   ArrowLeft: "out",
 };
 
+interface Contents {
+  labels?: Record<string, string>;
+  topics?: TopicRow[];
+  /** The contents' file, when the member may change it. */
+  acts?: { uri?: string }[];
+  /** The site's next step, its pages to read, and what it does when its files change. */
+  next?: { label: string; go: string; at: string }[];
+  read?: { label: string }[];
+  when?: { to: string }[];
+}
+
+const MOVE_ICONS = { up: "arrow-up", down: "arrow-down", in: "arrow-right", out: "arrow-left" };
+
+/** What the menus have of a site's contents: what the view's buttons do, and what the menu of the
+ * topic selected (`at`) does. */
+function toolsOf(
+  model: Contents,
+  at: string | undefined,
+  run: (action: string, input?: Input) => void,
+): EditorTool[] {
+  const t = (key: string) => model.labels?.[`contents.${key}`] ?? key;
+  const tool = (
+    id: string,
+    label: string,
+    [menu, group]: [string, string],
+    icon: string,
+    act: () => void,
+    more: Partial<EditorTool> = {},
+  ): EditorTool => ({ id, label, menu, group, icon, menuOnly: true, run: act, ...more });
+  const topic = (id: string, icon: string, input: Input) =>
+    tool(id, t(id), ["edit", "topic"], icon, () => at && run("edit", { at, ...input }), {
+      enabled: !!at,
+    });
+  const [own] = model.acts ?? [];
+  const [read] = model.read ?? [];
+  const [when] = model.when ?? [];
+  return [
+    ...nextTools(model.next, run),
+    ...(read
+      ? [
+          tool("read", read.label, ["view", "pages"], "globe", () => run("read"), {
+            menuOnly: false,
+          }),
+        ]
+      : []),
+    ...(own
+      ? [
+          tool("add-page", t("add.page"), ["insert", "insert"], "file-plus", () =>
+            run("edit", { do: "add", ...(at ? { at } : {}) }),
+          ),
+          tool("add-section", t("add.section"), ["insert", "insert"], "folder-plus", () =>
+            run("edit", { do: "add", under: "yes", page: "no", ...(at ? { at } : {}) }),
+          ),
+          topic("rename", "pencil", { do: "title" }),
+          topic("describe", "file-text", { do: "describe" }),
+          ...(["up", "down", "in", "out"] as const).map((to) =>
+            topic(to, MOVE_ICONS[to], { do: "move", to }),
+          ),
+          topic("remove", "trash-2", { do: "remove" }),
+          tool("sources", t("sources.change"), ["edit", "site"], "files", () =>
+            run("edit", { do: "sources" }),
+          ),
+          ...(when
+            ? [
+                tool("when", when.to, ["edit", "site"], "refresh-cw", () =>
+                  run("edit", { do: "when" }),
+                ),
+              ]
+            : []),
+          ...(own.uri
+            ? [
+                tool("text", t("text"), ["view", "pages"], "file-text", () =>
+                  run("open", { at: own.uri as string }),
+                ),
+              ]
+            : []),
+        ]
+      : []),
+  ];
+}
+
 export function SiteTopics({ client, surfaceId }: ComponentProps) {
-  const model = useModel(client, surfaceId) as {
-    labels?: Record<string, string>;
-    topics?: TopicRow[];
-    acts?: unknown[];
-  };
+  const model = useModel(client, surfaceId) as Contents;
   const t = (key: string, title = "") =>
     (model.labels?.[`contents.${key}`] ?? key).replace("{title}", title);
   const rows = model.topics ?? [];
@@ -80,6 +157,74 @@ export function SiteTopics({ client, surfaceId }: ComponentProps) {
     root.current?.querySelector<HTMLElement>(`[data-topic="${CSS.escape(at)}"]`)?.focus();
   });
   const edit = (input: Input) => runOn(client, surfaceId, "edit", input);
+
+  const at = rows.find((row) => row.at === selected[0])?.at;
+  const said = JSON.stringify([
+    model.labels,
+    model.acts,
+    model.next,
+    model.read,
+    model.when,
+    model.topics,
+  ]);
+  const tools = useMemo(() => {
+    const [labels, acts, next, read, when] = JSON.parse(said);
+    return toolsOf(
+      {
+        labels: labels ?? undefined,
+        acts: acts ?? [],
+        next: next ?? [],
+        read: read ?? [],
+        when: when ?? [],
+      },
+      at,
+      (action, input = {}) => runOn(client, surfaceId, action, input),
+    );
+  }, [said, at, client, surfaceId]);
+  const [wanted, setWanted] = useState<{ at: string }>();
+  useEffect(() => {
+    if (!wanted) return;
+    // once the topics it is under are open
+    const frame = requestAnimationFrame(() => {
+      const item = root.current?.querySelector<HTMLElement>(
+        `[data-topic="${CSS.escape(wanted.at)}"]`,
+      );
+      item?.scrollIntoView({ block: "nearest" });
+      item?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [wanted]);
+  const outline = useMemo(() => {
+    const topics = (JSON.parse(said)[5] ?? []) as TopicRow[];
+    interface Entry {
+      id: string;
+      label: string;
+      children: Entry[];
+    }
+    const entries = (list: readonly Branch[]): Entry[] =>
+      list.map((b) => ({ id: b.at, label: b.title, children: entries(b.under) }));
+    return {
+      entries: entries(treeOf(topics)),
+      ...(at ? { active: at } : {}),
+      go(to: string) {
+        // the topics it is under are opened first
+        const i = topics.findIndex((row) => row.at === to);
+        const above = new Set<string>();
+        let depth = topics[i]?.depth ?? 0;
+        for (let n = i - 1; n >= 0 && depth > 0; n--) {
+          const row = topics[n] as TopicRow;
+          if (row.depth < depth) {
+            above.add(row.at);
+            depth = row.depth;
+          }
+        }
+        setClosed((closed) => closed.filter((c) => !above.has(c)));
+        setSelected([to]);
+        setWanted({ at: to });
+      },
+    };
+  }, [said, at, setClosed, setSelected]);
+  useDocument(surfaceId, { tools, outline });
 
   const onKeyDown = (e: KeyboardEvent) => {
     const at = (e.target as HTMLElement).closest<HTMLElement>("[data-topic]");

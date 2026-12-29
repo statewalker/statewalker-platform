@@ -49,6 +49,12 @@
       "import": "./dist/render.js",
       "default": "./dist/render.js"
     },
+    "./formatting": {
+      "source": "./src/formatting.ts",
+      "types": "./dist/formatting.d.ts",
+      "import": "./dist/formatting.js",
+      "default": "./dist/formatting.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",

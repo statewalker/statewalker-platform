@@ -1,7 +1,8 @@
 // The markdown fragment's client half: `MarkdownEditor`, the source in CodeMirror
 // (@statewalker/system.files/code-editor) beside its preview, live with what is typed (marked, ./render.ts: raw HTML shown
-// as text, only safe links). Three layouts, Edit, Split and Preview, the person's choice, kept by
-// this browser. The text is the view object's draft field, shared by every connection; Mod-S
+// as text, only safe links). Three layouts, Edit, Split and Preview, chosen in the page's toolbox
+// and View menu, kept by this browser. The preview runs the text's live cells where the page can
+// (@statewalker/system.files/cells). The text is the view object's draft field, shared by every connection; Mod-S
 // runs `save`. In the preview, a link to another file opens it (system.files/open), an image next to the
 // document is read through the runtime, a link to a heading scrolls to it, and a todo's box ticks
 // the line it came from (./tasks.ts), as typing there would.
@@ -11,8 +12,6 @@
 // token as the runtime's, over the runtime's read command `OutlineOf`; memoized per resource, so
 // it recomputes when the runtime reports the note changed.
 
-import { EditorSelection } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
 import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.sdk";
 import {
   type ClientElement,
@@ -24,6 +23,7 @@ import {
 } from "@statewalker/core.sdk/client";
 import { headingAt } from "@statewalker/system.files/addresses";
 import { OpenResource } from "@statewalker/system.files/api";
+import { cellsDrawer } from "@statewalker/system.files/cells";
 import { createCodeEditor, labelOf, languageOf } from "@statewalker/system.files/code-editor";
 import {
   ID,
@@ -34,10 +34,21 @@ import {
   Outline,
   OutlineOf,
 } from "./api.js";
+import { formatting, formattingKeys } from "./formatting.js";
 import { createRenderer, headingSources, placesOf } from "./render.js";
 import { tick, todoLines } from "./tasks.js";
 
 type Layout = "edit" | "split" | "preview";
+const LAYOUTS: readonly (readonly [Layout, icon: string])[] = [
+  ["edit", "pencil"],
+  ["split", "columns-2"],
+  ["preview", "eye"],
+];
+const layoutsOf = (p: MarkdownEditorProps): Record<Layout, string> => ({
+  edit: p.editLabel || "Edit",
+  split: p.splitLabel || "Split",
+  preview: p.previewLabel || "Preview",
+});
 const LAYOUT_KEY = "pm.markdown.layout";
 const IMAGE_TYPES: Record<string, string> = {
   png: "image/png",
@@ -69,10 +80,13 @@ function preview(
   uri: string,
   context: InstanceContext,
   onTick?: (shown: string, line: number, done: boolean) => void,
-  options: { remote?: boolean } = {},
+  { remote, cells }: { remote?: boolean; cells?: "ask" | "run" } = {},
 ) {
   const element = el("div", "sw-markdown min-w-0");
-  const render = createRenderer(uri, { embeds: !!context.embed, ...options });
+  /** Where its cells run: beside it, in the page. */
+  const host = el("div", "sw-markdown contents");
+  const live = cells && cellsDrawer()?.({ ask: cells === "ask", host });
+  const render = createRenderer(uri, { embeds: !!context.embed, remote, cells: !!live });
   const places = placesOf((at, slot) => context.embed?.(at, slot) ?? (() => undefined));
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Whether `node` is of this text, and not of a view shown among it. */
@@ -85,7 +99,7 @@ function preview(
   const HEADINGS = "h1, h2, h3, h4, h5, h6";
   const boxes = () => own<HTMLInputElement>("input[type=checkbox]");
   /** Each todo's box ticks its line; all stay read-only if they are not the todos found. */
-  const live = (text: string) => {
+  const tickable = (text: string) => {
     if (!onTick) return;
     const lines = todoLines(text);
     const drawn = boxes();
@@ -94,6 +108,8 @@ function preview(
       const line = lines[i];
       if (line === undefined) return;
       box.disabled = false;
+      // as the text has it: one ticked on a text that moved on is as it was
+      box.checked = box.defaultChecked;
       const said = [...(box.closest("li")?.childNodes ?? [])].filter(
         (n) => !/^(UL|OL)$/.test(n.nodeName),
       );
@@ -104,19 +120,40 @@ function preview(
           .join("")
           .trim(),
       );
-      box.addEventListener("change", () => onTick(text, line, box.checked));
+      box.onchange = () => onTick(text, line, box.checked);
     });
+  };
+  /** What each part drawn was made of, in the order of `element`'s children. */
+  let parts: string[] = [];
+  /** Draws `html`, the parts that are the same staying as they are: a picture, a cell's frame or a
+   * view would load again. */
+  const draw = (html: string) => {
+    const made = document.createElement("template");
+    made.innerHTML = html;
+    const fresh = [...made.content.childNodes];
+    const next = fresh.map((n) => (n instanceof Element ? n.outerHTML : (n.textContent ?? "")));
+    const least = Math.min(next.length, parts.length);
+    let start = 0;
+    while (start < least && next[start] === parts[start]) start++;
+    let end = 0;
+    while (end < least - start && next.at(-1 - end) === parts.at(-1 - end)) end++;
+    const old = [...element.childNodes];
+    const after = old[old.length - end] ?? null;
+    for (const node of old.slice(start, old.length - end)) node.remove();
+    for (const node of fresh.slice(start, fresh.length - end)) element.insertBefore(node, after);
+    parts = next;
   };
   const now = (text: string) => {
     clearTimeout(timer);
     // drawn anew: the box just ticked by keyboard keeps the focus
     const focused = boxes().indexOf(document.activeElement as HTMLInputElement);
-    element.innerHTML = render(text);
-    live(text);
+    draw(render(text));
+    tickable(text);
     places.drawn(element);
+    live?.show(text, [...element.querySelectorAll<HTMLElement>(":scope > [data-cell]")]);
     if (focused >= 0) boxes()[focused]?.focus();
     for (const h of own(HEADINGS)) h.id = slug(h.textContent ?? "");
-    for (const img of own<HTMLImageElement>("img[data-file-src]")) {
+    for (const img of own<HTMLImageElement>("img[data-file-src]:not([src])")) {
       const src = img.dataset.fileSrc ?? "";
       const type = IMAGE_TYPES[src.split(".").pop()?.toLowerCase() ?? ""] ?? "image/png";
       void context.content
@@ -150,6 +187,7 @@ function preview(
   let wanted: string | undefined;
   const made = {
     element,
+    host,
     now(next: string) {
       text = next;
       now(text);
@@ -176,6 +214,7 @@ function preview(
     dispose() {
       clearTimeout(timer);
       places.dispose();
+      live?.dispose();
     },
   };
   return made;
@@ -192,52 +231,6 @@ export function contributes(link: RuntimeLink) {
         headings: () => resource.memo(`${ID}/outline`, () => headings({ uri: resource.uri })),
       }),
     }),
-  ];
-}
-
-/** The Format menu: marks around the selection, taken off when it has them already. */
-export function formatting(view: () => EditorView): EditorTool[] {
-  const around =
-    (before: string, after = before) =>
-    () => {
-      const editor = view();
-      const { state } = editor;
-      editor.dispatch(
-        state.changeByRange(({ from, to }) => {
-          const has =
-            state.sliceDoc(from - before.length, from) === before &&
-            state.sliceDoc(to, to + after.length) === after;
-          const shift = has ? -before.length : before.length;
-          return {
-            changes: has
-              ? [
-                  { from: from - before.length, to: from },
-                  { from: to, to: to + after.length },
-                ]
-              : [
-                  { from, insert: before },
-                  { from: to, insert: after },
-                ],
-            range: EditorSelection.range(from + shift, to + shift),
-          };
-        }),
-        { userEvent: "input", scrollIntoView: true },
-      );
-      editor.focus();
-    };
-  const tool = (id: string, english: string, icon: string, run: () => void): EditorTool => ({
-    id,
-    label: [`tools.${id}`, english],
-    icon,
-    group: "format",
-    menu: "format",
-    run,
-  });
-  return [
-    tool("bold", "Bold", "bold", around("**")),
-    tool("italic", "Italic", "italic", around("_")),
-    tool("code", "Code", "code", around("`")),
-    tool("link", "Link", "link", around("[", "](https://)")),
   ];
 }
 
@@ -271,33 +264,64 @@ export function activate(renderer: ClientRenderer): void {
       const text = props.text ?? "";
       const element = el("div", "flex flex-col gap-2");
       element.dataset.markdownEditor = "";
-      const bar = el("div", "inline-flex w-fit rounded-md border bg-muted p-0.5");
-      bar.setAttribute("role", "tablist");
       const panes = el("div", "sw-fill grid min-h-64 gap-3");
       const source = el("div", "min-w-0 overflow-hidden rounded-md border");
-      const shown = preview(props.uri, context, (was, line, done) => {
-        const change = was === draft.text ? tick(was, line, done) : undefined;
-        const { doc } = editor.view.state;
-        const at = change && change.line < doc.lines ? doc.line(change.line + 1) : undefined;
-        // as if typed there: sent, saved after the pause, and undone by Undo; never on a line
-        // that is not the todo's
-        if (change && at?.text === change.of) {
-          const from = at.from + change.column;
-          editor.view.dispatch({ changes: { from, to: from + 1, insert: change.insert } });
-        }
-        // drawn at once, so that the next box ticked is of the text as it is now (and one ticked
-        // after the text moved on shows it first)
-        shown.now(draft.text);
-      });
+      const shown = preview(
+        props.uri,
+        context,
+        (was, line, done) => {
+          const change = was === draft.text ? tick(was, line, done) : undefined;
+          const { doc } = editor.view.state;
+          const at = change && change.line < doc.lines ? doc.line(change.line + 1) : undefined;
+          // as if typed there: sent, saved after the pause, and undone by Undo; never on a line
+          // that is not the todo's
+          if (change && at?.text === change.of) {
+            const from = at.from + change.column;
+            editor.view.dispatch({ changes: { from, to: from + 1, insert: change.insert } });
+          }
+          // drawn at once, so that the next box ticked is of the text as it is now (and one ticked
+          // after the text moved on shows it first)
+          shown.now(draft.text);
+        },
+        { cells: props.cells === "run" ? "run" : "ask" },
+      );
       shown.element.classList.add("overflow-auto", "rounded-md", "border", "px-6", "py-4");
       shown.element.dataset.preview = "";
       panes.append(source, shown.element);
-      element.append(bar, panes);
+      element.append(panes, shown.host);
 
       const draft = draftText(context, "text", text, (t) => {
         editor.setText(t);
         shown.later(t);
       });
+      let labels = layoutsOf(props);
+      const saved = localStorage.getItem(LAYOUT_KEY) as Layout | null;
+      let layout: Layout = saved && saved in labels ? saved : "split";
+      /** The editor's own tools, and with them the layouts: which one is on changes with neither. */
+      let told: readonly EditorTool[] = [];
+      const tell = () =>
+        context.tools?.([
+          ...told,
+          ...LAYOUTS.map(
+            ([id, icon]): EditorTool => ({
+              id: `layout-${id}`,
+              label: labels[id],
+              icon,
+              group: "layout",
+              menu: "view",
+              pressed: layout === id,
+              run: () => show(id),
+            }),
+          ),
+        ]);
+      const show = (to: Layout) => {
+        layout = to;
+        localStorage.setItem(LAYOUT_KEY, to);
+        source.hidden = to === "preview";
+        shown.element.hidden = to === "edit";
+        panes.classList.toggle("md:grid-cols-2", to === "split");
+        tell();
+      };
       const editor = createCodeEditor(
         source,
         text,
@@ -315,7 +339,11 @@ export function activate(renderer: ClientRenderer): void {
         {
           label: labelOf(props.uri),
           state: context.state,
-          tools: (tools) => context.tools?.(tools),
+          extensions: [formattingKeys],
+          tools: (tools) => {
+            told = tools;
+            tell();
+          },
           more: formatting(() => editor.view),
           places: (go) =>
             context.places?.((place) => {
@@ -338,42 +366,14 @@ export function activate(renderer: ClientRenderer): void {
       );
       shown.now(text);
 
-      const buttons = new Map<Layout, HTMLButtonElement>();
-      const labels = (p: MarkdownEditorProps): Record<Layout, string> => ({
-        edit: p.editLabel || "Edit",
-        split: p.splitLabel || "Split",
-        preview: p.previewLabel || "Preview",
-      });
-      const show = (layout: Layout) => {
-        localStorage.setItem(LAYOUT_KEY, layout);
-        source.hidden = layout === "preview";
-        shown.element.hidden = layout === "edit";
-        panes.classList.toggle("md:grid-cols-2", layout === "split");
-        for (const [id, b] of buttons) {
-          const on = id === layout;
-          b.setAttribute("aria-selected", String(on));
-          b.className = `rounded-sm px-2.5 py-1 text-xs font-medium ${on ? "bg-background shadow-xs" : "text-muted-foreground hover:text-foreground"}`;
-        }
-      };
-      for (const [id, label] of Object.entries(labels(props)) as [Layout, string][]) {
-        const b = el("button", "");
-        b.type = "button";
-        b.setAttribute("role", "tab");
-        b.dataset.layout = id;
-        b.textContent = label;
-        b.addEventListener("click", () => show(id));
-        buttons.set(id, b);
-        bar.append(b);
-      }
-      const saved = localStorage.getItem(LAYOUT_KEY) as Layout | null;
-      show(saved && buttons.has(saved) ? saved : "split");
+      show(layout);
 
       return {
         element,
         update(next) {
           draft.remote(next.text ?? "");
-          for (const [id, label] of Object.entries(labels(next as unknown as MarkdownEditorProps)))
-            (buttons.get(id as Layout) as HTMLButtonElement).textContent = label;
+          labels = layoutsOf(next as unknown as MarkdownEditorProps);
+          tell();
         },
         dispose() {
           draft.flush();
@@ -383,6 +383,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "editLabel", "splitLabel", "previewLabel"],
+    ["text", "uri", "editLabel", "splitLabel", "previewLabel", "cells"],
   );
 }

@@ -7,6 +7,7 @@ export default defineConfig({
     "src/server.ts",
     "src/client.ts",
     "src/render.ts",
+    "src/formatting.ts",
     "src/l10n/index.ts",
   ],
   unbundle: true,

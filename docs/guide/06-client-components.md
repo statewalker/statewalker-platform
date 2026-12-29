@@ -91,7 +91,7 @@ From `fragments/org.statewalker.notes/client/client.tsx`:
 
 ```tsx
 export function NoteEditor({ client, surfaceId }: ComponentProps) {
-  const labels = (useModel(client, surfaceId).labels ?? {}) as Record<string, string>;
+  const { labels = {}, notes, actions } = useModel(client, surfaceId) as Model;
   // …
   const add = () => {
     const value = editor.current?.view.state.doc.toString() ?? "";
@@ -143,9 +143,10 @@ label, an icon, a key and what it `run`s, whether it is `enabled` or `pressed`, 
 also in (`edit`, `format`, ...; `menuOnly` keeps it out of the toolbox). While that view is the one
 worked in, the page draws them in the toolbox under the menu bar and in the menus, and runs their
 keys; with another document they are that one's, and with none the toolbox and the editor's own
-menus are gone, and Undo and Redo are greyed. A click in a side panel changes nothing. A key pressed
+menus are gone, and Undo and Redo are greyed. Whatever a view's own buttons do is among its tools: a
+person finds it in the menus. A click in a side panel changes nothing. A key pressed
 in a document is never the shortcut of a file selected in the explorer. `createCodeEditor` has a
-`tools` option for Undo, Redo, Find and Save, and `more` for an editor's own. A React component of
+`tools` option for Save, Undo, Redo, Find, Go to Line and the folds, and `more` for an editor's own. A React component of
 the page's tree calls `useDocument(surfaceId, { tools, outline, goTo })` instead, and puts controls that
 are more than buttons (a zoom, a page number) in `<ToolControls surfaceId={surfaceId}>`, both from
 `@statewalker/core.shell.browser`.

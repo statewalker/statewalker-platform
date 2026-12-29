@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // The website a site is read as (jsdom): what its address answers, and the frame around it.
 
+import type { DocumentOutline, EditorTool } from "@statewalker/core.sdk/client";
 import type { Session } from "@statewalker/fragment.peershare/session";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Opener, SiteReader, setOpener, setPage } from "../client/reader.js";
 import { bodyOf, serveSite, type Website } from "../client/website.js";
@@ -122,6 +123,40 @@ function draw(model: object) {
     rerender(<SiteReader {...props} props={{}} />);
   };
 }
+
+/** What the reader told the page of its document. */
+const told = vi.hoisted(() => ({
+  tools: [] as readonly EditorTool[],
+  outline: undefined as DocumentOutline | undefined,
+}));
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<typeof import("@statewalker/core.shell.browser")>()),
+  useDocument: (_id: string, document: typeof told) => void Object.assign(told, document),
+}));
+
+test("the outline lists the pages, marks the one shown, and turns the frame to another", async () => {
+  let handler: ((r: Request) => Promise<Response>) | undefined;
+  setOpener(() => async (_, h) => {
+    handler = h;
+    return { url: (path: string) => `http://ps-y.localhost${path}` } as Session;
+  });
+  setPage({ content: { read: reach().read }, run: vi.fn() } as never);
+  draw({ name: "Works", session: "y", version: "1", pages: site.pages });
+  const src = () => document.querySelector("iframe")?.getAttribute("src");
+  await waitFor(() => expect(told.outline?.entries).toHaveLength(site.pages.length));
+  const [first, , last] = told.outline?.entries ?? [];
+  expect(told.outline?.active).toBe(first?.id);
+  expect(told.tools.map((tool) => tool.id)).toEqual(["window"]);
+  await act(async () => told.outline?.go(String(last?.id)));
+  expect(src()).toBe(`http://ps-y.localhost${last?.id}`);
+  const [, summer] = site.pages;
+  await act(async () => {
+    await handler?.(new Request("http://ps-y.localhost/%C3%A9t%C3%A9%20plan.md"));
+  });
+  expect(told.outline?.entries.find((e) => e.id === told.outline?.active)?.label).toBe(
+    summer?.title,
+  );
+});
 
 test("the frame shows the site, and stays on its page when the site is written again", async () => {
   let handler: ((r: Request) => Promise<Response>) | undefined;

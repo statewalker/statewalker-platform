@@ -2,7 +2,7 @@
 // theme, and the frame around an engine (a bar with the page number and the zoom, a strip of
 // thumbnails, a message instead of the file).
 
-import type { ClientContext } from "@statewalker/core.sdk/client";
+import type { ClientContext, EditorTool } from "@statewalker/core.sdk/client";
 import { ToolControls, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
@@ -242,10 +242,124 @@ export function PageControl(p: {
   );
 }
 
+/** What the reader asked to see (an outline's entry, a slide), kept until they move the file
+ * themselves: near the file's end it cannot come to the top, and what is there instead would be
+ * taken for it. `moves` goes on the element the file scrolls in. */
+export function useAsked<T>() {
+  const [asked, ask] = useState<T>();
+  const moves = useMemo(() => {
+    const moved = () => ask(undefined);
+    return {
+      onWheelCapture: moved,
+      onTouchMoveCapture: moved,
+      onPointerDownCapture: moved,
+      onKeyDownCapture: moved,
+    };
+  }, []);
+  return { asked, ask, moves };
+}
+
 export type Zoom = number | "automatic" | "fit-width" | "fit-page";
 export const isZoom = (v: unknown): v is Zoom =>
   typeof v === "number" ? v > 0 : ["automatic", "fit-width", "fit-page"].includes(v as string);
 const STEPS = [25, 50, 75, 100, 125, 150, 200, 300, 400];
+
+const lower = (percent: number) => STEPS.filter((s) => s < Math.round(percent)).at(-1);
+const higher = (percent: number) => STEPS.find((s) => s > Math.round(percent));
+
+/** The controls of the toolbox as entries of the View menu: the same words, the same acts. */
+export function useViewTools(
+  t: Translate,
+  controls: {
+    strip?: { on: boolean; onChange(on: boolean): void };
+    pages?: { of: "page" | "slide"; page: number; count: number; onGo(page: number): void };
+    zoom: { zoom: Zoom; percent: number; fits?: boolean; onZoom(zoom: Zoom): void };
+  },
+): readonly EditorTool[] {
+  const live = useRef(controls);
+  live.current = controls;
+  const { strip, pages, zoom } = controls;
+  const on = strip?.on;
+  const of = pages?.of;
+  const first = !pages || pages.page <= 1;
+  const last = !pages || pages.page >= pages.count;
+  const [down, up] = [lower(zoom.percent), higher(zoom.percent)];
+  const { fits, zoom: level } = zoom;
+  return useMemo(() => {
+    const tool = (
+      group: string,
+      id: string,
+      key: LabelKey,
+      icon: string | undefined,
+      run: () => void,
+      more: Partial<EditorTool> = {},
+    ): EditorTool => ({
+      id,
+      label: t(key),
+      ...(icon ? { icon } : {}),
+      group,
+      menu: "view",
+      menuOnly: true,
+      run,
+      ...more,
+    });
+    const step = (by: number) => () => {
+      const now = live.current.pages;
+      now?.onGo(Math.min(now.count, Math.max(1, now.page + by)));
+    };
+    const to = (level: Zoom | undefined) => () =>
+      level === undefined ? undefined : live.current.zoom.onZoom(level);
+    return [
+      ...(on === undefined
+        ? []
+        : [
+            tool(
+              "pages",
+              "thumbnails",
+              "viewer.thumbnails",
+              "panel-left",
+              () => live.current.strip?.onChange(!on),
+              { pressed: on },
+            ),
+          ]),
+      ...(of
+        ? [
+            tool(
+              "pages",
+              "previous-page",
+              of === "slide" ? "viewer.previousSlide" : "viewer.previousPage",
+              "chevron-left",
+              step(-1),
+              { enabled: !first },
+            ),
+            tool(
+              "pages",
+              "next-page",
+              of === "slide" ? "viewer.nextSlide" : "viewer.nextPage",
+              "chevron-right",
+              step(1),
+              { enabled: !last },
+            ),
+          ]
+        : []),
+      tool("zoom", "zoom-in", "viewer.zoomIn", "zoom-in", to(up), { enabled: up !== undefined }),
+      tool("zoom", "zoom-out", "viewer.zoomOut", "zoom-out", to(down), {
+        enabled: down !== undefined,
+      }),
+      tool("zoom", "zoom-100", "viewer.actualSize", undefined, to(100)),
+      ...(fits
+        ? [
+            tool("zoom", "fit-width", "viewer.fitWidth", undefined, to("fit-width"), {
+              pressed: level === "fit-width",
+            }),
+            tool("zoom", "fit-page", "viewer.fitPage", undefined, to("fit-page"), {
+              pressed: level === "fit-page",
+            }),
+          ]
+        : []),
+    ];
+  }, [t, on, of, first, last, down, up, fits, level]);
+}
 
 /** Zoom out, the level, zoom in. `percent` is the level in force (a fitted one's too). */
 export function ZoomControl(p: {
@@ -256,8 +370,8 @@ export function ZoomControl(p: {
   onZoom(zoom: Zoom): void;
 }) {
   const percent = Math.round(p.percent);
-  const down = STEPS.filter((s) => s < percent).at(-1);
-  const up = STEPS.find((s) => s > percent);
+  const down = lower(percent);
+  const up = higher(percent);
   const fitted = p.zoom === "fit-width" || p.zoom === "fit-page";
   return (
     <div className="flex items-center gap-1">

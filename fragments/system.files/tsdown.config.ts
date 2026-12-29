@@ -5,6 +5,7 @@ export default defineConfig({
     "src/index.ts",
     "src/api.ts",
     "src/addresses.ts",
+    "src/cells.ts",
     "src/embedded-calls.ts",
     "src/embeds.ts",
     "src/server.ts",

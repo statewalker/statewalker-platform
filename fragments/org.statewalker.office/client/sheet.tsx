@@ -21,6 +21,8 @@ import {
   type Translate,
   useDark,
   useFile,
+  useViewTools,
+  type Zoom,
   ZoomControl,
 } from "./frame.js";
 
@@ -68,7 +70,7 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
         bar={<SheetZoom surfaceId={surfaceId} t={t} />}
         foot={<SheetTabs />}
       >
-        <SheetOutline surfaceId={surfaceId} rows={book.rows} />
+        <SheetDocument surfaceId={surfaceId} t={t} rows={book.rows} />
         <XlsxViewer
           className="min-h-0 min-w-0 flex-1"
           height="100%"
@@ -87,39 +89,48 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
   );
 }
 
-function SheetZoom({ surfaceId, t }: { surfaceId: string; t: Translate }) {
+/** The zoom in force, and how to change it, which the view keeps. */
+function useSheetZoom(surfaceId: string) {
   const { zoomScale, setZoomScale } = useXlsxViewerZoom();
-  const { tabs } = useXlsxViewer();
-  const [kept, keep] = useViewState(surfaceId, "zoom", 0);
-  const read = tabs.length > 0;
-  const wanted = useRef(kept);
-  const set = useRef(setZoomScale);
-  set.current = setZoomScale;
-  // the zoom it was left at, once the engine read the workbook
-  useEffect(() => {
-    if (!read || !wanted.current) return;
-    set.current(wanted.current);
-    wanted.current = 0;
-  }, [read]);
-  return (
-    <ZoomControl
-      t={t}
-      zoom={zoomScale}
-      percent={zoomScale}
-      onZoom={(zoom) => {
-        if (typeof zoom !== "number") return;
-        setZoomScale(zoom);
-        keep(zoom);
-      }}
-    />
-  );
+  const [, keep] = useViewState(surfaceId, "zoom", 0);
+  const onZoom = (zoom: Zoom) => {
+    if (typeof zoom !== "number") return;
+    setZoomScale(zoom);
+    keep(zoom);
+  };
+  return { zoom: zoomScale, percent: zoomScale, onZoom };
 }
 
-/** What the page knows of a workbook: its Outline, which lists its sheets, and how to go to rows of
- * one. */
-function SheetOutline({ surfaceId, rows }: { surfaceId: string; rows?: string[][] }) {
+function SheetZoom({ surfaceId, t }: { surfaceId: string; t: Translate }) {
+  return <ZoomControl t={t} {...useSheetZoom(surfaceId)} />;
+}
+
+/** What the page knows of a workbook: its entries of the View menu, its Outline, which lists its
+ * sheets, and how to go to rows of one. */
+function SheetDocument({
+  surfaceId,
+  t,
+  rows,
+}: {
+  surfaceId: string;
+  t: Translate;
+  rows?: string[][];
+}) {
+  const zoom = useSheetZoom(surfaceId);
+  const tools = useViewTools(t, { zoom });
+  const [leftAt] = useViewState(surfaceId, "zoom", 0);
+  const zoomed = useRef(leftAt);
+  const setZoom = useRef(zoom.onZoom);
+  setZoom.current = zoom.onZoom;
   const { tabs, activeTabIndex, setActiveTabIndex, highlightRanges } = useXlsxViewer();
   const names = tabs.map((tab) => tab.name).join("\n");
+  // the zoom it was left at, once the engine read the workbook
+  const read = tabs.length > 0;
+  useEffect(() => {
+    if (!read || !zoomed.current) return;
+    setZoom.current(zoomed.current);
+    zoomed.current = 0;
+  }, [read]);
   // the engine gives new functions as it draws: the last one is called
   const show = useRef(setActiveTabIndex);
   show.current = setActiveTabIndex;
@@ -159,7 +170,7 @@ function SheetOutline({ surfaceId, rows }: { surfaceId: string; rows?: string[][
     },
     [names, rows],
   );
-  useDocument(surfaceId, { outline, goTo: names ? goTo : undefined });
+  useDocument(surfaceId, { tools, outline, goTo: names ? goTo : undefined });
   return null;
 }
 

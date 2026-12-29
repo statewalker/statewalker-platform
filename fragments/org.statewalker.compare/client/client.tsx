@@ -5,13 +5,13 @@
 import { goToNextChunk, goToPreviousChunk, MergeView } from "@codemirror/merge";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
+import type { ClientContext, ClientRenderer, EditorTool } from "@statewalker/core.sdk/client";
 import { ToolControls, useDocument, useModel } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import { codeAppearance, languageOf } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { COMPARISON, ReadSide, type Side, type SideText } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 
@@ -34,8 +34,9 @@ type Reading =
 export function FileComparison({ client, surfaceId }: ComponentProps) {
   const { before, after, rev, labels } = useModel(client, surfaceId) as Model;
   const t = (key: LabelKey) => labels?.[key] ?? LABELS[key];
-  // a key pressed here is not for the file selected in the explorer
-  useDocument(surfaceId, {});
+  // with tools or without: a key pressed here is not for the file selected in the explorer
+  const [tools, setTools] = useState<readonly EditorTool[]>();
+  useDocument(surfaceId, { tools });
   const [reading, setReading] = useState<Reading>({ status: "loading" });
   const sides = JSON.stringify([before, after]);
   useEffect(() => {
@@ -78,6 +79,7 @@ export function FileComparison({ client, surfaceId }: ComponentProps) {
       after={reading.after}
       labels={[before.label ?? t("compare.now"), after.label ?? t("compare.now")]}
       t={t}
+      onTools={setTools}
     />
   );
 }
@@ -110,6 +112,8 @@ function Sides(p: {
   after: SideText;
   labels: [string, string];
   t(key: LabelKey): string;
+  /** Hears the comparison's entries of the menus. */
+  onTools(tools: readonly EditorTool[] | undefined): void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const merge = useRef<MergeView>(null);
@@ -152,6 +156,29 @@ function Sides(p: {
     const editor = merge.current?.b;
     if (editor) to(editor);
   };
+  const [previous, next] = [p.t("compare.previous"), p.t("compare.next")];
+  const { onTools } = p;
+  const step = useRef(go);
+  step.current = go;
+  const tools = useMemo<EditorTool[]>(
+    () =>
+      [
+        { id: "previous-change", label: previous, icon: "arrow-up", to: goToPreviousChunk },
+        { id: "next-change", label: next, icon: "arrow-down", to: goToNextChunk },
+      ].map(({ to, ...tool }) => ({
+        ...tool,
+        group: "changes",
+        menu: "view",
+        menuOnly: true,
+        enabled: !!count,
+        run: () => step.current(to),
+      })),
+    [previous, next, count],
+  );
+  useEffect(() => {
+    onTools(tools);
+    return () => onTools(undefined);
+  }, [onTools, tools]);
   return (
     <div className="sw-fill flex min-w-0 flex-col overflow-hidden">
       <ToolControls surfaceId={p.surfaceId}>
