@@ -9,6 +9,10 @@ export type LinkState = "connected" | "connecting" | "offline" | "ended";
 const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 10_000;
 
+/** What a connection calls when it closed; `moved`: the page closed it to open it again under its
+ * new session, so at once and without a word to the person. */
+export type Closed = (moved?: boolean) => void;
+
 interface Line {
   state: LinkState;
   attempt(): Promise<void>;
@@ -27,7 +31,7 @@ export class PageLink {
 
   /** Opens a connection and keeps it open. `open` is given what to call when it closes, and
    * whether it was open before. The first failure is the caller's: the page did not start. */
-  async keep(open: (closed: () => void, again: boolean) => Promise<void>): Promise<void> {
+  async keep(open: (closed: Closed, again: boolean) => Promise<void>): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let delay = FIRST_RETRY_MS;
     let trying = false;
@@ -36,7 +40,8 @@ export class PageLink {
       timer = setTimeout(() => void line.attempt(), delay);
       delay = Math.min(delay * 2, LAST_RETRY_MS);
     };
-    const closed = () => {
+    const closed: Closed = (moved) => {
+      if (moved) return void line.attempt();
       this.set(line, "connecting");
       delay = FIRST_RETRY_MS;
       later();

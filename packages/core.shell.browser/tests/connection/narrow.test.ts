@@ -88,3 +88,46 @@ test("revoke sends the narrowed token to the runtime's revoke, under the page's 
   // and the session token itself still holds
   expect(authorize(session, PUBLIC, facts("org.statewalker.notes/list", revoked))).toBe("alice");
 });
+
+test("outlives the page's session: the next one is narrowed, and revoking ends both", async () => {
+  let session = issueToken(SECRET, "alice");
+  const calls: { token: string; method: string; args: unknown[] }[] = [];
+  const narrow = narrower({
+    token: async () => session,
+    call: async (token, method, ...args) => {
+      calls.push({ token, method, args });
+    },
+  });
+  const link = await narrow("granted({c0}); check if command($c), granted($c);", {
+    c0: "org.statewalker.notes/list",
+  });
+  await link.run("org.statewalker.notes/list");
+  session = issueToken(SECRET, "alice"); // the page signed in again
+  await link.run("org.statewalker.notes/list");
+  const [first, second] = calls.map((c) => c.token) as [string, string];
+  expect(second).not.toBe(first);
+  expect(second).not.toBe(session);
+  expect(() => authorize(second, PUBLIC, facts("org.statewalker.notes/add"))).toThrow(
+    /may not run/,
+  );
+  await link.revoke();
+  expect(calls.slice(2)).toEqual([
+    { token: session, method: "revoke", args: [first] },
+    { token: session, method: "revoke", args: [second] },
+  ]);
+  // revoked, it takes no other session
+  session = issueToken(SECRET, "alice");
+  await link.run("org.statewalker.notes/list");
+  expect(calls.at(-1)?.token).toBe(second);
+});
+
+test("revoking a link whose token expired is done; another failure is told", async () => {
+  let status = 401;
+  const narrow = narrower({
+    token: async () => issueToken(SECRET, "alice"),
+    call: () => Promise.reject(Object.assign(new Error("refused"), { status })),
+  });
+  await (await narrow("check if true;")).revoke();
+  status = 500;
+  await expect((await narrow("check if true;")).revoke()).rejects.toThrow("refused");
+});
