@@ -3,8 +3,9 @@
 // it, being shared between members: the page asks (`FilesInfo`, as its member) about the files it
 // shows, again whenever the model's `info` changes, at most four times a second.
 //
-//   RowInfo      a row's badge (its heaviest status) and its progress bar
-//   FileDetails  every status with its command, the fields and the preview, in File Properties
+//   RowInfo      a row's badge (its heaviest status), its marks and its progress bar
+//   FileDetails  every status with its command, the marks, the fields and the preview, in File
+//                Properties
 
 import { runOn, useModel, useT } from "@statewalker/core.shell.browser";
 import { run } from "@statewalker/core.shell.browser/connection";
@@ -13,6 +14,9 @@ import {
   cn,
   Icon,
   PointMenu,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Progress as ProgressBar,
 } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -21,6 +25,7 @@ import {
   type FileStatusEntry,
   FilesInfo,
   MAX_INFO,
+  type Mark,
   type Preview,
   type Progress,
   type Severity,
@@ -167,6 +172,94 @@ function Bar({ progress, className }: { progress: Progress; className?: string }
   );
 }
 
+const timeOf = (at: number) =>
+  new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(at);
+
+/** What a mark tells: its lines, a value that names another file as a link to it, and its
+ * buttons. */
+function MarkDetails({ mark, run }: { mark: Mark; run(what: Run): void }) {
+  return (
+    <>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {mark.lines.map(({ title, value, time, run: shows }) => {
+          const told = time === undefined ? (value ?? "") : timeOf(time);
+          return (
+            <div key={title} className="contents">
+              <dt className="text-muted-foreground">{title}</dt>
+              <dd className="min-w-0 break-words">
+                {shows ? (
+                  <button
+                    type="button"
+                    className="text-start text-primary underline underline-offset-2"
+                    onClick={() => run(shows)}
+                  >
+                    {told}
+                  </button>
+                ) : (
+                  told
+                )}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      {mark.actions.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          {mark.actions.map((action) => (
+            <RunButton key={action.title} run={action} onRun={run} />
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** A mark as a small icon in a row, which opens a box with what it tells. */
+function MarkButton({ mark, name, run }: { mark: Mark; name: string; run(what: Run): void }) {
+  const [open, setOpen] = useState(false);
+  // the box is drawn at the page's end but is the row's in React: what is done in it is not
+  // done to the row
+  const own = (e: { stopPropagation(): void }) => e.stopPropagation();
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        type="button"
+        data-mark={mark.icon}
+        aria-label={`${name}: ${mark.title}`}
+        title={mark.title}
+        className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+        onClick={own}
+        onDoubleClick={own}
+        onKeyDown={own}
+      >
+        <Icon name={mark.icon} plain className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-label={mark.title}
+        className="flex flex-col gap-2.5 p-3 text-xs"
+        onClick={own}
+        onDoubleClick={own}
+        onContextMenu={own}
+        onPointerDown={own}
+        onKeyDown={own}
+      >
+        <p className="text-sm font-medium break-words">{mark.title}</p>
+        <MarkDetails
+          mark={mark}
+          run={(what) => {
+            setOpen(false);
+            run(what);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** A row's heaviest status as a badge (a click lists them all) and its progress, a line at the
  * row's foot, beside the name in the row's own flex line: when it gets narrow the progress's words
  * give way first, never the file's name. The row is `relative` and says where its icon starts
@@ -174,11 +267,11 @@ function Bar({ progress, className }: { progress: Progress; className?: string }
 export function RowInfo({
   info,
   name,
-  show,
+  statuses: { show, run },
 }: {
   info: FileInfoEntry | undefined;
   name: string;
-  show: ReturnType<typeof useStatusMenu>["show"];
+  statuses: Pick<ReturnType<typeof useStatusMenu>, "show" | "run">;
 }) {
   const working = useLasting(!!info?.progress);
   const status = info?.statuses.find((s) => s.severity !== "ok");
@@ -208,6 +301,9 @@ export function RowInfo({
           />
         </>
       ) : null}
+      {info?.marks?.map((mark) => (
+        <MarkButton key={mark.title} mark={mark} name={name} run={run} />
+      ))}
       {info && status ? (
         <button
           type="button"
@@ -242,6 +338,8 @@ export function useStatusMenu(p: Pick<ComponentProps, "client" | "surfaceId">) {
   return {
     show: (at: { x: number; y: number }, statuses: FileStatusEntry[]) =>
       setOpen({ ...at, statuses }),
+    /** Runs a command through the view, as a menu item's. */
+    run: (what: Run) => void runStatus(p, what),
     element: open ? (
       <PointMenu
         label={t("files.status", "File status")}
@@ -260,20 +358,20 @@ export function useStatusMenu(p: Pick<ComponentProps, "client" | "surfaceId">) {
   };
 }
 
-type Run = NonNullable<FileStatusEntry["run"]>;
+type Run = Omit<NonNullable<FileStatusEntry["run"]>, "title">;
 
 /** Runs a status's command through the view, as a menu item's. */
 const runStatus = (p: Pick<ComponentProps, "client" | "surfaceId">, { command, args = {} }: Run) =>
   runOn(p.client, p.surfaceId, "run", { command, args });
 
-function RunButton({ p, run }: { p: ComponentProps; run: Run }) {
+function RunButton({ run, onRun }: { run: Run & { title: string }; onRun(run: Run): void }) {
   return (
     <Button
       type="button"
       size="sm"
       variant="outline"
       className="h-6 px-2 text-xs"
-      onClick={() => runStatus(p, run)}
+      onClick={() => onRun(run)}
     >
       {run.title}
     </Button>
@@ -360,7 +458,8 @@ export function FileDetails(p: ComponentProps) {
   const info = useFileInfo(uri ? [uri] : [], stamp, true).get(uri);
   const working = useLasting(!!info?.progress);
   if (!info) return null;
-  const { progress, statuses, fields, preview } = info;
+  const { progress, statuses, fields, marks, preview } = info;
+  const run = (what: Run) => void runStatus(p, what);
   const at = progress && percent(progress);
   return (
     <div className="flex flex-col gap-2 text-xs" data-file-details={uri}>
@@ -379,7 +478,7 @@ export function FileDetails(p: ComponentProps) {
               {progress.label}
               {at === undefined ? "" : ` ${Math.round(at)}%`}
             </span>
-            {progress.run ? <RunButton p={p} run={progress.run} /> : null}
+            {progress.run ? <RunButton run={progress.run} onRun={run} /> : null}
           </span>
           <Bar progress={progress} />
         </div>
@@ -394,11 +493,20 @@ export function FileDetails(p: ComponentProps) {
                 className={cn("size-3.5 shrink-0", LOOKS[s.severity].text)}
               />
               <span className="min-w-0 flex-1">{s.text}</span>
-              {s.run ? <RunButton p={p} run={s.run} /> : null}
+              {s.run ? <RunButton run={s.run} onRun={run} /> : null}
             </li>
           ))}
         </ul>
       ) : null}
+      {marks?.map((mark) => (
+        <section key={mark.title} className="flex flex-col gap-1.5" aria-label={mark.title}>
+          <span className="flex items-center gap-1.5">
+            <Icon name={mark.icon} plain className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1">{mark.title}</span>
+          </span>
+          <MarkDetails mark={mark} run={run} />
+        </section>
+      ))}
       {fields.length ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-muted-foreground">
           {fields.map((f) => (

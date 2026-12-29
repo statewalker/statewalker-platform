@@ -9,6 +9,7 @@ import {
   FileActionsFor,
   FileFields,
   type FileInfoSource,
+  FileMarks,
   FilePreview,
   FileProgress,
   FileStatus,
@@ -194,4 +195,21 @@ test("the actions offered are those on the files together", async () => {
   expect(await titles([A, B])).toEqual(["Any"]);
   expect(await titles([])).toEqual([]);
   h.sleep();
+});
+
+test("a file's marks are told, for whoever sees it", async () => {
+  const mark = { icon: "arrow-left-right", title: "Tied", lines: [], actions: [] };
+  const marks = defineFragment({
+    id: "test.marks",
+    contributes: [
+      provide(FileMarks, {
+        level: "workspace",
+        create: () => says({ [B]: [mark], [SECRET]: [mark] }),
+      }),
+    ],
+  });
+  const { run } = await runtime([marks]);
+  expect(await run(FilesInfo, { uris: [A, B] })).toEqual({
+    files: [{ uri: B, statuses: [], fields: [], marks: [mark] }],
+  });
 });

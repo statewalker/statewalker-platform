@@ -1,5 +1,5 @@
 // What other fragments know about files (statewalker/statewalker-root#1073): `FilesInfo` asks
-// every source of progress, statuses, fields and previews about the files its caller sees, and
+// every source of progress, statuses, fields, marks and previews about the files its caller sees, and
 // merges their answers; `FileActionsFor` asks every source of actions. A source that fails or
 // takes too long is logged and left out, so one fragment never keeps the others' answers away.
 
@@ -19,6 +19,7 @@ import {
   FileFields,
   type FileInfoEntry,
   type FileInfoSource,
+  FileMarks,
   FilePreview,
   FileProgress,
   FileStatus,
@@ -85,15 +86,17 @@ export const fileInfo = () => [
         async (source) =>
           new Map(Object.entries(await source.read(uris, { ...askedBy(ctx), detailed }))),
       );
-    const [progress, statuses, fields, previews] = await Promise.all([
+    const [progress, statuses, fields, marks, previews] = await Promise.all([
       read(FileProgress),
       read(FileStatus),
       read(FileFields),
+      read(FileMarks),
       detailed ? read(FilePreview) : [],
     ]);
     const files = uris.flatMap((uri): FileInfoEntry[] => {
       const under = progress.flatMap((of) => of.get(uri) ?? [])[0];
       const preview = previews.flatMap((of) => of.get(uri) ?? [])[0];
+      const marked = marks.flatMap((of) => of.get(uri) ?? []);
       const entry: FileInfoEntry = {
         uri,
         ...(under ? { progress: under } : {}),
@@ -101,9 +104,11 @@ export const fileInfo = () => [
           .flatMap((of) => of.get(uri) ?? [])
           .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)),
         fields: fields.flatMap((of) => of.get(uri) ?? []),
+        ...(marked.length ? { marks: marked } : {}),
         ...(preview ? { preview } : {}),
       };
-      const known = under || preview || entry.statuses.length || entry.fields.length;
+      const known =
+        under || preview || entry.statuses.length || entry.fields.length || marked.length;
       return known ? [entry] : [];
     });
     return { files };
