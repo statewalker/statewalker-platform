@@ -67,10 +67,10 @@ test("the code studio: explorer and editors, builders and the previewer, chats, 
   }
   expect(codeStudioApp.layout?.map((l) => l.command)).toEqual([
     "system.explorer/show-explorer",
-    "org.statewalker.preview/show",
-    "org.statewalker.build/show",
     "org.statewalker.git/show",
+    "org.statewalker.preview/show",
     "org.statewalker.chat/sessions",
+    "org.statewalker.build/show",
   ]);
 });
 

@@ -1,6 +1,6 @@
 # @statewalker/fragment.typescript
 
-TypeScript's language service for the files of a Project: symbols, problems, completions, type information and go-to-definition, for editors, people, agents and MCP. It also gives TypeScript and JavaScript files an editor with completions, underlined problems and hover, and it answers each caller only from the files they may read.
+TypeScript's language service for the files of a Project: symbols, problems, completions, type information, definitions, references, renaming and formatting, for editors, people, agents and MCP. It also gives TypeScript and JavaScript files an editor with completions, underlined problems and hover, and it answers each caller only from the files they may read.
 
 ## Provides
 
@@ -14,6 +14,9 @@ TypeScript's language service for the files of a Project: symbols, problems, com
 | `completions` | Completions | read |  | `no-libs` |
 | `quick-info` | Quick Info | read | agent, mcp | `no-libs` |
 | `definition` | Go to Definition | read | agent, mcp | `no-libs` |
+| `references` | Find References | read | agent, mcp | `no-libs` |
+| `rename` | Rename Symbol | write | agent, mcp | `no-libs`, `not-a-name`, `no-rename` |
+| `format` | Format Document | read |  | `no-libs` |
 
 **View types**
 
@@ -43,6 +46,9 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - `diagnostics`: syntax and type errors against the project. For agents and MCP.
   - `quick-info`: the type and documentation of the symbol at a position. For agents and MCP.
   - `definition`: where the symbol at a position is declared, as the file's `uri` or TypeScript's library (`lib`). For agents and MCP.
+  - `references`: where the symbol at a position is used, with each line's text. For agents and MCP.
+  - `rename`: gives the symbol at a position another name in every file that uses it: all of them or none, and refused when one of them may not be written by the caller.
+  - `format`: a text formatted, with the file's own indentation. It writes nothing.
   - `completions`: what may be typed at a position, and where the word being typed starts (`from`). For editors only, not for agents.
 - The service (`src/service.ts`, host-free), built on TypeScript's JavaScript API.
   - **Two TypeScript versions.** The fragment depends on `typescript-js`, an alias pinned exactly to `npm:typescript@6.0.3` by its own catalog entry (external dependencies go through the catalog), used by this fragment alone. 6.x is the last line with a JavaScript language service. The catalog's `typescript` (7.x, used by every package's `tsc` and builds) is the native compiler, which has no language service to import, and it is left as it is.
@@ -50,6 +56,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - TypeScript is loaded on the first request, never when the instance starts. While it evaluates, it is told it is not on Node (`src/not-node.ts`): a Worker's bundle otherwise makes it build Node's `sys` and call modules the Worker lacks. The service never uses `sys`.
   - The project's code and its `tsconfig.json` are held in memory. The options a project's `tsconfig.json` sets win over the defaults: ES2022 with the DOM, bundler resolution, JSX, strict.
   - A package's module (`import "preact"`) is not resolved, because the project's `node_modules` is not read, so it is not reported as an error. A missing file of the project is reported.
+- What a build wrote (the manifest's output folder) is no source of the project: its JavaScript declares nothing twice.
 - **Per caller:** a file's project is the folder holding `.project/manifest.json` above it (or a declared one), else its mount's root.
   - Its code files are re-read only when the change stream says the project changed, and then only the files whose size or time moved.
   - Each caller's service gets only the files the caller may read under their path rules, an agent's included. A hidden file is neither in their program nor named in an answer, and it is refused (404) exactly as a missing file is.
@@ -58,9 +65,11 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - It works like the text editor: the text is a shared draft, and Save (or a pause in typing) writes it through `FileContent`. Save is refused to a member who may only read.
 - Client half (`client/client.ts`): `TypeScriptEditor` is the files fragment's CodeMirror (`./code-editor`) with:
   - completions as one types;
-  - problems underlined and in the gutter;
+  - problems underlined, their count in the status bar, and F8 (Shift+F8) to the next (the one before);
   - the type under the pointer;
-  - F12, Mod-click or Edit > Go to Definition to a definition (in this file, or by opening the other file).
+  - F12, Mod-click or Edit > Go to Definition to a definition (in this file, or by opening the other file);
+  - Shift+F12, the references to pick from; F2, a new name for the symbol; Shift+Alt+F, the text formatted;
+  - breakpoints (F9, or a click beside the line's number), which the preview stops at.
 
   Each is one of the commands above, run with the editor's unsaved text. A command that fails gives no completion, never an error.
 - `./libs`: how a host gives TypeScript's libraries (`lib.es2022.full.d.ts` and what it references).
@@ -136,6 +145,6 @@ An application includes it by listing `org.statewalker.typescript` in its `Appli
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
 - Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

@@ -140,13 +140,15 @@ is ready.
 
 It gives its tools the same way, with `context.tools([...])`: each an `EditorTool` with an id, a
 label, an icon, a key and what it `run`s, whether it is `enabled` or `pressed`, and the `menu` it is
-also in (`edit`, `format`, ...; `menuOnly` keeps it out of the toolbox). While that view is the one
+also in (`edit`, `format`, `run`, ...; `menuOnly` keeps it out of the toolbox, and `statusbar` puts
+it in the page's status bar alone). While that view is the one
 worked in, the page draws them in the toolbox under the menu bar and in the menus, and runs their
 keys; with another document they are that one's, and with none the toolbox and the editor's own
 menus are gone, and Undo and Redo are greyed. Whatever a view's own buttons do is among its tools: a
 person finds it in the menus. A click in a side panel changes nothing. A key pressed
 in a document is never the shortcut of a file selected in the explorer. `createCodeEditor` has a
-`tools` option for Save, Undo, Redo, Find, Go to Line and the folds, and `more` for an editor's own. A React component of
+`tools` option for Save, Undo, Redo, Find, Go to Line and the folds, `more` for an editor's own, and `acts` for
+those that run on the editor itself. A React component of
 the page's tree calls `useDocument(surfaceId, { tools, outline, goTo })` instead, and puts controls that
 are more than buttons (a zoom, a page number) in `<ToolControls surfaceId={surfaceId}>`, both from
 `@statewalker/core.shell.browser`.

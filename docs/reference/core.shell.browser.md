@@ -58,7 +58,7 @@ On a desktop and a tablet the views are panels in DockView; on a phone the files
 
 A view opens in its area: the one the layout names (an area, or a `place` as a view type gives one: beside another view, floating, with a size), otherwise the one its component asks for, otherwise `main`. A view in the main area can ask to open beside the editors (`"end"`) or `"below"`.
 
-A view opens where the person last moved the views of its type, else where the application's layout puts it, else where its view type would like it (`place`: a zone, a floating window or a side of another view), else in its client half's zone, else in the centre. `place` is explained in the guide's [views chapter](../guide/05-views-and-a2ui.md#where-a-view-opens).
+A view opens where the person last moved the views of its type, else where the application's layout puts it, else where its view type would like it (`place`: a zone, a floating window or a side of another view), else in its client half's zone, else in the centre. When several views of a layout share a place, the first is in front and the others are tabs behind it. `place` is explained in the guide's [views chapter](../guide/05-views-and-a2ui.md#where-a-view-opens).
 
 A tab's menu moves its view: to the left, the centre or the right, into a floating window, or back to where it would open by itself (Reset location). It opens by the tab's button, a right click, or the menu key or Shift+F10 on the tab. The choice is kept in this browser, per runtime, view type and device mode; an editor's isn't, since moving one file is no wish for the others. Moving a view never closes it.
 
