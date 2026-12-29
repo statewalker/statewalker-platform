@@ -10,6 +10,7 @@ import { Editor, fileRef, Inline } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { childUri } from "./addresses.js";
 import { ID as FILES } from "./api.js";
 import { Refusal, resourceAt } from "./failures.js";
 import { FILE_LINK, RENDITION_VIEWER } from "./views.js";
@@ -81,6 +82,17 @@ function bringForward(ctx: Ctx, id: string) {
     .focus(id, user ? { user, ...(ctx.page ? { page: ctx.page } : {}) } : undefined);
 }
 
+/** What a fragment opens a file in names it by `resource.uri`, the name as it is; the view then
+ * reads that as an address, and "a#1.txt" would open, and be saved, as "a". So the ref names it by
+ * its address. */
+function addressed(resource: Resource, ref: ViewRef): ViewRef {
+  const { uri } = resource;
+  const address = childUri(resource.mount.root, resource.path);
+  if (address === uri) return ref;
+  const params = Object.entries(ref.params ?? {}).map(([k, v]) => [k, v === uri ? address : v]);
+  return { ...ref, id: ref.id.replace(uri, () => address), params: Object.fromEntries(params) };
+}
+
 /** Opens `uri` in `editor` (else its default) and, unless `focus` is false, brings it to the
  * front; its surface id. One not the default is its own object (`editor:<uri>#<editor>`), beside
  * the default's. */
@@ -92,7 +104,7 @@ export async function openEditor(ctx: Ctx, uri: string, editor?: string, focus =
     throw new Refusal("no-editor", { uri, mime: resource.mime }, "No editor for {uri} ({mime})");
   if (!editorsOf(resource).some((e) => e.id === chosen))
     throw new Refusal("not-its-editor", { uri, editor: chosen }, "{editor} does not open {uri}");
-  const ref = await resource.view<ViewRef>(Editor).openWith(chosen);
+  const ref = addressed(resource, await resource.view<ViewRef>(Editor).openWith(chosen));
   const isDefault = chosen === (await defaultEditor(workspace, resource));
   const id = await ctx.get(Views).open(isDefault ? ref : { ...ref, id: `${ref.id}#${chosen}` });
   if (focus) bringForward(ctx, id); // open before: its tab comes to the front
@@ -106,14 +118,17 @@ export async function inlineRef(workspace: Workspace, uri: string): Promise<View
   const resource = resourceAt(workspace, uri);
   const { registry } = resource;
   if (registry.match(resource).some((p) => p.view === Inline.id))
-    return resource.view<ViewRef>(Inline).open();
+    return addressed(resource, await resource.view<ViewRef>(Inline).open());
   for (const { id } of editorsOf(resource)) {
     const ref = await resource.view<ViewRef>(Editor).openWith(id);
     const type = registry.viewType(ref.type);
     if (type && !type.fields?.length)
-      return fileRef(ref.type, resource.uri, { ...ref.params, reading: "yes" });
+      return addressed(
+        resource,
+        fileRef(ref.type, resource.uri, { ...ref.params, reading: "yes" }),
+      );
   }
-  return fileRef(FILE_LINK, resource.uri);
+  return addressed(resource, fileRef(FILE_LINK, resource.uri));
 }
 
 /** Opens a view URI (`resource+<view>://…`) in the read-only rendition viewer, which reloads
@@ -180,7 +195,8 @@ export async function followEditors(workspace: Workspace, from: string, to: stri
           .catch(() => undefined)
       : undefined;
     if (ref) {
-      const moved = await views.open(named ? { ...ref, id: `${ref.id}#${named}` } : ref);
+      const at = addressed(resource, ref);
+      const moved = await views.open(named ? { ...at, id: `${at.id}#${named}` } : at);
       await workspace.require(Workbench).moved(id, moved);
     }
     views.close(id);

@@ -2,10 +2,12 @@
 // folder (the files fragment's `ProjectFiles`). The URI helpers are the platform's (uris.ts).
 
 import type { Resource, Workspace } from "@statewalker/core.sdk";
+import { childUri, nameOf } from "@statewalker/system.files/addresses";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 
-export { childUri, nameOf, parentUri, within } from "@statewalker/core.sdk";
+export { parentUri, within } from "@statewalker/core.sdk";
+export { childUri, nameOf };
 
 export interface Located {
   uri: string;
@@ -21,7 +23,7 @@ export interface Located {
 export function locate(workspace: Workspace, uri: string): Located {
   const resource = workspace.resource(uri.replace(/\/+$/, ""));
   return {
-    uri: resource.path ? resource.uri : resource.mount.root,
+    uri: resource.path ? childUri(resource.mount.root, resource.path) : resource.mount.root,
     resource,
     files: resource.mount.require(ProjectFiles).files,
     path: `/${resource.path}`,

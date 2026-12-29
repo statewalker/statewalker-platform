@@ -42,7 +42,8 @@ The files of every application: reading and writing the storage behind each Moun
 | `paste` | Paste | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `no-project`, `nothing-to-paste` |
 | `copy-to` | Copy to a folder | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
 | `move-to` | Move to a folder | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
-| `upload` | Upload Files… | write |  | `bad-uri`, `storage-unavailable`, `no-project` |
+| `upload` | Upload Files… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-project`, `not-a-folder`, `not-a-name` |
+| `place-files` | Names for an upload | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-project`, `not-a-folder`, `not-a-name` |
 | `download` | Download | read |  | `bad-uri`, `storage-unavailable`, `no-selection`, `not-a-file` |
 | `copy-path` | Copy Path | write |  | `no-selection` |
 | `mount` | Mount a project | write |  | `mounted`, `not-a-mount-point`, `mount-point-taken` |

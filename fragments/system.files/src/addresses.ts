@@ -4,8 +4,20 @@
 // Paths are a project's own ("Rooms/Lamp room.md"), as its files are named; addresses are written
 // as a link needs them.
 
+/** `path` (names as they are) as it stands in a resource URI: only what a URI would read otherwise
+ * is escaped, or "Plan #2.md" would lead to "Plan ". */
+export const uriPath = (path: string) => path.replace(/[%#?]/g, encodeURIComponent);
+
+/** The URI of the entry `name` in the folder `folder`. */
+export const childUri = (folder: string, name: string) =>
+  `${folder.replace(/\/+$/, "")}/${uriPath(name)}`;
+
+/** The name of what `uri` leads to, as it is. */
+export const nameOf = (uri: string) => decoded(uri.replace(/\/+$/, "").split("/").pop() ?? "");
+
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
-const decoded = (text: string) => {
+/** `text` without its escapes; as it is when they are none. */
+export const decoded = (text: string) => {
   try {
     return decodeURIComponent(text);
   } catch {

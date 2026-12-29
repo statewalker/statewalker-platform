@@ -5,6 +5,7 @@
 export { makeInvite, mayInvite } from "../connection/index.js";
 export { pageRegistry } from "./components.js";
 export { CopyValue, type CopyValueProps } from "./copy-value.js";
+export { type Dropped, droppedFiles } from "./dropped.js";
 export { type PageOptions, type PageStart, startPage } from "./page.js";
 export { openFile } from "./page-tabs.js";
 export { openPicker, type Picker, type PickerItem, type PickerList } from "./picker.js";

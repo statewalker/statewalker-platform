@@ -172,6 +172,7 @@ test("on workerd: versions in the fragment instance's Durable Object, compared, 
       {
         uri: "resource://p",
         files: [{ name: "report.docx", base64: base64(docx(text, { media })) }],
+        onClash: "replace",
       },
     );
   const versionsOf = async (token: string) =>
