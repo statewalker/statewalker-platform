@@ -183,6 +183,8 @@ export class Finder implements ProjectsApi {
   }
 
   async #scan(mount: Mount): Promise<Found[]> {
+    // a project's files shown once more (a version of it) are no other project
+    if (mount.shows) return [];
     const { files } = mount.require(ProjectFiles);
     const depth = Number(await mount.require(Settings).get(`${ID}/project-depth`));
     // the runtime configuration's declarations of folders on this mount, by their paths in it

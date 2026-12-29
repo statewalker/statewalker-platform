@@ -16,7 +16,7 @@ import {
   Settings,
   Vault,
 } from "@statewalker/core.sdk";
-import { Storage, storageOf } from "./adapters.js";
+import { Storage, servedHere, storageOf } from "./adapters.js";
 import {
   type ChangeBatch,
   Changes,
@@ -201,6 +201,8 @@ class Stream implements ProjectChangesApi {
    * other is polled in the files instance, which watches it with the host's watcher or scans it.
    * With `waits`, one out of reach is asked until it answers, instead of refused. */
   async #start(project: Mount, { waits = false } = {}): Promise<Watch> {
+    // whoever serves it tells its changes itself
+    if (servedHere(project)) return { count: 0, watching: "watcher", close: () => {} };
     const spec = storageOf(project);
     const key = JSON.stringify(spec);
     const interval = Number(await project.require(Settings).get(`${ID}/scan-interval`)) || 2000;

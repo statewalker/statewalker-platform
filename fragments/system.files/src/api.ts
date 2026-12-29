@@ -7,7 +7,13 @@
 // is its English message, `{field}` filled from its data; other languages say it as
 // `error.<code>` (the `./l10n` sidecar). One code means one message across every command.
 
-import type { CommandToken, FilesSpec, ProjectData, ProjectManifest } from "@statewalker/core.sdk";
+import type {
+  CommandToken,
+  FilesSpec,
+  Mount as MountHandle,
+  ProjectData,
+  ProjectManifest,
+} from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -161,6 +167,12 @@ export interface StorageType {
   parameters: readonly StorageParameter[];
   /** false: its mounts are known, but no new one is offered. */
   offered?: boolean;
+  /** The files of a mount of this kind, where the fragment serves them itself, from what the
+   * runtime has already (a version in a repository, several folders compared): no backend of the
+   * host opens its specs then, and `backend` only names them. Asked once per mount, for every
+   * caller: their path rules hold around it. Nothing watches such a storage: whoever serves it
+   * tells its changes (`workspace.changed`). */
+  open?(mount: MountHandle): FilesApi;
   /** What is wrong with the values as typed, before anything is stored. */
   validate?(
     values: StorageValues,

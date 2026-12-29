@@ -27,6 +27,7 @@ import {
   type Branches,
   type Checkpoint,
   Clone,
+  CloseVersion,
   Commit,
   type CommitInfo,
   DeleteBranch,
@@ -43,8 +44,10 @@ import {
   ListCommitFiles,
   ListRemotes,
   Log,
+  MAX_LOG,
   Merge,
   OpenChanges,
+  OpenVersion,
   Pull,
   Push,
   type Remote,
@@ -61,6 +64,7 @@ import {
 import { repositoriesSeen } from "./file-status.js";
 import { onRepositoryWritten, projectOf } from "./project.js";
 import { TEXTS } from "./texts.js";
+import { versionsSeen } from "./version-folders.js";
 import { compares } from "./versions.js";
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
@@ -81,7 +85,7 @@ export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
  * caller sees inside one, by its URI. */
 async function projectsOf(ctx: Ctx): Promise<string[]> {
   const { workspace, caller } = ctx;
-  const mounts = workspace.mounts();
+  const mounts = workspace.storages();
   const roots = new Set(mounts.map((m) => m.root));
   const folders = workspace.registry.has(Projects.id)
     ? (await ctx.get(Projects).list(caller ? { caller } : {}))
@@ -177,20 +181,26 @@ interface Shown {
   selected?: string;
   path?: string;
   commit?: string;
+  /** How many commits it lists. */
+  max?: number;
 }
+/** How many commits it lists at first; "Show more" lists four times as many. */
+const FIRST = 100;
 const shownIn = (data: Record<string, unknown>): Shown => ({
   selected: String(data.selected ?? ""),
   path: String(data.path ?? ""),
   commit: String(data.commit ?? ""),
+  max: Number(data.max) || FIRST,
 });
 
 /** The view's data, read as the scope's caller: what their commands answer them. */
 export async function dataOf(
   ctx: Ctx,
   project: string,
-  { selected = "", path = "", commit = "" }: Shown = {},
+  { selected = "", path = "", commit = "", max: asked = FIRST }: Shown = {},
 ): Promise<Record<string, unknown>> {
   const run = ctx.runtime.run.bind(ctx.runtime);
+  const max = Math.min(Math.max(Number(asked) || FIRST, 1), MAX_LOG);
   const projects = await projectsOf(ctx);
   if (!projects.includes(project)) projects.push(project);
   let status: Status | null = null;
@@ -205,7 +215,7 @@ export async function dataOf(
   const empty = { commits: [] as CommitInfo[] };
   const [log, branches, remotes, checkpoints] = repository
     ? await Promise.all([
-        run(Log, { project, max: 100, ...(path ? { path } : {}) }).catch(() => empty),
+        run(Log, { project, max, ...(path ? { path } : {}) }).catch(() => empty),
         run(ListBranches, { project }).catch((): Branches => ({ branches: [] })),
         run(ListRemotes, { project }).catch(() => ({ remotes: [] as Remote[] })),
         run(ListCheckpoints, { project }).catch(() => ({ checkpoints: [] as Checkpoint[] })),
@@ -242,6 +252,10 @@ export async function dataOf(
     commits: log.commits,
     incoming,
     path,
+    max,
+    // (as many as were asked for: there may be more)
+    more: max < MAX_LOG && log.commits.length === max,
+    versions: versionsSeen(ctx, project),
     commit: listed ? commit : "",
     files,
     branches,
@@ -344,6 +358,9 @@ export const views = () => {
         "commits",
         "incoming",
         "path",
+        "max",
+        "more",
+        "versions",
         "commit",
         "files",
         "branches",
@@ -392,6 +409,13 @@ export const views = () => {
           ctx.runtime.run(OpenResource, {
             uri: childUri(projectOf(ctx, project).root, String(path)),
           }),
+        ),
+        /** A version of the files as a folder beside the project's, shown in the explorer. */
+        openVersion: acting((ctx, project, { version }) =>
+          ctx.runtime.run(OpenVersion, { project, version: String(version ?? "") }),
+        ),
+        closeVersion: acting((ctx, _, { uri }) =>
+          ctx.runtime.run(CloseVersion, { uri: String(uri ?? "") }),
         ),
         init: acting((ctx, project) => ctx.runtime.run(Init, { project })),
         /** Brings a repository into the folder `into` (a path as it is shown), and shows it. */

@@ -70,6 +70,11 @@ export const TEXTS = {
   "history.all": "Show the whole history",
   "history.unpushed": "Not pushed yet",
   "history.incoming": "Not pulled yet",
+  "history.openFolder": "Open as a folder",
+  "history.openFolderHint": "This version of the files, read-only, next to the project's folder",
+  "history.reveal": "Show {name} in the files",
+  "history.close": "Close {name}",
+  "history.more": "Show more",
   // branches
   "branches.tab": "Branches",
   "branches.open": "Branches…",
@@ -157,6 +162,13 @@ export const FILES = {
   "action.history": "History",
   "action.ignore": "Add to .gitignore",
   "action.init": "Make a Git Repository",
+  // a version open as a folder
+  "version.title": "Git: version {commit}, read-only",
+  "version.commit": "Commit",
+  "version.message": "Message",
+  "version.author": "Author",
+  "version.close": "Close This Version",
+  "version.compare": "Compare with the Current File",
 };
 
 /** The dialog that asks for a remote's token (remotes.ts). */

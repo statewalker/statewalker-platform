@@ -171,7 +171,7 @@ export class FilesState implements FileSelectionApi {
     if (!picked) {
       const view = await this.#workspace.require(Views).get(this.lastView);
       if (view && listsFolder(view.type) && view.fields.folder) return view.fields.folder;
-      const first = this.#workspace.mounts()[0];
+      const first = this.#workspace.storages()[0];
       if (!first) throw new Error("No project to create in");
       return first.root;
     }

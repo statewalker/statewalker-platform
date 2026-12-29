@@ -171,5 +171,18 @@
   "error.needs-token": "{remote} спрашивает, кто вы: укажите токен, который он примет",
   "error.unmerged": "В ветке {branch} есть неслитые коммиты",
   "error.not-empty": "В {project} уже есть файлы: клонируйте в пустую папку",
-  "branches.switch": "Перейти на {name}"
+  "branches.switch": "Перейти на {name}",
+  "history.openFolder": "Открыть как папку",
+  "history.openFolderHint": "Эта версия файлов, только для чтения, рядом с папкой проекта",
+  "history.reveal": "Показать {name} в файлах",
+  "history.close": "Закрыть {name}",
+  "history.more": "Показать ещё",
+  "version.title": "Git: версия {commit}, только для чтения",
+  "version.commit": "Коммит",
+  "version.message": "Сообщение",
+  "version.author": "Автор",
+  "version.close": "Закрыть эту версию",
+  "version.compare": "Сравнить с текущим файлом",
+  "error.unknown-version": "В {project} нет версии «{version}»",
+  "error.not-a-version": "{uri} не относится ни к одной версии, открытой как папка"
 }

@@ -28,7 +28,7 @@ export interface SiteLine extends SiteInfo {
 /** The projects whose sites are listed; the mounts, which may hold a site outside any. */
 async function roots(ws: Workspace): Promise<string[]> {
   const projects = ws.registry.has(Projects.id) ? await ws.require(Projects).list({}) : [];
-  const all = [...projects.map((p) => plainUri(p.uri)), ...ws.mounts().map((m) => m.root)];
+  const all = [...projects.map((p) => plainUri(p.uri)), ...ws.storages().map((m) => m.root)];
   return [...new Set(all.map((uri) => uri.replace(/\/+$/, "")))];
 }
 

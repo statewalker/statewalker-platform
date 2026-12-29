@@ -166,7 +166,7 @@ async function pickProject(ctx: Ctx, say: Say, asks: boolean): Promise<string | 
     : [];
   const places = projects.length
     ? projects.map(({ uri, name }) => ({ uri: plainUri(uri), name }))
-    : workspace.mounts().map(({ root }) => ({ uri: root, name: root.replace(/^.*:\/\//, "") }));
+    : workspace.storages().map(({ root }) => ({ uri: root, name: root.replace(/^.*:\/\//, "") }));
   const own = places.filter(({ uri }) => mayWrite(ctx, uri.replace(/\/+$/, "")));
   if (own.length < 2) return own[0]?.uri;
   if (!asks) return undefined;

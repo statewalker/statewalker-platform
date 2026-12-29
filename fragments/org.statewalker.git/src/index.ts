@@ -15,6 +15,7 @@ import { fileStatus } from "./file-status.js";
 import { remoteCommands } from "./remotes.js";
 import { answerLent, gitWork } from "./repositories.js";
 import { gitServer } from "./serving.js";
+import { closingUnused, versionFolders } from "./version-folders.js";
 import { fileBaselines, fileVersions } from "./versions.js";
 import { views } from "./views.js";
 
@@ -45,6 +46,8 @@ export default defineFragment({
     ...checkpointCommands(),
     // what the explorer shows of a repository and its files, and offers to do with them (#1075)
     ...fileStatus(),
+    // a version of a repository as a folder beside it (statewalker-platform#831)
+    ...versionFolders(),
     // the versions of a file it can be compared with
     fileVersions(),
     // and what an editor marks the changed lines against
@@ -69,4 +72,6 @@ export default defineFragment({
       type: "boolean",
     }),
   ],
+  // the versions open as folders that nobody reads are closed
+  start: closingUnused,
 });
