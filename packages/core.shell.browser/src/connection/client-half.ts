@@ -6,6 +6,9 @@
 //                                 by the page's shared modules, and imported from a blob
 // Any other address is refused: a runtime whose code somebody else wrote names no script of its own.
 //
+// An installed client half has its own styles beside it (`client.css`), read and checked the same way:
+// the page's stylesheet was built without them. They hold for that fragment's views alone.
+//
 // Code in the page acts with the session of the person signed in. So an installed client half runs
 // only on a page whose build allows it (devkit `AppBuild.installedClients`, which writes the
 // build's shared.json) and only for the runtime's owner, whose archives are the ones installed.
@@ -29,7 +32,7 @@ export interface ClientHalfSource {
   base: URL;
   /** Whether the person of this page owns its runtime. */
   owner(): Promise<boolean>;
-  /** The code of an installed client half: the runtime's `clientHalf`. */
+  /** The code of an installed client half, or its styles: the runtime's `clientHalf`. */
   read(id: string, hash: string): Promise<string>;
   /** Imports a module by its URL (the tests give their own). */
   load?(url: string): Promise<unknown>;
@@ -38,7 +41,7 @@ export interface ClientHalfSource {
 
 /** A client half, or why the page does not run it. */
 export type LoadedHalf =
-  | { half: ClientModule }
+  | { half: ClientModule; styles?: string }
   | { refused: "off" | "not-owner" | "failed"; error?: unknown };
 
 const importUrl = (url: string): Promise<unknown> => import(/* @vite-ignore */ url);
@@ -64,7 +67,7 @@ export async function loadClientHalf(
   source: ClientHalfSource,
 ): Promise<LoadedHalf> {
   const { load = importUrl } = source;
-  const { id, module, hash } = info;
+  const { id, module, hash, styles } = info;
   if (hash === undefined) return { half: await fromBuild(module, source) };
   if (!ID.test(id) || !/^[0-9a-f]{16}$/.test(hash) || module !== `archives/${id}/${hash}.js`)
     throw new Error(`No client half of this application: ${module}`);
@@ -78,19 +81,35 @@ export async function loadClientHalf(
     }
   }
   try {
-    const code = await source.read(id, hash);
-    if ((await hash16(code)) !== hash)
-      throw new Error(`The code of ${id}'s views does not match its hash ${hash}`);
+    const checked = async (what: string, by: string) => {
+      const text = await source.read(id, by);
+      if ((await hash16(text)) !== by)
+        throw new Error(`The ${what} of ${id}'s views does not match its hash ${by}`);
+      return text;
+    };
+    const [code, css] = await Promise.all([
+      checked("code", hash),
+      styles === undefined ? undefined : checked("stylesheet", styles),
+    ]);
     const linked = await linkImports(code, id, shared);
     const url = URL.createObjectURL(new Blob([linked], { type: "text/javascript" }));
     try {
-      return { half: (await load(url)) as ClientModule };
+      const half = (await load(url)) as ClientModule;
+      return { half, ...(css === undefined ? {} : { styles: css }) };
     } finally {
       URL.revokeObjectURL(url);
     }
   } catch (error) {
     return { refused: "failed", error };
   }
+}
+
+/** Puts the styles of the installed fragment `id` in the page. */
+export function addStyles(id: string, css: string): void {
+  const style = document.createElement("style");
+  style.dataset.stylesOf = id;
+  style.textContent = css;
+  document.head.append(style);
 }
 
 /** Activates the client half of an installed fragment, and answers its adapters as `attachWorkspace`

@@ -1,11 +1,11 @@
 // Builds every fragment of fragments/ alone into an archive, against one shared-modules map
 // (statewalker/statewalker-root#979; @statewalker/devkit.app.node `buildRepositoryArchives`):
 // each archive in its fragment's dist/archive/, the map in dist/archives/shared.json. Prints each
-// archive's halves and sizes; exits 1 if any fragment fails. Translation sidecars (`*.l10n`) are
+// archive's files and sizes; exits 1 if any fragment fails. Translation sidecars (`*.l10n`) are
 // not archives of their own.
 //
 //   pnpm run archives
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { buildRepositoryArchives } from "../packages/devkit.app.node/src/archive.js";
 
@@ -27,12 +27,8 @@ async function main() {
     `shared modules: ${shared.specifiers.length} specifiers, ${kib(shared.bytes)}, hash ${shared.hash}`,
   );
   for (const a of archives) {
-    const size = (f?: string) => (f ? kib(statSync(join(a.dir, f)).size) : "–");
-    const { runtime, server, client } = a.manifest.halves;
-    const own = server && server.file !== runtime.file;
-    console.log(
-      `${a.manifest.id}@${a.manifest.version}: runtime ${size(runtime.file)}, server ${own ? size(server.file) : server ? "in runtime" : "–"}, client ${size(client?.file)}`,
-    );
+    const files = a.manifest.files.map((f) => `${f.role} ${f.file} ${kib(f.size)}`);
+    console.log(`${a.manifest.id}@${a.manifest.version}: ${files.join(", ")}`);
   }
   for (const f of failures) console.error(`FAILED ${f.folder}: ${f.error}`);
   process.exit(failures.length ? 1 : 0);

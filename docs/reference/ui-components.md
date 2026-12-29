@@ -82,6 +82,7 @@ Components follow the nearest `dir` attribute.
 - `Avatar`, `AvatarFallback`, `AvatarImage`
 - `Badge`, `badgeVariants`
 - `Button`, `buttonVariants`
+- `Section`, `SectionContent`, `SectionDescription`, `SectionHeader`, `SectionTitle`: a part of a panel, without a frame
 - `Card`, `CardContent`, `CardDescription`, `CardFooter`, `CardHeader`, `CardTitle`
 - `Checkbox`
 - `Collapsible`, `CollapsibleContent`, `CollapsibleTrigger`

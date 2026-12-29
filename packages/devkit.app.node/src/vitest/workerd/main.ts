@@ -4,7 +4,7 @@
 // host's store: loaded by the Worker Loader, in a facet, as in a deployed application.
 
 import { DurableObject, WorkflowEntrypoint } from "cloudflare:workers";
-import type { ArchiveEntry, RuntimeCell, StoredArchive } from "@statewalker/core.host";
+import type { ArchiveEntry, BuiltArchive, RuntimeCell } from "@statewalker/core.host";
 import { loaderForwardClass } from "@statewalker/core.host.workerd/worker";
 import { applicationOf, placeOf, RESTARTED, type TestEnv } from "./applications.js";
 
@@ -19,7 +19,7 @@ type ClassName = "AppRuntimeDO" | "FragmentDO" | "ProfileDO" | "ArchiveStoreDO";
 
 /** Has the runtime of `cell`, once created, run the fragment under test from its archive, where it
  * has it: what installing it from the store writes. */
-function useArchive(cell: RuntimeCell, archive: StoredArchive): void {
+function useArchive(cell: RuntimeCell, archive: BuiltArchive): void {
   const create = cell.create.bind(cell);
   cell.create = async (options) => {
     await create(options);

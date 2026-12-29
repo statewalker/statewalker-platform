@@ -134,7 +134,7 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
             // a page a setting names: it runs its scripts, forms and popups on its own origin, but
             // never navigates the workbench (no allow-top-navigation)
             sandbox={FRAME_SANDBOX}
-            className="min-h-0 w-full flex-1 rounded-md border bg-background"
+            className="min-h-0 w-full flex-1 bg-background"
           />
         </>
       )}

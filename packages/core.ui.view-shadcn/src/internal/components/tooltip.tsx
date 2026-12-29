@@ -4,6 +4,7 @@ import { Tooltip as TooltipPrimitive } from "radix-ui";
 import type * as React from "react";
 
 import { cn } from "../cn.js";
+import { useFragmentScope } from "../fragment-scope.js";
 
 function TooltipProvider({
   delayDuration = 0,
@@ -32,9 +33,11 @@ function TooltipContent({
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+  const scope = useFragmentScope();
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
+        {...scope}
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(

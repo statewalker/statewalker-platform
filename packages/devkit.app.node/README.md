@@ -6,7 +6,7 @@ Builds, serves and tests an application from Node. It bundles the application fo
 
 | Entry | What you use it for |
 | --- | --- |
-| `.` | `appBuilder(options)`: the application's builds. `servePage(options)`: a small web server for its page. `buildFragmentArchive`, `buildSharedModules`, `buildRuntimeRelease`, `buildRepositoryArchives`: fragments built to be installed at run time |
+| `.` | `appBuilder(options)`: the application's builds. `servePage(options)`: a small web server for its page. `buildFragmentArchive`, `checkFragmentRelease`, `buildSharedModules`, `buildRuntimeRelease`, `buildRepositoryArchives`: fragments built to be installed at run time |
 | `./hosts` | `runOnHost(app, host, scenario)`: runs a scenario on one of the `HOSTS`. `serve(app, host, port)`: serves the application for a person. `serverCommand(app, args)`: installs, starts, backs up and restores it on a server. `pageScreenshots(app, shots)`: pictures of its page |
 | `./vitest` | `fragmentConfig(url, options?)`: the Vitest configuration of a fragment. It runs the fragment's test files on Node, inside workerd, and on the built archive |
 
@@ -144,6 +144,6 @@ The hosts are also tested by every application's own scenario.
 <!-- layer:begin (pnpm run docs) -->
 **Tooling**, beside the layers: builds and runs applications on every host; never loaded by one.
 
-- Builds on: [`core.host`](../core.host), [`core.host.node`](../core.host.node), [`core.host.workerd`](../core.host.workerd), [`core.sdk`](../core.sdk).
+- Builds on: [`core.host`](../core.host), [`core.host.node`](../core.host.node), [`core.host.workerd`](../core.host.workerd), [`core.sdk`](../core.sdk), [`core.ui.view-shadcn`](../core.ui.view-shadcn).
 - Used by: [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

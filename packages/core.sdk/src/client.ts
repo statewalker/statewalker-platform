@@ -43,6 +43,8 @@ export interface ClientModuleInfo {
   /** An installed archive's client half: the first 16 hex digits of its code's SHA-256. The page
    * reads the code with the runtime's `clientHalf(id, hash)` and checks it. */
   hash?: string;
+  /** The hash of that client half's styles, read and checked the same way. */
+  styles?: string;
   components: readonly string[];
 }
 

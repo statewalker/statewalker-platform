@@ -78,7 +78,7 @@ export interface QuickInfo {
 }
 
 /** Where a symbol is declared: a file of the project (`path`, and `uri` in a command's answer),
- * or one of TypeScript's libraries (`lib`). */
+ * or one of TypeScript's libraries or of a package's declarations (`lib`). */
 export interface Definition extends Place {
   name: string;
   kind: string;

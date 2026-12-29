@@ -479,12 +479,12 @@ export function ChatSession(view: ComponentProps) {
       {/* a scroll area lays its content out as a table, as wide as its longest line */}
       <ScrollArea
         className={cn(
-          "min-h-0 flex-1 rounded-md border [&>div>div]:!block",
+          "min-h-0 flex-1 [&>div>div]:!block",
           inPage && "[&>[data-radix-scroll-area-viewport]]:max-h-[min(24rem,50dvh)]",
           inPage && nothing && "hidden",
         )}
       >
-        <div ref={content} className="flex flex-col gap-3 p-3">
+        <div ref={content} className="flex flex-col gap-3 py-1 pe-3">
           {events.length === 0 &&
             !busy &&
             current.length === 0 &&

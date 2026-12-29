@@ -6,7 +6,12 @@
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
-import { type AnyFragment, type MountDeclaration, newCatalog } from "@statewalker/core.sdk";
+import {
+  type AnyFragment,
+  type MountDeclaration,
+  newCatalog,
+  type ServerContext,
+} from "@statewalker/core.sdk";
 import { WriteFile } from "@statewalker/system.files/api";
 import { builderTestApp, FRAGMENTS } from "./app-catalog.js";
 
@@ -20,16 +25,21 @@ export interface Reply<T> {
 }
 
 /** A runtime of the test application, owned by alice, with `mounts`; `bob` an editor. `extra`:
- * fragments a test adds (a builder of its own). */
+ * fragments a test adds (a builder of its own); `loader`: the host's Worker Loader, none by
+ * default. */
 export async function start(
   mounts: (string | MountDeclaration)[] = ["w"],
   extra: AnyFragment[] = [],
+  loader?: ServerContext["loader"],
 ) {
   const app = {
     ...builderTestApp,
     fragments: [...builderTestApp.fragments, ...extra.map((f) => f.id)],
   };
-  const h = localHost(newCatalog([app], [...FRAGMENTS, ...extra]));
+  const h = localHost(
+    newCatalog([app], [...FRAGMENTS, ...extra]),
+    loader ? { bindings: { loader } } : {},
+  );
   const alice = await h.login("alice");
   const bob = await h.login("bob");
   const carol = await h.login("carol");

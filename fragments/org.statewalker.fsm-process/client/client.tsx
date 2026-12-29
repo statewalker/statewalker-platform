@@ -22,11 +22,6 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Checkbox,
   Dialog,
   DialogContent,
@@ -35,6 +30,11 @@ import {
   Icon,
   Input,
   Label,
+  Section,
+  SectionContent,
+  SectionDescription,
+  SectionHeader,
+  SectionTitle,
   Table,
   TableBody,
   TableCell,
@@ -107,16 +107,16 @@ export function ProcessLibrary(props: ComponentProps) {
   const processes = (model.processes ?? []) as LibraryProcess[];
   const run = runner(props);
   return (
-    <div className="flex flex-col gap-2 p-1">
+    <div className="flex flex-col gap-3 p-1">
       {processes.length === 0 ? (
         <p className="text-sm text-muted-foreground">{labels.empty}</p>
       ) : (
         processes.map((p) => (
-          <Card key={p.name} data-process={p.name} className="gap-0">
-            <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 p-3">
+          <Section key={p.name} data-process={p.name}>
+            <SectionHeader>
               <div className="flex min-w-0 flex-col gap-1">
-                <CardTitle className="text-sm">{p.name}</CardTitle>
-                <CardDescription className="text-xs">{p.description}</CardDescription>
+                <SectionTitle>{p.name}</SectionTitle>
+                <SectionDescription>{p.description}</SectionDescription>
               </div>
               <Button
                 size="sm"
@@ -127,8 +127,8 @@ export function ProcessLibrary(props: ComponentProps) {
                 <Icon name="play" plain />
                 {labels.start}
               </Button>
-            </CardHeader>
-          </Card>
+            </SectionHeader>
+          </Section>
         ))
       )}
       <Status status={model.status} />
@@ -315,7 +315,10 @@ function Request({
     run("answer", { key, instance, ...(v === undefined ? {} : { value: v }) });
   const properties = Object.entries(request.schema?.properties ?? {});
   return (
-    <li data-request={key} className="flex flex-col gap-2 rounded-md border bg-card p-3 text-sm">
+    <li
+      data-request={key}
+      className="flex flex-col gap-2 border-t py-3 text-sm first:border-t-0 first:pt-0"
+    >
       {request.kind === "approval" ? (
         <>
           <p>{request.message}</p>
@@ -518,7 +521,7 @@ export function RunView(props: ComponentProps) {
               <li
                 key={`${q.instance}/${q.key}`}
                 data-request={q.key}
-                className="flex items-center justify-between gap-2 rounded-md border bg-card p-3 text-sm"
+                className="flex items-center justify-between gap-2 border-t py-2 text-sm first:border-t-0"
               >
                 <span className="min-w-0">{q.message}</span>
                 <Button
@@ -592,10 +595,10 @@ export function RequestView(props: ComponentProps) {
   return (
     <div className="flex flex-col gap-3 p-1">
       {info && (
-        <Card className="gap-0">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3">
+        <Section>
+          <SectionHeader className="items-center">
             <div className="flex min-w-0 items-center gap-2">
-              <CardTitle className="text-sm">{info.process}</CardTitle>
+              <SectionTitle>{info.process}</SectionTitle>
               <span className="font-mono text-xs text-muted-foreground">{info.run}</span>
               <RunStatus status={info.status} testId="request-run-status" />
             </div>
@@ -603,8 +606,8 @@ export function RequestView(props: ComponentProps) {
               <Icon name="eye" plain />
               {labels.open}
             </Button>
-          </CardHeader>
-          <CardContent className="p-3 pt-0">
+          </SectionHeader>
+          <SectionContent>
             {request && can.answer ? (
               <ul className="flex flex-col gap-2">
                 <Request
@@ -616,12 +619,12 @@ export function RequestView(props: ComponentProps) {
                 />
               </ul>
             ) : (
-              <CardDescription className="text-sm">
+              <SectionDescription className="text-sm">
                 {request?.message ?? labels.closed}
-              </CardDescription>
+              </SectionDescription>
             )}
-          </CardContent>
-        </Card>
+          </SectionContent>
+        </Section>
       )}
       <Status status={model.status} />
     </div>

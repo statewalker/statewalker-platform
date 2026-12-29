@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:statewalker:fragment-manifest:1",
+  "title": "A StateWalker fragment's manifest (fragment.json), version 1",
+  "description": "Written by the build, never by hand. A host ignores the fields it does not know, and refuses a manifestVersion it does not know.",
+  "type": "object",
+  "properties": {
+    "manifestVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]*$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "package": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        }
+      },
+      "required": ["repository", "commit"]
+    },
+    "platform": {
+      "type": "string",
+      "minLength": 1
+    },
+    "hosts": {
+      "type": "array",
+      "items": {
+        "enum": ["node", "workerd", "cloudflare", "browser"]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "requires": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fragment": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]*$"
+          },
+          "range": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["kind", "token"],
+        "dependentRequired": {
+          "fragment": ["range"],
+          "range": ["fragment"]
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "properties": {
+        "enforced": {
+          "type": "object",
+          "properties": {
+            "bindings": {
+              "type": "array",
+              "items": {
+                "enum": ["loader"]
+              }
+            }
+          },
+          "required": ["bindings"]
+        },
+        "declared": {
+          "type": "object",
+          "properties": {
+            "network": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "adminCommands": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "agentCommands": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "fragments": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": ["network", "adminCommands", "agentCommands", "fragments"]
+        }
+      },
+      "required": ["enforced"]
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "access": {
+            "enum": ["read", "write", "admin"]
+          },
+          "agents": {
+            "type": "boolean"
+          }
+        },
+        "required": ["id", "title", "access", "agents"]
+      }
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "enum": ["runtime", "server", "client", "styles"]
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "imports": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "optional": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": ["role", "file", "size", "sha256", "imports"],
+        "oneOf": [
+          {
+            "properties": {
+              "role": {
+                "const": "runtime"
+              },
+              "file": {
+                "enum": ["runtime.js"]
+              }
+            }
+          },
+          {
+            "properties": {
+              "role": {
+                "const": "server"
+              },
+              "file": {
+                "enum": ["server.js", "runtime.js"]
+              }
+            }
+          },
+          {
+            "properties": {
+              "role": {
+                "const": "client"
+              },
+              "file": {
+                "enum": ["client.js"]
+              }
+            }
+          },
+          {
+            "properties": {
+              "role": {
+                "const": "styles"
+              },
+              "file": {
+                "enum": ["client.css"]
+              }
+            }
+          }
+        ]
+      },
+      "contains": {
+        "properties": {
+          "role": {
+            "const": "runtime"
+          }
+        }
+      }
+    },
+    "dataVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "manifestVersion",
+    "id",
+    "version",
+    "package",
+    "title",
+    "description",
+    "platform",
+    "hosts",
+    "permissions",
+    "files",
+    "dataVersion"
+  ]
+}

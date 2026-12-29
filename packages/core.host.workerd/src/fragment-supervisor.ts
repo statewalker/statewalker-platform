@@ -74,6 +74,8 @@ interface Loader {
       fetch(request: Request): Promise<Response>;
       run(run: ForwardedRun, step: WorkflowStep, host: WorkflowHost): Promise<unknown>;
     };
+    /** CellB's: ends the Worker's isolate at once. */
+    dispose?(): void;
   };
 }
 interface WorkerCode {
@@ -164,11 +166,12 @@ class RunHost extends RpcTarget implements WorkflowHost {
 }
 
 /** The dynamic worker of a server half: the shared modules its module imports, the module, and a
- * main over the facet entry. */
+ * main over the facet entry (`ends`: the host can end a Worker it loaded). */
 export function serverCode(
   archive: StoredArchive,
   shared: SharedModulesMap,
   env: Record<string, unknown> = {},
+  ends = false,
 ): WorkerCode {
   const half = archive.manifest.halves.server;
   if (!half) throw new Error(`${archive.manifest.id}: the archive has no server half`);
@@ -192,7 +195,7 @@ export function serverCode(
       "main.js": [
         `import * as half from "./${half.file}";`,
         `import { serverFacet, workflowRunner } from "${FACET_SPECIFIER}";`,
-        `export const ${FACET_CLASS} = serverFacet(half);`,
+        `export const ${FACET_CLASS} = serverFacet(half, { ends: ${ends} });`,
         `export const ${RUNNER_CLASS} = workflowRunner(half);`,
       ].join("\n"),
     },
@@ -237,15 +240,18 @@ function serverWorker(
   archive: () => Promise<StoredArchive>,
 ) {
   if (!env.LOADER) throw new Error("This host has no Worker Loader (LOADER)");
-  return env.LOADER.get(codeId, async () =>
-    serverCode(
-      await archive(),
+  const worker = env.LOADER.get(codeId, async () => {
+    const its = await archive();
+    return serverCode(
+      its,
       shared,
       declared(manifest).includes("LOADER")
         ? { LOADER: exports.LoaderForward?.({ props: { prefix: codeId } }) }
         : {},
-    ),
-  );
+      typeof worker.dispose === "function",
+    );
+  });
+  return worker;
 }
 
 /**
@@ -378,6 +384,14 @@ export function loaderForwardClass(): new (ctx: never, env: never) => object {
         (...args: unknown[]) => Promise<unknown>
       >;
       return await its[method]?.(...args);
+    }
+
+    /** Ends the dynamic worker `id` of the same fragment, where the host can. */
+    end(id: string): void {
+      const { prefix } = (this.ctx as { props: { prefix: string } }).props;
+      this.env.LOADER?.get(`${prefix}/${String(id)}`, () => {
+        throw new Error("This Worker was ended");
+      }).dispose?.();
     }
 
     #entrypoint(
