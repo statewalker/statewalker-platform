@@ -69,8 +69,8 @@
     "rolldown": "catalog:"
   },
   "peerDependencies": {
-    "@cloudflare/vitest-plugin": "^1.13.2",
-    "vitest": "^5.0.0"
+    "@cloudflare/vitest-plugin": "catalog:peers",
+    "vitest": "catalog:peers"
   },
   "peerDependenciesMeta": {
     "@cloudflare/vitest-plugin": {
