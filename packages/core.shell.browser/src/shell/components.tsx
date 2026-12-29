@@ -17,7 +17,7 @@ import type {
   GoToPlace,
   InstanceContext,
 } from "@statewalker/core.sdk/client";
-import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
+import { Button, cn, FragmentScope, Icon } from "@statewalker/core.ui.view-shadcn";
 import {
   basicComponents,
   bindable,
@@ -26,7 +26,7 @@ import {
   createRegistry,
   useClientChanges,
 } from "@statewalker/webrun-views-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { notifyError } from "../connection/index.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
@@ -236,6 +236,9 @@ export function pageRegistry(
   context: ClientContext & Pick<InstanceContext, "watch">,
 ): ClientRenderer & {
   readonly registry: ReturnType<typeof createRegistry>;
+  /** The page as an installed fragment's client half takes it: what it defines is drawn in its
+   * scope, which its own styles are for. */
+  installed(id: string): ClientRenderer;
 } {
   let registry = createRegistry({
     Image: { render: Image },
@@ -282,28 +285,43 @@ export function pageRegistry(
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
     You: { render: () => <YouSettings />, schema: schema("You", {}) },
   });
-  return {
-    get registry() {
-      return registry;
-    },
+  type Render = (p: ComponentProps) => ReactNode;
+  const rendererWith = (scoped: (component: Render) => Render): ClientRenderer => ({
     define(
       name: string,
       render: ComponentRender<Record<string, string>>,
       props: readonly string[],
     ) {
       const properties = Object.fromEntries(props.map((p) => [p, bindable({ type: "string" })]));
-      registry = registry.extend({
-        [name]: { render: domComponent(render, context), schema: schema(name, properties) },
-      });
+      const drawn = scoped(domComponent(render, context)) as typeof Heading;
+      registry = registry.extend({ [name]: { render: drawn, schema: schema(name, properties) } });
     },
     component(name: string, component: unknown) {
-      registry = registry.extend({
-        [name]: { render: component as typeof Heading, schema: schema(name, {}) },
-      });
+      const drawn = scoped(component as Render) as typeof Heading;
+      registry = registry.extend({ [name]: { render: drawn, schema: schema(name, {}) } });
     },
     surface: (info) => pageSurfaces.add(info),
     pageItems: (menu, items) => pageItems.add(menu, items),
     thumbnail: (mime, draw) => pageThumbnails.add(mime, draw),
     opensFiles: (command) => pageTabs.opensWith(command),
-  };
+  });
+  return Object.defineProperty(
+    {
+      ...rendererWith((component) => component),
+      installed: (id: string) =>
+        rendererWith(
+          (Component) =>
+            function Installed(p: ComponentProps) {
+              return (
+                <FragmentScope id={id}>
+                  <Component {...p} />
+                </FragmentScope>
+              );
+            },
+        ),
+      registry,
+    },
+    "registry",
+    { get: () => registry },
+  );
 }

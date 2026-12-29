@@ -4,40 +4,65 @@
 // statewalker/statewalker-platform#496 and #500 (experiments/dynamic-fragments/build-fragment.mjs and
 // workerd/build-vendor.mjs).
 //
-// What an archive holds, until #965 decides the full layout and #963 the manifest: `fragment.json`
-// (the id, the version, the package and one entry per half) and one ES module per half, named
-// `<half>.<hash>.js`, the hash being the first 16 hex digits of the module's SHA-256:
+// An archive is a folder: `fragment.json`, the manifest (core.sdk manifest.ts), and the files it
+// lists, whose names never change, so that git keeps a release as its difference from the last one:
 //
-//   runtime  src/index.ts, the fragment's definition: commands, views, adapters and its server part
-//   server   src/server.ts built alone when the package has a `./server` entry (its export
-//            `server`, paired with the runtime half by the loader); otherwise the runtime module
-//            itself, whose definition carries the server part (`fragmentWorker(definition)`)
-//   client   the definition's `client.source`, for the page, when it declares one
+//   runtime.js  src/index.ts, the fragment's definition: commands, views, adapters and its server part
+//   server.js   src/server.ts built alone when the package has a `./server` entry (its export
+//               `server`, paired with the runtime half by the loader); otherwise the runtime module
+//               itself, whose definition carries the server part (`fragmentWorker(definition)`)
+//   client.js   the definition's `client.source`, for the page, when it declares one
+//   client.css  the styles of that client half (core.sdk styles.ts)
 //
 // Which bare imports stay imports: the platform's own modules (the `@statewalker/core.*` packages
-// and the `/api` token modules of `system.*` and `fragment.*`) are the host's, one copy per host
-// release, so the runtime half imports them and the shared-modules map must provide each one; an
-// import of a platform module outside the map fails the build, naming it. Every other library is
-// the fragment's own and is bundled into its archive, another fragment's other entries included
-// (`fragment.git/project`: the map stays small, ADR point 8). The client half imports the
-// page's shared modules (React, the core packages, the component library: page-modules.ts), one
-// copy for the whole page, and bundles the rest.
+// and the `/api` token modules of the system fragments) are the host's, one copy per host release,
+// so the runtime half imports them and the shared-modules map must provide each one; an import of a
+// platform module outside the map fails the build, naming it. Every other library is the fragment's
+// own and is packed into its archive, another fragment's `/api` included, so a host may lack that
+// fragment. The client half imports the page's shared modules (React, the core packages, the
+// component library: page-modules.ts), one copy for the whole page, and packs the rest.
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire, isBuiltin as isNodeBuiltin } from "node:module";
-import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AnyFragment } from "@statewalker/core.sdk";
 import {
-  type ArchiveManifest,
-  archiveHalf,
-  archiveManifest,
+  archiveFile,
+  archiveFiles,
+  archiveOf,
+  type BuiltArchive,
   type BuiltModule,
+  COMPONENTS_PACKAGE,
   checkCodeSize,
-  type HalfName,
+  checkFiles,
+  checkRelease,
+  classCandidates,
+  clientStyles,
+  definitionFacts,
+  type FileRole,
+  type FragmentManifest,
+  type FragmentPackage,
+  fragmentManifest,
   halfEntries,
   isHostSpecifier,
+  type ManifestFile,
+  manifestText,
+  ownStyles,
+  type StyleSources,
+  unsharedImports,
+  unversionedDependencies,
 } from "@statewalker/core.sdk/archive";
 import { rolldown } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
@@ -49,6 +74,8 @@ import { stylesLeftOut } from "./styles.js";
 export {
   type ArchiveHalf,
   type ArchiveManifest,
+  archiveOf,
+  type FragmentManifest,
   isHostSpecifier,
 } from "@statewalker/core.sdk/archive";
 
@@ -146,90 +173,206 @@ function staticImportsOf(code: string): Set<string> {
   return out;
 }
 
+/** Tailwind and the platform's texts, for the styles of a client half. */
+let styleSources: Promise<StyleSources> | undefined;
+async function readStyleSources(): Promise<StyleSources> {
+  const { compile } = await import("tailwindcss");
+  const from = createRequire(import.meta.url);
+  const read = (specifier: string) => readFileSync(from.resolve(specifier), "utf8");
+  // the package carries its sources, its theme beside them
+  const components = dirname(from.resolve(`${COMPONENTS_PACKAGE}/theme.css`));
+  return {
+    compile,
+    theme: read("tailwindcss/theme.css"),
+    tokens: read(`${COMPONENTS_PACKAGE}/theme.css`),
+    components: classCandidates(
+      (readdirSync(components, { recursive: true }) as string[])
+        .filter((f) => /\.tsx?$/.test(f))
+        .sort()
+        .map((f) => readFileSync(join(components, f), "utf8"))
+        .join("\n"),
+    ),
+  };
+}
+
+/** Reads a stylesheet that the package in `root` imports: a file, or a package's. */
+const loadStylesheet = (root: string) => async (id: string, base: string) => {
+  const folder = base.startsWith(root) ? base : root;
+  const path = /^[./]/.test(id)
+    ? resolve(folder, id)
+    : createRequire(join(folder, "_.js")).resolve(id);
+  return { path, base: dirname(path), content: readFileSync(path, "utf8") };
+};
+
+/** The version of each dependency whose range is not in package.json (`workspace:^`), as installed. */
+function installedVersions(root: string, pkg: FragmentPackage): Record<string, string> {
+  return Object.fromEntries(
+    unversionedDependencies(pkg).flatMap((name) => {
+      const file = join(root, "node_modules", name, "package.json");
+      return existsSync(file) ? [[name, JSON.parse(readFileSync(file, "utf8")).version]] : [];
+    }),
+  );
+}
+
+/** Where a release of the package in `root` comes from: its repository, and the commit checked out,
+ * which must hold all of it. */
+function sourceOf(root: string, pkg: FragmentPackage & { repository?: string | { url?: string } }) {
+  const url = typeof pkg.repository === "string" ? pkg.repository : pkg.repository?.url;
+  if (!url) throw new Error(`${pkg.name}: a release needs the repository in package.json`);
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
+  const changed = git("status", "--porcelain", "--", ".", ":(exclude)dist");
+  if (changed)
+    throw new Error(`${pkg.name}: a release is built from a commit, and these differ:\n${changed}`);
+  return { repository: url.replace(/^git\+/, ""), commit: git("rev-parse", "HEAD") };
+}
+
 /**
  * Builds the fragment in `folder` (its `package.json` and `src/index.ts`) alone into an archive
- * in `out` (default `<folder>/dist/archive`). The definition is imported to read its id
- * and client, from a copy in `<folder>/dist`, where its platform modules resolve. `shared`: the specifiers the
- * host's shared-modules map provides. A half over its limit
- * (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`) fails.
+ * in `out` (default `<folder>/dist/archive`). The definition is imported to read what it declares,
+ * from a copy in `<folder>/dist`, where its platform modules resolve. `shared`: the specifiers the
+ * host's shared-modules map provides; without it, every platform module is taken as provided. A half
+ * over its limit (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`) fails. `release`: the archive names the
+ * commit it was built from, and fails when it can't be a release (version `0.0.0`, files not
+ * committed); without it, it is for development.
  */
 export async function buildFragmentArchive(
   folder: string,
-  options: { shared: Iterable<string>; out?: string },
-): Promise<{ manifest: ArchiveManifest; dir: string }> {
+  options: { shared?: Iterable<string>; out?: string; release?: boolean } = {},
+): Promise<{ manifest: FragmentManifest; dir: string }> {
   const root = resolve(folder);
   const dir = resolve(options.out ?? join(root, "dist", "archive"));
   mkdirSync(dir, { recursive: true });
-  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
-    name: string;
-    version?: string;
-    exports?: Record<string, unknown>;
-  };
-  const shared = new Set(options.shared);
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as FragmentPackage;
+  const source = options.release ? sourceOf(root, pkg) : undefined;
 
   // the runtime half and the server part: platform modules stay imports; the fragment's own
   // libraries are bundled
-  const missing = new Set<string>();
-  const external = (id: string) => {
-    if (isBuiltin(id)) return true;
-    if (!isBare(id) || !isHostSpecifier(id)) return false;
-    if (!shared.has(id)) missing.add(id);
-    return true;
-  };
-  const files: Record<string, string> = {};
-  const half = async (name: HalfName, built: BuiltModule) => {
-    const out = await archiveHalf(name, built);
-    files[out.file] = built.code;
-    return out;
-  };
+  const external = (id: string) => isBuiltin(id) || (isBare(id) && isHostSpecifier(id));
   const { runtime: entry, server: serverEntry } = halfEntries(pkg, {});
   const runtime = await bundle(root, join(root, entry), "neutral", external);
   // a `./server` entry: the server part built alone (ADR fragment-declaration-api, amendment of
   // 2026-12-21); without one, the definition carries it
-  const serverPart = serverEntry
+  const server = serverEntry
     ? await bundle(root, join(root, serverEntry), "neutral", external)
     : undefined;
-  if (missing.size)
+  const kept = [runtime, server].flatMap((m) => (m ? [...m.imports, ...m.optional] : []));
+  refuseUnshared(pkg.name, "the shared modules", unsharedImports("runtime", kept, options.shared));
+
+  const facts = definitionFacts(await definitionOf(root, pkg.name, runtime.code));
+  const clientEntry = halfEntries(pkg, facts).client;
+  const client = clientEntry
+    ? await bundle(root, join(root, clientEntry), "browser", isPageSpecifier)
+    : undefined;
+  if (client) refuseUnshared(pkg.name, "the page", unsharedImports("client", client.imports));
+  styleSources ??= readStyleSources();
+  const styles =
+    client &&
+    (await clientStyles(await styleSources, {
+      id: facts.id,
+      client,
+      own: ownStyles(pkg.exports),
+      load: loadStylesheet(root),
+    }));
+
+  const files: Record<string, string> = {};
+  const listed: Partial<Record<FileRole, ManifestFile>> = {};
+  for (const [role, built] of Object.entries({ runtime, server, client, styles })) {
+    if (!built) continue;
+    const file = await archiveFile(role as FileRole, built);
+    listed[role as FileRole] = file;
+    files[file.file] = built.code;
+  }
+  const manifest = fragmentManifest({
+    pkg,
+    facts,
+    files: archiveFiles(facts, listed),
+    versions: installedVersions(root, pkg),
+    source,
+  });
+  if (options.release) checkRelease(manifest);
+  // the store refuses a fragment over the limit, or a manifest that is not valid: its author
+  // learns it here
+  checkCodeSize({ manifest: archiveOf(manifest), files });
+  // the files of an earlier build that this one does not have
+  for (const name of readdirSync(dir))
+    if (/^(runtime|server|client)(\.[0-9a-f]{16})?\.(js|css)$/.test(name) && !files[name])
+      rmSync(join(dir, name));
+  for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
+  writeFileSync(join(dir, "fragment.json"), manifestText(manifest));
+  return { manifest, dir };
+}
+
+function refuseUnshared(name: string, by: string, missing: string[]) {
+  if (missing.length)
     throw new Error(
-      `${pkg.name}: imports ${[...missing].map((s) => `"${s}"`).join(", ")}, which the shared modules don't provide`,
+      `${name}: imports ${missing.map((s) => `"${s}"`).join(", ")}, which ${by} ${by.endsWith("s") ? "don't" : "doesn't"} provide`,
     );
-  const runtimeHalf = await half("runtime", runtime);
-  // read the definition from a copy inside the fragment's folder, where its imports resolve,
-  // whatever `out` is
-  const probe = join(root, "dist", `.archive-probe-${runtimeHalf.hash}.js`);
+}
+
+/** The definition that the runtime half `code` exports, imported from a copy inside the fragment's
+ * folder, where its imports resolve, wherever the archive goes. */
+async function definitionOf(root: string, name: string, code: string): Promise<AnyFragment> {
+  const probe = join(root, "dist", `.archive-probe-${hashOf(code)}.js`);
   mkdirSync(join(root, "dist"), { recursive: true });
-  writeFileSync(probe, runtime.code);
-  let definition: AnyFragment;
+  writeFileSync(probe, code);
   try {
-    definition = ((await import(pathToFileURL(probe).href)) as { default: AnyFragment }).default;
+    const { default: definition } = (await import(pathToFileURL(probe).href)) as {
+      default?: AnyFragment;
+    };
+    if (!definition?.id) throw new Error(`${name}: src/index.ts exports no fragment definition`);
+    return definition;
   } finally {
     rmSync(probe, { force: true });
   }
-  if (!definition?.id) throw new Error(`${pkg.name}: src/index.ts exports no fragment definition`);
-  const facts = {
-    id: definition.id,
-    client: definition.client?.source,
-    loader: !!definition.bindings?.loader,
-    server: !!definition.server,
+}
+
+/** An archive read from its folder `dir`, as a store takes it. */
+export function readArchive(dir: string): BuiltArchive {
+  const manifest = JSON.parse(readFileSync(join(dir, "fragment.json"), "utf8")) as FragmentManifest;
+  const names = new Set(manifest.files.map((f) => f.file));
+  return {
+    manifest,
+    files: Object.fromEntries([...names].map((f) => [f, readFileSync(join(dir, f), "utf8")])),
   };
-  const clientEntry = halfEntries(pkg, facts).client;
-  const manifest = archiveManifest(pkg, facts, {
-    runtime: runtimeHalf,
-    ...(serverPart ? { server: await half("server", serverPart) } : {}),
-    ...(clientEntry
-      ? {
-          client: await half(
-            "client",
-            await bundle(root, join(root, clientEntry), "browser", isPageSpecifier),
-          ),
-        }
-      : {}),
-  });
-  // the store refuses a fragment over the limit: its author learns it here
-  checkCodeSize({ manifest, files });
-  for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
-  writeFileSync(join(dir, "fragment.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  return { manifest, dir };
+}
+
+/**
+ * The release check: the archive in `dir` is what the fragment in `folder` gives, built again from
+ * the commit its manifest names, which must be checked out there. Throws, naming the fields of
+ * `fragment.json` that differ from the source, the files that differ from their hashes, or why it
+ * can't be a release.
+ */
+export async function checkFragmentRelease(folder: string, dir: string): Promise<FragmentManifest> {
+  const { manifest, files } = readArchive(dir);
+  checkRelease(manifest);
+  await checkFiles(archiveOf(manifest), files);
+  const out = mkdtempSync(join(tmpdir(), "fragment-release-"));
+  try {
+    const { manifest: built } = await buildFragmentArchive(folder, { out, release: true });
+    const differences = differ(manifest, built);
+    if (differences.length)
+      throw new Error(
+        `${manifest.id}: fragment.json differs from what its source gives, at ${differences.join(", ")}`,
+      );
+    return manifest;
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+}
+
+/** Where two JSON values differ, as paths (`commands[2].access`). */
+function differ(a: unknown, b: unknown, at = ""): string[] {
+  if (a === b) return [];
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return [at];
+  if (Array.isArray(a) !== Array.isArray(b)) return [at];
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) =>
+    differ(
+      (a as Record<string, unknown>)[key],
+      (b as Record<string, unknown>)[key],
+      Array.isArray(a) ? `${at}[${key}]` : at ? `${at}.${key}` : key,
+    ),
+  );
 }
 
 /**
@@ -349,7 +492,7 @@ export async function hostImportsOf(folder: string): Promise<string[]> {
 /** What `buildRepositoryArchives` built: the shared map and each fragment's archive or error. */
 export interface RepositoryArchives {
   shared: SharedModules;
-  archives: { folder: string; manifest: ArchiveManifest; dir: string }[];
+  archives: { folder: string; manifest: FragmentManifest; dir: string }[];
   failures: { folder: string; error: string }[];
 }
 

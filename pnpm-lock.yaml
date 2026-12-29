@@ -533,6 +533,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
+      ajv:
+        specifier: 'catalog:'
+        version: 8.20.0
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
@@ -5508,6 +5511,9 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../core.sdk
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../core.ui.view-shadcn
       '@statewalker/db-sqlite-do':
         specifier: 'catalog:'
         version: 0.1.4
@@ -5523,6 +5529,9 @@ importers:
       rolldown:
         specifier: 'catalog:'
         version: 1.5.0
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'

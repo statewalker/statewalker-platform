@@ -84,10 +84,12 @@
       "types": "./dist/files/index.d.ts",
       "import": "./dist/files/index.js",
       "default": "./dist/files/index.js"
-    }
+    },
+    "./fragment.schema.json": "./fragment.schema.json"
   },
   "files": [
     "dist",
+    "fragment.schema.json",
     "src"
   ],
   "scripts": {

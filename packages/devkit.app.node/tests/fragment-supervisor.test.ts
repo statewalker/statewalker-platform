@@ -11,11 +11,12 @@
 
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { StoredArchive } from "@statewalker/core.host";
+import type { BuiltArchive } from "@statewalker/core.host";
 import { FACET_SPECIFIER } from "@statewalker/core.host.workerd";
 import { afterAll, expect, test } from "vitest";
 import { type HostApp, runOnHost, type Scenario } from "../src/hosts/index.js";
-import { appBuilder, buildFragmentArchive, buildSharedModules } from "../src/index.js";
+import { appBuilder, buildFragmentArchive, buildSharedModules, readArchive } from "../src/index.js";
+import { earlierForm } from "./archives.js";
 import {
   catalog,
   ID,
@@ -36,7 +37,7 @@ const RT = "alice/supervised";
 // the archives: the counter's source with its version marker replaced, each built alone
 const tmp = join(root, ".archive-build");
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
-async function archiveOf(version: "v1" | "v2"): Promise<StoredArchive> {
+async function built(version: "v1" | "v2"): Promise<BuiltArchive> {
   const dir = join(tmp, version);
   rmSync(dir, { recursive: true, force: true });
   cpSync(join(root, "counter"), dir, { recursive: true });
@@ -57,13 +58,10 @@ async function archiveOf(version: "v1" | "v2"): Promise<StoredArchive> {
       version: `${version.slice(1)}.0.0`,
     }),
   );
-  const { manifest, dir: out } = await buildFragmentArchive(dir, {
+  const { dir: out } = await buildFragmentArchive(dir, {
     shared: ["@statewalker/core.sdk", "@statewalker/core.sdk/schema"],
   });
-  const files: Record<string, string> = {};
-  for (const half of Object.values(manifest.halves))
-    files[half.file] = readFileSync(join(out, half.file), "utf8");
-  return { manifest, files };
+  return readArchive(out);
 }
 
 /** The host release's shared modules, where the Worker's entry imports them. */
@@ -76,12 +74,12 @@ async function writeShared(imports: string[]) {
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 
 const scenario = async (host: "workerd" | "cellb" | "browser") => {
-  const v1 = await archiveOf("v1");
-  const v2 = await archiveOf("v2");
+  const v1 = await built("v1");
+  const v2 = await built("v2");
   await writeShared([
     ...new Set([
-      ...(v1.manifest.halves.server?.imports ?? []),
-      ...(v2.manifest.halves.server?.imports ?? []),
+      ...v1.manifest.files.flatMap((f) => (f.role === "server" ? f.imports : [])),
+      ...v2.manifest.files.flatMap((f) => (f.role === "server" ? f.imports : [])),
     ]),
   ]);
   const out: Record<string, unknown> = {};
@@ -97,7 +95,8 @@ const scenario = async (host: "workerd" | "cellb" | "browser") => {
         loaded?: { code: string | null; starts: number; workers: string[] };
       }>;
     await api("create", { id: RT, owner: "alice", application: supervisorApp.id });
-    const h1 = ((await api("uploadArchive", v1)) as { hash: string }).hash;
+    // built before manifests had a version: it runs, and the new form upgrades it, its data kept
+    const h1 = ((await api("uploadArchive", earlierForm(v1))) as { hash: string }).hash;
     await api("install", ID);
 
     // installed: the loaded code runs, in one dynamic worker

@@ -3,12 +3,15 @@
 // kept by fragment id and content hash, one Durable Object per host (`STORE`, named "host").
 //
 // An archive is what @statewalker/devkit.app.node's `buildFragmentArchive` writes: its
-// manifest (`fragment.json`: id, version, package, and per half its module file, hash and kept
-// imports) and its modules by file name. Its full layout and manifest are #965's and #963's; this
-// store needs only the id, the version and the halves. An upload is checked: every half's module
-// is there, its SHA-256 matches its hash, and each half Workers load is within its limit
-// (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`). The archive's own hash covers its id, its version
-// and its halves' hashes, so the same build uploaded twice is one entry.
+// `fragment.json` (version 1, core.sdk manifest.ts) and the files it lists. An upload is checked:
+// the manifest is one this host reads, every file is there with the SHA-256 it says, and each half
+// Workers load is within its limit (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`). The archive's own
+// hash is its `fragment.json`'s, so the same build uploaded twice is one entry.
+//
+// An archive built before manifests had a version (one module per half, named by its hash) is taken
+// and run as before, under the hash it had. A row keeps the archive as a host runs it
+// (`ArchiveManifest`), which hosts older than the new manifest read too: after a rollback they run
+// what is stored, and refuse new uploads of the new form alone.
 //
 // The store also knows which app runtimes use each archive (`use`, `release`: a runtime's
 // install, upgrade and remove), so removing an archive a runtime still has installed is refused,
@@ -17,10 +20,14 @@
 import type { Kv } from "@statewalker/core.sdk";
 import {
   type ArchiveManifest,
+  archiveHash,
+  archiveOf,
   checkCodeSize,
+  checkFiles,
   HALF_NAMES,
   hash16,
   type StoredArchive,
+  type UploadedArchive,
 } from "@statewalker/core.sdk/archive";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { sqlKv } from "./kv.js";
@@ -29,11 +36,15 @@ import { sqlKv } from "./kv.js";
 export {
   type ArchiveHalf,
   type ArchiveManifest,
+  archiveHash,
+  type BuiltArchive,
   checkCodeSize,
+  type FragmentManifest,
   hash16,
   RUNTIME_CODE_LIMIT,
   SERVER_CODE_LIMIT,
   type StoredArchive,
+  type UploadedArchive,
 } from "@statewalker/core.sdk/archive";
 
 /** An archive in the store's list: which app runtimes have it installed. */
@@ -44,18 +55,17 @@ export interface ArchiveEntry {
   runtimes: string[];
 }
 
+/** An archive's client half and its styles, each with its hash. */
+export interface ArchivedClient {
+  hash: string;
+  code: string;
+  styles?: { hash: string; code: string };
+}
+
 /** The store's one object per host: `env.STORE.getByName(STORE_OBJECT)`. */
 export const STORE_OBJECT = "host";
 
 const HALVES = HALF_NAMES;
-
-/** An archive's content hash: its id, its version, its halves' hashes and the bindings it
- * declares (only when it declares one, so an archive without keeps its hash). */
-export function archiveHash(manifest: ArchiveManifest): Promise<string> {
-  const halves = HALVES.map((h) => `${h}:${manifest.halves[h]?.hash ?? ""}`).join("\n");
-  const bindings = manifest.bindings?.loader ? "\nbindings:loader" : "";
-  return hash16(`${manifest.id}\n${manifest.version}\n${halves}${bindings}`);
-}
 
 /** A repository version: the set of archives an app runtime has installed ("" for none: the
  * host's compiled-in catalog alone). */
@@ -125,6 +135,20 @@ function checkOwner(owner: string) {
     throw new Error(`Not an owner: ${owner}`);
 }
 
+/** Throws unless each half of an archive of the earlier form is a module named by a half and its
+ * hash; the server half may be the runtime's. */
+function checkHalves({ id, halves }: ArchiveManifest) {
+  if (!halves.runtime) throw new Error(`${id}: the archive has no runtime half`);
+  for (const name of HALVES) {
+    const half = halves[name];
+    if (
+      half &&
+      (!HASH.test(half.hash) || !HALVES.some((h) => half.file === `${h}.${half.hash}.js`))
+    )
+      throw new Error(`${id}: the ${name} half's file and hash don't match its name`);
+  }
+}
+
 /** The host's archive store. Until the publish policy is decided (statewalker-root#967), each
  * owner has a scope of their own: archives are uploaded, listed, resolved and removed within the
  * uploader's, so one user's upload never resolves another's install, and an archive's app
@@ -136,28 +160,15 @@ export class ArchiveStoreCell {
     this.kv = sqlKv(storage.sql);
   }
 
-  /** Stores `archive` once its modules match their hashes and its code fits the limit; answers its entry. */
-  async put(owner: string, archive: StoredArchive): Promise<Omit<ArchiveEntry, "runtimes">> {
+  /** Stores `archive` once its files match their hashes and its code fits the limit; answers its entry. */
+  async put(owner: string, archive: UploadedArchive): Promise<Omit<ArchiveEntry, "runtimes">> {
     checkOwner(owner);
-    const { manifest, files } = archive ?? ({} as StoredArchive);
-    if (!manifest || !ID.test(String(manifest.id)) || typeof manifest.version !== "string")
+    const uploaded = archive?.manifest;
+    if (!uploaded || !ID.test(String(uploaded.id)) || typeof uploaded.version !== "string")
       throw new Error("An archive needs a manifest with a fragment id and a version");
-    if (!manifest.halves?.runtime)
-      throw new Error(`${manifest.id}: the archive has no runtime half`);
-    const kept: Record<string, string> = {};
-    for (const name of HALVES) {
-      const half = manifest.halves[name];
-      if (!half) continue;
-      // a half's module is named by a half and its hash; the server half shares the runtime's
-      if (!HASH.test(half.hash) || !HALVES.some((h) => half.file === `${h}.${half.hash}.js`))
-        throw new Error(`${manifest.id}: the ${name} half's file and hash don't match its name`);
-      const code = files?.[half.file];
-      if (typeof code !== "string")
-        throw new Error(`${manifest.id}: the archive has no module ${half.file}`);
-      if ((await hash16(code)) !== half.hash)
-        throw new Error(`${manifest.id}: ${half.file} doesn't match its hash ${half.hash}`);
-      kept[half.file] = code;
-    }
+    const manifest = archiveOf(uploaded);
+    if (!manifest.manifest) checkHalves(manifest);
+    const kept = await checkFiles(manifest, archive.files);
     checkCodeSize({ manifest, files: kept });
     const hash = await archiveHash(manifest);
     const key = `archive/${owner}/${manifest.id}@${hash}`;
@@ -196,19 +207,20 @@ export class ArchiveStoreCell {
   }
 
   /** The archive `id`@`hash` that `owner` uploaded, or undefined; with `halves`, the modules of
-   * those halves alone. */
+   * those halves alone, and the styles only when asked for. */
   get(
     owner: string,
     id: string,
     hash: string,
-    halves: readonly (typeof HALVES)[number][] = HALVES,
+    halves: readonly ((typeof HALVES)[number] | "styles")[] = HALVES,
   ): StoredArchive | undefined {
     checkOwner(owner);
     const row = this.kv.get<ArchiveRow>(`archive/${owner}/${id}@${hash}`);
     if (!row) return undefined;
     const files: Record<string, string> = {};
+    const { manifest } = row;
     for (const name of halves) {
-      const file = row.manifest.halves[name]?.file;
+      const file = (name === "styles" ? manifest.styles : manifest.halves[name])?.file;
       if (file && files[file] === undefined)
         files[file] =
           row.files?.[file] ??
@@ -217,18 +229,24 @@ export class ArchiveStoreCell {
             .map(([, part]) => part)
             .join("");
     }
-    return { manifest: row.manifest, files };
+    return { manifest, files };
   }
 
   /** Where the parts of an archive's modules are. */
   #code = (owner: string, id: string, hash: string) => `code/${owner}/${id}@${hash}/`;
 
-  /** The client half of `owner`'s archive `id`@`hash`: its hash and its code; undefined when the
-   * archive has none. */
-  client(owner: string, id: string, hash: string): { hash: string; code: string } | undefined {
-    const archive = this.get(owner, id, hash, ["client"]);
+  /** The client half of `owner`'s archive `id`@`hash`: its hash and its code, and those of its
+   * styles; undefined when the archive has none. */
+  client(owner: string, id: string, hash: string): ArchivedClient | undefined {
+    const archive = this.get(owner, id, hash, ["client", "styles"]);
     const half = archive?.manifest.halves.client;
-    return half && { hash: half.hash, code: archive?.files[half.file] as string };
+    if (!archive || !half) return undefined;
+    const { styles } = archive.manifest;
+    return {
+      hash: half.hash,
+      code: archive.files[half.file] as string,
+      ...(styles ? { styles: { hash: styles.hash, code: archive.files[styles.file] ?? "" } } : {}),
+    };
   }
 
   /** The newest archive of fragment `id` (by version) that `owner` uploaded, or undefined. */

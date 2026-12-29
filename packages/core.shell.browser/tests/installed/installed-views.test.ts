@@ -8,9 +8,14 @@
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import type { StoredArchive } from "@statewalker/core.host";
+import type { BuiltArchive } from "@statewalker/core.host";
 import type { AttachSnapshot } from "@statewalker/core.sdk";
-import { appBuilder, buildFragmentArchive, RELEASE_SPECIFIERS } from "@statewalker/devkit.app.node";
+import {
+  appBuilder,
+  buildFragmentArchive,
+  RELEASE_SPECIFIERS,
+  readArchive,
+} from "@statewalker/devkit.app.node";
 import {
   type HostApp,
   type HostRun,
@@ -43,19 +48,20 @@ const ID = "org.example.shown";
 const tmp = mkdtempSync(join(root, ".fragments-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-async function archiveOf(version: string, text: string): Promise<StoredArchive> {
+async function built(version: string, text: string): Promise<BuiltArchive> {
   const dir = join(tmp, version);
   cpSync(join(root, "fragments", "shown"), dir, { recursive: true });
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, version }));
   const client = join(dir, "client", "client.tsx");
   writeFileSync(client, readFileSync(client, "utf8").replace("shown v1", text));
-  const { manifest, dir: out } = await buildFragmentArchive(dir, { shared: RELEASE_SPECIFIERS });
-  const files: Record<string, string> = {};
-  for (const half of Object.values(manifest.halves))
-    if (half) files[half.file] = readFileSync(join(out, half.file), "utf8");
-  return { manifest, files };
+  const { dir: out } = await buildFragmentArchive(dir, { shared: RELEASE_SPECIFIERS });
+  return readArchive(out);
 }
+
+/** The hash a host names the archive's file of `role` by. */
+const hashOf = ({ manifest }: BuiltArchive, role: "client" | "styles") =>
+  manifest.files.find((f) => f.role === role)?.sha256.slice(0, 16) as string;
 
 /** The application's page on `run`'s host: opened, or opened again. */
 async function pageOn(run: HostRun): Promise<{
@@ -97,8 +103,8 @@ async function pageOn(run: HostRun): Promise<{
 
 for (const host of ["workerd", "browser"] as const)
   test(`on ${host}: an installed fragment's view draws in a page built without it`, async () => {
-    const v1 = await archiveOf("1.0.0", "shown v1");
-    const v2 = await archiveOf("1.1.0", "shown v2");
+    const v1 = await built("1.0.0", "shown v1");
+    const v2 = await built("1.1.0", "shown v2");
     await runOnHost(app, host, async (run) => {
       const api = (method: string, ...args: unknown[]) => run.api("runtime", RT, method, ...args);
       const halfOf = async () =>
@@ -108,11 +114,13 @@ for (const host of ["workerd", "browser"] as const)
       await api("install", ID);
 
       const first = await halfOf();
-      const hash = v1.manifest.halves.client?.hash as string;
+      const hash = hashOf(v1, "client");
+      const styles = hashOf(v1, "styles");
       expect(first).toEqual({
         id: ID,
         module: `archives/${ID}/${hash}.js`,
         hash,
+        styles,
         components: ["ShownPanel"],
       });
       const { page, open, close } = await pageOn(run);
@@ -125,15 +133,44 @@ for (const host of ["workerd", "browser"] as const)
         await page.getByRole("button", { name: "Clicked 0" }).click();
         await page.getByRole("button", { name: "Clicked 1" }).waitFor();
 
+        // its own styles, which the page's stylesheet lacks: in its views, a popover of theirs
+        // that is drawn at the page's end included, and nowhere else
+        const styleOf = (selector: string, name: string) =>
+          page.locator(selector).evaluate((e, n) => getComputedStyle(e).getPropertyValue(n), name);
+        expect(await styleOf('[data-testid="box"]', "padding-top")).toBe("13px");
+        await page.getByRole("button", { name: "Open" }).click();
+        await page.getByText("Elsewhere in the page").waitFor();
+        const inPopover = page.getByText("Elsewhere in the page");
+        expect(await inPopover.evaluate((e) => getComputedStyle(e).paddingInlineStart)).toBe(
+          "17px",
+        );
+        await page.keyboard.press("Escape");
+        await page.evaluate(() => {
+          const other = document.createElement("p");
+          other.id = "outside";
+          other.className = "p-[13px]";
+          document.body.append(other);
+        });
+        expect(await styleOf("#outside", "padding-top")).toBe("0px");
+        // the page's colours, not colours of its own
+        const muted = await page.evaluate(() => {
+          const probe = document.createElement("i");
+          probe.style.color = "var(--muted-foreground)";
+          document.body.append(probe);
+          return getComputedStyle(probe).color;
+        });
+        expect(await styleOf('[data-testid="box"]', "color")).toBe(muted);
+
         // only what the runtime has installed is given
         await api("uploadArchive", v2);
-        const next = v2.manifest.halves.client?.hash as string;
+        const next = hashOf(v2, "client");
         await expect(api("clientHalf", ID, next)).rejects.toThrow(/No client half/);
         await expect(api("clientHalf", "org.example.none", hash)).rejects.toThrow(/No client half/);
 
         await api("upgradeFragment", ID);
         expect(await halfOf()).toMatchObject({ module: `archives/${ID}/${next}.js`, hash: next });
         await expect(api("clientHalf", ID, hash)).rejects.toThrow(/No client half/);
+        expect(await api("clientHalf", ID, hashOf(v2, "styles"))).toContain("@scope");
         await open();
         await page.getByText("shown v2, from the runtime half").waitFor();
       } finally {

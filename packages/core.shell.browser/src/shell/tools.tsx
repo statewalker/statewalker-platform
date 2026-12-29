@@ -3,6 +3,7 @@
 // (followed.ts), and go with it: without an editor in front there is no toolbox.
 
 import type { DocumentOutline, EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
+import { SameScope } from "@statewalker/core.ui.view-shadcn";
 import { isEditor } from "@statewalker/system.workbench/api";
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -92,7 +93,7 @@ export function ToolControls({ surfaceId, children }: { surfaceId: string; child
   const slot = useSyncExternalStore(pageTools.subscribe, () =>
     pageTools.current()?.panelId === panel ? pageTools.slot() : null,
   );
-  return slot ? createPortal(children, slot) : null;
+  return slot ? createPortal(<SameScope>{children}</SameScope>, slot) : null;
 }
 
 /** The dock's panel an element is in: a tab's own id, else its view's. */

@@ -3,28 +3,30 @@
 // `src/index.ts` wherever a test imports it, its server part that of `src/server.ts`, and the tests'
 // Worker installs the server part from the host's store (workerd/main.ts).
 
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { StoredArchive } from "@statewalker/core.host";
 import { FACET_SPECIFIER } from "@statewalker/core.host.workerd";
 import type { Vite } from "vitest/node";
-import { buildFragmentArchive, buildSharedModules, hostImportsOf } from "../archive.js";
+import {
+  archiveOf,
+  buildFragmentArchive,
+  buildSharedModules,
+  hostImportsOf,
+  readArchive,
+} from "../archive.js";
 
 const MODULE = "virtual:statewalker/archive";
 
 async function build(root: string) {
-  const { manifest, dir } = await buildFragmentArchive(root, {
+  const { dir } = await buildFragmentArchive(root, {
     shared: [
       "@statewalker/core.sdk",
       ...(await hostImportsOf(root)),
       "@statewalker/core.sdk/schema",
     ],
   });
-  const files: StoredArchive["files"] = {};
-  for (const half of Object.values(manifest.halves))
-    files[half.file] = readFileSync(join(dir, half.file), "utf8");
+  const archive = readArchive(dir);
+  const { runtime, server } = archiveOf(archive.manifest).halves;
   // what its server part's Worker is given: the platform's modules, one copy of each
-  const server = manifest.halves.server;
   const own = join(import.meta.dirname, "..", "..");
   const shared = await buildSharedModules(
     [FACET_SPECIFIER, ...(server ? [...server.imports, ...(server.optional ?? [])] : [])].filter(
@@ -32,9 +34,8 @@ async function build(root: string) {
     ),
     { from: (s) => (s === FACET_SPECIFIER ? own : root) },
   );
-  const { runtime } = manifest.halves;
   return {
-    archive: { manifest, files },
+    archive,
     shared: { modules: shared.modules, imports: shared.imports, hash: shared.hash },
     /** Each source entry's built module. */
     entries: new Map([

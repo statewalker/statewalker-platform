@@ -5,7 +5,24 @@
 // follow it: which imports are the host's, what each half is built from, how a module is named by
 // its content, and what the manifest says.
 
-/** One half of an archive: its module file, its content hash and the bare imports it keeps. */
+import { TOOL_EXPOSURES } from "./keys.js";
+import {
+  type DeclaredFacts,
+  type FileRole,
+  type FragmentFacts,
+  type FragmentManifest,
+  type FragmentPackage,
+  type ManifestFile,
+  manifestText,
+  ROLE_FILES,
+  readManifest,
+} from "./manifest.js";
+
+export * from "./manifest.js";
+export * from "./styles.js";
+
+/** One half of an archive as a host runs it: its module's file, its hash (the first 16 hex digits
+ * of its SHA-256) and the bare imports it keeps. */
 export interface ArchiveHalf {
   file: string;
   hash: string;
@@ -15,7 +32,9 @@ export interface ArchiveHalf {
   optional?: string[];
 }
 
-/** An archive's `fragment.json`. */
+/** An archive as a host keeps and runs it: read from its `fragment.json` (`archiveOf`). It is also
+ * the whole `fragment.json` of an archive built before manifests had a version (2026-12), its
+ * modules named `<half>.<hash>.js`: a store takes and runs those as they are. */
 export interface ArchiveManifest {
   id: string;
   version: string;
@@ -25,11 +44,27 @@ export interface ArchiveManifest {
   /** The host bindings its server half declares (`bindings`): what the fragment supervisor puts
    * in its facet's env, and nothing else. Only `loader` is given to a loaded fragment. */
   bindings?: { loader?: true };
+  /** The client half's styles. */
+  styles?: { file: string; hash: string };
+  /** Its `fragment.json`, whole; absent from an archive built before manifests had a version. */
+  manifest?: FragmentManifest;
 }
 
-/** An archive as a store keeps it: its manifest and its modules by file name. */
+/** An archive as a store keeps it: its manifest and its files by name. */
 export interface StoredArchive {
   manifest: ArchiveManifest;
+  files: Record<string, string>;
+}
+
+/** An archive as it is built: its `fragment.json` and its files. */
+export interface BuiltArchive {
+  manifest: FragmentManifest;
+  files: Record<string, string>;
+}
+
+/** An archive as its owner uploads it: its `fragment.json`, of either form, and its files. */
+export interface UploadedArchive {
+  manifest: FragmentManifest | ArchiveManifest;
   files: Record<string, string>;
 }
 
@@ -69,24 +104,20 @@ export function checkCodeSize({ manifest, files }: StoredArchive): void {
 
 // ---- which imports are the host's ---------------------------------------------------------------
 
-/** The core packages, the token modules (`/api`) of the platform's fragments, and the readers of
- * texts of `system.files`: the fragments that show a Markdown text or read a type of file need them
- * in the runtime, which has their parsers once. */
-const PLATFORM = [
-  /^@statewalker\/core\./,
-  /^@statewalker\/(system|fragment)\.[^/]+\/api$/,
-  /^@statewalker\/system\.files\/(content|embeds|embedded-calls)$/,
-];
+/** What the runtime and server halves import of the host (ADR
+ * fragment-archives-in-git-repositories, point 8): the core packages, and the token modules
+ * (`/api`) of the system fragments, which every host bundles. */
+const PLATFORM = [/^@statewalker\/core\./, /^@statewalker\/system\.[^/]+\/api$/];
 
-/** Whether `specifier` names a platform module, which the host provides (not the fragment): a core
- * package, a fragment's `/api`, or a reader of texts (`system.files/content`). Another fragment's
- * other entries (`fragment.git/project`) are library code, bundled into the archive that imports
- * them. */
+/** Whether `specifier` names a module that every host provides: a core package or a system
+ * fragment's `/api`. Everything else is packed into the archive that imports it, another
+ * fragment's `/api` included, so a host may lack that fragment. */
 export function isHostSpecifier(specifier: string): boolean {
   return PLATFORM.some((p) => p.test(specifier));
 }
 
-/** The specifiers a page shares with the installed client halves. */
+/** What a client half imports of the page (point 8): React, the shell, the component library and the
+ * page's modules of core.sdk. */
 export const PAGE_SPECIFIERS = [
   "react",
   "react/jsx-runtime",
@@ -102,14 +133,26 @@ export const PAGE_SPECIFIERS = [
   "@statewalker/core.shell.browser",
   "@statewalker/core.shell.browser/connection",
   "@statewalker/core.ui.view-shadcn",
-  "@statewalker/webrun-views",
-  "@statewalker/webrun-views-react",
 ] as const;
 
 /** Whether an archive's client half leaves the import `id` to the page: a shared module, or
- * another core package, which a page that lacks it reports by name. */
+ * another core package, which its build then refuses (`unsharedImports`). */
 export const isPageSpecifier = (id: string): boolean =>
   (PAGE_SPECIFIERS as readonly string[]).includes(id) || /^@statewalker\/core\./.test(id);
+
+/** The platform modules among `imports` that the half's host does not provide: those outside
+ * `shared` for a runtime or server half (none, when it is not known), those outside the page's list
+ * for a client half. A build fails on any. */
+export function unsharedImports(
+  half: HalfName,
+  imports: readonly string[],
+  shared?: Iterable<string>,
+): string[] {
+  const provided: Set<string> | undefined =
+    half === "client" ? new Set(PAGE_SPECIFIERS) : shared && new Set(shared);
+  const platform = half === "client" ? isPageSpecifier : isHostSpecifier;
+  return provided ? imports.filter((i) => platform(i) && !provided.has(i)) : [];
+}
 
 // ---- the recipe -----------------------------------------------------------------------------------
 
@@ -118,24 +161,6 @@ export interface BuiltModule {
   code: string;
   imports: string[];
   optional: string[];
-}
-
-/** What a fragment's definition says that its archive repeats. */
-export interface FragmentFacts {
-  id: string;
-  /** Its client half's module (`client.source`), relative to `src/`. */
-  client?: string;
-  /** Whether its server half declares the binding `loader`. */
-  loader?: boolean;
-  /** Whether the definition holds its server part itself (`server`). */
-  server?: boolean;
-}
-
-/** The fields of the fragment's `package.json` that the archive repeats. */
-export interface FragmentPackage {
-  name: string;
-  version?: string;
-  exports?: Record<string, unknown>;
 }
 
 /** What each half is built from, relative to the fragment's folder: its definition, its server part
@@ -159,39 +184,150 @@ export async function hash16(text: string): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).slice(0, 16);
 }
 
-/** A bundled half as its archive lists it, its module named by its content. */
-export async function archiveHalf(
-  name: HalfName,
-  { code, imports, optional }: BuiltModule,
-): Promise<ArchiveHalf> {
-  const hash = await hash16(code);
+const sha256 = async (text: string) =>
+  hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+
+/** A built file as the manifest lists it, under its role's name. */
+export async function archiveFile(role: FileRole, built: BuiltModule): Promise<ManifestFile> {
+  const { code, imports, optional } = built;
   return {
-    file: `${name}.${hash}.js`,
-    hash,
+    role,
+    file: ROLE_FILES[role][0],
+    size: new TextEncoder().encode(code).length,
+    sha256: await sha256(code),
     imports,
     ...(optional.length ? { optional } : {}),
   };
 }
 
-/** The archive's manifest. Without a server module of its own, the runtime module carries the
- * server part when the definition holds one (`facts.server`). */
-export function archiveManifest(
-  pkg: FragmentPackage,
-  facts: FragmentFacts,
-  halves: ArchiveManifest["halves"],
-): ArchiveManifest {
-  const server = halves.server ?? (facts.server ? halves.runtime : undefined);
-  return {
-    id: facts.id,
-    version: pkg.version ?? "0.0.0",
-    package: pkg.name,
-    halves: {
-      runtime: halves.runtime,
-      ...(server ? { server } : {}),
-      ...(halves.client ? { client: halves.client } : {}),
-    },
-    ...(facts.loader ? { bindings: { loader: true as const } } : {}),
+/** The archive's files, in the order of their roles. Without a server module of its own, the
+ * runtime module is listed as the server part too when the definition holds one
+ * (`facts.server`). */
+export function archiveFiles(
+  facts: Pick<FragmentFacts, "server">,
+  files: Partial<Record<FileRole, ManifestFile>>,
+): ManifestFile[] {
+  const { runtime } = files;
+  const server =
+    files.server ?? (facts.server && runtime ? { ...runtime, role: "server" as const } : undefined);
+  return [runtime, server, files.client, files.styles].filter((f) => f !== undefined);
+}
+
+// ---- an archive as a host runs it -----------------------------------------------------------------
+
+/** The archive that `manifest` describes, as a host runs it. Of the earlier form, it is that. Throws
+ * on a version of the manifest this host does not know. */
+export function archiveOf(manifest: FragmentManifest | ArchiveManifest): ArchiveManifest {
+  if (manifest && !("manifestVersion" in manifest) && "halves" in manifest) return manifest;
+  const read = readManifest(manifest);
+  const file = (role: FileRole): ArchiveHalf | undefined => {
+    const found = read.files.find((f) => f.role === role);
+    return (
+      found && {
+        file: found.file,
+        hash: found.sha256.slice(0, 16),
+        imports: found.imports,
+        ...(found.optional?.length ? { optional: found.optional } : {}),
+      }
+    );
   };
+  const server = file("server");
+  const client = file("client");
+  const styles = file("styles");
+  return {
+    id: read.id,
+    version: read.version,
+    package: read.package,
+    halves: {
+      runtime: file("runtime") as ArchiveHalf,
+      ...(server ? { server } : {}),
+      ...(client ? { client } : {}),
+    },
+    ...(read.permissions.enforced.bindings.includes("loader")
+      ? { bindings: { loader: true as const } }
+      : {}),
+    ...(styles ? { styles: { file: styles.file, hash: styles.hash } } : {}),
+    manifest: read,
+  };
+}
+
+/** Throws unless `files` holds each file of the archive, with the content its manifest says. Answers
+ * those files alone. */
+export async function checkFiles(
+  archive: ArchiveManifest,
+  files: Record<string, string> | undefined,
+): Promise<Record<string, string>> {
+  const { id, manifest, halves } = archive;
+  const listed = manifest
+    ? manifest.files.map(({ file, sha256: hash }) => ({ file, hash }))
+    : Object.values(halves);
+  const kept: Record<string, string> = {};
+  for (const { file, hash } of listed) {
+    const code = files?.[file];
+    if (typeof code !== "string") throw new Error(`${id}: the archive has no file ${file}`);
+    if (!(await sha256(code)).startsWith(hash))
+      throw new Error(`${id}: ${file} doesn't match its hash ${hash}`);
+    kept[file] = code;
+  }
+  return kept;
+}
+
+/** An archive's content hash, which names it in a store: the first 16 hex digits of the SHA-256 of
+ * its `fragment.json`. Of the earlier form: of its id, its version, its halves' hashes and the
+ * bindings it declares (only when it declares one, so an archive without keeps its hash). */
+export function archiveHash(archive: ArchiveManifest): Promise<string> {
+  if (archive.manifest) return hash16(manifestText(archive.manifest));
+  const halves = HALF_NAMES.map((h) => `${h}:${archive.halves[h]?.hash ?? ""}`).join("\n");
+  const bindings = archive.bindings?.loader ? "\nbindings:loader" : "";
+  return hash16(`${archive.id}\n${archive.version}\n${halves}${bindings}`);
+}
+
+// ---- what a definition says -------------------------------------------------------------------------
+
+/** What the manifest repeats of a definition that has been run: `definition` is the default export
+ * of the runtime half. */
+export function definitionFacts(definition: DefinitionLike): FragmentFacts {
+  const { id, title, client, bindings, server, requires = [], contributes } = definition;
+  const declared: DeclaredFacts = {
+    ...(title ? { title } : {}),
+    commands: (Array.isArray(contributes) ? (contributes as Contributed[]) : [])
+      .filter((c) => c?.kind === "command")
+      .map(({ id: command, title: name, access, expose = [] }) => ({
+        id: command,
+        title: name || command.slice(command.indexOf("/") + 1),
+        access: access ?? "write",
+        agents: expose.some((e) => TOOL_EXPOSURES.includes(e)),
+      })),
+    // the runtime's own (`runtime/jobs`) come with the platform
+    requires: requires
+      .filter((t) => !t.id.startsWith("runtime/"))
+      .map(({ kind, id: token }) => ({ kind, token })),
+  };
+  return {
+    id,
+    ...(client ? { client: client.source } : {}),
+    ...(bindings?.loader ? { loader: true } : {}),
+    ...(server ? { server: true } : {}),
+    declared,
+  };
+}
+
+/** What `definitionFacts` reads of a fragment. */
+interface DefinitionLike {
+  id: string;
+  title?: string;
+  client?: { source: string };
+  bindings?: { loader?: true };
+  server?: unknown;
+  requires?: readonly { kind: string; id: string }[];
+  contributes?: unknown;
+}
+interface Contributed {
+  kind: string;
+  id: string;
+  title?: string;
+  access?: "read" | "write" | "admin";
+  expose?: readonly string[];
 }
 
 // ---- reading a definition without running it -------------------------------------------------------
