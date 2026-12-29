@@ -38,6 +38,13 @@ function moduleOf(name: string): string {
     : fileURLToPath(new URL(`./workerd/${name}.js`, import.meta.url));
 }
 
+/** The packages Vitest runs itself on Node: `fragmentPackage` is one's, and imports the fragment's
+ * TypeScript, which Node alone cannot when that package is installed rather than linked. */
+function inlined(node: NonNullable<ViteUserConfig["test"]>): true | (string | RegExp)[] {
+  const own = node.server?.deps?.inline ?? [];
+  return own === true ? true : [/@statewalker\/core\.host\.node/, ...own];
+}
+
 /** The Vitest configuration of the fragment whose `vitest.config.ts` is at `url`. */
 export async function fragmentConfig(
   url: string,
@@ -55,6 +62,7 @@ export async function fragmentConfig(
         exclude: OUTSIDE,
         testTimeout,
         ...node,
+        server: { ...node.server, deps: { ...node.server?.deps, inline: inlined(node) } },
       },
     },
   ];

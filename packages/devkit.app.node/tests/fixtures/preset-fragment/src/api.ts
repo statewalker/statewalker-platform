@@ -10,6 +10,13 @@ export const Count = command("count", {
   input: {},
   output: { count: s.integer() },
 });
+/** How often `add` ran since the code was loaded: kept in a variable of the module, so lost. */
+export const Uses = command("uses", {
+  title: "Uses",
+  access: "read",
+  input: {},
+  output: { uses: s.integer() },
+});
 export const Show = command("show", {
   title: "Show",
   access: "read",
@@ -18,6 +25,7 @@ export const Show = command("show", {
 export interface CounterApi {
   add(): Promise<number>;
   count(): Promise<number>;
+  uses(): Promise<number>;
 }
 export const Counter = adapter<CounterApi>("counter");
 export const Changed = change<{ count: number }>("changed");

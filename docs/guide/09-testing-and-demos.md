@@ -121,8 +121,11 @@ test("an upgrade keeps the greetings, and the open view shows them", () =>
   }));
 ```
 
-By default the fragment is replaced by itself, which finds data kept only in memory. Give the
-earlier version's fragments as `from` to test a change of the stored data.
+By default the fragment is replaced by itself, which finds data that an instance keeps only in its
+memory. Data kept in a variable of a module is found only on the built archive (the `archive`
+project below), where the version after is loaded anew: on Node and in `workerd` both versions
+are the same imported module, and the test passes. Give the earlier version's fragments as `from`
+to test a change of the stored data.
 
 ### The same tests inside workerd
 

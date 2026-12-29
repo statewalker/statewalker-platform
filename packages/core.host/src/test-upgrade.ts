@@ -21,7 +21,9 @@ export interface UpgradedApplication {
 
 export interface UpgradeOptions extends Pick<TestApplicationOptions, "owner" | "settings"> {
   /** The fragments before the upgrade; the same ones by default: what is tested then is that no
-   * data is only in the memory of the code that is replaced. */
+   * data is only in the memory of the instance that is replaced. Data in a variable of a module is
+   * found only where the version after is loaded anew, in the preset's `archive` project: on Node
+   * and in `workerd` both versions are one imported module. */
   from?: AnyFragment[];
   /** Writes data, with the version before. */
   write(app: UpgradedApplication): Promise<unknown>;

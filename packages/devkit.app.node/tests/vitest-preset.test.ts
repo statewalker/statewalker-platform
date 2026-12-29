@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import { fragmentConfig } from "../src/vitest/index.js";
 import { watchedFragment } from "../src/vitest/workspace-sources.js";
 
 const root = fileURLToPath(new URL("./fixtures/preset-fragment/", import.meta.url));
@@ -50,8 +51,26 @@ test("one line of configuration runs the same test files on the three projects",
   expect(report.success).toBe(true);
   // two files on three projects
   expect(report.testResults.length).toBe(6);
-  expect(report.numPassedTests).toBe(18);
+  expect(report.numPassedTests).toBe(21);
 }, 120_000);
+
+// Installed from npm, core.host.node is left to Node by Vitest, and Node does not find `./api.js`
+// in `api.ts`: linked in this workspace, it hides that
+test("on Node, Vitest runs core.host.node itself, beside what the fragment inlines", async () => {
+  const inlineOf = async (inline?: true | string[]) => {
+    const node = inline && { server: { deps: { inline } } };
+    const { test } = await fragmentConfig(new URL("vitest.config.ts", `file://${root}`).href, {
+      node,
+    });
+    const projects = (test?.projects ?? []) as {
+      test: { server: { deps: { inline: true | (string | RegExp)[] } } };
+    }[];
+    return projects[0]?.test.server.deps.inline;
+  };
+  expect(await inlineOf()).toEqual([/@statewalker\/core\.host\.node/]);
+  expect(await inlineOf(["mine"])).toEqual([/@statewalker\/core\.host\.node/, "mine"]);
+  expect(await inlineOf(true)).toBe(true);
+});
 
 // Vitest reruns the test files that import an edited module, as Vite sees their imports
 test("a test of `fragmentPackage` imports both halves of its fragment, so an edit reruns it", () => {
