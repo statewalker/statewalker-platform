@@ -180,6 +180,10 @@ export interface WorkerLoader {
     getEntrypoint(name?: string): {
       fetch(input: string | Request, init?: RequestInit): Promise<Response>;
     };
+    /** Ends the Worker at once, whatever it does: its calls fail, and the next `get(id)` loads its
+     * code anew. Absent where the host ends none (workerd, Cloudflare). In a browser tab, loaded
+     * code shares the host's thread: code that never yields can't be ended there. */
+    dispose?(): void;
   };
 }
 

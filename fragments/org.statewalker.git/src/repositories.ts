@@ -102,7 +102,7 @@ export async function answerLent(op: string, args: unknown[]): Promise<unknown> 
 }
 
 /** What git refused (a branch that exists, a conflict, an unknown ref), in its words. */
-class Refused extends Error {}
+export class Refused extends Error {}
 
 /** The error a failure stands for. */
 function errorOf(failure: Failure, met: Error[]): Error {
@@ -140,10 +140,10 @@ export async function perform<O extends Operation>(
       },
       input as object,
     );
-    if ("failure" in outcome) throw errorOf(outcome.failure, loan.met);
     // the working tree changed: its resources' views recompute
     for (const path of outcome.changed ?? [])
       workspace.changed(childUri(root, path.replace(/^\/+/, "")));
+    if ("failure" in outcome) throw errorOf(outcome.failure, loan.met);
     return outcome.value as Value<O>;
   } finally {
     loans.delete(token);

@@ -5,6 +5,7 @@ import { Menubar as MenubarPrimitive } from "radix-ui";
 import type * as React from "react";
 
 import { cn } from "../cn.js";
+import { useFragmentScope } from "../fragment-scope.js";
 
 function Menubar({ className, ...props }: React.ComponentProps<typeof MenubarPrimitive.Root>) {
   return (
@@ -58,9 +59,11 @@ function MenubarContent({
   sideOffset = 8,
   ...props
 }: React.ComponentProps<typeof MenubarPrimitive.Content>) {
+  const scope = useFragmentScope();
   return (
     <MenubarPrimitive.Portal>
       <MenubarPrimitive.Content
+        {...scope}
         data-slot="menubar-content"
         align={align}
         alignOffset={alignOffset}

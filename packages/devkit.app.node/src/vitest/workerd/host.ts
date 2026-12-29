@@ -8,16 +8,17 @@ import { env as bindings } from "cloudflare:workers";
 import { ARCHIVED } from "virtual:statewalker/archive";
 import {
   type ArchiveEntry,
+  type BuiltArchive,
   connectionPath,
   type Env,
-  hash16,
   type Port,
-  type StoredArchive,
   socketPort,
 } from "@statewalker/core.host";
 import type { Catalog, HostBindings } from "@statewalker/core.sdk";
 import { hex } from "@statewalker/core.sdk/access/tokens";
+import { archiveFile } from "@statewalker/core.sdk/archive";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { afterAll } from "vitest";
 import {
   addApplication,
   applicationOf,
@@ -44,17 +45,24 @@ const BINDINGS = {
 const base = bindings as unknown as TestEnv;
 let count = 0;
 
+/** The last sleep each host was asked for. The Worker waits for them before it closes: an object
+ * ended meanwhile starts anew for the next call, and the import of its class would be cut short. */
+const sleeps = new Map<string, Promise<void>>();
+afterAll(async () => {
+  await Promise.all(sleeps.values());
+});
+
 /** The archive of the fragment under test as another version of it: the same server part under
  * another hash, so that going from one to the other loads other code and restarts its facet. */
-async function otherVersion({ manifest, files }: StoredArchive): Promise<StoredArchive> {
-  const { server } = manifest.halves;
+async function otherVersion({ manifest, files }: BuiltArchive): Promise<BuiltArchive> {
+  const server = manifest.files.find((f) => f.role === "server");
   if (!server) return { manifest, files };
   const code = `${files[server.file]}\n// the version before\n`;
-  const hash = await hash16(code);
-  const file = `server.${hash}.js`;
+  const { imports, optional = [] } = server;
+  const other = await archiveFile("server", { code, imports, optional });
   return {
-    manifest: { ...manifest, halves: { ...manifest.halves, server: { ...server, file, hash } } },
-    files: { ...files, [file]: code },
+    manifest: { ...manifest, files: manifest.files.map((f) => (f === server ? other : f)) },
+    files: { ...files, [other.file]: code },
   };
 }
 
@@ -179,6 +187,7 @@ export function localHost(
   };
   const sleep = () => {
     sleeping = sleeping.then(evict);
+    sleeps.set(id, sleeping);
     return sleeping;
   };
   return {

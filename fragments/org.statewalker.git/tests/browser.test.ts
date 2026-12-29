@@ -45,8 +45,8 @@ test("in a browser page: a repository made, committed and read; the git CLI agre
   expect(result.error).toBeUndefined();
 
   expect(result.before.entries).toEqual([
-    { path: "a.txt", state: "untracked" },
-    { path: "docs/", state: "untracked" },
+    { path: "a.txt", state: "untracked", unstaged: "?" },
+    { path: "docs/", state: "untracked", unstaged: "?" },
   ]);
   expect(result.after).toMatchObject({ branch: "main", clean: true, head: result.ids[0] });
   expect(result.log.map((c: { id: string }) => c.id)).toEqual(result.ids);

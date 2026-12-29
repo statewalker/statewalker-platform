@@ -24,6 +24,8 @@ export const TYPESCRIPT_EDITOR = "TypeScriptEditor";
 export interface TypeScriptEditorProps {
   text: string;
   uri: string;
+  /** Another value once the file's base version may have moved. */
+  base?: string;
   /** What Rename Symbol asks for, in the interface language. */
   newName?: string;
 }

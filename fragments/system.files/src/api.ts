@@ -28,6 +28,8 @@ export const BELOW_FILE = "file.below";
 export interface CodeEditorProps {
   text: string;
   uri: string;
+  /** Another value once the file's base version may have moved. */
+  base?: string;
 }
 
 /** A project's storage, as a real FilesApi (each call travels to the files fragment's instance). */
@@ -1323,12 +1325,21 @@ export type Progress = Infer<typeof ProgressSchema>;
  * the file's details. */
 export const SEVERITIES = ["error", "conflict", "warning", "changed", "ok"] as const;
 export type Severity = (typeof SEVERITIES)[number];
+/** What a version control says of a file, by its colour: the file's name in a list takes it, as in
+ * the known development environments. An ignored one is greyed. */
+export const TONES = ["added", "modified", "conflict", "ignored"] as const;
+export type Tone = (typeof TONES)[number];
 const StatusSchema = s.object({
   severity: s.enum(SEVERITIES),
   /** One or two words, for a badge ("Conflict", "3 changed"). */
   word: s.string(),
   /** A sentence saying what it means. */
   text: s.string(),
+  /** One to three characters a list shows instead of the word ("M", "3"). A row shows such a sign
+   * beside the heaviest status that has none. */
+  sign: s.optional(s.string()),
+  /** The colour of the sign and of the file's name in a list. */
+  tone: s.optional(s.enum(TONES)),
   /** What the person can do about it. */
   run: s.optional(RunSchema),
 });
@@ -1359,6 +1370,10 @@ const MarkSchema = s.object({
   icon: s.string({ description: "An icon's name" }),
   /** What the mark says of the file, in a few words ("Synchronized with Cloud/docs"). */
   title: s.string(),
+  /** A few characters shown beside the icon where there is room ("main ↑2"). */
+  text: s.optional(s.string()),
+  /** The text's colour, green: all is well. Muted without it. */
+  ok: s.optional(s.boolean()),
   /** The box's lines. */
   lines: s.array(
     s.object({
@@ -1381,6 +1396,8 @@ const ActionSchema = s.object({
   title: s.string(),
   icon: s.optional(s.string()),
   destructive: s.optional(s.boolean()),
+  /** The entry it is under, with the others of the same one ("Git"), instead of in the menu itself. */
+  submenu: s.optional(s.object({ title: s.string(), icon: s.optional(s.string()) })),
   ...Runs,
 });
 /** An action on the files it was offered for: a context menu's item. */
@@ -1396,6 +1413,9 @@ export const FileFields = adapter<FileInfoSource<readonly Field[]>>("file-fields
 export const FilePreview = adapter<FileInfoSource<Preview>>("file-preview");
 export const FileMarks = adapter<FileInfoSource<readonly Mark[]>>("file-marks");
 export const FileActions = adapter<FileActionSource>("file-actions");
+/** The text a file is compared with while it is edited (the last commit's): an editor marks the
+ * lines that differ. */
+export const FileBaseline = adapter<FileInfoSource<string>>("file-baseline");
 
 /** A source's answers changed for `uris`: what shows files asks again. A change of the files
  * themselves needs no announcement. */
@@ -1432,6 +1452,14 @@ export const FilesInfo = command("info", {
     detailed: optional(s.boolean(), "Everything, a preview included, not only what a list shows"),
   }),
   output: s.object({ files: s.array(InfoSchema) }),
+});
+/** The text of a file's base version, from the first source that has one (`FileBaseline`); none when
+ * the file has no such version. */
+export const BaselineOf = command("baseline", {
+  title: "A file's base version",
+  access: "read",
+  input: s.strict({ uri: Uri }),
+  output: s.object({ text: s.optional(s.string()) }),
 });
 /** The actions fragments offer on `uris` together. */
 export const FileActionsFor = command("actions-for", {

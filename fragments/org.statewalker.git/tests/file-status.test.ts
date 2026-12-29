@@ -1,7 +1,13 @@
 // What the explorer shows of the files git knows changed (statewalker/statewalker-root#1075):
 // through `system.files/info`, as each member may see it.
 
-import { type FileInfoEntry, FilesInfo, WriteFile } from "@statewalker/system.files/api";
+import {
+  type FileAction,
+  FileActionsFor,
+  type FileInfoEntry,
+  FilesInfo,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { expect, test, vi } from "vitest";
 import { Commit, GetStatus, Init, Restore, type Status, Switch } from "../src/api.js";
 import { RT, start } from "./app.js";
@@ -28,7 +34,9 @@ async function opened(dir: string) {
       uris: paths.map(at),
     });
     return Object.fromEntries(
-      files.map((f) => [f.uri.slice(at().length + 1), f.statuses.map((s) => [s.severity, s.word])]),
+      files
+        .filter((f) => f.statuses.length)
+        .map((f) => [f.uri.slice(at().length + 1), f.statuses.map((s) => [s.severity, s.word])]),
     );
   };
   return { ...t, statuses };
@@ -62,7 +70,7 @@ test("a changed and a new file have a status, a folder counts those inside, othe
   expect(files[0]?.statuses[0]?.run).toEqual({
     title: "Show in Git",
     command: "org.statewalker.git/show",
-    args: { project: "p" },
+    args: { project: "p", panel: true },
   });
 });
 
@@ -210,4 +218,126 @@ test("files whose names an address reads otherwise have their status", async () 
     "docs/100%25.md": [["changed", "New"]],
     docs: [["changed", "1 changed"]],
   });
+});
+
+/** What is shown on the rows: the signs, the marks and the git menu's entries. */
+async function shown(t: Awaited<ReturnType<typeof opened>>, token: string, ...paths: string[]) {
+  const { files } = await t.ok<{ files: FileInfoEntry[] }>(token, FilesInfo, {
+    uris: paths.map(at),
+  });
+  const of = (path: string) => files.find((f) => f.uri === at(path));
+  return {
+    signs: Object.fromEntries(
+      paths.flatMap((p) => {
+        const [status] = of(p)?.statuses ?? [];
+        return status ? [[p, [status.sign, status.tone]]] : [];
+      }),
+    ),
+    marks: (path: string) => of(path)?.marks ?? [],
+  };
+}
+const menuOf = async (t: Awaited<ReturnType<typeof opened>>, token: string, ...paths: string[]) =>
+  (
+    await t.ok<{ actions: FileAction[] }>(token, FileActionsFor, { uris: paths.map(at) })
+  ).actions.map((a) => a.command.split("/")[1]);
+
+test("a file shows git's letter and colour, a folder the number of its changes, the rest is ignored", async () => {
+  const dir = repository();
+  put(dir, ".gitignore", "/out/\n*.log\n");
+  git(dir, "add", ".");
+  git(dir, "commit", "-q", "-m", "ignore");
+  put(dir, "a.txt", "two\n");
+  put(dir, "docs/new.md", "new\n");
+  put(dir, "docs/added.md", "added\n");
+  git(dir, "add", "docs/added.md");
+  put(dir, "out/deep/x.js", "x\n");
+  put(dir, "docs/x.log", "x\n");
+  const t = await opened(dir);
+  const { signs } = await shown(
+    t,
+    t.alice,
+    "",
+    "a.txt",
+    "docs",
+    "docs/new.md",
+    "docs/added.md",
+    "docs/x.log",
+    "docs/kept.md",
+    "out",
+    "out/deep/x.js",
+  );
+  expect(signs).toEqual({
+    "": ["3", "modified"],
+    "a.txt": ["M", "modified"],
+    docs: ["2", "added"],
+    "docs/new.md": ["U", "added"],
+    "docs/added.md": ["A", "added"],
+    "docs/x.log": [undefined, "ignored"],
+    out: [undefined, "ignored"],
+    "out/deep/x.js": [undefined, "ignored"],
+  });
+});
+
+test("a repository's folder tells its branch and how it stands to its remote", async () => {
+  const dir = repository();
+  const t = await opened(dir);
+  const mark = async () => (await shown(t, t.alice, "", "docs")).marks("")[0];
+  const values = async () => (await mark())?.lines?.map((l) => l.value ?? "");
+  /** The CLI wrote in `.git` alone: a file written here has it read again. */
+  const again = () => t.ok(t.alice, WriteFile, { uri: at("docs/kept.md"), text: "kept\n" });
+  expect((await mark())?.text).toBe("main");
+  expect(await values()).toContain("No remote repository");
+  expect((await shown(t, t.alice, "", "docs")).marks("docs")).toEqual([]);
+
+  const remote = folder();
+  git(remote, "init", "-q", "--bare", "-b", "main");
+  git(dir, "remote", "add", "origin", remote);
+  await again();
+  await vi.waitFor(
+    async () => expect(await values()).toContain("This branch is not published"),
+    5_000,
+  );
+  expect((await mark())?.actions?.map((a) => a.title)).toEqual(["Open Git", "Publish branch"]);
+
+  git(dir, "push", "-q", "-u", "origin", "main");
+  await again();
+  await vi.waitFor(
+    async () =>
+      expect(await mark()).toMatchObject({ text: "main ✓", ok: true, title: "Git: branch main" }),
+    5_000,
+  );
+  expect(await values()).toContain("In step with origin/main");
+
+  git(dir, "commit", "-q", "--allow-empty", "-m", "mine");
+  await again();
+  await vi.waitFor(async () => expect((await mark())?.text).toBe("main ↑1"), 5_000);
+  expect((await mark())?.ok).toBeUndefined();
+  // an agent, who does not see `.git`, is told nothing
+  expect((await shown(t, t.agent, "")).marks("")).toEqual([]);
+});
+
+test("the menu of a file offers what git can do with it, that of a folder in no repository to make one", async () => {
+  const dir = repository();
+  put(dir, "a.txt", "two\n");
+  put(dir, "new.txt", "new\n");
+  const t = await opened(dir);
+  // (no comparison here: org.statewalker.compare is not in this application)
+  expect(await menuOf(t, t.alice, "a.txt")).toEqual(["stage", "discard", "show", "show"]);
+  expect(await menuOf(t, t.alice, "new.txt")).toEqual(["stage", "discard", "ignore", "show"]);
+  expect(await menuOf(t, t.alice, "a.txt", "new.txt")).toEqual(["stage", "discard", "show"]);
+  expect(await menuOf(t, t.alice, "docs/kept.md")).toEqual(["show", "show"]);
+  git(dir, "add", "a.txt");
+  await t.ok(t.alice, WriteFile, { uri: at("docs/kept.md"), text: "kept\n" });
+  await vi.waitFor(
+    async () => expect(await menuOf(t, t.alice, "a.txt")).toEqual(["unstage", "show", "show"]),
+    5_000,
+  );
+  await t.h.api("runtime", RT, "setRules", [{ path: at(".git"), mode: "hidden", user: "bob" }]);
+  expect(await menuOf(t, t.bob, "a.txt")).toEqual([]);
+
+  const plain = folder();
+  put(plain, "docs/x.md", "x\n");
+  const none = await opened(plain);
+  expect(await menuOf(none, none.alice, "docs")).toEqual(["init"]);
+  expect(await menuOf(none, none.alice, "docs/x.md")).toEqual([]);
 });

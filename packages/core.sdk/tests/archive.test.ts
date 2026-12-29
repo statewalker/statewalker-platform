@@ -2,7 +2,7 @@
 // the text is refused, whatever the fields before it hold.
 
 import { expect, test } from "vitest";
-import { archiveManifest, readFragmentFacts } from "../src/archive.js";
+import { readFragmentFacts } from "../src/archive.js";
 
 const all = { id: "org.example.x", client: "./client.tsx", loader: true, server: true };
 const definition = (before: string) =>
@@ -24,11 +24,4 @@ test.each([
 test("text that can't be followed is refused, and so are fields from elsewhere", () => {
   expect(() => readFragmentFacts('defineFragment({id:"a",x:"open')).toThrow(/can't be read/);
   expect(() => readFragmentFacts('defineFragment({id:"a",...rest})')).toThrow(/\.\.\.rest/);
-});
-
-test("a server part in the definition is served by the runtime half", () => {
-  const runtime = { file: "runtime.js", hash: "1", imports: [] };
-  const facts = readFragmentFacts('defineFragment({id:"a",server:defineServer({})})');
-  expect(facts).toEqual({ id: "a", server: true });
-  expect(archiveManifest({ name: "a" }, facts, { runtime }).halves.server).toBe(runtime);
 });

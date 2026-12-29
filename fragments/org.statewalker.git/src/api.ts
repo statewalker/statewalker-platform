@@ -33,6 +33,11 @@ const StatusEntrySchema = s.object({
   /** The path in the project, without a leading slash ("src/a.ts"). */
   path: s.string(),
   state: FileStateSchema,
+  /** The two columns of `git status --short`, each absent when nothing changed there: what is
+   * staged (the index against HEAD) and what is not (the working tree against the index). A file
+   * may have both; a conflict is `U`, a new file `?`. */
+  staged: s.optional(s.string()),
+  unstaged: s.optional(s.string()),
 });
 export type StatusEntry = Infer<typeof StatusEntrySchema>;
 
@@ -43,6 +48,13 @@ const StatusSchema = s.object({
   head: s.optional(s.string()),
   clean: s.boolean(),
   entries: s.array(StatusEntrySchema),
+  /** The remote's branch this one follows ("origin/main"), as last fetched, and how many commits
+   * each has that the other has not. `gone`: the remote has no such branch (yet, or any more). */
+  upstream: s.optional(
+    s.object({ name: s.string(), ahead: s.number(), behind: s.number(), gone: s.boolean() }),
+  ),
+  /** A merge waits for its conflicts to be resolved and to be committed: the branch it merges. */
+  merging: s.optional(s.string()),
 });
 export type Status = Infer<typeof StatusSchema>;
 
@@ -60,11 +72,26 @@ export type CommitInfo = Infer<typeof CommitInfoSchema>;
 const BranchesSchema = s.object({
   current: s.optional(s.string()),
   branches: s.array(s.string()),
+  /** The remotes' branches with none of the same name here (origin/topic): switching to one makes
+   * the branch. */
+  remote: s.optional(s.array(s.string())),
+  /** The last commit of each branch, here (main) and on the remotes as last fetched (origin/main). */
+  tips: s.optional(s.array(s.object({ name: s.string(), id: s.string() }))),
 });
 export type Branches = Infer<typeof BranchesSchema>;
 
 const RemoteSchema = s.object({ name: s.string(), url: s.string() });
 export type Remote = Infer<typeof RemoteSchema>;
+
+const CommitFileSchema = s.object({
+  path: s.string(),
+  /** git's letter: `A` added, `M` modified, `D` deleted, `R` renamed, `C` copied. */
+  change: s.string(),
+  /** A renamed or copied file's path before. */
+  from: s.optional(s.string()),
+});
+/** A file a commit changed. */
+export type CommitFile = Infer<typeof CommitFileSchema>;
 
 const CheckpointSchema = s.object({
   id: s.string(),
@@ -88,6 +115,7 @@ const paths = s.array(s.string({ minLength: 1 }), {
 });
 const branch = s.string({ minLength: 1, description: "A branch's short name (main)" });
 const flag = (text: string) => s.optional(s.boolean({ description: text }));
+const ask = flag("Ask the person first, on their page: what is lost cannot be brought back");
 const max = s.optional(
   s.integer({
     minimum: 1,
@@ -114,6 +142,11 @@ const errors = {
   ),
   "unknown-remote": s.object({ remote: s.string() }, { description: 'No remote "{remote}"' }),
   detached: s.object({ project: s.string() }, { description: "HEAD is detached: name the branch" }),
+  /** The remote wants a token, or refuses the one given. */
+  "needs-token": s.object(
+    { remote: s.string() },
+    { description: "{remote} asks who you are: give a token it accepts" },
+  ),
   "push-refused": s.object(
     { updates: s.string() },
     { description: "The push was refused: {updates}" },
@@ -121,6 +154,10 @@ const errors = {
   "not-merged": s.object(
     { status: s.string() },
     { description: "The pull did not merge: {status}" },
+  ),
+  unmerged: s.object(
+    { branch: s.string() },
+    { description: "The branch {branch} has commits that are not merged" },
   ),
   "unknown-checkpoint": s.object(
     { id: s.string(), project: s.string() },
@@ -176,7 +213,8 @@ export const Diff = command("diff", {
   output: s.object({ text: s.string() }),
   errors: onRepo,
 });
-/** Records the changes: with `paths`, those paths; without, every change (`git add -A`). */
+/** Records the changes: with `paths`, those paths; with `staged`, what is staged and nothing else;
+ * without either, every change (`git add -A`). */
 export const Commit = command("commit", {
   title: "Git: Commit",
   description: "Records the changes of a project, all or some files, with a message.",
@@ -190,6 +228,8 @@ export const Commit = command("commit", {
     paths: s.optional(
       s.array(s.string(), { description: "Paths in the project (every change if none)" }),
     ),
+    staged: flag("Only what is staged"),
+    amend: flag("Replace the last commit instead of adding one"),
     author: s.optional(described("The author's name (the caller's by default)")),
     email: s.optional(described("The author's email")),
   },
@@ -204,7 +244,14 @@ export const Log = command("log", {
   keywords: ["history", "changes", "version control"],
   access: "read",
   ...tools,
-  input: { project, max, path: s.optional(path) },
+  input: {
+    project,
+    max,
+    path: s.optional(path),
+    incoming: s.optional(
+      s.boolean({ description: "Only the remote branch's commits, as last fetched, not here yet" }),
+    ),
+  },
   output: s.object({ commits: s.array(CommitInfoSchema) }),
   errors: onRepo,
 });
@@ -242,9 +289,10 @@ export const DeleteBranch = command("branch-delete", {
   tags: ["git.branches"],
   keywords: ["remove", "version control"],
   ...tools,
-  input: { project, name: branch, force: flag("Delete it even if it is not merged") },
-  output: s.object({ name: s.string() }),
-  errors: onRepo,
+  input: { project, name: branch, force: flag("Delete it even if it is not merged"), ask },
+  /** `kept`: it holds commits of its own, and the person asked chose to keep it. */
+  output: s.object({ name: s.string(), kept: s.optional(s.boolean()) }),
+  errors: { ...onRepo, unmerged: errors.unmerged },
 });
 /** Checks a branch out (`git switch`); `create` makes it first, from HEAD. */
 export const Switch = command("switch", {
@@ -275,6 +323,130 @@ export const Restore = command("restore", {
   },
   output: s.object({ paths: s.array(s.string()) }),
   errors: onRepo,
+});
+
+/** Puts changes in the index (`git add`): with no paths, every change. A conflicting file staged is
+ * resolved, as it is now. */
+export const Stage = command("stage", {
+  title: "Git: Stage Changes",
+  description: "Stages files for the next commit, all changes or some files.",
+  categories: ["Git"],
+  tags: ["git.commit"],
+  keywords: ["add", "index", "version control"],
+  ...tools,
+  input: { project, paths: s.optional(paths) },
+  output: s.object({ paths: s.array(s.string()) }),
+  errors: onRepo,
+});
+/** Takes changes out of the index (`git restore --staged`), leaving the files as they are. */
+export const Unstage = command("unstage", {
+  title: "Git: Unstage Changes",
+  description: "Takes files out of the next commit; the files stay as they are.",
+  categories: ["Git"],
+  tags: ["git.commit"],
+  keywords: ["reset", "index", "version control"],
+  ...tools,
+  input: { project, paths: s.optional(paths) },
+  output: s.object({ paths: s.array(s.string()) }),
+  errors: onRepo,
+});
+/** Undoes the changes of files that are not staged: a tracked file goes back to what is staged, or
+ * else to the last commit, a new one is deleted. What is lost is in no commit. */
+export const Discard = command("discard", {
+  title: "Git: Discard Changes",
+  description:
+    "Throws away the changes of files that are not staged: tracked files go back, new files are deleted.",
+  categories: ["Git"],
+  tags: ["git.commit"],
+  keywords: ["undo", "revert", "clean", "checkout", "version control"],
+  ...tools,
+  input: { project, paths, ask },
+  output: s.object({ paths: s.array(s.string()) }),
+  errors: onRepo,
+});
+/** Resolves conflicting files with one side, whole: `ours` the branch's, `theirs` what is merged
+ * into it. One edited by hand is resolved by staging it. */
+export const Resolve = command("resolve", {
+  title: "Git: Resolve Conflicts",
+  description: "Resolves conflicting files by taking one side: the current branch's or the other.",
+  categories: ["Git"],
+  tags: ["git.branches"],
+  keywords: ["conflict", "merge", "ours", "theirs"],
+  ...tools,
+  input: {
+    project,
+    paths,
+    side: s.enum(["ours", "theirs"], {
+      description: "ours: the current branch's version; theirs: the merged branch's",
+    }),
+    ask,
+  },
+  output: s.object({ paths: s.array(s.string()) }),
+  errors: onRepo,
+});
+/** Merges a branch into the current one. Conflicts are no failure: they are named, and wait in the
+ * files (`Resolve`, `Stage`, then `Commit`; or `AbortMerge`). */
+export const Merge = command("merge", {
+  title: "Git: Merge Branch",
+  description: "Merges another branch into the current one.",
+  categories: ["Git"],
+  tags: ["git.branches"],
+  keywords: ["join", "combine", "version control"],
+  ...tools,
+  input: { project, name: branch },
+  output: s.object({ status: s.string(), conflicts: s.array(s.string()) }),
+  errors: onRepo,
+});
+/** Gives up a merge under way: the files go back to what they were before it. */
+export const AbortMerge = command("merge-abort", {
+  title: "Git: Abort Merge",
+  description: "Gives up a merge with conflicts and puts the files back as before it.",
+  categories: ["Git"],
+  tags: ["git.branches"],
+  keywords: ["cancel", "conflict", "undo", "version control"],
+  ...tools,
+  input: { project, ask },
+  output: s.object({ aborted: s.boolean() }),
+  errors: onRepo,
+});
+/** Opens a file's changes side by side (org.statewalker.compare): the last commit and now, or
+ * what `commit` did to it. */
+export const OpenChanges = command("open-changes", {
+  title: "Git: Open Changes",
+  access: "read",
+  input: {
+    project,
+    path,
+    commit: s.optional(described("A commit's id: what it changed in the file")),
+    page: s.optional(described("The page that asks: the comparison comes to the front there")),
+  },
+  output: s.object({}),
+  errors: onRepo,
+});
+/** The files a commit changed, against its first parent (every file of a first commit). */
+export const ListCommitFiles = command("commit-files", {
+  title: "Git: Files of a Commit",
+  description: "Lists the files a commit changed.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["history", "show", "changes", "version control"],
+  access: "read",
+  ...tools,
+  input: { project, id: described("The commit (its id, or a branch)") },
+  output: s.object({ files: s.array(CommitFileSchema), parent: s.optional(s.string()) }),
+  errors: onRepo,
+});
+/** Leaves files or folders out of git: lines added to the project's `.gitignore`. */
+export const Ignore = command("ignore", {
+  title: "Git: Add to .gitignore",
+  description: "Leaves files or folders out of git, by lines in the project's .gitignore.",
+  categories: ["Git"],
+  tags: ["git.commit"],
+  keywords: ["exclude", "untracked", "version control"],
+  ...tools,
+  input: { project, paths },
+  output: s.object({ lines: s.array(s.string()) }),
+  errors: { "unknown-project": unknownProject },
 });
 
 // ---- remotes: push and pull over smart HTTP (`https://…`) and HTTPeers (`httpeers://<peer>/…`,
@@ -338,8 +510,70 @@ export const Push = command("push", {
   errors: {
     ...onRepo,
     "unknown-remote": errors["unknown-remote"],
+    "needs-token": errors["needs-token"],
     detached: errors.detached,
     "push-refused": errors["push-refused"],
+  },
+});
+/** Learns what the remote has (`git fetch`): the files and the branches stay as they are, `status`
+ * counts the commits to pull. */
+export const Fetch = command("fetch", {
+  title: "Git: Fetch",
+  description: "Learns which commits the remote repository has, without merging them.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["update", "download", "github"],
+  ...tools,
+  input: { project, remote: s.optional(remote), token },
+  output: s.object({ updates: s.array(s.string()) }),
+  errors: {
+    ...onRepo,
+    "unknown-remote": errors["unknown-remote"],
+    "needs-token": errors["needs-token"],
+  },
+});
+/** Pulls, then pushes, the current branch: one the remote does not have yet is published. */
+export const Sync = command("sync", {
+  title: "Git: Synchronize",
+  description: "Pulls the commits of the remote repository, then pushes one's own.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["pull", "push", "publish", "github"],
+  ...tools,
+  input: { project, remote: s.optional(remote), token },
+  output: s.object({ pulled: s.boolean(), pushed: s.boolean() }),
+  errors: {
+    ...onRepo,
+    "unknown-remote": errors["unknown-remote"],
+    "needs-token": errors["needs-token"],
+    detached: errors.detached,
+    "push-refused": errors["push-refused"],
+    "not-merged": errors["not-merged"],
+  },
+});
+/** Makes a project the copy of a remote repository (`git clone`), on the remote's branch. The
+ * project's folder holds no file yet. */
+export const Clone = command("clone", {
+  title: "Git: Clone Repository",
+  description: "Copies a remote repository, its files and its history, into an empty project.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["download", "checkout", "github"],
+  ...tools,
+  input: {
+    project,
+    url: described("The repository's URL (https://…, httpeers://<peer>/…)"),
+    token,
+  },
+  output: s.object({ branch: s.string() }),
+  errors: {
+    "unknown-project": unknownProject,
+    refused,
+    "needs-token": errors["needs-token"],
+    "not-empty": s.object(
+      { project: s.string() },
+      { description: "{project} holds files already: clone into an empty folder" },
+    ),
   },
 });
 /** Fetches the remote's branch (the current one's name by default) and merges it. */
@@ -355,6 +589,7 @@ export const Pull = command("pull", {
   errors: {
     ...onRepo,
     "unknown-remote": errors["unknown-remote"],
+    "needs-token": errors["needs-token"],
     detached: errors.detached,
     "not-merged": errors["not-merged"],
   },
@@ -457,7 +692,11 @@ export const HISTORY_VIEW_PREFIX = "git-";
 export const ShowHistory = command("show", {
   title: "Git",
   access: "read",
-  input: { project: s.optional(project) },
+  input: {
+    project: s.optional(project),
+    path: s.optional(described("Only the commits that changed this file or folder (all: empty)")),
+    panel: flag("In the one Git panel that follows the caller, instead of the project's own view"),
+  },
   output: s.object({ surfaceId: s.string() }),
   errors: { "unknown-project": unknownProject, "no-project": errors["no-project"] },
 });
