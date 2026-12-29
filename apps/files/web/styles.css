@@ -12,6 +12,8 @@
 @source "../../../fragments/org.statewalker.doc-versions/src";
 @source "../../../fragments/org.statewalker.doc-versions/client";
 @source "../../../fragments/org.statewalker.folder-sync/src";
+@source "../../../fragments/org.statewalker.git/src";
+@source "../../../fragments/org.statewalker.git/client";
 @source "../../../fragments/org.statewalker.image/src";
 @source "../../../fragments/org.statewalker.image/client";
 @source "../../../fragments/org.statewalker.javascript/src";

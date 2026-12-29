@@ -70,7 +70,7 @@ test("a changed and a new file have a status, a folder counts those inside, othe
   expect(files[0]?.statuses[0]?.run).toEqual({
     title: "Show in Git",
     command: "org.statewalker.git/show",
-    args: { project: "p" },
+    args: { project: "p", panel: true },
   });
 });
 

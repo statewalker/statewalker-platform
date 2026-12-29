@@ -24,6 +24,8 @@ export const TYPESCRIPT_EDITOR = "TypeScriptEditor";
 export interface TypeScriptEditorProps {
   text: string;
   uri: string;
+  /** Another value once the file's base version may have moved. */
+  base?: string;
 }
 
 /** Where something is in a file: an offset, and its 1-based line and column. */

@@ -18,6 +18,8 @@ export const MARKDOWN_EDITOR = "MarkdownEditor";
 export interface MarkdownEditorProps {
   text: string;
   uri: string;
+  /** Another value once the file's base version may have moved. */
+  base?: string;
   editLabel: string;
   splitLabel: string;
   previewLabel: string;

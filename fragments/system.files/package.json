@@ -67,6 +67,12 @@
       "import": "./dist/code-editor.js",
       "default": "./dist/code-editor.js"
     },
+    "./baseline": {
+      "source": "./src/baseline.ts",
+      "types": "./dist/baseline.d.ts",
+      "import": "./dist/baseline.js",
+      "default": "./dist/baseline.js"
+    },
     "./content": {
       "source": "./src/content/index.ts",
       "types": "./dist/content/index.d.ts",
@@ -103,6 +109,7 @@
     "@codemirror/lang-json": "catalog:",
     "@codemirror/lang-markdown": "catalog:",
     "@codemirror/language": "catalog:",
+    "@codemirror/merge": "catalog:",
     "@codemirror/search": "catalog:",
     "@codemirror/state": "catalog:",
     "@codemirror/view": "catalog:",

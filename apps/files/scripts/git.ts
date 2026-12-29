@@ -1,0 +1,61 @@
+// A folder under git in the page (statewalker-platform#806), run by `scripts/run.ts browser`: made
+// a repository from its context menu, its changes seen in the explorer and beside the lines of the
+// code editor, committed in the Git panel, and discarded once the dialog is answered.
+
+import type { Page } from "playwright-core";
+
+// biome-ignore lint/suspicious/noExplicitAny: the page's window and the runtime's answers
+type Json = any;
+
+/** Files of a small site under git, two of them changed since its commit, in the page's runtime. */
+export async function changedSite(run: (id: string, args?: Json) => Promise<Json>) {
+  const site = "resource://notes/site";
+  const write = (path: string, text: string) =>
+    run("system.files/write", { uri: `${site}/${path}`, text });
+  await write("src/main.ts", 'const who = "world";\nconsole.log(who);\n// the end\n');
+  await write("readme.md", "# Site\n");
+  await run("org.statewalker.git/init", { project: site });
+  await run("org.statewalker.git/commit", { project: site, message: "The first version" });
+  await write("src/main.ts", 'const who = "team";\nconsole.log(who);\n// more\n// the end\n');
+  await write("src/new.ts", "export {};\n");
+  return site;
+}
+
+export async function gitChecks(page: Page, open: (query: string) => Promise<unknown>) {
+  const RT = "gina/files";
+  await open(`runtime=${RT}`);
+  const row = (name: string) => page.getByRole("treeitem", { name }).first();
+  await row("welcome.md").waitFor();
+  const run = (id: string, args: Json = {}): Promise<Json> =>
+    page.evaluate(([r, i, a]) => (window as Json).pm.call("runtime", r, "run", i, a), [
+      RT,
+      id,
+      args,
+    ] as const);
+
+  await run("system.files/write", { uri: "resource://notes/plain/a.txt", text: "one\n" });
+  await row("plain").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Make a Git Repository" }).click();
+  await row("plain").locator("[data-mark]").waitFor();
+  console.log("   a folder made a repository from its menu");
+
+  const site = await changedSite(run);
+  await run("system.files/open", { uri: `${site}/src/main.ts` });
+  await row("new.ts").locator('[data-sign="U"]').waitFor();
+  await row("main.ts").locator('[data-sign="M"]').waitFor();
+  await page.locator(".cm-change-changed").waitFor();
+  await page.locator(".cm-change-added").waitFor();
+  console.log("   letters in the explorer, bars beside the changed lines");
+
+  await row("site").locator("[data-mark]").click();
+  await page.getByRole("button", { name: "Open Git" }).click();
+  await page.getByRole("button", { name: "Stage", exact: true }).first().click();
+  await page.getByLabel("Commit message").fill("For the team");
+  await page.getByRole("button", { name: "Commit staged" }).click();
+  await page.getByText("For the team").first().waitFor();
+  await page.locator(".cm-change").first().waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
+  await row("new.ts").waitFor({ state: "detached" });
+  console.log("   committed in the panel, a new file discarded once asked");
+}

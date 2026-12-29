@@ -2,12 +2,13 @@
 // org.statewalker.compare): a file as a commit has it, `HEAD` the last one. For who may read the
 // project's `.git` and the file.
 
-import { type Ctx, childUri, pathIn, provide } from "@statewalker/core.sdk";
+import { Access, type Ctx, childUri, pathIn, provide, type Workspace } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { Compare, type Side, VersionSource } from "@statewalker/fragment.compare/api";
+import { FileBaseline } from "@statewalker/system.files/api";
 import { ID, ListCommitFiles } from "./api.js";
 import { repositories } from "./file-status.js";
-import { projectOf } from "./project.js";
+import { GIT_DIR, projectOf } from "./project.js";
 import { withRepo } from "./repositories.js";
 import { TEXTS } from "./texts.js";
 
@@ -15,6 +16,27 @@ import { TEXTS } from "./texts.js";
 const HEAD = "HEAD";
 /** The version of a file before the first commit: none. */
 const NO_COMMIT = "none";
+/** A longer file gets no change bars (bytes). */
+const MAX_BASELINE = 500_000;
+
+/** The bytes of the file at `uri`, in the repository at `root`, as `version` has it. */
+function versionOf(
+  workspace: Workspace,
+  root: string,
+  uri: string,
+  version: string,
+  caller: string | undefined,
+) {
+  const path = pathIn(root, uri) ?? "";
+  return withRepo({ workspace, caller }, root, "read", async (repo) => {
+    if (!repo.visible(path)) throw new AuthError(404, `Unknown file: ${uri}`);
+    if (version === NO_COMMIT) return undefined;
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    const take = (part: Uint8Array) => void parts.push(new Uint8Array(part));
+    if (!(await repo.run("file", { path, version }, { take }))) return undefined;
+    return new Uint8Array(await new Blob(parts).arrayBuffer());
+  });
+}
 
 export const fileVersions = () =>
   provide(VersionSource, {
@@ -23,16 +45,28 @@ export const fileVersions = () =>
       id: ID,
       async read(uri, version, { caller }) {
         const root = await repositories(workspace)(uri);
-        if (!root) return undefined;
-        const path = pathIn(root, uri) ?? "";
-        return withRepo({ workspace, caller }, root, "read", async (repo) => {
-          if (!repo.visible(path)) throw new AuthError(404, `Unknown file: ${uri}`);
-          if (version === NO_COMMIT) return undefined;
-          const parts: Uint8Array<ArrayBuffer>[] = [];
-          const take = (part: Uint8Array) => void parts.push(new Uint8Array(part));
-          if (!(await repo.run("file", { path, version }, { take }))) return undefined;
-          return new Uint8Array(await new Blob(parts).arrayBuffer());
-        });
+        return root ? versionOf(workspace, root, uri, version, caller) : undefined;
+      },
+    }),
+  });
+
+/** The last commit's text of a file, for the editor's change bars: none of a file no commit has, of
+ * a binary or a long one. */
+export const fileBaselines = () =>
+  provide(FileBaseline, {
+    level: "workspace",
+    create: (workspace) => ({
+      async read(uris, { caller }) {
+        const out: Record<string, string> = {};
+        const access = caller ? workspace.require(Access).of({ caller }) : undefined;
+        for (const uri of uris) {
+          const root = await repositories(workspace)(uri);
+          if (!root || access?.(childUri(root, GIT_DIR)) === "hidden") continue;
+          const bytes = await versionOf(workspace, root, uri, HEAD, caller);
+          if (!bytes || bytes.length > MAX_BASELINE || bytes.includes(0)) continue;
+          out[uri] = new TextDecoder().decode(bytes);
+        }
+        return out;
       },
     }),
   });

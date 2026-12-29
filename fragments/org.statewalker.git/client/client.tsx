@@ -21,7 +21,6 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
-  Checkbox,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -216,7 +215,7 @@ function FileRow({
       <button
         type="button"
         title={from ? `${from} → ${path}` : path}
-        className="flex min-h-7 min-w-0 flex-1 items-baseline gap-2 rounded-sm pointer-coarse:min-h-10 pointer-coarse:items-center text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-sm pointer-coarse:min-h-10 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={onOpen}
       >
         <span className={cn("max-w-full shrink-0 truncate", COLOURS[letter])}>{name}</span>
@@ -502,7 +501,10 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
   );
 
   return (
-    <div className="flex h-full min-w-0 flex-col gap-3 overflow-y-auto p-3" aria-busy={busy > 0}>
+    <div
+      className="flex h-full min-w-0 flex-col gap-3 overflow-y-auto px-1 pb-3"
+      aria-busy={busy > 0}
+    >
       <div className="flex items-center gap-1">
         {(m.projects?.length ?? 0) > 1 ? (
           <Select value={m.project ?? ""} onValueChange={(name) => act("project", { name })}>
@@ -540,11 +542,11 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
       </div>
 
       {m.repository ? (
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-1">
           <Button
             size="sm"
             variant="outline"
-            className="min-w-0 max-w-full shrink"
+            className="min-w-20 shrink"
             title={t("branches.tab", "Branches")}
             onClick={() => setBranching(true)}
           >
@@ -581,7 +583,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
               {upstream
                 ? upstream.ahead || upstream.behind
                   ? [
-                      t("sync.sync", "Synchronize"),
+                      t("sync.sync", "Sync"),
                       upstream.ahead ? `↑${upstream.ahead}` : "",
                       upstream.behind ? `↓${upstream.behind}` : "",
                     ]
@@ -685,8 +687,14 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
                     : t("changes.commitAll", "Commit all")}
               </Button>
               {last && !merging ? (
-                <Label className="flex items-center gap-2 font-normal text-sm">
-                  <Checkbox checked={amend} onCheckedChange={(on) => setAmend(on === true)} />
+                <Label className="flex items-center gap-2 font-normal text-sm pointer-coarse:min-h-11">
+                  {/* (a native one: on touch screens every button of the kit is a finger wide) */}
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={amend}
+                    onChange={(e) => setAmend(e.target.checked)}
+                  />
                   {t("changes.amend", "Amend the last commit")}
                 </Label>
               ) : null}

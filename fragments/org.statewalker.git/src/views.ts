@@ -57,7 +57,8 @@ import {
   TakeCheckpoint,
   Unstage,
 } from "./api.js";
-import { projectOf } from "./project.js";
+import { repositoriesSeen } from "./file-status.js";
+import { onRepositoryWritten, projectOf } from "./project.js";
 import { TEXTS } from "./texts.js";
 import { compares } from "./versions.js";
 
@@ -86,12 +87,20 @@ async function projectsOf(ctx: Ctx): Promise<string[]> {
         .map((p) => p.uri)
         .filter((uri) => !roots.has(uri))
     : [];
-  return [...mounts.map((m) => m.name), ...folders.sort()];
+  // and the repositories in folders that are no projects
+  const seen = repositoriesSeen(ctx).filter((uri) => !roots.has(uri));
+  return [...mounts.map((m) => m.name), ...[...new Set([...folders, ...seen])].sort()];
 }
 
 /** The workbench, where the application has one: it knows the project a member works in. */
 const workbench = ({ workspace }: Ctx): WorkbenchApi | undefined =>
   workspace.registry.has(Workbench.id) ? workspace.require(Workbench) : undefined;
+
+const tracked = (ctx: Ctx, project: string) =>
+  ctx.runtime.run(GetStatus, { project }).then(
+    () => true,
+    () => false,
+  );
 
 /** The project a view shows that was opened for none: the one it stays on (`pinned`), the one its
  * member works in, the one it shows (`shown`), or the first; undefined with no storage at all. A
@@ -99,28 +108,46 @@ const workbench = ({ workspace }: Ctx): WorkbenchApi | undefined =>
 async function followed(
   ctx: Ctx,
   user: string,
-  { pinned, shown }: { pinned?: unknown; shown?: unknown } = {},
+  { pinned, shown, chosen }: { pinned?: unknown; shown?: unknown; chosen?: unknown } = {},
 ): Promise<string | undefined> {
   const projects = await projectsOf(ctx);
+  // a repository in a folder that is no project, opened from the files
+  if (typeof shown === "string" && !projects.includes(shown) && (await tracked(ctx, shown)))
+    projects.push(shown);
   const mounts = ctx.workspace.mounts();
   const uri = workbench(ctx)?.projectOf(user);
   const works = mounts.find((m) => m.root === uri)?.name ?? uri;
   const found = [pinned, works, shown].find((p) => typeof p === "string" && projects.includes(p));
-  // the one shown already stays: chosen in this view, perhaps, to make a repository of it
-  if (typeof found !== "string" || found !== works || found === pinned || found === shown)
+  if (typeof found !== "string" || found !== works || found === pinned)
     return (found as string | undefined) ?? projects[0];
   const around = mounts.find((m) => found.startsWith(`${m.root}/`))?.name;
-  const tracked = (project: string) =>
-    ctx.runtime.run(GetStatus, { project }).then(
-      () => true,
-      () => false,
-    );
-  return around && !(await tracked(found)) && (await tracked(around)) ? around : found;
+  if (found === chosen || (await tracked(ctx, found))) return found;
+  if (around && found !== shown && (await tracked(ctx, around))) return around;
+  // (the one chosen in this view stays, to make a repository of it perhaps)
+  // no repository itself: the one shown that is in it, else the only one there
+  const root = projectOf(ctx, found).root;
+  const inside = repositoriesSeen(ctx).filter((uri) => uri.startsWith(`${root}/`));
+  if (typeof shown === "string" && shown.startsWith(`${root}/`) && (await tracked(ctx, shown)))
+    return shown;
+  return inside.length === 1 ? inside[0] : found;
 }
 
 /** The history views open per workspace (id -> its project's folder URI), and the change
  * stream's subscription that marks them stale. */
 const open = new WeakMap<Workspace, Map<string, string>>();
+
+let changes = 0;
+/** Has the panel of the view `id` read it again. */
+function outdate(workspace: Workspace, id: string) {
+  const gone = () => open.get(workspace)?.delete(id); // closed meanwhile
+  // (counted from the clock: a view kept over a restart knows it for new)
+  changes = Math.max(changes + 1, Date.now());
+  workspace.require(Views).update(id, { stale: changes }).catch(gone);
+}
+// what git wrote in `.git` alone (a fetch, a commit made elsewhere) is no change of the files
+onRepositoryWritten((workspace, root) => {
+  for (const [view, at] of open.get(workspace) ?? []) if (at === root) outdate(workspace, view);
+});
 
 /** A history view is stale once the change stream (#857) touches its project's files: its panel
  * reads it again, as its member (the stream itself is read as the runtime, and only says when:
@@ -133,11 +160,9 @@ function watch(ctx: Ctx, id: string, root: string) {
     open.set(workspace, views);
     if (workspace.registry.has(ProjectChanges.id)) {
       const known = views;
-      const hub = workspace.require(Views);
       workspace.require(ProjectChanges).subscribe((batch) => {
         for (const [view, at] of known) {
-          if (!batch.uris.some((u) => u === at || u.startsWith(`${at}/`))) continue;
-          hub.update(view, { stale: batch.seq }).catch(() => known.delete(view)); // closed meanwhile
+          if (batch.uris.some((u) => u === at || u.startsWith(`${at}/`))) outdate(workspace, view);
         }
       });
     }
@@ -166,6 +191,7 @@ export async function dataOf(
 ): Promise<Record<string, unknown>> {
   const run = ctx.runtime.run.bind(ctx.runtime);
   const projects = await projectsOf(ctx);
+  if (!projects.includes(project)) projects.push(project);
   let status: Status | null = null;
   let error = "";
   try {
@@ -223,18 +249,30 @@ export async function dataOf(
 
 /** Opens (or brings back) the caller's view of `project`, filled as the caller; with none named,
  * their view that follows the project they work in. Undefined when there is none to show. */
-export async function showHistory(ctx: Ctx, user: string, name?: string, path?: string) {
+export async function showHistory(
+  ctx: Ctx,
+  user: string,
+  name?: string,
+  /** `panel`: `name` is shown in the view that follows them. */
+  { path, panel = false }: { path?: string; panel?: boolean } = {},
+) {
   const views = ctx.get(Views);
-  const id = historyView(user, name ?? "");
+  const own = panel ? undefined : name;
+  const id = historyView(user, own ?? "");
   const shown = await views.get(id);
-  const at = { pinned: shown?.fields.pinned, shown: shown?.data.project };
+  const at = {
+    pinned: shown?.fields.pinned,
+    shown: shown?.data.project,
+    chosen: shown?.data.chosen,
+  };
   const project = name ?? (await followed(ctx, user, at));
   if (!project) return undefined;
   const surfaceId = await views.open({
     id,
     type: HISTORY_TYPE,
-    params: { ...(user ? { user } : {}), ...(name ? { project: name } : {}) },
+    params: { ...(user ? { user } : {}), ...(own ? { project: own } : {}) },
   });
+  if (panel && at.pinned) await views.update(id, { pinned: project });
   // asked for a path's history, else what it showed stays
   const its = shown?.data.project === project ? shownIn(shown.data) : {};
   await views.update(id, await dataOf(ctx, project, path === undefined ? its : { path }));
@@ -273,7 +311,8 @@ export const views = () => {
   /** Shows the project a view opened for none follows. */
   const follow = async ({ object, ctx }: Pick<ActionContext, "object" | "ctx">) => {
     if ((object.params as { project?: string }).project) return;
-    const at = { pinned: object.fields.pinned, shown: object.data.project };
+    const { project: shown, chosen } = object.data;
+    const at = { pinned: object.fields.pinned, shown, chosen };
     const project = await followed(ctx, userOf(object), at);
     if (project && project !== object.data.project) await shows({ object, ctx }, project);
   };
@@ -292,6 +331,7 @@ export const views = () => {
         "labels",
         "project",
         "projects",
+        "chosen",
         "repository",
         "status",
         "commits",
@@ -420,6 +460,7 @@ export const views = () => {
         project: async ({ object, input, ctx }) => {
           const project = String((input as { name?: unknown })?.name ?? "");
           await shows({ object, ctx }, project);
+          object.data.chosen = project;
           if ((object.params as { project?: string }).project) return;
           if (object.fields.pinned) object.fields.pinned = project;
           else workbench(ctx)?.workOn(projectOf(ctx, project).root, userOf(object));

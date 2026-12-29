@@ -15,7 +15,7 @@ import { fileStatus } from "./file-status.js";
 import { remoteCommands } from "./remotes.js";
 import { answerLent, gitWork } from "./repositories.js";
 import { gitServer } from "./serving.js";
-import { fileVersions } from "./versions.js";
+import { fileBaselines, fileVersions } from "./versions.js";
 import { views } from "./views.js";
 
 export default defineFragment({
@@ -47,6 +47,8 @@ export default defineFragment({
     ...fileStatus(),
     // the versions of a file it can be compared with
     fileVersions(),
+    // and what an editor marks the changed lines against
+    fileBaselines(),
     // a nature (#857): a project whose folder holds `.git` is a git repository; a manifest naming
     // it in a runtime without this fragment has the fragment proposed to the owner
     provide(Nature, {

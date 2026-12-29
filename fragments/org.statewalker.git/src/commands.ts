@@ -122,9 +122,12 @@ async function confirmed(
 export const commands = () => [
   command(
     ShowHistory,
-    async (scope, { project, path }) => {
+    async (scope, { project, path, panel }) => {
       if (project) projectOf(scope, project);
-      const surfaceId = await showHistory(scope, whose(scope), project, path && clean(path));
+      const surfaceId = await showHistory(scope, whose(scope), project, {
+        ...(path === undefined ? {} : { path: clean(path) }),
+        panel: !!panel,
+      });
       return surfaceId ? { surfaceId } : fail(ShowHistory, "no-project", {});
     },
     { menu: { menu: "view", group: "development", icon: "git-branch" } },

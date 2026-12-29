@@ -124,9 +124,12 @@ export async function statusOf(git: Git, ignored = false): Promise<Status & { ig
     }
   entries.sort((a, b) => a.path.localeCompare(b.path));
   const upstream = upstreamOf(text);
-  const merging = await mergingOf(git);
+  const at = await headOf(git);
+  const named = await mergingOf(git);
+  // a pull merges the remote's branch, of the same name
+  const merging = named && named === at.branch ? (upstream?.name ?? named) : named;
   return {
-    ...(await headOf(git)),
+    ...at,
     clean: entries.length === 0,
     entries,
     ...(upstream ? { upstream } : {}),

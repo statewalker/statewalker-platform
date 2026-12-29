@@ -680,7 +680,8 @@ export const ShowHistory = command("show", {
   access: "read",
   input: {
     project: s.optional(project),
-    path: s.optional(described("Only the commits that changed this file or folder")),
+    path: s.optional(described("Only the commits that changed this file or folder (all: empty)")),
+    panel: flag("In the one Git panel that follows the caller, instead of the project's own view"),
   },
   output: s.object({ surfaceId: s.string() }),
   errors: { "unknown-project": unknownProject, "no-project": errors["no-project"] },

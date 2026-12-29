@@ -1060,6 +1060,9 @@ importers:
       '@statewalker/fragment.folder-sync':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.folder-sync
+      '@statewalker/fragment.git':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.git
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image
@@ -4519,6 +4522,9 @@ importers:
       '@codemirror/language':
         specifier: 'catalog:'
         version: 6.13.1
+      '@codemirror/merge':
+        specifier: 'catalog:'
+        version: 6.13.0
       '@codemirror/search':
         specifier: 'catalog:'
         version: 6.7.3

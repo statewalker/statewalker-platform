@@ -3349,6 +3349,18 @@
               "destructive": {
                 "type": "boolean"
               },
+              "submenu": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "icon": {
+                    "type": "string"
+                  }
+                },
+                "required": ["title"]
+              },
               "command": {
                 "type": "string",
                 "description": "The command's id"
@@ -3478,6 +3490,13 @@
                     "text": {
                       "type": "string"
                     },
+                    "sign": {
+                      "type": "string"
+                    },
+                    "tone": {
+                      "enum": ["added", "modified", "conflict", "ignored"],
+                      "type": "string"
+                    },
                     "run": {
                       "type": "object",
                       "properties": {
@@ -3534,6 +3553,12 @@
                     },
                     "title": {
                       "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "ok": {
+                      "type": "boolean"
                     },
                     "lines": {
                       "type": "array",
@@ -4730,5 +4755,35 @@
   "FileMarks": {
     "kind": "adapter",
     "id": "system.files/file-marks"
+  },
+  "FileBaseline": {
+    "kind": "adapter",
+    "id": "system.files/file-baseline"
+  },
+  "BaselineOf": {
+    "kind": "command",
+    "id": "system.files/baseline",
+    "title": "A file's base version",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "A resource URI: resource://<project>/<path>"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
   }
 }

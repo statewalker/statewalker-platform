@@ -28,6 +28,8 @@ export const BELOW_FILE = "file.below";
 export interface CodeEditorProps {
   text: string;
   uri: string;
+  /** Another value once the file's base version may have moved. */
+  base?: string;
 }
 
 /** A project's storage, as a real FilesApi (each call travels to the files fragment's instance). */
@@ -1411,6 +1413,9 @@ export const FileFields = adapter<FileInfoSource<readonly Field[]>>("file-fields
 export const FilePreview = adapter<FileInfoSource<Preview>>("file-preview");
 export const FileMarks = adapter<FileInfoSource<readonly Mark[]>>("file-marks");
 export const FileActions = adapter<FileActionSource>("file-actions");
+/** The text a file is compared with while it is edited (the last commit's): an editor marks the
+ * lines that differ. */
+export const FileBaseline = adapter<FileInfoSource<string>>("file-baseline");
 
 /** A source's answers changed for `uris`: what shows files asks again. A change of the files
  * themselves needs no announcement. */
@@ -1447,6 +1452,14 @@ export const FilesInfo = command("info", {
     detailed: optional(s.boolean(), "Everything, a preview included, not only what a list shows"),
   }),
   output: s.object({ files: s.array(InfoSchema) }),
+});
+/** The text of a file's base version, from the first source that has one (`FileBaseline`); none when
+ * the file has no such version. */
+export const BaselineOf = command("baseline", {
+  title: "A file's base version",
+  access: "read",
+  input: s.strict({ uri: Uri }),
+  output: s.object({ text: s.optional(s.string()) }),
 });
 /** The actions fragments offer on `uris` together. */
 export const FileActionsFor = command("actions-for", {

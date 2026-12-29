@@ -1406,7 +1406,11 @@
         },
         "path": {
           "type": "string",
-          "description": "Only the commits that changed this file or folder"
+          "description": "Only the commits that changed this file or folder (all: empty)"
+        },
+        "panel": {
+          "type": "boolean",
+          "description": "In the one Git panel that follows the caller, instead of the project's own view"
         }
       },
       "required": [],

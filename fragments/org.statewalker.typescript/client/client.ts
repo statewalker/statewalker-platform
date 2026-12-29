@@ -17,7 +17,12 @@ import type { Extension } from "@codemirror/state";
 import { EditorView, hoverTooltip, keymap, type Tooltip } from "@codemirror/view";
 import { type ClientRenderer, draftText } from "@statewalker/core.sdk/client";
 import { OpenResource } from "@statewalker/system.files/api";
-import { createCodeEditor, labelOf, languageOf } from "@statewalker/system.files/code-editor";
+import {
+  baselineOf,
+  createCodeEditor,
+  labelOf,
+  languageOf,
+} from "@statewalker/system.files/code-editor";
 import {
   type Completion,
   Completions,
@@ -213,7 +218,8 @@ export function languageService(run: Run, uri: string, open?: Open): Extension[]
 export function activate(renderer: ClientRenderer): void {
   renderer.define(
     TYPESCRIPT_EDITOR,
-    ({ text, uri }: TypeScriptEditorProps, context) => {
+    ({ text, uri, base: first }: TypeScriptEditorProps, context) => {
+      let base = first;
       const element = document.createElement("div");
       element.className = "typescript-editor sw-fill min-h-64 overflow-hidden rounded-md border";
       const draft = draftText(context, "text", text ?? "", (t) => editor.setText(t));
@@ -231,6 +237,7 @@ export function activate(renderer: ClientRenderer): void {
         },
         {
           label: labelOf(uri),
+          baseline: baselineOf(context, uri),
           extensions: languageService(run, uri, context.open),
           outline: (o) => context.outline?.(o),
           places: (go) => context.places?.(go),
@@ -255,7 +262,11 @@ export function activate(renderer: ClientRenderer): void {
       );
       return {
         element,
-        update: (props) => draft.remote(props.text ?? ""),
+        update: (props) => {
+          draft.remote(props.text ?? "");
+          if (props.base !== base) editor.rebase();
+          base = props.base;
+        },
         dispose: () => {
           draft.flush();
           draft.dispose();
@@ -263,6 +274,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri"],
+    ["text", "uri", "base"],
   );
 }

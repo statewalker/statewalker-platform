@@ -7,7 +7,7 @@ import { command, defineFragment } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import { dialogsView, Workbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { historyView, ShowHistory, type Status } from "../src/api.js";
+import { Commit, historyView, ShowHistory, type Status } from "../src/api.js";
 import { RT, start } from "./app.js";
 import { folder, git, put } from "./cli.js";
 
@@ -212,4 +212,36 @@ test("what is lost is asked for first, a branch with commits of its own too", as
   await deleted;
   await tab.until(() => m().branches.branches.length === 1);
   expect(git(dir, "branch", "--list").trim()).toBe("* main");
+});
+
+test("what git does elsewhere has the view read again", async () => {
+  const { h, alice, ok } = await start([onDisk(project())]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "p" });
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => filled(m()));
+  const before = m().stale ?? 0;
+  await ok(alice, Commit, { project: "p", message: "elsewhere" });
+  await tab.until(() => m().stale > before);
+});
+
+test("a repository in a folder that is no project is shown in the panel that follows its member", async () => {
+  const dir = folder();
+  put(dir, "readme.md", "one\n");
+  put(dir, "site/a.txt", "one\n");
+  git(`${dir}/site`, "init", "-q", "-b", "main");
+  git(`${dir}/site`, "add", ".");
+  git(`${dir}/site`, "commit", "-q", "-m", "first");
+  const { h, alice, ok } = await start([onDisk(dir)]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, {});
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => m()?.repository === false);
+  const site = "resource://p/site";
+  // as the mark on its folder does
+  const shown = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: site, panel: true });
+  expect(shown.surfaceId).toBe(surfaceId);
+  await tab.until(() => m().project === site && m().repository === true);
+  await tab.act(surfaceId, "follow");
+  expect(m().project).toBe(site);
 });

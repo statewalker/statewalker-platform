@@ -61,7 +61,7 @@
   "view.clone": "Cloner",
   "view.cloneUrl": "Adresse du dépôt (https://…)",
   "view.more": "Autres actions",
-  "sync.sync": "Synchroniser",
+  "sync.sync": "Synchro",
   "sync.publish": "Publier la branche",
   "sync.fetch": "Récupérer",
   "sync.pull": "Tirer",

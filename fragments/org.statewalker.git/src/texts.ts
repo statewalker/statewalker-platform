@@ -14,7 +14,7 @@ export const TEXTS = {
   "view.cloneUrl": "Repository address (https://…)",
   "view.more": "More actions",
   // the remote
-  "sync.sync": "Synchronize",
+  "sync.sync": "Sync",
   "sync.publish": "Publish branch",
   "sync.fetch": "Fetch",
   "sync.pull": "Pull",

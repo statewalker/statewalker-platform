@@ -10,7 +10,7 @@
 // on no change stream. One reading at a time, with a rest after a long one: whoever asks meanwhile
 // gets the answer before it, and is told to ask again once it is there.
 
-import { Access, childUri, pathIn, provide, type Workspace } from "@statewalker/core.sdk";
+import { Access, type Ctx, childUri, pathIn, provide, type Workspace } from "@statewalker/core.sdk";
 import { Compare } from "@statewalker/fragment.compare/api";
 import {
   type AskedBy,
@@ -128,6 +128,14 @@ async function overviewOf(workspace: Workspace, root: string): Promise<Overview 
   // (read before the last change, or still being read)
   if (!fresh()) of.owed = true;
   return of.answer?.overview;
+}
+
+/** The repositories the files panels have come across, those the caller may know of. */
+export function repositoriesSeen({ workspace, caller }: Ctx) {
+  const access = caller ? workspace.require(Access).of({ caller }) : undefined;
+  return [...(known.get(workspace) ?? [])]
+    .filter(([root, of]) => of.answer?.overview && access?.(childUri(root, GIT_DIR)) !== "hidden")
+    .map(([root]) => root);
 }
 
 const above = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
@@ -276,7 +284,11 @@ const fileStatuses = () =>
           const states = new Map(entries.map((e) => [e.path, e]));
           const counts = countsOf(entries);
           const ignored = new Set(overview.status.ignored);
-          const run = { title: say("files.open"), command: ShowHistory.id, args: { project } };
+          const run = {
+            title: say("files.open"),
+            command: ShowHistory.id,
+            args: { project, panel: true },
+          };
           for (const { uri, at } of files) {
             const entry = entryOf(states, at);
             if (entry) {
@@ -394,7 +406,7 @@ function markOf({ project, overview, entries, writes }: Seen, say: Say): Mark {
         : [{ title: say("mark.last"), value: say("mark.none") }]),
     ],
     actions: [
-      { title: say("action.show"), command: ShowHistory.id, args: { project } },
+      { title: say("action.show"), command: ShowHistory.id, args: { project, panel: true } },
       ...(writes && branch && head && remotes.length
         ? [
             {
@@ -496,13 +508,13 @@ const fileActions = () =>
               add("action.ignore", "eye-off", Ignore, { paths });
         }
         if (alone && overview.last && its?.state !== "untracked" && its?.state !== "added")
-          add("action.history", "history", ShowHistory, path ? { path } : {});
+          add("action.history", "history", ShowHistory, { path, panel: true });
         if (alone && !path) {
           const { branch, head, upstream } = overview.status;
           if (writes && branch && head && overview.remotes.length)
             add(upstream && !upstream.gone ? "action.sync" : "action.publish", "refresh-cw", Sync);
         }
-        add("action.show", "git-branch", ShowHistory);
+        add("action.show", "git-branch", ShowHistory, { panel: true });
         return out;
       },
     }),

@@ -130,7 +130,7 @@ test("the branch and its remote: counts, publishing, switching", async () => {
     status: { ...model.status, head: "1", upstream },
   });
   const { unmount } = render(<GitPanel {...ahead.props} />);
-  fireEvent.click(screen.getByText("Synchronize ↑2 ↓1"));
+  fireEvent.click(screen.getByText("Sync ↑2 ↓1"));
   expect(ahead.run).toHaveBeenLastCalledWith(...ran("sync", { remote: "origin" }));
   fireEvent.click(screen.getByText("main"));
   fireEvent.click(await screen.findByLabelText("Switch to topic"));

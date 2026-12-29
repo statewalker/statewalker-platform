@@ -61,7 +61,7 @@
   "view.clone": "Клонировать",
   "view.cloneUrl": "Адрес репозитория (https://…)",
   "view.more": "Другие действия",
-  "sync.sync": "Синхронизировать",
+  "sync.sync": "Синхр.",
   "sync.publish": "Опубликовать ветку",
   "sync.fetch": "Получить",
   "sync.pull": "Забрать и слить",
