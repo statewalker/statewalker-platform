@@ -7,6 +7,7 @@ export default defineConfig({
     "src/addresses.ts",
     "src/baseline.ts",
     "src/cells.ts",
+    "src/csv.ts",
     "src/embedded-calls.ts",
     "src/embeds.ts",
     "src/server.ts",

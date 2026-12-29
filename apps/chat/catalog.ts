@@ -9,6 +9,8 @@ import buildRuntime from "@statewalker/fragment.build";
 import buildTexts from "@statewalker/fragment.build/l10n";
 import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
 import { server as buildServer } from "@statewalker/fragment.build/server";
+import charts from "@statewalker/fragment.charts";
+import chartsTexts from "@statewalker/fragment.charts/l10n";
 import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
@@ -100,6 +102,7 @@ export const catalog = newCatalog(
     markdown,
     office,
     pdf,
+    charts,
     ocr,
     search,
     sites,
@@ -116,6 +119,7 @@ export const catalog = newCatalog(
     officeTexts,
     ocrTexts,
     pdfTexts,
+    chartsTexts,
     markdownTexts,
     searchTexts,
     buildTexts,
