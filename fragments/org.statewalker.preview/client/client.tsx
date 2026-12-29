@@ -1,19 +1,22 @@
-// The previewer's client half (statewalker/statewalker-root#859): the preview view's panel, one
-// component of webrun-views-react's tree drawn with the shadcn kit (@statewalker/core.ui.view-shadcn)
-// around a frame of the preview's session origin. The origin is PeerShare's session shell
+// The previewer's client half: the preview view's panel, drawn with the shadcn kit around a frame
+// of the preview's session origin. The origin is PeerShare's session shell
 // (`@statewalker/fragment.peershare/session`): the page frames its relay and answers every
 // request of it here, reading the project's output folder through the content route as this
-// page's member (`client/serve.ts`). The frame reloads when the view's `version` moves on (a
-// build wrote the output).
+// page's member (`client/serve.ts`). A script of ours runs first in the framed page
+// (`client/frame.ts`): when a build writes the output, the page loads again where it is, or takes
+// its new style sheets in place, and its console and errors show under it, each at its line of the
+// project's sources (`client/places.ts`).
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
   Badge,
   Button,
+  cn,
   Icon,
+  Input,
   Select,
   SelectContent,
   SelectItem,
@@ -28,10 +31,21 @@ import {
   sessionOrigins,
   sessionTemplate,
 } from "@statewalker/fragment.peershare/session";
+import { breakpoints, onBreakpoints } from "@statewalker/system.files/breakpoints";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { PREVIEW_PANEL, PREVIEW_VIEW_PREFIX } from "../src/api.js";
+import { type FrameRequest, frameScript, type LogLevel, MESSAGE, told } from "./frame.js";
+import { type SourcePlace, sourcePlaces } from "./places.js";
 import { serveOutput } from "./serve.js";
+import { withBreakpoints } from "./stops.js";
+
+interface Problem {
+  uri: string;
+  path: string;
+  line?: number;
+  message: string;
+}
 
 interface Model {
   labels?: Record<string, string>;
@@ -41,8 +55,16 @@ interface Model {
   output?: string;
   built?: boolean;
   session?: string;
-  /** The change stream's batch that last wrote the output: the frame reloads. */
+  /** The change stream's batch that last wrote the output: the page loads again. */
   version?: number;
+  /** The batch that last wrote only style sheets: they are replaced in place. */
+  styles?: number;
+  /** Moves on as builds do: where they stand is read again. */
+  builds?: number;
+  building?: boolean;
+  /** Why the last build failed; "" when it did not. */
+  failed?: string;
+  problems?: Problem[];
   /** The change stream's batch that last changed which projects there are: the list is read again. */
   stale?: number;
   /** The project the member works in, which the view follows. */
@@ -75,30 +97,100 @@ export function setOpener(o: Opener | undefined): void {
   opener = o;
 }
 
-/** One session per preview view, while the page lives; its handler reads the view's output now. */
-const sessions = new Map<
-  string,
-  { name: string; session: Promise<Session>; output: { at: string } }
->();
+/** A file as this page's member reads it. */
+const read = (uri: string) =>
+  page
+    ? page.content.read(uri)
+    : Promise.reject(Object.assign(new Error("no page"), { status: 404 }));
 
-function sessionOf(view: string, name: string, output: string, open: Opener) {
+const readText = async (uri: string) => {
+  const bytes = await read(uri);
+  return bytes && new TextDecoder().decode(bytes);
+};
+
+interface Shown {
+  project: string;
+  output: string;
+}
+
+/** One session per preview view, while the page lives; its handler reads the view's output now. */
+const sessions = new Map<string, { name: string; session: Promise<Session>; shown: Shown }>();
+
+function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
   let s = sessions.get(view);
   if (s && s.name !== name) {
     void s.session.then((x) => x.close()).catch(() => {});
     s = undefined;
   }
   if (!s) {
-    const out = { at: output };
-    const read = (uri: string) =>
-      page
-        ? page.content.read(uri)
-        : Promise.reject(Object.assign(new Error("no page"), { status: 404 }));
+    const at = { ...shown };
     const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
-    s = { name, output: out, session: open(name, (r) => serveOutput(read, out.at, r, isolated)) };
+    const live = {
+      script: frameScript(location.origin),
+      module: (path: string, code: string) =>
+        withBreakpoints(code, readText, { ...at, path }, breakpoints()),
+    };
+    s = {
+      name,
+      shown: at,
+      session: open(name, (r) => serveOutput(read, at.output, r, isolated, live)),
+    };
     sessions.set(view, s);
   }
-  s.output.at = output;
+  Object.assign(s.shown, shown);
   return s.session;
+}
+
+/** A line of the console: what the page wrote or what failed in it, and where in the sources. */
+interface Line {
+  id: number;
+  level: LogLevel | "reached";
+  text: string;
+  place?: SourcePlace;
+  /** How many times in a row. */
+  times: number;
+}
+
+/** The lines the console keeps. */
+const KEPT = 500;
+/** Builds write file by file: the page follows once they are quiet for this long, in ms. */
+const QUIET = 120;
+
+const openAt = ({ uri, line }: { uri: string; line?: number }) =>
+  void openFile(uri, line ? { place: { startLine: line } } : {});
+
+/** A place of a file as a link to it: "src/main.ts:12". */
+function PlaceLink({ uri, line, project }: { uri: string; line?: number; project: string }) {
+  const path = uri.startsWith(`${project}/`) ? uri.slice(project.length + 1) : uri;
+  return (
+    <button
+      type="button"
+      className="shrink-0 cursor-pointer text-primary underline-offset-2 hover:underline"
+      onClick={() => openAt({ uri, line })}
+    >
+      {path}
+      {line ? `:${line}` : ""}
+    </button>
+  );
+}
+
+const TONE: Partial<Record<Line["level"], string>> = {
+  error: "bg-destructive/10 text-destructive",
+  warn: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  reached: "bg-primary/10",
+  debug: "text-muted-foreground",
+};
+
+function IconButton({
+  icon,
+  label,
+  ...props
+}: { icon: string; label: string } & Parameters<typeof Button>[0]) {
+  return (
+    <Button size="icon-sm" variant="ghost" aria-label={label} title={label} {...props}>
+      <Icon name={icon} plain />
+    </Button>
+  );
 }
 
 export function PreviewPanel({ client, surfaceId }: ComponentProps) {
@@ -107,48 +199,213 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const t = (key: string, english: string) => l[key] ?? english;
   const act = (action: string, input: Record<string, unknown> = {}) =>
     runOn(client, surfaceId, action, input);
-  const [url, setUrl] = useState<string>();
+  const [session, setSession] = useState<Session>();
   const [failure, setFailure] = useState("");
-  const [reloads, setReloads] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
+  /** What the frame loads, a new frame for each. */
+  const [shown, setShown] = useState({ n: 0, path: "/" });
+  /** Where the page in it is. */
+  const [path, setPath] = useState("/");
+  const [typed, setTyped] = useState<string>();
+  const [phone, setPhone] = useState(false);
+  const [lines, setLines] = useState<readonly Line[]>([]);
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  /** Whether our script runs in the frame's page: it told so since it was last asked to load. */
+  const answers = useRef(false);
 
+  const opened = useRef<Session>(undefined);
+  const { project = "", output = "", session: name } = m;
   useEffect(() => {
-    if (!m.session || !m.output) return;
+    if (!name || !output) return;
     if (opener === null) opener = defaultOpener();
     if (!opener) {
       setFailure("nosessions");
       return;
     }
     let live = true;
-    sessionOf(surfaceId, m.session, m.output, opener)
+    sessionOf(surfaceId, name, { project, output }, opener)
       .then((s) => {
         if (!live) return;
-        setUrl(s.url("/"));
+        if (opened.current !== s) {
+          // another project: its page starts at its own root
+          opened.current = s;
+          answers.current = false;
+          setPath("/");
+          setLines([]);
+          setShown(({ n }) => ({ n: n + 1, path: "/" }));
+        }
+        setSession(s);
         setFailure("");
       })
       .catch((e) => live && setFailure(String((e as Error)?.message ?? e)));
     return () => {
       live = false;
     };
-  }, [surfaceId, m.session, m.output]);
+  }, [surfaceId, name, project, output]);
+
+  const ask = useCallback(
+    (request: FrameRequest) => {
+      const target = frame.current?.contentWindow;
+      if (!answers.current || !target || !session) return false;
+      target.postMessage({ [MESSAGE]: request }, session.origin);
+      return true;
+    },
+    [session],
+  );
+  const pathNow = useRef(path);
+  pathNow.current = path;
+  /** Loads the page again where it is: by itself when it can, else in a new frame. */
+  const reload = useCallback(() => {
+    const asked = ask({ do: "reload" });
+    answers.current = false;
+    if (!asked) setShown(({ n }) => ({ n: n + 1, path: pathNow.current }));
+  }, [ask]);
+  const go = (to: string) => {
+    const at = `/${to.trim().replace(/^\/+/, "")}`;
+    setTyped(undefined);
+    if (!ask({ do: "go", path: at })) setShown(({ n }) => ({ n: n + 1, path: at }));
+  };
+
+  // what the page tells
+  const count = useRef(0);
+  useEffect(() => {
+    if (!session) return;
+    let sourceOf = sourcePlaces(readText, project, output);
+    const add = (line: Omit<Line, "id" | "times">) => {
+      const id = ++count.current;
+      setLines((all) => {
+        const last = all.at(-1);
+        const again =
+          last?.level === line.level &&
+          last.text === line.text &&
+          (!line.place ||
+            (last.place?.uri === line.place.uri && last.place.line === line.place.line));
+        if (last && again) return [...all.slice(0, -1), { ...last, times: last.times + 1 }];
+        return [...all, { ...line, id, times: 1 }].slice(-KEPT);
+      });
+      return id;
+    };
+    const hear = (e: MessageEvent) => {
+      const message = told(e, frame.current?.contentWindow, session.origin);
+      if (!message) return;
+      if (message.kind === "start") {
+        answers.current = true;
+        setLines([]);
+        // it may be another build's
+        sourceOf = sourcePlaces(readText, project, output);
+      }
+      if (message.kind === "start" || message.kind === "path") setPath(message.path);
+      if (message.kind === "reached") {
+        const at = /^(.+):(\d+)$/.exec(message.at);
+        if (!at?.[1]) return;
+        add({ level: "reached", text: "", place: { uri: at[1], line: Number(at[2]) } });
+      }
+      if (message.kind === "log") {
+        const { level, text, at } = message;
+        const id = add({ level, text });
+        if (at)
+          void sourceOf(at)
+            .catch(() => undefined)
+            .then((place) => {
+              if (place) setLines((all) => all.map((x) => (x.id === id ? { ...x, place } : x)));
+            });
+      }
+    };
+    addEventListener("message", hear);
+    return () => removeEventListener("message", hear);
+  }, [session, project, output]);
+
+  // a build wrote the output: once it is quiet, the page loads again, or takes its styles
+  const { version = 0, styles = 0 } = m;
+  const last = useRef({ version, styles });
+  useEffect(() => {
+    const before = last.current;
+    if (version === before.version && styles === before.styles) return;
+    if (!session) {
+      // nothing shown yet: what it will load is what was written
+      last.current = { version, styles };
+      return;
+    }
+    const timer = setTimeout(() => {
+      last.current = { version, styles };
+      if (version !== before.version) reload();
+      else if (!ask({ do: "styles" })) reload();
+    }, QUIET);
+    return () => clearTimeout(timer);
+  }, [version, styles, session, ask, reload]);
+
+  // a breakpoint set or taken away: what runs has it from its next load. One that only moves with
+  // the text being typed waits for that text's build, which loads the page anyway
+  useEffect(() => {
+    const all = () =>
+      Object.entries(breakpoints())
+        .filter(([uri]) => uri.startsWith(`${project}/`))
+        .map(([uri, lines]) => `${uri} ${lines.length}`)
+        .sort()
+        .join("\n");
+    let before = all();
+    return onBreakpoints(() => {
+      const now = all();
+      if (now === before) return;
+      before = now;
+      reload();
+    });
+  }, [project, reload]);
+
+  useEffect(() => {
+    if (!m.builds) return;
+    const timer = setTimeout(() => runOn(client, surfaceId, "builds", {}), QUIET);
+    return () => clearTimeout(timer);
+  }, [m.builds, client, surfaceId]);
 
   useEffect(() => {
     if (m.stale) runOn(client, surfaceId, "projects", {});
   }, [m.stale, client, surfaceId]);
 
   // told of the project worked in, or shown again with none read yet: read as this member
-  const { project = "", pinned, current } = m;
+  const { pinned, current } = m;
   useEffect(() => {
     if (!project || (!pinned && current && current !== project))
       runOn(client, surfaceId, "follow", {});
   }, [project, pinned, current, client, surfaceId]);
 
   const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
+  const failures = lines.filter((x) => x.level === "error").length;
+  let body: ReactNode = null;
+  if (!m.projects?.length)
+    body = (
+      <p className="p-3 text-muted-foreground text-sm">
+        {t("view.noprojects", "No project to preview.")}
+      </p>
+    );
+  else if (m.built === false)
+    body = m.failed ? null : (
+      <p className="p-3 text-muted-foreground text-sm">
+        {t("view.nooutput", "Nothing built yet: build the project to preview it.")}
+      </p>
+    );
+  else if (session)
+    body = (
+      <div className={cn("flex min-h-0 flex-1 justify-center", phone && "bg-muted p-2")}>
+        <iframe
+          key={`${session.name}-${shown.n}`}
+          ref={frame}
+          title={m.name ?? "preview"}
+          src={session.url(shown.path)}
+          // the frame is cross-origin isolated too where the page is (Astro's shared memory)
+          allow="cross-origin-isolated"
+          className={cn("h-full bg-white", phone ? "w-[390px] max-w-full border" : "w-full")}
+        />
+      </div>
+    );
   return (
-    <div className="flex h-full flex-col gap-2 p-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={m.project ?? ""} onValueChange={(project) => act("project", { project })}>
-          <SelectTrigger className="w-56" aria-label={t("view.project", "Project")}>
+    <div className="sw-fill flex flex-col overflow-hidden">
+      <div className="flex items-center gap-1 border-b pb-1">
+        <Select value={project} onValueChange={(project) => act("project", { project })}>
+          <SelectTrigger
+            className="h-8 min-w-0 max-w-32 px-2"
+            aria-label={t("view.project", "Project")}
+          >
             <SelectValue placeholder={t("view.project", "Project")} />
           </SelectTrigger>
           <SelectContent>
@@ -162,7 +419,6 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         {(m.projects?.length ?? 0) > 1 ? (
           <Toggle
             size="sm"
-            variant="outline"
             aria-label={t("view.pin", "Stay on this project")}
             title={t("view.pin", "Stay on this project")}
             pressed={!!m.pinned}
@@ -171,55 +427,151 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
             <Icon name="pin" plain />
           </Toggle>
         ) : null}
-        <Button size="sm" variant="outline" onClick={() => setReloads((n) => n + 1)}>
-          {t("view.reload", "Reload")}
-        </Button>
-        <Button size="sm" onClick={() => act("build")}>
-          {t("view.build", "Build")}
-        </Button>
-        {url ? (
-          <Button size="sm" variant="ghost" asChild>
-            <a href={url} target="_blank" rel="noopener" referrerPolicy="origin">
-              {t("view.open", "Open in a new tab")}
+        <IconButton icon="rotate-cw" label={t("view.reload", "Reload")} onClick={reload} />
+        <form
+          className="min-w-24 flex-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            go(typed ?? path);
+          }}
+        >
+          <Input
+            className="h-8 text-xs"
+            aria-label={t("view.path", "Address in the site")}
+            value={typed ?? path}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={() => setTyped(undefined)}
+          />
+        </form>
+        <Toggle
+          size="sm"
+          aria-label={t("view.phone", "Phone width")}
+          title={t("view.phone", "Phone width")}
+          pressed={phone}
+          onPressedChange={setPhone}
+        >
+          <Icon name="smartphone" plain />
+        </Toggle>
+        {session ? (
+          <Button size="icon-sm" variant="ghost" asChild>
+            <a
+              href={session.url(path)}
+              target="_blank"
+              rel="noopener"
+              referrerPolicy="origin"
+              aria-label={t("view.open", "Open in a new tab")}
+              title={t("view.open", "Open in a new tab")}
+            >
+              <Icon name="external-link" plain />
             </a>
           </Button>
         ) : null}
+        <IconButton
+          icon="hammer"
+          label={m.building ? t("view.building", "Building…") : t("view.build", "Build")}
+          className={cn(m.building && "animate-pulse")}
+          disabled={m.building}
+          onClick={() => act("build")}
+        />
         {isolated ? (
           <Badge variant="secondary">{t("view.isolated", "Cross-origin isolated")}</Badge>
         ) : null}
       </div>
-      {m.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{m.error}</AlertDescription>
-        </Alert>
-      ) : null}
-      {failure ? (
-        <Alert variant="destructive">
+      {m.error || failure ? (
+        <Alert variant="destructive" className="rounded-none border-x-0">
           <AlertDescription>
             {failure === "nosessions"
               ? t("view.nosessions", "No session origin here: nothing can be previewed.")
-              : failure}
+              : m.error || failure}
           </AlertDescription>
         </Alert>
       ) : null}
-      {!m.projects?.length ? (
-        <p className="text-muted-foreground text-sm">
-          {t("view.noprojects", "No project to preview.")}
-        </p>
-      ) : m.built === false ? (
-        <p className="text-muted-foreground text-sm">
-          {t("view.nooutput", "Nothing built yet: build the project to preview it.")}
-        </p>
-      ) : url ? (
-        <iframe
-          key={`${m.version ?? 0}-${reloads}`}
-          ref={frame}
-          title={m.name ?? "preview"}
-          src={url}
-          // the frame is cross-origin isolated too where the page is (Astro's shared memory)
-          allow="cross-origin-isolated"
-          className="min-h-0 w-full flex-1 rounded-md border bg-background"
-        />
+      {m.failed ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-1 border-b bg-destructive/10 px-3 py-2 text-destructive text-xs"
+        >
+          <strong className="font-medium">
+            {m.built === false
+              ? t("view.failed-first", "The build failed: there is nothing to show yet.")
+              : t("view.failed", "The build failed. This is the last build that worked.")}
+          </strong>
+          {m.problems?.length ? (
+            m.problems.map((p) => (
+              <div key={`${p.uri}:${p.line}:${p.message}`} className="flex gap-2 font-mono">
+                <PlaceLink uri={p.uri} line={p.line} project={project} />
+                <span className="line-clamp-3 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {p.message}
+                </span>
+              </div>
+            ))
+          ) : m.failed === "failed" ? null : (
+            <span className="font-mono">{m.failed}</span>
+          )}
+        </div>
+      ) : null}
+      {body}
+      {session && m.built !== false ? (
+        <section
+          className={cn("mt-auto flex flex-col border-t text-xs", consoleOpen && "h-2/5 min-h-24")}
+        >
+          <header className="flex items-center gap-2 px-1">
+            <button
+              type="button"
+              className="flex flex-1 cursor-pointer items-center gap-1.5 py-1.5"
+              aria-expanded={consoleOpen}
+              onClick={() => setConsoleOpen((open) => !open)}
+            >
+              <Icon name={consoleOpen ? "chevron-down" : "chevron-right"} plain />
+              {t("console.title", "Console")}
+              {failures ? <Badge variant="destructive">{failures}</Badge> : null}
+              {!consoleOpen && lines.length > failures ? (
+                <Badge variant="secondary">{lines.length - failures}</Badge>
+              ) : null}
+            </button>
+            {consoleOpen ? (
+              <IconButton
+                icon="trash-2"
+                label={t("console.clear", "Clear")}
+                onClick={() => setLines([])}
+              />
+            ) : null}
+          </header>
+          {consoleOpen ? (
+            // the newest at the bottom, in view, as in a browser's own
+            <div className="flex min-h-0 flex-1 flex-col-reverse overflow-auto border-t">
+              <ul className="mb-auto font-mono">
+                {lines.length ? (
+                  lines.map((x) => (
+                    <li
+                      key={x.id}
+                      data-level={x.level}
+                      className={cn("flex gap-2 border-b px-2 py-1", TONE[x.level])}
+                    >
+                      {x.times > 1 ? <Badge variant="secondary">{x.times}</Badge> : null}
+                      <span className="flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {x.level === "reached"
+                          ? t(
+                              "console.reached",
+                              "Breakpoint reached. Open the browser's developer tools (F12) to stop here and step.",
+                            )
+                          : x.text}
+                      </span>
+                      {x.place ? <PlaceLink {...x.place} project={project} /> : null}
+                    </li>
+                  ))
+                ) : (
+                  <li className="p-2 font-sans text-muted-foreground">
+                    {t(
+                      "console.empty",
+                      "What the page writes to its console, and its errors, show here.",
+                    )}
+                  </li>
+                )}
+              </ul>
+            </div>
+          ) : null}
+        </section>
       ) : null}
     </div>
   );

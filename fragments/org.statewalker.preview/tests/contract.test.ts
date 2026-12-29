@@ -37,7 +37,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
     if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });
 
-test("its menu item is its command's declaration: View > Preview", () => {
+test("its menu items are its command's declaration: View > Preview, Run > Run Project", () => {
   const show = fragment.contributes?.find(
     (c) => c.kind === "command" && c.id === api.ShowPreview.id,
   ) as { title?: string; menus?: object[] } | undefined;
@@ -51,6 +51,15 @@ test("its menu item is its command's declaration: View > Preview", () => {
       group: "development",
       order: 1,
       icon: "play",
+    },
+    {
+      kind: "menu",
+      command: api.ShowPreview.id,
+      menu: "run",
+      title: "Run Project",
+      group: "start",
+      icon: "play",
+      key: "Ctrl+F5",
     },
   ]);
 });

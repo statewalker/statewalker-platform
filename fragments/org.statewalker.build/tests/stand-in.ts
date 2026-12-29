@@ -29,6 +29,26 @@ export const UPPER = "org.statewalker.build.upper";
 /** How many times the stand-in's task ran, per source: what "incremental" is measured by. */
 export const runs = new Map<string, number>();
 
+/** How long the next read of the state waits (ms), once: two that open the state at the same time
+ * would overlap. And how many times its state was opened (its pipeline made). */
+export const nextRead = { waits: 0 };
+export const opened = { times: 0 };
+
+const slowed = (files: FilesApi): FilesApi =>
+  new Proxy(files, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (typeof value !== "function") return value;
+      if (prop !== "read") return value.bind(target);
+      return async function* (...args: Parameters<FilesApi["read"]>) {
+        const { waits } = nextRead;
+        nextRead.waits = 0;
+        if (waits) await new Promise((r) => setTimeout(r, waits));
+        yield* target.read(...args);
+      };
+    },
+  });
+
 /** The stand-in's pipeline: what the fragment contributes, and what the browser test runs. */
 export const upperPipeline = ({
   files,
@@ -89,8 +109,11 @@ export default defineFragment({
       create: (workspace) => ({
         id: UPPER,
         title: "Upper case",
-        storage: workspace.requireFor(Storage, undefined).storage,
-        pipeline: upperPipeline,
+        storage: slowed(workspace.requireFor(Storage, undefined).storage),
+        pipeline: (target) => {
+          opened.times++;
+          return upperPipeline(target);
+        },
       }),
     }),
   ],

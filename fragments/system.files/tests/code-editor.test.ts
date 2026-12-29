@@ -2,7 +2,7 @@
 // The editor's language by name or type, and an editor whose text from elsewhere is applied
 // without being reported back as typing.
 
-import { EditorView } from "@codemirror/view";
+import { EditorView, runScopeHandlers } from "@codemirror/view";
 import type { EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
 import { expect, test, vi } from "vitest";
 import { createCodeEditor, languageOf } from "../src/code-editor.js";
@@ -120,6 +120,9 @@ test("its tools: Undo and Redo as there is something to undo, and an editing fra
     "fold-all",
     "unfold-all",
     "bold",
+    // in the page's status bar
+    "position",
+    "language",
   ]);
   expect([tool("undo")?.enabled, tool("redo")?.enabled]).toEqual([false, false]);
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });
@@ -158,4 +161,55 @@ test("the lines that differ from the file's base version are marked, as they are
   editor.rebase();
   await vi.waitFor(() => expect(bars()).toEqual([]));
   editor.dispose();
+});
+
+test("the status bar follows the cursor once it rests; an act runs by its menu and its key", async () => {
+  const told: (readonly EditorTool[])[] = [];
+  const act = vi.fn();
+  const editor = createCodeEditor(
+    document.body,
+    "one\ntwo",
+    languageOf("a.ts"),
+    { onChange() {} },
+    {
+      tools: (t) => told.push(t),
+      acts: [{ id: "format", label: "Format", key: "Shift+Alt+F", menuOnly: true, run: act }],
+      status: () => [{ id: "problems", label: "2", menu: "statusbar", run() {} }],
+    },
+  );
+  const status = () => told.at(-1)?.filter((t) => t.menu === "statusbar");
+  expect(status()?.map((t) => t.id)).toEqual(["problems", "position", "language"]);
+  editor.view.dispatch({ selection: { anchor: 6 } });
+  await vi.waitFor(() =>
+    expect(status()?.[1]?.label).toEqual([
+      "tools.position",
+      "Ln {line}, Col {column}",
+      { line: 2, column: 3 },
+    ]),
+  );
+  expect(told).toHaveLength(2);
+  told
+    .at(-1)
+    ?.find((t) => t.id === "format")
+    ?.run();
+  const key = new KeyboardEvent("keydown", { key: "F", shiftKey: true, altKey: true, keyCode: 70 });
+  expect(runScopeHandlers(editor.view, key, "editor")).toBe(true);
+  expect(act.mock.calls).toEqual([[editor.view], [editor.view]]);
+  editor.dispose();
+});
+
+test("code closes the brackets it opens; a text does not", () => {
+  const typed = (name: string) => {
+    const editor = createCodeEditor(document.body, "", languageOf(name), { onChange() {} });
+    const { view } = editor;
+    // as the browser gives what is typed
+    const taken = view.state
+      .facet(EditorView.inputHandler)
+      .some((h) => h(view, 0, 0, "(", () => view.state.update({})));
+    const text = taken ? view.state.doc.toString() : "(";
+    editor.dispose();
+    return text;
+  };
+  expect(typed("a.ts")).toBe("()");
+  expect(typed("a.txt")).toBe("(");
 });

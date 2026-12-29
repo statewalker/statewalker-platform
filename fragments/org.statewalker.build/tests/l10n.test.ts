@@ -13,6 +13,9 @@ const KEYS = [
   ...Object.keys(TEXTS),
   ...Object.keys(NOTICES),
   "menus.view.org.statewalker.build/show",
+  "menus.run.org.statewalker.build/build",
+  "menus.run.org.statewalker.build/rebuild",
+  "menus.run.org.statewalker.build/clean",
   "menus.system.workbench/statusbar.org.statewalker.build/show",
   // the declared errors and the view type's tab title (statewalker/statewalker-root#1011)
   "error.not-found",

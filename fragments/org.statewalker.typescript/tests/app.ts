@@ -5,6 +5,7 @@
 // (mount `notes`), `bob` is a viewer, `agent` is alice's token narrowed for an agent. TypeScript's
 // libraries come from Node (`./node`).
 
+import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
 import { type AnyFragment, type Application, newCatalog, withServer } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
@@ -45,7 +46,7 @@ export interface Reply<T> {
 }
 
 /** A runtime of the test application, owned by alice, with the mount `notes`; `bob` a viewer. */
-export async function start() {
+export async function start(mounts: (string | object)[] = ["notes"]) {
   const h = localHost(newCatalog([typescriptTestApp], fragments));
   const alice = await h.login("alice");
   const bob = await h.login("bob");
@@ -54,7 +55,7 @@ export async function start() {
     id: RT,
     owner: "alice",
     application: typescriptTestApp.id,
-    mounts: ["notes"],
+    mounts,
   });
   await h.api("runtime", RT, "share", "bob", "viewer");
   const call = async <T = Json>(token: string, method: string, args: unknown[]) => {

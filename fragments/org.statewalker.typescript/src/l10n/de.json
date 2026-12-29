@@ -3,5 +3,9 @@
   "error.no-libs": "Die Bibliotheken von TypeScript sind auf diesem Host nicht eingerichtet: Es gibt keinen Sprachdienst",
   "editor.conflict": "Diese Datei wurde anderswo geändert, während Sie getippt haben. Ihre Fassung behalten oder die andere übernehmen?",
   "editor.keepMine": "Meine behalten",
-  "editor.takeTheirs": "Andere übernehmen"
+  "editor.takeTheirs": "Andere übernehmen",
+  "error.not-a-name": "„{name}“ ist kein Name",
+  "error.no-rename": "Was hier steht, lässt sich nicht umbenennen",
+  "error.changed": "{file} hat sich inzwischen geändert, und nichts wurde umbenannt: Versuchen Sie es noch einmal",
+  "editor.newName": "Neuer Name"
 }

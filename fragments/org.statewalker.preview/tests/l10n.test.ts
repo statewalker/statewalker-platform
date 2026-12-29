@@ -12,6 +12,7 @@ const KEYS = [
   ...Object.keys(TEXTS),
   "views.preview",
   "menus.view.org.statewalker.preview/show",
+  "menus.run.org.statewalker.preview/show",
 ].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {

@@ -11,7 +11,7 @@ first. Projects can also be shared and kept in sync with peers over HTTPeers.
 
 **Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.folder-sync`](../../fragments/org.statewalker.folder-sync), [`org.statewalker.typescript`](../../fragments/org.statewalker.typescript), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.build-bundle`](../../fragments/org.statewalker.build-bundle), [`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment), [`org.statewalker.build-modules`](../../fragments/org.statewalker.build-modules), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`system.peers`](../../fragments/system.peers), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync).
 
-**Opens on:** `system.explorer/show-explorer`, `org.statewalker.preview/show`, `org.statewalker.build/show`, `org.statewalker.git/show`, `org.statewalker.chat/sessions`.
+**Opens on:** `system.explorer/show-explorer`, `org.statewalker.git/show`, `org.statewalker.preview/show`, `org.statewalker.chat/sessions`, `org.statewalker.build/show`.
 
 **Hosts:** `node`, `browser`.
 <!-- provides:end -->
@@ -30,21 +30,29 @@ A Project is a folder with `.project/manifest.json` (or a declared one) in any M
 pick its builders: `index.html` at its root is a web page (client modules), and a
 `wrangler.json(c)` is a Worker (a server bundle).
 
-Its page opens on five tabs, by their exact titles: `Explorer`, `Preview` (saying there is no
-project yet), `Git: notes`, `Chats` and `Problems`. The preview shows the first project once it
-exists. `node scripts/run.ts screenshots` takes its views at deviceScaleFactor 2 on the browser
-host:
+Its page is laid out as development environments are:
 
-- [at start](tests/screenshots/1-start.png): the explorer, the preview with no project yet, the Git view of the mount, the chats and the Problems view;
+- at the start, `Explorer`, with the Git view (`Git: notes`) as a tab behind it;
+- in the centre, the editors, as files open;
+- at the end, `Preview` (saying there is no project yet, then the first project once it exists), with `Chats` as a tab behind it, and `Problems` below.
+
+Working in it:
+
+- **Edit and see.** The editors save by themselves, a save builds the project, and the preview takes the build: new styles in place, anything else by loading the page again where it was. While a build fails, the last page that was built stays, with the problems over it.
+- **Run menu.** Run Project (Ctrl+F5), Build Project (Ctrl+Shift+B), Rebuild Project and Clean Project act on the project of the file in front.
+- **Code.** Go to Definition (F12), Find References (Shift+F12), Rename Symbol (F2), Format Document (Shift+Alt+F), Go to Next Problem (F8). A row of the Problems view opens its file at its line.
+- **Debug.** The preview's Console shows what the page logs and what fails in it, each with its place in the sources. A breakpoint (F9, or a click beside the line's number) stops the page in the browser's developer tools, when they are open, on the TypeScript source: stepping and looking at variables happen there. Without them the page goes on, and the Console says that the line was reached.
+
+`node scripts/run.ts screenshots` takes its views at deviceScaleFactor 2 on the browser host:
+
+- [at start](tests/screenshots/1-start.png): the explorer, the preview with no project yet and the Problems view;
 - [in use](tests/screenshots/2-in-use.png): the web app written, built, committed and previewed, with `src/main.ts` open in the TypeScript editor;
-- [a folder kept the same in another storage](tests/screenshots/4-folder-sync.png): the icon on both folders, and its box;
-- [at phone width](tests/screenshots/3-phone.png).
+- [a build that fails](tests/screenshots/3-problem.png): its problem in the editor, in the Problems view and over the last page that was built;
+- [a folder kept the same in another storage](tests/screenshots/5-folder-sync.png): the icon on both folders, and its box;
+- [at phone width](tests/screenshots/4-phone.png).
 
 Each is drawn by its fragment's client half with the shadcn kit, or as A2UI by the platform's
-renderer. The editor is CodeMirror. Two known limits:
-
-- the TypeScript editor's (and the text editor's) Save row is pushed below a panel's bottom edge;
-- the Problems view's builds table is clipped in a narrow panel.
+renderer. The editor is CodeMirror.
 
 ## Requires
 
@@ -84,7 +92,7 @@ pnpm screenshots      # its views into tests/screenshots/
   5. It commits and pushes: `git init`, a commit, a remote, a push; the bare repository's log holds the commit.
   6. It is edited again: git sees the change, the build follows the change stream, and nothing else is committed. An agent's edit after a checkpoint is in `tests/agents.test.ts`, where agents run.
   7. Its folder is kept the same in another storage: an edit is copied there, and the project's row names the copy.
-  8. In the browser only: the editor's tab, the preview's frame showing "Hi, Alice and Bob!", the edit rebuilt, and the box of the synchronized folder.
+  8. In the browser only: the editor's tab, and the preview's frame showing "Hi, Alice and Bob!", the edit rebuilt. Then an edit typed in the editor runs in the preview by itself, one that does not build is said over the page, and its problem opens at its line. The icon of the synchronized folder opens its box.
 - `tests/code-studio.test.ts`: its fragments, its catalog with their translations, its layout, and the scenario on the Node host.
 - `tests/agents.test.ts`, on CellB on Node and on Bun, workerd, Cloudflare (`wrangler dev`) and CellB in a page (CellB on Node and workerd as it is, the others in CI's `apps` matrix; `AGENTS_HOSTS` names the hosts): the agent's turn on statewalker-ai's harness, with the owner's model and key; it writes `src/greet.ts` through `system.files/write` after the checkpoint "Before an agent run".
 - `tests/build.test.ts`: the build makes the Worker for each host and the page, with `esbuild.wasm` and TypeScript's libraries beside it.

@@ -51,6 +51,9 @@ export interface ModulesConfig {
   cdn?: string | false;
   /** JSX for production (`jsx()` of react/jsx-runtime) or development (default true). */
   production?: boolean;
+  /** Whether each module gets a source map beside it (`main.js.map`, its source inside), so that a
+   * browser's debugger and the preview's console show the sources (default: unless `production`). */
+  sourcemap?: boolean;
 }
 
 export const DEFAULT_CDN = "https://esm.sh/";
