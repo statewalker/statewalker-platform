@@ -8,23 +8,33 @@ import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import type { EditorTool } from "@statewalker/core.sdk/client";
+import { openPicker, type PickerItem } from "@statewalker/core.shell.browser";
 import { OpenResource } from "@statewalker/system.files/api";
+import { breakpointsOf } from "@statewalker/system.files/breakpoints";
 import { expect, test, vi } from "vitest";
 import {
   activate,
   completionSource,
+  findReferences,
+  formatDocument,
   goToDefinition,
   hoverSource,
   lintSource,
   type Run,
+  renameSymbol,
 } from "../client/client.js";
 import {
   Completions,
   DefinitionAt,
   Diagnostics,
+  FormatText,
   QuickInfoAt,
+  ReferencesAt,
+  RenameSymbol,
   TYPESCRIPT_EDITOR,
 } from "../src/api.js";
+
+vi.mock("@statewalker/core.shell.browser", () => ({ openPicker: vi.fn() }));
 
 const URI = "resource://notes/web/src/main.ts";
 
@@ -138,6 +148,10 @@ test("go to definition: in this file the cursor moves; in another, that file ope
   });
   await goToDefinition(there.run, URI, view, 14);
   expect(there.calls.at(-1)).toEqual([OpenResource.id, { uri: other }]);
+  // where the page has tabs, at its line
+  const opened = vi.fn(async () => undefined);
+  await goToDefinition(there.run, URI, view, 14, opened);
+  expect(opened).toHaveBeenCalledWith(other, { place: { startLine: 1 } });
   // a library's declaration goes nowhere
   const lib = runtime({
     [DefinitionAt.id]: {
@@ -151,13 +165,90 @@ test("go to definition: in this file the cursor moves; in another, that file ope
   view.destroy();
 });
 
+test("references: listed by the page's picker, each going to its place", async () => {
+  const other = "resource://notes/web/src/greet.ts";
+  const place = (uri: string, offset: number, line: number) => ({
+    uri,
+    path: uri.slice("resource://notes/web/".length),
+    offset,
+    line,
+    column: 1,
+    text: `line ${line}`,
+  });
+  const { run, calls } = runtime({
+    [ReferencesAt.id]: { references: [place(URI, 13, 2), place(other, 40, 3)] },
+  });
+  const view = viewOf("const a = 1;\na;");
+  view.dispatch({ selection: { anchor: 6 } });
+  const opened = vi.fn(async () => undefined);
+  await findReferences(run, URI, view, opened);
+  expect(calls[0]?.[1]).toMatchObject({ uri: URI, offset: 6 });
+  const picker = vi.mocked(openPicker).mock.lastCall?.[0];
+  const items = (await picker?.items()) as PickerItem[];
+  expect(items.map((i) => [i.label, i.detail])).toEqual([
+    ["line 2", "src/main.ts:2"],
+    ["line 3", "src/greet.ts:3"],
+  ]);
+  const choose = (i: number) => {
+    const act = items[i]?.choose;
+    if (typeof act === "function") act();
+  };
+  choose(0);
+  expect(view.state.selection.main.head).toBe(13);
+  choose(1);
+  expect(opened).toHaveBeenCalledWith(other, { place: { startLine: 3 } });
+  view.destroy();
+});
+
+test("rename: asked over the text with the name it has; this file changes in the editor", async () => {
+  const { run, calls } = runtime({
+    [RenameSymbol.id]: {
+      files: [URI],
+      edits: [
+        { from: 6, to: 7, text: "total" },
+        { from: 13, to: 14, text: "total" },
+      ],
+    },
+  });
+  const view = viewOf("const a = 1;\na;");
+  view.dispatch({ selection: { anchor: 14 } });
+  const ask = (name: string) => {
+    renameSymbol(run, URI, view, "New name");
+    const form = view.dom.querySelector("form") as HTMLFormElement;
+    const input = form.elements.namedItem("name") as HTMLInputElement;
+    expect(form.textContent).toContain("New name");
+    expect(input.value).toBe("a");
+    input.value = name;
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+  };
+  ask("a"); // the same name: nothing to do
+  ask("total");
+  await vi.waitFor(() => expect(view.state.doc.toString()).toBe("const total = 1;\ntotal;"));
+  expect(calls).toEqual([
+    [RenameSymbol.id, { uri: URI, text: "const a = 1;\na;", offset: 13, name: "total" }],
+  ]);
+  view.destroy();
+});
+
+test("format: the runtime's edits, unless the text moved on meanwhile", async () => {
+  const { run } = runtime({ [FormatText.id]: { edits: [{ from: 1, to: 3, text: " " }] } });
+  const view = viewOf("a  b");
+  await formatDocument(run, URI, view);
+  expect(view.state.doc.toString()).toBe("a b");
+  const formatting = formatDocument(run, URI, view);
+  view.dispatch({ changes: { from: 0, insert: "// " } });
+  await formatting;
+  expect(view.state.doc.toString()).toBe("// a b");
+  view.destroy();
+});
+
 test("the editor component: the file's text, typing as the draft, Mod-S as save", async () => {
   // biome-ignore lint/suspicious/noExplicitAny: the renderer's component, as the page defines it
   let render: any;
   activate({
     define: (name, r, props) => {
       expect(name).toBe(TYPESCRIPT_EDITOR);
-      expect(props).toEqual(["text", "uri", "base"]);
+      expect(props).toEqual(["text", "uri", "base", "newName"]);
       render = r;
     },
   });
@@ -194,5 +285,22 @@ test("the editor component: the file's text, typing as the draft, Mod-S as save"
   expect(definition).toMatchObject({ menu: "edit", key: "F12" });
   definition?.run();
   await vi.waitFor(() => expect(view?.state.selection.main.head).toBe(13));
+  // the Run menu's breakpoint, at the cursor, and by its key
+  const breakpoint = tools.find((tool) => tool.id === "breakpoint");
+  expect(breakpoint).toMatchObject({ menu: "run", key: "F9" });
+  breakpoint?.run();
+  expect(breakpointsOf(URI)).toEqual([1]);
+  const f9 = new KeyboardEvent("keydown", { key: "F9", bubbles: true });
+  expect(view && runScopeHandlers(view, f9, "editor")).toBe(true);
+  expect(breakpointsOf(URI)).toEqual([]);
+  // where the cursor is, for the status bar
+  expect(tools.find((tool) => tool.id === "language")?.label).toBe("TypeScript");
+  await vi.waitFor(() =>
+    expect(tools.find((tool) => tool.id === "position")?.label).toEqual([
+      "tools.position",
+      "Ln {line}, Col {column}",
+      { line: 1, column: 14 },
+    ]),
+  );
   instance.dispose();
 });

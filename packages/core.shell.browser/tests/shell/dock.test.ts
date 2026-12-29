@@ -4,7 +4,9 @@
 import { createDockview, type DockviewApi } from "dockview-react";
 import { beforeEach, expect, it } from "vitest";
 import {
+  columnsTo,
   lastPane,
+  opensBehind,
   oppositeOf,
   placingOrder,
   spotFor,
@@ -176,4 +178,23 @@ it("opens a file opposite the pane it comes from, which is never covered", () =>
   expect(spotOpposite(api, "left", () => undefined, "rtl")?.direction).toBe("within");
   // a view that is no pane has no opposite
   expect(opposite(file)).toBeUndefined();
+});
+
+it("a layout's tab beside a view opened with it goes behind that one, and its column takes its width back", () => {
+  pageSurfaces.place("lead", [{ zone: "aside", width: 300 }]);
+  pageSurfaces.place("mate", [{ beside: "test/lead", side: "tab" }]);
+  models.lead = type("test/lead");
+  models.mate = type("test/mate");
+  open("lead");
+  const at = spot("mate");
+  expect(opensBehind(api, "mate", at, ["lead", "mate"])).toBe(true);
+  // opened later, by the person: in front
+  expect(opensBehind(api, "mate", at, ["mate"])).toBe(false);
+  open("mate");
+  // a file's tab is no layout's
+  open("n1");
+  expect(opensBehind(api, "n2", spot("n2"), ["n1", "n2"])).toBe(false);
+  expect(api.getPanel("lead")?.group.api.width).toBe(500);
+  columnsTo(api);
+  expect(api.getPanel("lead")?.group.api.width).toBe(300);
 });

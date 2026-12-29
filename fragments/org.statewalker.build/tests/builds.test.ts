@@ -16,7 +16,7 @@ import {
   type ProjectProblem,
 } from "../src/api.js";
 import { start, until } from "./app.js";
-import { runs, UPPER } from "./stand-in.js";
+import { nextRead, opened, runs, UPPER } from "./stand-in.js";
 
 const SITE = "resource://w/site";
 
@@ -90,6 +90,17 @@ test("editing a file builds it again, and nothing else; its output follows", asy
   expect(Object.fromEntries(runs)).toEqual({ "a.txt": 2, "b.txt": 1, "c.txt": 1 });
 });
 
+test("a project built before is followed after a sleep, though nobody looks at its builds", async () => {
+  const app = await project();
+  // never asked for: left alone
+  await new Promise((r) => setTimeout(r, 300));
+  expect(await exists(app, `${SITE}/build/a.txt`)).toBe(false);
+  await app.ok(app.alice, Build, { project: "site" });
+  await app.h.sleep();
+  await app.write(app.alice, `${SITE}/a.txt`, "after a sleep\n");
+  await until(async () => (await text(app, `${SITE}/build/a.txt`)) === "AFTER A SLEEP\n");
+});
+
 test("problems come with a source and go when it is fixed", async () => {
   const app = await project();
   await app.ok(app.alice, Build, { project: "site" });
@@ -148,6 +159,26 @@ test("the state is the builder instance's: after the runtime sleeps, the build r
   // and `full` runs everything again
   await app.ok(app.alice, Build, { project: "site", full: true });
   expect(Object.fromEntries(runs)).toEqual({ "a.txt": 3, "b.txt": 2 });
+});
+
+test("a build and a reading that both open the state after a wake: the output is still followed", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  await text(app, `${SITE}/build/a.txt`);
+  await app.h.sleep();
+  // a page comes back: its views read the builds while a build of its own starts and ends first
+  nextRead.waits = 300;
+  opened.times = 0;
+  const reading = status(app);
+  await until(async () => nextRead.waits === 0);
+  await Promise.all([reading, app.ok(app.alice, Build, { project: "site" })]);
+  // one engine: a second would tell of its outputs in a list nobody reads
+  expect(opened.times).toBe(1);
+  for (const n of [1, 2, 3]) {
+    await app.write(app.alice, `${SITE}/a.txt`, `edit ${n}\n`);
+    // read again only once the change stream says that it was written
+    await until(async () => (await text(app, `${SITE}/build/a.txt`)) === `EDIT ${n}\n`, 3000);
+  }
 });
 
 test("each caller reads what they see; building needs write access", async () => {

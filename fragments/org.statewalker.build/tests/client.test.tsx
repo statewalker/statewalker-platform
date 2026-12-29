@@ -3,6 +3,7 @@
 // Problems views' tab; the panel draws the builds and the problems with the labels it is given,
 // its buttons run the view's actions, and a stale view is read again.
 
+import { openFile } from "@statewalker/core.shell.browser";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -11,6 +12,11 @@ import { activate, BuildProblems } from "../client/client.js";
 import { PROBLEMS_PANEL } from "../src/api.js";
 import fragment from "../src/index.js";
 import { TEXTS } from "../src/texts.js";
+
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<typeof import("@statewalker/core.shell.browser")>()),
+  openFile: vi.fn(),
+}));
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -53,6 +59,7 @@ const model = {
       project: SITE,
       builder: "org.statewalker.build-bundle",
       path: "src/a.ts",
+      uri: `${SITE}/src/a.ts`,
       line: 3,
       column: 7,
       severity: "error",
@@ -80,21 +87,28 @@ test("the panel draws the builds and the problems in the labels' language, and b
   expect(screen.getByText(/Échec/)).toBeTruthy();
   expect(screen.getByText('Could not resolve "./missing"')).toBeTruthy();
   expect(screen.getByText("site/src/a.ts:3:7")).toBeTruthy();
-  fireEvent.click(screen.getByText("Construire"));
+  fireEvent.click(screen.getByLabelText("Construire"));
   expect(run).toHaveBeenLastCalledWith(ID, {
     name: "build",
     context: { project: SITE, builder: "org.statewalker.build-bundle" },
   });
-  fireEvent.click(screen.getByText("Rebuild all"));
+  fireEvent.click(screen.getByLabelText("Rebuild all"));
   expect(run).toHaveBeenLastCalledWith(ID, {
     name: "build",
     context: { project: SITE, builder: "org.statewalker.build-bundle", full: true },
   });
-  fireEvent.click(screen.getByText("Clean"));
+  fireEvent.click(screen.getByLabelText("Clean"));
   expect(run).toHaveBeenLastCalledWith(ID, {
     name: "clean",
     context: { project: SITE, builder: "org.statewalker.build-bundle" },
   });
+});
+
+test("a problem opens its file at its line", () => {
+  const { props } = clientWith(model);
+  render(<BuildProblems {...props} />);
+  fireEvent.click(screen.getByText('Could not resolve "./missing"'));
+  expect(openFile).toHaveBeenCalledWith(`${SITE}/src/a.ts`, { place: { startLine: 3 } });
 });
 
 test("no problems, no builds: the panel says so", () => {

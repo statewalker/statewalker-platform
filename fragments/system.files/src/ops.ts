@@ -103,7 +103,13 @@ function folderSafe(
     path: string,
     test: (entry: { hidden: boolean; writable: boolean }) => boolean,
   ) => {
-    for await (const e of raw.list(path, { recursive: true })) if (test(at(e.path))) return true;
+    try {
+      for await (const e of raw.list(path, { recursive: true })) if (test(at(e.path))) return true;
+    } catch (e) {
+      // a disk's folder that cannot be read: alone, it lists nothing. Nothing is known in it, and
+      // the disk decides what may be done to it. A storage out of reach fails here again
+      for await (const _ of raw.list(path)) throw e;
+    }
     return false;
   };
   const holdsHidden = (path: string) => holds(path, (e) => e.hidden);
@@ -246,8 +252,15 @@ async function copyEntry(from: Located, to: Located, kind: "file" | "directory")
     await to.files.write(to.path, from.files.read(from.path));
     return;
   }
+  const entries = walk(from.files, from.path);
+  // asked first: a folder that cannot be read makes no empty copy
+  let next = await entries.next().catch((e) => {
+    console.error(`${from.uri} cannot be read:`, e);
+    throw new Refusal("cannot-copy", { from: from.uri, to: to.uri }, "Cannot copy {from} to {to}");
+  });
   await to.files.mkdir(to.path);
-  for await (const e of walk(from.files, from.path)) {
+  for (; !next.done; next = await entries.next()) {
+    const e = next.value;
     const target = `${to.path}${e.path.slice(from.path === "/" ? 0 : from.path.length)}`;
     if (e.kind === "directory") await to.files.mkdir(target);
     else await to.files.write(target, from.files.read(e.path));

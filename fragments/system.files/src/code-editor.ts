@@ -10,6 +10,7 @@
 // `setText`, which applies a text from elsewhere (another connection's typing) as the smallest
 // change, so the cursor stays where it was.
 
+import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import {
   defaultKeymap,
   history,
@@ -39,7 +40,13 @@ import {
   search,
   searchKeymap,
 } from "@codemirror/search";
-import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
+import {
+  Annotation,
+  Compartment,
+  EditorState,
+  type Extension,
+  Transaction,
+} from "@codemirror/state";
 import {
   crosshairCursor,
   drawSelection,
@@ -329,6 +336,29 @@ export interface CodeEditor {
   dispose(): void;
 }
 
+/** A tool that acts on an editor. */
+export type EditorAct = Omit<EditorTool, "run"> & { run(view: EditorView): void };
+
+/** The keys of a tool ("Ctrl+Shift+F") as CodeMirror names them ("Mod-Shift-f"). */
+const keyName = (key: string) =>
+  key
+    .split("+")
+    .map((k) => (k === "Ctrl" ? "Mod" : k.length === 1 ? k.toLowerCase() : k))
+    .join("-");
+
+/** The languages whose brackets and quotes close as they open: the code. */
+const PAIRED = new Set<EditorLanguage["id"]>([
+  "javascript",
+  "typescript",
+  "json",
+  "css",
+  "html",
+  "xml",
+]);
+
+/** How long the status bar waits for the cursor to rest, in ms. */
+const REST = 120;
+
 /** What an editing fragment adds to the editor: its own CodeMirror extensions (a language
  * service's completions, problems and hover), after the editor's own. */
 export interface CodeEditorOptions {
@@ -344,6 +374,11 @@ export interface CodeEditorOptions {
    * editor passes to its page's `context.tools`. `more` are the fragment's own, after them. */
   tools?(tools: readonly EditorTool[]): void;
   more?: readonly EditorTool[];
+  /** What the fragment's editor does to its text, by a menu and by keys, typing or not. */
+  acts?: readonly EditorAct[];
+  /** What the fragment says of the text in the page's status bar, beside the cursor's line and the
+   * language: read again as the editor changes. */
+  status?(view: EditorView): readonly EditorTool[];
   /** Hears how to go to a line of the text: what an editor passes to its page's
    * `context.places`. */
   places?(go: GoToPlace): void;
@@ -373,17 +408,44 @@ export function createCodeEditor(
       callbacks.onChange(update.state.doc.toString());
     }
     if (update.docChanged) tellTools();
+    if (options.tools && !resting)
+      resting = setTimeout(() => {
+        resting = undefined;
+        tellTools(true);
+      }, REST);
     if (changesState(update)) options.state?.changed();
     if (update.selectionSet && callbacks.onCursor)
       callbacks.onCursor(update.state.doc.lineAt(update.state.selection.main.head).number);
   });
-  // told once, then only as Undo or Redo starts or stops having something to do
-  let told = "";
-  const tellTools = () => {
+  /** Where the cursor is and what the text is written in, for the page's status bar. */
+  const statusOf = ({ state }: EditorView): EditorTool[] => {
+    const { head } = state.selection.main;
+    const { number, from } = state.doc.lineAt(head);
+    const at = { line: number, column: head - from + 1 };
+    const item = { group: "status", menu: "statusbar", menuOnly: true };
+    return [
+      ...(options.status?.(view) ?? []),
+      {
+        ...item,
+        id: "position",
+        label: ["tools.position", "Ln {line}, Col {column}", at],
+        run: () => void gotoLine(view),
+      },
+      { ...item, id: "language", label: language.name, run: () => view.focus() },
+    ];
+  };
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  // told once, then only as Undo or Redo starts or stops having something to do, or the status moves
+  let told = { tools: "", status: "" };
+  const tellTools = (rested = false) => {
     if (!options.tools) return;
     const [undoes, redoes] = [undoDepth(view.state) > 0, redoDepth(view.state) > 0];
-    if (told === `${undoes} ${redoes}`) return;
-    told = `${undoes} ${redoes}`;
+    const status = statusOf(view);
+    const now = `${undoes} ${redoes}`;
+    const said = JSON.stringify(status.map((s) => [s.label, s.icon]));
+    // the status waits for the cursor to rest
+    if (told.tools === now && (!rested || told.status === said)) return;
+    told = { tools: now, status: said };
     const act = (command: (view: EditorView) => boolean) => () => {
       command(view);
       // these open a panel of the editor's, which takes the focus
@@ -457,6 +519,8 @@ export function createCodeEditor(
         run: act(unfoldAll),
       },
       ...(options.more ?? []),
+      ...(options.acts ?? []).map((tool) => ({ ...tool, run: () => tool.run(view) })),
+      ...status,
     ]);
   };
   const mode = new Compartment();
@@ -474,6 +538,7 @@ export function createCodeEditor(
       EditorState.allowMultipleSelections.of(true),
       indentOnInput(),
       bracketMatching(),
+      PAIRED.has(language.id) ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : [],
       rectangularSelection(),
       crosshairCursor(),
       highlightActiveLine(),
@@ -488,6 +553,20 @@ export function createCodeEditor(
             return true;
           },
         },
+        ...(options.acts ?? []).flatMap(({ key, run }) =>
+          key
+            ? [
+                {
+                  key: keyName(key),
+                  preventDefault: true,
+                  run: (view: EditorView) => {
+                    run(view);
+                    return true;
+                  },
+                },
+              ]
+            : [],
+        ),
         ...defaultKeymap,
         ...historyKeymap,
         ...searchKeymap,
@@ -550,7 +629,7 @@ export function createCodeEditor(
       }
       view.dispatch({
         changes: { from, to: a, insert: next.slice(from, b) },
-        annotations: [remote.of(true)],
+        annotations: [remote.of(true), Transaction.remote.of(true)],
       });
       const back = pending && options.state ? cursorFor(view.state, options.state) : undefined;
       pending = false;
@@ -560,6 +639,7 @@ export function createCodeEditor(
     rebase: () => view.dispatch({ effects: askAgain.of(null) }),
     dispose() {
       gone = true;
+      clearTimeout(resting);
       unkeep?.();
       view.destroy();
     },

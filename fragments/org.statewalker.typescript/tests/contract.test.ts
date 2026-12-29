@@ -22,15 +22,22 @@ test("the fragment is org.statewalker.typescript, its api's ID", () => {
   expect(fragment.id).toBe(api.ID);
 });
 
-test("every command is under the fragment's id and a read; completions are not an agent's", () => {
-  expect(commands().length).toBe(5);
+test("every command is under the fragment's id and reads, but a rename; completions are not an agent's", () => {
+  expect(commands().length).toBe(8);
   for (const c of commands()) {
     expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
-    expect(c.access).toBe("read");
+    expect(c.access).toBe(c.id === api.RenameSymbol.id ? "write" : "read");
   }
-  for (const c of [api.Symbols, api.Diagnostics, api.QuickInfoAt, api.DefinitionAt])
+  for (const c of [
+    api.Symbols,
+    api.Diagnostics,
+    api.QuickInfoAt,
+    api.DefinitionAt,
+    api.ReferencesAt,
+    api.RenameSymbol,
+  ])
     expect(c.expose, c.id).toEqual(["agent", "mcp"]);
-  expect(api.Completions.expose ?? []).toEqual([]);
+  for (const c of [api.Completions, api.FormatText]) expect(c.expose ?? [], c.id).toEqual([]);
 });
 
 test("its client half draws the TypeScript editor and ships in the package", () => {

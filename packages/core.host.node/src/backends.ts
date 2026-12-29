@@ -5,13 +5,44 @@
 // `scripts/run.ts node`, the tests).
 
 import { watch } from "node:fs";
-import { sep } from "node:path";
+import { opendir, stat } from "node:fs/promises";
+import { join, sep } from "node:path";
 import { registerFilesBackend, registerFilesWatcher } from "@statewalker/core.sdk/files";
+import type { ListOptions } from "@statewalker/webrun-files";
+import { normalizePath } from "@statewalker/webrun-files";
 import { NodeFilesApi } from "@statewalker/webrun-files-node";
+
+/** What says that a folder is not there, or is none. */
+const ABSENT = new Set(["ENOENT", "ENOTDIR", "ELOOP"]);
+
+/** A directory of this machine. `NodeFilesApi` lists a folder that it cannot read as an empty one;
+ * whoever asks for all that is under it (to copy it, to keep another folder the same) would lose its
+ * files. So that question fails here. A folder below the one asked about is still left out, and so is
+ * one listed alone: what walks a disk folder by folder goes on past it. */
+class DiskFiles extends NodeFilesApi {
+  readonly #root: string;
+  constructor(root: string) {
+    super({ rootDir: root });
+    this.#root = root;
+  }
+  override async *list(path: string, options?: ListOptions) {
+    if (options?.recursive) await this.#readable(join(this.#root, normalizePath(path)));
+    yield* super.list(path, options);
+  }
+  async #readable(folder: string) {
+    try {
+      await (await opendir(folder)).close();
+      // (a folder may tell its names, and nothing of what they name: its own "." neither)
+      await stat(`${folder}${sep}.`);
+    } catch (e) {
+      if (!ABSENT.has((e as NodeJS.ErrnoException).code ?? "")) throw e;
+    }
+  }
+}
 
 registerFilesBackend("node", ({ root }) => {
   if (!root) throw new Error('The "node" backend needs a root directory');
-  return new NodeFilesApi({ rootDir: root });
+  return new DiskFiles(root);
 });
 
 /** How long changes gather before one batch is reported (ms). */

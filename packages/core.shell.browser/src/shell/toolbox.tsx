@@ -8,7 +8,7 @@ import { useT } from "./workbench.js";
 
 /** A tool's title in the page's language. */
 const titleOfTool = (tool: EditorTool, t: ReturnType<typeof useT>) =>
-  typeof tool.label === "string" ? tool.label : t(tool.label[0], tool.label[1]);
+  typeof tool.label === "string" ? tool.label : t(...tool.label);
 
 /** The toolbox: a row of the active document's tools, then its own controls; nothing without one. */
 export function Toolbox({ tools = pageTools }) {

@@ -830,6 +830,9 @@ importers:
       '@statewalker/fragment.build-bundle':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.build-bundle
+      '@statewalker/fragment.build-fragment':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.build-fragment
       '@statewalker/fragment.build-modules':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.build-modules
@@ -842,6 +845,9 @@ importers:
       '@statewalker/fragment.file-sync':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.file-sync
+      '@statewalker/fragment.folder-sync':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.folder-sync
       '@statewalker/fragment.git':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.git
@@ -1943,6 +1949,64 @@ importers:
       workerd:
         specifier: 'catalog:'
         version: 1.20261217.1
+
+  fragments/org.statewalker.build-fragment:
+    dependencies:
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../org.statewalker.build
+      '@statewalker/fragment.build-bundle':
+        specifier: workspace:^
+        version: link:../org.statewalker.build-bundle
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/webrun-builder':
+        specifier: 'catalog:'
+        version: 0.5.1
+      '@statewalker/webrun-bundler':
+        specifier: 'catalog:'
+        version: 0.4.2(esbuild-wasm@0.28.2)
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
+      esbuild-wasm:
+        specifier: 'catalog:'
+        version: 0.28.2
+    devDependencies:
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/devkit.app.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app.node
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   fragments/org.statewalker.build-modules:
     dependencies:
@@ -3784,6 +3848,9 @@ importers:
 
   fragments/org.statewalker.preview:
     dependencies:
+      '@lezer/javascript':
+        specifier: 'catalog:'
+        version: 1.5.6
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -4237,6 +4304,9 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/core.shell.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.shell.browser
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -4556,6 +4626,9 @@ importers:
 
   fragments/system.files:
     dependencies:
+      '@codemirror/autocomplete':
+        specifier: 'catalog:'
+        version: 6.20.4
       '@codemirror/commands':
         specifier: 'catalog:'
         version: 6.11.1
@@ -5112,6 +5185,9 @@ importers:
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1

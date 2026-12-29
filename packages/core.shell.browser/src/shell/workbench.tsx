@@ -68,6 +68,8 @@ export interface MenuItem {
   args?: Json;
   /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
   icon?: string;
+  /** The menu it is in. */
+  menu?: string;
   /** What the page does around the command (page-actions.ts). */
   page?: "upload" | "download" | "copy" | "reconnect" | "view" | "today";
   /** In the status bar, the end it sits at; its `when` names the surfaces in front it shows for. */
@@ -380,6 +382,7 @@ const TOOL_MENUS: Record<string, string> = {
   insert: "Insert",
   format: "Format",
   data: "Data",
+  run: "Run",
 };
 
 const capital = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
@@ -391,7 +394,9 @@ function withToolMenus(
   t: ReturnType<typeof useT>,
 ): Json[] {
   const known = new Set(menus.map((m) => m.id));
-  const own = [...new Set((tools ?? []).flatMap((i) => (i.menu ? [i.menu] : [])))]
+  const own = [
+    ...new Set((tools ?? []).flatMap((i) => (i.menu && i.menu !== "statusbar" ? [i.menu] : []))),
+  ]
     .filter((id) => !known.has(id))
     .map((id) => ({ id, title: t(`menu.${id}`, TOOL_MENUS[id] ?? capital(id)), items: [] }));
   const at = menus.findIndex((m) => m.id === "edit") + 1 || menus.findIndex((m) => m.id !== "file");
@@ -419,7 +424,7 @@ function toolEntries(
         ]
       : own;
   return all.map((tool) => ({
-    label: typeof tool.label === "string" ? tool.label : t(tool.label[0], tool.label[1]),
+    label: typeof tool.label === "string" ? tool.label : t(...tool.label),
     icon: tool.icon,
     hint: tool.key,
     group: tool.group,
@@ -632,8 +637,11 @@ export function StatusBar({
   active?: string;
   run(item: MenuItem): void;
 }) {
+  const t = useT();
   const shown = items.filter((i) => !i.when?.length || (active && i.when.includes(active)));
-  if (!shown.length) return null;
+  // what the document worked in says of itself: its cursor's line, its language
+  const said = toolEntries("statusbar", useTools(), t);
+  if (!shown.length && !said.length) return null;
   const button = (item: MenuItem) => (
     <Button
       key={`${item.command}:${item.title}`}
@@ -650,6 +658,19 @@ export function StatusBar({
     <footer className="flex items-center gap-1 border-t bg-sidebar px-2 py-0.5">
       {shown.filter((i) => i.align !== "end").map(button)}
       <span className="ms-auto flex items-center gap-1">
+        {said.map((entry, i) => (
+          <Button
+            // biome-ignore lint/suspicious/noArrayIndexKey: each keeps its place, its text changes
+            key={i}
+            variant="ghost"
+            size="sm"
+            className="h-6 gap-1 px-2 font-normal text-xs tabular-nums"
+            onClick={entry.onSelect}
+          >
+            {entry.icon ? <Icon name={entry.icon} plain className="size-3.5" /> : null}
+            {entry.label}
+          </Button>
+        ))}
         {shown.filter((i) => i.align === "end").map(button)}
       </span>
     </footer>
@@ -797,10 +818,11 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
         return;
       }
       const busy = dialog || document.querySelector(ASKING);
-      // about the view in front (its help), whatever is typed in it; never the browser's own
+      // about the view in front (its help) or the project worked in (its build), whatever is typed
+      // in it; never the browser's own
       const about = e.defaultPrevented
         ? undefined
-        : keyed.find((i) => i.page === "view" && i.key && matches(i.key, e));
+        : keyed.find((i) => (i.page === "view" || i.menu === "run") && i.key && matches(i.key, e));
       if (about) {
         e.preventDefault();
         if (!busy) run(about);

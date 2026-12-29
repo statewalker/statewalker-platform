@@ -45,6 +45,7 @@ export const views = () => [
           "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
         ),
         keepMine: await ctx.t("editor.keepMine", "Keep mine"),
+        newName: await ctx.t("editor.newName", "New name"),
         takeTheirs: await ctx.t("editor.takeTheirs", "Take theirs"),
       };
       const resource = ctx.workspace.resource(object.params.uri);
@@ -67,6 +68,7 @@ export const views = () => [
         text: bind("/text"),
         base: bind("/options/base"),
         uri: object.params.uri,
+        newName: bind("/labels/newName"),
       },
       text("status", bind("/status"), "caption"),
     ],

@@ -6,25 +6,8 @@
 // When a build moves on, the runtime marks the view stale and the panel reads it again.
 
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { runOn, useModel } from "@statewalker/core.shell.browser";
-import {
-  Alert,
-  AlertDescription,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  cn,
-  ScrollArea,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@statewalker/core.ui.view-shadcn";
+import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
+import { Alert, AlertDescription, Badge, Button, Icon } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect } from "react";
 import {
@@ -50,27 +33,11 @@ const STATE_VARIANT: Record<
   idle: "outline",
   queued: "secondary",
   running: "secondary",
-  ok: "default",
+  ok: "secondary",
   failed: "destructive",
 };
 
-/** A cell that wraps, a long word (an output path) anywhere: in a narrow panel the table keeps
- * every column in view instead of cutting the last ones off (statewalker-platform#397). */
-const WRAP = "whitespace-normal [overflow-wrap:anywhere]";
-
-/** Below 36rem of its card (a quarter-width dock panel, a phone) the builds table stacks: no
- * header, each build a block of its own lines (project, builder and state; its output; its
- * actions), so no column is cut off (statewalker-platform#397). One DOM, container queries. */
-const STACK = {
-  table: "@max-xl:block",
-  head: "@max-xl:hidden",
-  body: "@max-xl:block",
-  row: "@max-xl:flex @max-xl:flex-wrap @max-xl:items-center @max-xl:gap-x-3 @max-xl:gap-y-1 @max-xl:py-2",
-  cell: "@max-xl:p-0",
-  line: "@max-xl:basis-full",
-};
-
-/** "resource://w/site/src/a.ts" → "site/src/a.ts": a project's name and the path in it. */
+/** "resource://w/site/src/a.ts" → "site/src/a.ts:3:7": a project's name and the place in it. */
 const where = (p: ProjectProblem, builds: BuildInfo[]) => {
   const name = builds.find((b) => b.project === p.project)?.name ?? p.project;
   const at = p.line ? `:${p.line}${p.column ? `:${p.column}` : ""}` : "";
@@ -84,147 +51,109 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
   const act = (action: string, input: Record<string, unknown> = {}) =>
     runOn(client, surfaceId, action, input);
   const builds = m.builds ?? [];
-  const problems = m.problems ?? [];
+  const problems = [...(m.problems ?? [])].sort(
+    (a, b) => Number(a.severity !== "error") - Number(b.severity !== "error"),
+  );
 
   // a build moved on (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
     if (m.stale) runOn(client, surfaceId, "refresh", {});
   }, [m.stale, client, surfaceId]);
 
+  const button = (icon: string, label: string, run: () => void) => (
+    <Button size="icon-xs" variant="ghost" aria-label={label} title={label} onClick={run}>
+      <Icon name={icon} plain />
+    </Button>
+  );
   return (
-    <div className="flex h-full flex-col gap-3 p-3">
+    <div className="flex h-full flex-col overflow-auto text-xs">
       {m.error ? (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className="rounded-none border-x-0">
           <AlertDescription>{m.error}</AlertDescription>
         </Alert>
       ) : null}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>{t("builds.title", "Builds")}</CardTitle>
-          <Button variant="outline" size="sm" onClick={() => act("refresh")}>
-            {t("view.refresh", "Refresh")}
-          </Button>
-        </CardHeader>
-        <CardContent className="@container">
-          {builds.length ? (
-            <Table className={STACK.table}>
-              <TableHeader className={STACK.head}>
-                <TableRow>
-                  <TableHead>{t("builds.project", "Project")}</TableHead>
-                  <TableHead>{t("builds.builder", "Builder")}</TableHead>
-                  <TableHead>{t("builds.state", "State")}</TableHead>
-                  <TableHead>{t("builds.output", "Output")}</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody className={STACK.body}>
-                {builds.map((b) => (
-                  <TableRow key={`${b.builder}|${b.project}`} className={STACK.row}>
-                    <TableCell className={cn(WRAP, STACK.cell, "@max-xl:font-medium")}>
-                      {b.name}
-                    </TableCell>
-                    <TableCell className={cn(WRAP, STACK.cell)}>{b.title}</TableCell>
-                    <TableCell className={cn("whitespace-normal", STACK.cell)}>
-                      <Badge variant={STATE_VARIANT[b.state]} title={b.error}>
-                        {t(`state.${b.state}`, b.state)}
-                        {b.state === "running" && b.executed ? ` (${b.executed})` : ""}
-                        {b.errors ? ` · ${b.errors}` : ""}
-                      </Badge>
-                    </TableCell>
-                    <TableCell
-                      className={cn(WRAP, STACK.cell, STACK.line, "text-muted-foreground text-xs")}
-                    >
-                      {b.output}
-                    </TableCell>
-                    <TableCell
-                      className={cn(
-                        "flex flex-wrap gap-1 whitespace-normal",
-                        STACK.cell,
-                        STACK.line,
-                      )}
-                    >
-                      <Button
-                        size="sm"
-                        onClick={() => act("build", { project: b.project, builder: b.builder })}
-                      >
-                        {t("builds.build", "Build")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          act("build", { project: b.project, builder: b.builder, full: true })
-                        }
-                      >
-                        {t("builds.rebuild", "Rebuild all")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => act("clean", { project: b.project, builder: b.builder })}
-                      >
-                        {t("builds.clean", "Clean")}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <p className="text-muted-foreground text-sm">
-              {t("view.noprojects", "No project here has a builder.")}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-      <Card className="min-h-0 flex-1">
-        <CardHeader>
-          <CardTitle>
-            {t("problems.title", "Problems")}
-            {problems.length ? ` (${problems.length})` : ""}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="min-h-0">
-          {problems.length ? (
-            <ScrollArea className="h-full">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("problems.severity", "Severity")}</TableHead>
-                    <TableHead>{t("problems.message", "Message")}</TableHead>
-                    <TableHead>{t("problems.file", "File")}</TableHead>
-                    <TableHead>{t("problems.builder", "Found by")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {problems.map((p, i) => (
-                    <TableRow key={`${p.project}|${p.builder}|${p.path}|${p.line}|${i}`}>
-                      <TableCell>
-                        <Badge variant={p.severity === "error" ? "destructive" : "secondary"}>
-                          {t(`severity.${p.severity}`, p.severity)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">
-                        {p.message}
-                      </TableCell>
-                      <TableCell className={cn(WRAP, "font-mono text-xs")}>
-                        {where(p, builds)}
-                      </TableCell>
-                      <TableCell className={cn(WRAP, "text-muted-foreground text-xs")}>
-                        {p.builder
-                          ? (builds.find((b) => b.builder === p.builder)?.title ?? p.builder)
-                          : t("problems.editor", "Editor")}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </ScrollArea>
-          ) : (
-            <p className="text-muted-foreground text-sm">{t("view.empty", "No problems.")}</p>
-          )}
-        </CardContent>
-      </Card>
+      <ul aria-label={t("problems.title", "Problems")}>
+        {problems.map((p, i) => (
+          <li key={`${p.project}|${p.builder}|${p.path}|${p.line}|${i}`} className="border-b">
+            <button
+              type="button"
+              className="flex w-full cursor-pointer items-start gap-2 px-2 py-1 text-start hover:bg-accent disabled:cursor-default"
+              disabled={!p.path && !p.line}
+              onClick={() =>
+                void openFile(p.uri, p.line ? { place: { startLine: p.line } } : undefined)
+              }
+            >
+              <span title={t(`severity.${p.severity}`, p.severity)}>
+                <Icon
+                  name={p.severity === "error" ? "circle-x" : "alert"}
+                  plain
+                  className={
+                    p.severity === "error"
+                      ? "text-destructive"
+                      : "text-amber-600 dark:text-amber-500"
+                  }
+                />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-wrap gap-x-3">
+                <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{p.message}</span>
+                <span className="text-muted-foreground [overflow-wrap:anywhere]">
+                  {where(p, builds)}
+                </span>
+                <span className="ms-auto text-muted-foreground">
+                  {p.builder
+                    ? (builds.find((b) => b.builder === p.builder)?.title ?? p.builder)
+                    : t("problems.editor", "Editor")}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+        {problems.length ? null : (
+          <li className="border-b px-2 py-1.5 text-muted-foreground">
+            {t("view.empty", "No problems.")}
+          </li>
+        )}
+      </ul>
+      <h3 className="px-2 pt-2 pb-1 font-medium text-muted-foreground">
+        {t("builds.title", "Builds")}
+      </h3>
+      {builds.length ? (
+        <ul aria-label={t("builds.title", "Builds")}>
+          {builds.map((b) => (
+            <li
+              key={`${b.builder}|${b.project}`}
+              className="flex flex-wrap items-center gap-x-2 px-2 py-0.5"
+              title={b.output}
+            >
+              <span className="font-medium">{b.name}</span>
+              <span className="text-muted-foreground">{b.title}</span>
+              <Badge variant={STATE_VARIANT[b.state]}>
+                {t(`state.${b.state}`, b.state)}
+                {b.state === "running" && b.executed ? ` (${b.executed})` : ""}
+                {b.errors ? ` · ${b.errors}` : ""}
+              </Badge>
+              {b.error ? (
+                <span className="text-destructive [overflow-wrap:anywhere]">{b.error}</span>
+              ) : null}
+              <span className="ms-auto flex">
+                {button("hammer", t("builds.build", "Build"), () =>
+                  act("build", { project: b.project, builder: b.builder }),
+                )}
+                {button("refresh-cw", t("builds.rebuild", "Rebuild all"), () =>
+                  act("build", { project: b.project, builder: b.builder, full: true }),
+                )}
+                {button("trash-2", t("builds.clean", "Clean"), () =>
+                  act("clean", { project: b.project, builder: b.builder }),
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-2 pb-2 text-muted-foreground">
+          {t("view.noprojects", "No project here has a builder.")}
+        </p>
+      )}
     </div>
   );
 }

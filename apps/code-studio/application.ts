@@ -13,18 +13,20 @@ import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as BUILD, ShowProblems } from "@statewalker/fragment.build/api";
 import { ID as BUILD_BUNDLE } from "@statewalker/fragment.build-bundle/api";
+import { ID as BUILD_FRAGMENT } from "@statewalker/fragment.build-fragment/api";
 import { ID as BUILD_MODULES } from "@statewalker/fragment.build-modules/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
+import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
-import { ID as PREVIEW, ShowPreview } from "@statewalker/fragment.preview/api";
+import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
-import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
+import { ID as EXPLORER, EXPLORER_TYPE, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
@@ -41,12 +43,15 @@ export const codeStudioApp: Application = {
     WORKBENCH,
     HELP,
     EXPLORER,
+    // folders kept the same between storages (statewalker-platform#788)
+    FOLDER_SYNC,
     // editors: TypeScript and JavaScript on the language service, Markdown beside its preview
     TYPESCRIPT,
     MARKDOWN,
     // builders and the previewer (statewalker/statewalker-root#859)
     BUILD,
     BUILD_BUNDLE,
+    BUILD_FRAGMENT,
     BUILD_MODULES,
     PREVIEW,
     // the assistant's chats: agents on the harness (system.agents), else on the user's model provider
@@ -65,12 +70,14 @@ export const codeStudioApp: Application = {
   ],
   branding: { title: "Code studio", accent: "#4f46e5" },
   settings: {},
-  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  // its initial layout, as development environments have it: the files and their history at the
+  // start, the editors in the centre as files open, the running page at the end with the problems
+  // under it, and the chats behind it
   layout: [
-    { command: ShowExplorer.id },
-    { command: ShowPreview.id },
-    { command: ShowProblems.id },
-    { command: ShowHistory.id },
-    { command: ShowSessions.id },
+    { command: ShowExplorer.id, place: { zone: "side" } },
+    { command: ShowHistory.id, place: { beside: EXPLORER_TYPE, side: "tab" } },
+    { command: ShowPreview.id, place: { zone: "aside", width: 460 } },
+    { command: ShowSessions.id, place: { beside: PREVIEW_TYPE, side: "tab" } },
+    { command: ShowProblems.id, place: { beside: PREVIEW_TYPE, side: "below", height: 240 } },
   ],
 };

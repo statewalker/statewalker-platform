@@ -161,6 +161,28 @@ test("a client half imports the page's shared modules and bundles the rest", asy
   expect(readFileSync(join(out, client?.file ?? ""), "utf8")).toContain("the fragment's own");
 });
 
+test("a CommonJS library's require of a page's module is an import of it", async () => {
+  const dir = copy("commonjs");
+  writeFileSync(
+    join(dir, "src/lib.cjs"),
+    'var React = require("react");\nexports.name = "react" + React.useState();\n',
+  );
+  writeFileSync(join(dir, "src/client.ts"), 'export { name } from "./lib.cjs";\n');
+  const { manifest, dir: out } = await buildFragmentArchive(dir, { shared: SHARED });
+  const { client } = manifest.halves;
+  expect(client?.imports).toEqual(["react"]);
+  // loaded with a page's React in the import's place
+  const react = `data:text/javascript,${encodeURIComponent("export const useState = () => '!';")}`;
+  const code = readFileSync(join(out, client?.file ?? ""), "utf8").replace(
+    /(from\s*)["'`]react["'`]/g,
+    (_all, from) => from + JSON.stringify(react),
+  );
+  const loaded = await import(
+    /* @vite-ignore */ `data:text/javascript,${encodeURIComponent(code)}`
+  );
+  expect(loaded.name).toBe("react!");
+});
+
 test("an archive may be written outside the workspace", async () => {
   const out = mkdtempSync(join(tmpdir(), "archive-out-"));
   try {

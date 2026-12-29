@@ -79,6 +79,18 @@
       "import": "./dist/baseline.js",
       "default": "./dist/baseline.js"
     },
+    "./breakpoints": {
+      "source": "./src/breakpoints.ts",
+      "types": "./dist/breakpoints.d.ts",
+      "import": "./dist/breakpoints.js",
+      "default": "./dist/breakpoints.js"
+    },
+    "./breakpoint-gutter": {
+      "source": "./src/breakpoint-gutter.ts",
+      "types": "./dist/breakpoint-gutter.d.ts",
+      "import": "./dist/breakpoint-gutter.js",
+      "default": "./dist/breakpoint-gutter.js"
+    },
     "./content": {
       "source": "./src/content/index.ts",
       "types": "./dist/content/index.d.ts",
@@ -108,6 +120,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@codemirror/autocomplete": "catalog:",
     "@codemirror/commands": "catalog:",
     "@codemirror/lang-css": "catalog:",
     "@codemirror/lang-html": "catalog:",

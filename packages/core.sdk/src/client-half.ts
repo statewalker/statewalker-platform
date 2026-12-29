@@ -44,9 +44,9 @@ export interface InstanceContext extends ClientContext {
   /** Runs an action of the component's view object (`save`). */
   action(name: string, context?: Record<string, unknown>): void;
   /** Opens a file from this instance (a link followed in it): in its own tab, whose Back returns
-   * here, or in a new tab. The page says a failure in a notification. Optional: a page without tabs
+   * here, or in a new tab; at `place`, when its editor knows how to go there. The page says a failure in a notification. Optional: a page without tabs
    * has none. */
-  open?(uri: string, options?: { newTab?: boolean }): Promise<void>;
+  open?(uri: string, options?: { newTab?: boolean; place?: DocumentPlace }): Promise<void>;
   /** Hears each change of the file at `uri`, whoever made it, until the returned function is called;
    * also when a change may have been missed. Optional: a page without it tells of none. */
   watch?(uri: string, changed: () => void): () => void;
@@ -112,14 +112,18 @@ export type GoToPlace = (place: DocumentPlace) => void;
 export interface EditorTool {
   /** Its name among the editor's tools. `undo` and `redo` take the place of the Edit menu's. */
   id: string;
-  /** Its title: a key of the workbench's texts and its English, or a text already translated. */
-  label: string | readonly [key: string, english: string];
+  /** Its title: a key of the workbench's texts and its English, with the values of their `{names}`,
+   * or a text already translated. */
+  label:
+    | string
+    | readonly [key: string, english: string, params?: Readonly<Record<string, string | number>>];
   /** The button's icon (core.ui.view-shadcn's `Icon` names); without one its title is shown. */
   icon?: string;
   /** Tools of one group are together, apart from the others. */
   group?: string;
   /** The menu that lists it too: one of the menu bar's ("file", "edit", "view"), or one there is
-   * only while the editor is worked in ("format", "insert"). */
+   * only while the editor is worked in ("format", "insert"). "statusbar": the bar at the page's
+   * foot, where it says something of the document (the cursor's line). */
   menu?: string;
   /** Only in its menu, with no button. */
   menuOnly?: boolean;
