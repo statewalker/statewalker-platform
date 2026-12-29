@@ -538,7 +538,7 @@ export async function scenario({
   );
   assert.deepEqual(
     bar.map((m: Json) => m.id),
-    ["file", "edit", "view", "help"],
+    ["file", "edit", "view", "run", "help"],
   );
   assert.ok(bar[0].items.some((i: Json) => i.command === NewFile.id && i.key === "Alt+N"));
   const dialog = async (c: Subscriber) => {
@@ -683,7 +683,7 @@ export async function scenario({
   });
   await answer(languages.id, "fr");
   assert.deepEqual(await choosing, { locale: "fr" });
-  await tab.until(() => barTitles(tab).join() === "Fichier,Édition,Affichage,Aide");
+  await tab.until(() => barTitles(tab).join() === "Fichier,Édition,Affichage,Exécuter,Aide");
   assert.deepEqual(await rt(A, "setting", `workspace://${A}`, LOCALE_SETTING), {
     value: "fr",
     from: "profile",
@@ -766,7 +766,7 @@ export async function scenario({
   await run(SetSetting, { key: LOCALE_SETTING, value: null, scope: "user" });
   await run(SetSetting, { key: THEME_SETTING, value: null, scope: "user" });
   await tab.until(
-    () => barTitles(tab).join() === "File,Edit,View,Help" && tab.model(WB).theme === "light",
+    () => barTitles(tab).join() === "File,Edit,View,Run,Help" && tab.model(WB).theme === "light",
   );
 
   if (edge) {
