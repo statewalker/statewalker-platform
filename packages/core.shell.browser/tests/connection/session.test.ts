@@ -12,6 +12,13 @@ class Server {
   /** The tokens of the requests it answered 200, and what those asked. */
   served: { path: string; token: string }[] = [];
   signIn = 200;
+  /** People sign in with their keys, not by name. */
+  keys = false;
+  issue() {
+    const token = `t${this.issued.size + 1}`;
+    this.issued.set(token, Date.now());
+    return token;
+  }
   holds = (token: string) => (this.issued.get(token) ?? -Infinity) + SESSION_TTL > Date.now();
   get last() {
     return [...this.issued.keys()].at(-1) as string;
@@ -31,13 +38,13 @@ beforeEach(async () => {
   const its = server;
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     if (path === "/.well-known/host.json")
-      return Response.json({ auth: { devLogin: "/auth/dev-login" } });
+      return Response.json({
+        auth: its.keys ? { signIn: "/auth/sign-in" } : { devLogin: "/auth/dev-login" },
+      });
     if (path === "/auth/dev-login") {
       if (its.signIn !== 200)
         return Response.json({ error: { code: "x", message: "no" } }, { status: its.signIn });
-      const token = `t${its.issued.size + 1}`;
-      its.issued.set(token, Date.now());
-      return Response.json({ token });
+      return Response.json({ token: its.issue() });
     }
     const token = (init.headers as Record<string, string>).authorization?.slice(7) ?? "";
     if (!its.holds(token))
@@ -127,6 +134,21 @@ it("a run on the views' connection is answered before it moves, if it does not l
   expect(views).toEqual([true, true]);
 });
 
+it("a run that starts while the connection waits for another is answered first too", async () => {
+  const views = await keep("runtime");
+  const end: (() => void)[] = [];
+  const start = () => void platform.running(new Promise<void>((resolve) => end.push(resolve)));
+  start();
+  await vi.advanceTimersByTimeAsync(SESSION_TTL * 0.86);
+  start();
+  end[0]?.();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(views).toEqual([]);
+  end[1]?.();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(views).toEqual([true]);
+});
+
 it("after a sleep, calls and files refused for their token are sent again under another", async () => {
   const views = await keep("runtime");
   vi.setSystemTime(Date.now() + 5 * SESSION_TTL); // no timer ran
@@ -157,4 +179,53 @@ it("a person the host does not know any more has no access", async () => {
   vi.setSystemTime(Date.now() + 5 * SESSION_TTL);
   server.signIn = 401;
   await expect(platform.connect("alice/app")).rejects.toMatchObject({ status: 403 });
+});
+
+it("a page whose person is removed while it is connected is told, once its session is over", async () => {
+  const link = new (await import("../../src/connection/link.js")).PageLink();
+  await link.keep((closed) => platform.connect("alice/app", closed).then(() => undefined));
+  server.signIn = 401;
+  await vi.advanceTimersByTimeAsync(SESSION_TTL * 0.95);
+  expect(link.getSnapshot()).toBe("connected"); // the old session still holds
+  await vi.advanceTimersByTimeAsync(SESSION_TTL * 0.1);
+  expect(link.getSnapshot()).toBe("ended");
+});
+
+it("a call refused for good tells the page too", async () => {
+  const link = new (await import("../../src/connection/link.js")).PageLink();
+  await link.keep((closed) => platform.connect("alice/app", closed).then(() => undefined));
+  server.signIn = 403;
+  vi.setSystemTime(Date.now() + 5 * SESSION_TTL);
+  await expect(platform.rt("describe")).rejects.toMatchObject({ status: 401 });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(link.getSnapshot()).toBe("ended");
+});
+
+it("a page never goes on as another person who signed in in this browser: it starts again", async () => {
+  let name = "alice";
+  vi.doMock("../../src/connection/person.js", () => ({
+    personAt: () => ({ signIn: async () => ({ name, token: server.issue() }) }),
+  }));
+  try {
+    vi.resetModules();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { href: "http://x/", search: "", host: "x", reload });
+    server.keys = true;
+    platform = await import("../../src/connection/platform.js");
+    platform.configurePage({ base: new URL("http://x/"), runtime: "alice/app", application: "a" });
+    platform.signedInAs({ name, token: server.issue() });
+    const views = await keep("runtime");
+    await vi.advanceTimersByTimeAsync(SESSION_TTL * 0.9);
+    expect(views).toEqual([true]); // the same person: renewed
+    expect(reload).not.toHaveBeenCalled();
+    const alices = server.last;
+    name = "bob";
+    await vi.advanceTimersByTimeAsync(SESSION_TTL * 0.84);
+    expect(reload).toHaveBeenCalled();
+    expect(views).toEqual([true]);
+    await platform.rt("describe");
+    expect(server.served.at(-1)?.token).toBe(alices);
+  } finally {
+    vi.doUnmock("../../src/connection/person.js");
+  }
 });

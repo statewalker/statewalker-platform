@@ -185,7 +185,16 @@ const holder = async (name: string) =>
 
 /** Signs in as `user`: a new session token. */
 async function signIn(user: string): Promise<string> {
-  if (user === PERSON) return (await person.signIn()).token;
+  if (user === PERSON) {
+    const signed = await person.signIn();
+    if (signedName && signed.name !== signedName) {
+      // another tab took another name in this browser: this page starts again as them, rather than
+      // go on under their token with what it shows of the one before
+      location.reload();
+      throw new Error("Another person signed in in this browser");
+    }
+    return signed.token;
+  }
   const res = await send(HOST === "browser" ? "/auth/local" : "/auth/dev-login", {
     method: "POST",
     body: JSON.stringify({ user }),
@@ -237,6 +246,10 @@ async function renewed(user: string, old: string): Promise<string> {
   }
 }
 
+/** Whether the host refuses to sign the person in (their name, or this device, was removed), rather
+ * than being away. */
+const signInRefused = (e: unknown) => [401, 403].includes((e as { status?: number }).status ?? 0);
+
 /** Asks for another session before each one's time is over (statewalker-platform#599): the calls
  * would be refused then, and the actions of its views, which the runtime runs under their
  * connection's token. A platform in this tab gives its page a token for the tab's life. */
@@ -246,7 +259,10 @@ async function renewOld(): Promise<void> {
       await token
         .then((old) => renewed(user, old))
         .then((fresh) => move(user, fresh, Date.now() - since >= SESSION_TTL))
-        .catch(() => undefined); // tried again at the next check
+        .catch((e) => {
+          // tried again at the next check
+          if (signInRefused(e) && Date.now() - since >= SESSION_TTL) drop(user);
+        });
 }
 let keeping = false;
 function keepSessions(): void {
@@ -282,10 +298,15 @@ export function running<T>(run: Promise<T>): Promise<T> {
  * refused already; else what runs on them is waited for, a while. */
 async function move(user: string, token: string, now = false): Promise<void> {
   if (!now && runs.size) {
-    await Promise.race([
-      Promise.all(runs),
-      new Promise((resolve) => setTimeout(resolve, MOVE_WAIT_MS)),
-    ]);
+    let over = false;
+    const wait = new Promise<void>((resolve) =>
+      setTimeout(() => {
+        over = true;
+        resolve();
+      }, MOVE_WAIT_MS),
+    );
+    // those that start while it waits too
+    while (runs.size && !over) await Promise.race([Promise.all(runs), wait]);
     // another session came meanwhile, and moved them
     if ((await sessions.get(user)?.token) !== token) return;
   }
@@ -294,6 +315,12 @@ async function move(user: string, token: string, now = false): Promise<void> {
       on.moved = true;
       ws.close();
     }
+}
+
+/** Closes the connections of `user`, whose session is over and who gets no other: each is opened
+ * again, refused, and the page tells them that they have no access. */
+function drop(user: string): void {
+  for (const [ws, on] of held) if (on.user === user) ws.close();
 }
 
 let signedName = "";
@@ -330,7 +357,9 @@ async function sendSigned(
   const session = sessions.get(user);
   if (session && Date.now() - session.since < YOUNG_MS && (await session.token) === token)
     return res;
-  const fresh = await renewed(user, token).catch(() => undefined);
+  const fresh = await renewed(user, token).catch((e) => {
+    if (signInRefused(e)) drop(user);
+  });
   if (!fresh) return res;
   void move(user, fresh, true);
   return as(fresh);
@@ -445,8 +474,7 @@ export async function connect(
       await renewed(user, token).then(
         (fresh) => move(user, fresh, true),
         (e) => {
-          // the host does not know this person any more (their name, or this device, was removed)
-          ended = [401, 403].includes((e as { status?: number }).status ?? 0);
+          ended = signInRefused(e);
         },
       );
     throw Object.assign(new Error(`no connection to ${name}`), ended ? { status: 403 } : {});
