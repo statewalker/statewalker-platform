@@ -349,7 +349,7 @@ export function FilesTree(p: ComponentProps) {
               onMount={storages.show}
               onMenu={menu.show}
               info={
-                <RowInfo info={info.get(str(row.uri))} name={str(row.name)} show={statuses.show} />
+                <RowInfo info={info.get(str(row.uri))} name={str(row.name)} statuses={statuses} />
               }
               touch={touch}
               drag={() => dragged(str(row.uri), selection, rows)}
@@ -1175,7 +1175,7 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
             preview={tiles ? { of: info.get(str(row.uri))?.preview } : undefined}
             info={
               row.kind === "up" ? null : (
-                <RowInfo info={info.get(str(row.uri))} name={str(row.name)} show={statuses.show} />
+                <RowInfo info={info.get(str(row.uri))} name={str(row.name)} statuses={statuses} />
               )
             }
             extra={columns.map(
