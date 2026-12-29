@@ -123,7 +123,7 @@ export function localHost(
     if (closed) throw new Error("The host is closed");
   };
   const stubOf = (kind: Kind, name: string) =>
-    env[BINDINGS[kind]]?.getByName(name) as unknown as Stub;
+    (env[BINDINGS[kind]] as unknown as { getByName(name: string): Stub }).getByName(name);
   const answer = async (request: Request): Promise<Response> => {
     await ready();
     return application.worker.default.fetch(request, env);
