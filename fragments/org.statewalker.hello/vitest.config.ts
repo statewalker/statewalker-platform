@@ -1,12 +1,3 @@
-import { defineConfig } from "vitest/config";
+import { fragmentConfig } from "../../packages/devkit.app.node/src/vitest/index.ts";
 
-export default defineConfig({
-  test: {
-    environment: "node",
-    include: ["tests/**/*.test.ts"],
-    exclude: ["node_modules", "dist", "coverage"],
-  },
-  resolve: {
-    conditions: ["source", "import", "module", "default"],
-  },
-});
+export default fragmentConfig(import.meta.url, { workerd: true });

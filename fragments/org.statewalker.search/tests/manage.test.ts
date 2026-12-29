@@ -1,6 +1,7 @@
 // The commands that give a project an index, change what it is made of and take it away: what a
 // search then finds, what the manifest holds, and who may do it.
 
+import { testHost } from "@statewalker/core.host.node/testing";
 import { defineFragment, provide } from "@statewalker/core.sdk";
 import { PIECES, Step } from "@statewalker/fragment.build/api";
 import { EditMount, Mount, ReadFile, WriteFile } from "@statewalker/system.files/api";
@@ -144,7 +145,11 @@ test("one project has parts of words, the others not; removing that kind leaves 
   await expect.poll(() => find("martph"), WAIT).toHaveLength(3);
 }, 30_000);
 
-test("the vectors of one project are removed and made again", async () => {
+test("the vectors of one project are removed and made again", async ({ skip }) => {
+  skip(
+    testHost === "archive",
+    "an installed fragment is given no shipped files, so no model (#767)",
+  );
   const { ok, alice, status } = await seeded({ shipped: await shipModel() });
   await expect.poll(async () => (await status()).meaning, WAIT).toBe(3);
   expect((await status()).kinds).toEqual(["words", "meaning"]);
@@ -279,7 +284,11 @@ test("of several projects with one name, none is taken: the address says which",
   expect((await stored()).settings).toBeUndefined();
 }, 30_000);
 
-test("vectors that the application's declaration keeps on are not dropped", async () => {
+test("vectors that the application's declaration keeps on are not dropped", async ({ skip }) => {
+  skip(
+    testHost === "archive",
+    "an installed fragment is given no shipped files, so no model (#767)",
+  );
   const projects = [{ path: SITE, settings: { [`${ID}/meaning`]: true } }];
   const { ok, alice, status, write } = await seeded({ shipped: await shipModel(), projects });
   await expect.poll(async () => (await status()).meaning, WAIT).toBe(3);
