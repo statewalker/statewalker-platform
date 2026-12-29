@@ -59,6 +59,9 @@ export async function dragChecks(page: Page, open: (query: string) => Promise<un
     );
     await (first as Locator).click();
     for (const other of rest) await other.click({ modifiers: ["ControlOrMeta"] });
+    // a drag takes the selection the page shows
+    for (const each of [first, ...rest])
+      await (each as Locator).and(page.locator('[aria-selected="true"]')).waitFor();
     await (rest[0] as Locator).dragTo(row(to));
     await answer("Move");
     await row(`${to}/two #2.md`).waitFor();
