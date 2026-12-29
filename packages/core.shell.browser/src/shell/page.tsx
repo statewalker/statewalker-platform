@@ -172,9 +172,11 @@ import {
   PageTexts,
   pageNotices,
   passOver,
+  runCommand,
   runOn,
   StatusBar,
   useCoarse,
+  useMenus,
   useModel,
   useNarrow,
   useT,
@@ -975,6 +977,7 @@ function Stack({
   const ids = usePanels(surfaces);
   const withModel = useWithModel(client, surfaces);
   const wb = useModel(client, WORKBENCH);
+  const menus = useMenus(client, wb.menus);
   const views = useMemo(
     () =>
       // a view's wishes come with its data model
@@ -1119,11 +1122,11 @@ function Stack({
     run: () =>
       void (
         runPageItem(item) ||
-        runOn(client, WORKBENCH, "run", { command: item.command, args: argsOf(item) })
+        runCommand(client, WORKBENCH, { command: item.command, args: argsOf(item) })
       ),
   });
   // those with an icon: the bar has no room for words
-  const status = ((wb.menus?.status ?? []) as MenuItem[])
+  const status = (menus.status as MenuItem[])
     .filter((item) => item.icon && (!item.when?.length || item.when.includes(surfaceId)))
     .sort((a, b) => Number(a.align === "end") - Number(b.align === "end"));
   return (
@@ -1188,7 +1191,7 @@ function Stack({
         label={t("actions", "Actions")}
         actions={[
           ...sideAction("start"),
-          ...((wb.menus?.activity ?? []) as MenuItem[]).map(act),
+          ...(menus.activity as MenuItem[]).map(act),
           ...status.map(act),
           {
             id: "commands",
@@ -1208,10 +1211,10 @@ function Stack({
 function Bar({ client, kind }: { client: ClientStub; kind: "status" | "activity" }) {
   const wb = useModel(client, WORKBENCH);
   const active = useFront();
-  const items = (wb.menus?.[kind] ?? []) as MenuItem[];
+  const items = useMenus(client, wb.menus)[kind] as MenuItem[];
   const run = (item: MenuItem) =>
     runPageItem(item) ||
-    runOn(client, WORKBENCH, "run", { command: item.command, args: argsOf(item) });
+    runCommand(client, WORKBENCH, { command: item.command, args: argsOf(item) });
   return kind === "status" ? (
     <StatusBar items={items} active={active} run={run} />
   ) : (

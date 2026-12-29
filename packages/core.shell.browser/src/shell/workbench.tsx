@@ -7,6 +7,7 @@
 // The other app components of the page that read their view object's data model directly (lists
 // of rows, menus, settings), as the data model is the object's and the components only draw it:
 // `useModel`, `useMenu` (a context menu of a view object's `/menu` items) and `runOn`.
+import type { CommandAccess } from "@statewalker/core.sdk";
 import type { EditorTool } from "@statewalker/core.sdk/client";
 import {
   Button,
@@ -45,6 +46,7 @@ import { createPortal } from "react-dom";
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
 import { matches, typing } from "./keys.js";
+import { allowed, memberOf, useAllowed, useLevel } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
@@ -57,6 +59,8 @@ export interface MenuItem {
   destructive?: boolean;
   command: string;
   title: string;
+  /** What its command asks of who runs it. */
+  access?: CommandAccess;
   group?: string;
   order?: number;
   when?: string[];
@@ -126,6 +130,29 @@ export const runOn = (client: ClientStub, surfaceId: string, name: string, conte
     name,
     context: name === "run" ? { page: PAGE, ...context } : context,
   });
+
+/** Runs a menu item's command by the `run` action of a view object that everyone shares; for a
+ * member who only reads, by their own view's: the shared ones take no action of theirs. */
+export function runCommand(client: ClientStub, surfaceId: string, context: Json): void {
+  const { view, level } = memberOf(client);
+  runOn(client, view && level === "read" ? view : surfaceId, "run", context);
+}
+
+/** The workbench object's menus, without what the page's member may not run. */
+export function useMenus(client: ClientStub, menus: Json): Json {
+  const level = useLevel(client);
+  return useMemo(
+    () => ({
+      ...menus,
+      bar: ((menus?.bar ?? []) as Json[]).map((m) => ({ ...m, items: allowed(m.items, level) })),
+      commands: allowed(menus?.commands, level),
+      context: allowed(menus?.context, level),
+      status: allowed(menus?.status, level),
+      activity: allowed(menus?.activity, level),
+    }),
+    [menus, level],
+  );
+}
 
 /** An open menu or dialog has the keys; a floating window (DockView's, a dialog that is not
  * modal) leaves them. */
@@ -204,15 +231,21 @@ export function useContextMenu(
   const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
   const [offered, setOffered] = useState<{ at: object; items: MenuItem[] }>();
   const model = p.client.model(p.surfaceId) as Json;
-  const menu = (model?.menu ?? []) as MenuItem[];
+  const level = useLevel(p.client);
+  const menu = allowed((model?.menu ?? []) as MenuItem[], level);
   const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
   const late = offeredMenus(offered?.items ?? []);
-  const act = (item: MenuItem, context: Json) =>
-    runOn(p.client, p.surfaceId, "run", {
-      command: item.command,
-      ...context,
-      args: item.args ?? {},
-    });
+  const act = (item: MenuItem, { uri }: { uri?: string }) => {
+    const args = item.args ?? {};
+    // their own view has no selection to follow: the entry is an argument there
+    if (level === "read")
+      runCommand(p.client, p.surfaceId, {
+        command: item.command,
+        args: { ...args, ...(uri ? { uri } : {}) },
+      });
+    else
+      runOn(p.client, p.surfaceId, "run", { command: item.command, ...(uri ? { uri } : {}), args });
+  };
   const element = open ? (
     <PointMenu
       label={t("menu.context", "Context menu")}
@@ -313,7 +346,7 @@ export function useDrop(
  */
 export function Toolbar({ client, surfaceId, props }: ComponentProps) {
   const model = useModel(client, surfaceId);
-  const items: MenuItem[] = model[String(props.menu ?? "toolbar")] ?? [];
+  const items: MenuItem[] = useAllowed(client, model[String(props.menu ?? "toolbar")]);
   return (
     <ToolbarRow className="flex-nowrap gap-0.5">
       {items.map((item) => (
@@ -325,7 +358,7 @@ export function Toolbar({ client, surfaceId, props }: ComponentProps) {
           aria-label={item.title}
           onClick={() =>
             runPageItem(item) ||
-            runOn(client, surfaceId, "run", { command: item.command, args: item.args })
+            runCommand(client, surfaceId, { command: item.command, args: item.args })
           }
         >
           {item.icon ? <Icon name={item.icon} /> : item.title}
@@ -706,7 +739,8 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const run = (item: MenuItem) =>
     runPageItem(item) ||
-    runOn(client, surfaceId, "run", { command: item.command, args: argsOf(item) });
+    runCommand(client, surfaceId, { command: item.command, args: argsOf(item) });
+  const menus = useMenus(client, model.menus);
   const tools = useTools();
   // The keys of the Edit menu and of the context menus act on what is selected in another view (a
   // file in the explorer): they are not for a key pressed in a document.
@@ -714,19 +748,22 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     const byKey = (items: MenuItem[]) => [
       ...new Map(items.filter((i) => i.key).map((i) => [i.key, i])).values(),
     ];
-    const bar: Json[] = model.menus?.bar ?? [];
-    const context: MenuItem[] = model.menus?.context ?? [];
-    const others: MenuItem[] = model.menus?.commands ?? [];
+    const bar: Json[] = menus.bar;
+    const context: MenuItem[] = menus.context;
+    const others: MenuItem[] = menus.commands;
     const selection = new Set(
       [...context, ...bar.filter((m) => m.id === "edit").flatMap((m) => m.items)].map((i) => i.key),
     );
     const all = byKey([...bar.flatMap((m) => m.items), ...others, ...context]);
     return [all, all.filter((i) => !selection.has(i.key))];
-  }, [model.menus]);
+  }, [menus]);
   const dialog = model.dialog;
   const t = useT();
   const given = useContext(PageItems);
-  const bar: Json[] = model.menus?.bar ?? [];
+  // a menu left with nothing goes, unless the page has something for it, or the document (Edit)
+  const bar: Json[] = menus.bar.filter(
+    (m: Json) => m.items.length || m.id === "edit" || m.id === "view" || given[m.id]?.length,
+  );
   const page: Record<string, Placed[]> = {
     ...given,
     view: [
@@ -736,8 +773,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
         icon: "search",
         hint: COMMANDS_KEY,
         group: "commands",
-        onSelect: () =>
-          openPicker(commandPicker(bar, model.menus?.commands ?? [], tools, t, page, run)),
+        onSelect: () => openPicker(commandPicker(bar, menus.commands, tools, t, page, run)),
       },
     ],
   };
@@ -790,7 +826,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       </PageItems.Provider>
       <PickerDialog
         t={t}
-        run={(command, args) => runOn(client, surfaceId, "run", { command, args })}
+        run={(command, args) => runCommand(client, surfaceId, { command, args })}
       />
       {dialog ? (
         <DialogView

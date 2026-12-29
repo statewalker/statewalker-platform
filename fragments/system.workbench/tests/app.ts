@@ -52,6 +52,19 @@ export const ShowOwn = token("show-own", {
   output: s.object({ surfaceId: s.string() }),
 });
 
+/** A command for those who may write, in a menu; and one for whoever reads. */
+export const Change = token("change", {
+  title: "Change",
+  input: s.object({}),
+  output: Ok,
+});
+export const Look = token("look", {
+  title: "Look",
+  access: "read",
+  input: s.object({}),
+  output: s.object({ surfaceId: s.string() }),
+});
+
 const notifier = defineFragment({
   id: NOTIFIER,
   title: "Notifier",
@@ -71,6 +84,18 @@ const notifier = defineFragment({
       const ref = { id: `own-${user}`, type: "test.notifier/own", params: { user } };
       return { surfaceId: await ctx.get(Views).open(ref) };
     }),
+    command(Change, async () => ({ ok: true as const }), {
+      menu: { menu: "file", title: "Change" },
+    }),
+    command(
+      Look,
+      async (ctx) => {
+        const { user } = ctx.runtime.principal({ caller: ctx.caller });
+        const ref = { id: `look-${user}`, type: "test.notifier/own", params: { user } };
+        return { surfaceId: await ctx.get(Views).open(ref) };
+      },
+      { menu: { menu: "file", title: "Look" } },
+    ),
     command(NotifyKind, async (ctx, { message }) => {
       ctx.get(Workbench).notify("info", message, { setting: `${NOTIFIER}/kind` });
       return { ok: true as const };

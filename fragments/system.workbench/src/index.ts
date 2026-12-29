@@ -63,6 +63,7 @@ export default defineFragment({
       return await (ctx.workspace.require(Workbench) as WorkbenchState).pageTabs(
         page,
         open,
+        ctx.runtime,
         user,
         leaving,
       );
