@@ -36,6 +36,9 @@ export const hex = (bytes: Uint8Array) =>
 const unhex = (text: string) =>
   Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 
+/** How long a session token holds, in milliseconds: its holder asks for another before that. */
+export const SESSION_TTL = 3_600_000;
+
 /** A session token for `user`, signed with the root key; `ttl` in milliseconds. `teams`: the
  * teams the issuer knows the user is a member of (the identity layer's, HTTPeers teams): a team
  * holds a place in an access list like a user, and its membership is never copied into a runtime.
@@ -46,7 +49,7 @@ export function issueToken(
   secretKey: string,
   user: string,
   {
-    ttl = 3_600_000,
+    ttl = SESSION_TTL,
     now = Date.now(),
     teams = [],
     person,

@@ -86,3 +86,18 @@ it("stops trying once the server says the person has no access", async () => {
   expect(link.getSnapshot()).toBe("ended");
   expect(open).toHaveBeenCalledTimes(2);
 });
+
+it("a connection the page moves to its new session opens at once, and nobody is told", async () => {
+  const link = new PageLink();
+  const seen: string[] = [];
+  link.subscribe(() => seen.push(link.getSnapshot()));
+  let close: (moved?: boolean) => void = () => {};
+  const open = vi.fn(async (closed: (moved?: boolean) => void) => {
+    close = closed;
+  });
+  await link.keep(open);
+  close(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(seen).toEqual([]);
+});
