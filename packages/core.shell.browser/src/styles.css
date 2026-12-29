@@ -752,6 +752,10 @@ button.h-7.justify-start {
   > * {
   margin-inline: 0.75rem;
 }
+/* An alert is as wide as its parent (`w-full`), so its margins would push it past the panel. */
+[data-panel^="editor:"] :has(.sw-fill:not([data-in-slot] *)) > [data-slot="alert"] {
+  width: auto;
+}
 /* What a view says is wrong is a tinted strip of its panel, without a frame. */
 [data-panel] [data-slot="alert"] {
   border: 0;
