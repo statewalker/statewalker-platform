@@ -5,16 +5,24 @@
 // fragment's own tests use it to test it through its commands, red/green, without any
 // application of apps/.
 
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
-  type AnyFragment,
-  type Application,
-  failureOf,
-  type HostBindings,
-  newCatalog,
-  withServer,
-} from "@statewalker/core.sdk";
+  type TestApplicationOptions,
+  testApplicationOn,
+  type UpgradeOptions,
+  upgradeKeepsOn,
+} from "@statewalker/core.host/testing";
+import { type AnyFragment, withServer } from "@statewalker/core.sdk";
 import { localHost } from "./local-host.js";
+
+export type { TestApplicationOptions, UpgradeOptions } from "@statewalker/core.host/testing";
+
+/** What the tests run on: `node`, the in-process host; in the devkit's Vitest preset also `workerd`,
+ * and `archive`, where the fragment under test is its built archive, installed from the host's
+ * store. For a test of what one of them does not do. */
+export const testHost = "node" as "node" | "workerd" | "archive";
 
 type Entry = string | { source?: string; import?: string; default?: string };
 
@@ -42,79 +50,21 @@ export async function fragmentPackage(dir: URL): Promise<AnyFragment> {
   return withServer(runtime, server, { version: pkg.version });
 }
 
-export interface TestApplicationOptions {
-  /** The runtime's owner (default `test`): the user the calls run as. */
-  owner?: string;
-  /** Application-level setting defaults, "<fragment-id>/<key>" -> value. */
-  settings?: Record<string, unknown>;
-  /** Fragments the catalog offers to add while the runtime runs, not in the application. */
-  offered?: AnyFragment[];
-  /** The application's rewording of the chrome's texts (`Application.messages`). */
-  messages?: Application["messages"];
-  /** The host's bindings for the fragments that declare them (a Worker Loader); none by default. */
-  bindings?: HostBindings;
-  /** The folder of its shipped files (core.sdk shipped.ts), each fragment's under its id. */
-  shipped?: string;
-}
+/** An app runtime of a minimal application of `fragments` on the in-process host (core.host's
+ * test-application.ts). */
+export const testApplication = (fragments: AnyFragment[], options: TestApplicationOptions = {}) =>
+  testApplicationOn(localHost, fragments, options);
 
-/** An app runtime of a minimal application of `fragments` (sidecars among them are loaded with
- * their fragments, not listed in the application). */
-export async function testApplication(
+/** Upgrades an application of `fragments` over its data, and throws unless what `write` wrote is
+ * still read by `read`, and shown by the open `view` (core.host's test-upgrade.ts). */
+export async function upgradeKeeps(
   fragments: AnyFragment[],
-  options: TestApplicationOptions = {},
-) {
-  const owner = options.owner ?? "test";
-  const application: Application = {
-    id: "test.application",
-    version: "0.0.0",
-    title: "Test application",
-    fragments: fragments.filter((f) => !f.sidecarOf).map((f) => f.id),
-    ...(options.settings ? { settings: options.settings } : {}),
-    ...(options.messages ? { messages: options.messages } : {}),
-  };
-  const host = localHost(newCatalog([application], [...fragments, ...(options.offered ?? [])]), {
-    debug: true,
-    ...(options.bindings ? { bindings: options.bindings } : {}),
-    ...(options.shipped ? { shipped: options.shipped } : {}),
-  });
-  const runtime = `${owner}/test`;
-  /** A runtime method through the edge, as `user` (signed in by the development issuer). A
-   * failure throws a `CommandFailure` with its `code`, `data` and HTTP `status`. */
-  const callAs = async (user: string, method: string, ...args: unknown[]) => {
-    const token = await host.login(user);
-    const res = await host.fetch(
-      new Request(`http://local/api/runtime/${method}`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}` },
-        body: JSON.stringify({ name: runtime, args }),
-      }),
-    );
-    // biome-ignore lint/suspicious/noExplicitAny: answers are JSON
-    const body = (await res.json()) as { value?: any; error?: unknown };
-    if (res.status !== 200 || body.error)
-      throw failureOf(body, res.status, method === "run" ? String(args[0]) : method);
-    return body.value;
-  };
-  const call = (method: string, ...args: unknown[]) => callAs(owner, method, ...args);
-  await call("create", { id: runtime, owner, application: application.id });
-  const runAs = (user: string, command: { id: string } | string, args: object = {}) =>
-    callAs(user, "run", typeof command === "string" ? command : command.id, args);
-  return {
-    host,
-    runtime,
-    application,
-    /** A runtime method (`describe`, `install`, `tools`, `share`, …), as the owner. */
-    call,
-    /** A runtime method as another user (share the runtime with them first). */
-    callAs,
-    /** Runs a command, by its token or its id, as the owner. */
-    run: (command: { id: string } | string, args: object = {}) => runAs(owner, command, args),
-    /** Runs a command as another user. */
-    runAs,
-    /** A subscriber connection to the runtime's view hub (core.host/testing's Subscriber),
-     * as `user` (the owner by default): a member's own views and dialogs come on it. */
-    connect: async (user = owner) => host.connectWith(await host.login(user), runtime),
-    /** Every object goes to sleep; the next call wakes it from its storage. */
-    sleep: () => host.sleep(),
-  };
+  options: UpgradeOptions,
+): Promise<void> {
+  const data = mkdtempSync(join(tmpdir(), "statewalker-upgrade-"));
+  try {
+    await upgradeKeepsOn(localHost, data, fragments, options);
+  } finally {
+    rmSync(data, { recursive: true, force: true });
+  }
 }

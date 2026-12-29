@@ -1,12 +1,13 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
 // that id, and agents reach greet and the count.
 
-import { readFileSync } from "node:fs";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
+import pkg from "../package.json" with { type: "json" };
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
+import before from "./fixtures/api-before.json" with { type: "json" };
 
 const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
@@ -45,9 +46,6 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 // those of the API before it (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })`),
 // kept in tests/fixtures/api-before.json, byte for byte.
 test("its tokens are byte for byte those of the API before declare(ID) and core.sdk/valibot", () => {
-  const before = JSON.parse(
-    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
-  ) as Record<string, unknown>;
   for (const [name, value] of Object.entries(before))
     expect(JSON.stringify((api as Record<string, unknown>)[name]), name).toBe(
       JSON.stringify(value),
@@ -70,7 +68,6 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "settingsGroup",
     "setting",
   ]);
-  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   expect(fragment.version).toBe(pkg.version);
   expect(Object.keys(fragment.server ?? {})).toEqual([
     "greetings",
