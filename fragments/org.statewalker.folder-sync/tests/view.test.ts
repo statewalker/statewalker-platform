@@ -30,7 +30,8 @@ test("each pair with where it stands, a conflict settled from it, and its end", 
   await it.write(`${B}/n.md`, "theirs");
   await it.run(PairFolders, { a: A, b: B });
   const { tab, now, press } = await page();
-  await tab.until(() => now().pairs[0]?.lines.length);
+  // (the conflict is shown while the run still goes on)
+  await tab.until(() => now().pairs[0]?.detail === "Files the same: 0");
   const [pair] = now().pairs;
   expect(pair).toMatchObject({
     title: "a ⇄ b",
