@@ -83,8 +83,13 @@ test("the entry is bundled with its imports into the output folder", async () =>
 test("an entry that imports hundreds of modules is bundled", async () => {
   const app = await project();
   const names = Array.from({ length: 300 }, (_, i) => `m${i}`);
-  for (const n of names)
-    await app.write(app.alice, `${SITE}/src/${n}.ts`, `export const ${n} = "${n}";\n`);
+  // (fifty at once: one after another they took most of the test's time)
+  for (let from = 0; from < names.length; from += 50)
+    await Promise.all(
+      names
+        .slice(from, from + 50)
+        .map((n) => app.write(app.alice, `${SITE}/src/${n}.ts`, `export const ${n} = "${n}";\n`)),
+    );
   await app.write(
     app.alice,
     `${SITE}/src/worker.ts`,

@@ -2,7 +2,7 @@
 // periodic check, across a restart; who may; conflicts and deletions left to a person; what the
 // explorer is told.
 
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -189,6 +189,34 @@ test("a name that an address reads otherwise: what came is what is read next", a
   await it.write(`${B}/${name}`, "one, two, three");
   await has(it, `${A}/${name}`, "one, two, three");
   expect((await pairOf(it)).conflicts).toEqual([]);
+}, 60_000);
+
+test("a disk's folder that cannot be read any more: its one file stays in the other folder", async () => {
+  // (the administrator may read everything)
+  if (process.getuid?.() === 0) {
+    process.seteuid?.(65534);
+    ended.push(async () => process.seteuid?.(0));
+  }
+  const root = await folder();
+  const closed = join(root, "closed");
+  await mkdir(closed);
+  await writeFile(join(closed, "one.md"), "1");
+  await writeFile(join(root, "two.md"), "2");
+  await writeFile(join(root, "three.md"), "3");
+  const it = await app(["a", { name: "disk", files: { backend: "node", root } }]);
+  await it.run(PairFolders, { a: A, b: "resource://disk" });
+  await has(it, `${A}/closed/one.md`, "1");
+  await settled(it);
+  await chmod(closed, 0);
+  ended.push(() => chmod(closed, 0o755));
+  await it.run(SyncNow);
+  await until(async () => (await pairOf(it)).deleted === 1);
+  expect(await it.read(`${A}/closed/one.md`)).toBe("1");
+  await chmod(closed, 0o755);
+  await it.run(SyncNow);
+  await until(async () => (await pairOf(it)).deleted === 0);
+  expect(await settled(it)).toMatchObject({ state: "synced", files: 3 });
+  expect(await it.read(`${A}/closed/one.md`)).toBe("1");
 }, 60_000);
 
 test("folders that cannot be paired", async () => {

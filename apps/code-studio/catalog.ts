@@ -30,6 +30,12 @@ import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
 import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
+import folderSyncRuntime from "@statewalker/fragment.folder-sync";
+import folderSyncTexts from "@statewalker/fragment.folder-sync/l10n";
+import folderSyncPackage from "@statewalker/fragment.folder-sync/package.json" with {
+  type: "json",
+};
+import { server as folderSyncServer } from "@statewalker/fragment.folder-sync/server";
 import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
@@ -79,6 +85,9 @@ const fileSync = withServer(fileSyncRuntime, fileSyncServer, { version: fileSync
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+const folderSync = withServer(folderSyncRuntime, folderSyncServer, {
+  version: folderSyncPackage.version,
+});
 const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
@@ -121,6 +130,7 @@ export const catalog = newCatalog(
     workbench,
     help,
     explorer,
+    folderSync,
     typescript,
     markdown,
     build,
@@ -141,6 +151,7 @@ export const catalog = newCatalog(
     workbenchTexts,
     helpTexts,
     explorerTexts,
+    folderSyncTexts,
     typescriptTexts,
     markdownTexts,
     buildTexts,
