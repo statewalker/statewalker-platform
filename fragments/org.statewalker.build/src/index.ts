@@ -89,6 +89,8 @@ export default defineFragment({
   // the builds hear how their jobs end (a cancel, an error)
   start: ({ workspace }) => {
     const builds = buildsOf(workspace);
+    // the projects built before are followed from the start, whether or not anyone looks at them
+    builds.follow();
     const release = () => {
       builds.release();
       startedChain(workspace)?.release();
