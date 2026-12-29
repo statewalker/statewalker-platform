@@ -46,7 +46,7 @@ test("a member's view: theirs alone, filled as them, its actions run as them", a
   expect(model.labels["changes.commit"]).toBe("Commit");
   expect((model.status as Status).entries.map((e) => e.path)).toEqual(["a.txt"]);
   expect(model.commits.map((c: Json) => c.message.trim())).toEqual(["first"]);
-  expect(model.branches).toEqual({ current: "main", branches: ["main"] });
+  expect(model.branches).toMatchObject({ current: "main", branches: ["main"] });
   // alice's connection is not served bob's view
   expect(aliceTab.model(surfaceId)).toBeUndefined();
 

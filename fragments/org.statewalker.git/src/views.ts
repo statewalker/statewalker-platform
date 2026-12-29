@@ -14,6 +14,7 @@ import {
   childUri,
   Projects,
   shownPath,
+  typedUri,
   Views,
   viewType,
   type Workspace,
@@ -224,7 +225,12 @@ export async function dataOf(
           }))
         ).text
       : "";
-  const listed = log.commits.some((c) => c.id === commit);
+  // what the remote has more, as last fetched
+  const { commits: incoming } =
+    status?.upstream?.behind && !path
+      ? await run(Log, { project, max: 100, incoming: true }).catch(() => empty)
+      : empty;
+  const listed = [...log.commits, ...incoming].some((c) => c.id === commit);
   const files = listed
     ? (await run(ListCommitFiles, { project, id: commit }).catch(() => ({ files: [] }))).files
     : [];
@@ -234,6 +240,7 @@ export async function dataOf(
     repository,
     status,
     commits: log.commits,
+    incoming,
     path,
     commit: listed ? commit : "",
     files,
@@ -335,6 +342,7 @@ export const views = () => {
         "repository",
         "status",
         "commits",
+        "incoming",
         "path",
         "commit",
         "files",
@@ -386,9 +394,21 @@ export const views = () => {
           }),
         ),
         init: acting((ctx, project) => ctx.runtime.run(Init, { project })),
-        clone: acting((ctx, project, { url }) =>
-          ctx.runtime.run(Clone, { project, url: String(url ?? "").trim() }),
-        ),
+        /** Brings a repository into the folder `into` (a path as it is shown), and shows it. */
+        clone: async (action) => {
+          const { object, input, ctx } = action;
+          const { url, into } = (input ?? {}) as { url?: unknown; into?: unknown };
+          const folder = typedUri(String(into ?? "")).replace(/\/+$/, "");
+          let made = false;
+          await acting(async (_, project) => {
+            const target = folder || project;
+            await ctx.runtime.run(Clone, { project: target, url: String(url ?? "").trim() });
+            made = true;
+          })(action);
+          if (!made || !folder) return;
+          await shows({ object, ctx }, folder);
+          object.data.chosen = folder;
+        },
         stage: acting((ctx, project, { paths }) =>
           ctx.runtime.run(Stage, { project, paths: strings(paths) }),
         ),

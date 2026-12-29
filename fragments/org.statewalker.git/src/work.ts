@@ -149,10 +149,18 @@ export async function stage(git: Git, paths: string[]) {
   await update.call();
 }
 
-export async function logOf(git: Git, max = 50, path?: string): Promise<CommitInfo[]> {
+/** The latest commits of HEAD, or, with `range`, those of one commit that another has not. */
+export async function logOf(
+  git: Git,
+  max = 50,
+  path?: string,
+  range?: { of: string; not?: string },
+): Promise<CommitInfo[]> {
   const commits: CommitInfo[] = [];
   const log = git.log().setMaxCount(Math.max(1, Math.min(Number(max) || 50, 1000)));
   if (path) log.addPath(path);
+  if (range) log.add(range.of);
+  if (range?.not) log.not(range.not);
   try {
     for await (const c of await log.call())
       commits.push({
@@ -425,12 +433,20 @@ export const operations = {
     return { value: { files, ...(parent ? { parent } : {}) } };
   },
 
-  log: async ({ git }: Repo, { max, path }: { max?: number; path?: string }) => ({
-    value: { commits: await logOf(git, max, path) },
-  }),
+  log: async (
+    { git }: Repo,
+    { max, path, incoming }: { max?: number; path?: string; incoming?: boolean },
+  ) => {
+    if (!incoming) return { value: { commits: await logOf(git, max, path) } };
+    const { upstream, head } = await statusOf(git);
+    const known = await git.branchList().setListMode(ListBranchMode.REMOTE).call();
+    const of = known.find((r) => r.name === `refs/remotes/${upstream?.name}`)?.objectId;
+    return { value: { commits: of ? await logOf(git, max, path, { of, not: head }) : [] } };
+  },
 
   branches: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Branches>> => {
-    const branches = (await git.branchList().call()).map((r) => short(r.name) ?? r.name).sort();
+    const own = await git.branchList().call();
+    const branches = own.map((r) => short(r.name) ?? r.name).sort();
     const { branch } = await headOf(git);
     const known = await git.branchList().setListMode(ListBranchMode.REMOTE).call();
     const remote = known
@@ -442,6 +458,11 @@ export const operations = {
         ...(branch ? { current: branch } : {}),
         branches,
         ...(remote.length ? { remote } : {}),
+        tips: [...own, ...known].flatMap(({ name, objectId: id }) =>
+          id && !name.endsWith("/HEAD")
+            ? [{ name: name.replace(/^refs\/(heads|remotes)\//, ""), id }]
+            : [],
+        ),
       },
     };
   },

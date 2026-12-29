@@ -7,7 +7,13 @@
 
 import { shownPath } from "@statewalker/core.sdk";
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
-import { PAGE, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
+import {
+  PAGE,
+  runOn,
+  useModel,
+  usePanelTools,
+  useViewState,
+} from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -46,7 +52,7 @@ import {
   Toggle,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Branches,
   type Checkpoint,
@@ -58,6 +64,7 @@ import {
   type StatusEntry,
 } from "../src/api.js";
 import type { TextKey } from "../src/texts.js";
+import { type Can, type Does, toolsOf } from "./tools.js";
 
 interface Model {
   labels?: Record<string, string>;
@@ -70,6 +77,8 @@ interface Model {
   repository?: boolean;
   status?: Status | null;
   commits?: CommitInfo[];
+  /** The commits the remote has more, as last fetched. */
+  incoming?: CommitInfo[];
   /** The path whose history alone is listed. */
   path?: string;
   /** The commit whose files are listed, and they. */
@@ -343,38 +352,87 @@ function BranchDialog({
   );
 }
 
-/** A folder that is no repository yet: make one of it, or bring one there. */
-function NoRepository({ t, act }: { t: Text; act: Act }) {
-  const [url, setUrl] = useState("");
+/** A folder that is no repository yet: make one of it, or bring one. */
+function NoRepository({ t, act, onClone }: { t: Text; act: Act; onClone(): void }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm">{t("view.norepo", "This project is no repository yet.")}</p>
-      <Button className="self-start" onClick={() => act("init")}>
-        {t("view.init", "Make it a repository")}
-      </Button>
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (url.trim()) act("clone", { url: url.trim() });
-        }}
-      >
-        <Input
-          className="min-w-40 flex-1"
-          aria-label={t("view.cloneUrl", "Repository address (https://…)")}
-          placeholder={t("view.cloneUrl", "Repository address (https://…)")}
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <Button type="submit" variant="outline" disabled={!url.trim()}>
-          {t("view.clone", "Clone")}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => act("init")}>
+          {t("view.init", "Make it a repository")}
         </Button>
-      </form>
+        <Button size="sm" variant="outline" onClick={onClone}>
+          {t("view.cloneOpen", "Clone a repository…")}
+        </Button>
+      </div>
     </div>
   );
 }
 
-function RemoteForm({ t, act }: { t: Text; act: Act }) {
+/** The folder a repository goes to unless another is typed: one of its name, in the project shown
+ * or, when that is a repository itself, beside it. */
+function folderFor(url: string, m: Model): string {
+  const name = /([^/:]+?)(?:\.git)?\/*$/.exec(url.trim())?.[1] ?? "";
+  const at = shownPath(m.project ?? "")
+    .split("/")
+    .filter(Boolean);
+  if (m.repository && at.length > 1) at.pop();
+  return `/${[...at, name].join("/")}`;
+}
+
+/** Asks for a repository's address and the folder to bring it into. */
+function CloneDialog({
+  m,
+  t,
+  act,
+  open,
+  onOpen,
+}: {
+  m: Model;
+  t: Text;
+  act: Act;
+  open: boolean;
+  onOpen(open: boolean): void;
+}) {
+  const [url, setUrl] = useState("");
+  const [folder, setFolder] = useState<string | undefined>();
+  const into = folder ?? folderFor(url, m);
+  const ready = !!url.trim() && !!into.trim();
+  return (
+    <Dialog open={open} onOpenChange={onOpen}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{t("view.cloneTitle", "Clone a repository")}</DialogTitle>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!ready) return;
+            onOpen(false);
+            act("clone", { url: url.trim(), into: into.trim() });
+            setUrl("");
+            setFolder(undefined);
+          }}
+        >
+          <Label className="flex flex-col items-start gap-1">
+            {t("view.cloneUrl", "Repository address (https://…)")}
+            <Input value={url} onChange={(e) => setUrl(e.target.value)} />
+          </Label>
+          <Label className="flex flex-col items-start gap-1">
+            {t("view.cloneInto", "Folder")}
+            <Input value={into} onChange={(e) => setFolder(e.target.value)} />
+          </Label>
+          <Button type="submit" className="self-end" disabled={!ready}>
+            {t("view.clone", "Clone")}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RemoteForm({ t, act, address }: { t: Text; act: Act; address: Ref<HTMLInputElement> }) {
   const [name, setName] = useState("origin");
   const [url, setUrl] = useState("");
   return (
@@ -394,6 +452,7 @@ function RemoteForm({ t, act }: { t: Text; act: Act }) {
         onChange={(e) => setName(e.target.value)}
       />
       <Input
+        ref={address}
         className="min-w-40 flex-1"
         aria-label={t("remotes.url", "Address")}
         placeholder="https://…"
@@ -404,6 +463,86 @@ function RemoteForm({ t, act }: { t: Text; act: Act }) {
         {t("remotes.add", "Add")}
       </Button>
     </form>
+  );
+}
+
+/** The repository's state in a line: what is not committed, and how the branch stands to its
+ * remote's. */
+function summaryOf(m: Model, remote: string | undefined, t: Text): string {
+  const { status } = m;
+  if (!status) return "";
+  const { conflicts, staged, changes } = grouped(status.entries);
+  const { upstream } = status;
+  const files = [
+    conflicts.length && t("summary.conflicts", "{count} in conflict", { count: conflicts.length }),
+    staged.length && t("summary.staged", "{count} staged", { count: staged.length }),
+    changes.length && t("summary.changes", "{count} changed", { count: changes.length }),
+  ].filter(Boolean);
+  const { ahead = 0, behind = 0, name = "" } = upstream ?? {};
+  const there = !remote
+    ? t("summary.local", "no remote repository")
+    : !upstream || upstream.gone
+      ? t("summary.unpublished", "not published yet")
+      : ahead || behind
+        ? t("summary.apart", "{ahead} to push, {behind} to pull", { ahead, behind })
+        : t("summary.in-step", "in step with {remote}", { remote: name });
+  return [
+    files.length ? files.join(", ") : t("summary.clean", "Nothing to commit"),
+    status.head ? there : t("summary.empty", "no commit yet"),
+  ].join(" · ");
+}
+
+/** A commit of the history: its message, who made it and when, the branches at it. */
+function CommitRow({
+  c,
+  names,
+  current,
+  apart,
+  open,
+  onOpen,
+}: {
+  c: CommitInfo;
+  names: readonly string[];
+  current?: string;
+  /** It is on one side only: an arrow, and what it says. */
+  apart?: readonly [arrow: string, text: string];
+  open: boolean;
+  onOpen(): void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      title={c.message.trim()}
+      className="flex w-full min-w-0 items-start gap-2 rounded-sm px-1 py-1 text-start outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={onOpen}
+    >
+      <Icon name="git-commit" plain className="mt-0.5 size-4 shrink-0" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm">{c.message.split("\n")[0]}</span>
+        {names.length ? (
+          <span className="flex flex-wrap gap-1 py-0.5">
+            {names.map((name) => (
+              <Badge
+                key={name}
+                variant={name === current ? "default" : "secondary"}
+                className="max-w-full"
+              >
+                <span className="truncate">{name}</span>
+              </Badge>
+            ))}
+          </span>
+        ) : null}
+        <span className="truncate text-muted-foreground text-xs">
+          <span className="font-mono">{short(c.id)}</span> · {c.author} · {when(c.at)}
+        </span>
+      </span>
+      {apart ? (
+        <Badge variant="outline" title={apart[1]}>
+          {apart[0]}
+        </Badge>
+      ) : null}
+    </button>
   );
 }
 
@@ -498,6 +637,85 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
     >
       {actions}
     </FileRow>
+  );
+
+  const messageField = useRef<HTMLTextAreaElement>(null);
+  const [cloning, setCloning] = useState(false);
+  const remoteAddress = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(0);
+  const addRemote = () => {
+    setFolded({ ...folded, remotes: false });
+    setAdding((n) => n + 1);
+  };
+  // (once the section is open, its field is there)
+  useEffect(() => {
+    if (adding) remoteAddress.current?.focus();
+  }, [adding]);
+
+  // the page's tools, while this panel is in front
+  const does = useRef<(what: Does) => void>(() => {});
+  does.current = (what) => {
+    if (what === "commit") return committable ? void commit() : messageField.current?.focus();
+    if (what === "clone") return setCloning(true);
+    if (what === "branches") return setBranching(true);
+    if (what === "addRemote") return addRemote();
+    if (what === "discard") return void discard(changes);
+    if (what === "stage") return void act("stage", { paths: paths(changes) });
+    if (what === "unstage") return void act("unstage", { paths: paths(staged) });
+    const there = ["sync", "fetch", "pull", "push"].includes(what);
+    act(what, there ? { remote } : {});
+  };
+  const can: Can = {
+    repository: m.repository,
+    commit: !conflicts.length && !nothing,
+    staged: !!staged.length,
+    changes: !!changes.length,
+    merging: !!merging,
+    remote: status?.branch && status.head ? remote : undefined,
+    published: !!upstream,
+    busy: busy > 0,
+  };
+  const known = JSON.stringify([can, l]);
+  const tools = useMemo(() => {
+    const [now, texts] = JSON.parse(known) as [Can, Record<string, string>];
+    return toolsOf(
+      now,
+      (key, english) => texts[key] ?? english,
+      (what) => does.current(what),
+    );
+  }, [known]);
+  usePanelTools(surfaceId, tools);
+
+  // the branches at a commit
+  const at = (id: string) => (m.branches?.tips ?? []).filter((b) => b.id === id).map((b) => b.name);
+  const commitRow = (c: CommitInfo, apart?: readonly [string, string]) => (
+    <li key={c.id}>
+      <CommitRow
+        c={c}
+        names={at(c.id)}
+        current={status?.branch}
+        apart={apart}
+        open={m.commit === c.id}
+        onOpen={() => act("show", { show: { commit: m.commit === c.id ? "" : c.id } })}
+      />
+      {m.commit === c.id ? (
+        <ul className="ms-3 border-s ps-2">
+          {m.files?.map((f) => (
+            <FileRow
+              key={f.path}
+              path={f.path}
+              from={f.from}
+              letter={f.change}
+              onOpen={() =>
+                m.comparable
+                  ? act("compare", { path: f.path, commit: c.id, page: PAGE })
+                  : act("show", { show: { path: f.path } })
+              }
+            />
+          ))}
+        </ul>
+      ) : null}
+    </li>
   );
 
   return (
@@ -622,7 +840,18 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
           ) : null}
         </div>
       ) : null}
-      {busy ? <output className="sr-only">{t("sync.busy", "Working…")}</output> : null}
+      {m.repository ? (
+        <div className="-mt-1 flex flex-wrap items-center gap-x-2 text-muted-foreground text-xs">
+          <output aria-label={t("view.title", "Git")}>
+            {busy ? t("sync.busy", "Working…") : summaryOf(m, remote, t)}
+          </output>
+          {remote ? null : (
+            <Button size="xs" variant="link" className="h-auto px-0" onClick={addRemote}>
+              {t("remotes.new", "Add a remote…")}
+            </Button>
+          )}
+        </div>
+      ) : null}
 
       {m.error ? (
         <Alert variant="destructive">
@@ -630,7 +859,9 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
         </Alert>
       ) : null}
 
-      {m.repository === false ? <NoRepository t={t} act={act} /> : null}
+      {m.repository === false ? (
+        <NoRepository t={t} act={act} onClone={() => setCloning(true)} />
+      ) : null}
 
       {merging ? (
         <Alert>
@@ -660,6 +891,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
             }}
           >
             <Textarea
+              ref={messageField}
               className="min-h-16"
               aria-label={t("changes.message", "Commit message")}
               placeholder={
@@ -820,52 +1052,19 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
                 />
               </div>
             ) : null}
-            {m.commits?.length ? (
+            {m.commits?.length || m.incoming?.length ? (
               <ul>
-                {m.commits.map((c, i) => (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      aria-expanded={m.commit === c.id}
-                      title={c.message.trim()}
-                      className="flex w-full min-w-0 items-start gap-2 rounded-sm px-1 py-1 text-start outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={() =>
-                        act("show", { show: { commit: m.commit === c.id ? "" : c.id } })
-                      }
-                    >
-                      <Icon name="git-commit" plain className="mt-0.5 size-4 shrink-0" />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-sm">{c.message.split("\n")[0]}</span>
-                        <span className="truncate text-muted-foreground text-xs">
-                          <span className="font-mono">{short(c.id)}</span> · {c.author} ·{" "}
-                          {when(c.at)}
-                        </span>
-                      </span>
-                      {!m.path && upstream && i < upstream.ahead ? (
-                        <Badge variant="outline" title={t("history.unpushed", "Not pushed yet")}>
-                          ↑
-                        </Badge>
-                      ) : null}
-                    </button>
-                    {m.commit === c.id ? (
-                      <ul className="ms-3 border-s ps-2">
-                        {m.files?.map((f) => (
-                          <FileRow
-                            key={f.path}
-                            path={f.path}
-                            from={f.from}
-                            letter={f.change}
-                            onOpen={() =>
-                              m.comparable
-                                ? act("compare", { path: f.path, commit: c.id, page: PAGE })
-                                : act("show", { show: { path: f.path } })
-                            }
-                          />
-                        ))}
-                      </ul>
-                    ) : null}
-                  </li>
-                ))}
+                {m.incoming?.map((c) =>
+                  commitRow(c, ["↓", t("history.incoming", "Not pulled yet")]),
+                )}
+                {m.commits?.map((c, i) =>
+                  commitRow(
+                    c,
+                    !m.path && upstream && i < upstream.ahead
+                      ? ["↑", t("history.unpushed", "Not pushed yet")]
+                      : undefined,
+                  ),
+                )}
               </ul>
             ) : (
               <Empty>{t("history.empty", "No commits yet.")}</Empty>
@@ -911,7 +1110,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
             ) : (
               <Empty>{t("remotes.empty", "No remotes.")}</Empty>
             )}
-            <RemoteForm key={m.remotes?.length} t={t} act={act} />
+            <RemoteForm key={m.remotes?.length} t={t} act={act} address={remoteAddress} />
           </Section>
         </>
       ) : null}
@@ -965,6 +1164,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
         )}
       </Section>
 
+      <CloneDialog m={m} t={t} act={act} open={cloning} onOpen={setCloning} />
       <BranchDialog m={m} t={t} act={act} open={branching} onOpen={setBranching} />
       <AlertDialog open={!!asking} onOpenChange={(o) => !o && setAsking(undefined)}>
         <AlertDialogContent>

@@ -230,9 +230,9 @@ export const commands = () => [
     tellWritten(at);
     return { lines };
   }),
-  command(Log, async (scope, { project, max, path }) =>
+  command(Log, async (scope, { project, max, path, incoming }) =>
     withRepo(scope, project, "read", (repo) =>
-      repo.run("log", { max, ...(path ? { path: clean(path) } : {}) }),
+      repo.run("log", { max, ...(path ? { path: clean(path) } : {}), incoming: !!incoming }),
     ),
   ),
   command(ListBranches, async (scope, { project }) =>

@@ -54,7 +54,12 @@ export async function gitChecks(page: Page, open: (query: string) => Promise<unk
   await row("site").locator("[data-mark]").click();
   await page.getByRole("button", { name: "Open Git" }).click();
   await page.getByRole("button", { name: "Stage", exact: true }).first().click();
-  await page.getByLabel("Commit message").fill("For the team");
+  // its commands are in the toolbox and in a menu while the panel is in front
+  const tool = page.locator("[data-toolbox]").getByRole("button", { name: "Commit" });
+  const menu = page.getByRole("menuitem", { name: "Git", exact: true });
+  await tool.click();
+  await menu.waitFor();
+  await page.keyboard.type("For the team");
   await page.getByRole("button", { name: "Commit staged" }).click();
   await page.getByText("For the team").first().waitFor();
   await page.locator(".cm-change").first().waitFor({ state: "detached" });
@@ -62,4 +67,17 @@ export async function gitChecks(page: Page, open: (query: string) => Promise<unk
   await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
   await row("new.ts").waitFor({ state: "detached" });
   console.log("   committed in the panel, a new file discarded once asked");
+
+  // a phone: the panel is in a drawer over the file, its commands in the toolbox all the same
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.getByRole("navigation", { name: "Views" }).waitFor();
+  await page.getByRole("button", { name: "Explorer" }).click();
+  await page.locator("[data-drawer]").getByRole("button", { name: "Git: site" }).click();
+  await page.locator("[data-drawer]").getByLabel("Commit message").waitFor();
+  await tool.waitFor();
+  await page.keyboard.press("Escape");
+  await tool.waitFor({ state: "detached" });
+  if (size) await page.setViewportSize(size);
+  console.log("   on a phone, in its drawer");
 }

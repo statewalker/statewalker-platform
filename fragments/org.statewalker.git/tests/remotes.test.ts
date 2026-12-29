@@ -6,11 +6,13 @@ import { readdirSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
 import {
   AddRemote,
+  type Branches,
   Clone,
   Commit,
   type CommitInfo,
   Fetch,
   GetStatus,
+  ListBranches,
   ListRemotes,
   Log,
   Pull,
@@ -154,6 +156,17 @@ test("status counts the commits apart as last fetched; sync pulls, then pushes",
   expect(await apart(t)).toMatchObject({ ahead: 1, behind: 0 });
   await t.ok(t.alice, Fetch, { project: "p" });
   expect(await apart(t)).toMatchObject({ ahead: 1, behind: 1 });
+  // what the remote has more, and the branches at their commits
+  const { commits } = await t.ok<{ commits: CommitInfo[] }>(t.alice, Log, {
+    project: "p",
+    incoming: true,
+  });
+  expect(commits.map((c) => c.message.trim())).toEqual(["other"]);
+  const { tips } = await t.ok<Branches>(t.alice, ListBranches, { project: "p" });
+  expect(tips).toEqual([
+    { name: "main", id: git(dir, "rev-parse", "main").trim() },
+    { name: "origin/main", id: git(bare, "rev-parse", "main").trim() },
+  ]);
   expect(await t.ok(t.alice, Sync, { project: "p" })).toEqual({ pulled: true, pushed: true });
   expect(await apart(t)).toMatchObject({ ahead: 0, behind: 0 });
   expect(git(bare, "rev-parse", "main")).toBe(git(dir, "rev-parse", "main"));

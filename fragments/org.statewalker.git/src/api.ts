@@ -75,6 +75,8 @@ const BranchesSchema = s.object({
   /** The remotes' branches with none of the same name here (origin/topic): switching to one makes
    * the branch. */
   remote: s.optional(s.array(s.string())),
+  /** The last commit of each branch, here (main) and on the remotes as last fetched (origin/main). */
+  tips: s.optional(s.array(s.object({ name: s.string(), id: s.string() }))),
 });
 export type Branches = Infer<typeof BranchesSchema>;
 
@@ -242,7 +244,14 @@ export const Log = command("log", {
   keywords: ["history", "changes", "version control"],
   access: "read",
   ...tools,
-  input: { project, max, path: s.optional(path) },
+  input: {
+    project,
+    max,
+    path: s.optional(path),
+    incoming: s.optional(
+      s.boolean({ description: "Only the remote branch's commits, as last fetched, not here yet" }),
+    ),
+  },
   output: s.object({ commits: s.array(CommitInfoSchema) }),
   errors: onRepo,
 });

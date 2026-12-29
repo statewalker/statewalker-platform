@@ -629,6 +629,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "tips": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": ["name", "id"]
+          }
         }
       },
       "required": ["branches"]
@@ -836,6 +851,10 @@
           "type": "string",
           "minLength": 1,
           "description": "A path in the project (src/a.ts)"
+        },
+        "incoming": {
+          "type": "boolean",
+          "description": "Only the remote branch's commits, as last fetched, not here yet"
         }
       },
       "required": ["project"],

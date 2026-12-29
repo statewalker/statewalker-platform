@@ -12,6 +12,9 @@ export const TEXTS = {
   "view.init": "Make it a repository",
   "view.clone": "Clone",
   "view.cloneUrl": "Repository address (https://…)",
+  "view.cloneTitle": "Clone a repository",
+  "view.cloneOpen": "Clone a repository…",
+  "view.cloneInto": "Folder",
   "view.more": "More actions",
   // the remote
   "sync.sync": "Sync",
@@ -22,6 +25,17 @@ export const TEXTS = {
   "sync.in-step": "In step with {remote}",
   "sync.apart": "{ahead} to push, {behind} to pull",
   "sync.busy": "Working…",
+  "sync.synchronize": "Synchronize",
+  // the state in a line
+  "summary.clean": "Nothing to commit",
+  "summary.changes": "{count} changed",
+  "summary.staged": "{count} staged",
+  "summary.conflicts": "{count} in conflict",
+  "summary.local": "no remote repository",
+  "summary.unpublished": "not published yet",
+  "summary.apart": "{ahead} to push, {behind} to pull",
+  "summary.in-step": "in step with {remote}",
+  "summary.empty": "no commit yet",
   // changes
   "changes.tab": "Changes",
   "changes.staged": "Staged changes",
@@ -55,8 +69,10 @@ export const TEXTS = {
   "history.of": "Of {path}",
   "history.all": "Show the whole history",
   "history.unpushed": "Not pushed yet",
+  "history.incoming": "Not pulled yet",
   // branches
   "branches.tab": "Branches",
+  "branches.open": "Branches…",
   "branches.current": "current",
   "branches.switch": "Switch to {name}",
   "branches.new": "New branch",
@@ -66,6 +82,7 @@ export const TEXTS = {
   "branches.remote": "On the remote",
   // remotes
   "remotes.tab": "Remotes",
+  "remotes.new": "Add a remote…",
   "remotes.empty": "No remotes.",
   "remotes.name": "Name",
   "remotes.url": "Address",

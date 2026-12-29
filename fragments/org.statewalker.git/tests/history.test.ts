@@ -95,7 +95,7 @@ describe("a repository made by the git CLI round-trips", () => {
     await ok(alice, Commit, { project: "p", message: "third" });
     await ok(alice, CreateBranch, { project: "p", name: "feature" });
     git(dir, "branch", "cli-made");
-    expect(await ok<Branches>(alice, ListBranches, { project: "p" })).toEqual({
+    expect(await ok<Branches>(alice, ListBranches, { project: "p" })).toMatchObject({
       current: "main",
       branches: ["cli-made", "feature", "main"],
     });

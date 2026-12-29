@@ -158,7 +158,7 @@ test("on workerd: a repository in a project the runtime stores, its history, che
   ]);
   const first = await ok<{ id: string }>(alice, Commit, { project: "p", message: "first" });
   await ok(alice, CreateBranch, { project: "p", name: "topic" });
-  expect(await ok<Branches>(alice, ListBranches, { project: "p" })).toEqual({
+  expect(await ok<Branches>(alice, ListBranches, { project: "p" })).toMatchObject({
     current: "main",
     branches: ["main", "topic"],
   });

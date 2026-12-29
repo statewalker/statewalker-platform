@@ -349,6 +349,8 @@ const TOOL_MENUS: Record<string, string> = {
   data: "Data",
 };
 
+const capital = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+
 /** The menu bar's menus with those only the document worked in has (Format), after Edit. */
 function withToolMenus(
   menus: Json[],
@@ -358,7 +360,7 @@ function withToolMenus(
   const known = new Set(menus.map((m) => m.id));
   const own = [...new Set((tools ?? []).flatMap((i) => (i.menu ? [i.menu] : [])))]
     .filter((id) => !known.has(id))
-    .map((id) => ({ id, title: t(`menu.${id}`, TOOL_MENUS[id] ?? id), items: [] }));
+    .map((id) => ({ id, title: t(`menu.${id}`, TOOL_MENUS[id] ?? capital(id)), items: [] }));
   const at = menus.findIndex((m) => m.id === "edit") + 1 || menus.findIndex((m) => m.id !== "file");
   return at < 0 ? [...menus, ...own] : [...menus.slice(0, at), ...own, ...menus.slice(at)];
 }

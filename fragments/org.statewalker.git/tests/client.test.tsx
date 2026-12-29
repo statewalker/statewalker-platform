@@ -3,9 +3,10 @@
 // views' tab is the view type's); the panel draws the model's changes, history and checkpoints with the
 // labels it is given, and its buttons run the view's actions.
 
+import type { EditorTool } from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, GitPanel } from "../client/client.js";
 import { GIT_PANEL, HISTORY_TYPE } from "../src/api.js";
@@ -23,6 +24,16 @@ afterEach(() => {
 });
 
 const ID = "git-alice-p";
+
+/** What the panel gives the page for its toolbox and its menus. */
+let given: readonly EditorTool[] = [];
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<object>()),
+  usePanelTools: (_: string, tools: readonly EditorTool[]) => {
+    given = tools;
+  },
+}));
+const tool = (id: string) => given.find((x) => x.id === `git.${id}`);
 
 function clientWith(model: object) {
   const client = new ClientStub("test");
@@ -169,4 +180,76 @@ test("a view opened for no project reads the one worked in, unless it stays on o
   const staying = clientWith({ ...view, pinned: "p" });
   render(<GitPanel {...staying.props} />);
   expect(staying.run).not.toHaveBeenCalled();
+});
+
+test("the panel gives the page the repository's commands for its toolbox and its menus", async () => {
+  const remotes = [{ name: "origin", url: "https://x/y.git" }];
+  const status = { ...model.status, head: "1" };
+  const { props, run } = clientWith({ ...model, remotes, status });
+  render(<GitPanel {...props} />);
+  expect(new Set(given.map((x) => x.menu))).toEqual(new Set(["git"]));
+  expect(tool("sync")?.label).toBe("Publish branch");
+  expect(tool("unstage")?.enabled).toBe(false);
+  expect(tool("abort")).toBeUndefined();
+  // with no message yet, Commit asks for one
+  fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "" } });
+  act(() => tool("commit")?.run());
+  expect(document.activeElement).toBe(screen.getByLabelText("Commit message"));
+  await act(async () => tool("stage")?.run());
+  expect(run).toHaveBeenLastCalledWith(...ran("stage", { paths: ["a.txt", "new.txt"] }));
+  await act(async () => tool("push")?.run());
+  expect(run).toHaveBeenLastCalledWith(...ran("push", { remote: "origin" }));
+  act(() => tool("branches")?.run());
+  await screen.findByLabelText("Switch to topic");
+});
+
+test("no repository: its commands make one or bring one", async () => {
+  const { props, run } = clientWith({ ...model, repository: false, status: null });
+  render(<GitPanel {...props} />);
+  expect(tool("commit")).toBeUndefined();
+  act(() => tool("clone")?.run());
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  type("Repository address (https://…)", "https://x/team/site.git");
+  expect((screen.getByLabelText("Folder") as HTMLInputElement).value).toBe("/p/site");
+  type("Folder", "/p/web");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Clone" })));
+  expect(run).toHaveBeenLastCalledWith(
+    ...ran("clone", { url: "https://x/team/site.git", into: "/p/web" }),
+  );
+  await act(async () => tool("init")?.run());
+  expect(run).toHaveBeenLastCalledWith(...ran("init", {}));
+});
+
+test("the state in a line; the branches at their commits; what the remote has more", async () => {
+  const commit = (id: string, message: string) => ({ ...model.commits[0], id, message });
+  const upstream = { name: "origin/main", ahead: 1, behind: 1, gone: false };
+  const shown = clientWith({
+    ...model,
+    status: { ...model.status, head: "1", upstream },
+    remotes: [{ name: "origin", url: "https://x/y.git" }],
+    commits: [commit("1", "mine"), commit("0", "base")],
+    incoming: [commit("2", "theirs")],
+    branches: {
+      ...model.branches,
+      tips: [
+        { name: "main", id: "1" },
+        { name: "origin/main", id: "2" },
+        { name: "topic", id: "0" },
+      ],
+    },
+  });
+  const { unmount } = render(<GitPanel {...shown.props} />);
+  expect(screen.getByText("2 changed · 1 to push, 1 to pull")).toBeTruthy();
+  const row = (message: string) => screen.getByText(message).closest("button")?.textContent;
+  expect(row("theirs")).toMatch(/origin\/main.*↓$/);
+  expect(row("mine")).toMatch(/main.*↑$/);
+  expect(row("base")).toMatch(/topic/);
+  unmount();
+  // without a remote, one can be added from there
+  const local = clientWith({ ...model, status: { ...model.status, head: "1", entries: [] } });
+  render(<GitPanel {...local.props} />);
+  expect(screen.getByText("Nothing to commit · no remote repository")).toBeTruthy();
+  fireEvent.click(screen.getByText("Add a remote…"));
+  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Address")));
 });
