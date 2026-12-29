@@ -247,7 +247,6 @@ test("a storage that hangs is given up, and does not hide another that refuses",
     require: () => ({ spec: { backend: "none" }, files: { list } }),
   });
   const mounts = [
-    // biome-ignore lint/correctness/useYield: it never answers
     mount("resource://hangs", async function* () {
       await new Promise(() => {});
     }),
