@@ -1,0 +1,102 @@
+// The fragment's test application: this fragment and what it requires, in the Node host in one
+// process, driven through its commands. Storages: `a` and `b` (in memory of the host), and `disk`,
+// a folder of this computer, changed from outside too.
+
+import { localHost } from "@statewalker/core.host.node";
+import "@statewalker/core.host.node/backends";
+import {
+  type AnyFragment,
+  type Application,
+  type MountDeclaration,
+  newCatalog,
+  withServer,
+} from "@statewalker/core.sdk";
+import explorer from "@statewalker/system.explorer";
+import filesRuntime from "@statewalker/system.files";
+import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import runtimeHalf from "../src/index.js";
+import { server } from "../src/server.js";
+
+const files = withServer(filesRuntime, filesServer);
+const sync = withServer(runtimeHalf, server, { version: "0.0.0" });
+const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, explorer, sync];
+const application: Application = {
+  id: "org.statewalker.folder-sync.tests",
+  version: "1.0.0",
+  title: "Folder synchronization (tests)",
+  fragments: FRAGMENTS.map((f) => f.id),
+};
+const RT = "alice/sync";
+
+/** A runtime owned by alice; bob is an editor, carol a viewer. */
+export async function start(
+  mounts: (string | MountDeclaration)[] = ["a", "b"],
+  { data }: { data?: string } = {},
+) {
+  const catalog = newCatalog([application], FRAGMENTS);
+  let h = localHost(catalog, data ? { data } : {});
+  await h.login("alice");
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "alice",
+    application: application.id,
+    mounts,
+  });
+  await h.api("runtime", RT, "share", "bob", "editor");
+  await h.api("runtime", RT, "share", "carol", "viewer");
+  const runAs = async <O>(
+    user: string,
+    command: { id: string; $output?: O },
+    args: object = {},
+    // biome-ignore lint/suspicious/noExplicitAny: a command's answer, read as the test knows it
+  ): Promise<any> => {
+    const res = await h.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${await h.login(user)}` },
+        body: JSON.stringify({ name: RT, args: [command.id, args] }),
+      }),
+    );
+    const body = (await res.json()) as { value?: unknown; error?: { message: string } };
+    if (body.error) throw new Error(body.error.message);
+    return body.value;
+  };
+  const run = (command: { id: string }, args: object = {}) => runAs("alice", command, args);
+  return {
+    get h() {
+      return h;
+    },
+    /** Stops the host and starts another over its disk. */
+    async restart() {
+      await h.close();
+      h = localHost(catalog, { data: data as string });
+    },
+    runAs,
+    run,
+    call: (method: string, ...args: unknown[]) => h.api("runtime", RT, method, ...args),
+    write: (uri: string, text: string, user = "alice") => runAs(user, WriteFile, { uri, text }),
+    /** A file's text, or undefined when it is not there. */
+    read: async (uri: string): Promise<string | undefined> => {
+      try {
+        return (await run(ReadFile, { uri })).text;
+      } catch {
+        return undefined;
+      }
+    },
+  };
+}
+export type App = Awaited<ReturnType<typeof start>>;
+
+/** Waits until `check` gives something (polling), or fails after `ms`. */
+export async function until<T>(check: () => Promise<T | undefined | false>, ms = 15_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await check();
+    if (v) return v;
+    if (Date.now() > end) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 40));
+  }
+}

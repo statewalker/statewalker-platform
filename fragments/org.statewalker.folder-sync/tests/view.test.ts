@@ -1,0 +1,79 @@
+// The Synchronized Folders view of each member, and the dialog that asks which folder to pair a
+// folder with.
+
+import { Subscriber } from "@statewalker/core.host/testing";
+import { ListFiles } from "@statewalker/system.files/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { afterEach, expect, test } from "vitest";
+import { ListPairs, PairFolders, PairWith, ShowPairs } from "../src/api.js";
+import { type App, start, until } from "./app.js";
+
+const [A, B] = ["resource://a", "resource://b"];
+// biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+type Json = any;
+let it: App;
+afterEach(() => it.h.close());
+
+const connect = async (user: string) =>
+  new Subscriber(user, await it.h.connectWith(await it.h.login(user), "alice/sync"));
+async function page(user = "alice") {
+  const tab = await connect(user);
+  const { surfaceId } = await it.runAs(user, ShowPairs);
+  const now = () => tab.model(surfaceId) as Json;
+  await tab.until(() => now()?.pairs);
+  return { tab, now, press: (button: object) => tab.act(surfaceId, "go", button) };
+}
+
+test("each pair with where it stands, a conflict settled from it, and its end", async () => {
+  it = await start();
+  await it.write(`${A}/n.md`, "mine");
+  await it.write(`${B}/n.md`, "theirs");
+  await it.run(PairFolders, { a: A, b: B });
+  const { tab, now, press } = await page();
+  await tab.until(() => now().pairs[0]?.lines.length);
+  const [pair] = now().pairs;
+  expect(pair).toMatchObject({
+    title: "a ⇄ b",
+    detail: "Files the same: 0",
+    buttons: [{ label: "Synchronize Now" }, { label: "Stop" }],
+    lines: [
+      {
+        text: "n.md changed in both folders",
+        buttons: [{ label: "Keep the One in a" }, { label: "Keep the One in b" }],
+      },
+    ],
+  });
+  // a viewer sees it, and has no button
+  const carol = await page("carol");
+  expect(carol.now().pairs).toMatchObject([
+    { title: "a ⇄ b", buttons: [], lines: [{ buttons: [] }] },
+  ]);
+
+  expect(await press(pair.lines[0].buttons[1])).toMatchObject({ ok: true });
+  await tab.until(() => now().pairs[0]?.detail === "The same. Files: 1");
+  expect(await it.read(`${A}/n.md`)).toBe("theirs");
+  await press(pair.buttons[1]);
+  await tab.until(() => now().none.startsWith("No folder is synchronized"));
+}, 60_000);
+
+test("a folder is paired from the explorer: the other one is asked for, and made", async () => {
+  it = await start();
+  await it.write(`${A}/docs/n.md`, "n");
+  await it.run(ShowWorkbench);
+  const tab = await connect("alice");
+  const dialog = () => (tab.model(dialogsView("alice")) as Json)?.dialog;
+  const answer = (choice: string, values: object = {}) =>
+    tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice, values });
+  const asked = it.run(PairWith, { uri: `${A}/docs` });
+  await tab.until(() => dialog()?.title === "Synchronize “docs”");
+  expect(dialog().inputs).toMatchObject([{ value: "b" }, { value: "docs" }]);
+  await answer("ok", { mount: "a", folder: "docs/inner" });
+  await tab.until(() => dialog()?.problem);
+  expect(dialog().problem).toBe("One of these folders is inside the other");
+  await answer("ok", { mount: "b", folder: "copy/docs" });
+  expect(await asked).toMatchObject({ pair: { a: `${A}/docs`, b: `${B}/copy/docs` } });
+  await until(async () => (await it.read(`${B}/copy/docs/n.md`)) === "n");
+  // the folder refused was not made
+  expect((await it.run(ListFiles, { uri: `${A}/docs` })).entries).toHaveLength(1);
+  expect((await it.run(ListPairs)).pairs).toHaveLength(1);
+}, 60_000);

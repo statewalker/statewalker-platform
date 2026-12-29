@@ -1,5 +1,6 @@
 // The files application's part of the cross-host scenario (statewalker-platform#338; step 15 of
-// apps/platform-model's scenario before): an S3 bucket mounted, its key sealed in the
+// apps/platform-model's scenario before): two storages kept the same by the fragment's own clock
+// (org.statewalker.folder-sync), through a restart; an S3 bucket mounted, its key sealed in the
 // user's vault by a page holding it, and every files command on it; after a sleep the runtime
 // holds no key until a page unseals it again; the user's other runtime has the bucket, another
 // user's has not. Skipped when no S3 endpoint answers (devkit's `s3Target`: S3_TEST_ENDPOINT).
@@ -10,6 +11,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import type { CommandToken } from "@statewalker/core.sdk";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import type { HostRun } from "@statewalker/devkit.app.node/hosts";
+import { ListPairs, PairFolders } from "@statewalker/fragment.folder-sync/api";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import {
   CopyTo,
@@ -49,6 +51,33 @@ export async function filesScenario(
     rt(on, "run", token.id, args);
   const client = async (id: string, runtime: string) => new Subscriber(id, await connect(runtime));
   const rowsOf = (c: Subscriber) => (c.model("explorer")?.rows ?? []).map((r: Json) => r.uri);
+
+  log("\nTwo storages kept the same: a change of either comes to the other, after a restart too");
+  const S = "alice/folder-sync";
+  await rt(S, "create", {
+    id: S,
+    owner: "alice",
+    application: filesApp.id,
+    mounts: ["left", "right"],
+  });
+  const text = async (uri: string) =>
+    ((await run(ReadFile, { uri }, S).catch(() => undefined)) as Json)?.text;
+  const comes = async (uri: string, expected: string) => {
+    const end = Date.now() + 20_000;
+    while ((await text(uri)) !== expected) {
+      assert.ok(Date.now() < end, `${uri} did not come`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  await run(WriteFile, { uri: "resource://left/a.md", text: "a" }, S);
+  await run(PairFolders, { a: "resource://left", b: "resource://right" }, S);
+  await comes("resource://right/a.md", "a");
+  await restart();
+  await run(WriteFile, { uri: "resource://right/a.md", text: "a, changed" }, S);
+  await comes("resource://left/a.md", "a, changed");
+  const { pairs } = (await run(ListPairs, {}, S)) as Json;
+  assert.deepEqual(pairs[0].conflicts, []);
+  show("files the same", pairs[0].files);
 
   if (!s3) {
     log("\n(no S3 endpoint: the files application's S3 step is skipped)");

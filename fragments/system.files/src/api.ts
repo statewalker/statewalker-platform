@@ -1325,6 +1325,28 @@ const PreviewSchema = s.object({
 /** A picture of a file. */
 export type Preview = Infer<typeof PreviewSchema>;
 
+const MarkSchema = s.object({
+  icon: s.string({ description: "An icon's name" }),
+  /** What the mark says of the file, in a few words ("Synchronized with Cloud/docs"). */
+  title: s.string(),
+  /** The box's lines. */
+  lines: s.array(
+    s.object({
+      title: s.string(),
+      value: s.optional(s.string()),
+      /** Instead of a value, a time (ms): shown in the reader's own language and time zone. */
+      time: s.optional(s.number()),
+      /** What choosing the value runs: it shows the file the value names, say. */
+      run: s.optional(s.object(Runs)),
+    }),
+  ),
+  /** The box's buttons. */
+  actions: s.array(RunSchema),
+});
+/** A lasting property of a file or a folder, such as a tie to another one: a small icon in its row,
+ * which opens a box of details. What a person has to act on is a status instead. */
+export type Mark = Infer<typeof MarkSchema>;
+
 const ActionSchema = s.object({
   title: s.string(),
   icon: s.optional(s.string()),
@@ -1342,6 +1364,7 @@ export const FileProgress = adapter<FileInfoSource<Progress>>("file-progress");
 export const FileStatus = adapter<FileInfoSource<readonly FileStatusEntry[]>>("file-status");
 export const FileFields = adapter<FileInfoSource<readonly Field[]>>("file-fields");
 export const FilePreview = adapter<FileInfoSource<Preview>>("file-preview");
+export const FileMarks = adapter<FileInfoSource<readonly Mark[]>>("file-marks");
 export const FileActions = adapter<FileActionSource>("file-actions");
 
 /** A source's answers changed for `uris`: what shows files asks again. A change of the files
@@ -1354,6 +1377,7 @@ const InfoSchema = s.object({
   /** The heaviest first. */
   statuses: s.array(StatusSchema),
   fields: s.array(FieldSchema),
+  marks: s.optional(s.array(MarkSchema)),
   preview: s.optional(PreviewSchema),
 });
 /** What every source says about one file. */
