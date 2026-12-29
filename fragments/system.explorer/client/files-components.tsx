@@ -35,7 +35,7 @@ import {
   useNarrow,
   useT,
 } from "@statewalker/core.shell.browser";
-import { runPageItem } from "@statewalker/core.shell.browser/connection";
+import { RUNTIME, runPageItem } from "@statewalker/core.shell.browser/connection";
 import {
   Button,
   cn,
@@ -823,18 +823,50 @@ interface PaneActs {
   buttons: React.ReactNode;
 }
 
-/** What a page keeps of its list in a pane, so that the pane comes back as it was. */
+/** What is kept of a list in a pane, so that the pane comes back as it was: by this page, for when
+ * its connection drops or it is loaded again; and by the runtime (`useInstanceState`), which all of
+ * the member's pages tell, for a page that has none of its own yet. */
 const PLACE = "place";
 
-/** This page's own list in a pane, opened from what the page kept, and again when it went with its
+const placeKey = (pane: string) => `system.explorer.${PLACE}:${RUNTIME}:${pane}`;
+/** This page's, also where the browser refuses its storage. */
+const places = new Map<string, string>();
+
+function ownPlace(pane: string): Json | undefined {
+  const key = placeKey(pane);
+  try {
+    const text = places.get(key) ?? sessionStorage.getItem(key);
+    return text ? JSON.parse(text) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function keepPlace(pane: string, place: string) {
+  const key = placeKey(pane);
+  places.set(key, place);
+  try {
+    sessionStorage.setItem(key, place);
+  } catch {
+    // storage refused or full: kept until the page is loaded again
+  }
+}
+
+/** This page's own list in a pane, opened from what was kept, and again when it went with its
  * connection. */
 function useOwnList(client: ComponentProps["client"], pane: string): string | undefined {
   const own = useOwnView(client, pane);
   const state = useInstanceState(pane);
   const there = client.surfaceIds().includes(pane);
   useEffect(() => {
-    if (there && !own) runOn(client, pane, "own", (state.get(PLACE) ?? {}) as Json);
+    if (there && !own)
+      runOn(client, pane, "own", (ownPlace(pane) ?? state.get(PLACE) ?? {}) as Json);
   }, [client, pane, there, own, state]);
+  const { folder, sort, look } = useModel(client, own ?? pane);
+  const kept = own && folder ? JSON.stringify({ folder, sort, look }) : undefined;
+  useEffect(() => {
+    if (kept) keepPlace(pane, kept);
+  }, [pane, kept]);
   return own;
 }
 

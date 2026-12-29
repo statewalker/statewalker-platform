@@ -63,6 +63,25 @@ export async function panesChecks(page: Page, open: (query: string) => Promise<u
   await row(2, "main.ts").waitFor();
   console.log("   each pane's folder is there again after a reload");
 
+  // one pane closed: the explorer's files go to one column opposite, where the pane comes back
+  await page.locator(".dv-tab", { hasText: "src" }).getByRole("button", { name: "Close" }).click();
+  await list(2).waitFor({ state: "detached" });
+  const columns = () => page.locator(".dv-groupview").count();
+  for (const file of ["welcome.md", "docs/plan.md", "docs/budget.md"])
+    await run("system.files/open", { uri: `resource://notes/${file}` });
+  await inFront("budget.md");
+  if ((await columns()) !== 3) throw new Error(`panes: ${await columns()} columns, not 3`);
+  await run("system.explorer/show-panes", { end: "resource://notes/src" });
+  await row(2, "main.ts").waitFor();
+  if ((await columns()) !== 3) throw new Error("panes: the pane came back in another column");
+  const file = page.locator(".dv-tab", { hasText: ".md" });
+  for (let left = await file.count(); left > 0; left--) {
+    await file.first().click();
+    await file.first().getByRole("button", { name: "Close" }).click();
+    await file.nth(left - 1).waitFor({ state: "detached" });
+  }
+  console.log("   with one pane closed, files open in one column opposite");
+
   await page.setViewportSize({ width: 390, height: 760 });
   const views = page.getByRole("navigation", { name: "Views" });
   await views.getByRole("button", { name: "docs", exact: true }).click();

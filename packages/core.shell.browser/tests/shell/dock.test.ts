@@ -158,11 +158,22 @@ it("opens a file opposite the pane it comes from, which is never covered", () =>
   expect(opposite("right")).toEqual({ referencePanel: "left", direction: "within" });
   expect(lastPane(api, ["n1", "right", "left"])).toBe("right");
   // the other closed: a file opened from this one still tells its side
-  api.addPanel({ id: "file", component: "view", position: { referencePanel: "right" } });
-  openers.set("file", "left");
+  const file = "editor:resource://notes/a.md";
+  api.addPanel({
+    id: file,
+    component: "view",
+    params: { surfaceId: file },
+    position: { referencePanel: "right" },
+  });
+  openers.set(file, "left");
   api.getPanel("right")?.api.close();
-  expect(oppositeOf(api, "left", (id) => openers.get(id))?.id).toBe("file");
-  expect(opposite("left")).toEqual({ referencePanel: "file", direction: "within" });
+  expect(oppositeOf(api, "left", (id) => openers.get(id))?.id).toBe(file);
+  expect(opposite("left")).toEqual({ referencePanel: file, direction: "within" });
+  // and so does one opened from the explorer, which no pane opened: no column for each file
+  openers.clear();
+  expect(opposite("left")).toEqual({ referencePanel: file, direction: "within" });
+  // where the other pane comes back
+  expect(spotOpposite(api, "left", () => undefined, "rtl")?.direction).toBe("within");
   // a view that is no pane has no opposite
-  expect(opposite("file")).toBeUndefined();
+  expect(opposite(file)).toBeUndefined();
 });

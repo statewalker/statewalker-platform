@@ -155,7 +155,8 @@ export const lastPane = (api: DockviewApi, recent: readonly string[]): string | 
   recent.find((id) => paneOf(api, id));
 
 /** The panel by which the side opposite the pane `id` is known: the other pane, else a file opened
- * from this one (`opener`), docked in another group than this one. */
+ * from this one (`opener`), else any other file of the centre (opened from the explorer), docked in
+ * another group than this one. */
 export function oppositeOf(
   api: DockviewApi,
   id: string,
@@ -164,7 +165,8 @@ export function oppositeOf(
   const pane = paneOf(api, id);
   if (!pane) return undefined;
   const other = paneOf(api, pageSurfaces.info(id)?.opposite);
-  return [other, ...api.panels.filter((p) => opener(p.id) === id)].find(
+  const files = api.panels.filter((p) => isEditor(viewIn(p)) && zoneOf(p) === "main");
+  return [other, ...files.filter((p) => opener(p.id) === id), ...files].find(
     (p) => p && p.group !== pane.group && p.group.api.location.type === "grid",
   );
 }
