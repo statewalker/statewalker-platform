@@ -379,6 +379,7 @@ export const Resolve = command("resolve", {
     side: s.enum(["ours", "theirs"], {
       description: "ours: the current branch's version; theirs: the merged branch's",
     }),
+    ask,
   },
   output: s.object({ paths: s.array(s.string()) }),
   errors: onRepo,

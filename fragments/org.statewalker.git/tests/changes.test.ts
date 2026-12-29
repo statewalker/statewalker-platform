@@ -222,3 +222,37 @@ test("a member some entry is not writable to changes nothing", async () => {
     expect((await run(bob, command, { ...P, ...args })).status).toBe(403);
   expect(short(dir)).toEqual([" M docs/c.txt"]);
 });
+
+test("discarding a new folder keeps what git clean keeps: ignored files, repositories inside", async () => {
+  const dir = repository();
+  put(dir, ".gitignore", ".env\n");
+  put(dir, "pkg/i.txt", "i\n");
+  put(dir, "pkg/.env", "secret\n");
+  put(dir, "lib/x.txt", "x\n");
+  git(join(dir, "lib"), "init", "-q", "-b", "main");
+  git(join(dir, "lib"), "add", ".");
+  git(join(dir, "lib"), "commit", "-q", "-m", "not pushed");
+  const { alice, ok, run } = await start([onDisk(dir)]);
+  const { paths } = await ok<{ paths: string[] }>(alice, Discard, { ...P, paths: ["lib", "pkg"] });
+  expect(paths).toEqual(["pkg/i.txt"]);
+  expect(existsSync(join(dir, "pkg/i.txt"))).toBe(false);
+  expect(read(dir, "pkg/.env")).toBe("secret\n");
+  expect(git(join(dir, "lib"), "log", "--format=%s").trim()).toBe("not pushed");
+  // alone, it is said
+  const refused = await run(alice, Discard, { ...P, paths: ["lib/"] });
+  expect(refused.error).toMatch(/lib: a repository of its own/);
+  expect(existsSync(join(dir, "lib/x.txt"))).toBe(true);
+});
+
+test("a merge is finished with what was resolved, and leaves the other changes", async () => {
+  const dir = diverged();
+  put(dir, "docs/c.txt", "being written\n");
+  put(dir, "new.txt", "new\n");
+  const { alice, ok } = await start([onDisk(dir)]);
+  await ok(alice, Merge, { ...P, name: "side" });
+  await ok(alice, Resolve, { ...P, paths: ["a.txt", "b.txt"], side: "ours" });
+  // (nothing staged differs from the last commit: it is a merge all the same)
+  await ok(alice, Commit, { ...P, message: "merged", staged: true });
+  expect(git(dir, "log", "-1", "--format=%p").trim().split(" ")).toHaveLength(2);
+  expect(short(dir)).toEqual([" M docs/c.txt", "?? new.txt"]);
+});

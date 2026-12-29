@@ -176,8 +176,13 @@ export const CONFIRM = {
   "discard.title": "Discard the changes in {name}?",
   "discard.titleAll": "Discard the changes in {count} files?",
   "discard.message":
-    "Changed files go back to the last staged or committed version, new files are deleted. This cannot be undone.",
+    "Changed files go back to the last staged or committed version, new files are deleted. Ignored files and repositories inside stay. This cannot be undone.",
   "discard.ok": "Discard",
+  "resolve.title": "Keep one side of {name}?",
+  "resolve.titleAll": "Keep one side of {count} files?",
+  "resolve.message":
+    "The whole file becomes that side's version. What you edited in it to resolve the conflict is lost.",
+  "resolve.ok": "Keep this side",
   "branch.title": "Delete the branch {name}?",
   "branch.message": "It has commits no other branch has: they are lost with it.",
   "branch.ok": "Delete branch",

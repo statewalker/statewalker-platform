@@ -607,7 +607,8 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
     committing.current = status?.head ?? "";
     await act("commit", {
       message: text,
-      ...(staged.length && !merging ? { staged: true } : {}),
+      // (a merge takes what was resolved, never the other changes)
+      ...(staged.length || merging ? { staged: true } : {}),
       ...(amend ? { amend: true } : {}),
     });
   };

@@ -104,10 +104,10 @@ async function withToken<T>(
   }
 }
 
-/** The URL `remote` names in the project, for who may read it: tokens are kept by it. */
-const urlOf = async (scope: Ctx, project: string, remote: string) =>
-  (await scope.runtime.run(ListRemotes, { project })).remotes.find((r) => r.name === remote)?.url ??
-  remote;
+/** The URLs an exchange with `remote` contacts, for who may read the project: a token is asked and
+ * kept for them, and the server part sends it to no other. */
+const urlOf = (scope: Ctx, project: string, remote: string, push = false) =>
+  withRepo(scope, project, "read", (repo) => repo.run("contacted", { remote, push }));
 
 export const remoteCommands = () => [
   command(ListRemotes, async (scope, { project }) =>
@@ -119,31 +119,34 @@ export const remoteCommands = () => [
   command(RemoveRemote, async (scope, { project, name }) =>
     withRepo(scope, project, "write", (repo) => repo.run("removeRemote", { name })),
   ),
-  command(Push, async (scope, { project, remote = "origin", branch, force, token }) =>
-    withToken(scope, await urlOf(scope, project, remote), token, (secret) =>
+  command(Push, async (scope, { project, remote = "origin", branch, force, token }) => {
+    const to = await urlOf(scope, project, remote, true);
+    return withToken(scope, to, token, (secret) =>
       withRepo(scope, project, "write", (repo) =>
         repo.run(
           "push",
-          { remote, branch, force: !!force, token: secret },
+          { remote, branch, force: !!force, token: secret, to },
           { mesh: meshOf(scope) },
         ),
       ),
-    ),
-  ),
-  command(Pull, async (scope, { project, remote = "origin", branch, token }) =>
-    withToken(scope, await urlOf(scope, project, remote), token, (secret) =>
+    );
+  }),
+  command(Pull, async (scope, { project, remote = "origin", branch, token }) => {
+    const to = await urlOf(scope, project, remote);
+    return withToken(scope, to, token, (secret) =>
       withRepo(scope, project, "tree", (repo) =>
-        repo.run("pull", { remote, branch, token: secret }, { mesh: meshOf(scope) }),
+        repo.run("pull", { remote, branch, token: secret, to }, { mesh: meshOf(scope) }),
       ),
-    ),
-  ),
-  command(Fetch, async (scope, { project, remote = "origin", token }) =>
-    withToken(scope, await urlOf(scope, project, remote), token, (secret) =>
+    );
+  }),
+  command(Fetch, async (scope, { project, remote = "origin", token }) => {
+    const to = await urlOf(scope, project, remote);
+    return withToken(scope, to, token, (secret) =>
       withRepo(scope, project, "write", (repo) =>
-        repo.run("fetch", { remote, token: secret }, { mesh: meshOf(scope) }),
+        repo.run("fetch", { remote, token: secret, to }, { mesh: meshOf(scope) }),
       ),
-    ),
-  ),
+    );
+  }),
   // as VS Code's Sync: a pull, then a push of what the remote has not
   command(Sync, async ({ runtime }, { project, remote: named, token }) => {
     const { branch, upstream } = await runtime.run(GetStatus, { project });
@@ -156,7 +159,8 @@ export const remoteCommands = () => [
       remotes[0]?.name ??
       "origin";
     const at = { project, remote, ...(token ? { token } : {}) };
-    if (upstream && !upstream.gone) {
+    // another remote than the one it follows has only a push to take
+    if (upstream && !upstream.gone && upstream.name.startsWith(`${remote}/`)) {
       const before = (await runtime.run(GetStatus, { project })).head;
       // (it may follow a branch of another name)
       const from = upstream.name.slice(remote.length + 1);

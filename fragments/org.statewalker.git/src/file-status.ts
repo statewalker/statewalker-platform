@@ -486,8 +486,8 @@ const fileActions = () =>
             add("action.changes", "file-diff", OpenChanges, { path });
         if (writes && uris.every(mayWrite)) {
           if (conflicts.length) {
-            add("action.ours", "check", Resolve, { paths: conflicts, side: "ours" });
-            add("action.theirs", "check", Resolve, { paths: conflicts, side: "theirs" });
+            add("action.ours", "check", Resolve, { paths: conflicts, side: "ours", ask: true });
+            add("action.theirs", "check", Resolve, { paths: conflicts, side: "theirs", ask: true });
             add("action.resolved", "check", Stage, { paths: conflicts });
           } else {
             if (inNew || inside.some((e) => e.unstaged))

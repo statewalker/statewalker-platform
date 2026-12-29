@@ -3,6 +3,10 @@
 // HTTPeers, never the host's own files.
 
 import { readdirSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Subscriber } from "@statewalker/core.host/testing";
+import { dialogsView } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
 import {
   AddRemote,
@@ -19,11 +23,12 @@ import {
   Push,
   type Remote,
   RemoveRemote,
+  ShowHistory,
   type Status,
   Switch,
   Sync,
 } from "../src/api.js";
-import { start } from "./app.js";
+import { RT, start } from "./app.js";
 import { folder, git, put } from "./cli.js";
 import { serveGit } from "./http-backend.js";
 
@@ -217,4 +222,86 @@ test("a repository is cloned into an empty folder, on its branch, and only there
   expect((await t.run(t.alice, Clone, { ...clone, token: "s3cret" })).code).toBe("not-empty");
   expect((await t.run(t.alice, Clone, { project: "p", url: bare })).status).toBe(403);
   expect(git(dir, "log", "--format=%s").trim()).toBe("first");
+});
+
+test("a clone that fails leaves what others put in the folder meanwhile", async () => {
+  const dir = folder();
+  const server = createServer((_, res) => {
+    put(dir, "notes.md", "written meanwhile\n");
+    res.writeHead(500).end();
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  closing.push(() => new Promise((done) => server.close(() => done())));
+  const { port } = server.address() as AddressInfo;
+  const t = await start([onDisk(dir)]);
+  const failed = await t.run(t.alice, Clone, {
+    project: "p",
+    url: `http://127.0.0.1:${port}/x.git`,
+  });
+  expect(failed.code).toBe("refused");
+  expect(readdirSync(dir)).toEqual(["notes.md"]);
+});
+
+test("a branch that follows one of another name is synchronized with it", async () => {
+  const { dir, bare } = await served();
+  git(dir, "switch", "-q", "-c", "topic", "--track", "origin/main");
+  put(dir, "b.txt", "b\n");
+  git(dir, "add", ".");
+  git(dir, "commit", "-q", "-m", "mine");
+  const t = await start([onDisk(dir)]);
+  expect(await t.ok(t.alice, Sync, { project: "p" })).toEqual({ pulled: false, pushed: true });
+  expect(git(bare, "rev-parse", "main")).toBe(git(dir, "rev-parse", "topic"));
+  expect(git(bare, "branch", "--list", "topic")).toBe("");
+  expect(await apart(t)).toEqual({ name: "origin/main", ahead: 0, behind: 0, gone: false });
+  // a push to another remote (a backup) moves nothing the branch follows
+  git(bare, "clone", "-q", "--bare", bare, `${bare}/../backup.git`);
+  git(`${bare}/../backup.git`, "config", "http.receivepack", "true");
+  const { remotes } = await t.ok<{ remotes: Remote[] }>(t.alice, ListRemotes, { project: "p" });
+  const url = String(remotes[0]?.url).replace("repo.git", "backup.git");
+  await t.ok(t.alice, AddRemote, { project: "p", name: "backup", url });
+  await t.ok(t.alice, Sync, { project: "p", remote: "backup" });
+  expect(git(`${bare}/../backup.git`, "branch", "--list", "topic").trim()).toBe("topic");
+  expect((await apart(t))?.name).toBe("origin/main");
+});
+
+test("a token given on a page is asked, kept and sent for the very address contacted", async () => {
+  const { dir, server } = await served({ token: "s3cret" });
+  const heard: (string | undefined)[] = [];
+  const spy = createServer((req, res) => {
+    heard.push(req.headers.authorization);
+    res.writeHead(401, { "www-authenticate": 'Basic realm="git"' }).end();
+  });
+  await new Promise<void>((done) => spy.listen(0, "127.0.0.1", done));
+  closing.push(() => new Promise((done) => spy.close(() => done())));
+  const elsewhere = `http://127.0.0.1:${(spy.address() as AddressInfo).port}/x.git`;
+  const t = await start([onDisk(dir)]);
+  const tab = new Subscriber("desk", await t.h.connectWith(t.alice, RT));
+  const { surfaceId } = await t.ok<{ surfaceId: string }>(t.alice, ShowHistory, { project: "p" });
+  // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+  const model = (id: string) => tab.model(id) as any;
+  await tab.until(() => !!model(surfaceId)?.status);
+  const dialog = () => model(dialogsView("alice"))?.dialog;
+  const answer = (choice: string, values = {}) =>
+    tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice, values });
+  const fetched = tab.act(surfaceId, "fetch", {});
+  await tab.until(() => !!dialog());
+  expect(dialog().message).toContain(server.url("repo.git"));
+  await answer("ok", { token: "s3cret" });
+  await fetched;
+  await tab.until(() => !dialog());
+  // known now: not asked again
+  await tab.act(surfaceId, "fetch", {});
+  expect(dialog()).toBeFalsy();
+  // somebody who writes the project's files sends pushes elsewhere: that address is asked for
+  git(dir, "config", "remote.origin.pushurl", elsewhere);
+  const pushed = tab.act(surfaceId, "push", {});
+  await tab.until(() => !!dialog());
+  expect(dialog().message).toContain(elsewhere);
+  // and an address changed while the dialog is open gets nothing
+  git(dir, "config", "remote.origin.pushurl", `${elsewhere}/other`);
+  await answer("ok", { token: "s3cret" });
+  await pushed;
+  await tab.until(() => /address of origin changed/.test(model(surfaceId)?.error ?? ""));
+  expect(heard.length).toBeGreaterThan(0);
+  expect(heard.filter(Boolean)).toEqual([]);
 });

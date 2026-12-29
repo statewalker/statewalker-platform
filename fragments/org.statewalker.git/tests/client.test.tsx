@@ -132,6 +132,15 @@ test("conflicts are apart: nothing is committed while there are some, a merge ca
   expect(run).toHaveBeenLastCalledWith(...ran("abort", {}));
 });
 
+test("a merge is finished with what is staged alone, whatever else changed", () => {
+  const { props, run } = clientWith({ ...model, status: { ...model.status, merging: "side" } });
+  render(<GitPanel {...props} />);
+  const message = screen.getByLabelText("Commit message");
+  fireEvent.change(message, { target: { value: "merged" } });
+  fireEvent.keyDown(message, { key: "Enter", ctrlKey: true });
+  expect(run).toHaveBeenLastCalledWith(...ran("commit", { message: "merged", staged: true }));
+});
+
 test("the branch and its remote: counts, publishing, switching", async () => {
   const remotes = [{ name: "origin", url: "https://x/y.git" }];
   const upstream = { name: "origin/main", ahead: 2, behind: 1, gone: false };

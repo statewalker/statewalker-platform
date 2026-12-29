@@ -228,6 +228,21 @@ async function checkedRemote(git: Git, name: string): Promise<void> {
   for (const url of [...config.urls, ...config.pushUrls]) assertRemoteUrl(url);
 }
 
+/** The URLs a push to `remote`, or a fetch from it, contacts, as one text: git's own reading of
+ * the configuration (`pushurl`, `insteadOf`), which anyone who writes the project's files may have
+ * written. An unknown remote's is its name. */
+async function contactedOf(git: Git, remote: string, push: boolean): Promise<string> {
+  if (!(await remotesOf(git)).some((r) => r.name === remote)) return remote;
+  const urls = await git.remoteGetUrl().setRemoteName(remote).setPush(push).setAll(push).call();
+  return urls.join(" ");
+}
+
+/** Throws when the token of `its` was given for other URLs than those contacted now. */
+async function assertTokenFor(git: Git, its: Exchange, push: boolean): Promise<void> {
+  if (its.token && (await contactedOf(git, its.remote, push)) !== its.to)
+    throw new AuthError(403, `The address of ${its.remote} changed: nothing was sent`);
+}
+
 async function currentBranch(git: Git, project: string): Promise<string> {
   return (await headOf(git)).branch || fail(Push, "detached", { project });
 }
@@ -245,6 +260,8 @@ interface Exchange {
   remote: string;
   branch?: string;
   token?: string;
+  /** The URLs the token is for (`contacted`): it goes nowhere else. */
+  to?: string;
 }
 
 /** What a remote says to who may not reach it, or not without a token. */
@@ -276,6 +293,19 @@ export class Wrote extends Error {
   ) {
     super(String(why));
   }
+}
+
+/** Deletes the new files at `paths`, as `git clean -fd`: in a folder what is ignored stays, and a
+ * repository of its own is never touched. What went. */
+async function cleaned(git: Git, paths: string[]): Promise<string[]> {
+  if (!paths.length) return [];
+  const { cleaned } = await git
+    .clean()
+    .setPaths(new Set(paths.map((p) => `:(literal)${p}`)))
+    .setCleanDirectories(true)
+    .setDryRun(false)
+    .call();
+  return [...cleaned].map((p) => p.replace(/\/$/, ""));
 }
 
 /** The operations, each on an open repository. */
@@ -339,7 +369,7 @@ export const operations = {
     return { value: { paths } };
   },
 
-  discard: async ({ git, files }: Repo, { paths }: { paths: string[] }) => {
+  discard: async ({ git }: Repo, { paths }: { paths: string[] }) => {
     const { entries } = await statusOf(git);
     const covers = (path: string) =>
       paths.some((p) => {
@@ -362,8 +392,12 @@ export const operations = {
       for (const p of tracked) restore.addPath(p);
       await restore.call();
     }
-    const gone = [...untracked, ...inNew].map((p) => p.replace(/\/$/, ""));
-    for (const p of gone) await files.remove(`/${p}`);
+    const news = [...untracked, ...inNew].map((p) => p.replace(/\/$/, ""));
+    const gone = await cleaned(git, news);
+    if (news.length && !gone.length && !tracked.length)
+      throw new Error(
+        `${news.join(", ")}: a repository of its own or ignored files, which discarding leaves; delete the folder instead`,
+      );
     return { value: { paths: [...tracked, ...gone] }, changed: [...tracked, ...gone] };
   },
 
@@ -541,6 +575,10 @@ export const operations = {
     value: { remotes: await remotesOf(git) },
   }),
 
+  contacted: async ({ git }: Repo, { remote, push }: { remote: string; push: boolean }) => ({
+    value: await contactedOf(git, remote, push),
+  }),
+
   addRemote: async ({ git }: Repo, { name, url }: Remote) => {
     await git.remoteAdd().setName(name).setUri(assertRemoteUrl(url)).call();
     return { value: { name, url } };
@@ -553,13 +591,21 @@ export const operations = {
 
   push: async ({ git, project }: Repo, its: Exchange & { force: boolean }) => {
     await checkedRemote(git, its.remote);
-    const name = its.branch ?? (await currentBranch(git, project));
+    await assertTokenFor(git, its, true);
+    const current = its.branch ? (await headOf(git)).branch : await currentBranch(git, project);
+    const name = its.branch ?? String(current);
+    const followed = name === current ? (await statusOf(git)).upstream : undefined;
+    // the branch it follows on that remote may have another name
+    const theirs =
+      followed && !followed.gone && followed.name.startsWith(`${its.remote}/`)
+        ? followed.name.slice(its.remote.length + 1)
+        : name;
     const push = git
       .push()
       .setRemote(its.remote)
-      .setRefSpecs(`refs/heads/${name}:refs/heads/${name}`);
-    // as `git push -u`: `status` counts the commits apart from now on
-    push.setSetUpstream(true);
+      .setRefSpecs(`refs/heads/${name}:refs/heads/${theirs}`);
+    // one that follows none, as `git push -u`: `status` counts the commits apart from now on
+    if (name === current && !followed) push.setSetUpstream(true);
     if (its.force) push.setForce(true);
     if (its.token) push.setCredentials({ token: its.token });
     const result = await signedIn(its.remote, () => push.call());
@@ -576,6 +622,7 @@ export const operations = {
 
   fetch: async ({ git }: Repo, its: Exchange) => {
     await checkedRemote(git, its.remote);
+    await assertTokenFor(git, its, false);
     // a branch deleted there is forgotten here
     const fetch = git.fetch().setRemote(its.remote).setRemoveDeletedRefs(true);
     if (its.token) fetch.setCredentials({ token: its.token });
@@ -587,6 +634,7 @@ export const operations = {
 
   pull: async ({ git, files, project }: Repo, its: Exchange) => {
     await checkedRemote(git, its.remote);
+    await assertTokenFor(git, its, false);
     const name = its.branch ?? (await currentBranch(git, project));
     const before = await git.workingCopy.getHead();
     // fetch and merge: diverged branches are merged (git's `--no-rebase`), never refused
@@ -612,6 +660,19 @@ export const operations = {
     return { value: { ...(head ? { head } : {}), status }, changed };
   },
 };
+
+/** The files a clone checked out before it failed, as they were checked out. */
+async function broughtBy(files: FilesApi, project: string, options: GitOptions) {
+  const git = await openRepository(files, project, options);
+  try {
+    const { head } = await headOf(git);
+    if (!head) return [];
+    const others = new Set((await statusOf(git)).entries.map((e) => e.path));
+    return (await changedBetween(git, EMPTY_TREE, head)).filter((path) => !others.has(path));
+  } finally {
+    await git.close?.();
+  }
+}
 
 /** The operation that makes a repository, on the project's files. */
 export const making = {
@@ -650,15 +711,18 @@ export const making = {
         if (refs.some((r) => r.name === `refs/heads/${branch}`))
           await operations.pull(
             { git, files, project, give: async () => {} },
-            { remote, branch, token },
+            { remote, branch, token, to: await contactedOf(git, remote, false) },
           );
         return { value: { branch }, changed: await filesOf(files) };
       } finally {
         await git.close?.();
       }
     } catch (e) {
-      // a clone that failed leaves no repository, as git's
-      for await (const { name } of files.list("/")) await files.remove(`/${name}`);
+      // a clone that failed leaves no repository, nor the files it brought; what others put in
+      // the folder meanwhile stays
+      const brought = await broughtBy(files, project, options).catch(() => []);
+      for (const path of brought) await files.remove(`/${path}`);
+      await files.remove("/.git");
       throw e;
     }
   },

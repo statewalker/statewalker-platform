@@ -2,6 +2,7 @@
 // project, `params.user` its audience; its data read as that member (their path rules), and its
 // actions run as the member whose connection acts.
 
+import { readFileSync } from "node:fs";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { command, defineFragment } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
@@ -203,6 +204,26 @@ test("what is lost is asked for first, a branch with commits of its own too", as
   await answers("Discard the changes in a.txt?", "yes");
   await gone;
   await tab.until(() => !m().status.entries.some((e: Json) => e.path === "a.txt"));
+
+  // one side of a conflict, whole, is asked for too: what was edited in the file goes
+  git(dir, "switch", "-q", "-c", "theirs");
+  put(dir, "a.txt", "theirs\n");
+  git(dir, "commit", "-q", "-am", "theirs");
+  git(dir, "switch", "-q", "main");
+  put(dir, "a.txt", "ours\n");
+  git(dir, "commit", "-q", "-am", "ours");
+  await tab.act(surfaceId, "merge", { name: "theirs" });
+  put(dir, "a.txt", "half resolved\n");
+  const undecided = tab.act(surfaceId, "resolve", { paths: ["a.txt"], side: "ours" });
+  await answers("Keep one side of a.txt?", "cancel");
+  await undecided;
+  expect(readFileSync(`${dir}/a.txt`, "utf8")).toBe("half resolved\n");
+  const decided = tab.act(surfaceId, "resolve", { paths: ["a.txt"], side: "ours" });
+  await answers("Keep one side of a.txt?", "yes");
+  await decided;
+  expect(readFileSync(`${dir}/a.txt`, "utf8")).toBe("ours\n");
+  await tab.act(surfaceId, "commit", { message: "merged", staged: true });
+  git(dir, "branch", "-q", "-D", "theirs");
 
   git(dir, "switch", "-q", "-c", "side");
   git(dir, "commit", "-q", "--allow-empty", "-m", "side");

@@ -93,7 +93,7 @@ async function ignore({ files, workspace, root }: GitProject, paths: readonly st
 /** Whether the caller's person agrees to lose changes: asked on their page. */
 async function confirmed(
   scope: Ctx,
-  what: "discard" | "abort" | "branch",
+  what: "discard" | "resolve" | "abort" | "branch",
   paths: readonly string[],
 ) {
   const text = (key: keyof typeof CONFIRM, params?: Record<string, unknown>) =>
@@ -105,9 +105,11 @@ async function confirmed(
     title:
       what !== "abort" && paths.length === 1
         ? await text(`${what}.title`, { name: paths[0] })
-        : await text(what === "abort" ? "abort.title" : "discard.titleAll", {
-            count: paths.length,
-          }),
+        : what === "abort"
+          ? await text("abort.title")
+          : await text(what === "resolve" ? "resolve.titleAll" : "discard.titleAll", {
+              count: paths.length,
+            }),
     message: [...(paths.length > 1 ? [...shown, ""] : []), await text(`${what}.message`)].join(
       "\n",
     ),
@@ -187,11 +189,12 @@ export const commands = () => [
       repo.run("discard", { paths: strings(paths).map(clean) }),
     );
   }),
-  command(Resolve, async (scope, { project, paths, side }) =>
-    withRepo(scope, project, "tree", (repo) =>
+  command(Resolve, async (scope, { project, paths, side, ask }) => {
+    if (ask && !(await confirmed(scope, "resolve", paths))) return { paths: [] };
+    return withRepo(scope, project, "tree", (repo) =>
       repo.run("resolve", { paths: strings(paths).map(clean), side }),
-    ),
-  ),
+    );
+  }),
   command(Merge, async (scope, { project, name }) =>
     withRepo(scope, project, "tree", (repo) => {
       const { name: by, email } = authorOf(scope);

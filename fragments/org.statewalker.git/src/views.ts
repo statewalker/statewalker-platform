@@ -423,6 +423,7 @@ export const views = () => {
             project,
             paths: strings(paths),
             side: side === "theirs" ? "theirs" : "ours",
+            ask: true,
           }),
         ),
         commit: acting((ctx, project, { message, staged, amend }) =>
