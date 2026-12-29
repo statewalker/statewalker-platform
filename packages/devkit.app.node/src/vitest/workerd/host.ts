@@ -18,6 +18,7 @@ import {
 import type { Catalog, HostBindings } from "@statewalker/core.sdk";
 import { hex } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { afterAll } from "vitest";
 import {
   addApplication,
   applicationOf,
@@ -43,6 +44,13 @@ const BINDINGS = {
 } as const;
 const base = bindings as unknown as TestEnv;
 let count = 0;
+
+/** The last sleep each host was asked for. The Worker waits for them before it closes: an object
+ * ended meanwhile starts anew for the next call, and the import of its class would be cut short. */
+const sleeps = new Map<string, Promise<void>>();
+afterAll(async () => {
+  await Promise.all(sleeps.values());
+});
 
 /** The archive of the fragment under test as another version of it: the same server part under
  * another hash, so that going from one to the other loads other code and restarts its facet. */
@@ -179,6 +187,7 @@ export function localHost(
   };
   const sleep = () => {
     sleeping = sleeping.then(evict);
+    sleeps.set(id, sleeping);
     return sleeping;
   };
   return {
