@@ -2,7 +2,7 @@
 // pieces of every file its sources name, searched by their words. Two kinds of file never count:
 // those of a site, or a site would cite itself, and those that fewer people may read than the site.
 
-import { Access, Projects, type Workspace } from "@statewalker/core.sdk";
+import { Access, Projects, plainUri, uriPath, type Workspace } from "@statewalker/core.sdk";
 import {
   CONTENT,
   type ContentRow,
@@ -23,7 +23,7 @@ import { Finder, hashOf, plain } from "./words.js";
 export const LIMITS = { files: 1000, letters: 20_000_000 };
 
 /** The address of a folder or a file named as it is: what an address reads otherwise is escaped. */
-export const addressOf = (name: string) => name.replace(/[%#?]/g, encodeURIComponent);
+export const addressOf = uriPath;
 const under = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
 
 /** Where a site is: its folder's URI as its files are named, and the project that holds it. */
@@ -57,7 +57,7 @@ export interface Corpus {
 /** The project, or else the mount, that holds `uri` (as its files are named). */
 export async function projectOf(ws: Workspace, uri: string): Promise<string | undefined> {
   const projects = ws.registry.has(Projects.id) ? await ws.require(Projects).list({}) : [];
-  const roots = [...ws.mounts().map((m) => m.root), ...projects.map((p) => p.uri)];
+  const roots = [...ws.mounts().map((m) => m.root), ...projects.map((p) => plainUri(p.uri))];
   return roots
     .map((r) => r.replace(/\/+$/, ""))
     .filter((r) => under(uri, r))

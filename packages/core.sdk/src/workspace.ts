@@ -17,6 +17,7 @@ import { Adaptable } from "./adaptable.js";
 import type { Registry } from "./registry.js";
 import type { DeclaredProject, FilesSpec, ProjectData, ProjectManifest } from "./storage.js";
 import type { ChangeToken, View, ViewContext, ViewToken } from "./tokens.js";
+import { childUri, uriPath } from "./uris.js";
 
 /** A mount as the runtime configuration stores it: where a storage attaches to the one composite
  * file system (ADR projects-natures-builders-and-history 2). Fragments read their own options
@@ -445,7 +446,7 @@ export class Resource extends Adaptable {
   #waits = new Map<string, Map<string, number>>();
 
   constructor(mount: Mount, path: string) {
-    super("resource", `${mount.root}/${path}`, mount, mount.registry);
+    super("resource", childUri(mount.root, path), mount, mount.registry);
     this.mount = mount;
     this.workspace = mount.workspace;
     this.path = path;
@@ -542,7 +543,7 @@ export class ResourceView<R> {
     this.name = name;
     this.params = params;
     const query = new URLSearchParams(params).toString();
-    this.uri = `resource+${name}://${resource.mount.mountPoint}/${resource.path}${query ? `?${query}` : ""}`;
+    this.uri = `resource+${name}://${resource.mount.mountPoint}/${uriPath(resource.path)}${query ? `?${query}` : ""}`;
   }
 
   open(): Promise<R> {

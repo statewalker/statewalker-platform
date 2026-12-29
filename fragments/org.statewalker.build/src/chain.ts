@@ -17,6 +17,8 @@ import {
   Jobs,
   type Mount,
   Projects,
+  plainUri,
+  uriPath,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { MarkdownAdapter, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
@@ -104,11 +106,10 @@ const skipped = (name: string) => name.startsWith(".") || name === "node_modules
 /** The engine keeps these for its own keys: a file named with one is left out. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a file's name may hold them
 const RESERVED = /[\u0000-\u0002]/;
-/** The address of a folder or a file named as it is: what an address reads otherwise is escaped. */
-const addressOf = (name: string) => name.replace(/[%#?]/g, encodeURIComponent);
 
 /** A folder whose files the chain works on. */
 interface Place {
+  /** Its address with its names as they are (`plainUri`), as its files' paths are: no address. */
   uri: string;
   name: string;
   mount: Mount;
@@ -128,7 +129,8 @@ async function placesOf(ws: Workspace): Promise<Map<string, Place>> {
     if (!files) continue;
     const root = trim(mount.root);
     const names = new Map([[root, mount.name]]);
-    for (const p of projects) if (under(trim(p.uri), root)) names.set(trim(p.uri), p.name);
+    for (const p of projects)
+      if (under(trim(p.uri), root)) names.set(plainUri(trim(p.uri)), p.name);
     const uris = [...names.keys()];
     for (const [uri, name] of names)
       places.set(uri, {
@@ -464,7 +466,7 @@ export class Chain {
           else this.#drop(entry);
         }
         const touched = new Set([...this.#entries.values()].filter((e) => e.dirty === "all"));
-        for (const uri of uris.map(trim)) {
+        for (const uri of uris.map((u) => plainUri(trim(u)))) {
           let best: Entry | undefined;
           for (const place of places.values())
             if (under(uri, place.uri) && place.uri.length > (best?.place.uri.length ?? -1))
@@ -854,7 +856,7 @@ export class Chain {
           outputs: [CONTENT],
           async run(ctx) {
             await ctx.get(SOURCES, ctx.key);
-            const read = await extract(addressOf(`${project.uri}/${ctx.key}`));
+            const read = await extract(uriPath(`${project.uri}/${ctx.key}`));
             if (read === "later" || read === "refused") {
               if (read === "refused") putBehind(entry, ctx.key);
               // the engine knows only failed tasks: the batch queues it again
@@ -1228,7 +1230,7 @@ export function productsOf(ws: Workspace, caller?: string): ProductsApi {
   const chain = () => chainOf(ws);
   const access = caller ? ws.require(Access).of({ caller }) : () => "admin" as const;
   const sees = (project: string, path = "") =>
-    access(addressOf(path ? `${trim(project)}/${path}` : trim(project))) !== "hidden";
+    access(uriPath(path ? `${trim(project)}/${path}` : trim(project))) !== "hidden";
   /** The chain, for a project the caller sees: another answers as one that does not exist. */
   const on = (project: string) => {
     if (!sees(project)) throw new Error(`No project "${project}"`);

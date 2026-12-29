@@ -1,10 +1,10 @@
 // The files of every project, to open one by its name (File > Open File…, Ctrl+O): the page's
 // picker, the files last opened here first.
 
+import { childUri, plainUri } from "@statewalker/core.sdk";
 import { type Picker, type PickerItem, recentFiles } from "@statewalker/core.shell.browser";
 import { run } from "@statewalker/core.shell.browser/connection";
 import { fileIconName } from "@statewalker/core.ui.view-shadcn";
-import { childUri, decoded } from "@statewalker/system.files/addresses";
 import { FindFiles, OpenResource } from "@statewalker/system.files/api";
 
 type Projects = readonly {
@@ -26,7 +26,7 @@ export function fileItems(projects: Projects, recent: readonly string[]): Picker
           ...paths,
           ...(truncated ? recent : [])
             .filter((uri) => uri.startsWith(`${root}/`))
-            .map((uri) => decoded(uri.slice(root.length + 1))),
+            .map((uri) => plainUri(uri.slice(root.length + 1))),
         ]),
       ]
         .sort((a, b) => a.localeCompare(b))

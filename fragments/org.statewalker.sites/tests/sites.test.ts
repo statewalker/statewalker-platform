@@ -258,3 +258,20 @@ test("a new site: its contents proposed from the files, then written", async () 
   model.ready = false;
   await expect(a.run(WriteSite, { uri: `${ROOT}/Works` })).rejects.toThrow(/No model/);
 }, 60_000);
+
+test("a site in a project whose names an address reads otherwise is written, and follows them", async () => {
+  const a = await start("", {});
+  const project = "works %231";
+  const uri = `${ROOT}/${project}/about`;
+  await a.write(`${project}/.project/manifest.json`, JSON.stringify({ name: "Works" }));
+  await a.write(`${project}/src/contract%23.md`, SOURCES["src/contract.md"] as string);
+  await a.write(`${project}/about/contents.md`, CONTENTS);
+  expect(await a.site({ uri })).toMatchObject({ status: "complete" });
+  const budget = () => a.read(`${project}/about/budget.md`);
+  expect(await budget()).toContain("The budget agreed is 1200 euros.");
+  await a.write(
+    `${project}/src/contract%23.md`,
+    "# Contract\n\nThe budget agreed is 1500 euros.\n",
+  );
+  await until(async () => (await budget())?.includes("The budget agreed is 1500 euros."));
+}, 60_000);

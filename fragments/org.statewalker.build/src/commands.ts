@@ -9,6 +9,7 @@ import {
   Access,
   type CommandScope,
   type Ctx,
+  childUri,
   command,
   fail,
   type ProjectData,
@@ -112,14 +113,14 @@ async function assertOutput(ctx: Ctx, project: ProjectData) {
   } catch {
     return; // refused anyway: the build does not start, Clean has nothing of its own
   }
-  assertWrite(ctx, `${project.uri}/${folder}`);
+  assertWrite(ctx, childUri(project.uri, folder));
   const access = ctx.get(Access).of({ caller: ctx.caller });
   const resource = ctx.workspace.resource(project.uri);
   const files = resource.mount.require(ProjectFiles).files;
   const root = `/${[resource.path, folder].filter(Boolean).join("/")}`;
   if (!(await files.exists(root))) return;
   for await (const e of files.list(root, { recursive: true })) {
-    const at = access(`${resource.mount.root}/${e.path.replace(/^\/+/, "")}`);
+    const at = access(childUri(resource.mount.root, e.path.replace(/^\/+/, "")));
     if (at !== "write" && at !== "admin")
       throw new AuthError(403, "You may not write everything in the project's output folder");
   }

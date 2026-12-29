@@ -199,3 +199,15 @@ test("while files keep changing a repository is read one time after the other, g
     5_000,
   );
 });
+
+test("files whose names an address reads otherwise have their status", async () => {
+  const dir = repository();
+  put(dir, "a #1.txt", "new\n");
+  put(dir, "docs/100%.md", "new\n");
+  const { alice, statuses } = await opened(dir);
+  expect(await statuses(alice, "a %231.txt", "docs/100%25.md", "docs")).toEqual({
+    "a %231.txt": [["changed", "New"]],
+    "docs/100%25.md": [["changed", "New"]],
+    docs: [["changed", "1 changed"]],
+  });
+});

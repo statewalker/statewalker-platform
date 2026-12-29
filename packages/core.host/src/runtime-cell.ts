@@ -130,6 +130,7 @@ import {
   snapshotOf,
   Texts,
   toolName,
+  uriPath,
   Vault,
   type VaultAnswer,
   type VaultApi,
@@ -139,6 +140,7 @@ import {
   vaultRef,
   Workspace,
   withCaller,
+  within,
 } from "@statewalker/core.sdk";
 import {
   AuthError,
@@ -2482,7 +2484,7 @@ export class RuntimeCell {
       if (config.rules?.length) {
         config.rules = config.rules.map((r) => {
           const path = resourceOf(r.path);
-          return moved(path) !== path ? { ...r, path: moved(path) } : r;
+          return moved(path) !== path ? { ...r, path: uriPath(moved(path)) } : r;
         });
         this.kv.put("config", config);
       }
@@ -2959,23 +2961,19 @@ export class RuntimeCell {
     if (!ws) return; // asleep: nothing derives from them until it wakes and builds anew
     const uris = new Set<string>();
     for (const r of rules) {
-      // a glob's folder: what comes before its first `*`
+      // a glob's folder: what comes before its first `*`; its names are as they are
       const base = resourceOf(r.path);
       const at = base.indexOf("*");
       const folder = (at < 0 ? base : base.slice(0, base.lastIndexOf("/", at))).replace(/\/+$/, "");
       // a glob from the mount on (`resource://*/…`) may name any project
       const all = !folder.includes("://") || /^[\w+.-]+:\/\/$/.test(`${folder}/`);
-      if (!all) uris.add(folder);
+      if (!all) uris.add(uriPath(folder));
       // the projects under it, and the one holding it: a rule on a project's output folder
       // is no change of its sources, which the root reports
-      for (const p of ws.projects())
-        if (
-          all ||
-          p.root === folder ||
-          p.root.startsWith(`${folder}/`) ||
-          folder.startsWith(`${p.root}/`)
-        )
-          uris.add(p.root);
+      for (const p of ws.projects()) {
+        const root = resourceOf(p.root);
+        if (all || within(root, folder) || within(folder, root)) uris.add(p.root);
+      }
     }
     for (const uri of uris) ws.changed(uri);
   }

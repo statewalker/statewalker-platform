@@ -9,7 +9,7 @@
 // (`RuntimeApi.proposeInstall`): nothing is installed here.
 
 import type { CommandScope, Mount, Workspace } from "@statewalker/core.sdk";
-import { Access, command } from "@statewalker/core.sdk";
+import { Access, childUri, command } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
   Nature,
@@ -98,7 +98,7 @@ export const natures = () => {
 
   const describe: Describe = async (mount: Mount, found, fields, caller) => {
     const ws = mount.workspace;
-    const uri = found.path ? `${mount.root}/${found.path}` : mount.root;
+    const uri = childUri(mount.root, found.path);
     const version = ws.require(ProjectChanges).version(uri);
     const revision = ws.registry.revision;
     let cache = detections.get(ws);

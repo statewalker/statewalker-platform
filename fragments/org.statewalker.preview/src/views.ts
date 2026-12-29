@@ -11,6 +11,7 @@ import {
   Access,
   type Ctx,
   changeWhen,
+  childUri,
   type ProjectData,
   Projects,
   Views,
@@ -76,7 +77,7 @@ export async function dataOf(
   user: string,
   project: ProjectData,
 ): Promise<Record<string, unknown>> {
-  const output = `${project.uri}/${outputFolder(project)}`;
+  const output = childUri(project.uri, outputFolder(project));
   // the preview is the output folder's: a caller who may not read it is refused (404 where it is
   // hidden from them), whatever they see of the project
   if (ctx.caller) ctx.get(Access).assert(output, "read", { caller: ctx.caller });

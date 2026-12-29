@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { Adaptable } from "../src/adaptable.js";
 import { Registry } from "../src/registry.js";
 import { adapterToken } from "../src/tokens.js";
+import { childUri, nameOf, pathIn } from "../src/uris.js";
 import { type Mount, parseUri, Workspace } from "../src/workspace.js";
 
 const workspace = () => new Workspace({ id: "t/w", registry: new Registry(), mounts: ["p"] });
@@ -111,4 +112,20 @@ test("URI forms", () => {
   expect(workspace().resource("resource://p/x.png").view("thumb", { w: "64" }).uri).toBe(
     "resource+thumb://p/x.png?w=64",
   );
+});
+
+test("a file's address leads back to it, whatever its name holds", () => {
+  const ws = workspace();
+  const root = ws.mounts()[0]?.root as string;
+  for (const path of ["a #1.md", "why?.md", "100%.md", "50%25.md", "c#/d%.md", "a é.md"]) {
+    const uri = childUri(root, path);
+    const file = ws.resource(uri);
+    expect([file.uri, file.path]).toEqual([uri, path]);
+    expect(ws.resource(file.uri)).toBe(file);
+    expect(pathIn(root, uri)).toBe(path);
+    expect(nameOf(uri)).toBe(path.split("/").pop());
+  }
+  expect(pathIn(root, root)).toBe("");
+  expect(childUri(root, "")).toBe(root);
+  expect(pathIn(root, `${root}2/a.md`)).toBeUndefined();
 });

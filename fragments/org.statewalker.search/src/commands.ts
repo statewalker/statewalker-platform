@@ -12,6 +12,7 @@ import {
   fail,
   isUnderTag,
   Projects,
+  plainUri,
   Views,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
@@ -179,10 +180,10 @@ async function choose(
   const projects = ctx.workspace.registry.has(Projects.id)
     ? await ctx.get(Projects).list(ctx.caller ? { caller: ctx.caller } : {})
     : [];
-  const known = projects.map((p) => ({ name: p.name, uri: p.uri.replace(/\/+$/, "") }));
+  const known = projects.map((p) => ({ name: p.name, uri: plainUri(p.uri.replace(/\/+$/, "")) }));
   const named = known.filter((p) => p.name === wanted).map((p) => p.uri);
-  const uri = known.find((p) => p.uri === wanted)?.uri ?? named[0];
-  if (uri !== wanted && named.length > 1)
+  const uri = known.find((p) => p.uri === wanted || addressOf(p.uri) === wanted)?.uri ?? named[0];
+  if (named.length > 1 && !known.some((p) => p.uri === wanted || addressOf(p.uri) === wanted))
     return fail(token, "several-projects", { projects: named.join(", ") });
   const scope = (await scopesOf(ctx.workspace)).find((s) => s.project === uri);
   if (!uri || !scope) return fail(token, "not-a-project", {});
@@ -193,7 +194,11 @@ async function choose(
   }
   const refused = await ctx.workspace
     .require(ProjectManifests)
-    .update(uri, (manifest) => changed(manifest, change), ctx.caller ? { caller: ctx.caller } : {});
+    .update(
+      addressOf(uri),
+      (manifest) => changed(manifest, change),
+      ctx.caller ? { caller: ctx.caller } : {},
+    );
   if (refused) return fail(token, refused, {});
   return { index: { project: uri, ...(await index.chosen(scope, change.without)) } };
 }

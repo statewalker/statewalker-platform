@@ -48,6 +48,7 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { nameOf } from "@statewalker/core.sdk";
 import type {
   DocumentOutline,
   EditorTool,
@@ -324,7 +325,7 @@ export interface CodeEditorOptions {
 
 /** A CodeMirror editor in `parent` holding `text`, in `language`'s mode. */
 /** An editor's label: the name of the file it shows. */
-export const labelOf = (uri: string) => decodeURI(uri.slice(uri.lastIndexOf("/") + 1));
+export const labelOf = nameOf;
 
 export function createCodeEditor(
   parent: HTMLElement,
