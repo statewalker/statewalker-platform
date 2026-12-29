@@ -28,6 +28,9 @@
 //   panel-<n>  a Midnight-Commander-style file panel: fields folder, sort, selection (several), look
 //            (rows with their details, or thumbnails).
 //            data: breadcrumb, rows (`..` first; the panel goes up to the top of the tree). actions: navigate, open, select, sort, look, run, drop
+//   pane-1, pane-2  the two file panes, side by side: params.folder, where a page starts from. action:
+//            own {folder, sort, look}  opens the connection's own list
+//   <pane>@<client>  one connection's list in a pane (a connection view): what a file panel has
 //
 // None returns UI: the commands do the work (commands.ts), every action that may ask a dialog
 // runs its command detached, so the dialog's answer (an action of the workbench object) is never
@@ -70,6 +73,8 @@ import {
   EXPLORER_WINDOW_TYPE,
   MOUNTS_TYPE,
   MountsChecked,
+  PANE_TYPE,
+  PANE_WINDOW_TYPE,
   PANEL_TYPE,
   PROPERTIES_TYPE,
   State,
@@ -512,6 +517,182 @@ async function activate(ctx: Ctx, object: View) {
 
 const fromList = (v: unknown) =>
   (Array.isArray(v) ? v.map(String) : String(v ?? "").split("\n")).filter(Boolean);
+
+/** What a view that lists one folder is, with a selection of several: a file panel, shared by every
+ * connection, and a connection's own list of a file pane. */
+const folderList = {
+  on: [FilesRefreshed, FileInfoChanged],
+  fields: ["folder", "sort", "selection", "look"],
+  data: [
+    "title",
+    "crumbs",
+    "rows",
+    "folderKind",
+    "error",
+    "status",
+    "menu",
+    "menuGroups",
+    "info",
+    "labels",
+  ],
+  async load(object, ctx) {
+    const { workspace } = ctx;
+    object.fields.folder ??= object.params.folder;
+    object.fields.sort ??= { by: "name", desc: false };
+    object.fields.selection ??= [];
+    const { look } = object.fields;
+    // gone (deleted, moved): the nearest folder above it
+    const folder = await nearest(workspace, object.fields.folder);
+    if (folder !== object.fields.folder) {
+      object.fields.folder = folder;
+      object.fields.selection = [];
+    }
+    const { showHidden, foldersFirst } = await settingsOf(ctx);
+    const l10n = ctx.get(L10n);
+    const locale = await l10n.locale();
+    const listed = await listing(ctx, object.of ?? object.id, folder);
+    const entries = listed.entries.filter((e) => showHidden || !e.name.startsWith("."));
+    object.data.error = listed.error
+      ? { message: listed.error.message, mount: listed.error.mount.root }
+      : null;
+    const { by, desc } = object.fields.sort as { by: string; desc: boolean };
+    const key = (e: (typeof entries)[number]) =>
+      by === "size"
+        ? e.kind === "file"
+          ? e.size
+          : -1
+        : by === "modified"
+          ? e.kind === "file"
+            ? e.lastModified
+            : 0
+          : by === "type"
+            ? (e.name.split(".").pop() ?? "")
+            : e.name;
+    entries.sort((a, b) => {
+      if (foldersFirst && isFolder(a.kind) !== isFolder(b.kind)) return isFolder(a.kind) ? -1 : 1;
+      const [x, y] = [key(a) ?? 0, key(b) ?? 0];
+      const c =
+        typeof x === "number" && typeof y === "number"
+          ? x - y
+          : String(x).localeCompare(String(y), undefined, { numeric: true });
+      return desc ? -c : c;
+    });
+    const live = new Set(entries.map((e) => e.uri));
+    object.fields.selection = (object.fields.selection as string[]).filter((u) => live.has(u));
+    const selection = new Set(object.fields.selection);
+    const folderKind = await ctx.t("kind.folder", "folder");
+    object.data.rows = [
+      ...(folder === TOP
+        ? []
+        : [
+            {
+              uri: above(folder),
+              name: "..",
+              kind: "up",
+              size: "",
+              modified: "",
+              type: "",
+              selected: false,
+            },
+          ]),
+      ...(await Promise.all(
+        entries.map(async (e) => {
+          const { uri } = e;
+          const storage = e.mount && storageOf(workspace, e.mount);
+          return {
+            uri,
+            name: e.name,
+            kind: e.kind,
+            ...(storage ? { icon: storage.icon } : {}),
+            size: e.kind === "file" ? await formatSize(ctx, e.size ?? 0) : "",
+            modified: e.kind === "file" ? formatDate(locale, e.lastModified) : "",
+            // which version it is, for the thumbnail a page keeps of it
+            ...(look === "thumbnails" && e.kind === "file"
+              ? { rev: `${e.size}-${e.lastModified}` }
+              : {}),
+            type: e.kind === "file" ? workspace.resource(uri).mime : (storage?.text ?? folderKind),
+            selected: selection.has(uri),
+          };
+        }),
+      )),
+    ];
+    object.data.crumbs = [
+      { uri: TOP, label: await ctx.t("explorer.allProjects", "All folders") },
+      ...pathTo(TOP, folder).map((uri) => ({ uri, label: titleOf(workspace, uri) })),
+    ];
+    object.data.title = folder || (await ctx.t("explorer.allProjects", "All folders"));
+    object.data.folderKind = await kindAt(workspace, folder);
+    object.data.labels = await texts({
+      options: ctx.t("explorer.options", "More options"),
+      details: ctx.t("panel.details", "Details"),
+      thumbnails: ctx.t("panel.thumbnails", "Thumbnails"),
+      ...mountLabels(ctx),
+    });
+    object.data.status = selection.size
+      ? await ctx.t("panel.selected", "{selected} of {count} selected", {
+          selected: selection.size,
+          count: entries.length,
+        })
+      : await ctx.t("items", "{count} items", { count: entries.length });
+    Object.assign(object.data, await menusOf(ctx));
+    object.data.info = ctx.get(State).info;
+  },
+  watches: () => true,
+  actions: {
+    /** The person works in it: the files commands act on its selection. */
+    async use({ object, ctx }) {
+      ctx.get(State).use(object.id);
+    },
+    async navigate({ object, input, ctx }) {
+      ctx.get(State).lastView = object.id;
+      const uri = String(input.uri);
+      if (!isFolder(await kindAt(ctx.workspace, uri)))
+        throw new Error(await ctx.t("error.notFolder", "{uri} is not a folder", { uri }));
+      object.fields.folder = uri;
+      object.fields.selection = [];
+    },
+    async open({ object, input, ctx }) {
+      ctx.get(State).lastView = object.id;
+      const uri = String(input.uri);
+      if (input.kind === "file") detach(ctx, OpenResource, { uri, reveal: false });
+      else {
+        object.fields.folder = uri;
+        object.fields.selection = [];
+      }
+    },
+    async select({ object, input, ctx }) {
+      ctx.get(State).lastView = object.id;
+      object.fields.selection = fromList(input.uris);
+    },
+    /** Ctrl+click: in or out of the selection, as it is here. The page may not have heard of the
+     * click before yet. */
+    async toggle({ object, input, ctx }) {
+      ctx.get(State).lastView = object.id;
+      const uri = String(input.uri);
+      const set = new Set<string>(object.fields.selection);
+      if (!set.delete(uri)) set.add(uri);
+      object.fields.selection = [...set];
+    },
+    async sort({ object, input }) {
+      const by = String(input.by);
+      const { by: was, desc } = object.fields.sort ?? {};
+      object.fields.sort = { by, desc: was === by ? !desc : false };
+    },
+    /** Rows with their details, or thumbnails. */
+    async look({ object, input }) {
+      object.fields.look = input.look === "thumbnails" ? "thumbnails" : "details";
+    },
+    async run({ object, input, ctx }) {
+      ctx.get(State).lastView = object.id;
+      if (input.uri && !(object.fields.selection as string[]).includes(String(input.uri)))
+        object.fields.selection = [String(input.uri)];
+      runItem(ctx, input);
+    },
+    async drop({ input, ctx }) {
+      detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
+    },
+  },
+} satisfies Omit<Parameters<typeof viewType>[0], "type" | "components">;
 
 export const views = () => [
   viewType({
@@ -989,174 +1170,48 @@ export const views = () => [
     type: PANEL_TYPE,
     title: "File Panel",
     icon: "columns-2",
-    on: [FilesRefreshed, FileInfoChanged],
-    fields: ["folder", "sort", "selection", "look"],
-    data: [
-      "title",
-      "crumbs",
-      "rows",
-      "folderKind",
-      "error",
-      "status",
-      "menu",
-      "menuGroups",
-      "info",
-      "labels",
-    ],
-    async load(object, ctx) {
-      const { workspace } = ctx;
-      object.fields.folder ??= object.params.folder;
-      object.fields.sort ??= { by: "name", desc: false };
-      object.fields.selection ??= [];
-      const { look } = object.fields;
-      // gone (deleted, moved): the nearest folder above it
-      const folder = await nearest(workspace, object.fields.folder);
-      if (folder !== object.fields.folder) {
-        object.fields.folder = folder;
-        object.fields.selection = [];
-      }
-      const { showHidden, foldersFirst } = await settingsOf(ctx);
-      const l10n = ctx.get(L10n);
-      const locale = await l10n.locale();
-      const listed = await listing(ctx, object.id, folder);
-      const entries = listed.entries.filter((e) => showHidden || !e.name.startsWith("."));
-      object.data.error = listed.error
-        ? { message: listed.error.message, mount: listed.error.mount.root }
-        : null;
-      const { by, desc } = object.fields.sort as { by: string; desc: boolean };
-      const key = (e: (typeof entries)[number]) =>
-        by === "size"
-          ? e.kind === "file"
-            ? e.size
-            : -1
-          : by === "modified"
-            ? e.kind === "file"
-              ? e.lastModified
-              : 0
-            : by === "type"
-              ? (e.name.split(".").pop() ?? "")
-              : e.name;
-      entries.sort((a, b) => {
-        if (foldersFirst && isFolder(a.kind) !== isFolder(b.kind)) return isFolder(a.kind) ? -1 : 1;
-        const [x, y] = [key(a) ?? 0, key(b) ?? 0];
-        const c =
-          typeof x === "number" && typeof y === "number"
-            ? x - y
-            : String(x).localeCompare(String(y), undefined, { numeric: true });
-        return desc ? -c : c;
-      });
-      const live = new Set(entries.map((e) => e.uri));
-      object.fields.selection = (object.fields.selection as string[]).filter((u) => live.has(u));
-      const selection = new Set(object.fields.selection);
-      const folderKind = await ctx.t("kind.folder", "folder");
-      object.data.rows = [
-        ...(folder === TOP
-          ? []
-          : [
-              {
-                uri: above(folder),
-                name: "..",
-                kind: "up",
-                size: "",
-                modified: "",
-                type: "",
-                selected: false,
-              },
-            ]),
-        ...(await Promise.all(
-          entries.map(async (e) => {
-            const { uri } = e;
-            const storage = e.mount && storageOf(workspace, e.mount);
-            return {
-              uri,
-              name: e.name,
-              kind: e.kind,
-              ...(storage ? { icon: storage.icon } : {}),
-              size: e.kind === "file" ? await formatSize(ctx, e.size ?? 0) : "",
-              modified: e.kind === "file" ? formatDate(locale, e.lastModified) : "",
-              // which version it is, for the thumbnail a page keeps of it
-              ...(look === "thumbnails" && e.kind === "file"
-                ? { rev: `${e.size}-${e.lastModified}` }
-                : {}),
-              type:
-                e.kind === "file" ? workspace.resource(uri).mime : (storage?.text ?? folderKind),
-              selected: selection.has(uri),
-            };
-          }),
-        )),
-      ];
-      object.data.crumbs = [
-        { uri: TOP, label: await ctx.t("explorer.allProjects", "All folders") },
-        ...pathTo(TOP, folder).map((uri) => ({ uri, label: titleOf(workspace, uri) })),
-      ];
-      object.data.title = folder || (await ctx.t("explorer.allProjects", "All folders"));
-      object.data.folderKind = await kindAt(workspace, folder);
-      object.data.labels = await texts({
-        options: ctx.t("explorer.options", "More options"),
-        details: ctx.t("panel.details", "Details"),
-        thumbnails: ctx.t("panel.thumbnails", "Thumbnails"),
-        ...mountLabels(ctx),
-      });
-      object.data.status = selection.size
-        ? await ctx.t("panel.selected", "{selected} of {count} selected", {
-            selected: selection.size,
-            count: entries.length,
-          })
-        : await ctx.t("items", "{count} items", { count: entries.length });
-      Object.assign(object.data, await menusOf(ctx));
-      object.data.info = ctx.get(State).info;
-    },
-    watches: () => true,
+    ...folderList,
     components: () => [{ id: "root", component: "FilePanel" }],
+  }),
+
+  // One of the two panes: the same for everybody but for what it lists, which is each connection's
+  // own (`PANE_WINDOW_TYPE`), so that a phone does not change the folders of a desktop.
+  viewType({
+    type: PANE_TYPE,
+    title: "File Pane",
+    icon: "columns-2",
+    data: ["folder", "labels"],
+    async load(object, ctx) {
+      object.data.folder = object.params.folder;
+      object.data.labels = await texts({
+        copy: ctx.t("panes.copy", "Copy to {folder}"),
+        move: ctx.t("panes.move", "Move to {folder}"),
+        opposite: ctx.t("panes.opposite", "Opposite pane"),
+      });
+    },
+    components: () => [{ id: "root", component: "FilePane" }],
     actions: {
-      async navigate({ object, input, ctx }) {
-        ctx.get(State).lastView = object.id;
-        const uri = String(input.uri);
-        if (!isFolder(await kindAt(ctx.workspace, uri)))
-          throw new Error(await ctx.t("error.notFolder", "{uri} is not a folder", { uri }));
-        object.fields.folder = uri;
-        object.fields.selection = [];
-      },
-      async open({ object, input, ctx }) {
-        ctx.get(State).lastView = object.id;
-        const uri = String(input.uri);
-        if (input.kind === "file") detach(ctx, OpenResource, { uri, reveal: false });
-        else {
-          object.fields.folder = uri;
-          object.fields.selection = [];
-        }
-      },
-      async select({ object, input, ctx }) {
-        ctx.get(State).lastView = object.id;
-        object.fields.selection = fromList(input.uris);
-      },
-      /** Ctrl+click: in or out of the selection, as it is here. The page may not have heard of the
-       * click before yet. */
-      async toggle({ object, input, ctx }) {
-        ctx.get(State).lastView = object.id;
-        const uri = String(input.uri);
-        const set = new Set<string>(object.fields.selection);
-        if (!set.delete(uri)) set.add(uri);
-        object.fields.selection = [...set];
-      },
-      async sort({ object, input }) {
-        const by = String(input.by);
-        const { by: was, desc } = object.fields.sort ?? {};
-        object.fields.sort = { by, desc: was === by ? !desc : false };
-      },
-      /** Rows with their details, or thumbnails. */
-      async look({ object, input }) {
-        object.fields.look = input.look === "thumbnails" ? "thumbnails" : "details";
-      },
-      async run({ object, input, ctx }) {
-        ctx.get(State).lastView = object.id;
-        if (input.uri && !(object.fields.selection as string[]).includes(String(input.uri)))
-          object.fields.selection = [String(input.uri)];
-        runItem(ctx, input);
-      },
-      async drop({ input, ctx }) {
-        detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
+      /** Opens the connection's own list, from what its page kept of it. */
+      async own({ object, input, by, ctx }) {
+        const views = ctx.get(Views);
+        const id = connectionViewId(object.id, by);
+        if (await views.get(id)) return;
+        const folder = typeof input.folder === "string" ? input.folder : object.params.folder;
+        await views.open({
+          id,
+          type: PANE_WINDOW_TYPE,
+          of: object.id,
+          client: by,
+          params: { folder },
+        });
+        const sort = input.sort as { by?: unknown; desc?: unknown } | undefined;
+        await views.update(id, {
+          look: input.look === "thumbnails" ? "thumbnails" : "details",
+          ...(sort?.by ? { sort: { by: String(sort.by), desc: sort.desc === true } } : {}),
+        });
       },
     },
   }),
+
+  viewType({ type: PANE_WINDOW_TYPE, ...folderList, components: () => [] }),
 ];

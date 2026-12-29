@@ -92,7 +92,9 @@ export function spotFor(
   };
   const others = api.panels.filter((p) => p.id !== id);
   const met = meetPlace(
-    chosen ? [chosenPlace(chosen, wishes)] : pageSurfaces.layoutZone(surfaceId) ? [] : wishes,
+    chosen
+      ? [chosenPlace(chosen, wishes)]
+      : pageSurfaces.wishes(surfaceId, client.model(surfaceId)),
     [...others]
       .sort((a, b) => front(a.id) - front(b.id))
       .map((p) => ({
@@ -142,10 +144,54 @@ export function spotFor(
   };
 }
 
+/** The docked panel of a view that is one of a pair (`SurfaceInfo.opposite`), if it is one. */
+const paneOf = (api: DockviewApi, id: string | undefined): IDockviewPanel | undefined => {
+  const panel = id && pageSurfaces.info(id)?.opposite ? api.getPanel(id) : undefined;
+  return panel?.group.api.location.type === "grid" ? panel : undefined;
+};
+
+/** The pane last used, of `recent` (the panels, the last in front first). */
+export const lastPane = (api: DockviewApi, recent: readonly string[]): string | undefined =>
+  recent.find((id) => paneOf(api, id));
+
+/** The panel by which the side opposite the pane `id` is known: the other pane, else a file opened
+ * from this one (`opener`), else any other file of the centre (opened from the explorer), docked in
+ * another group than this one. */
+export function oppositeOf(
+  api: DockviewApi,
+  id: string,
+  opener: (panelId: string) => string | undefined,
+): IDockviewPanel | undefined {
+  const pane = paneOf(api, id);
+  if (!pane) return undefined;
+  const other = paneOf(api, pageSurfaces.info(id)?.opposite);
+  const files = api.panels.filter((p) => isEditor(viewIn(p)) && zoneOf(p) === "main");
+  return [other, ...files.filter((p) => opener(p.id) === id), ...files].find(
+    (p) => p && p.group !== pane.group && p.group.api.location.type === "grid",
+  );
+}
+
+/** Where a file opened from the pane `id` goes: over the opposite one, else, when it is closed or a
+ * tab of the same group, on that side of this one. */
+export function spotOpposite(
+  api: DockviewApi,
+  id: string,
+  opener: (panelId: string) => string | undefined,
+  dir: TextDirection,
+): NonNullable<Spot["position"]> | undefined {
+  if (!paneOf(api, id)) return undefined;
+  const there = oppositeOf(api, id, opener);
+  if (there) return { referencePanel: there.id, direction: "within" };
+  // the pane of a group of its own is the second one, at the end
+  const atEnd = !pageSurfaces.info(id)?.group;
+  return { referencePanel: id, direction: atEnd === (dir === "ltr") ? "right" : "left" };
+}
+
 /** The views that open together, in the order they are placed: one that goes beside another comes
  * after it. */
 export function placingOrder(ids: readonly string[], client: Pick<ClientStub, "model">): string[] {
-  const after = (id: string) => pageSurfaces.places(client.model(id)).some((p) => "beside" in p);
+  const after = (id: string) =>
+    pageSurfaces.wishes(id, client.model(id)).some((p) => "beside" in p);
   return [...ids.filter((id) => !after(id)), ...ids.filter(after)];
 }
 
