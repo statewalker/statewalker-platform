@@ -13,8 +13,10 @@ import {
   type CommandScope,
   type Ctx,
   changeWhen,
+  childUri,
   command,
   fail,
+  nameOf,
   Views,
   viewType,
 } from "@statewalker/core.sdk";
@@ -40,7 +42,7 @@ import {
 } from "./api.js";
 import { compares, showBeside } from "./beside.js";
 import { versionName } from "./commands.js";
-import { nameOf, writes } from "./documents.js";
+import { writes } from "./documents.js";
 import { TEXTS } from "./texts.js";
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
@@ -116,7 +118,8 @@ async function copy(ctx: Ctx, uri: string, id: string): Promise<string> {
       const { versions } = await ctx.runtime.run(ListVersions, { uri, max: MAX_VERSIONS });
       const number = versions.find((v) => v.id === id)?.number;
       const beside = uri.slice(0, uri.lastIndexOf("/"));
-      const to = n > 1 && number ? `${beside}/${versionName(nameOf(uri), number, n)}` : undefined;
+      const to =
+        n > 1 && number ? childUri(beside, versionName(nameOf(uri), number, n)) : undefined;
       const made = await ctx.runtime.run(ReconstructVersion, { uri, id, ...(to ? { to } : {}) });
       return nameOf(made.uri);
     } catch (e) {

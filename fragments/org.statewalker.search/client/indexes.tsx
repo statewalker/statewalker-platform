@@ -2,6 +2,7 @@
 // files it takes and those it left out. What it shows and what it changes go through commands as the
 // page's member: nothing of it is in the view's data, which an agent of the member may receive too.
 
+import { plainUri, uriPath } from "@statewalker/core.sdk";
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import { useModel, useViewState } from "@statewalker/core.shell.browser";
 import { Button, Icon, Input, ScrollArea, Switch } from "@statewalker/core.ui.view-shadcn";
@@ -45,7 +46,7 @@ async function rowsOf(run: ClientContext["run"]): Promise<Row[]> {
     { projects: { uri: string; name: string }[] },
   ];
   const left = new Map(unread.indexes.map((u) => [u.project, u]));
-  const names = new Map(projects.map((p) => [p.uri.replace(/\/+$/, ""), p.name]));
+  const names = new Map(projects.map((p) => [plainUri(p.uri.replace(/\/+$/, "")), p.name]));
   return indexes.map((status) => ({
     ...status,
     name: names.get(status.project) ?? status.project.replace(/^resource:\/\//, ""),
@@ -56,7 +57,7 @@ async function rowsOf(run: ClientContext["run"]): Promise<Row[]> {
 
 /** The kinds that a project's index is made of at this moment. */
 async function kindsOf(project: string): Promise<IndexKind[]> {
-  const now = (await asMember()?.(Status.id, { under: project })) as
+  const now = (await asMember()?.(Status.id, { under: uriPath(project) })) as
     | { indexes: IndexStatus[] }
     | undefined;
   return now?.indexes.find((i) => i.project === project)?.kinds ?? [];
@@ -261,7 +262,7 @@ function IndexItem({
             className="self-start"
             disabled={busy || row.working}
             aria-label={`${labels.refresh} ${name}`}
-            onClick={() => void act(Reindex, { under: project, wait: false })}
+            onClick={() => void act(Reindex, { under: uriPath(project), wait: false })}
           >
             <Icon name="refresh-cw" plain className={row.working ? "animate-spin" : undefined} />
             {labels.refresh}

@@ -9,6 +9,7 @@ import {
   adapter,
   adapterToken,
   Content,
+  childUri,
   isPageBackend,
   PageFiles,
   provide,
@@ -115,7 +116,7 @@ export const adapters = () => [
           const uris: string[] = [];
           for await (const e of files.list("/", { recursive: true })) {
             if (e.kind === "file" && !e.path.split("/").some((s) => s.startsWith(".")))
-              uris.push(`${project.root}${e.path}`);
+              uris.push(childUri(project.root, e.path.slice(1)));
             if (uris.length >= LIST_LIMIT) break;
           }
           return uris;

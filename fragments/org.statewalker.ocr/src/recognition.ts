@@ -2,7 +2,7 @@
 // steps of its job, which read the files as the runtime and have them read again when their text is
 // known.
 
-import { Jobs, Projects, type Workspace } from "@statewalker/core.sdk";
+import { Jobs, Projects, plainUri, type Workspace } from "@statewalker/core.sdk";
 import { Products } from "@statewalker/fragment.build/api";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -110,11 +110,11 @@ async function readAgain(ws: Workspace, uri: string): Promise<void> {
   if (!mount) return;
   const projects = ws.registry.has(Projects.id) ? await ws.require(Projects).list({}) : [];
   const folder = [mount.root, ...projects.map((p) => p.uri)]
-    .map((u) => u.replace(/\/+$/, ""))
-    .filter((u) => uri.startsWith(`${u}/`))
+    .map((u) => plainUri(u.replace(/\/+$/, "")))
+    .filter((u) => plainUri(uri).startsWith(`${u}/`))
     .sort((a, b) => b.length - a.length)[0];
   if (!folder) return;
-  const path = decodeURIComponent(uri.slice(folder.length + 1));
+  const path = plainUri(uri).slice(folder.length + 1);
   // waits for no step: only that the chain has taken it
   await products.ready(folder, [], { path, force: true });
 }

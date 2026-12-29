@@ -17,6 +17,7 @@ import {
   Access,
   CommandFailure,
   type CommandScope,
+  childUri,
   fail,
   type Mount,
   type Workspace,
@@ -123,7 +124,7 @@ function projectIn(workspace: Workspace, name: string): GitProject {
 export function accessOf(scope: Pick<CommandScope, "workspace" | "caller">, project: GitProject) {
   const caller = scope.caller;
   const access = caller ? scope.workspace.require(Access).of({ caller }) : undefined;
-  const uriOf = (path: string) => (path ? `${project.root}/${path}` : project.root);
+  const uriOf = (path: string) => childUri(project.root, path);
   const visible = (path: string) => access?.(uriOf(path)) !== "hidden";
   /** Whether the folder `path` holds a file they see, at any depth. */
   const holdsVisible = async (path: string): Promise<boolean> => {

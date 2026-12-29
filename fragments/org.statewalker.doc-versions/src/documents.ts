@@ -19,6 +19,7 @@ import {
   type CommandScope,
   declare,
   fail,
+  nameOf,
   type Resource,
   type Workspace,
 } from "@statewalker/core.sdk";
@@ -71,8 +72,6 @@ export function serial<T>(workspace: Workspace, uri: string, fn: () => Promise<T
   );
   return run;
 }
-
-export const nameOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /** The document `uri` for the scope's caller, who must `need` it there; the declared error
  * `no-format` when no format takes it. */

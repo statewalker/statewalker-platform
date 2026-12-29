@@ -7,7 +7,15 @@
 // a write the runtime just made is dropped. Readers get only the URIs their caller sees.
 
 import type { Mount, Workspace } from "@statewalker/core.sdk";
-import { Access, command, isPageBackend, provide, Settings, Vault } from "@statewalker/core.sdk";
+import {
+  Access,
+  childUri,
+  command,
+  isPageBackend,
+  provide,
+  Settings,
+  Vault,
+} from "@statewalker/core.sdk";
 import { Storage, storageOf } from "./adapters.js";
 import {
   type ChangeBatch,
@@ -36,9 +44,7 @@ function* ancestors(uri: string) {
 }
 
 const uriOf = (project: Mount, path: string) =>
-  path === "/" || path === ""
-    ? project.root
-    : `${project.root}${path.startsWith("/") ? "" : "/"}${path}`;
+  path === "/" || path === "" ? project.root : childUri(project.root, path.replace(/^\//, ""));
 
 interface Watch {
   count: number;

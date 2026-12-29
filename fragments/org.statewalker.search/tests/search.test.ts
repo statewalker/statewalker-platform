@@ -501,3 +501,14 @@ test("an index and the chain that fills it set right what one of them lost", asy
   expect(await find()).toEqual(all);
   expect((await ok(alice, Status, {})).indexes[0].documents).toBe(3);
 });
+
+test("a project whose folder's name an address reads otherwise has its index, which is chosen", async () => {
+  const { ok, alice, write } = await seeded();
+  const project = "resource://notes/app %231";
+  await write(`${project}/.project/manifest.json`, JSON.stringify({ name: "App" }));
+  await write(`${project}/a%23.md`, "# Zebra\nStripes everywhere.");
+  const found = async () => uris((await ok(alice, Search, { query: "stripes" })).results);
+  expect(await found()).toEqual([`${project}/a%23.md`]);
+  await write(`${project}/b.md`, "# More\nStripes again.");
+  expect((await found()).sort()).toEqual([`${project}/a%23.md`, `${project}/b.md`]);
+});

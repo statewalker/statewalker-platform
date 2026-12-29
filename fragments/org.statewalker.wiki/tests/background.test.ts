@@ -110,3 +110,12 @@ test("after a sleep, the next change is followed again", async () => {
   await ok(WriteFile, { uri: "resource://notes/guide/b.md", text: "# B\nTwo." });
   await holds(ok, "notes/guide", 2);
 }, 60_000);
+
+test("a wiki and a page whose names an address reads otherwise are followed", async () => {
+  const { ok } = await alice();
+  await ok(WriteFile, { uri: "resource://notes/guide %231/50%25.md", text: "# A\nApples." });
+  await holds(ok, "notes/guide #1", 1);
+  expect((await ok(SearchWiki, { query: "apples", wiki: "notes/guide #1" })).results).toMatchObject(
+    [{ wiki: "notes/guide #1", uri: "resource://notes/guide %231/50%25.md", path: "50%.md" }],
+  );
+}, 60_000);

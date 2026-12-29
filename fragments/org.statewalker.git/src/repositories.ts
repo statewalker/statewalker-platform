@@ -10,6 +10,7 @@ import {
   adapter,
   CommandFailure,
   type CommandScope,
+  childUri,
   declare,
   fail,
   type ServerOf,
@@ -142,7 +143,7 @@ export async function perform<O extends Operation>(
     if ("failure" in outcome) throw errorOf(outcome.failure, loan.met);
     // the working tree changed: its resources' views recompute
     for (const path of outcome.changed ?? [])
-      workspace.changed(`${root}/${path.replace(/^\/+/, "")}`);
+      workspace.changed(childUri(root, path.replace(/^\/+/, "")));
     return outcome.value as Value<O>;
   } finally {
     loans.delete(token);
