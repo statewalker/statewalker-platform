@@ -24,6 +24,10 @@ export const TYPESCRIPT_EDITOR = "TypeScriptEditor";
 export interface TypeScriptEditorProps {
   text: string;
   uri: string;
+  /** Another value once the file's base version may have moved. */
+  base?: string;
+  /** What Rename Symbol asks for, in the interface language. */
+  newName?: string;
 }
 
 /** Where something is in a file: an offset, and its 1-based line and column. */
@@ -81,6 +85,21 @@ export interface Definition extends Place {
   path?: string;
   uri?: string;
   lib?: string;
+}
+
+/** A place of the project that names a symbol. */
+export interface Reference extends Place {
+  path: string;
+  uri?: string;
+  /** Its line, as it is written. */
+  text: string;
+}
+
+/** A change of a text: what is between two offsets becomes `text`. */
+export interface TextEdit {
+  from: number;
+  to: number;
+  text: string;
 }
 
 const Uri = s.string({ description: "The file: resource://<mount>/<path>" });
@@ -230,5 +249,70 @@ export const DefinitionAt = command("definition", {
       }),
     ),
   }),
+  errors,
+});
+
+/** Every place that names the symbol at a position. */
+export const ReferencesAt = command("references", {
+  title: "Find References",
+  description:
+    "Lists the places of the project that use the name at a place in a TypeScript or JavaScript file.",
+  categories: ["Code"],
+  tags: ["code.inspect"],
+  keywords: ["usages", "uses", "callers", "javascript"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: PositionInput,
+  output: s.object({
+    references: s.array(
+      s.object({
+        ...PlaceSchema,
+        path: s.string(),
+        uri: s.string({ description: "The file, in the project" }),
+        text: s.string({ description: "Its line, as it is written" }),
+      }),
+    ),
+  }),
+  errors,
+});
+
+const Edits = s.array(s.object({ from: s.number(), to: s.number(), text: s.string() }));
+
+/** Renames the symbol at a position everywhere in the project. With `text` (an editor's unsaved
+ * text), that file is left to the editor: `edits` are its changes. */
+export const RenameSymbol = command("rename", {
+  title: "Rename Symbol",
+  description:
+    "Renames the name at a place in a TypeScript or JavaScript file, everywhere the project uses it.",
+  categories: ["Code"],
+  tags: ["code.change"],
+  keywords: ["refactor", "variable", "function", "javascript"],
+  access: "write",
+  expose: ["agent", "mcp"],
+  input: {
+    ...PositionInput,
+    name: s.string({ minLength: 1, maxLength: 200, description: "The new name" }),
+  },
+  output: s.object({
+    files: s.array(s.string(), { description: "The files changed, by their URIs" }),
+    edits: s.optional(Edits),
+  }),
+  errors: {
+    ...errors,
+    "not-a-name": s.object({ name: s.string() }, { description: '"{name}" is not a name' }),
+    "no-rename": s.object({}, { description: "What is there can't be renamed" }),
+    changed: s.object(
+      { file: s.string() },
+      { description: "{file} changed meanwhile, and nothing was renamed: try again" },
+    ),
+  },
+});
+
+/** How a file's text would be laid out: the changes an editor makes. */
+export const FormatText = command("format", {
+  title: "Format Document",
+  access: "read",
+  input: FileInput,
+  output: s.object({ edits: Edits }),
   errors,
 });

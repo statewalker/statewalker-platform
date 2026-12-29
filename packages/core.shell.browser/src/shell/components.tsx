@@ -13,6 +13,7 @@ import type {
   ClientRenderer,
   ComponentRender,
   DocumentOutline,
+  DocumentPlace,
   EditorTool,
   GoToPlace,
   InstanceContext,
@@ -28,13 +29,12 @@ import {
 } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { notifyError } from "../connection/index.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
 import { Chart } from "./chart.js";
 import { CopyValue } from "./copy-value.js";
 import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
-import { pageTabs } from "./page-tabs.js";
+import { openFile, pageTabs } from "./page-tabs.js";
 import { usePanelId, useTabId } from "./panel.js";
 import { pagePlaces } from "./places.js";
 import { ResultView } from "./result-view.js";
@@ -170,11 +170,8 @@ function domComponent(
         write: (prop: string, value: unknown) => void latest.current.write(prop, value),
         action: (name: string, ctx: Record<string, unknown> = {}) =>
           void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
-        open: (uri: string, options?: { newTab?: boolean }) =>
-          pageTabs.open(uri, { from: tab.current, ...options }).then(
-            () => undefined,
-            (e) => void notifyError(e),
-          ),
+        open: (uri: string, options: { newTab?: boolean; place?: DocumentPlace } = {}) =>
+          openFile(uri, { from: tab.current, ...options }),
         outline: (outline: DocumentOutline | undefined) =>
           pageOutlines.publish(panel.current, host, outline),
         tools: (tools: readonly EditorTool[] | undefined) =>

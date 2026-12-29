@@ -2,8 +2,9 @@
 // tests): a cross-origin isolated page (the application's hosting need, served by the devkit's
 // page server with COOP and COEP) frames a preview's session origin, PeerShare's session shell on
 // `ps-pv-test.localhost` (COEP and CORP on it), whose ServiceWorker asks the page, which answers
-// with `serveOutput`. The frame shows the output, loads its module, is isolated too, and shows a
-// rebuilt file after a reload. Chromium: `$CHROME`, else Chrome, else Playwright's own.
+// with `serveOutput`. The frame shows the output, loads its module, is isolated too, tells
+// its console, its errors and the breakpoint it reached, takes new styles in place, and shows a
+// rebuilt file after it loads itself again, where it was. Chromium: `$CHROME`, else Chrome, else Playwright's own.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
@@ -84,9 +85,46 @@ test("an isolated page frames the preview's session origin, which serves the out
   await frame?.waitForFunction(() => document.body.dataset.isolated !== undefined);
   expect(await frame?.evaluate(() => document.body.dataset.isolated)).toBe("true");
 
+  // what it told: the breakpoint of line 2, its console and its uncaught error, each where it is
+  const told = () =>
+    page.evaluate(() => (globalThis as unknown as { told: Record<string, string>[] }).told);
+  await expect
+    .poll(async () => (await told()).filter((m) => m.kind !== "path"), { timeout: 20_000 })
+    .toEqual([
+      { kind: "start", path: "/" },
+      { kind: "reached", at: "resource://w/web/main.js:2" },
+      {
+        kind: "log",
+        level: "log",
+        text: "started {n: 1}",
+        at: expect.stringMatching(/\/main\.js:2:\d+$/),
+      },
+      {
+        kind: "log",
+        level: "error",
+        text: "Uncaught Error: late",
+        at: expect.stringMatching(/\/main\.js:4:\d+$/),
+      },
+    ]);
+
+  // new styles, in the same document
+  const mark = () => (globalThis as { kept?: boolean }).kept;
+  await frame?.evaluate(() => {
+    (globalThis as { kept?: boolean }).kept = true;
+    location.hash = "#here";
+  });
+  const color = () => frame?.evaluate(() => getComputedStyle(document.body).color);
+  expect(await color()).toBe("rgb(1, 2, 3)");
+  await page.evaluate(() => (globalThis as unknown as { restyle(): void }).restyle());
+  await expect.poll(color, { timeout: 20_000 }).toBe("rgb(4, 5, 6)");
+  expect(await frame?.evaluate(mark)).toBe(true);
+
+  // a rebuilt page: another document, at the same place
   await page.evaluate(() => (globalThis as unknown as { rebuild(): Promise<void> }).rebuild());
+  await frame?.waitForSelector("#v:text('two')");
   frame = frameOf();
-  await frame?.waitForSelector("#v");
-  expect(await frame?.textContent("#v")).toBe("two");
-  expect(errors).toEqual([]);
+  expect(await frame?.evaluate(mark)).toBeUndefined();
+  expect(await frame?.evaluate(() => location.hash)).toBe("#here");
+  // the previewed page's own error alone, once in each document
+  expect(errors).toEqual(["Error: late", "Error: late"]);
 }, 120_000);

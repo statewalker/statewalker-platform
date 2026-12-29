@@ -83,6 +83,33 @@ it("a view's own controls are drawn in the toolbox while it is the one worked in
   expect(shown()).toBeUndefined();
 });
 
+it("a side panel's own tools show while it is in front, then the document's again", () => {
+  const tools = new Tools();
+  const document = [tool("save")];
+  const panel = [tool("commit", { key: "Ctrl+Enter" })];
+  const by = {};
+  tools.publish("editor", {}, document);
+  tools.publishPanel("git", by, panel);
+  // (as the toolbox hears of it)
+  let shown: () => readonly EditorTool[] | undefined = () => undefined;
+  tools.subscribe(() => {
+    const value = tools.current()?.value;
+    shown = () => value;
+  });
+  tools.inFront("editor", true);
+  expect(shown()).toBe(document);
+  tools.inFront("git", false);
+  expect(shown()).toBe(panel);
+  // the document worked in stays the one that panels follow, and the keys are the panel's
+  expect(tools.followed()).toBe("editor");
+  expect(tools.has("git")).toBe(true);
+  tools.inFront("explorer", false);
+  expect(shown()).toBe(document);
+  tools.inFront("git", false);
+  tools.retire(by);
+  expect(shown()).toBe(document);
+});
+
 it("the Edit menu always has Undo and Redo; an editor brings its own menus", () => {
   const menus = [
     { id: "file", title: "File", items: [{ title: "New", command: "new" }] },

@@ -17,6 +17,7 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
+import { baseMayMove, newBase } from "@statewalker/system.files/baseline";
 import { ID, TYPESCRIPT_EDITOR } from "./api.js";
 
 const EditorView = declare(ID).adapter<View<ViewRef>>("editor");
@@ -36,7 +37,7 @@ export const views = () => [
   viewType({
     type: EDITOR,
     fields: ["text"],
-    data: ["uri", "title", "status", "labels"],
+    data: ["uri", "title", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {
         conflict: await ctx.t(
@@ -44,21 +45,31 @@ export const views = () => [
           "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
         ),
         keepMine: await ctx.t("editor.keepMine", "Keep mine"),
+        newName: await ctx.t("editor.newName", "New name"),
         takeTheirs: await ctx.t("editor.takeTheirs", "Take theirs"),
       };
       const resource = ctx.workspace.resource(object.params.uri);
       object.data.uri = resource.uri;
       object.data.title = resource.path;
+      object.data.options = { base: newBase() };
       object.data.status ??= "";
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
+    on: [baseMayMove],
     watches: watchesOwn,
     autosave: "save",
     components: (object) => [
       column("root", ["head", "conflict", "body", "status"]),
       ...editorHead(bind("/title")),
       ...editorConflict(),
-      { id: "body", component: TYPESCRIPT_EDITOR, text: bind("/text"), uri: object.params.uri },
+      {
+        id: "body",
+        component: TYPESCRIPT_EDITOR,
+        text: bind("/text"),
+        base: bind("/options/base"),
+        uri: object.params.uri,
+        newName: bind("/labels/newName"),
+      },
       text("status", bind("/status"), "caption"),
     ],
     actions: {

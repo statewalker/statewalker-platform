@@ -122,12 +122,14 @@ import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import {
   chosenFor,
+  columnsTo,
   followMoves,
   homeInPlace,
   isWorkedIn,
   lastPane,
   moveEntries,
   moveTo,
+  opensBehind,
   oppositeOf,
   placingOrder,
   rememberChoice,
@@ -806,6 +808,7 @@ function Dock({
       api.addPanel({
         id,
         ...(half ? { initialWidth: half } : {}),
+        ...(opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
         component: "surface",
         title: titleOf(surfaceId, t, client),
         tabComponent: "surface",
@@ -823,6 +826,8 @@ function Dock({
       if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
         homePanel?.group.api.setSize({ width: homeWidth });
       sizeTo(api.getPanel(id), spot);
+      const added = api.getPanel(id);
+      if (added && !spot.editor && zoneOf(added) === "main") columnsTo(api);
     }
     for (const panel of api.panels)
       if (!ids.includes(panel.id)) {
@@ -1091,6 +1096,12 @@ function Stack({
   const shown = drawer && at(drawer);
   const inDrawer = drawer && shown?.find((id) => id === last[drawer]);
   const drawn = inDrawer ?? shown?.[0];
+  // the view in an open drawer is the one in front: its tools are shown, then the file's again
+  const over = drawer ? drawn : undefined;
+  useEffect(() => {
+    const at = over ?? active;
+    if (at) pageTools.inFront(at, false);
+  }, [over, active]);
   const sideAction = (side: Side): PhoneAction[] => {
     const there = at(side);
     const id = there.find((v) => v === last[side]) ?? there[0];

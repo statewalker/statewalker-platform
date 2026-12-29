@@ -105,6 +105,8 @@ const scenario = async (host: "workerd" | "cellb" | "browser") => {
     out.env = await cmd(t.Env);
     out.sandbox = await cmd(t.Sandbox);
     out.lent = await cmd(t.Lent);
+    // not in a tab, whose loaded Workers share its host's realm: it would stop with it (#820)
+    if (host !== "browser") out.stuck = await cmd(t.Stuck);
     out.stats1 = (await stats()).loaded;
 
     // a warm call, through the runtime: the edge, the runtime, the supervisor and its facet
@@ -176,6 +178,10 @@ for (const host of ["workerd", "cellb", "browser"] as const)
     expect(r.sandbox).toBe("hello from a sandbox");
     // its dynamic worker's own methods too, functions among their arguments (statewalker-platform#419)
     expect(r.lent).toBe("project package-a package-b refused");
+    // one that never yields is ended by its handle where the host can (statewalker-platform#819);
+    // workerd ends none, and its handle says so
+    if (host === "cellb") expect(r.stuck).toEqual({ ends: true, first: "ended", next: "anew" });
+    if (host === "workerd") expect(r.stuck).toEqual({ ends: false });
     expect(s1.code).toMatch(new RegExp(`^${ID.replaceAll(".", "\\.")}@[0-9a-f]{16}\\+loader$`));
     expect(s1.workers).toEqual([s1.code]);
     expect(r.afterRestart).toBe(2);

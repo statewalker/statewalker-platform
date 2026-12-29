@@ -87,6 +87,7 @@ export async function filesPageChecks(
   { browser, page, open, origin }: HostPage,
 ) {
   const { dragChecks } = await import("./drag.ts");
+  const { gitChecks } = await import("./git.ts");
   const { panesChecks } = await import("./panes.ts");
   const { phoneChecks } = await import("./phone.ts");
   console.log(
@@ -817,6 +818,11 @@ export async function filesPageChecks(
 
   console.log("\n25. Two file panes: a file opened from one shows in the other (#793)");
   await panesChecks(page, open);
+
+  console.log(
+    "\n26. A folder under git: its state in the files, the editor and the Git panel (#806)",
+  );
+  await gitChecks(page, open);
 
   console.log("\n23. On phones: iPhone 14 portrait and landscape, Pixel 7, with touch (#635)");
   await phoneChecks(browser, origin, `${root}data/`);

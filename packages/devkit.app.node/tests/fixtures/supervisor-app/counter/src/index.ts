@@ -79,6 +79,30 @@ export default class extends WorkerEntrypoint {
       const request = new Request("http://sandbox/", { method: "POST", body: "project" });
       return (await its.read(request, async (p) => new Response(`package-${p}`))).text();
     },
+    /** A dynamic worker that never yields, ended by its handle where the host can end one
+     * (`ends`); then the same id, whose code is loaded anew. */
+    stuck: async (ctx: Ctx) => {
+      const load = (body: string) =>
+        ctx.loader?.get("stuck", () => ({
+          compatibilityDate: "2026-11-01",
+          mainModule: "stuck.js",
+          modules: { "stuck.js": `export default { fetch: () => { ${body} } };` },
+        }));
+      const worker = load("while (true) {}");
+      if (!worker?.dispose) return { ends: false };
+      const its = worker
+        .getEntrypoint()
+        .fetch("http://sandbox/")
+        .then(
+          () => "answered",
+          () => "ended",
+        );
+      await new Promise((r) => setTimeout(r, 300));
+      worker.dispose();
+      const first = await its;
+      const next = load('return new Response("anew")')?.getEntrypoint().fetch("http://sandbox/");
+      return { ends: true, first, next: await (await next)?.text() };
+    },
   },
   { state },
 );
@@ -112,6 +136,11 @@ export const counterTokens = {
     input: s.object(key),
     output: s.nullable(s.string()),
   }),
+  Stuck: commandToken(`${ID}/stuck`, {
+    title: "Stuck",
+    input: s.object(key),
+    output: s.unknown(),
+  }),
   Lent: commandToken(`${ID}/lent`, { title: "Lent", input: s.object(key), output: s.string() }),
 };
 
@@ -141,6 +170,7 @@ export default defineFragment({
     command(t.Fired, async (ctx, { key }) => on(ctx, key).fired()),
     command(t.Env, async (ctx, { key }) => on(ctx, key).env()),
     command(t.Sandbox, async (ctx, { key }) => on(ctx, key).sandbox()),
+    command(t.Stuck, async (ctx, { key }) => on(ctx, key).stuck()),
     command(t.Lent, async (ctx, { key }) => on(ctx, key).lent()),
   ],
 });

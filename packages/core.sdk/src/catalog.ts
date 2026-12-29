@@ -17,7 +17,8 @@ export interface LayoutView {
   args?: Record<string, unknown>;
   zone?: "main" | "side" | "aside";
   /** Where it opens, as a view type says it (`ViewType.place`), in place of `zone`: beside another
-   * view, floating, with a size. The first wish that can be met, then the type's own. */
+   * view, floating, with a size. The first wish that can be met, then the type's own. A tab beside
+   * a view that opens with it opens behind that one. */
   place?: ViewPlace | readonly ViewPlace[];
 }
 

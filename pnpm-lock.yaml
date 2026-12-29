@@ -1075,6 +1075,9 @@ importers:
       '@statewalker/fragment.folder-sync':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.folder-sync
+      '@statewalker/fragment.git':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.git
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image
@@ -3872,6 +3875,9 @@ importers:
 
   fragments/org.statewalker.preview:
     dependencies:
+      '@lezer/javascript':
+        specifier: 'catalog:'
+        version: 1.5.6
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -4325,6 +4331,9 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/core.shell.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.shell.browser
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -4644,6 +4653,9 @@ importers:
 
   fragments/system.files:
     dependencies:
+      '@codemirror/autocomplete':
+        specifier: 'catalog:'
+        version: 6.20.4
       '@codemirror/commands':
         specifier: 'catalog:'
         version: 6.11.1
@@ -4665,6 +4677,9 @@ importers:
       '@codemirror/language':
         specifier: 'catalog:'
         version: 6.13.1
+      '@codemirror/merge':
+        specifier: 'catalog:'
+        version: 6.13.0
       '@codemirror/search':
         specifier: 'catalog:'
         version: 6.7.3

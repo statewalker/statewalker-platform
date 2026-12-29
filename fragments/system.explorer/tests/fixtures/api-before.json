@@ -176,6 +176,7 @@
       }
     }
   },
+  "EXPLORER_TYPE": "system.explorer/explorer",
   "EXPLORER_VIEW": "explorer",
   "FilesRefreshed": {
     "kind": "change",

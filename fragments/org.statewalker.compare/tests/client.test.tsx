@@ -27,6 +27,12 @@ Range.prototype.getClientRects = () =>
   Object.assign([], { item: () => null }) as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => new DOMRect();
 
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 afterEach(cleanup);
 
 const uri = "resource://p/notes.txt";
@@ -114,4 +120,14 @@ test("the View menu steps through the changes, when there are any", async () => 
   view.rerender(<FileComparison {...propsFor({ ...model, rev: 2 })} />);
   await screen.findByText("Both versions are the same.");
   await waitFor(() => expect(entry("next-change")?.enabled).toBe(false));
+});
+
+test("in a narrow panel the two versions are one text, what went above what came", async () => {
+  const width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(360);
+  page({ kind: "text", text: "one\ntwo\n" }, { kind: "text", text: "one\n2\n" });
+  const view = render(<FileComparison {...propsFor(model)} />);
+  await screen.findByText("Changes: 1");
+  expect(view.container.querySelectorAll(".cm-editor")).toHaveLength(1);
+  expect(view.container.querySelector(".cm-deletedChunk")?.textContent).toContain("two");
+  width.mockRestore();
 });

@@ -22,11 +22,11 @@ import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
-import { ID as PREVIEW, ShowPreview } from "@statewalker/fragment.preview/api";
+import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
-import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
+import { ID as EXPLORER, EXPLORER_TYPE, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
@@ -70,12 +70,14 @@ export const codeStudioApp: Application = {
   ],
   branding: { title: "Code studio", accent: "#4f46e5" },
   settings: {},
-  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  // its initial layout, as development environments have it: the files and their history at the
+  // start, the editors in the centre as files open, the running page at the end with the problems
+  // under it, and the chats behind it
   layout: [
-    { command: ShowExplorer.id },
-    { command: ShowPreview.id },
-    { command: ShowProblems.id },
-    { command: ShowHistory.id },
-    { command: ShowSessions.id },
+    { command: ShowExplorer.id, place: { zone: "side" } },
+    { command: ShowHistory.id, place: { beside: EXPLORER_TYPE, side: "tab" } },
+    { command: ShowPreview.id, place: { zone: "aside", width: 460 } },
+    { command: ShowSessions.id, place: { beside: PREVIEW_TYPE, side: "tab" } },
+    { command: ShowProblems.id, place: { beside: PREVIEW_TYPE, side: "below", height: 240 } },
   ],
 };

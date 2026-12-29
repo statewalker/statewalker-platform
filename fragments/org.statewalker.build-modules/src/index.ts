@@ -14,7 +14,7 @@ import type { server } from "./server.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
-const BUILDER = { id: ID, title: "Client modules", version: "1" };
+const BUILDER = { id: ID, title: "Client modules", version: "2" };
 const NATURE = { id: ID, title: "Web page", fragments: ["org.statewalker.build", ID] };
 
 export default defineFragment({
