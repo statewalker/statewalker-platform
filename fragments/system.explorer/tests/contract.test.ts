@@ -84,9 +84,11 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
       icon: "info",
       when: undefined,
     },
+  ]);
+  expect(own(api.FileInfo.id)).toEqual([
     {
       menu: api.CONTEXT_MENU,
-      title: "Properties",
+      title: "File Info",
       group: "about",
       key: undefined,
       icon: "info",
@@ -107,7 +109,7 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
     api.NewExplorer.id,
   ]);
   expect(of(api.CONTEXT_MENU, "about").sort()).toEqual([
-    api.Properties.id,
+    api.FileInfo.id,
     "system.files/configure-default-editor",
   ]);
   // the toolbar's buttons, then what its "…" menu holds

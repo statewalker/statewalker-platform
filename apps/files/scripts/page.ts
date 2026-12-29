@@ -718,11 +718,19 @@ export async function filesPageChecks(
   await page.setViewportSize({ width: 390, height: 800 });
   await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await row("welcome.md").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Properties", exact: true }).click();
+  await page.getByRole("menuitem", { name: "File Info", exact: true }).click();
+  const about = page.locator("[data-file-info]");
+  await about.getByText("resource://notes/welcome.md").waitFor();
+  await shot("18-file-info-phone");
+  await page.keyboard.press("Escape");
+  await about.waitFor({ state: "detached" });
+  await menu("View", "File Properties");
   await panel("properties").getByText("URI: resource://notes/welcome.md").waitFor();
   await shot("18-properties-phone");
   await page.setViewportSize({ width: 1280, height: 800 });
-  console.log("   context menu > Properties: the panel shows welcome.md, in front");
+  console.log(
+    "   context menu > File Info over the files; View > File Properties: its panel, in front",
+  );
 
   console.log(
     "\n22. The explorer by keys, F2 in place, the row's … menu, list mode and the breadcrumb",

@@ -16,7 +16,7 @@ vi.mock("@statewalker/core.shell.browser/connection", async (original) => ({
 
 import { pageThumbnails } from "@statewalker/core.shell.browser";
 import { readsContent } from "../client/content.js";
-import { FileDetails } from "../client/file-info.js";
+import { FileDetails, RowInfo } from "../client/file-info.js";
 import { FilePanel, FilesTree } from "../client/files-components.js";
 
 const A = "resource://notes/a.md";
@@ -223,6 +223,93 @@ it("offers the actions on the whole selection in the context menu", async () => 
   );
   fireEvent.click(screen.getByRole("menuitem", { name: "Compare" }));
   expect(ran()).toEqual([{ command: "t/compare", args: { uris: [A, B] } }]);
+});
+
+it("shows the marks and the words as the name leaves place, a sign always", () => {
+  const info = {
+    uri: A,
+    statuses: [{ severity: "changed", word: "Changed", text: "It changed.", sign: "M" }],
+    fields: [],
+    marks: [{ icon: "git-branch", title: "On main", text: "main", lines: [], actions: [] }],
+  } as never;
+  const at = (room: number) => {
+    const { container, unmount } = render(
+      <RowInfo info={info} name="a.md" room={room} statuses={{ show() {}, run() {} }} />,
+    );
+    const mark = container.querySelector("[data-mark] span");
+    const shown = [
+      !!container.querySelector("[data-sign=M]"),
+      !!container.querySelector("[data-mark]"),
+      !!mark && !mark.classList.contains("sr-only"),
+    ];
+    unmount();
+    return shown;
+  };
+  expect([0, 45, 200].map(at)).toEqual([
+    [true, false, false],
+    [true, true, false],
+    [true, true, true],
+  ]);
+});
+
+it("leaves out of the rows what is told in the details alone", async () => {
+  const mark = { icon: "git-branch", title: "On main", detail: true, lines: [], actions: [] };
+  known = [
+    {
+      uri: A,
+      statuses: [
+        { severity: "changed", word: "Changed", text: "It changed.", sign: "M", detail: true },
+      ],
+      fields: [],
+      marks: [mark],
+    },
+  ];
+  tree();
+  await settle();
+  expect(screen.queryByRole("button", { name: /^a\.md: / })).toBeNull();
+  shown(FileDetails, { uri: A, title: "a.md", info: "1" });
+  await settle();
+  expect(screen.getByText("It changed.")).toBeTruthy();
+  expect(screen.getByText("On main")).toBeTruthy();
+});
+
+it("shows all there is to know of a file over the list, from its context menu", async () => {
+  const about = {
+    uri: A,
+    name: "a.md",
+    icon: "file",
+    file: true,
+    lines: [{ title: "Size", value: "7 B" }],
+    labels: { open: "Open", copyPath: "Copy Path" },
+  };
+  run.mockImplementation(async (c: { id: string }) =>
+    c.id === "system.explorer/file-info"
+      ? about
+      : c.id === "system.files/info"
+        ? { files: known }
+        : { actions },
+  );
+  const { ran } = shown(FilePanel, {
+    folder: "resource://notes",
+    rows: [row(A)],
+    selection: [A],
+    info: "1",
+    menu: [{ command: "system.explorer/file-info", title: "File Info", icon: "info" }],
+  });
+  await settle();
+  fireEvent.contextMenu(screen.getByText("a.md"));
+  await settle();
+  fireEvent.click(screen.getByRole("menuitem", { name: "File Info" }));
+  await settle(); // the file's own lines, then what others know of it
+  await settle(300);
+  const dialog = screen.getByRole("dialog", { name: "a.md" });
+  expect(dialog.textContent).toContain("Size7 B");
+  expect(dialog.textContent).toContain("Two versions of it differ.");
+  expect(ran()).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  expect(ran()).toEqual([{ command: "system.files/open", args: { uri: A } }]);
+  await settle();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("tells everything in File Properties", async () => {

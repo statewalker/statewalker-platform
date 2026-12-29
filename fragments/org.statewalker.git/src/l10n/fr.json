@@ -214,5 +214,11 @@
   "version.close": "Fermer cette version",
   "version.compare": "Comparer avec le fichier actuel",
   "error.unknown-version": "{project} n'a pas de version « {version} »",
-  "error.not-a-version": "{uri} n'est dans aucune version ouverte comme dossier"
+  "error.not-a-version": "{uri} n'est dans aucune version ouverte comme dossier",
+  "settings.files-changes.title": "Modifications dans les panneaux de fichiers",
+  "settings.files-changes.description": "La lettre d'un fichier modifié, nouveau ou en conflit, et leur nombre dans un dossier",
+  "settings.files-colors.title": "Couleurs des noms de fichiers",
+  "settings.files-colors.description": "Les fichiers modifiés, nouveaux, en conflit et ignorés ont chacun leur couleur",
+  "settings.files-branch.title": "Branche dans les panneaux de fichiers",
+  "settings.files-branch.description": "La branche du dossier d'un dépôt, et où elle en est par rapport au dépôt distant"
 }

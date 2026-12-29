@@ -12,6 +12,7 @@ import {
   CollapseAll,
   Drop,
   EXPLORER_VIEW,
+  FileInfo,
   NewExplorer,
   NewPanel,
   OpenPanel,
@@ -25,6 +26,7 @@ import {
   ShowPanes,
   TITLE_MENU,
 } from "./api.js";
+import { aboutFile } from "./file-info.js";
 import { kindOf, type Located, locate, parentUri, within } from "./paths.js";
 import {
   EXPLORER_TYPE,
@@ -199,9 +201,16 @@ export const commands = () => [
           key: "Alt+Enter",
           icon: "info",
         },
-        { menu: CONTEXT_MENU, group: "about", order: 1, when: ANY, icon: "info" },
       ],
     },
+  ),
+
+  command(
+    FileInfo,
+    async (ctx, { uri }) =>
+      (await aboutFile(ctx, found(FileInfo, ctx, uri))) ?? fail(FileInfo, "not-found", { uri }),
+    // the page shows it over the files (client/file-info.tsx, `FileInfoPanel`)
+    { menu: { menu: CONTEXT_MENU, group: "about", order: 1, when: ANY, icon: "info" } },
   ),
 
   command(
