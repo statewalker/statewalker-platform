@@ -1,16 +1,31 @@
 # @statewalker/fragment.build-fragment
 
-Turns a project that holds a fragment's sources into an archive that a running application can install. It is a builder for `org.statewalker.build`, running esbuild-wasm (no native binary), so a fragment can be written, built and installed inside the platform, on every host, without Node or npm. An edit rebuilds only the half it belongs to, and a build that fails keeps the last good archive.
+Turns a project that holds a fragment's sources into a commit that a running application can install. It is a builder for `org.statewalker.build`, running esbuild-wasm (no native binary), so a fragment can be written, built and run inside the platform, on every host, without Node or npm. What it builds goes straight into a git repository of its own, with no output folder. An edit rebuilds only the half it belongs to, and a build that fails keeps the last good one.
 
 ## Provides
 
 <!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.build-fragment/<name>`)
+
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `release` | Build: Make a Stable Version | write |  | `refused` |
+| `run-here` | Build: Run It in This Workspace | write |  | `refused` |
+
+**Menu items and keys**
+
+- `run`: Make a Stable Version (`release`); Run in This Workspace (`run-here`)
+
 **Adapters and resource views**
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.build-fragment/state` | workspace | any |  |
 | `org.statewalker.build/builder` | workspace | any |  |
+
+**Default path rules**
+
+- `resource://**/.git-dist`: hidden for agents
 
 **Halves**
 
@@ -19,7 +34,7 @@ Turns a project that holds a fragment's sources into an archive that a running a
 
 **Requires**
 
-`org.statewalker.build/build` (command)
+`org.statewalker.build/build` (command), `system.fragments/builds` (adapter)
 <!-- provides:end -->
 
 The builder has the id `org.statewalker.build-fragment`. A project's manifest names it, with these options:
@@ -38,19 +53,22 @@ The project follows the layout of a fragment:
 | `src/server.ts` | The server half, when `package.json` has a `./server` entry |
 | The definition's `client.source` | The client half, and its styles |
 
-The archive is the folder `archive` of the project's output folder: `fragment.json`, `runtime.js`, and `server.js`, `client.js` and `client.css` when the fragment has them. [Loading fragments at run time](../../docs/reference/run-time-loading.md#the-manifest) describes the manifest.
+Each build is a commit in the project's hidden folder `.git-dist`, a bare git repository that has nothing to do with the sources' own: `fragment.json`, `runtime.js`, and `server.js`, `client.js` and `client.css` when the fragment has them. [Builds of a project](../../docs/reference/fragment-repositories.md#builds-of-a-project) says what stays there and how it runs. [Loading fragments at run time](../../docs/reference/run-time-loading.md#the-manifest) describes the manifest.
 
+- **`run-here`** asks the workspace's owner to run the project's builds here. The owner agrees once, in the Fragments view, and each new build then replaces the one that runs.
+- **`release`** builds the project and keeps the result as a stable version, tagged `<id>@<version>`. All the sources have to be committed, and the version's manifest names their commit.
 - **It runs the definition alone, and apart.** The built runtime half is loaded in a Worker of its own, with no bindings and no network, which answers what the fragment declares: its commands, what it requires, its admin commands. None of the project's code runs with the host's authority. A definition that fails there fails the build.
 - **It reads the id from the text.** The fragment's id and its client half's `source` have to be strings in `src/index.ts` or `src/api.ts`, or constants set to one, else the build says so.
-- **It installs nothing.** Installing runs the code with the runtime's authority, so it stays a step of the runtime's owner.
+- **It installs nothing by itself.** Running the code gives it the runtime's authority, so the runtime's owner decides.
 
 ## Requires
 
 - `@statewalker/fragment.build` (`Build`, `Builder`, `./builder`), and `@statewalker/fragment.build-bundle` (`./esbuild`): a host other than Node sets esbuild up in its entry, as for that builder.
+- `@statewalker/system.fragments` (`FragmentBuilds`), which writes the repository of builds, and `@statewalker/fragment.git` (`GetStatus`, `ListRemotes`), which says what the sources' last commit is.
 - `@statewalker/core.sdk/archive`: what an archive holds, which the devkit's Node tooling follows too.
 - `tailwindcss`, for the styles of a client half, and `@statewalker/webrun-bundler`, `@statewalker/webrun-builder`, `@statewalker/webrun-files`.
-- A Worker Loader on the host, to run the definition. Without one the archive is built, but does not say the commands, the requirements and the declared permissions, and a warning says so.
-- To install the archive, a host with an archive store and a Worker Loader ([loading fragments at run time](../../docs/reference/run-time-loading.md)).
+- A Worker Loader on the host, to run the definition. Without one the fragment is built, but does not say the commands, the requirements and the declared permissions, and a warning says so.
+- To run a build, a host with an archive store and a Worker Loader ([loading fragments at run time](../../docs/reference/run-time-loading.md)).
 
 ## Use
 
@@ -58,6 +76,7 @@ Write the fragment as a project and name the builder in its manifest:
 
 ```ts
 import { Build } from "@statewalker/fragment.build/api";
+import { Release, RunHere } from "@statewalker/fragment.build-fragment/api";
 import { WriteFile } from "@statewalker/system.files/api";
 
 // app: a test application with this fragment and those it requires
@@ -81,26 +100,32 @@ export default defineFragment({ id: ID, contributes: [command(Ping, async () => 
 `);
 
 await app.run(Build, { project: "ping" });
-// build/archive/fragment.json and build/archive/runtime.js
+// ping/.git-dist has a commit with fragment.json and runtime.js
+await app.run(RunHere, { project: "ping" }); // asks the owner to run it here, as it is built
+
+// once the sources are committed to the project's own git repository:
+await app.run(Release, { project: "ping" });
+// { id: "org.example.ping", version: "1.0.0", commit, source, repository }
 ```
 
-The runtime's owner then reads `fragment.json` and the modules it names, and calls `uploadArchive({ manifest, files })` and `install("org.example.ping")` on the runtime. After an edit, `upgradeFragment("org.example.ping")` takes the new archive and keeps the data.
+In the application, both commands are in the Run menu.
 
 ## Test
 
 `pnpm test`:
 
-- **The archive**: the sources of `org.statewalker.hello` give the `fragment.json` that Node's tooling makes, but for the hashes, sizes and commit. A client half gets its styles.
-- **Edits**: each half rebuilt alone, a failed half's error at its file and line, the last good archive kept.
+- **The build**: the sources of `org.statewalker.hello` give the `fragment.json` that Node's tooling makes, but for the hashes, sizes and commit. A client half gets its styles.
+- **Edits**: each half rebuilt alone, a failed half's error at its file and line, the last good build kept.
+- **The repository**: each build a commit that git's own tools read and check, the one before it gone, the same build again no new commit; a stable version made of committed sources alone, kept whatever is built after it.
 - **Refusals**: a computed id, a platform module the host does not share, a project that is no fragment, a definition that fails. None of the project's code runs in the host.
 
-`apps/code-studio`'s `tests/installs.test.ts` builds `org.statewalker.hello` in the application, installs it, runs its command and upgrades it after an edit, on workerd and on CellB.
+`apps/code-studio`'s `tests/installs.test.ts` builds `org.statewalker.hello` in the application and runs it with the owner's one consent; an edit is built and replaces it, the data kept, on workerd and on CellB.
 
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`system.files`](../system.files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.fragments`](../system.fragments).
 - Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

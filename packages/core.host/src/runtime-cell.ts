@@ -99,7 +99,11 @@ import {
   compareVersions,
   contribute,
   type FilesSpec,
+  Fragments,
+  type FragmentsApi,
   fillParams,
+  type HostFragment,
+  type InstalledArchive,
   type InviteRecord,
   type InviteState,
   instanceName,
@@ -115,11 +119,14 @@ import {
   mountPointOf,
   PageFiles,
   Peers,
+  PLATFORM_VERSION,
   type Principal,
   providedIds,
   type Question,
   type QuestionAnswer,
   type Registry,
+  type ReleaseOrigin,
+  type ReleaseToInstall,
   ResourceView,
   type RuntimeApi,
   type RuntimeEvent,
@@ -181,6 +188,7 @@ import {
   type ArchiveEntry,
   repositoryVersion,
   STORE_OBJECT,
+  type StoredArchive,
   type UploadedArchive,
 } from "./archive-store.js";
 import {
@@ -260,6 +268,12 @@ export interface ResolvedFragment {
   version: string;
   /** The archive's hash in the store (archive-store.ts `archiveHash`). */
   archive: string;
+  /** Where the release was read; absent for an archive its owner uploaded. */
+  origin?: ReleaseOrigin;
+  /** Its manifest's `dataVersion`. */
+  data?: number;
+  /** What a rollback goes back to: its archive is kept until the next update. */
+  previous?: Omit<ResolvedFragment, "previous">;
 }
 
 /** What `exportRuntime` gives and `importRuntime` takes: a stored format. */
@@ -309,11 +323,15 @@ export interface Repository {
  * runtime's code holds the compiled-in catalog and the runtime halves of the archives it has
  * installed, so a change of its repository version needs new code. `reload` names the new
  * repository; the supervisor starts the runtime on its code once the call that changed it
- * returns, and calls `settle`, which applies the change (`RuntimeCell.settle`). Without a port,
- * the host runs only its compiled-in catalog.
+ * returns, and calls `settle`, which applies the change (`RuntimeCell.settle`). A change made in no
+ * call (a view's action, over a page's connection) says with `apply` that it may start. Without a
+ * port, the host runs only its compiled-in catalog.
  */
 export interface RepositoryPort {
-  reload(repository: Repository): Promise<void>;
+  /** `acting`: a view's action runs, and the code waits for `apply` if no call asked for it. */
+  reload(repository: Repository, acting?: boolean): Promise<void>;
+  /** Starts the code last asked for, unless a call runs, whose end does. */
+  apply(): Promise<void>;
 }
 
 /** A change of configuration that waits for the runtime's next code (`RuntimeCell.settle`): its
@@ -321,10 +339,23 @@ export interface RepositoryPort {
 interface PendingChange {
   config: RuntimeConfig;
   /** Released once the change applies (an upgrade's previous archive). */
-  release: { id: string; archive: string }[];
+  release: UsedArchive[];
   /** Released if it doesn't (the archive an install or an upgrade marked used). */
-  revert: { id: string; archive: string }[];
+  revert: UsedArchive[];
 }
+
+/** An archive this runtime used. One read from a repository (`drop`) leaves the store with its last
+ * use: it can be read again. */
+interface UsedArchive {
+  id: string;
+  archive: string;
+  drop?: boolean;
+}
+const usedArchive = (id: string, { archive, origin }: Omit<ResolvedFragment, "previous">) => ({
+  id,
+  archive,
+  ...(origin ? { drop: true } : {}),
+});
 
 /** Brings a stored document (a configuration, an export) to this platform's format. */
 function migrate<T extends { formatVersion?: number }>(doc: T, what: string): T {
@@ -507,6 +538,7 @@ const RUNTIME_PROVIDED = new Set([
   Vault.id,
   Access.id,
   Members.id,
+  Fragments.id,
   Jobs.id,
 ]);
 
@@ -1087,6 +1119,9 @@ export class RuntimeCell {
     const active = this.#assemble(config);
     const previous = this.#fragmentIdsOf(this.kv.get<RuntimeConfig>("config"));
     this.kv.put("config", config);
+    // what its data is written by stays known once the fragment left, as its data does
+    for (const [id, { data }] of Object.entries(config.resolved ?? {}))
+      if (data && data > this.#dataOf(id)) this.kv.put(`dataVersion/${id}`, data);
     // the fragments that left: their commands fail as removed (`run`); one back is no longer
     const now = this.fragmentIds(config);
     const left = [
@@ -1643,7 +1678,7 @@ export class RuntimeCell {
   /** Installs fragments found only in the archive store, on a supervised host: their code is not
    * in this runtime's yet, so the change waits for the next code (`settle`), which the supervisor
    * starts once this call returns. Several are one change: one repository version. */
-  async #installLoaded(archives: ArchiveEntry[]) {
+  async #installLoaded(archives: (ArchiveEntry & Pick<ResolvedFragment, "origin" | "data">)[]) {
     const store = this.#store();
     const { owner, id: runtime } = this.config;
     if (this.kv.get("pending"))
@@ -1659,12 +1694,24 @@ export class RuntimeCell {
     const todo = archives.filter(
       (a) => this.config.resolved?.[a.id]?.archive !== a.hash || !this.#includes(this.config, a.id),
     );
-    if (!todo.length) return this.fragmentIds();
-    const used: { id: string; archive: string }[] = [];
+    // but come from where the owner says now: a development build may be what a stable version is
+    const moved = (config: RuntimeConfig) => {
+      const resolved = { ...config.resolved };
+      for (const { id, origin } of archives.filter((a) => !todo.includes(a)))
+        if (origin) resolved[id] = { ...(resolved[id] as ResolvedFragment), origin };
+      return { ...config, resolved };
+    };
+    if (!todo.length) {
+      this.kv.put("config", moved(this.config));
+      return this.fragmentIds();
+    }
+    // one it had before its last update is used already
+    const held = (a: ArchiveEntry) => this.config.resolved?.[a.id]?.previous?.archive === a.hash;
+    const used: UsedArchive[] = [];
     try {
       for (const a of todo) {
         await store?.call("use", [owner, runtime, a.id, a.hash]);
-        used.push({ id: a.id, archive: a.hash });
+        if (!held(a)) used.push(usedArchive(a.id, { ...a, archive: a.hash }));
       }
       // read again after the awaits, and written with none between (see install): another
       // change may have started meanwhile
@@ -1675,7 +1722,7 @@ export class RuntimeCell {
       await this.#releaseAll(owner, used);
       throw e;
     }
-    const config = structuredClone(this.config);
+    const config = structuredClone(moved(this.config));
     const release: PendingChange["release"] = [];
     const revert: PendingChange["revert"] = [];
     for (const a of todo) {
@@ -1684,11 +1731,29 @@ export class RuntimeCell {
       if (!config.overlay.add.includes(a.id)) config.overlay.add.push(a.id);
       // the owner installing a fragment is the consent Ask waits for
       config.consent = { ...config.consent, [a.id]: "allow" };
-      const previous = config.resolved?.[a.id]?.archive;
-      config.resolved = { ...config.resolved, [a.id]: { version: a.version, archive: a.hash } };
-      if (previous && previous !== a.hash) release.push({ id: a.id, archive: previous });
-      if (previous !== a.hash) revert.push({ id: a.id, archive: a.hash });
+      const { previous, ...before }: Partial<ResolvedFragment> = config.resolved?.[a.id] ?? {};
+      const next: ResolvedFragment = {
+        version: a.version,
+        archive: a.hash,
+        ...(a.origin ? { origin: a.origin } : {}),
+        ...(a.data ? { data: a.data } : {}),
+      };
+      if (before.archive !== a.hash) {
+        // what an owner uploaded is theirs to upload again; a release's is kept for a rollback, and
+        // stays while development builds come and go
+        const kept = before.origin?.development
+          ? previous
+          : a.origin && before.archive
+            ? (before as ResolvedFragment)
+            : undefined;
+        if (kept && kept.archive !== a.hash) next.previous = kept;
+        for (const old of [before as ResolvedFragment, previous])
+          if (old?.archive && old.archive !== next.previous?.archive && old.archive !== a.hash)
+            release.push(usedArchive(a.id, old));
+      } else if (previous) next.previous = previous;
+      config.resolved = { ...config.resolved, [a.id]: next };
     }
+    revert.push(...used.filter((u) => this.config.resolved?.[u.id]?.archive !== u.archive));
     await this.#pend({ config, release, revert });
     // its fragments once the new code applies the change (`settle`), which may add those they require
     const now = this.fragmentIds();
@@ -1698,11 +1763,9 @@ export class RuntimeCell {
   /** Records `change` to apply on the runtime's next code, and asks the supervisor for it. */
   async #pend(change: PendingChange) {
     this.kv.put("pending", change);
+    this.kv.delete("failed");
     try {
-      await this.#repository?.reload({
-        owner: change.config.owner,
-        resolved: change.config.resolved ?? {},
-      });
+      await this.#askFor(change.config);
     } catch (e) {
       this.kv.delete("pending");
       await this.#releaseAll(change.config.owner, change.revert);
@@ -1719,15 +1782,36 @@ export class RuntimeCell {
 
   /** The runtime's repository changed: on a supervised host, its code follows. */
   async #reload() {
-    if (!this.#repository) return;
-    const { owner, resolved } = this.config;
-    await this.#repository.reload({ owner, resolved: resolved ?? {} });
+    await this.#askFor(this.config);
   }
 
-  async #releaseAll(owner: string, archives: { id: string; archive: string }[]) {
+  /** Asks the supervisor for the code of `config`. It starts once the call that asked returns; the
+   * one a view's action asked for, once no action runs. */
+  async #askFor({ owner, resolved }: RuntimeConfig) {
+    const supervisor = this.#repository;
+    if (!supervisor) return;
+    const views = this.#hubObject;
+    await supervisor.reload({ owner, resolved: resolved ?? {} }, !!views?.acting);
+    void (async () => {
+      await views?.idle();
+      await new Promise((sent) => setTimeout(sent, 100)); // the action's answer, to its page
+      await supervisor.apply();
+    })().catch(() => {}); // the next call starts it
+  }
+
+  /** Records why the change that waited did not apply: whoever asked in a view's action is gone. */
+  #failed(e: unknown): unknown {
+    this.kv.put("failed", e instanceof Error ? e.message : String(e));
+    return e;
+  }
+
+  async #releaseAll(owner: string, archives: UsedArchive[]) {
     const store = this.#store();
-    for (const { id, archive } of archives)
+    for (const { id, archive, drop } of archives) {
       await store?.call("release", [owner, this.config.id, id, archive]);
+      // refused while another runtime of the owner uses it
+      if (drop) await store?.call("remove", [owner, id, archive]).catch(() => {});
+    }
   }
 
   /**
@@ -1750,14 +1834,16 @@ export class RuntimeCell {
         (await repositoryVersion(pending.config.resolved ?? {}))
     ) {
       await this.#releaseAll(pending.config.owner, pending.revert);
-      throw new Error(`${this.config.id}: its new code did not load; the change is not applied`);
+      throw this.#failed(
+        new Error(`${this.config.id}: its new code did not load; the change is not applied`),
+      );
     }
     try {
       this.#commit(pending.config);
     } catch (e) {
       await this.#releaseAll(pending.config.owner, pending.revert);
       await this.#reload();
-      throw e;
+      throw this.#failed(e);
     }
     await this.#releaseAll(pending.config.owner, pending.release);
     return this.fragmentIds();
@@ -1888,6 +1974,7 @@ export class RuntimeCell {
       for (const f of named.filter((f) => !fragments.includes(f))) {
         if (!(this.kv.get<string[]>("instances") ?? []).includes(f)) continue;
         await this.#env.FRAGMENT.getByName(`${this.config.id}/${f}`).call("purge", []);
+        this.kv.delete(`dataVersion/${f}`);
         // recorded at once, so a failure further on leaves an exact record and a retry finishes
         this.kv.put(
           "instances",
@@ -1912,14 +1999,13 @@ export class RuntimeCell {
     // never one in use unmarked
     // the runtime's code follows its repository (a supervised host)
     await this.#reload();
-    const store = this.#store();
-    for (const f of left)
-      await store?.call("release", [
-        config.owner,
-        config.id,
-        f,
-        config.resolved?.[f]?.archive as string,
-      ]);
+    await this.#releaseAll(
+      config.owner,
+      left.flatMap((f) => {
+        const now = config.resolved?.[f];
+        return [now, now?.previous].flatMap((r) => (r ? [usedArchive(f, r)] : []));
+      }),
+    );
   }
 
   /** The fragments `id` names: itself, or a feature's own includes (its features' too). */
@@ -2983,6 +3069,11 @@ export class RuntimeCell {
    * (its data is kept). */
   async consent(fragmentId: string, decision: Consent) {
     if (!this.#catalog.fragments.has(fragmentId)) throw new Error(`No fragment "${fragmentId}"`);
+    return this.#decide(fragmentId, decision);
+  }
+
+  /** `consent`, also for a fragment that this host does not have yet. */
+  async #decide(fragmentId: string, decision: Consent) {
     if (!CONSENTS.includes(decision))
       throw new Error(`Not a consent: "${String(decision)}" (allow, ask, block)`);
     const config = this.config;
@@ -3165,6 +3256,169 @@ export class RuntimeCell {
       } catch (e) {
         console.error("A listener of the members failed:", e);
       }
+  }
+
+  /** The highest `dataVersion` that wrote fragment `id`'s data here. */
+  #dataOf(id: string): number {
+    return this.kv.get<number>(`dataVersion/${id}`) ?? 1;
+  }
+
+  /** The `Fragments` adapter: the fragments read as a member, changed with the owner's own token. */
+  #fragmentsApi(): FragmentsApi {
+    const member = (caller?: string) => {
+      if (caller) this.#callerSubject(caller);
+    };
+    const owns = (method: string, caller?: string) => {
+      if (!caller) throw new AuthError(401, "No caller");
+      const { id, owner } = this.config;
+      const peer = this.#peerOf.get(caller);
+      const who = this.#authorize(caller, id, method, "admin", peer ? { peer } : {});
+      if (who.agent !== undefined)
+        throw new AuthError(403, `${who.user}'s agent may not ${method} in ${id}`, who.user);
+      if (who.user !== owner && !who.teams.includes(owner))
+        throw new AuthError(403, `Only the owner of ${id} may ${method}`, who.user);
+    };
+    const installed = async (
+      id: string,
+      { version, archive, origin }: Omit<ResolvedFragment, "previous">,
+    ): Promise<InstalledArchive> => {
+      const stored = (await this.#store()?.call("get", [this.config.owner, id, archive, []])) as
+        | StoredArchive
+        | undefined;
+      const manifest = stored?.manifest.manifest;
+      return {
+        version,
+        archive,
+        ...(origin ? { origin } : {}),
+        ...(manifest ? { manifest } : {}),
+      };
+    };
+    /** Throws unless the owner's consent to the development builds of a repository covers it. */
+    const follows = async (releases: ReleaseToInstall[]) => {
+      for (const { archive, origin } of releases) {
+        const id = "hash" in archive ? archive.id : archive.manifest.id;
+        const now = this.config.resolved?.[id];
+        const its = now?.origin;
+        if (!its?.development || !origin?.development || its.repository !== origin.repository)
+          throw new AuthError(401, `Nobody asked for "${id}"`);
+        const had = (await installed(id, now as ResolvedFragment)).manifest?.permissions.enforced;
+        if ("hash" in archive || !("permissions" in archive.manifest))
+          throw new AuthError(403, `"${id}" does not say what it asks the host for`);
+        const { bindings } = archive.manifest.permissions.enforced;
+        const more = bindings.filter((b) => !had?.bindings.includes(b));
+        if (more.length)
+          throw new AuthError(403, `"${id}" asks the host for more now: ${more.join(", ")}`);
+      }
+    };
+    return {
+      platform: PLATFORM_VERSION,
+      installs: !!this.#repository && !!this.#env.STORE,
+      list: async (o) => {
+        member(o?.caller);
+        const { resolved = {} } = this.config;
+        const present = new Set([...this.fragmentIds(), ...this.sidecarIds()]);
+        const out: HostFragment[] = [];
+        for (const id of [...this.#catalog.fragments.keys()].sort()) {
+          const fragment = this.#catalog.fragments.get(id);
+          const { previous, ...now }: Partial<ResolvedFragment> = resolved[id] ?? {};
+          const release = now.archive ? await installed(id, now as ResolvedFragment) : undefined;
+          const version = release?.version ?? fragment?.version;
+          out.push({
+            id,
+            title: fragment?.title ?? id,
+            ...(version ? { version } : {}),
+            present: present.has(id),
+            ...(release
+              ? {
+                  installed: {
+                    ...release,
+                    ...(previous ? { previous: await installed(id, previous) } : {}),
+                  },
+                }
+              : {}),
+          });
+        }
+        return out;
+      },
+      failed: (o) => {
+        member(o?.caller);
+        return this.kv.get<string>("failed");
+      },
+      blocked: (o) => {
+        member(o?.caller);
+        return Object.entries(this.config.consent ?? {})
+          .filter(([, consent]) => consent === "block")
+          .map(([id]) => id)
+          .sort();
+      },
+      install: async (releases, { caller } = {}) => {
+        if (caller) owns("install", caller);
+        else await follows(releases);
+        return this.#installReleases(releases);
+      },
+      remove: async (id, { caller, deleteData }) => {
+        owns("remove", caller);
+        // what a release says it needs, which its code need not ask for
+        const needed: string[] = [];
+        for (const [other, now] of Object.entries(this.config.resolved ?? {}))
+          if (other !== id && this.#includes(this.config, other)) {
+            const { manifest } = await installed(other, now);
+            if (manifest?.requires?.some((r) => r.fragment === id)) needed.push(other);
+          }
+        if (needed.length)
+          throw new Error(`Fragment "${id}" is required by "${needed.join('", "')}"`);
+        return this.remove(id, { deleteData: !!deleteData });
+      },
+      block: async (id, blocked, { caller }) => {
+        owns("consent", caller);
+        await this.#decide(id, blocked ? "block" : "ask");
+      },
+    };
+  }
+
+  /** Stores the archives of `releases` and installs them as one change, or neither. */
+  async #installReleases(releases: ReleaseToInstall[]): Promise<string[]> {
+    const store = this.#store();
+    if (!store || !this.#repository)
+      throw new Error("This host runs only the fragments it was built with");
+    const { owner } = this.config;
+    const entries: (ArchiveEntry & Pick<ResolvedFragment, "origin" | "data">)[] = [];
+    const stored: UsedArchive[] = [];
+    try {
+      for (const { archive, origin } of releases) {
+        let at: { id: string; hash: string };
+        if ("hash" in archive) at = archive;
+        else {
+          const id = archive.manifest.id;
+          const before = (await store.call("list", [owner, id])) as ArchiveEntry[];
+          at = (await store.call("put", [owner, archive])) as ArchiveEntry;
+          if (!before.some((b) => b.hash === at.hash))
+            stored.push({ id: at.id, archive: at.hash, drop: true });
+        }
+        const { id, hash } = at;
+        const kept = (await store.call("get", [owner, id, hash, []])) as StoredArchive | undefined;
+        if (!kept) throw new Error(`No archive ${id}@${hash} in the store`);
+        if (this.#catalog.fragments.has(id) && !this.config.resolved?.[id])
+          throw new Error(`"${id}" is one of the host's own fragments: no release replaces it`);
+        const data = kept.manifest.manifest?.dataVersion ?? 1;
+        if (data < this.#dataOf(id))
+          throw new Error(
+            `"${id}" ${kept.manifest.version} cannot read the data that a later version wrote here`,
+          );
+        entries.push({
+          id,
+          version: kept.manifest.version,
+          hash,
+          runtimes: [],
+          data,
+          ...(origin ? { origin } : {}),
+        });
+      }
+      return await this.#installLoaded(entries);
+    } catch (e) {
+      await this.#releaseAll(owner, stored);
+      throw e;
+    }
   }
 
   /** The `Members` adapter: the access list read as a member, changed as `share` is at the entry
@@ -4090,6 +4344,15 @@ export class RuntimeCell {
     // The access list, for the commands and views that show and change it (system.members).
     const members = this.#membersApi();
     registry.add({ id: Members.id, level: "workspace", source: "runtime", create: () => members });
+
+    // The fragments, for the commands that show, install and remove them (system.fragments).
+    const fragments = this.#fragmentsApi();
+    registry.add({
+      id: Fragments.id,
+      level: "workspace",
+      source: "runtime",
+      create: () => fragments,
+    });
 
     // The job index (statewalker/statewalker-root#880): the jobs a caller sees, follows, cancels.
     const jobs = this.#jobsApi();

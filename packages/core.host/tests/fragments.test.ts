@@ -1,0 +1,305 @@
+// The runtime's fragments for the commands that install them (`Fragments`,
+// statewalker/statewalker-root#966): exactly the releases it is given, as one change, each with
+// where it came from; the owner's own token alone; what it was before an update kept for a rollback.
+// Over a stand-in for the supervisor, which starts the runtime again on its new code.
+
+import { DatabaseSync } from "node:sqlite";
+import {
+  type AnyFragment,
+  type Application,
+  adapterToken,
+  command,
+  commandToken,
+  defineFragment,
+  Fragments,
+  type HostFragment,
+  newCatalog,
+  provide,
+  type ReleaseToInstall,
+} from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
+import { asAgent, issueToken } from "@statewalker/core.sdk/access/tokens";
+import {
+  archiveFile,
+  archiveFiles,
+  type BuiltArchive,
+  fragmentManifest,
+} from "@statewalker/core.sdk/archive";
+import { s } from "@statewalker/core.sdk/schema";
+import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { expect, test } from "vitest";
+import { type ArchiveEntry, ArchiveStoreCell, type Repository, RuntimeCell } from "../src/index.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: a reply's value is any JSON
+type Json = any;
+
+const keys = generateKeypair();
+const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
+const [AUTH_PUBLIC_KEY, secret] = [hex(keys.publicKey), hex(keys.secretKey)];
+const [alice, bob] = [issueToken(secret, "alice"), issueToken(secret, "bob")];
+const RT = "alice/app";
+
+// open to every member and agent, so that what refuses them is the adapter, not the command
+const json = s.json<Record<string, unknown>>({ type: "object" });
+const Do = commandToken("org.example.host/do", {
+  title: "Do",
+  access: "read",
+  expose: ["agent"],
+  input: json,
+  output: s.json<unknown>({}),
+});
+const refused = ({ message, status }: AuthError) => ({ message, status: status ?? 500 });
+const host = {
+  ...defineFragment({
+    id: "org.example.host",
+    title: "Host",
+    contributes: [
+      command(Do, async (ctx, { op, args = [] }) => {
+        // biome-ignore lint/suspicious/noExplicitAny: whichever method the test names
+        const api = ctx.get(Fragments) as any;
+        // as a builder calls it, for nobody
+        if (op === "follow") return await api.install((args as never[])[0] as never).catch(refused);
+        if (typeof api[op as string] !== "function") return api[op as string];
+        try {
+          return (await api[op as string](...(args as unknown[]), { caller: ctx.caller })) ?? null;
+        } catch (e) {
+          if (e instanceof AuthError && op !== "install") throw e;
+          return refused(e as AuthError);
+        }
+      }),
+    ],
+  }),
+  version: "3.0.0",
+} as AnyFragment;
+const app: Application = { id: "org.example.app", version: "1.0.0", fragments: [host.id] };
+
+const Said = adapterToken<string>("org.example.b/said");
+/** What the archives' code defines, as the supervisor would load it. */
+const definitions: Record<string, AnyFragment> = {
+  "org.example.a": defineFragment({ id: "org.example.a", title: "A", requires: [Said] }),
+  "org.example.b": defineFragment({
+    id: "org.example.b",
+    title: "B",
+    contributes: [provide(Said, { level: "workspace", create: () => "said" })],
+  }),
+};
+async function release(
+  id: string,
+  version: string,
+  dataVersion = 1,
+  code = `export default "${id}@${version}";`,
+): Promise<ReleaseToInstall> {
+  const runtime = await archiveFile("runtime", { code, imports: [], optional: [] });
+  const facts = { id, server: true };
+  const archive: BuiltArchive = {
+    manifest: fragmentManifest({
+      pkg: { name: id, version, statewalker: { dataVersion } },
+      facts,
+      files: archiveFiles(facts, { runtime }),
+    }),
+    files: { "runtime.js": code },
+  };
+  return {
+    archive,
+    origin: { repository: "https://example.org/r", commit: version, manifest: "m" },
+  };
+}
+
+function storage() {
+  const db = new DatabaseSync(":memory:");
+  const exec = (query: string, ...bindings: unknown[]) => {
+    const rows = db.prepare(query).all(...(bindings as never[]));
+    return { toArray: () => rows as Record<string, unknown>[] };
+  };
+  return { sql: { exec }, transactionSync: <T>(f: () => T) => f() } as never;
+}
+
+async function setUp({ supervised = true } = {}) {
+  const kept = storage();
+  const store = new ArchiveStoreCell(storage());
+  const stub = (cell?: object) => ({
+    getByName: () => ({
+      call: async (method: string, args: unknown[]) =>
+        // biome-ignore lint/suspicious/noExplicitAny: a stand-in for any object
+        structuredClone(await (cell as any)?.[method]?.(...args)),
+    }),
+  });
+  const env = { AUTH_PUBLIC_KEY, PROFILE: stub(), FRAGMENT: stub(), STORE: stub(store) } as never;
+  let wanted: Repository | undefined;
+  const start = (loaded: string[]) =>
+    new RuntimeCell(
+      kept,
+      env,
+      newCatalog([app], [host, ...loaded.map((id) => definitions[id] as AnyFragment)]),
+      undefined,
+      supervised
+        ? {
+            reload: async (r) => {
+              wanted = structuredClone(r);
+            },
+            apply: async () => {},
+          }
+        : undefined,
+    );
+  let cell = start([]);
+  /** A call as the supervisor makes it: the new code starts once it returned. */
+  const run = async (token: string, op: string, ...args: unknown[]) => {
+    const reply = (await cell.entry(token, RT, "run", [Do.id, { op, args }])) as Json;
+    if (wanted) {
+      const now = wanted;
+      cell = start(Object.keys(now.resolved));
+      wanted = undefined;
+      try {
+        await cell.settle(now);
+      } catch (e) {
+        cell = start(Object.keys((wanted as Repository | undefined)?.resolved ?? {}));
+        wanted = undefined;
+        return { error: (e as Error).message };
+      }
+    }
+    return reply.value?.message
+      ? { error: reply.value.message, status: reply.value.status }
+      : (reply as Json);
+  };
+  await cell.create({ id: RT, owner: "alice", application: app.id });
+  const installed = async () =>
+    Object.fromEntries(
+      ((await run(alice, "list")).value as HostFragment[])
+        .filter((f) => f.installed)
+        .map((f) => [f.id, f]),
+    );
+  const stored = () =>
+    (store.list("alice") as ArchiveEntry[]).map((a) => `${a.id}@${a.version}`).sort();
+  return { run, installed, stored, share: (...a: [string, never]) => cell.share(...a) };
+}
+
+test("releases are installed as one change, each with where it came from", async () => {
+  const { run, installed } = await setUp();
+  expect((await run(alice, "installs")).value).toBe(true);
+  expect((await run(alice, "list")).value).toEqual([
+    { id: host.id, title: "Host", version: "3.0.0", present: true },
+  ]);
+  const [a, b] = [await release("org.example.a", "1.0.0"), await release("org.example.b", "2.0.0")];
+  expect((await run(alice, "install", [a, b])).error).toBeUndefined();
+  expect(await installed()).toMatchObject({
+    "org.example.a": {
+      title: "A",
+      version: "1.0.0",
+      present: true,
+      installed: { origin: a.origin, manifest: { id: "org.example.a" } },
+    },
+    "org.example.b": { version: "2.0.0", installed: { origin: b.origin } },
+  });
+  // what another needs stays
+  expect((await run(alice, "remove", "org.example.b")).error).toMatch(
+    /required by "org.example.a"/,
+  );
+});
+
+test("a set that does not fit leaves everything as it was, and nothing in the store", async () => {
+  const { run, installed, stored } = await setUp();
+  const alone = await run(alice, "install", [await release("org.example.a", "1.0.0")]);
+  expect(alone.error).toMatch(/org.example.b\/said/);
+  expect(await installed()).toEqual({});
+  expect(stored()).toEqual([]);
+
+  const own = await release(host.id, "9.0.0");
+  const b = await release("org.example.b", "2.0.0");
+  expect((await run(alice, "install", [b, own])).error).toMatch(/host's own/);
+  expect(stored()).toEqual([]);
+});
+
+test("an update keeps what it replaced, to go back to while the data allows it", async () => {
+  const { run, installed, stored } = await setUp();
+  const id = "org.example.b";
+  for (const version of ["1.0.0", "1.1.0", "1.2.0"])
+    await run(alice, "install", [await release(id, version)]);
+  expect(stored()).toEqual([`${id}@1.1.0`, `${id}@1.2.0`]);
+  const previous = (await installed())[id]?.installed?.previous;
+  expect(previous).toMatchObject({ version: "1.1.0", origin: { commit: "1.1.0" } });
+
+  const back = { archive: { id, hash: previous?.archive }, origin: previous?.origin };
+  expect((await run(alice, "install", [back])).error).toBeUndefined();
+  expect((await installed())[id]).toMatchObject({
+    version: "1.1.0",
+    installed: { origin: { commit: "1.1.0" }, previous: { version: "1.2.0" } },
+  });
+
+  // the data of 2.0.0 is not for older code, also once it is removed
+  await run(alice, "install", [await release(id, "2.0.0", 2)]);
+  const older = async () => (await run(alice, "install", [await release(id, "1.1.0")])).error;
+  expect(await older()).toMatch(/cannot read the data/);
+  await run(alice, "remove", id);
+  expect(stored()).toEqual([]);
+  expect(await older()).toMatch(/cannot read the data/);
+});
+
+test("only the owner's own token changes them", async () => {
+  const { run, installed, share } = await setUp();
+  await share("bob", "admin" as never);
+  const b = [await release("org.example.b", "1.0.0")];
+  for (const token of [bob, asAgent(alice, "assistant")]) {
+    expect((await run(token, "install", b)).status).toBe(403);
+    expect((await run(token, "block", "org.example.b", true)).status).toBe(403);
+    expect((await run(token, "remove", host.id)).status).toBe(403);
+    expect((await run(token, "list")).value).toHaveLength(1);
+  }
+  await run(alice, "block", "org.example.b", true);
+  expect((await run(alice, "blocked")).value).toEqual(["org.example.b"]);
+  expect((await run(alice, "install", b)).error).toMatch(/blocked/);
+  await run(alice, "block", "org.example.b", false);
+  expect((await run(alice, "install", b)).error).toBeUndefined();
+  expect(Object.keys(await installed())).toEqual(["org.example.b"]);
+});
+
+/** A development build: `code` tells it from the others of its version. */
+async function build(
+  code: string,
+  bindings: "loader"[] = [],
+  repository = "resource://p/.git-dist",
+): Promise<ReleaseToInstall> {
+  const { archive } = await release("org.example.b", "1.0.0", 1, `export default ${code};`);
+  const { manifest, files } = archive as BuiltArchive;
+  const permissions = { ...manifest.permissions, enforced: { bindings } };
+  return {
+    archive: { manifest: { ...manifest, permissions }, files },
+    origin: { repository, commit: code, manifest: "m", development: true },
+  };
+}
+
+test("the owner agrees once to the builds of a repository, and to no more than they were", async () => {
+  const { run, installed, stored } = await setUp();
+  const id = "org.example.b";
+  const now = async () => (await installed())[id]?.installed;
+  const asked = [await build("1")];
+  expect((await run(alice, "follow", asked)).error).toMatch(/Nobody asked for/);
+  await run(alice, "install", [await release(id, "0.9.0")]);
+  expect((await run(alice, "follow", asked)).error).toMatch(/Nobody asked for/);
+  await run(alice, "install", asked);
+
+  for (const code of ["2", "3"])
+    expect((await run(alice, "follow", [await build(code)])).error).toBeUndefined();
+  // the release before the builds is what it goes back to; no build is kept
+  expect(await now()).toMatchObject({ origin: { commit: "3" }, previous: { version: "0.9.0" } });
+  expect(stored()).toEqual([`${id}@0.9.0`, `${id}@1.0.0`]);
+
+  const follow = async (r: ReleaseToInstall) => (await run(alice, "follow", [r])).error;
+  expect(await follow(await build("4", ["loader"]))).toMatch(/asks the host for more now: loader/);
+  expect(await follow(await build("4", [], "resource://q/.git-dist"))).toMatch(/Nobody asked/);
+  expect(await now()).toMatchObject({ origin: { commit: "3" } });
+
+  // the same code as a stable version: from now on nothing follows the builds
+  const last = await build("3");
+  const stable = { repository: "https://example.org/r", commit: "s", manifest: "m" };
+  await run(alice, "install", [{ ...last, origin: stable }]);
+  expect((await now())?.origin).toEqual(stable);
+  expect(await follow(await build("4"))).toMatch(/Nobody asked/);
+});
+
+test("a host that loads no code says so", async () => {
+  const { run } = await setUp({ supervised: false });
+  expect((await run(alice, "installs")).value).toBe(false);
+  expect((await run(alice, "install", [await release("org.example.b", "1.0.0")])).error).toMatch(
+    /only the fragments it was built with/,
+  );
+});

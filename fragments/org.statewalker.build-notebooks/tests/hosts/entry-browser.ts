@@ -27,6 +27,7 @@ async function main() {
       files,
       output,
       outputPath: "build",
+      place: (path) => new CompositeFilesApi(files, `/${path}`),
     },
     async (...asked) => pageOf(...asked),
   );

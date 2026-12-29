@@ -1,0 +1,248 @@
+// The fragment on its own test application, over repositories made with the git CLI: the list of
+// repositories and its order, what a search and a plan give, proposals, a release published to a
+// folder, and who may do what. A host that runs installed code is needed to install:
+// apps/code-studio's tests/repositories.test.ts.
+
+import { Subscriber } from "@statewalker/core.host/testing";
+import "@statewalker/core.host.node/backends";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import {
+  command,
+  commandsOf,
+  commandToken,
+  defineFragment,
+  withServer,
+} from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import * as api from "../src/api.js";
+import fragmentsRuntime from "../src/index.js";
+import { server as fragmentsServer } from "../src/server.js";
+import { folder, git } from "./cli.js";
+import { serveGit } from "./http-backend.js";
+import { archive, digestOf, release } from "./releases.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+type Json = any;
+const [A, B, C] = ["org.example.a", "org.example.b", "org.example.c"] as const;
+const RT = "alice/test";
+const SHELF = "resource://shelf";
+let served = "";
+let server: Awaited<ReturnType<typeof serveGit>>;
+
+beforeAll(async () => {
+  served = folder("served-");
+  await release(
+    served,
+    "a",
+    { id: A, version: "1.0.0", title: "Alpha" },
+    {
+      id: A,
+      version: "1.2.0",
+      title: "Alpha",
+      requires: { [B]: "^2.0.0", "system.l10n": "*" },
+      network: ["api.example.org"],
+    },
+    { id: A, version: "1.3.0-beta.1", title: "Alpha" },
+  );
+  await release(served, "b", { id: B, version: "2.0.0" }, { id: B, version: "3.0.0" });
+  server = await serveGit(served);
+});
+afterAll(() => server.close());
+
+async function setUp() {
+  const root = folder("shelf-");
+  const app = await testApplication(
+    [
+      l10n,
+      workbench,
+      withServer(filesRuntime, filesServer),
+      withServer(fragmentsRuntime, fragmentsServer),
+      testTools,
+    ],
+    { owner: "alice" },
+  );
+  await app.run(MountShelf, { root });
+  return { app, root, m: commandsOf(app, api) };
+}
+const MountShelf = commandToken("test.tools/mount-shelf", { title: "Mount" });
+const testTools = defineFragment({
+  id: "test.tools",
+  contributes: [
+    command(MountShelf, async (ctx, args) => {
+      await ctx.runtime.addMount({
+        name: "shelf",
+        files: { backend: "node", root: String(args.root) },
+      });
+      return {};
+    }),
+  ],
+});
+const wanted = [{ id: A }];
+
+test("the first repository in the user's order gives a fragment, and what it needs comes along", async () => {
+  const { app, root, m } = await setUp();
+  const [a, b] = [server.url("a/.git"), server.url("b/.git")];
+  await m.addRepository({ uri: a });
+  await m.addRepository({ uri: b });
+  // the folder of this workspace is asked before the owner's own addresses
+  expect(await m.addRepository({ uri: `${SHELF}/` })).toEqual({
+    repositories: [
+      { uri: SHELF, scope: "workspace" },
+      { uri: a, scope: "user" },
+      { uri: b, scope: "user" },
+    ],
+  });
+  app.sleep();
+
+  expect(await m.searchFragments({ query: "alpha does" })).toEqual({
+    fragments: [
+      {
+        id: A,
+        title: "Alpha",
+        description: "What Alpha does",
+        version: "1.2.0",
+        repository: a,
+      },
+    ],
+    problems: [],
+  });
+  const plan = await m.planInstall({ wanted });
+  expect(plan.releases.map((r) => [r.id, r.version, r.repository, r.requiredBy])).toEqual([
+    [A, "1.2.0", a, []],
+    [B, "2.0.0", b, [A]],
+  ]);
+  expect(plan.releases[0]).toMatchObject({
+    manifest: digestOf(
+      await archive({
+        id: A,
+        version: "1.2.0",
+        title: "Alpha",
+        requires: { [B]: "^2.0.0", "system.l10n": "*" },
+        network: ["api.example.org"],
+      }),
+    ),
+    permissions: { network: ["api.example.org"], fragments: [B, "system.l10n"] },
+    signed: false,
+  });
+
+  // the same fragment in the folder, as a bundle: now it is the first
+  const other = folder("other-");
+  await release(other, "b", { id: B, version: "2.1.0" });
+  git(`${other}/b`, "bundle", "create", "-q", `${root}/b.bundle`, "--all");
+  const again = await m.planInstall({ wanted });
+  expect(again.releases[1]).toMatchObject({ id: B, version: "2.1.0", repository: SHELF });
+  expect((await m.planInstall({ wanted, prereleases: true })).releases[0]?.version).toBe(
+    "1.3.0-beta.1",
+  );
+}, 60_000);
+
+test("what cannot be put together says why, and a repository that does not answer is passed over", async () => {
+  const { m } = await setUp();
+  await m.addRepository({ uri: "http://127.0.0.1:9/gone.git" });
+  await m.addRepository({ uri: "resource://nowhere/x" });
+  await m.addRepository({ uri: server.url("a/.git") });
+  const { problems } = await m.searchFragments({});
+  expect(problems.map((p) => p.repository)).toEqual([
+    "resource://nowhere/x",
+    "http://127.0.0.1:9/gone.git",
+  ]);
+  await expect(m.planInstall({ wanted: [{ id: A, range: "^1.2.0" }] })).rejects.toThrow(
+    `No repository has the fragment "${B}": "${A}" requires ^2.0.0`,
+  );
+  // an older one that needs nothing is found when any will do
+  const { releases } = await m.planInstall({ wanted });
+  expect(releases.map((r) => r.version)).toEqual(["1.0.0"]);
+  await expect(m.planInstall({ wanted: [{ id: A, range: "^9.0.0" }] })).rejects.toThrow("^9.0.0");
+  await m.blockFragment({ id: A });
+  await expect(m.planInstall({ wanted: [{ id: A, range: "~1.0.0" }] })).rejects.toThrow("blocked");
+}, 60_000);
+
+test("the owner changes the list; an agent looks and proposes", async () => {
+  const { app, m } = await setUp();
+  await expect(m.addRepository({ uri: "https://me:secret@example.org/x" })).rejects.toThrow(
+    "password",
+  );
+  await expect(m.addRepository({ uri: "file:///etc" })).rejects.toThrow();
+  const uri = server.url("b/.git");
+  await m.addRepository({ uri });
+  await m.addRepository({ uri: SHELF, scope: "user", first: true });
+  expect((await m.listRepositories({})).repositories.map((r) => r.uri)).toEqual([SHELF, uri]);
+  await m.removeRepository({ uri: SHELF });
+  await expect(m.removeRepository({ uri: SHELF })).rejects.toThrow("No such repository");
+
+  const agent = asAgent(await app.host.login("alice"), "assistant");
+  const asIt = async (command: { id: string }, args: object) => {
+    const res = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${agent}` },
+        body: JSON.stringify({ name: RT, args: [command.id, args] }),
+      }),
+    );
+    return { status: res.status, value: ((await res.json()) as Json).value };
+  };
+  for (const [command, args] of [
+    [api.AddRepository, { uri }],
+    [api.InstallFragments, { wanted, approved: [] }],
+    [api.RemoveFragment, { id: "system.files" }],
+    [api.BlockFragment, { id: B }],
+  ] as const)
+    expect((await asIt(command, args)).status, command.id).toBe(403);
+  expect((await asIt(api.SearchFragments, {})).value.fragments).toMatchObject([
+    { id: B, version: "3.0.0" },
+  ]);
+  await asIt(api.ProposeFragment, { id: B, range: "^2.0.0", reason: "It draws charts" });
+  expect(await m.listProposals({})).toMatchObject({
+    proposals: [{ id: B, change: "install", reason: "It draws charts", by: "alice · assistant" }],
+  });
+  expect(await m.dismissProposal({ id: B })).toEqual({ proposals: [] });
+}, 60_000);
+
+test("a stable version is copied to another folder as it is, history and tag too", async () => {
+  const { root, m } = await setUp();
+  const dir = await release(root, "one", { id: C, version: "1.0.0" }, { id: C, version: "1.1.0" });
+  const ask = { from: `${SHELF}/one`, to: `${SHELF}/mine` };
+  const { version, commit } = await m.publishRelease(ask);
+  expect(version).toBe("1.1.0");
+  const at = `${root}/mine/${C}.git`;
+  const tag = `${C}@1.1.0`;
+  expect(git(at, "rev-parse", tag, `${tag}^{commit}`)).toBe(
+    git(dir, "rev-parse", tag, `${tag}^{commit}`),
+  );
+  git(at, "fsck", "--strict");
+  await expect(m.publishRelease(ask)).rejects.toThrow("there already");
+  await m.publishRelease({ ...ask, version: "1.0.0" });
+  await expect(m.publishRelease({ ...ask, version: "7.0.0" })).rejects.toThrow("no stable version");
+  await m.addRepository({ uri: `${SHELF}/mine` });
+  const { releases } = await m.planInstall({ wanted: [{ id: C }] });
+  expect(releases).toMatchObject([{ id: C, version: "1.1.0", commit }]);
+}, 60_000);
+
+test("a host of its own fragments alone says so, and its view offers nothing to install", async () => {
+  const { app, m } = await setUp();
+  await m.addRepository({ uri: server.url("b/.git") });
+  const { installs, fragments } = await m.listFragments({});
+  expect(installs).toBe(false);
+  expect(fragments.map((f) => [f.id, f.own])).toContainEqual([api.ID, true]);
+  const plan = await m.planInstall({ wanted: [{ id: B }] });
+  await expect(
+    m.installFragments({ wanted: [{ id: B }], approved: plan.releases }),
+  ).rejects.toThrow("only the fragments it was built with");
+  await expect(m.installFragments({ wanted: [{ id: B }], approved: [] })).rejects.toThrow(
+    "look at it again",
+  );
+
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const { surfaceId } = await m.showFragments({});
+  const model = () => tab.model(surfaceId) as Json;
+  await tab.until(() => model()?.labels);
+  expect(model().intro).toMatch(/nothing can be installed/);
+  expect(model().places).toEqual([
+    { uri: server.url("b/.git"), may: [{ uri: server.url("b/.git") }] },
+  ]);
+}, 60_000);

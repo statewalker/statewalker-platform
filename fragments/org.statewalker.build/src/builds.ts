@@ -206,6 +206,27 @@ export function configured(
   return { ...manifest, builders: at < 0 ? [...list, entry] : list.with(at, entry) };
 }
 
+/** `files`, written only once `mayWrite` did not throw. */
+function writable(files: FilesApi, mayWrite: () => void): FilesApi {
+  const asked =
+    <A extends unknown[], T>(write: (...args: A) => Promise<T>) =>
+    async (...args: A): Promise<T> => {
+      mayWrite();
+      return write(...args);
+    };
+  return {
+    read: (...a) => files.read(...a),
+    list: (...a) => files.list(...a),
+    stats: (...a) => files.stats(...a),
+    exists: (...a) => files.exists(...a),
+    write: asked((...a: Parameters<FilesApi["write"]>) => files.write(...a)),
+    mkdir: asked((...a: Parameters<FilesApi["mkdir"]>) => files.mkdir(...a)),
+    remove: asked((...a: Parameters<FilesApi["remove"]>) => files.remove(...a)),
+    move: asked((...a: Parameters<FilesApi["move"]>) => files.move(...a)),
+    copy: asked((...a: Parameters<FilesApi["copy"]>) => files.copy(...a)),
+  };
+}
+
 /** The output folder, relative to the project (the api's `outputFolder`). */
 export const outputOf = (project: ProjectData): string => outputFolder(project);
 
@@ -1020,6 +1041,14 @@ export class Builds {
       files: hiding(files, (p) => narrower(p) || hiddenFromCaller(p)),
       output,
       outputPath,
+      place: (at) => {
+        if (!/^\.[^/]+$/.test(at) || at === "." || at === "..")
+          throw new Error(`Not a hidden folder of the project: "${at}"`);
+        return writable(new CompositeFilesApi(files, `/${at}`), () => {
+          const caller = this.#callerOf(entry);
+          if (caller) access?.assert(childUri(project.uri, at), "write", { caller });
+        });
+      },
     };
     // each task heard as it runs: the job's log names them
     const pipeline = spec.pipeline(target).map((d) => ({

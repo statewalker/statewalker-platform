@@ -28,6 +28,7 @@ import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, EXPLORER_TYPE, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as FRAGMENTS } from "@statewalker/system.fragments/api";
 import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as PEERS } from "@statewalker/system.peers/api";
@@ -43,6 +44,8 @@ export const codeStudioApp: Application = {
     WORKBENCH,
     HELP,
     EXPLORER,
+    // what this workspace runs, and more from git repositories (statewalker/statewalker-root#966)
+    FRAGMENTS,
     // folders kept the same between storages (statewalker-platform#788)
     FOLDER_SYNC,
     // editors: TypeScript and JavaScript on the language service, Markdown beside its preview

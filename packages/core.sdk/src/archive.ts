@@ -19,7 +19,9 @@ import {
 } from "./manifest.js";
 
 export * from "./manifest.js";
+export * from "./resolve.js";
 export * from "./styles.js";
+export * from "./versions.js";
 
 /** One half of an archive as a host runs it: its module's file, its hash (the first 16 hex digits
  * of its SHA-256) and the bare imports it keeps. */

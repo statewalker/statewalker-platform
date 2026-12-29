@@ -1,1 +1,6 @@
-{ "builder.title": "Фрагмент" }
+{
+  "builder.title": "Фрагмент",
+  "menus.run.org.statewalker.build-fragment/release": "Создать стабильную версию",
+  "menus.run.org.statewalker.build-fragment/run-here": "Запускать в этом рабочем пространстве",
+  "run.reason": "Собрано из проекта {project}"
+}

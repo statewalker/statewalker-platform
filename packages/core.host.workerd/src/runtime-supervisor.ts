@@ -21,7 +21,7 @@
 //
 // What a facet cannot hold, it reaches through this Worker's entrypoints, given as `ctx.exports`
 // stubs in its env: the namespaces (`RuntimeNamespace`) and the supervisor itself
-// (`RuntimeSupervision`: the alarm, which a facet cannot set, and `reload`). Once the runtime has
+// (`RuntimeSupervision`: the alarm, which a facet cannot set, `reload` and `apply`). Once the runtime has
 // installed an archive, each stub answers for that runtime and its owner only (`Scope`). An application's
 // Worker exports both under these names. Of the Worker's text variables only those the runtime reads
 // pass (`RUNTIME_VARIABLES`): the facet also runs the code of installed archives, which must not see
@@ -34,6 +34,7 @@ import {
   type AlarmPort,
   type AnyStub,
   isEdgeOnly,
+  METHODS,
   type Repository,
   type RepositoryPort,
   repositoryVersion,
@@ -72,7 +73,8 @@ interface FacetEnv {
 interface SupervisionStub {
   setAlarm(name: string, at: number): Promise<void>;
   deleteAlarm(name: string): Promise<void>;
-  reload(name: string, repository: Repository): Promise<void>;
+  reload(name: string, repository: Repository, acting?: boolean): Promise<void>;
+  apply(name: string): Promise<void>;
 }
 
 /** The app runtime's class inside its facet: `catalog` with `fragments` (the installed archives'
@@ -93,7 +95,9 @@ export function runtimeFacet(catalog: Catalog, fragments: AnyFragment[]): Durabl
       };
     },
     repository: ({ ctx, env }): RepositoryPort => ({
-      reload: (repository) => (env as FacetEnv).SUPERVISOR.reload(nameOf(ctx), repository),
+      reload: (repository, acting) =>
+        (env as FacetEnv).SUPERVISOR.reload(nameOf(ctx), repository, acting),
+      apply: () => (env as FacetEnv).SUPERVISOR.apply(nameOf(ctx)),
     }),
   }).AppRuntimeDO as unknown as new (
     ctx: unknown,
@@ -182,6 +186,7 @@ interface SupervisorCtx {
     setAlarm(at: number): Promise<void>;
     deleteAlarm(): Promise<void>;
   };
+  waitUntil(work: Promise<unknown>): void;
   facets: Facets<Facet>;
   exports: Record<string, Entrypoint>;
 }
@@ -200,6 +205,10 @@ const CREATES = ["create", "importRuntime"];
 /** The methods that may change which code the runtime needs (`reload`). They run one at a time: the
  * runtime does not say which call asked for its new code, and only that one may get its error. */
 const CHANGES = ["install", "remove", "upgradeFragment", "consent"];
+
+/** What the runtime's own objects tell it or ask of it: often in the middle of the change of
+ * another call, or of a view's action, which such a call's end does not end. */
+const INTERNAL: readonly string[] = METHODS.runtime.internal;
 
 /** Whose facet it is: the app runtime and its owner. The supervisor records it when the runtime
  * asks for its first archive, so while the facet still runs only the host's own code, and keeps it
@@ -245,7 +254,7 @@ export interface RuntimeSupervisor {
     ctx: never,
     env: never,
   ) => object;
-  /** The supervisor as its facet reaches it: the alarm and `reload`. */
+  /** The supervisor as its facet reaches it: the alarm, `reload` and `apply`. */
   RuntimeSupervision: new (
     ctx: never,
     env: never,
@@ -266,6 +275,8 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
     #slot = new FacetSlot(this.#ctx.facets, "runtime");
     /** A repository the runtime asked for during the call in progress (`reload`). */
     #requested: Repository | undefined;
+    /** Whether it may start: not while a view's action that asked for it runs (`apply`). */
+    #ready = false;
 
     /** The repository the runtime's code holds: the supervisor's own record. */
     get #repository(): Repository | undefined {
@@ -369,6 +380,30 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
      * code and settles the change: the call fails if the change doesn't apply. While a call of
      * `CHANGES` runs, that is its alone (`changes`), whichever call ends first. */
     async #around(call: (facet: Facet) => Promise<unknown>, changes = false): Promise<unknown> {
+      this.#calls++;
+      try {
+        return await this.#callAndSettle(call, changes);
+      } finally {
+        this.#calls--;
+      }
+    }
+
+    /** The calls in progress whose end starts the code asked for, and the runtime's objects' own. */
+    #calls = 0;
+    #told = 0;
+
+    /** Runs a call of `INTERNAL`: it neither starts new code nor fails with it. */
+    async #tell(call: (facet: Facet) => Promise<unknown>): Promise<unknown> {
+      this.#told++;
+      try {
+        return await call(await this.#facet());
+      } finally {
+        this.#told--;
+        if (this.#ready) this.#start();
+      }
+    }
+
+    async #callAndSettle(call: (facet: Facet) => Promise<unknown>, changes: boolean) {
       let value: unknown;
       let error: unknown;
       let failed = false;
@@ -378,10 +413,11 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
         [error, failed] = [e, true];
       }
       // at most a change and the way back to the previous code, twice over
-      for (let i = 0; this.#requested && (changes || !this.#changing) && i < 4; i++) {
+      const may = () => this.#requested && this.#ready && (changes || !this.#changing);
+      for (let i = 0; may() && i < 4; i++) {
         const gone = this.#gone;
         const previous = this.#repository;
-        const requested = this.#requested;
+        const requested = this.#requested as Repository;
         this.#ctx.storage.kv.put("repository", requested);
         this.#requested = undefined;
         try {
@@ -421,7 +457,9 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       const run = (facet: Facet) => facet.call(method, args);
       const answer = await (CHANGES.includes(asked)
         ? this.#inTurn(() => this.#around(run, true))
-        : this.#around(run));
+        : INTERNAL.includes(method)
+          ? this.#tell(run)
+          : this.#around(run));
       // which archive a server part runs is read in the owner's scope, whatever the facet says
       const scope = this.#scope;
       return method === "resolvedOf" && scope && answer
@@ -472,11 +510,27 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
     }
 
     /** The runtime's repository changed: its next code, once the current call returns. The first
-     * change records whose facet it is; the archives are that owner's from then on. */
-    reload(runtime: string, repository: Repository) {
+     * change records whose facet it is; the archives are that owner's from then on. `acting`: a
+     * view's action runs, which asked for it if no call did, and gets its answer first (`apply`). */
+    reload(runtime: string, repository: Repository, acting = false) {
       const scope = this.#scope ?? { runtime, owner: repository.owner };
       this.#ctx.storage.kv.put("scope", scope);
       this.#requested = { owner: scope.owner, resolved: { ...repository.resolved } };
+      this.#ready = !acting || this.#calls > 0;
+    }
+
+    /** The code asked for may start: no view's action runs. */
+    apply() {
+      this.#ready = true;
+      this.#start();
+    }
+
+    /** Starts the code asked for, unless a call runs, whose end does. Answers at once: the facet
+     * that asks goes as its new code starts. */
+    #start() {
+      if (this.#requested && !this.#calls && !this.#told)
+        // its failure is the runtime's to tell (`Fragments.failed`)
+        this.#ctx.waitUntil(this.#around(async () => {}).catch(() => {}));
     }
 
     /** What the facet runs, how often it started, and the dynamic workers this object holds. */
@@ -518,8 +572,11 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
     deleteAlarm(name: string) {
       return this.#of(name).deleteAlarm();
     }
-    reload(name: string, repository: Repository) {
-      return this.#of(name).reload(name, repository);
+    reload(name: string, repository: Repository, acting?: boolean) {
+      return this.#of(name).reload(name, repository, acting);
+    }
+    apply(name: string) {
+      return this.#of(name).apply();
     }
   }
 

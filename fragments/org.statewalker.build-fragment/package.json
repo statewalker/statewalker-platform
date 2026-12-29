@@ -63,10 +63,13 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/fragment.build": "workspace:^",
     "@statewalker/fragment.build-bundle": "workspace:^",
+    "@statewalker/fragment.git": "workspace:^",
     "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.fragments": "workspace:^",
     "@statewalker/webrun-builder": "catalog:",
     "@statewalker/webrun-bundler": "catalog:",
     "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-composite": "catalog:",
     "esbuild-wasm": "catalog:",
     "tailwindcss": "catalog:"
   },
