@@ -3,7 +3,14 @@
 
 import { createDockview, type DockviewApi } from "dockview-react";
 import { beforeEach, expect, it } from "vitest";
-import { placingOrder, spotFor, workedIn } from "../../src/shell/dock.js";
+import {
+  lastPane,
+  oppositeOf,
+  placingOrder,
+  spotFor,
+  spotOpposite,
+  workedIn,
+} from "../../src/shell/dock.js";
 import { pageSurfaces } from "../../src/shell/surfaces.js";
 
 // jsdom has none; the dock is laid out by hand
@@ -129,4 +136,44 @@ it("knows the document worked in when a side panel is in front, as after a reloa
   api.clear();
   open("nav");
   expect(workedIn(api, ["n1"])).toBeUndefined();
+});
+
+it("opens a file opposite the pane it comes from, which is never covered", () => {
+  pageSurfaces.add({ match: "left", opposite: "right" });
+  pageSurfaces.add({
+    match: "right",
+    opposite: "left",
+    group: { id: "right", direction: "end" },
+  });
+  const openers = new Map<string, string>();
+  const opposite = (pane: string, dir: "ltr" | "rtl" = "ltr") =>
+    spotOpposite(api, pane, (id) => openers.get(id), dir);
+  open("left");
+  // alone: the centre splits, on the side of the other
+  expect(opposite("left")).toEqual({ referencePanel: "left", direction: "right" });
+  expect(opposite("left", "rtl")).toEqual({ referencePanel: "left", direction: "left" });
+  open("right");
+  expect(groups()).toEqual([["left"], ["right"]]);
+  expect(opposite("left")).toEqual({ referencePanel: "right", direction: "within" });
+  expect(opposite("right")).toEqual({ referencePanel: "left", direction: "within" });
+  expect(lastPane(api, ["n1", "right", "left"])).toBe("right");
+  // the other closed: a file opened from this one still tells its side
+  const file = "editor:resource://notes/a.md";
+  api.addPanel({
+    id: file,
+    component: "view",
+    params: { surfaceId: file },
+    position: { referencePanel: "right" },
+  });
+  openers.set(file, "left");
+  api.getPanel("right")?.api.close();
+  expect(oppositeOf(api, "left", (id) => openers.get(id))?.id).toBe(file);
+  expect(opposite("left")).toEqual({ referencePanel: file, direction: "within" });
+  // and so does one opened from the explorer, which no pane opened: no column for each file
+  openers.clear();
+  expect(opposite("left")).toEqual({ referencePanel: file, direction: "within" });
+  // where the other pane comes back
+  expect(spotOpposite(api, "left", () => undefined, "rtl")?.direction).toBe("within");
+  // a view that is no pane has no opposite
+  expect(opposite(file)).toBeUndefined();
 });

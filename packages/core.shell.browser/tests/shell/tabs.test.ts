@@ -216,3 +216,32 @@ it("keeps a window's tabs, and the last ones for a new window", () => {
   localStorage.setItem("statewalker.tabs:me/files", "{");
   expect(keptTabs.load("me/files")).toBeUndefined();
 });
+
+it("opens files from a pane in one tab, without a history, and says where the keys go", async () => {
+  const { tabs, run, shown } = start();
+  const first = await tabs.openFrom("pane-1", uri("a.md"));
+  expect(run).toHaveBeenCalledWith("system.files/open", {
+    uri: uri("a.md"),
+    focus: false,
+    reveal: false,
+  });
+  expect(tabs.wanted()).toBe(first);
+  expect(tabs.keysTo(first as string)).toBe("pane-1");
+  // said once: the tab brought back later moves no keys
+  expect(tabs.keysTo(first as string)).toBeUndefined();
+
+  // the next file takes its place, and is given the keys when asked
+  expect(await tabs.openFrom("pane-1", uri("b.md"), { focus: true })).toBe(first);
+  expect(tabs.keysTo(first as string)).toBe(first);
+  expect(shown()).toEqual([at("b.md")]);
+  expect(tabs.canGo(first, "back")).toBe(false);
+
+  // one more tab when asked; then the last one is replaced, and a file shown already is found
+  const more = await tabs.openFrom("pane-1", uri("c.md"), { newTab: true });
+  expect(shown()).toEqual([at("b.md"), at("c.md")]);
+  expect(await tabs.openFrom("pane-1", uri("d.md"))).toBe(more);
+  expect(await tabs.openFrom("pane-1", uri("b.md"))).toBe(first);
+  // the other pane has its own
+  expect(await tabs.openFrom("pane-2", uri("a.md"))).not.toBe(first);
+  expect(shown()).toEqual([at("b.md"), at("d.md"), at("a.md")]);
+});

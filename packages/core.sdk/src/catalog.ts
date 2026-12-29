@@ -7,14 +7,18 @@
 
 import type { AnyFragment } from "./fragment.js";
 import type { Bundle } from "./registry.js";
+import type { ViewPlace } from "./views.js";
 
 /** A view an application opens when its page starts (statewalker-platform#340): the command that
- * shows it, its arguments, and the dock area it goes to (else the one its client half declares,
- * else `main`). */
+ * shows it, its arguments, and the dock area it goes to (else where its view type or its client half
+ * says, else `main`). */
 export interface LayoutView {
   command: string;
   args?: Record<string, unknown>;
   zone?: "main" | "side" | "aside";
+  /** Where it opens, as a view type says it (`ViewType.place`), in place of `zone`: beside another
+   * view, floating, with a size. The first wish that can be met, then the type's own. */
+  place?: ViewPlace | readonly ViewPlace[];
 }
 
 /**
