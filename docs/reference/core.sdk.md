@@ -183,7 +183,7 @@ workspace://<runtime>
 - A **mount** is declared as `{ name, title?, mountPoint?, files: { backend, root? } }`. Its resources are under `resource://<mountPoint or name>/`.
 - A **project** is found by its manifest, or declared in the runtime's configuration. `resource.project` is the project that holds a resource.
 - An adapter is looked up on the resource first, then on its mount, then on the workspace. A project's lookup goes on to the workspace; a resource's does not pass through its project. On one level, only the providers that take the file's type or name ending count, and the highest priority wins.
-- `parseUri`, `parentUri`, `childUri`, `pathIn`, `nameOf` and `mimeOfName` read and build URIs. A URI is an address: `#`, `?` and `%` of a name are escaped in it (`a #1.md` is `resource://notes/a %231.md`), and a path holds names as they are. Go from one to the other with `childUri` and `pathIn`; do not join or cut them by hand.
+- `parseUri`, `parentUri`, `childUri`, `pathIn`, `nameOf` and `mimeOfName` read and build URIs. A URI is an address: `#`, `?` and `%` of a name are escaped in it (`why?.md` is `resource://notes/why%3F.md`), and a path holds names as they are. Go from one to the other with `childUri` and `pathIn`; do not join or cut them by hand.
 
 The names from before mounts and projects were separated still work for one release and are marked deprecated in the types: `ProjectDeclaration`, a workspace's `projects` option, `RuntimeApi.addProject`, `updateProject` and `removeProject`.
 
