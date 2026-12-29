@@ -91,6 +91,9 @@ interface Entry {
   version?: string;
   ignored?: (path: string) => boolean;
   target?: BuildTarget;
+  /** The engine being opened: whoever needs it meanwhile waits for the same one. Two over one state
+   * would each report what they write to a list of their own, and lose the other's rows. */
+  opening?: Promise<unknown>;
   /** What to sync before the next run: every file, or these paths. */
   dirty: Set<string> | "all";
   problems: Problem[];
@@ -320,6 +323,7 @@ export class Builds {
   #ws: Workspace;
   #entries = new Map<string, Entry>();
   #active = false;
+  #following = false;
   #version = 0;
   #listeners = new Set<() => void>();
   /** The members told an entry's build failed (by entry): each is told of a failure, then of the
@@ -428,8 +432,15 @@ export class Builds {
 
   /** From now on, the change stream builds what it touches (once per wake). */
   activate(): void {
-    if (this.#active) return;
     this.#active = true;
+    this.follow();
+  }
+
+  /** From now on, the change stream builds what it touches of the projects built before: until
+   * someone asks for a build or looks at them (`activate`), the others are left alone. */
+  follow(): void {
+    if (this.#following) return;
+    this.#following = true;
     const ws = this.#ws;
     if (!ws.registry.has(ProjectChanges.id)) return;
     ws.require(ProjectChanges).subscribe((batch) => {
@@ -466,6 +477,9 @@ export class Builds {
       }
       t.paths.add(path);
     }
+    if (!this.#active)
+      for (const [uri, { project }] of touched)
+        if (!(await this.owns(project))) touched.delete(uri);
     const runs: Promise<unknown>[] = [];
     for (const { project, paths } of touched.values())
       for (const entry of this.entriesOf([project])) {
@@ -489,6 +503,7 @@ export class Builds {
     await Promise.all(
       entries.map(async (entry) => {
         if (full) {
+          await entry.opening;
           entry.dirty = "all";
           entry.version = undefined; // opened again: every task invalidated
           entry.engine = undefined;
@@ -510,6 +525,9 @@ export class Builds {
           const engine = await this.#open(entry);
           entry.problems = [...(await problemsOf(engine, entry.spec.id)), ...this.#keptOut(entry)];
           this.#count(entry);
+          // what an earlier start of the runtime built is built
+          if (entry.info.state === "idle" && entry.outputs.size)
+            entry.info.state = entry.info.errors ? "failed" : "ok";
         } catch (e) {
           entry.info.error = failure(e);
         }
@@ -539,6 +557,7 @@ export class Builds {
   /** Removes what the entry's builder wrote in the output folder (and the folders it leaves
    * empty), and forgets its engine's state. Answers whether it removed anything. */
   async #wipe(entry: Entry): Promise<boolean> {
+    await entry.opening;
     let outputPath: string | undefined;
     try {
       outputPath = outputOf(entry.project);
@@ -942,7 +961,15 @@ export class Builds {
     return { files: resource.mount.require(ProjectFiles).files, path: resource.path };
   }
 
-  async #open(entry: Entry): Promise<BuildEngine> {
+  /** The entry's engine, opened if need be: one opening at a time. */
+  #open(entry: Entry): Promise<BuildEngine> {
+    const before = entry.opening ?? Promise.resolve();
+    const opened = before.then(() => this.#opened(entry));
+    entry.opening = opened.catch(() => {});
+    return opened;
+  }
+
+  async #opened(entry: Entry): Promise<BuildEngine> {
     const { project, spec } = entry;
     const config = this.applies(spec, project) ?? {};
     const outputPath = outputOf(project);
@@ -1070,7 +1097,7 @@ export class Builds {
     if (await mountFiles.exists(folder))
       for await (const _ of mountFiles.list(folder))
         throw new Error(
-          `The manifest's output folder "${outputOf(entry.project)}" holds files no build wrote: it must be a new or empty folder`,
+          `The manifest's output folder "${outputOf(entry.project)}" holds files no build wrote: empty it, or name a new one`,
         );
     await writeBytes(entry.spec.storage, ownedRecord(outputUri), entry.spec.id);
   }

@@ -204,6 +204,31 @@ export function sizeTo(
   panel.group.api.setSize({ ...(width ? { width } : {}), ...(height ? { height } : {}) });
 }
 
+/** Whether a view opens behind those of the group it joins: the application's layout made it a tab
+ * of one that opens with it (`fresh`), which stays in front. */
+export function opensBehind(
+  api: DockviewApi,
+  surfaceId: string,
+  { position }: Pick<Spot, "position">,
+  fresh: readonly string[],
+): boolean {
+  if (!position || !("referencePanel" in position) || position.direction !== "within") return false;
+  const wished = pageSurfaces.layoutPlaces(surfaceId)?.some((p) => "beside" in p);
+  return (
+    !!wished && !!api.getPanel(position.referencePanel) && fresh.includes(position.referencePanel)
+  );
+}
+
+/** The column at the end as wide as the application's layout says, once the centre has its first
+ * view: until then it had the centre's place too. */
+export function columnsTo(api: DockviewApi) {
+  for (const panel of api.panels) {
+    if (zoneOf(panel) !== "aside" || panel.group.api.location.type !== "grid") continue;
+    const width = pageSurfaces.layoutPlaces(viewIn(panel))?.find((p) => "zone" in p)?.width;
+    if (width) panel.group.api.setSize({ width });
+  }
+}
+
 /** Moves an open panel to `spot`. It is never removed, so its view doesn't close. */
 export function moveTo(api: DockviewApi, panel: IDockviewPanel, spot: Spot, dir: TextDirection) {
   const floats = panel.group.api.location.type === "floating";

@@ -3845,6 +3845,9 @@ importers:
 
   fragments/org.statewalker.preview:
     dependencies:
+      '@lezer/javascript':
+        specifier: 'catalog:'
+        version: 1.5.6
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -4298,6 +4301,9 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/core.shell.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.shell.browser
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -4617,6 +4623,9 @@ importers:
 
   fragments/system.files:
     dependencies:
+      '@codemirror/autocomplete':
+        specifier: 'catalog:'
+        version: 6.20.4
       '@codemirror/commands':
         specifier: 'catalog:'
         version: 6.11.1

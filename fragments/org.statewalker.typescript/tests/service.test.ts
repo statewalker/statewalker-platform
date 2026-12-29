@@ -146,3 +146,30 @@ test("a file it does not have: nothing, never a throw", async () => {
   expect(p.completions("nope.ts", 0).entries).toEqual([]);
   expect(p.definition("nope.ts", 0)).toEqual([]);
 });
+
+test("a rename goes through the imports, and leaves a property its name", async () => {
+  const lib = "export const size = 1;\nexport const box = { size };\n";
+  const main = 'import { size } from "./lib";\nconst { length } = "a";\nuse({ size, length });\n';
+  const p = await project({ "lib.ts": lib, "main.ts": main });
+  const renamed = (path: string, offset: number) =>
+    p
+      .renames(path, offset)
+      .map((r) => `${r.path}:${r.from} ${r.before ?? ""}*${r.after ?? ""}`)
+      .sort();
+  const all = [
+    `lib.ts:${at(lib, "size =")} *`,
+    `lib.ts:${at(lib, "size }")} size: *`,
+    `main.ts:${at(main, "size }")} *`,
+    `main.ts:${at(main, "size,")} size: *`,
+  ].sort();
+  expect(renamed("lib.ts", at(lib, "size ="))).toEqual(all);
+  expect(renamed("main.ts", at(main, "size }"))).toEqual(all);
+  expect(renamed("main.ts", at(main, "length }"))).toEqual(
+    [
+      `main.ts:${at(main, "length }")} length: *`,
+      `main.ts:${main.lastIndexOf("length")} length: *`,
+    ].sort(),
+  );
+  // a library's name stays
+  expect(p.renames("main.ts", at(main, "use("))).toEqual([]);
+});

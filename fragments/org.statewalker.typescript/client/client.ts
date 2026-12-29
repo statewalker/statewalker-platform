@@ -12,12 +12,31 @@ import {
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
-import { type Diagnostic as CodeMirrorDiagnostic, linter, lintGutter } from "@codemirror/lint";
+import {
+  type Diagnostic as CodeMirrorDiagnostic,
+  diagnosticCount,
+  forEachDiagnostic,
+  linter,
+  nextDiagnostic,
+  previousDiagnostic,
+} from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
-import { EditorView, hoverTooltip, keymap, type Tooltip } from "@codemirror/view";
-import { type ClientRenderer, draftText } from "@statewalker/core.sdk/client";
+import { EditorView, hoverTooltip, keymap, showDialog, type Tooltip } from "@codemirror/view";
+import {
+  type ClientRenderer,
+  type DocumentPlace,
+  draftText,
+  type EditorTool,
+} from "@statewalker/core.sdk/client";
+import { openPicker } from "@statewalker/core.shell.browser";
 import { OpenResource } from "@statewalker/system.files/api";
-import { createCodeEditor, labelOf, languageOf } from "@statewalker/system.files/code-editor";
+import { breakpointGutter, toggleBreakpointAt } from "@statewalker/system.files/breakpoint-gutter";
+import {
+  createCodeEditor,
+  type EditorAct,
+  labelOf,
+  languageOf,
+} from "@statewalker/system.files/code-editor";
 import {
   type Completion,
   Completions,
@@ -25,8 +44,13 @@ import {
   DefinitionAt,
   type Diagnostic,
   Diagnostics,
+  FormatText,
   type QuickInfo,
   QuickInfoAt,
+  type Reference,
+  ReferencesAt,
+  RenameSymbol,
+  type TextEdit,
   TYPESCRIPT_EDITOR,
   type TypeScriptEditorProps,
 } from "../src/api.js";
@@ -34,8 +58,9 @@ import {
 /** Runs a command of the runtime (the page's `context.run`). */
 export type Run = (command: string, args?: unknown) => Promise<unknown>;
 
-/** Opens a file: in the editor's own tab, whose Back returns to it, where the page has tabs. */
-type Open = (uri: string) => Promise<unknown>;
+/** Opens a file at a place of it: in the editor's own tab, whose Back returns to it, where the page
+ * has tabs. */
+type Open = (uri: string, options?: { place?: DocumentPlace }) => Promise<unknown>;
 const openBy =
   (run: Run): Open =>
   (uri) =>
@@ -177,8 +202,108 @@ export async function goToDefinition(
     const at = Math.min(target.offset, view.state.doc.length);
     view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
     view.focus();
-  } else await quietly(() => open(String(target.uri)), undefined);
+  } else
+    await quietly(() => open(String(target.uri), { place: { startLine: target.line } }), undefined);
   return target;
+}
+
+/** What the runtime said no with, in the interface language. */
+const refusal = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** Says `text` over the editor's text until it is closed. */
+const say = (view: EditorView, text: string) =>
+  void showDialog(view, {
+    content: () => Object.assign(document.createElement("p"), { textContent: text }),
+  });
+
+/** Lists the places that name what is at the cursor, to go to one; one alone, or none, is said. */
+export async function findReferences(
+  run: Run,
+  uri: string,
+  view: EditorView,
+  open: Open = openBy(run),
+): Promise<Reference[]> {
+  const text = view.state.doc.toString();
+  const offset = view.state.selection.main.head;
+  const { references } = await quietly(
+    () => run(ReferencesAt.id, { uri, text, offset }) as Promise<{ references: Reference[] }>,
+    { references: [] },
+  );
+  openPicker({
+    title: ["tools.references", "Find References"],
+    placeholder: ["tools.references", "Find References"],
+    items: () =>
+      references.map((r) => ({
+        id: `${r.uri}:${r.offset}`,
+        label: r.text,
+        detail: `${r.path}:${r.line}`,
+        icon: "file-code",
+        choose: () => {
+          if (r.uri === uri) goTo(view, r.offset);
+          else void quietly(() => open(String(r.uri), { place: { startLine: r.line } }), undefined);
+        },
+      })),
+  });
+  return references;
+}
+
+const goTo = (view: EditorView, offset: number) => {
+  view.dispatch({
+    selection: { anchor: Math.min(offset, view.state.doc.length) },
+    effects: EditorView.scrollIntoView(offset, { y: "center" }),
+  });
+  view.focus();
+};
+
+/** Makes `edits` in the editor as one change, which Undo takes back; none if its text has moved on
+ * from `text`. */
+function make(view: EditorView, text: string, edits: readonly TextEdit[]): boolean {
+  if (view.state.doc.toString() !== text) return false;
+  if (edits.length)
+    view.dispatch({
+      changes: edits.map(({ from, to, text: insert }) => ({ from, to, insert })),
+      userEvent: "input.edit",
+    });
+  return true;
+}
+
+/** Renames what is at the cursor, everywhere in the project: asked over the text, with the name it
+ * has. The other files are written; this one is changed in the editor. */
+export function renameSymbol(run: Run, uri: string, view: EditorView, label: string): void {
+  const { state } = view;
+  const word = state.wordAt(state.selection.main.head);
+  if (!word) return;
+  const offset = word.from;
+  const { result } = showDialog(view, {
+    label,
+    input: { value: state.sliceDoc(word.from, word.to), name: "name", required: "" },
+    focus: true,
+    submitLabel: "OK",
+  });
+  void result.then(async (form) => {
+    view.focus();
+    const name = (form?.elements.namedItem("name") as HTMLInputElement | null)?.value.trim();
+    if (!name || name === state.sliceDoc(word.from, word.to)) return;
+    const text = view.state.doc.toString();
+    try {
+      const { edits = [] } = (await run(RenameSymbol.id, { uri, text, offset, name })) as {
+        edits?: TextEdit[];
+      };
+      make(view, text, edits);
+    } catch (e) {
+      say(view, refusal(e));
+    }
+  });
+}
+
+/** Lays the text out. */
+export async function formatDocument(run: Run, uri: string, view: EditorView): Promise<void> {
+  const text = view.state.doc.toString();
+  const { edits } = await quietly(
+    () => run(FormatText.id, { uri, text }) as Promise<{ edits: TextEdit[] }>,
+    { edits: [] },
+  );
+  make(view, text, edits);
 }
 
 /** The language service's extensions for the editor of `uri`. */
@@ -186,17 +311,8 @@ export function languageService(run: Run, uri: string, open?: Open): Extension[]
   return [
     autocompletion({ override: [completionSource(run, uri)] }),
     linter(lintSource(run, uri), { delay: 600 }),
-    lintGutter(),
     hoverTooltip(hoverSource(run, uri), { hoverTime: 400 }),
-    keymap.of([
-      {
-        key: "F12",
-        run: (view) => {
-          void goToDefinition(run, uri, view, view.state.selection.main.head, open);
-          return true;
-        },
-      },
-    ]),
+    keymap.of([{ key: "Shift-F8", run: previousDiagnostic }]),
     EditorView.domEventHandlers({
       mousedown: (event, view) => {
         if (!(event.metaKey || event.ctrlKey)) return false;
@@ -213,11 +329,86 @@ export function languageService(run: Run, uri: string, open?: Open): Extension[]
 export function activate(renderer: ClientRenderer): void {
   renderer.define(
     TYPESCRIPT_EDITOR,
-    ({ text, uri }: TypeScriptEditorProps, context) => {
+    (props: TypeScriptEditorProps, context) => {
+      let latest: Partial<TypeScriptEditorProps> = props;
+      const { text, uri } = props;
       const element = document.createElement("div");
       element.className = "typescript-editor sw-fill min-h-64 overflow-hidden rounded-md border";
       const draft = draftText(context, "text", text ?? "", (t) => editor.setText(t));
       const run: Run = (command, args) => context.run(command, args);
+      const { open } = context;
+      const cursor = (view: EditorView) => view.state.selection.main.head;
+      /** What the editor does, in its menus and by its keys. */
+      const acts: EditorAct[] = [
+        {
+          id: "definition",
+          label: ["tools.definition", "Go to Definition"],
+          icon: "corner-down-right",
+          group: "find",
+          menu: "edit",
+          key: "F12",
+          run: (view) => void goToDefinition(run, uri, view, cursor(view), open),
+        },
+        {
+          id: "references",
+          label: ["tools.references", "Find References"],
+          group: "find",
+          menu: "edit",
+          key: "Shift+F12",
+          run: (view) => void findReferences(run, uri, view, open),
+        },
+        {
+          id: "next-problem",
+          label: ["tools.next-problem", "Next Problem"],
+          group: "find",
+          menu: "edit",
+          key: "F8",
+          run: (view) => void nextDiagnostic(view),
+        },
+        {
+          id: "rename",
+          label: ["tools.rename", "Rename Symbol…"],
+          group: "change",
+          menu: "edit",
+          key: "F2",
+          run: (view) => renameSymbol(run, uri, view, latest.newName || "New name"),
+        },
+        {
+          id: "format",
+          label: ["tools.format", "Format Document"],
+          group: "change",
+          menu: "edit",
+          key: "Shift+Alt+F",
+          run: (view) => void formatDocument(run, uri, view),
+        },
+        {
+          id: "breakpoint",
+          label: ["tools.breakpoint", "Toggle Breakpoint"],
+          group: "debug",
+          menu: "run",
+          key: "F9",
+          run: (view) => toggleBreakpointAt(view, uri),
+        },
+      ];
+      /** The file's problems, counted in the status bar: a click goes to the next one. */
+      const counted = (view: EditorView): EditorTool[] => {
+        let errors = 0;
+        forEachDiagnostic(view.state, (d) => {
+          if (d.severity === "error") errors++;
+        });
+        const all = diagnosticCount(view.state);
+        if (!all) return [];
+        return [
+          {
+            id: "problems",
+            label: String(errors || all),
+            icon: errors ? "circle-x" : "alert",
+            menu: "statusbar",
+            menuOnly: true,
+            run: () => void nextDiagnostic(view),
+          },
+        ];
+      };
       const editor = createCodeEditor(
         element,
         text ?? "",
@@ -231,31 +422,21 @@ export function activate(renderer: ClientRenderer): void {
         },
         {
           label: labelOf(uri),
-          extensions: languageService(run, uri, context.open),
+          extensions: [breakpointGutter(uri), ...languageService(run, uri, open)],
           outline: (o) => context.outline?.(o),
           places: (go) => context.places?.(go),
           state: context.state,
           tools: (tools) => context.tools?.(tools),
-          more: [
-            {
-              id: "definition",
-              label: ["tools.definition", "Go to Definition"],
-              icon: "corner-down-right",
-              group: "find",
-              menu: "edit",
-              menuOnly: true,
-              key: "F12",
-              run: () => {
-                const { view } = editor;
-                void goToDefinition(run, uri, view, view.state.selection.main.head, context.open);
-              },
-            },
-          ],
+          acts: acts.map((act) => ({ ...act, menuOnly: true })),
+          status: counted,
         },
       );
       return {
         element,
-        update: (props) => draft.remote(props.text ?? ""),
+        update: (props) => {
+          latest = { ...latest, ...props };
+          draft.remote(props.text ?? "");
+        },
         dispose: () => {
           draft.flush();
           draft.dispose();
@@ -263,6 +444,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri"],
+    ["text", "uri", "newName"],
   );
 }

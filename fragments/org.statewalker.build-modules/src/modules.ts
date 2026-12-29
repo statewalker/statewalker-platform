@@ -2,12 +2,13 @@
 // sources, one task per file, each reading only its own file, so an edit transforms that file
 // alone. A module (TS, TSX, JSX, JS) is transformed by the fragment's server part
 // (src/transform.ts), which holds the compiler; any other file is copied. A syntax error is the
-// file's problem, and its last good output stays.
+// file's problem, and its last good output stays. Beside each module goes its source map.
 
 import { type BuildTarget, PROBLEMS, SOURCES } from "@statewalker/fragment.build/api";
 import { concat, reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
 import type { BuilderDef } from "@statewalker/webrun-builder";
 import { DEFAULT_CDN, MODULE_EXTENSIONS, type ModulesConfig, type Transform } from "./api.js";
+import { sourceMap, withMap } from "./source-map.js";
 
 const DEF = "module";
 const OUTPUTS = "modules";
@@ -26,6 +27,7 @@ export function pipeline(target: BuildTarget, transform: Transform): BuilderDef[
     production: config.production === true,
     cdn: config.cdn === undefined ? DEFAULT_CDN : config.cdn,
   };
+  const mapped = config.sourcemap ?? !options.production;
   return [
     {
       id: DEF,
@@ -43,17 +45,23 @@ export function pipeline(target: BuildTarget, transform: Transform): BuilderDef[
           ctx.emit(OUTPUTS, path, { out });
           return;
         }
-        const { code, problem } = await transform(path, new TextDecoder().decode(bytes), options);
+        const source = new TextDecoder().decode(bytes);
+        const { code, problem } = await transform(path, source, options);
         if (code === undefined) {
           reportProblems(ctx, DEF, problem ? [problem] : []);
           return;
         }
-        await writeBytes(target.output, out, code);
+        const map = mapped ? sourceMap(path, source, code) : undefined;
+        // the map first: a module read as soon as it is written finds it
+        if (map) await writeBytes(target.output, `${out}.map`, map);
+        else await target.output.remove(`/${out}.map`).catch(() => false);
+        await writeBytes(target.output, out, map ? withMap(out, code) : code);
         ctx.emit(OUTPUTS, path, { out });
       },
       async dispose(key, outputs) {
         if (!outputs.some((o) => o.collection === OUTPUTS)) return;
-        await target.output.remove(`/${outputPath(key)}`).catch(() => false);
+        for (const out of [outputPath(key), `${outputPath(key)}.map`])
+          await target.output.remove(`/${out}`).catch(() => false);
       },
     },
   ];

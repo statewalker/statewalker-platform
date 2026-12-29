@@ -28,11 +28,22 @@ interface Snapshot {
 
 const kept = new WeakMap<Workspace, Map<string, Promise<Snapshot>>>();
 
-/** The project folder holding `uri` as the caller sees it, else the mount's root. */
-async function rootOf(ctx: Ctx, uri: string): Promise<string> {
+/** The JavaScript a build writes in the project's output folder, no source of it: seen as one, it
+ * would declare everything twice. */
+function builtBy(project: { manifest?: { output?: unknown } }): (path: string) => boolean {
+  const output = String(project.manifest?.output ?? "build").replace(/^\/+|\/+$/g, "");
+  return (path) => path.startsWith(`${output}/`) && /\.[cm]?js$/.test(path);
+}
+
+/** The project folder holding `uri` as the caller sees it, else the mount's root, and which of its
+ * files a build wrote. */
+async function rootOf(ctx: Ctx, uri: string) {
   const { workspace, caller } = ctx;
   const project = await ctx.get(Projects).of(uri, caller ? { caller } : {});
-  return project?.uri ?? workspace.resource(uri).mount.root;
+  return {
+    root: project?.uri ?? workspace.resource(uri).mount.root,
+    built: project ? builtBy(project) : () => false,
+  };
 }
 
 /** The project's code files as they are now: re-listed when the project changed, re-read only
@@ -83,6 +94,10 @@ export interface ProjectFile {
   path: string;
   /** The file's text: the editor's, else the saved one; none when it is not code. */
   text: string | undefined;
+  /** A file of the project as the language service reads it: the text its answers are about. */
+  read(path: string): string | undefined;
+  /** Forgets what was read of the project: something in it changed and nobody told. */
+  forget(): void;
   /** Asks the language service about it. */
   ask<N extends keyof Answers>(name: N, offset?: number): Promise<ReturnType<Answers[N]>>;
 }
@@ -96,7 +111,7 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
   // a file that is not there is refused as a hidden one is: neither tells the other apart
   if (!(await workspace.resource(uri).require(FileContent).exists()))
     throw new AuthError(404, `No ${uri}`);
-  const root = await rootOf(ctx, uri);
+  const { root, built } = await rootOf(ctx, uri);
   const path = workspace
     .resource(uri)
     .path.slice(workspace.resource(root).path.length)
@@ -104,11 +119,14 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
   const snapshot = await snapshotOf(ctx, root);
   const may = caller ? access.of({ caller }) : undefined;
   const visible = new Map<string, string>();
-  for (const [p, t] of snapshot.files) if (may?.(childUri(root, p)) !== "hidden") visible.set(p, t);
+  for (const [p, t] of snapshot.files)
+    if ((p === path || !built(p)) && may?.(childUri(root, p)) !== "hidden") visible.set(p, t);
   return {
     root,
     path,
     text: text ?? visible.get(path),
+    read: (p) => visible.get(p),
+    forget: () => void kept.get(workspace)?.delete(root),
     ask: (name, offset) =>
       ask(workspace, `${whoOf(ctx)}\n${root}`, visible, {
         name,

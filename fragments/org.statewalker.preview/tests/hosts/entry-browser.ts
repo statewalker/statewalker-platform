@@ -1,25 +1,43 @@
 // The preview's session origin in a real page (tests/browser.test.ts serves it): PeerShare's
 // session shell on `ps-<name>.localhost`, opened by this page as the preview's client half opens
 // it, answering every request with `serveOutput` over an output folder kept here in memory (a
-// stand-in for the content route). The frame shows it; `rebuild` changes a file of it and
-// reloads the frame, as a new build's version does.
+// stand-in for the content route). The frame shows it, with the studio's script in it: `told` holds
+// what it tells, `rebuild` changes a file of it and has the frame load itself again, and `restyle`
+// changes its stylesheet and has it replaced in place, as a new build does.
 
 import {
   APP_SERVICE_KEY,
   openSession,
   sessionOrigins,
 } from "@statewalker/fragment.peershare/session";
-import { serveOutput } from "../../client/serve.js";
+import { type FrameMessage, frameScript, MESSAGE, told } from "../../client/frame.js";
+import { type Live, serveOutput } from "../../client/serve.js";
+import { withBreakpoints } from "../../client/stops.js";
 
 const OUTPUT = "resource://w/web/build";
 const enc = new TextEncoder();
 const files = new Map<string, string>([
   [
     `${OUTPUT}/index.html`,
-    '<!doctype html><title>preview</title><p id="v">one</p><script type="module" src="./main.js"></script>',
+    '<!doctype html><title>preview</title><link rel="stylesheet" href="./site.css"><p id="v">one</p><script type="module" src="./main.js"></script>',
   ],
-  [`${OUTPUT}/main.js`, "document.body.dataset.isolated = String(globalThis.crossOriginIsolated);"],
+  [
+    `${OUTPUT}/main.js`,
+    'document.body.dataset.isolated = String(globalThis.crossOriginIsolated);\nconsole.log("started", { n: 1 });\nsetTimeout(() => {\n  throw new Error("late");\n});\n',
+  ],
+  [`${OUTPUT}/site.css`, "body { color: rgb(1, 2, 3); }"],
 ]);
+/** A breakpoint on the module's second line. */
+const live: Live = {
+  script: frameScript(location.origin),
+  module: (path, code) =>
+    withBreakpoints(
+      code,
+      async () => undefined,
+      { project: "resource://w/web", output: OUTPUT, path },
+      { [`resource://w/web/${path}`]: [2] },
+    ),
+};
 const read = async (uri: string) => {
   const text = files.get(uri);
   return text === undefined ? undefined : enc.encode(text);
@@ -36,7 +54,7 @@ async function main() {
         key: APP_SERVICE_KEY,
         path: "/",
         handler: (r: Request) =>
-          serveOutput(read, OUTPUT, r, globalThis.crossOriginIsolated === true),
+          serveOutput(read, OUTPUT, r, globalThis.crossOriginIsolated === true, live),
       },
     ],
   });
@@ -45,6 +63,13 @@ async function main() {
   // a cross-origin frame is isolated only when its parent allows it
   frame.allow = "cross-origin-isolated";
   document.body.append(frame);
+  const heard: FrameMessage[] = [];
+  addEventListener("message", (e) => {
+    const message = told(e, frame.contentWindow, session.origin);
+    if (message) heard.push(message);
+  });
+  const ask = (request: object) =>
+    frame.contentWindow?.postMessage({ [MESSAGE]: request }, session.origin);
   const load = (url: string) =>
     new Promise<void>((resolve) => {
       frame.onload = () => resolve();
@@ -57,8 +82,13 @@ async function main() {
         `${OUTPUT}/index.html`,
         (files.get(`${OUTPUT}/index.html`) ?? "").replace(">one<", ">two<"),
       );
-      await load(session.url(`/?v=2`));
+      ask({ do: "reload" });
     },
+    restyle: () => {
+      files.set(`${OUTPUT}/site.css`, "body { color: rgb(4, 5, 6); }");
+      ask({ do: "styles" });
+    },
+    told: heard,
     result: { origin: session.origin, isolated: globalThis.crossOriginIsolated },
   });
 }

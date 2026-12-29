@@ -2,6 +2,7 @@
   "menus.file.title": "Fichier",
   "menus.edit.title": "Édition",
   "menus.view.title": "Affichage",
+  "menus.run.title": "Exécuter",
   "menus.help.title": "Aide",
   "menus.file.system.workbench/settings": "Paramètres",
   "menus.view.system.workbench/toggle-theme": "Basculer le mode sombre",
@@ -238,5 +239,11 @@
   "page.dialog.chooseFolder": "Choisir un dossier…",
   "page.dialog.folderMissing": "Choisissez d'abord un dossier",
   "page.dialog.folderElsewhere": "Dans un autre navigateur",
-  "page.dialog.folderUnsupported": "Ce navigateur ne peut pas ouvrir un dossier de l'ordinateur"
+  "page.dialog.folderUnsupported": "Ce navigateur ne peut pas ouvrir un dossier de l'ordinateur",
+  "page.tools.references": "Rechercher les références",
+  "page.tools.next-problem": "Problème suivant",
+  "page.tools.rename": "Renommer le symbole…",
+  "page.tools.format": "Mettre le document en forme",
+  "page.tools.breakpoint": "Point d’arrêt",
+  "page.tools.position": "Li {line}, Col {column}"
 }

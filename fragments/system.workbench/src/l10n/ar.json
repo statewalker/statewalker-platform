@@ -2,6 +2,7 @@
   "menus.file.title": "ملف",
   "menus.edit.title": "تحرير",
   "menus.view.title": "عرض",
+  "menus.run.title": "تشغيل",
   "menus.help.title": "مساعدة",
   "menus.file.system.workbench/settings": "الإعدادات",
   "menus.view.system.workbench/toggle-theme": "تبديل الوضع الداكن",
@@ -238,5 +239,11 @@
   "page.dialog.chooseFolder": "اختيار مجلد…",
   "page.dialog.folderMissing": "اختر مجلدًا أولًا",
   "page.dialog.folderElsewhere": "في متصفح آخر",
-  "page.dialog.folderUnsupported": "لا يمكن لهذا المتصفح فتح مجلد من الحاسوب"
+  "page.dialog.folderUnsupported": "لا يمكن لهذا المتصفح فتح مجلد من الحاسوب",
+  "page.tools.references": "البحث عن المراجع",
+  "page.tools.next-problem": "المشكلة التالية",
+  "page.tools.rename": "إعادة تسمية الرمز…",
+  "page.tools.format": "تنسيق المستند",
+  "page.tools.breakpoint": "تبديل نقطة التوقف",
+  "page.tools.position": "السطر {line}، العمود {column}"
 }

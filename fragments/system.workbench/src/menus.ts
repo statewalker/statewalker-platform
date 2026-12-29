@@ -37,5 +37,7 @@ export const menuGroups = () => [
     { id: "activity", title: "Activity" },
     { id: "appearance", title: "Appearance", submenu: true, icon: "palette" },
   ]),
+  // the project worked in: its keys act while a file of it is typed in too
+  ...groups("run", [{ id: "start" }, { id: "build" }, { id: "debug" }]),
   ...groups("help", [{ id: "help" }]),
 ];

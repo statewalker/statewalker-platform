@@ -18,6 +18,8 @@ export const CONTEXT_MENU = key("context");
 /** The main explorer's view object (every project a root): its id is its surface id. More
  * explorers, each on its own folder, are `explorer-<n>` (`NewExplorer`). */
 export const EXPLORER_VIEW = "explorer";
+/** The explorers' view type: what an application's layout puts beside them names it. */
+export const EXPLORER_TYPE = key("explorer");
 /** An explorer's id: the main one or `explorer-<n>`. */
 export const isExplorerId = (id: string) => id === EXPLORER_VIEW || /^explorer-\d+$/.test(id);
 /** The mounts (one per workspace): each storage's name and mount point, shown by the settings
