@@ -2,6 +2,7 @@
 // commands as every caller runs them: one index per project, fed by the change stream, kept in the
 // instance across the runtime's sleep, and filtered per caller, agents included.
 
+import { testHost } from "@statewalker/core.host.node/testing";
 import { Delete, MoveTo, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test, vi } from "vitest";
 import { FindCommands, GetBlock, ID, Reindex, Search, Status, Unread } from "../src/api.js";
@@ -387,7 +388,13 @@ test("snippets pass the reply's redaction: a caller reads in them only what they
   expect(read.text).toContain(block.block.text);
 });
 
-test("the index's tables are the search instance's own, beside its kv and never colliding with it", async () => {
+test("the index's tables are the search instance's own, beside its kv and never colliding with it", async ({
+  skip,
+}) => {
+  skip(
+    testHost === "archive",
+    "an installed server part's tables are its facet's: `dump` does not show them",
+  );
   const { h, ok, alice } = await seeded();
   await ok(alice, Search, { query: "rayleigh" });
   const dump = (await h.api("fragment", `${RT}/org.statewalker.search`, "dump")) as Record<
