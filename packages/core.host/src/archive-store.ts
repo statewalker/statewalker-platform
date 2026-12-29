@@ -15,37 +15,26 @@
 // naming the runtimes. Repository versions are the runtimes' own (runtime-cell.ts `resolved`).
 
 import type { Kv } from "@statewalker/core.sdk";
+import {
+  type ArchiveManifest,
+  checkCodeSize,
+  HALF_NAMES,
+  hash16,
+  type StoredArchive,
+} from "@statewalker/core.sdk/archive";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { sqlKv } from "./kv.js";
 
-/** One half of an archive: its module file, its content hash and the bare imports it keeps. */
-export interface ArchiveHalf {
-  file: string;
-  hash: string;
-  /** Its static imports: what the host must provide for the module to load. */
-  imports: string[];
-  /** What it reaches only at run time (a dynamic `import()`, a guarded `require`). */
-  optional?: string[];
-}
-
-/** An archive's `fragment.json`. */
-export interface ArchiveManifest {
-  id: string;
-  version: string;
-  /** The fragment's package name. */
-  package: string;
-  halves: { runtime: ArchiveHalf; server?: ArchiveHalf; client?: ArchiveHalf };
-  /** The host bindings its server half declares (`bindings`): what the fragment supervisor puts
-   * in its facet's env, and nothing else (statewalker/statewalker-root#981). Only `loader` is
-   * given to a loaded fragment (ADR generic-fragment-do-and-run-time-loaded-code point 7). */
-  bindings?: { loader?: true };
-}
-
-/** An archive as the store keeps it: its manifest and its modules by file name. */
-export interface StoredArchive {
-  manifest: ArchiveManifest;
-  files: Record<string, string>;
-}
+// what an archive is, and the limits of its code: the recipe's (core.sdk archive.ts)
+export {
+  type ArchiveHalf,
+  type ArchiveManifest,
+  checkCodeSize,
+  hash16,
+  RUNTIME_CODE_LIMIT,
+  SERVER_CODE_LIMIT,
+  type StoredArchive,
+} from "@statewalker/core.sdk/archive";
 
 /** An archive in the store's list: which app runtimes have it installed. */
 export interface ArchiveEntry {
@@ -55,47 +44,10 @@ export interface ArchiveEntry {
   runtimes: string[];
 }
 
-/** The most code a fragment's runtime half may have, in bytes, uncompressed (1 MB). It runs in the
- * application's own object, whose one Worker holds the runtime halves of all its fragments beside
- * the platform, in 128 MB of memory on Cloudflare: what is large belongs in the server half. */
-export const RUNTIME_CODE_LIMIT = 1_000_000;
-/** The most code a fragment's server half may have, in bytes, uncompressed (16 MB). It is a Worker
- * of its own. workerd and Cloudflare load none over 64 MiB, and this leaves its 128 MB of memory on
- * Cloudflare room for its work. A larger one is split into several fragments. */
-export const SERVER_CODE_LIMIT = 16_000_000;
-
-/** Throws when a half of the archive is over its limit (`RUNTIME_CODE_LIMIT`, `SERVER_CODE_LIMIT`):
- * the build and the store ask it. A module that is both halves runs in the application's object, so
- * the runtime half's limit holds. The client half has none: the page loads it, not a Worker. */
-export function checkCodeSize({ manifest, files }: StoredArchive): void {
-  const { runtime, server } = manifest.halves;
-  const text = new TextEncoder();
-  const check = (name: string, file: string, limit: number, advice: string) => {
-    const size = text.encode(files[file] ?? "").length;
-    if (size <= limit) return;
-    // rounded up, so that a size just over the limit does not read as the limit
-    const mb = (n: number) => `${(Math.ceil(n / 10_000) / 100).toFixed(2)} MB`;
-    throw new Error(
-      `${manifest.id}: its ${name} code is ${mb(size)}, over the limit of ${mb(limit)}; ${advice}`,
-    );
-  };
-  check("runtime", runtime.file, RUNTIME_CODE_LIMIT, "move what is large to its server part");
-  if (server && server.file !== runtime.file)
-    check("server", server.file, SERVER_CODE_LIMIT, "split it into several fragments");
-}
-
 /** The store's one object per host: `env.STORE.getByName(STORE_OBJECT)`. */
 export const STORE_OBJECT = "host";
 
-const hex = (bytes: ArrayBuffer) =>
-  [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-
-/** The first 16 hex digits of the SHA-256 of `text`: an archive's and a half's hash. */
-export async function hash16(text: string): Promise<string> {
-  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).slice(0, 16);
-}
-
-const HALVES = ["runtime", "server", "client"] as const;
+const HALVES = HALF_NAMES;
 
 /** An archive's content hash: its id, its version, its halves' hashes and the bindings it
  * declares (only when it declares one, so an archive without keeps its hash). */

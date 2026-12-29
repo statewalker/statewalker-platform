@@ -8,37 +8,15 @@
 // them (core.shell.browser's connection/client-half.ts).
 
 import { createRequire } from "node:module";
+import { PAGE_SPECIFIERS } from "@statewalker/core.sdk/archive";
 import type { Plugin } from "rolldown";
 
-/** The specifiers a page shares with the installed client halves. */
-export const PAGE_SPECIFIERS = [
-  "react",
-  "react/jsx-runtime",
-  "react-dom",
-  "react-dom/client",
-  "@statewalker/core.sdk",
-  "@statewalker/core.sdk/a2ui",
-  "@statewalker/core.sdk/access",
-  "@statewalker/core.sdk/access/sign-in",
-  "@statewalker/core.sdk/client",
-  "@statewalker/core.sdk/schema",
-  "@statewalker/core.sdk/views",
-  "@statewalker/core.shell.browser",
-  "@statewalker/core.shell.browser/connection",
-  "@statewalker/core.ui.view-shadcn",
-  "@statewalker/webrun-views",
-  "@statewalker/webrun-views-react",
-] as const;
+export { isPageSpecifier, PAGE_SPECIFIERS } from "@statewalker/core.sdk/archive";
 
 /** React's packages are CommonJS: a module that re-exports one names its exports itself. */
 const COMMONJS = /^react(-dom)?(\/|$)/;
 const NAME = /^[A-Za-z_$][\w$]*$/;
 const PREFIX = "sw-shared:";
-
-/** Whether an archive's client half leaves the import `id` to the page: a shared module, or
- * another core package, which a page that lacks it reports by name. */
-export const isPageSpecifier = (id: string): boolean =>
-  (PAGE_SPECIFIERS as readonly string[]).includes(id) || /^@statewalker\/core\./.test(id);
 
 /** The page build's inputs for the shared modules, by their names in the build. */
 export const sharedInputs = (): Record<string, string> =>

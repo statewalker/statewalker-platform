@@ -13,10 +13,12 @@ import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as BUILD, ShowProblems } from "@statewalker/fragment.build/api";
 import { ID as BUILD_BUNDLE } from "@statewalker/fragment.build-bundle/api";
+import { ID as BUILD_FRAGMENT } from "@statewalker/fragment.build-fragment/api";
 import { ID as BUILD_MODULES } from "@statewalker/fragment.build-modules/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
+import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
@@ -41,12 +43,15 @@ export const codeStudioApp: Application = {
     WORKBENCH,
     HELP,
     EXPLORER,
+    // folders kept the same between storages (statewalker-platform#788)
+    FOLDER_SYNC,
     // editors: TypeScript and JavaScript on the language service, Markdown beside its preview
     TYPESCRIPT,
     MARKDOWN,
     // builders and the previewer (statewalker/statewalker-root#859)
     BUILD,
     BUILD_BUNDLE,
+    BUILD_FRAGMENT,
     BUILD_MODULES,
     PREVIEW,
     // the assistant's chats: agents on the harness (system.agents), else on the user's model provider

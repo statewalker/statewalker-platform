@@ -12,30 +12,12 @@ import {
   PROBLEMS,
   SOURCES,
 } from "@statewalker/fragment.build/api";
-import { reportProblems } from "@statewalker/fragment.build/builder";
+import { hearing, reportProblems } from "@statewalker/fragment.build/builder";
 import type { BuilderDef } from "@statewalker/webrun-builder";
-import type { FilesApi } from "@statewalker/webrun-files";
 import { type Bundle, type BundleConfig, DEFAULT_ENTRIES, ID } from "./api.js";
 
 const DEF = "bundle";
 const OUTPUTS = "bundles";
-
-/** The project's files as esbuild reads them, every path asked for heard (read or not). */
-function reading(files: FilesApi, heard: Set<string>): FilesApi {
-  const reads = new Set(["read", "stats", "exists", "list"]);
-  return new Proxy(files, {
-    get(target, prop, receiver) {
-      const value = Reflect.get(target, prop, receiver);
-      if (typeof value !== "function") return value;
-      if (reads.has(String(prop)))
-        return (path: string, ...rest: unknown[]) => {
-          heard.add(String(path).replace(/^\/+/, ""));
-          return value.call(target, path, ...rest);
-        };
-      return value.bind(target);
-    },
-  });
-}
 
 /** The entry the config names, else the first default that the sources hold. */
 async function entryOf(config: BundleConfig, has: (path: string) => Promise<boolean>) {
@@ -89,7 +71,7 @@ export function pipeline(target: BuildTarget, bundle: Bundle): BuilderDef[] {
         const out = outOf(entry);
         try {
           const { size, problems } = await bundle(
-            reading(target.files, heard),
+            hearing(target.files, heard),
             target.output,
             entry,
             out,

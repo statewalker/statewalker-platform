@@ -14,6 +14,12 @@ import buildBundlePackage from "@statewalker/fragment.build-bundle/package.json"
   type: "json",
 };
 import { server as buildBundleServer } from "@statewalker/fragment.build-bundle/server";
+import buildFragmentRuntime from "@statewalker/fragment.build-fragment";
+import buildFragmentTexts from "@statewalker/fragment.build-fragment/l10n";
+import buildFragmentPackage from "@statewalker/fragment.build-fragment/package.json" with {
+  type: "json",
+};
+import { server as buildFragmentServer } from "@statewalker/fragment.build-fragment/server";
 import buildModulesRuntime from "@statewalker/fragment.build-modules";
 import buildModulesTexts from "@statewalker/fragment.build-modules/l10n";
 import buildModulesPackage from "@statewalker/fragment.build-modules/package.json" with {
@@ -30,6 +36,12 @@ import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
 import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
+import folderSyncRuntime from "@statewalker/fragment.folder-sync";
+import folderSyncTexts from "@statewalker/fragment.folder-sync/l10n";
+import folderSyncPackage from "@statewalker/fragment.folder-sync/package.json" with {
+  type: "json",
+};
+import { server as folderSyncServer } from "@statewalker/fragment.folder-sync/server";
 import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
@@ -79,6 +91,9 @@ const fileSync = withServer(fileSyncRuntime, fileSyncServer, { version: fileSync
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+const folderSync = withServer(folderSyncRuntime, folderSyncServer, {
+  version: folderSyncPackage.version,
+});
 const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
@@ -98,6 +113,9 @@ const peershare = withServer(peershareRuntime, peershareServer, {
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
 const buildBundle = withServer(buildBundleRuntime, buildBundleServer, {
   version: buildBundlePackage.version,
+});
+const buildFragment = withServer(buildFragmentRuntime, buildFragmentServer, {
+  version: buildFragmentPackage.version,
 });
 const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
   version: buildModulesPackage.version,
@@ -121,10 +139,12 @@ export const catalog = newCatalog(
     workbench,
     help,
     explorer,
+    folderSync,
     typescript,
     markdown,
     build,
     buildBundle,
+    buildFragment,
     buildModules,
     preview,
     agents,
@@ -141,10 +161,12 @@ export const catalog = newCatalog(
     workbenchTexts,
     helpTexts,
     explorerTexts,
+    folderSyncTexts,
     typescriptTexts,
     markdownTexts,
     buildTexts,
     buildBundleTexts,
+    buildFragmentTexts,
     buildModulesTexts,
     previewTexts,
     chatTexts,
