@@ -5,9 +5,10 @@
 // and answers carry 1-based lines and columns as well. The ADR's symbol source: there is no
 // symbol index, an editor and an agent get a file's symbols here.
 //
-// Modules of packages (`import "preact"`) are not resolved: the project's node_modules are not
-// read (a follow-up), so a package it cannot see is not reported as an error; a missing file of
-// the project is.
+// A package's module (`import "preact"`) is resolved by TypeScript's own rules, in `/node_modules/`:
+// the project's own packages, which come as its files do, and those given by `setPackages`. What it
+// has no types for it names (`missing`), and does not report as an error, unless there is no such
+// package; a missing file of the project is one.
 
 import ts from "typescript-js";
 import type {
@@ -19,6 +20,8 @@ import type {
   SymbolInfo,
   TextEdit,
 } from "./api.js";
+import type { Package } from "./packages.js";
+import { type Asked, askedBy, BUILTIN, packageOf, rangeIn, typesOf } from "./specifiers.js";
 
 /** Where the libraries are, for TypeScript: a folder no project file can be in. */
 const LIB_DIR = "/@typescript/lib/";
@@ -46,8 +49,16 @@ const DEFAULTS: ts.CompilerOptions = {
   types: [],
 };
 
+/** "Cannot find module", and the same with a hint about the options. */
+const NO_MODULE = 2307;
+const NO_MODULE_HERE = 2792;
+/** "Cannot find name", of what Node's types declare: a module of Node's, when an import names it. */
+const NO_NODE = 2591;
 /** "Cannot find module", a declaration file missing, a JSX runtime missing: about packages. */
-const PACKAGE_CODES = new Set([2307, 2792, 7016, 2875]);
+const PACKAGE_CODES = new Set([NO_MODULE, NO_MODULE_HERE, 7016, 2875]);
+
+/** Where packages are. */
+const PACKAGES = "/node_modules/";
 
 const toAbsolute = (path: string) => `/${path.replace(/^\/+/, "")}`;
 const toRelative = (path: string) => path.replace(/^\/+/, "");
@@ -96,6 +107,11 @@ export interface TypeScriptProject {
   setFile(path: string, text: string | undefined): void;
   /** A file's text as the service has it. */
   file(path: string): string | undefined;
+  /** The packages given beside the files, by name. */
+  setPackages(packages: ReadonlyMap<string, Package>): void;
+  /** The packages the program imports and has no types of, as far as it is known: with those here,
+   * it may import more. */
+  missing(): Asked[];
   symbols(path: string): SymbolInfo[];
   diagnostics(path: string): Diagnostic[];
   completions(path: string, offset: number): { from: number; entries: Completion[] };
@@ -132,11 +148,29 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
   const versions = new Map<string, number>();
   let options = compilerOptionsOf(undefined);
   let names: string[] = [];
+  let packages: ReadonlyMap<string, Package> = new Map();
+  /** The given packages' files, by path. */
+  let given = new Map<string, string>();
+  let folders = new Set<string>();
+  let resolutions: ts.ModuleResolutionCache;
+  /** What each file imports that is not here. */
+  const lacking = new Map<string, Asked[]>();
 
   const sync = () => {
     options = compilerOptionsOf(files.get("/tsconfig.json"));
-    names = [...files.keys()].filter((p) => SOURCE.test(p));
+    // Node's own modules are declared by its types, which nothing names
+    if (has("@types/node")) options.types = [...new Set([...(options.types ?? []), "node"])];
+    names = [...files.keys()].filter((p) => SOURCE.test(p) && !p.startsWith(PACKAGES));
+    folders = new Set(["/", LIB_DIR.slice(0, -1), "/@typescript"]);
+    for (const path of [...files.keys(), ...given.keys()])
+      for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
+        const folder = path.slice(0, at);
+        if (folders.has(folder)) break;
+        folders.add(folder);
+      }
+    resolutions = ts.createModuleResolutionCache("/", (p) => p, options);
   };
+  const has = (name: string) => read(`${PACKAGES}${name}/package.json`) !== undefined;
   const put = (path: string, text: string | undefined) => {
     const key = toAbsolute(path);
     if (files.get(key) === text) return;
@@ -145,7 +179,49 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
     versions.set(key, (versions.get(key) ?? 0) + 1);
   };
   const read = (path: string): string | undefined =>
-    path.startsWith(LIB_DIR) ? libs.get(path.slice(LIB_DIR.length)) : files.get(path);
+    path.startsWith(LIB_DIR)
+      ? libs.get(path.slice(LIB_DIR.length))
+      : (files.get(path) ?? given.get(path));
+
+  /** The version a file of the program asks a package at: the project's package.json says, then
+   * the importing package's own. */
+  const rangeOf = (name: string, from: string): string | undefined => {
+    const inside = from.startsWith(PACKAGES)
+      ? `${PACKAGES}${packageOf(from.slice(PACKAGES.length))}/package.json`
+      : undefined;
+    for (let folder = inside ? "" : from; ; ) {
+      folder = folder.slice(0, Math.max(0, folder.lastIndexOf("/")));
+      const range = rangeIn(files.get(`${folder}/package.json`), name);
+      if (range !== undefined) return range;
+      if (!folder) break;
+    }
+    return inside && rangeIn(read(inside), name);
+  };
+
+  /** The package to get so that `asked`, imported by `from` and not resolved, may be; none when
+   * nothing would help. */
+  const lack = (asked: Asked, from: string): Asked | undefined => {
+    const { name } = asked;
+    const known = (n: string) => has(n) || packages.has(n);
+    const at = (n: string, range = rangeOf(n, from)) =>
+      range === "" ? undefined : { name: n, range };
+    if (!known(name)) return at(name, asked.range);
+    // it is here with no types of its own: those of DefinitelyTyped, at its major version
+    if (!has(name) || name.startsWith("@types/") || declares(name)) return undefined;
+    const types = typesOf(name);
+    if (known(types)) return undefined;
+    const major = /"version"\s*:\s*"(\d+)\./.exec(
+      read(`${PACKAGES}${name}/package.json`) ?? "",
+    )?.[1];
+    return at(types, rangeOf(types, from) ?? major);
+  };
+  /** Whether a package here has types of its own. */
+  const declares = (name: string) => {
+    const prefix = `${PACKAGES}${name}/`;
+    const own = (p: string) => p.startsWith(prefix) && SOURCE.test(p);
+    return [...given.keys()].some(own) || [...files.keys()].some(own);
+  };
+  const isPackage = (path: string) => path.startsWith(PACKAGES);
 
   const host: ts.LanguageServiceHost = {
     getCompilationSettings: () => options,
@@ -159,16 +235,81 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
     getDefaultLibFileName: (o) => LIB_DIR + ts.getDefaultLibFileName(o),
     fileExists: (path) => read(path) !== undefined,
     readFile: (path) => read(path),
-    directoryExists: (dir) => {
-      const prefix = dir.endsWith("/") ? dir : `${dir}/`;
-      if (LIB_DIR.startsWith(prefix) || prefix === LIB_DIR) return true;
-      for (const path of files.keys()) if (path.startsWith(prefix)) return true;
-      return false;
-    },
+    directoryExists: (dir) => folders.has(dir.replace(/(?<=.)\/$/, "")),
     getDirectories: () => [],
     useCaseSensitiveFileNames: () => true,
+    resolveModuleNameLiterals: (literals, from, redirected, options, file, reused) => {
+      const lacks = reused?.length ? [...(lacking.get(from) ?? [])] : [];
+      const resolved = literals.map((literal) => {
+        const asked = askedBy(literal.text);
+        const found = ts.resolveModuleName(
+          asked?.as ?? literal.text,
+          from,
+          options,
+          host,
+          resolutions,
+          redirected,
+          ts.getModeForUsageLocation(file, literal, options),
+        );
+        // TypeScript asks the JSX runtime for every file: it counts for those with JSX
+        const implied = literal.pos < 0 && !/<\/|\/>/.test(file.text);
+        if (!found.resolvedModule && !implied) {
+          const node = BUILTIN.test(literal.text) && !isPackage(from);
+          const wanted = lack(asked ?? { name: node ? "@types/node" : "" }, from);
+          if (wanted?.name) lacks.push(wanted);
+        }
+        return found;
+      });
+      lacking.set(from, lacks);
+      return resolved;
+    },
+    // what the project's tsconfig.json names in `types`
+    resolveTypeReferenceDirectiveReferences: (references, from, redirected, options, file) => {
+      const lacks: Asked[] = [];
+      const resolved = references.map((reference) => {
+        const name = typeof reference === "string" ? reference : reference.fileName;
+        const mode = ts.getModeForFileReference(
+          reference as ts.FileReference | string,
+          file?.impliedNodeFormat,
+        );
+        const found = ts.resolveTypeReferenceDirective(
+          name,
+          from,
+          options,
+          host,
+          redirected,
+          undefined,
+          mode,
+        );
+        const asked = askedBy(name);
+        if (!found.resolvedTypeReferenceDirective && !file && asked) {
+          const of = asked.as === asked.name ? typesOf(asked.name) : asked.name;
+          const wanted = lack(
+            { ...asked, name: asked.name.startsWith("@") ? asked.name : of },
+            from,
+          );
+          if (wanted) lacks.push(wanted);
+        }
+        return found;
+      });
+      if (!file) lacking.set(from, lacks);
+      return resolved;
+    },
   };
-  const service = ts.createLanguageService(host, ts.createDocumentRegistry(true, "/"));
+  const registry = ts.createDocumentRegistry(true, "/");
+  let service = ts.createLanguageService(host, registry);
+  sync();
+
+  /** A new service over the texts parsed before: one that has a program keeps what it did not
+   * resolve, though it may be here now. */
+  const renew = () => {
+    const old = service;
+    lacking.clear();
+    sync();
+    service = ts.createLanguageService(host, registry);
+    service.getProgram();
+    old.dispose();
+  };
 
   /** The program's source file of `path`, when the service has it. */
   const sourceOf = (path: string) => {
@@ -200,19 +341,70 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
     };
   };
 
-  /** A diagnostic about a package the service cannot see. */
-  const aboutPackage = (file: ts.SourceFile, d: ts.Diagnostic) => {
-    if (!PACKAGE_CODES.has(d.code) || d.start === undefined) return false;
-    const spec = file.text.slice(d.start, d.start + (d.length ?? 0)).replace(/^["'`]|["'`]$/g, "");
-    return !spec.startsWith(".") && !spec.startsWith("/");
+  /** What is said about a package's module that was not found: an error when there is no such
+   * package or module, a notice when its types are too many, else nothing (its types are not here,
+   * or it has none). */
+  const aboutPackage = (file: ts.SourceFile, d: ts.Diagnostic): ts.Diagnostic[] => {
+    if (d.start === undefined) return [d];
+    const at = file.text.slice(d.start, d.start + (d.length ?? 0));
+    const spec = at.replace(/^["'`]|["'`]$/g, "");
+    if (d.code === NO_NODE && at !== spec && BUILTIN.test(spec)) return [];
+    if (!PACKAGE_CODES.has(d.code)) return [d];
+    if (spec.startsWith(".") || spec.startsWith("/")) return [d];
+    const asked = d.code === NO_MODULE || d.code === NO_MODULE_HERE ? askedBy(spec) : undefined;
+    if (!asked) return [];
+    const { name } = asked;
+    if (has(name)) return declares(name) ? [d] : [];
+    const state = packages.get(name)?.state;
+    if (state === "too-large") {
+      const messageText = `The types of '${name}' are not loaded: they are too large.`;
+      return [{ ...d, category: ts.DiagnosticCategory.Message, messageText }];
+    }
+    // one the project lists comes from elsewhere, a registry of its own say
+    return state === "absent" && rangeOf(name, file.fileName) === undefined ? [d] : [];
   };
 
   return {
     setFiles(next) {
       const keep = new Set([...next.keys()].map(toAbsolute));
-      for (const path of [...files.keys()]) if (!keep.has(path)) put(path, undefined);
-      for (const [path, text] of next) put(path, text);
-      sync();
+      // a package that comes or goes, or a package.json, moves what imports resolve to
+      let moved = false;
+      let changed = false;
+      const set = (path: string, text: string | undefined) => {
+        if (files.get(path) === text) return;
+        changed = true;
+        moved ||= isPackage(path) || path.endsWith("/package.json");
+        put(path, text);
+      };
+      for (const path of [...files.keys()]) if (!keep.has(path)) set(path, undefined);
+      for (const [path, text] of next) set(toAbsolute(path), text);
+      if (moved) renew();
+      else if (changed) sync();
+    },
+    setPackages(next) {
+      if (next.size === packages.size && [...next].every(([n, p]) => packages.get(n) === p)) return;
+      packages = new Map(next);
+      const before = given;
+      given = new Map();
+      for (const [name, p] of packages)
+        if (p.state === "here")
+          for (const [path, text] of p.files) given.set(`${PACKAGES}${name}/${path}`, text);
+      for (const [path, text] of [...before, ...given])
+        if (before.get(path) !== given.get(path) || text !== given.get(path))
+          versions.set(path, (versions.get(path) ?? 0) + 1);
+      renew();
+    },
+    missing: () => {
+      const program = service.getProgram();
+      const all = new Map<string, Asked>();
+      for (const [from, lacks] of lacking) {
+        const typed = from.endsWith("__inferred type names__.ts");
+        if (!typed && !program?.getSourceFile(from)) continue;
+        for (const asked of lacks)
+          if (!has(asked.name) && !packages.has(asked.name) && !all.has(asked.name))
+            all.set(asked.name, asked);
+      }
+      return [...all.values()];
     },
     setFile(path, text) {
       put(path, text);
@@ -238,7 +430,7 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
           ...service.getSemanticDiagnostics(file.fileName),
         ];
         return all
-          .filter((d) => !aboutPackage(file, d))
+          .flatMap((d) => aboutPackage(file, d))
           .map((d): Diagnostic => {
             const from = d.start ?? 0;
             const to = from + (d.length ?? 0);
@@ -307,7 +499,7 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
           .flatMap((symbol) => symbol.references)
           .flatMap((r): Reference[] => {
             const target = program?.getSourceFile(r.fileName);
-            if (!target || r.fileName.startsWith(LIB_DIR)) return [];
+            if (!target || r.fileName.startsWith(LIB_DIR) || isPackage(r.fileName)) return [];
             const place = lineAndColumn(target, r.textSpan.start);
             const start = target.getPositionOfLineAndCharacter(place.line - 1, 0);
             const text = target.text.slice(start).split(/\r?\n/, 1)[0] ?? "";
@@ -345,8 +537,8 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
           };
           return { ...p, prefixText, suffixText };
         });
-        // a library's name is not the project's to change
-        if (places.some((p) => p.fileName.startsWith(LIB_DIR))) return [];
+        // a library's or a package's name is not the project's to change
+        if (places.some((p) => p.fileName.startsWith(LIB_DIR) || isPackage(p.fileName))) return [];
         return places.map((p) => ({
           path: toRelative(p.fileName),
           from: p.textSpan.start,
@@ -381,6 +573,8 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
             const target = program?.getSourceFile(d.fileName);
             const at = target ? lineAndColumn(target, d.textSpan.start) : { line: 1, column: 1 };
             const base = { name: d.name, kind: d.kind, offset: d.textSpan.start, ...at };
+            if (isPackage(d.fileName) && !files.has(d.fileName))
+              return { ...base, lib: d.fileName.slice(PACKAGES.length) };
             return d.fileName.startsWith(LIB_DIR)
               ? { ...base, lib: d.fileName.slice(LIB_DIR.length) }
               : { ...base, path: toRelative(d.fileName) };

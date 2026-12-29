@@ -8,6 +8,7 @@ import { defineServer, failed, type ServerContext, type ServerOf } from "@statew
 import { ANSWERS, type TypeScriptWorkApi } from "./halves.js";
 import { hostLibs, loadLibs, typeScriptLibs } from "./libs.js";
 import { hideNode } from "./not-node.js";
+import { type Package, packageStore } from "./packages.js";
 import type { TypeScriptProject } from "./service.js";
 
 /** TypeScript itself (9 MB of JavaScript): evaluated on the first request, never at start, and
@@ -27,6 +28,9 @@ const typescript = () => {
 /** Programs kept per instance (one per caller and project). */
 export const KEEP = 8;
 
+/** The most characters of packages' declarations in one program. */
+const MAX_PACKAGES = 16_000_000;
+
 /** How long a program whose files are still arriving waits for the rest, in ms: it is not dropped
  * for another meanwhile. */
 const ARRIVAL = 60_000;
@@ -36,12 +40,16 @@ interface Program {
   arriving?: number;
   revision: number;
   files: Map<string, string>;
+  /** The packages from the registry it has, or knows it can't have. */
+  packages: Map<string, Package>;
   /** The service, and the project's tsconfig.json whose libraries it has. */
   service?: { tsconfig: string | undefined; made: Promise<TypeScriptProject> };
 }
 
 /** Each instance's programs, the most recently used last. */
 const instances = new WeakMap<ServerContext["storage"], Map<string, Program>>();
+/** Each instance's packages, shared by its programs. */
+const stores = new WeakMap<ServerContext["storage"], ReturnType<typeof packageStore>>();
 
 /** A service with the libraries the project's options name, beyond those every service starts
  * from; undefined on a host that gave none. */
@@ -63,11 +71,16 @@ const methods = {
     const programs = instances.get(storage) ?? new Map<string, Program>();
     instances.set(storage, programs);
     const program: Program | undefined =
-      since === 0 ? { revision: 0, files: new Map() } : programs.get(id);
+      since === 0 ? { revision: 0, files: new Map(), packages: new Map() } : programs.get(id);
     if (program?.revision !== since) return { behind: true };
     program.revision++;
     for (const path of removed) program.files.delete(path);
     for (const [path, text] of put) program.files.set(path, text);
+    // the versions are the project's to say: said anew, they are looked at again
+    if ([...removed, ...put.map(([path]) => path)].some((p) => /(?:^|\/)package\.json$/.test(p)))
+      program.packages.clear();
+    for (const [name, p] of program.packages)
+      if (p.state === "failed" && p.until < Date.now()) program.packages.delete(name);
     program.arriving = question ? undefined : Date.now();
     programs.delete(id);
     programs.set(id, program);
@@ -93,9 +106,28 @@ const methods = {
     }
     const service = await program.service.made;
     // what follows waits for nothing: no other question comes between
+    service.setPackages(program.packages);
     service.setFiles(program.files);
     if (text !== undefined) service.setFile(args[0], text);
-    return { answer: service[name](args[0], args[1] ?? 0) };
+    const answer = service[name](args[0], args[1] ?? 0);
+    return { answer, missing: service.missing().map((p) => p.name) };
+  },
+  async types({ storage }, id, names) {
+    const program = instances.get(storage)?.get(id);
+    const service = await program?.service?.made;
+    if (!program || !service) return;
+    const store = stores.get(storage) ?? packageStore();
+    stores.set(storage, store);
+    const asked = service.missing().filter((p) => names.includes(p.name));
+    await Promise.all(
+      asked.map(async ({ name, range }) => {
+        let got = await store.load(name, range);
+        let size = 0;
+        for (const p of program.packages.values()) if (p.state === "here") size += p.size;
+        if (got.state === "here" && size + got.size > MAX_PACKAGES) got = { state: "too-large" };
+        program.packages.set(name, got);
+      }),
+    );
   },
 } satisfies ServerOf<TypeScriptWorkApi>;
 

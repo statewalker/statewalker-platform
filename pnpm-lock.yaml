@@ -4252,6 +4252,9 @@ importers:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
+      '@statewalker/webrun-modules':
+        specifier: 'catalog:'
+        version: 0.5.2
       typescript-js:
         specifier: 'catalog:'
         version: typescript@6.0.3
