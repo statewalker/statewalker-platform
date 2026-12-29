@@ -4,8 +4,19 @@
 // chips and its sources (show the section, open the document), a cited section's text, and the
 // saved answers and reports.
 
-import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
+import type {
+  ClientContext,
+  ClientRenderer,
+  EditorTool,
+  OutlineEntry,
+} from "@statewalker/core.sdk/client";
+import {
+  openFile,
+  runOn,
+  useDocument,
+  useModel,
+  useViewState,
+} from "@statewalker/core.shell.browser";
 import {
   Badge,
   Button,
@@ -37,8 +48,11 @@ import {
   type FormEvent,
   Fragment,
   type MouseEvent,
+  type RefObject,
   useContext,
   useEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -130,7 +144,7 @@ function Sources({ citations, labels, run }: { citations: Citation[]; labels: La
       <h5 className="text-xs font-medium uppercase text-muted-foreground">{labels.sources}</h5>
       <ol className="flex flex-col gap-2">
         {citations.map((c, i) => (
-          <li key={c.cite} className="rounded-md border p-2 text-sm">
+          <li key={c.cite} data-part={`source-${i}`} className="rounded-md border p-2 text-sm">
             <div className="flex items-center gap-2">
               <Badge variant="outline">{i + 1}</Badge>
               <span className="font-medium">{c.title}</span>
@@ -182,7 +196,7 @@ function AnswerCard({
 }) {
   const reader = useContext(Reader);
   return (
-    <Card>
+    <Card data-part="answer">
       <CardHeader>
         <CardTitle className="text-base">{answer.question}</CardTitle>
         {answer.mode === "extractive" && answer.citations.length > 0 && (
@@ -262,7 +276,7 @@ function NotRead({ wikis, labels }: { wikis: Wiki[]; labels: Labels }) {
 function SourceCard({ source, labels }: { source: Citation & { text: string }; labels: Labels }) {
   const reader = useContext(Reader);
   return (
-    <Card>
+    <Card data-part="shown">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Icon name="quote" plain />
@@ -301,7 +315,7 @@ function Saved({
       ) : (
         <ul className="flex flex-col">
           {snapshots.map((s) => (
-            <li key={s.id} className="flex items-center gap-1">
+            <li key={s.id} data-part={`saved-${s.id}`} className="flex items-center gap-1">
               <Badge variant={s.kind === "report" ? "default" : "secondary"}>
                 {s.kind === "report" ? labels.report : labels.answerKind}
               </Badge>
@@ -357,6 +371,97 @@ export function WikiAnswer({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** The wiki's tools (its answer saved, its files read again), and its outline: the answer with its
+ * sources, the section shown, and what is saved. An entry shows its tab and goes to its place. */
+function useWikiDocument(
+  { client, surfaceId }: Pick<ComponentProps, "client" | "surfaceId">,
+  model: Record<string, unknown>,
+  at: { setTab(tab: string): void; root: RefObject<HTMLDivElement | null> },
+) {
+  const labels = (model.labels ?? {}) as Labels;
+  const answer = (model.answer ?? null) as Answer | null;
+  const source = (model.source ?? null) as Citation | null;
+  const { save = "Save", reindex = "Index again", saved = "Saved" } = labels;
+  const writes = model.reader !== true;
+  const free = model.busy !== true;
+  const savable = !!answer?.citations.length;
+  const tools = useMemo<EditorTool[]>(() => {
+    if (!writes) return [];
+    const run = (name: string) => () => runOn(client, surfaceId, name, {});
+    return [
+      {
+        id: "save",
+        label: save,
+        icon: "save",
+        group: "save",
+        menu: "file",
+        key: "Ctrl+S",
+        enabled: savable,
+        run: run("save"),
+      },
+      {
+        id: "reindex",
+        label: reindex,
+        icon: "refresh-cw",
+        group: "change",
+        menu: "edit",
+        enabled: free,
+        run: run("reindex"),
+      },
+    ];
+  }, [client, surfaceId, writes, free, savable, save, reindex]);
+  // the same entries while the model says the same
+  const listed = JSON.stringify([
+    ...(answer
+      ? [
+          {
+            id: "answer",
+            label: answer.question,
+            children: answer.citations.map((c, i) => ({
+              id: `source-${i}`,
+              label: `${i + 1}. ${c.title}`,
+            })),
+          },
+        ]
+      : []),
+    ...(source ? [{ id: "shown", label: source.title }] : []),
+    ...(((model.snapshots ?? []) as SnapshotInfo[]).length
+      ? [
+          {
+            id: "saved",
+            label: saved,
+            children: ((model.snapshots ?? []) as SnapshotInfo[]).map((s) => ({
+              id: `saved-${s.id}`,
+              label: s.title,
+            })),
+          },
+        ]
+      : []),
+  ]);
+  const { setTab, root } = at;
+  const [wanted, setWanted] = useState<{ id: string }>();
+  // once its tab is drawn
+  useEffect(() => {
+    if (!wanted) return;
+    const frame = requestAnimationFrame(() => {
+      const part = root.current?.querySelector(`[data-part="${CSS.escape(wanted.id)}"]`);
+      (part ?? root.current)?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [wanted, root]);
+  const outline = useMemo(
+    () => ({
+      entries: JSON.parse(listed) as OutlineEntry[],
+      go(id: string) {
+        if (id !== "shown") setTab(id.startsWith("saved") ? "saved" : "answer");
+        setWanted({ id });
+      },
+    }),
+    [listed, setTab],
+  );
+  useDocument(surfaceId, { tools, outline });
+}
+
 export function WikiViewer({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
@@ -376,12 +481,16 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
   const ask = (e?: FormEvent) => {
     e?.preventDefault();
     if (!question.trim() || busy) return;
+    setTab("answer");
     run("ask", { question, wiki: wiki === ALL ? "" : wiki });
   };
+  const [tab, setTab] = useViewState(surfaceId, "tab", "answer");
+  const root = useRef<HTMLDivElement>(null);
+  useWikiDocument({ client, surfaceId }, model, { setTab, root });
   return (
     <Reader.Provider value={reader}>
       <ScrollArea className="h-full">
-        <div className="flex flex-col gap-3 p-1">
+        <div ref={root} className="flex flex-col gap-3 p-1">
           <form className="flex flex-wrap items-center gap-2" onSubmit={ask}>
             <Select value={wiki} onValueChange={setWiki}>
               <SelectTrigger className="w-44" aria-label={labels.all}>
@@ -425,7 +534,7 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
               {String(model.status)}
             </p>
           ) : null}
-          <Tabs defaultValue="answer">
+          <Tabs value={tab} onValueChange={setTab}>
             <TabsList>
               <TabsTrigger value="answer">{labels.answer}</TabsTrigger>
               <TabsTrigger value="saved">{labels.saved}</TabsTrigger>

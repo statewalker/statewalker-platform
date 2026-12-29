@@ -74,3 +74,17 @@ export function flatBookmarks(
   }
   return out;
 }
+
+/** The last of the bookmarks before `at` (a little below it: a place gone to is not quite at the
+ * top), by its place among them; -1 before the first. */
+export function bookmarkAt(bookmarks: readonly Bookmark[], at: Place): number {
+  let found = -1;
+  let last: Place | undefined;
+  bookmarks.forEach(({ place }, i) => {
+    if (!place || place.page > at.page || (place.page === at.page && place.y > at.y + 24)) return;
+    if (last && (place.page < last.page || (place.page === last.page && place.y < last.y))) return;
+    found = i;
+    last = place;
+  });
+  return found;
+}

@@ -60,7 +60,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - completions as one types;
   - problems underlined and in the gutter;
   - the type under the pointer;
-  - F12 or Mod-click to a definition (in this file, or by opening the other file).
+  - F12, Mod-click or Edit > Go to Definition to a definition (in this file, or by opening the other file).
 
   Each is one of the commands above, run with the editor's unsaved text. A command that fails gives no completion, never an error.
 - `./libs`: how a host gives TypeScript's libraries (`lib.es2022.full.d.ts` and what it references).

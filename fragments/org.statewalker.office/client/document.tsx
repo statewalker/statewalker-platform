@@ -11,7 +11,7 @@ import {
   useDocxPageThumbnails,
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
-import { type DocumentPlace, headingEntries } from "@statewalker/core.sdk/client";
+import { type DocumentPlace, type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import { Toggle } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -46,8 +46,10 @@ import {
   Thumbnails,
   ThumbnailsToggle,
   type Translate,
+  useAsked,
   useDark,
   useFile,
+  useViewTools,
   type Zoom,
   ZoomControl,
 } from "./frame.js";
@@ -93,6 +95,9 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
+  /** The first paragraph in sight. */
+  const [top, setTop] = useState(0);
+  const { asked, ask, moves } = useAsked<number>();
   const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "automatic", isZoom);
   const [percent, setPercent] = useState(100);
   const [strip, setStrip] = useViewState(surfaceId, "strip", false);
@@ -112,7 +117,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   const { opened, editable } = editing;
   const picture = useRef<HTMLInputElement>(null);
   const [linking, setLinking] = useState(false);
-  const tools = useEditingTools(editor, editing, t, {
+  const editingTools = useEditingTools(editor, editing, t, {
     link: () => setLinking(true),
     picture: () => picture.current?.click(),
   });
@@ -151,6 +156,9 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
         const { top, bottom } = element.getBoundingClientRect();
         if (top <= middle && bottom >= middle) setPage(Number(element.dataset.index) + 1);
       }
+      for (const element of scroller.querySelectorAll<HTMLElement>(`[${NODE}]`))
+        if (element.getBoundingClientRect().bottom > box.top + 24)
+          return setTop(Number(element.getAttribute(NODE)));
     };
     const scrolled = () => {
       cancelAnimationFrame(frame);
@@ -187,17 +195,24 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   );
 
   const { nodes } = editor.model;
-  const outline = useMemo(() => {
-    const headings = headingsOf(nodes);
-    const { entries, ids } = headingEntries(headings);
-    return {
-      entries: state === "shown" ? entries : [],
+  const headings = useMemo(() => {
+    const found = headingsOf(nodes);
+    return { found, ...headingEntries(found) };
+  }, [nodes]);
+  const active = headings.ids[headings.found.findLastIndex((h) => h.node <= (asked ?? top))];
+  const outline = useMemo(
+    () => ({
+      entries: state === "shown" ? headings.entries : [],
+      active,
       go(id: string) {
-        const heading = headings[ids.indexOf(id)];
-        if (heading && scroller) showParagraph(scroller, heading.node, nodes.length);
+        const heading = headings.found[headings.ids.indexOf(id)];
+        if (!heading || !scroller) return;
+        ask(heading.node);
+        showParagraph(scroller, heading.node, nodes.length);
       },
-    };
-  }, [nodes, state, scroller]);
+    }),
+    [headings, active, state, scroller, nodes, ask],
+  );
   const goTo = useCallback(
     ({ section }: DocumentPlace) => {
       if (section === undefined || !scroller) return;
@@ -207,6 +222,16 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       else if (start !== undefined) showParagraph(scroller, start, nodes.length);
     },
     [nodes, scroller],
+  );
+  const viewing = useViewTools(t, {
+    strip: { on: strip, onChange: setStrip },
+    pages: { of: "page", page, count: state === "shown" ? count : 0, onGo: go },
+    zoom: { zoom, percent, fits: true, onZoom: setZoom },
+  });
+  const beside = useBesideTools(t, comments, changes);
+  const tools = useMemo(
+    () => [...editingTools, ...viewing, ...beside],
+    [editingTools, viewing, beside],
   );
   useDocument(surfaceId, {
     outline,
@@ -294,10 +319,12 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       <div
         ref={setScroller}
         className="min-w-0 flex-1 overflow-auto bg-muted/40"
+        {...moves}
         // on the way down: the engine's text field lets neither keys nor input out
         onBeforeInputCapture={editing.onTyped}
         onInputCapture={editing.onTyped}
         onKeyDownCapture={(e) => {
+          moves.onKeyDownCapture();
           // the page leaves the keys of a text typed in to its editor, and the engine has none for this
           if (!editable || !(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "s")
             return;
@@ -326,6 +353,50 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       </div>
     </Frame>
   );
+}
+
+/** What is shown beside the pages, when the document has some, as entries of the View menu. */
+function useBesideTools(
+  t: Translate,
+  { comments, showComments, setShowComments }: ReturnType<typeof useDocxComments>,
+  {
+    trackedChanges,
+    showTrackedChanges,
+    setShowTrackedChanges,
+  }: ReturnType<typeof useDocxTrackChanges>,
+): readonly EditorTool[] {
+  const [some, changed] = [comments.length > 0, trackedChanges.length > 0];
+  const set = useRef({ setShowComments, setShowTrackedChanges });
+  set.current = { setShowComments, setShowTrackedChanges };
+  return useMemo(() => {
+    const entry = { group: "beside", menu: "view", menuOnly: true };
+    return [
+      ...(some
+        ? [
+            {
+              ...entry,
+              id: "comments",
+              label: t("viewer.comments"),
+              icon: "message-square",
+              pressed: showComments,
+              run: () => set.current.setShowComments(!showComments),
+            },
+          ]
+        : []),
+      ...(changed
+        ? [
+            {
+              ...entry,
+              id: "changes",
+              label: t("viewer.changes"),
+              icon: "file-diff",
+              pressed: showTrackedChanges,
+              run: () => set.current.setShowTrackedChanges(!showTrackedChanges),
+            },
+          ]
+        : []),
+    ];
+  }, [t, some, changed, showComments, showTrackedChanges]);
 }
 
 // The cards beside the page. The engine's own have buttons (Resolve, Accept, Reject) for what a save

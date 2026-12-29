@@ -22,13 +22,18 @@ import {
 } from "@codemirror/commands";
 import {
   bracketMatching,
+  foldAll,
   foldGutter,
   foldKeymap,
   HighlightStyle,
   indentOnInput,
+  LanguageDescription,
+  type LanguageSupport,
   syntaxHighlighting,
+  unfoldAll,
 } from "@codemirror/language";
 import {
+  gotoLine,
   highlightSelectionMatches,
   openSearchPanel,
   search,
@@ -137,6 +142,25 @@ export function languageOf(uri: string, mimeType?: string): EditorLanguage {
   return { id, name: LANGUAGES[id] };
 }
 
+/** The languages a Markdown text's code blocks are coloured in, by the first word after the fence
+ * (a live cell's too: "js cell"). */
+const IN_MARKDOWN = (
+  [
+    ["javascript", ["js", "jsx", "mjs", "ojs"]],
+    ["typescript", ["ts", "tsx"]],
+    ["json", ["jsonc"]],
+    ["css", []],
+    ["html", ["htm"]],
+    ["xml", ["svg"]],
+  ] as const
+).map(([name, alias]) =>
+  LanguageDescription.of({
+    name,
+    alias,
+    load: () => languageSupport(name) as Promise<LanguageSupport>,
+  }),
+);
+
 /**
  * The syntax mode of a language, loaded on demand (each mode is a chunk of its own, so a fragment
  * only downloads the modes of the files it opens). Module objects, never destructured imports.
@@ -145,7 +169,7 @@ async function languageSupport(id: EditorLanguage["id"]): Promise<Extension> {
   switch (id) {
     case "markdown": {
       const m = await import("@codemirror/lang-markdown");
-      return m.markdown({ base: m.markdownLanguage });
+      return m.markdown({ base: m.markdownLanguage, codeLanguages: IN_MARKDOWN });
     }
     case "javascript": {
       const m = await import("@codemirror/lang-javascript");
@@ -310,7 +334,7 @@ export interface CodeEditorOptions {
   /** Hears the text's outline, read from its syntax (./outline.ts), as it is typed and as the
    * cursor moves: what an editor passes to its page's `context.outline`. */
   outline?(outline: DocumentOutline): void;
-  /** Hears the editor's tools (Undo, Redo, Find, Save), as what can be undone changes: what an
+  /** Hears the editor's tools (Save, Undo, Redo, Find, folds), as what can be undone changes: what an
    * editor passes to its page's `context.tools`. `more` are the fragment's own, after them. */
   tools?(tools: readonly EditorTool[]): void;
   more?: readonly EditorTool[];
@@ -355,9 +379,23 @@ export function createCodeEditor(
     told = `${undoes} ${redoes}`;
     const act = (command: (view: EditorView) => boolean) => () => {
       command(view);
-      if (command !== openSearchPanel) view.focus();
+      // these open a panel of the editor's, which takes the focus
+      if (command !== openSearchPanel && command !== gotoLine) view.focus();
     };
     options.tools([
+      ...(callbacks.onSave
+        ? [
+            {
+              id: "save",
+              label: ["tools.save", "Save"] as const,
+              icon: "save",
+              group: "save",
+              menu: "file",
+              key: "Ctrl+S",
+              run: () => callbacks.onSave?.(),
+            },
+          ]
+        : []),
       {
         id: "undo",
         label: ["tools.undo", "Undo"],
@@ -387,19 +425,30 @@ export function createCodeEditor(
         key: "Ctrl+F",
         run: act(openSearchPanel),
       },
-      ...(callbacks.onSave
-        ? [
-            {
-              id: "save",
-              label: ["tools.save", "Save"] as const,
-              icon: "save",
-              menu: "file",
-              menuOnly: true,
-              key: "Ctrl+S",
-              run: () => callbacks.onSave?.(),
-            },
-          ]
-        : []),
+      {
+        id: "go-to-line",
+        label: ["tools.go-to-line", "Go to Line…"],
+        group: "find",
+        menu: "edit",
+        menuOnly: true,
+        run: act(gotoLine),
+      },
+      {
+        id: "fold-all",
+        label: ["tools.fold-all", "Fold All"],
+        group: "folds",
+        menu: "view",
+        menuOnly: true,
+        run: act(foldAll),
+      },
+      {
+        id: "unfold-all",
+        label: ["tools.unfold-all", "Unfold All"],
+        group: "folds",
+        menu: "view",
+        menuOnly: true,
+        run: act(unfoldAll),
+      },
       ...(options.more ?? []),
     ]);
   };
@@ -507,6 +556,12 @@ export function createCodeEditor(
     },
   };
 }
+
+/** The colours alone, for code edited in a place that has its own look (a block of a document). */
+export const codeColours = async (id: EditorLanguage["id"]): Promise<Extension[]> => [
+  syntaxHighlighting(highlight),
+  await languageSupport(id).catch(() => []),
+];
 
 /** What a view that only shows code needs to look as the editor does: `language`'s mode, its
  * colours and the theme (a comparison's two sides). */

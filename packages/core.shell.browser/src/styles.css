@@ -560,6 +560,21 @@ button.h-7.justify-start {
   resize: none;
   field-sizing: content;
 }
+/* The code of a block, on CodeMirror: the block has the look, the editor the colours. */
+.sw-pt-code-field .cm-editor {
+  outline: none;
+}
+.sw-pt-code-field .cm-scroller {
+  font-family: inherit;
+  line-height: inherit;
+}
+.sw-pt-code-field .cm-content {
+  padding: 0;
+  caret-color: var(--foreground);
+}
+.sw-pt-code-field .cm-line {
+  padding: 0;
+}
 /* A code block's language, on the corner of its code. */
 .sw-pt-language {
   display: block;

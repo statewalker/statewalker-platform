@@ -2952,6 +2952,9 @@ importers:
       '@statewalker/fragment.build':
         specifier: workspace:^
         version: link:../org.statewalker.build
+      '@statewalker/fragment.markdown':
+        specifier: workspace:^
+        version: link:../org.statewalker.markdown
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -2980,9 +2983,6 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
-      '@statewalker/fragment.markdown':
-        specifier: workspace:^
-        version: link:../org.statewalker.markdown
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3568,6 +3568,18 @@ importers:
 
   fragments/org.statewalker.portable-text:
     dependencies:
+      '@codemirror/commands':
+        specifier: 'catalog:'
+        version: 6.11.1
+      '@codemirror/language':
+        specifier: 'catalog:'
+        version: 6.13.1
+      '@codemirror/state':
+        specifier: 'catalog:'
+        version: 6.7.6
+      '@codemirror/view':
+        specifier: 'catalog:'
+        version: 6.43.15
       '@observablehq/inputs':
         specifier: 'catalog:'
         version: 1.0.1

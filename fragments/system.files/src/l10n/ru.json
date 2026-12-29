@@ -1,6 +1,5 @@
 {
   "editor.body": "Текст",
-  "editor.save": "Сохранить",
   "editor.saved": "{uri} сохранён",
   "settingsGroups.files.title": "Файлы",
   "settingsGroups.files.editors.title": "Редакторы",

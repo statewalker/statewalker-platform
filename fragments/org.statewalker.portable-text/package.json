@@ -49,6 +49,10 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@codemirror/commands": "catalog:",
+    "@codemirror/language": "catalog:",
+    "@codemirror/state": "catalog:",
+    "@codemirror/view": "catalog:",
     "@observablehq/inputs": "catalog:",
     "@observablehq/notebook-kit": "catalog:",
     "@observablehq/plot": "catalog:",

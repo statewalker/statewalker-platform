@@ -3,7 +3,7 @@
 // layout, which jsdom lacks): it registers the three viewers, each reads its file through the page's
 // content route, and says so when it cannot be read; a new revision is read again.
 
-import type { GoToPlace } from "@statewalker/core.sdk/client";
+import type { DocumentOutline, EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -47,12 +47,17 @@ vi.mock("@extend-ai/react-pptx", () => ({
     return <div>slides</div>;
   },
 }));
-/** How to go to a place, as the viewer told the page. */
-const told = vi.hoisted(() => ({ goTo: undefined as GoToPlace | undefined }));
+/** What the viewer told the page: how to go to a place, its tools and its outline. */
+const told = vi.hoisted(() => ({
+  goTo: undefined as GoToPlace | undefined,
+  tools: [] as readonly EditorTool[],
+  outline: undefined as DocumentOutline | undefined,
+}));
+const entry = (id: string) => told.tools.find((tool) => tool.id === id);
 vi.mock("@statewalker/core.shell.browser", async (original) => ({
   ...(await original<typeof import("@statewalker/core.shell.browser")>()),
-  useDocument: (_id: string, { goTo }: { goTo?: GoToPlace }) => {
-    told.goTo = goTo;
+  useDocument: (_id: string, { goTo, tools = [], outline }: Partial<typeof told>) => {
+    Object.assign(told, { goTo, tools, outline });
   },
 }));
 vi.mock("@extend-ai/react-xlsx", () => ({
@@ -143,6 +148,31 @@ test("goes to a slide once the first one is drawn, the last one for one there is
   act(() => told.goTo?.({ slide: 2 }));
   act(() => told.goTo?.({ slide: 9 }));
   expect(deck.goToSlide.mock.calls.map(([index]) => index)).toEqual([1, 2]);
+});
+
+test("the slides are in the View menu, and the slide asked for stays the one read", async () => {
+  start({ content: { read: vi.fn(async () => new Uint8Array(5)), write: vi.fn() } } as never);
+  const Viewer = viewers().get(SLIDES_VIEWER) as ComponentType<ComponentProps>;
+  render(<Viewer {...propsFor({ uri: "resource://n/a.pptx", title: "a.pptx", rev: "1" })} />);
+  await screen.findByText("slides");
+  const { onLoad, onSlideChange } = deck.props;
+  act(() => onLoad?.({ document: { slides: [{ nodes: [] }, { nodes: [] }, { nodes: [] }] } }));
+  expect(told.tools.every((tool) => tool.menu === "view" && tool.menuOnly)).toBe(true);
+  expect(entry("previous-page")).toMatchObject({ label: "Previous slide", enabled: false });
+  act(() => entry("next-page")?.run());
+  expect(deck.goToSlide).toHaveBeenLastCalledWith(1, expect.anything());
+  act(() => told.outline?.go("3"));
+  // the last slide cannot come to the top: the engine says another is read
+  act(() => onSlideChange?.(1));
+  expect(told.outline?.active).toBe("3");
+  expect(entry("next-page")?.enabled).toBe(false);
+  // until the reader scrolls
+  fireEvent.wheel(screen.getByText("slides"));
+  expect(told.outline?.active).toBe("2");
+  act(() => entry("thumbnails")?.run());
+  expect(entry("thumbnails")?.pressed).toBe(false);
+  act(() => entry("fit-page")?.run());
+  expect(entry("fit-page")?.pressed).toBe(true);
 });
 
 test("a section of a Word document starts at its heading, its notes at the end", () => {

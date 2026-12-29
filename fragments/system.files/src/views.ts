@@ -20,7 +20,6 @@ import {
   editorConflict,
   editorHead,
   editorRef,
-  row,
   text,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
@@ -114,7 +113,6 @@ export const views = () => [
     async load(object, ctx) {
       object.data.labels = {
         body: await ctx.t("editor.body", "Text"),
-        save: await ctx.t("editor.save", "Save"),
         conflict: await ctx.t(
           "editor.conflict",
           "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
@@ -131,12 +129,10 @@ export const views = () => [
     watches: watchesOwn,
     autosave: "save",
     components: (object) => [
-      column("root", ["head", "conflict", "body", "actions", "status"]),
+      column("root", ["head", "conflict", "body", "status"]),
       ...editorHead(bind("/title")),
       ...editorConflict(),
       { id: "body", component: CODE_EDITOR, text: bind("/text"), uri: object.params.uri },
-      row("actions", ["save"]),
-      act("save", bind("/labels/save"), "save", {}, "primary"),
       text("status", bind("/status"), "caption"),
     ],
     actions: {

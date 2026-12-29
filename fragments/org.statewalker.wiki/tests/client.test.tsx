@@ -5,9 +5,10 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { DocumentOutline, EditorTool } from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, start, WikiAnswer, WikiViewer } from "../client/client.js";
 import { WIKI_ANSWER, WIKI_VIEWER, wikiView } from "../src/api.js";
@@ -16,11 +17,19 @@ import fragment from "../src/index.js";
 const WIKI_VIEW = wikiView("alice");
 
 const opened = vi.hoisted(() => vi.fn());
+/** What the viewer told the page of its document. */
+const told = vi.hoisted(() => ({
+  tools: [] as readonly EditorTool[],
+  outline: undefined as DocumentOutline | undefined,
+}));
 vi.mock("@statewalker/core.shell.browser", async (original) => ({
   ...(await original<typeof import("@statewalker/core.shell.browser")>()),
   openFile: opened,
+  useDocument: (_id: string, document: typeof told) => void Object.assign(told, document),
 }));
 
+// jsdom has none
+globalThis.CSS ??= { escape: (s: string) => s } as unknown as typeof CSS;
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -221,6 +230,37 @@ it("lists the saved answers and reports; opens and deletes one; draws an open re
     context: { id: "a1" },
   });
   expect(screen.getAllByText("Where?")).toHaveLength(2);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Answer" }));
+});
+
+it("its menus save the answer and index again; its outline goes to the sources and what is saved", async () => {
+  const scrolled: (string | null)[] = [];
+  Element.prototype.scrollIntoView = function () {
+    scrolled.push(this.getAttribute("data-part"));
+  };
+  const snapshots = [{ id: "a1", kind: "report", title: "Basics", at: 1, count: 2 }];
+  const { props, run } = clientWith({ labels, wikis, snapshots, answer });
+  const { unmount } = render(<WikiViewer {...props} />);
+  expect(told.tools.map((tool) => [tool.id, tool.menu, tool.enabled])).toEqual([
+    ["save", "file", true],
+    ["reindex", "edit", true],
+  ]);
+  told.tools[0]?.run();
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "save", context: {} });
+  const [first, saved] = told.outline?.entries ?? [];
+  expect(first).toMatchObject({ id: "answer", label: answer.question });
+  expect(first?.children?.[0]).toMatchObject({ id: "source-0" });
+  expect(saved?.children).toEqual([{ id: "saved-a1", label: "Basics" }]);
+  const go = (id: string) => act(async () => told.outline?.go(id));
+  await go("saved-a1");
+  expect(screen.getByRole("button", { name: "Basics" })).toBeTruthy();
+  await waitFor(() => expect(scrolled).toEqual(["saved-a1"]));
+  await go("source-0");
+  await waitFor(() => expect(scrolled).toEqual(["saved-a1", "source-0"]));
+  unmount();
+  // who only reads has nothing to save
+  render(<WikiViewer {...clientWith({ labels, wikis, answer, reader: true }).props} />);
+  expect(told.tools).toEqual([]);
 });
 
 it("counts the documents not read, and lists them with why when asked, as the member", async () => {

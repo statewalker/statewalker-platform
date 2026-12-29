@@ -99,7 +99,10 @@ else if (command === "browser") {
     });
     await runIn(page, "system.files/open", { uri: "resource://notes/guide/home.md" });
     const preview = page.locator("[data-preview]");
-    await page.locator("[data-layout=preview]").click();
+    await page
+      .locator("[data-toolbox]")
+      .getByRole("button", { name: "Preview", exact: true })
+      .click();
     const embedded = preview.locator("[data-embed]");
     await embedded.getByText("The kitchen deposit is paid.").first().waitFor();
     await embedded.getByText("because of Rayleigh").waitFor();
@@ -215,7 +218,10 @@ else if (command === "browser") {
       });
       await runIn(page, "system.files/open", { uri: kitchen });
       const about = page.locator("[data-preview] [data-embed]");
-      await page.locator("[data-layout=preview]").last().click();
+      await page
+        .locator("[data-toolbox]")
+        .getByRole("button", { name: "Preview", exact: true })
+        .click();
       const ask = about.getByPlaceholder("Ask about this page");
       await ask.waitFor();
       if (process.env.SHOTS) {

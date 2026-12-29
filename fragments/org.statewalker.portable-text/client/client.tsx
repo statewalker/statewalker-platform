@@ -17,11 +17,13 @@ import {
   type InstanceContext,
 } from "@statewalker/core.sdk/client";
 import { headingAt, isNote } from "@statewalker/system.files/addresses";
+import { provideCells } from "@statewalker/system.files/cells";
 import { labelOf } from "@statewalker/system.files/code-editor";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
-import { CellsOfNote, type Tell } from "./cells/page.js";
+import { CellsOfNote, type CellsState, type Tell } from "./cells/page.js";
+import { drawCells } from "./cells/preview.js";
 import {
   frontMatter,
   headingsOf,
@@ -137,6 +139,8 @@ function RichText({
   const [properties, setProperties] = useState(() => frontMatter(first));
   const front = useRef(first);
   const [adding, setAdding] = useState(false);
+  const [cells, setCells] = useState<CellsState>();
+  const [codes, setCodes] = useState(false);
   const keys = useRef<Keys>({}).current;
   const { reading } = shown;
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -269,10 +273,13 @@ function RichText({
                   addProperty={() => setAdding(true)}
                   editLink={() => editor.current && setEdited(editedLink(editor.current))}
                   onSave={save}
+                  cells={cells}
+                  codes={codes}
+                  setCodes={setCodes}
                   keys={keys}
                 />
                 <div className="min-h-0 flex-1 overflow-auto">
-                  <CellsOfNote ask={shown.ask} tell={tell}>
+                  <CellsOfNote ask={shown.ask} tell={tell} codes={codes} onState={setCells}>
                     <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
                       <Properties
                         markdown={properties}
@@ -397,6 +404,7 @@ function Mode({ reading }: { reading: boolean }) {
 }
 
 export function activate(renderer: ClientRenderer): void {
+  provideCells(drawCells);
   renderer.define(
     RICH_TEXT_EDITOR,
     (props: RichTextEditorProps, context) => {

@@ -100,7 +100,7 @@ export async function filesPageChecks(
   console.log("   the page opened welcome.md (a DockView tab); the agent sees:", agent.surfaces());
   await code(WELCOME).fill("# Clicked\n\n## Saved from the page\n");
   await agent.until(() => agent.model(WELCOME).text.startsWith("# Clicked"));
-  await panel(WELCOME).getByRole("button", { name: "Save" }).click();
+  await page.locator("[data-toolbox]").getByRole("button", { name: "Save", exact: true }).click();
   await panel(WELCOME).getByText("Saved resource://notes/welcome.md").waitFor();
   await agent.until(() => agent.model(WELCOME).status.startsWith("Saved"));
   console.log("   typed and saved in the page; the agent sees:", agent.model(WELCOME).status);
