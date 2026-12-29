@@ -10,6 +10,8 @@
 //                a button for each kind of storage to mount; the forms are the runtime's
 //   FilePanel    a file panel: breadcrumb, columns sorted by a click, `..`, Ctrl/Shift-click to
 //                select several, double click or Enter to open, Backspace to go up, drag and drop
+//   FilePane     one of the two panes: this page's own list, drawn as a file panel, whose files open
+//                over the opposite pane
 //
 // Source: statewalker-platform packages/files.view.react (FilesTree, FilePanel), as apps/files
 // shows them. The tree is the kit's Tree (statewalker-platform#208) in its focus="tree" mode: the
@@ -17,13 +19,18 @@
 
 import { connectionViewOf } from "@statewalker/core.sdk/views";
 import {
+  closeOpposite,
   dragProps,
+  goOpposite,
   type MenuItem,
   menuEntries,
+  openOpposite,
   runOn,
+  showOpposite,
   useCoarse,
   useContextMenu,
   useDrop,
+  useInstanceState,
   useModel,
   useNarrow,
   useT,
@@ -44,12 +51,15 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import {
   ConfigureMount,
+  CopyTo,
   MountStorage,
+  MoveTo,
   type Preview,
   Reconnect,
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { oppositePane } from "../src/api.js";
 import { takeFiles } from "./drop-files.js";
 import { columnsOf, offeredFor, RowInfo, useFileInfo, useStatusMenu } from "./file-info.js";
 import { Thumbnail } from "./thumbnails.js";
@@ -803,7 +813,134 @@ const COLUMNS = [
   { by: "type", label: "Type", className: "w-32 @max-2xl:hidden" },
 ] as const;
 
-export function FilePanel(p: ComponentProps) {
+/** What a list does otherwise in one of the two panes. */
+interface PaneActs {
+  /** Opens the file over the opposite pane; a folder here, or in the opposite one (`other`). */
+  open(row: Json, how?: { other?: boolean; focus?: boolean }): void;
+  /** The keys that are a pane's alone; whether it was one. */
+  key(e: React.KeyboardEvent, row: Json | undefined): boolean;
+  /** The buttons that copy and move to the opposite folder. */
+  buttons: React.ReactNode;
+}
+
+/** What a page keeps of its list in a pane, so that the pane comes back as it was. */
+const PLACE = "place";
+
+/** This page's own list in a pane, opened from what the page kept, and again when it went with its
+ * connection. */
+function useOwnList(client: ComponentProps["client"], pane: string): string | undefined {
+  const own = useOwnView(client, pane);
+  const state = useInstanceState(pane);
+  const there = client.surfaceIds().includes(pane);
+  useEffect(() => {
+    if (there && !own) runOn(client, pane, "own", (state.get(PLACE) ?? {}) as Json);
+  }, [client, pane, there, own, state]);
+  return own;
+}
+
+/** One of the two file panes: this page's own list in it (`<pane>@<client>`), opened when the pane is
+ * first drawn, from what the page kept, and drawn as a file panel. */
+export function FilePane(p: ComponentProps) {
+  const { client, surfaceId } = p;
+  const own = useOwnList(client, surfaceId);
+  // a phone draws one pane at a time, and names both folders
+  useOwnList(client, oppositePane(surfaceId));
+  const model = useModel(client, own ?? surfaceId);
+  const state = useInstanceState(surfaceId);
+  const place =
+    own && model.folder ? { folder: model.folder, sort: model.sort, look: model.look } : undefined;
+  const latest = useRef(place);
+  latest.current = place ?? latest.current;
+  const kept = JSON.stringify(place);
+  useEffect(() => state.keep(PLACE, () => latest.current ?? state.get(PLACE)), [state]);
+  useEffect(() => {
+    if (kept) state.changed();
+  }, [kept, state]);
+  if (!own) return null;
+  return <PaneList {...p} surfaceId={own} pane={surfaceId} />;
+}
+
+function PaneList({ pane, ...p }: ComponentProps & { pane: string }) {
+  const { client, surfaceId } = p;
+  const model = useModel(client, surfaceId);
+  const base = useModel(client, pane);
+  const other = oppositePane(pane);
+  const opposite = useOwnView(client, other);
+  const listed = useModel(client, opposite ?? other);
+  const target = client.surfaceIds().includes(other) ? str(listed.folder) : "";
+  const kinds = new Map(((model.rows ?? []) as Json[]).map((r) => [r.uri, r.kind]));
+  const picked = ((model.selection ?? []) as string[]).filter((u) =>
+    ["file", "directory"].includes(kinds.get(u)),
+  );
+  const ready = !!target && target !== model.folder && picked.length > 0;
+  const transfer = (command: string) => {
+    if (ready) runOn(client, surfaceId, "run", { command, args: { from: picked, to: target } });
+  };
+  const button = (label: string, key: string, command: string) => (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="h-7 min-w-0 shrink px-2 text-xs pointer-coarse:h-11"
+      disabled={!ready}
+      title={`${label} (${key})`}
+      onClick={() => transfer(command)}
+    >
+      <span className="truncate">{label}</span>
+    </Button>
+  );
+  const labels: Json = base.labels ?? {};
+  const into = (text: unknown) => str(text).replace("{folder}", folderName(target));
+  const acts: PaneActs = {
+    open(row, { other: across, focus } = {}) {
+      if (row.kind === "file")
+        return void openOpposite(pane, row.uri, { newTab: !!across, focus: !!focus });
+      if (!across || !opposite) return runOn(client, surfaceId, "navigate", { uri: row.uri });
+      runOn(client, opposite, "navigate", { uri: row.uri });
+      showOpposite(pane);
+    },
+    key(e, row) {
+      if (e.altKey || e.shiftKey) return false;
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && row) this.open(row, { other: true });
+      else if (e.ctrlKey || e.metaKey) return false;
+      else if (e.key === "F4" && row?.kind === "file") this.open(row, { focus: true });
+      // never the browser's reload, whatever is picked
+      else if (e.key === "F5") transfer(CopyTo.id);
+      else if (e.key === "F6") transfer(MoveTo.id);
+      else if (e.key === "Tab") goOpposite(pane);
+      else if (e.key === "Escape") return closeOpposite(pane);
+      else return false;
+      return true;
+    },
+    buttons: target ? (
+      // biome-ignore lint/a11y/useSemanticElements: two buttons in a list's foot, no form's fieldset
+      <span
+        role="group"
+        aria-label={str(labels.opposite)}
+        className="flex min-w-0 items-center gap-1"
+      >
+        {button(into(labels.copy), "F5", CopyTo.id)}
+        {button(into(labels.move), "F6", MoveTo.id)}
+      </span>
+    ) : null,
+  };
+  return <FolderList {...p} pane={acts} />;
+}
+
+/** A folder's name as a person reads it: the last part of its address. */
+const folderName = (uri: string): string => {
+  const last = uri.replace(/\/+$/, "").split("/").pop() ?? "";
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+};
+
+export const FilePanel = (p: ComponentProps) => <FolderList {...p} />;
+
+/** A folder as a list, in a file panel or in a pane. */
+function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
   const { client, surfaceId } = p;
   const model = useModel(client, surfaceId);
   const rows: Json[] = model.rows ?? [];
@@ -813,6 +950,7 @@ export function FilePanel(p: ComponentProps) {
   const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined);
   const statuses = useStatusMenu(p);
   const [touch] = useState(longPress);
+  const coarse = useCoarse();
   const t = useT();
   const storages = useStorageMenu(p, model);
   const labels: Json = model.labels ?? {};
@@ -859,9 +997,11 @@ export function FilePanel(p: ComponentProps) {
     setCursor(row.uri);
   };
   const open = (row: Json) =>
-    row.kind === "up"
-      ? act("navigate", { uri: row.uri })
-      : act("open", { uri: row.uri, kind: row.kind });
+    pane
+      ? pane.open(row)
+      : row.kind === "up"
+        ? act("navigate", { uri: row.uri })
+        : act("open", { uri: row.uri, kind: row.kind });
 
   return (
     <div className="flex flex-col gap-2" data-folder={model.folder}>
@@ -922,12 +1062,19 @@ export function FilePanel(p: ComponentProps) {
           panelDrop.over && "ring-1 ring-primary",
         )}
         {...panelDrop.props}
+        // the files commands' keys act on the list worked in
+        onFocus={pane ? () => act("use") : undefined}
         onContextMenu={(e) => {
           if (e.target === e.currentTarget)
             menu.show(e, str(model.folder), str(model.folderKind) || "directory");
         }}
         onKeyDown={(e) => {
           const at = rows.findIndex((r) => r.uri === cursor);
+          if (pane?.key(e, rows[at])) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
           const move = (i: number) => {
             const row = rows[Math.max(0, Math.min(rows.length - 1, i))];
             if (!row) return;
@@ -1007,6 +1154,9 @@ export function FilePanel(p: ComponentProps) {
             onClick={(e) => {
               if (touch.consumeClick()) return; // the release of a long press
               list.current?.focus();
+              // a finger has no double click: it goes in a folder, and opens a file already picked
+              if (pane && coarse && (row.kind !== "file" || selection.join() === row.uri))
+                return pane.open(row);
               click(e, row);
             }}
             onOpen={() => open(row)}
@@ -1027,9 +1177,12 @@ export function FilePanel(p: ComponentProps) {
           />
         ))}
       </div>
-      <p className="text-xs text-muted-foreground" role="status">
-        {model.status}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="shrink-0 text-xs text-muted-foreground" role="status">
+          {model.status}
+        </p>
+        {pane?.buttons}
+      </div>
       {menu.element}
       {statuses.element}
       {storages.element}

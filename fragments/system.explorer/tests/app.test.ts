@@ -17,12 +17,14 @@ import {
 import { connectionViewOf } from "@statewalker/core.sdk/views";
 import filesRuntime from "@statewalker/system.files";
 import {
+  CopyTo,
   Delete,
   FileInfoChanged,
   FileStatus,
   ListFiles,
   OpenResource,
   ReadFile,
+  Rename,
   Upload,
   WriteFile,
 } from "@statewalker/system.files/api";
@@ -31,7 +33,15 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { Drop, FilesRefreshed, NewPanel, Properties, Reveal, ShowExplorer } from "../src/api.js";
+import {
+  Drop,
+  FilesRefreshed,
+  NewPanel,
+  Properties,
+  Reveal,
+  ShowExplorer,
+  ShowPanes,
+} from "../src/api.js";
 import explorer from "../src/index.js";
 
 // system.files' halves are built apart: its runtime half and its server part, paired
@@ -296,4 +306,50 @@ test("a panel lists the storage that replaced its own under the same name", asyn
   await run(Swap, { root: "two" });
   await tab.until(() => names(tab.model(surfaceId).rows).includes("new.txt"));
   expect(names(tab.model(surfaceId).rows)).toEqual(["new.txt"]);
+}, 60_000);
+
+test("two file panes, in which each connection has its own folders and selection", async () => {
+  const { app, run, tab } = await explorerRuntime();
+  const phone = new Subscriber("phone", await app.connect());
+  expect(await run(ShowPanes, { start: "resource://notes/docs" })).toEqual({
+    surfaceId: "pane-1",
+  });
+  const own = (of: Subscriber, pane: string) =>
+    of.surfaces().find((id: string) => connectionViewOf(id)?.of === pane) as string;
+  const opened = async (of: Subscriber, pane: string, kept = {}) => {
+    await of.until(() => of.model(pane)?.folder !== undefined);
+    await of.act(pane, "own", kept);
+    await of.until(() => own(of, pane) && of.model(own(of, pane))?.rows);
+    return own(of, pane);
+  };
+  const left = await opened(tab, "pane-1");
+  const right = await opened(tab, "pane-2");
+  // the phone comes back to what its page kept
+  const phones = await opened(phone, "pane-1", {
+    folder: "resource://notes",
+    sort: { by: "size", desc: true },
+  });
+  expect(names(tab.model(left).rows).sort()).toEqual(["plan.md", "todo.txt"]);
+  await phone.until(() => phone.model(phones).sort?.by === "size");
+  expect(phone.model(phones).folder).toBe("resource://notes");
+  await phone.act(phones, "navigate", { uri: "resource://notes/data" }).catch(() => undefined);
+  expect(tab.model(left).folder).toBe("resource://notes/docs");
+
+  // the files commands act on the pane worked in; its own button copies to the opposite folder
+  const todo = "resource://notes/docs/todo.txt";
+  await tab.act(left, "select", { uris: [todo] });
+  await tab.act(left, "use");
+  const { surfaceId: properties } = await run(Properties);
+  await tab.until(() => tab.model(properties)?.title === "todo.txt");
+  await tab.act(left, "run", {
+    command: CopyTo.id,
+    args: { from: [todo], to: tab.model(right).folder },
+  });
+  await tab.until(() => names(tab.model(right).rows).includes("todo.txt"));
+
+  // shown again, it is the same pair; a folder that moved is followed
+  await run(ShowPanes);
+  expect(tab.model(left).folder).toBe("resource://notes/docs");
+  await run(Rename, { uri: "resource://notes/docs", name: "papers" });
+  await tab.until(() => tab.model(left).folder === "resource://notes/papers");
 }, 60_000);

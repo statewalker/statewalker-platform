@@ -39,6 +39,12 @@ const { adapter, change, key } = declare(ID);
 export const EXPLORER_TYPE = key("explorer");
 export const PROPERTIES_TYPE = key("properties");
 export const PANEL_TYPE = key("panel");
+/** One of the two panes, and one connection's folder, order and selection in it (a connection view,
+ * `<pane>@<client>`): what a file panel is, for that connection alone. */
+export const PANE_TYPE = key("pane");
+export const PANE_WINDOW_TYPE = key("pane-window");
+/** Whether a view of this type lists one folder, with a selection of several. */
+export const listsFolder = (type: string) => type === PANEL_TYPE || type === PANE_WINDOW_TYPE;
 export const MOUNTS_TYPE = key("mounts");
 /** One connection's window of an explorer's rows (a connection view, `<explorer>@<client>`). */
 export const EXPLORER_WINDOW_TYPE = key("explorer-window");
@@ -121,6 +127,14 @@ export class FilesState implements FileSelectionApi {
     });
   }
 
+  /** The view `id` is worked in: the files commands act on its selection, which File Properties
+   * shows. */
+  use(id: string): void {
+    this.lastView = id;
+    this.active = id;
+    this.#workspace.publish(ShownChanged, { view: id });
+  }
+
   /** When to ask what other fragments know about files: a page showing files asks (`FilesInfo`,
    * as its member) whenever this changes. "" while no fragment has anything to say. */
   get info(): string {
@@ -155,7 +169,7 @@ export class FilesState implements FileSelectionApi {
     const picked = uri ?? (await this.selection())[0];
     if (!picked) {
       const view = await this.#workspace.require(Views).get(this.lastView);
-      if (view?.type === PANEL_TYPE && view.fields.folder) return view.fields.folder;
+      if (view && listsFolder(view.type) && view.fields.folder) return view.fields.folder;
       const first = this.#workspace.mounts()[0];
       if (!first) throw new Error("No project to create in");
       return first.root;
@@ -230,6 +244,13 @@ export class FilesState implements FileSelectionApi {
     for (const id of await views.list()) {
       const view = await views.get(id);
       if (!view) continue;
+      if (view.type === PANE_WINDOW_TYPE) {
+        await views.update(id, {
+          folder: move(view.fields.folder),
+          selection: (view.fields.selection ?? []).map(move),
+        });
+        continue;
+      }
       if (isExplorerId(id) && !(view.params.root && within(view.params.root, from)))
         await views.update(id, {
           selected: move(view.fields.selected),

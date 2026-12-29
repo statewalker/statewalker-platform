@@ -33,7 +33,7 @@ import {
 } from "@statewalker/core.sdk";
 import { deviceLinkIn, inviteIn } from "@statewalker/core.sdk/access/sign-in";
 import type { ClientModule } from "@statewalker/core.sdk/client";
-import { isViewStateId } from "@statewalker/core.sdk/views";
+import { connectionViewOf, isViewStateId } from "@statewalker/core.sdk/views";
 import type { PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
 import {
   Alert,
@@ -123,13 +123,16 @@ import {
   followMoves,
   homeInPlace,
   isWorkedIn,
+  lastPane,
   moveEntries,
   moveTo,
+  oppositeOf,
   placingOrder,
   rememberChoice,
   type Spot,
   sizeTo,
   spotFor,
+  spotOpposite,
   viewIn,
   workedIn,
   zoneOf,
@@ -143,6 +146,7 @@ import type { Placed } from "./menus.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { PanelId } from "./panel.js";
+import { focusIn, servePanes } from "./panes.js";
 import { Drawer, type PhoneAction, PhoneBar, type PhoneView, phonePlace } from "./phone.js";
 import { fileOf, opened } from "./recent.js";
 import { refusedHalf } from "./refused-half.js";
@@ -226,10 +230,18 @@ let HOME_PROJECT: string | undefined;
 /** The running application's brand in the header, as the runtime describes it (brand.tsx). */
 let BRAND: PageBrand = { title: "" };
 
+/** A view's data model, with that of this page's own connection view of it over it. */
+const modelOf = (surfaceId: string, client?: ClientStub): unknown => {
+  const model = client?.model(surfaceId);
+  const own = client?.surfaceIds().find((id) => connectionViewOf(id)?.of === surfaceId);
+  if (!own || !notPanel(own)) return model;
+  return { ...(model as object), ...(client?.model(own) as object) };
+};
+
 /** A tab's title: what the surface's client half says, else an editor's file
  * ("editor:resource://notes/docs/a.md#system.files/text-editor" -> "docs/a.md · text-editor"). */
 const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
-  const known = pageSurfaces.title(surfaceId, client?.model(surfaceId), t);
+  const known = pageSurfaces.title(surfaceId, modelOf(surfaceId, client), t);
   if (known !== undefined) return known;
   // a file of another project than the home one says which
   const m = surfaceId.match(/^editor:resource:\/\/([^/]+)\/([^#]+)(?:#.*\/(.*))?$/);
@@ -536,9 +548,23 @@ const isFile = (panel: IDockviewPanel | undefined): panel is IDockviewPanel =>
   panel.group.api.location.type === "grid" &&
   zoneOf(panel) === "main";
 
+/** The pane a file's tab was opened from (tabs.ts). */
+const openerOf = (panelId: string) => pageTabs.get(panelId)?.opener;
+
 /** Back and Forward of the tab in front in a group, before its tabs. */
 function GroupHistory({ activePanel }: IDockviewHeaderActionsProps) {
   return <TabHistory id={activePanel?.id} />;
+}
+
+/** The width of a pane, or of a file opened from one, that splits the centre: half of what it
+ * splits, so the columns at the sides keep theirs. */
+function halfOf(api: DockviewApi, surfaceId: string, { position, width }: Spot) {
+  if (width || !position || !("referencePanel" in position) || position.direction === "within")
+    return undefined;
+  const beside = position.referencePanel;
+  if (![surfaceId, beside].some((id) => pageSurfaces.info(id)?.opposite)) return undefined;
+  const from = api.getPanel(beside);
+  return from && isWorkedIn(from) ? Math.round(from.group.api.width / 2) : undefined;
 }
 
 /** Unfolds the side a view goes to. */
@@ -650,6 +676,47 @@ function Dock({
     return () => off?.dispose();
   }, [api]);
 
+  // the panes ask what only the dock knows: what covers the opposite one
+  useEffect(() => {
+    const element = dock.current;
+    if (!api || !element) return;
+    const front = (pane: string) => oppositeOf(api, pane, openerOf)?.group.activePanel;
+    const off = servePanes({
+      cover(pane) {
+        const shown = front(pane);
+        return shown && pageTabs.get(shown.id) ? shown.id : undefined;
+      },
+      uncover(pane) {
+        const other = api.getPanel(pageSurfaces.info(pane)?.opposite ?? "");
+        const here = api.getPanel(pane);
+        if (!other || !here || other.group === here.group) return;
+        other.api.setActive();
+        here.api.setActive();
+        focusIn(element, pane);
+      },
+      cross(pane) {
+        const shown = front(pane);
+        shown?.api.setActive();
+        if (shown) focusIn(element, shown.id);
+      },
+    });
+    // Escape in a file goes back to the pane it was opened from, unless the file takes it
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const id = (e.target as Element).closest<HTMLElement>("[data-panel]")?.dataset.panelId;
+      const pane = id ? openerOf(id) : undefined;
+      if (!pane || !oppositeOf(api, pane, openerOf)) return;
+      e.preventDefault();
+      api.getPanel(pane)?.api.setActive();
+      focusIn(element, pane);
+    };
+    element.addEventListener("keydown", onEscape);
+    return () => {
+      off();
+      element.removeEventListener("keydown", onEscape);
+    };
+  }, [api]);
+
   // This mode's arrangement, kept as it changes (N7).
   useEffect(() => {
     if (!api) return;
@@ -717,14 +784,24 @@ function Dock({
       const home = homeId ? api.getPanel(homeId) : undefined;
       const chosen = chosenFor(client, RUNTIME, mode, surfaceId);
       const spot = spotFor(api, client, dir, recent, id, chosen, surfaceId);
-      // a file opens beside the one worked in, whichever group of the centre that is
+      // a file opens opposite the pane it is opened from, or last used; without panes, beside the
+      // one worked in, whichever group of the centre that is
+      const pane = isEditor(surfaceId) ? (openerOf(id) ?? lastPane(api, recent)) : undefined;
+      const opposite = pane && spotOpposite(api, pane, openerOf, dir);
       const beside = isEditor(surfaceId)
         ? recent.map((r) => api.getPanel(r)).find(isFile)
         : undefined;
-      if (beside) spot.position = { referencePanel: beside.id, direction: "within" };
+      // one of a pair goes opposite the other, over the files opened from it
+      const mate = chosen ? undefined : pageSurfaces.info(surfaceId)?.opposite;
+      const paired = mate && spotOpposite(api, mate, openerOf, dir);
+      if (paired) spot.position = paired;
+      else if (opposite) spot.position = opposite;
+      else if (beside) spot.position = { referencePanel: beside.id, direction: "within" };
       revealAt(api, spot, dir);
+      const half = halfOf(api, surfaceId, spot);
       api.addPanel({
         id,
+        ...(half ? { initialWidth: half } : {}),
         component: "surface",
         title: titleOf(surfaceId, t, client),
         tabComponent: "surface",
@@ -763,6 +840,11 @@ function Dock({
       pageSides.reveal(panel.group.id);
       panel.api.setActive();
     }
+    const keys = api.getPanel(pageTabs.keysTo(panel.id) ?? "");
+    // a pane the file covers after all has no keys to take
+    if (!keys || (keys !== panel && keys.group === panel.group)) return;
+    keys.api.setActive();
+    if (dock.current) focusIn(dock.current, keys.id);
   }, [api, ids, ready, closing, t, client, dir, mode, wanted]);
 
   // A change of language retitles the panels.
@@ -774,7 +856,9 @@ function Dock({
   // (sent with the surface), known once it arrives.
   useEffect(
     () =>
-      client.onChange((id) => {
+      client.onChange((changed) => {
+        // this page's own state of a view may name it (a pane, its folder)
+        const id = notPanel(changed) ? (connectionViewOf(changed)?.of ?? changed) : changed;
         const title = pageSurfaces.info(id)?.title;
         if (typeof title === "function" || !title)
           for (const panel of api?.panels ?? []) {
@@ -785,6 +869,30 @@ function Dock({
       }),
     [api, client, t],
   );
+
+  // A column closed gives its place to the others of the centre, not to the explorer's.
+  useEffect(() => {
+    if (!api) return;
+    const homeOf = () => {
+      const home = api.getPanel(pageSurfaces.home() ?? "");
+      return homeInPlace(home) && home?.group.api.isVisible ? home.group.api : undefined;
+    };
+    let width = homeOf()?.width;
+    const offs = [
+      api.onDidLayoutChange(() => {
+        width = homeOf()?.width;
+      }),
+      api.onDidRemoveGroup(() => {
+        const home = homeOf();
+        // alone, it takes the page
+        if (home && width && api.groups.some((g) => g.panels.some(isWorkedIn)))
+          home.setSize({ width });
+      }),
+    ];
+    return () => {
+      for (const off of offs) off.dispose();
+    };
+  }, [api]);
 
   // A panel the person closes: a file's tab is this page's, another view closes for everyone (the
   // explorer only hides).
@@ -876,7 +984,7 @@ function Stack({
           id,
           type: pageSurfaces.type(model),
           zone: pageSurfaces.zone(shows),
-          places: pageSurfaces.layoutZone(shows) ? [] : pageSurfaces.places(model),
+          places: pageSurfaces.wishes(shows, model),
         };
       }),
     [ids, withModel, client],
@@ -968,6 +1076,13 @@ function Stack({
   }, [ids, seen, active, home]);
 
   const nameOf = (id: string) => titleOf(pageTabs.surfaceOf(id), t, client);
+  // a view's own data may name it anew (a pane, its folder)
+  useSyncExternalStore(
+    useCallback((cb: () => void) => client.onChange(cb), [client]),
+    () => ids.map(nameOf).join("\n"),
+  );
+  // the pane the file was opened from, while it is there
+  const opener = ids.find((id) => id === openerOf(active));
   const shown = drawer && at(drawer);
   const inDrawer = drawer && shown?.find((id) => id === last[drawer]);
   const drawn = inDrawer ?? shown?.[0];
@@ -1012,7 +1127,9 @@ function Stack({
             className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted px-2 py-1.5"
             aria-label={t("views", "Views")}
           >
-            {files.length ? <TabHistory id={active} /> : null}
+            {files.length ? (
+              <TabHistory id={active} leave={opener ? () => show(opener) : undefined} />
+            ) : null}
             {row.map((id) => {
               const short = pageSurfaces.info(pageTabs.surfaceOf(id))?.shortTitle;
               return (
@@ -1574,7 +1691,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     described.layout ?? [],
     described.fragments ?? [],
     (command, args) => rt("run", command, args),
-    (surfaceId, zone) => pageSurfaces.place(surfaceId, zone),
+    (surfaceId, at) => pageSurfaces.place(surfaceId, at),
   );
   pageSurfaces.laidOut(laidOut);
   await startTabs(client, close, laidOut.filter(isEditor));
