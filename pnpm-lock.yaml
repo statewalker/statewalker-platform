@@ -3729,6 +3729,9 @@ importers:
 
   fragments/org.statewalker.preview:
     dependencies:
+      '@lezer/javascript':
+        specifier: 'catalog:'
+        version: 1.5.6
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk

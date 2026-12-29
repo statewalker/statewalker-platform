@@ -119,6 +119,29 @@ test("editing a file rebuilds incrementally, and the preview updates", async () 
   const version = (tab.model(surfaceId) as Json).version ?? 0;
   await app.write(app.alice, `${WEB}/src/main.ts`, 'export const v: string = "two";\n');
   await tab.until(() => ((tab.model(surfaceId) as Json)?.version ?? 0) > version);
+  // a style sheet alone moves no version: the page keeps its state
+  const { version: moved } = tab.model(surfaceId) as Json;
+  await app.write(app.alice, `${WEB}/site.css`, "p { color: red }\n");
+  await tab.until(() => !!(tab.model(surfaceId) as Json).styles);
+  expect((tab.model(surfaceId) as Json).version).toBe(moved);
+  // a build that fails says so, and what was built stays; one that works again clears it
+  await app.write(app.alice, `${WEB}/src/main.ts`, "export const v: string = ;\n");
+  const builds = async (done: (m: Json) => boolean) => {
+    for (let at = -1; ; ) {
+      await tab.until(() => (tab.model(surfaceId) as Json).builds > at);
+      at = (tab.model(surfaceId) as Json).builds;
+      await tab.act(surfaceId, "builds");
+      if (done(tab.model(surfaceId))) return;
+    }
+  };
+  await builds((m) => !!m.failed && !!m.problems?.length);
+  expect((tab.model(surfaceId) as Json).problems[0]).toMatchObject({
+    uri: `${WEB}/src/main.ts`,
+    path: "src/main.ts",
+    line: 1,
+  });
+  await app.write(app.alice, `${WEB}/src/main.ts`, 'export const v: string = "two";\n');
+  await builds((m) => !m.failed && !m.building);
   // the frame reloads: what it reads now is the new build
   const main = await serveOutput(read, output, get("/src/main.js"));
   expect(main.headers.get("content-type")).toBe("text/javascript; charset=utf-8");

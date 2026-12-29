@@ -10,6 +10,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, PreviewPanel, setOpener, start } from "../client/client.js";
+import { MESSAGE } from "../client/frame.js";
 import { PREVIEW_PANEL } from "../src/api.js";
 import fragment from "../src/index.js";
 import { TEXTS } from "../src/texts.js";
@@ -82,12 +83,13 @@ test("the panel frames the session origin, whose handler serves the output as th
   const frame = (await screen.findByTitle("web")) as HTMLIFrameElement;
   expect(frame.src).toBe("http://ps-pv-1.localhost/");
   const res = await handlers.get("pv-1")?.(new Request("http://ps-pv-1.localhost/"));
-  expect(await res?.text()).toBe("<p>hi</p>");
+  // our script first, then the page as it was built
+  expect(await res?.text()).toBe('<script src="/_preview/frame.js"></script><p>hi</p>');
   expect(read).toHaveBeenCalledWith(`${WEB}/build/index.html`);
   fireEvent.click(screen.getByText("Construire"));
   expect(run).toHaveBeenLastCalledWith("preview-alice", { name: "build", context: {} });
   // Reload draws a new frame
-  await act(async () => fireEvent.click(screen.getByText("Reload")));
+  await act(async () => fireEvent.click(screen.getByLabelText("Reload")));
   expect(screen.getByTitle("web")).not.toBe(frame);
   // the session's shell refuses a page that comes without a referrer
   const open = screen.getByRole("link");
@@ -128,4 +130,121 @@ test("the panel reads the project worked in, unless it stays on one", () => {
   const staying = clientWith("preview-eve", { ...view, pinned: WEB });
   render(<PreviewPanel {...staying.props} />);
   expect(staying.run).not.toHaveBeenCalled();
+});
+
+/** The panel over a session at `http://ps-<session>.localhost`, its page saying what it is told to
+ * and hearing what it is asked. */
+async function previewed(id: string, over: object, files: Record<string, string> = {}) {
+  start({
+    content: {
+      read: async (uri: string) =>
+        files[uri] === undefined ? undefined : new TextEncoder().encode(files[uri]),
+      write: vi.fn(),
+    },
+  } as never);
+  const session = `pv-${id}`;
+  const origin = `http://ps-${session}.localhost`;
+  setOpener(async (name) => ({
+    name,
+    origin,
+    url: (p = "/") => `${origin}${p}`,
+    close: async () => {},
+  }));
+  const shown: Record<string, unknown> = { ...model(session), ...over };
+  const { props, run } = clientWith(`preview-${id}`, shown);
+  const view = render(<PreviewPanel {...props} />);
+  const frame = () => screen.getByTitle("web") as HTMLIFrameElement;
+  await screen.findByTitle("web");
+  const asked = vi.fn();
+  const listen = () => {
+    const page = frame().contentWindow as Window;
+    page.postMessage = asked as never;
+  };
+  listen();
+  const tell = (message: object, from: { origin?: string } = {}) =>
+    act(async () => {
+      dispatchEvent(
+        new MessageEvent("message", {
+          data: { [MESSAGE]: message },
+          origin,
+          source: frame().contentWindow,
+          ...from,
+        }),
+      );
+    });
+  const move = async (next: object) => {
+    Object.assign(shown, next);
+    view.rerender(<PreviewPanel {...props} />);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))));
+  };
+  return { run, frame, asked, tell, move, origin };
+}
+
+test("a new build loads the page again where it is; new styles alone are taken in place", async () => {
+  const { frame, asked, tell, move, origin } = await previewed("live", {});
+  const first = frame();
+  await tell({ kind: "start", path: "/about?x=1" });
+  expect((screen.getByLabelText("Address in the site") as HTMLInputElement).value).toBe(
+    "/about?x=1",
+  );
+  await move({ version: 2 });
+  expect(asked.mock.calls).toEqual([[{ [MESSAGE]: { do: "reload" } }, origin]]);
+  expect(frame()).toBe(first);
+  await tell({ kind: "start", path: "/about?x=1" });
+  asked.mockClear();
+  await move({ styles: 3 });
+  expect(asked.mock.calls).toEqual([[{ [MESSAGE]: { do: "styles" } }, origin]]);
+  // a page that has not started (it failed before our script) is drawn again, at its address
+  await move({ version: 4 });
+  await move({ version: 5 });
+  expect(frame()).not.toBe(first);
+  expect(frame().src).toBe(`${origin}/about?x=1`);
+});
+
+test("what the page writes and its errors show in the console, at their place in the sources", async () => {
+  const js = "const a = 1;\nthrow new Error('no');\n";
+  const { tell, origin } = await previewed(
+    "console",
+    {},
+    {
+      [`${WEB}/build/src/main.js`]: js,
+      [`${WEB}/build/src/main.js.map`]: JSON.stringify({
+        version: 3,
+        sources: ["main.ts"],
+        mappings: "AAAA;AACA;AACA",
+      }),
+    },
+  );
+  await tell({ kind: "start", path: "/" });
+  await tell({ kind: "log", level: "log", text: "hello" });
+  await tell({ kind: "log", level: "log", text: "hello" });
+  await tell({
+    kind: "log",
+    level: "error",
+    text: "Uncaught Error: no",
+    at: `${origin}/src/main.js:2:7`,
+  });
+  // another page saying so is not heard
+  await tell({ kind: "log", level: "error", text: "forged" }, { origin: "http://elsewhere" });
+  fireEvent.click(screen.getByText("Console"));
+  expect(screen.getByText("hello").parentElement?.textContent).toBe("2hello");
+  expect(screen.queryByText("forged")).toBeNull();
+  expect(await screen.findByText("src/main.ts:2")).toBeTruthy();
+  // a page that loads again starts with an empty console
+  await tell({ kind: "start", path: "/" });
+  expect(screen.queryByText("Uncaught Error: no")).toBeNull();
+});
+
+test("a failed build says so over the last good one, with its errors", async () => {
+  const problems = [
+    { uri: `${WEB}/src/main.ts`, path: "src/main.ts", line: 3, message: "';' expected" },
+  ];
+  const { run } = await previewed("failed", { failed: "failed", problems, builds: 4 });
+  expect(screen.getByRole("alert").textContent).toContain(TEXTS["view.failed"]);
+  expect(screen.getByText("src/main.ts:3")).toBeTruthy();
+  expect(screen.getByText("';' expected")).toBeTruthy();
+  expect(screen.getByTitle("web")).toBeTruthy();
+  await waitFor(() =>
+    expect(run).toHaveBeenCalledWith("preview-failed", { name: "builds", context: {} }),
+  );
 });

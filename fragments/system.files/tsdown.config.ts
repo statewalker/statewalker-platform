@@ -5,6 +5,8 @@ export default defineConfig({
     "src/index.ts",
     "src/api.ts",
     "src/addresses.ts",
+    "src/breakpoints.ts",
+    "src/breakpoint-gutter.ts",
     "src/cells.ts",
     "src/embedded-calls.ts",
     "src/embeds.ts",

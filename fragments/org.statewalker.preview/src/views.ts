@@ -19,7 +19,13 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { Build, outputFolder } from "@statewalker/fragment.build/api";
+import {
+  Build,
+  BuildStatus,
+  BuildsChanged,
+  ListProblems,
+  outputFolder,
+} from "@statewalker/fragment.build/api";
 import { ProjectChanges, StatFile } from "@statewalker/system.files/api";
 import { ProjectChosen, Workbench, type WorkbenchApi } from "@statewalker/system.workbench/api";
 import { PREVIEW_PANEL, PREVIEW_TYPE, previewView, sessionName } from "./api.js";
@@ -71,6 +77,30 @@ async function followed(
   return projects[0];
 }
 
+/** How many errors of a build the view shows: the Problems view has them all. */
+const SHOWN = 5;
+
+/** Where the project's builds stand, read as the caller: one runs, or failed, and its errors. */
+async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unknown>> {
+  const none = { building: false, failed: "", problems: [] };
+  if (!project || !ctx.workspace.registry.command(BuildStatus.id)) return none;
+  const { builds } = await ctx.runtime.run(BuildStatus, { project }).catch(() => ({ builds: [] }));
+  const building = builds.some((b) => b.state === "queued" || b.state === "running");
+  const failed = builds.filter((b) => b.state === "failed");
+  if (!failed.length) return { ...none, building };
+  const { problems } = await ctx.runtime
+    .run(ListProblems, { project })
+    .catch(() => ({ problems: [] }));
+  return {
+    building,
+    failed: failed.map((b) => b.error).find(Boolean) ?? "failed",
+    problems: problems
+      .filter((p) => p.severity === "error")
+      .slice(0, SHOWN)
+      .map(({ uri, path, line, message }) => ({ uri, path, line, message })),
+  };
+}
+
 /** The view's data for `user`'s preview of `project`, read as the scope's caller. */
 export async function dataOf(
   ctx: Ctx,
@@ -93,14 +123,23 @@ export async function dataOf(
     built: stat.exists,
     session: sessionName(user, project.uri),
     error: "",
+    ...(await buildsOf(ctx, project.uri)),
   };
 }
 
 /** Whether `uri` says which projects there are: a manifest, or its folder. */
 const isManifest = (uri: string) => /\/\.project(\/manifest\.json)?$/.test(uri);
 
+/** What the page has to do for the files a build wrote: load again (`version`), or only its style
+ * sheets (`styles`); nothing for source maps alone, which only a debugger reads. */
+function movedBy(uris: string[], seq: number) {
+  const read = uris.filter((u) => !u.endsWith(".map"));
+  if (!read.length) return {};
+  return read.every((u) => u.endsWith(".css")) ? { styles: seq } : { version: seq };
+}
+
 /** The open previews per workspace (view id -> its output folder, "" while it shows no project),
- * and the change stream's subscription that moves their `version` on (the output was written) and
+ * and the change stream's subscription that moves their `version` or `styles` on (the output was written) and
  * their `stale` (a project came or went: the panel reads the list again as its member): the
  * runtime's own, shared by every member's preview, so it reaches the change stream and the views
  * as the runtime. */
@@ -116,14 +155,14 @@ function watch(workspace: Workspace, id: string, output: string) {
       workspace.require(ProjectChanges).subscribe((batch) => {
         const projects = batch.uris.some(isManifest);
         for (const [view, at] of known) {
-          const written = !!at && batch.uris.some((u) => u === at || u.startsWith(`${at}/`));
+          const written = at ? batch.uris.filter((u) => u === at || u.startsWith(`${at}/`)) : [];
           // a folder above the project moved away or was removed, and the project with it
           const gone = !!at && batch.uris.some((u) => at.startsWith(`${u}/`));
-          if (!written && !projects && !gone) continue;
+          if (!written.length && !projects && !gone) continue;
           workspace
             .require(Views)
             .update(view, {
-              ...(written ? { version: batch.seq, built: true } : {}),
+              ...(written.length ? { ...movedBy(written, batch.seq), built: true } : {}),
               ...(projects || gone ? { stale: batch.seq } : {}),
             })
             .catch(() => known.delete(view)); // closed meanwhile
@@ -199,7 +238,10 @@ export const views = () => {
       icon: "play",
       // the project it stays on, whatever its member works in ("" or none: it follows them)
       fields: ["pinned"],
-      on: [changeWhen(ProjectChosen, ({ user }, params) => user === (params.user ?? ""))],
+      on: [
+        BuildsChanged,
+        changeWhen(ProjectChosen, ({ user }, params) => user === (params.user ?? "")),
+      ],
       data: [
         "title",
         "labels",
@@ -210,12 +252,19 @@ export const views = () => {
         "built",
         "session",
         "version",
+        "styles",
+        "builds",
+        "building",
+        "failed",
+        "problems",
         "stale",
         "current",
         "error",
       ],
       async load(object, ctx) {
         object.data.labels = await labelsOf(ctx);
+        // a build moved on, maybe: the panel reads where they stand, as its member
+        object.data.builds = Number(object.data.builds ?? 0) + 1;
         // the project its member works in: the panel, as them, follows it
         object.data.current = workbench(ctx)?.projectOf(userOf(object)) ?? "";
         // the tab: the type's title (`views.preview`, translated), with the project's name
@@ -223,9 +272,13 @@ export const views = () => {
       },
       components: () => [{ id: "root", component: PREVIEW_PANEL }],
       // a viewer's preview follows them too
-      readerActions: ["refresh", "projects", "follow", "project", "pin"],
+      readerActions: ["refresh", "builds", "projects", "follow", "project", "pin"],
       actions: {
         refresh: shows,
+        /** Where the builds of the project shown stand. */
+        builds: async ({ object, ctx }: ActionContext) => {
+          Object.assign(object.data, await buildsOf(ctx, String(object.data.project ?? "")));
+        },
         /** The projects changed: the list again, and another project where the one shown is gone. */
         projects: follow,
         /** Its member works in another project, or the view has shown none yet. */

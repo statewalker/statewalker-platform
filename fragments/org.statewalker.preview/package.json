@@ -54,6 +54,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@lezer/javascript": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
