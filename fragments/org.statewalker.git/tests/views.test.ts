@@ -140,6 +140,9 @@ test("a project's folder in a repository's storage shows that repository", async
   await tab.act(surfaceId, "project", { name: "resource://p/site" });
   await tab.act(surfaceId, "follow"); // what its panel does
   expect((tab.model(surfaceId) as Json).project).toBe("resource://p/site");
+  await ok(alice, ShowHistory, {}); // View › Git again
+  await tab.act(surfaceId, "refresh");
+  expect((tab.model(surfaceId) as Json).project).toBe("resource://p/site");
 });
 
 test("a storage whose name has a percent sign is shown by its name", async () => {

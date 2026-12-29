@@ -188,8 +188,9 @@ export async function dataOf(
 export async function showHistory(ctx: Ctx, user: string, name?: string) {
   const views = ctx.get(Views);
   const id = historyView(user, name ?? "");
-  const pinned = (await views.get(id))?.fields.pinned;
-  const project = name ?? (await followed(ctx, user, { pinned }));
+  const shown = await views.get(id);
+  const at = { pinned: shown?.fields.pinned, shown: shown?.data.project };
+  const project = name ?? (await followed(ctx, user, at));
   if (!project) return undefined;
   const surfaceId = await views.open({
     id,
