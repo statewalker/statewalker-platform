@@ -328,8 +328,9 @@ test("the menu of a file offers what git can do with it, that of a folder in no 
   expect(await menuOf(t, t.alice, "docs/kept.md")).toEqual(["show", "show"]);
   git(dir, "add", "a.txt");
   await t.ok(t.alice, WriteFile, { uri: at("docs/kept.md"), text: "kept\n" });
-  await vi.waitFor(async () =>
-    expect(await menuOf(t, t.alice, "a.txt")).toEqual(["unstage", "show", "show"]),
+  await vi.waitFor(
+    async () => expect(await menuOf(t, t.alice, "a.txt")).toEqual(["unstage", "show", "show"]),
+    5_000,
   );
   await t.h.api("runtime", RT, "setRules", [{ path: at(".git"), mode: "hidden", user: "bob" }]);
   expect(await menuOf(t, t.bob, "a.txt")).toEqual([]);

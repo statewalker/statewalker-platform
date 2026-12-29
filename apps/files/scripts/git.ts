@@ -43,7 +43,11 @@ export async function gitChecks(page: Page, open: (query: string) => Promise<unk
   await run("system.files/open", { uri: `${site}/src/main.ts` });
   await row("new.ts").locator('[data-sign="U"]').waitFor();
   await row("main.ts").locator('[data-sign="M"]').waitFor();
-  await page.locator(".cm-change-changed").waitFor();
+  const changed = page.locator(".cm-change-changed");
+  await changed.waitFor();
+  // (the cursor is on that line)
+  const colour = await changed.evaluate((e) => getComputedStyle(e).backgroundColor);
+  if (/^(transparent|rgba\(0, 0, 0, 0\))$/.test(colour)) throw new Error("a bar out of sight");
   await page.locator(".cm-change-added").waitFor();
   console.log("   letters in the explorer, bars beside the changed lines");
 

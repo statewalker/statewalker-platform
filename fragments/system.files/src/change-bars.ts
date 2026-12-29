@@ -103,8 +103,9 @@ const compared = StateField.define<Compared | undefined>({
 const look = EditorView.baseTheme({
   ".cm-changes": { width: "4px" },
   ".cm-changes .cm-change": { position: "relative" },
-  ".cm-change-added": { backgroundColor: "oklch(0.65 0.17 150)" },
-  ".cm-change-changed": { backgroundColor: "oklch(0.72 0.15 75)" },
+  // (with the gutter's class: the cursor's line has a gutter background of its own)
+  ".cm-changes .cm-change-added": { backgroundColor: "oklch(0.65 0.17 150)" },
+  ".cm-changes .cm-change-changed": { backgroundColor: "oklch(0.72 0.15 75)" },
   ".cm-change-removed::after, .cm-change-removed-end::after": {
     content: '""',
     position: "absolute",

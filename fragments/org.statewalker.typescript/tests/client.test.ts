@@ -157,7 +157,7 @@ test("the editor component: the file's text, typing as the draft, Mod-S as save"
   activate({
     define: (name, r, props) => {
       expect(name).toBe(TYPESCRIPT_EDITOR);
-      expect(props).toEqual(["text", "uri"]);
+      expect(props).toEqual(["text", "uri", "base"]);
       render = r;
     },
   });
