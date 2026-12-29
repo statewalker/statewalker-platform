@@ -1130,6 +1130,15 @@ export const views = () => [
         ctx.get(State).lastView = object.id;
         object.fields.selection = fromList(input.uris);
       },
+      /** Ctrl+click: in or out of the selection, as it is here. The page may not have heard of the
+       * click before yet. */
+      async toggle({ object, input, ctx }) {
+        ctx.get(State).lastView = object.id;
+        const uri = String(input.uri);
+        const set = new Set<string>(object.fields.selection);
+        if (!set.delete(uri)) set.add(uri);
+        object.fields.selection = [...set];
+      },
       async sort({ object, input }) {
         const by = String(input.by);
         const { by: was, desc } = object.fields.sort ?? {};
