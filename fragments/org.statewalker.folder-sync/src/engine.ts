@@ -642,17 +642,22 @@ export class FolderSync {
    * once the last byte came, so what is found wrong before that leaves the other side's as it was. */
   async #copy(path: string, from: Side, now: Rows, known: Known | undefined, read: Rows) {
     const to = otherSide(from);
-    const { keep: _, drop: __, ...record } = known ?? {};
+    const { keep: _, drop: __, writing: ___, ...record } = known ?? {};
     const target = async () => stampOf(await this.#files[to].stats(at(path)));
     let before = now[to];
     // (a new file may be there, empty, as soon as its first byte comes)
     const untouched = (is: Stamp | undefined) =>
       sameStamp(is, before) || (!before && is?.size === 0);
-    const CHANGED = "It changed on both sides while it was copied";
+    const check = async () => {
+      if (untouched(await target())) return;
+      // what is there is a person's, not the beginning of this copy
+      await this.#know(path, record);
+      throw new Error("It changed on both sides while it was copied");
+    };
     for (let i = 0; i < TRIES; i++) {
       const source = stampOf(await this.#files[from].stats(at(path)));
       if (!source) throw new Error("It was deleted while it was copied");
-      if (!untouched(await target())) throw new Error(CHANGED);
+      await check();
       await this.#know(path, { ...record, writing: { to, from: source } });
       const hash = hasher();
       const bytes = this.#files[from].read(at(path));
@@ -667,12 +672,13 @@ export class FolderSync {
             }
             short = hash.size !== source.size;
             if (short) throw new Error(NOT_WHOLE);
-            if (!untouched(await target())) throw new Error(CHANGED);
+            await check();
           })(),
         );
       } catch (e) {
         // edited while it was read: once more; not read at all: the last try says so
         if (short && i < TRIES - 1) continue;
+        if (short && before === now[to]) await this.#know(path, record); // it wrote nothing
         throw e;
       }
       const written = await target();

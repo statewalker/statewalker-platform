@@ -414,29 +414,50 @@ test("a folder that is there and lists nothing: its files wait for a person", as
   expect(Object.keys(await tree(p.B)).sort()).toEqual(Object.keys(kept).sort());
 });
 
-test("a file edited on the other side while its copy is on its way is kept: a conflict", async () => {
-  const p = await pair({ f: "one", g: "g" });
+test.each([
+  ["typed on B meanwhile"],
+  // the beginning of A's version, as a copy cut half way is
+  ["one"],
+  [""],
+])(
+  "a file edited on the other side while its copy is on its way is kept: a conflict (%j)",
+  async (typed) => {
+    const p = await pair({ f: "one\ntwo", g: "g" });
+    await p.all();
+    await write(p.A, "f", "one\ntwo\nthree");
+    let edit = true;
+    const A = p.A;
+    const slow = new Proxy(A, {
+      get(target, prop) {
+        const v = Reflect.get(target, prop, target);
+        if (prop !== "read") return typeof v === "function" ? v.bind(target) : v;
+        return async function* (path: string) {
+          yield* A.read(path);
+          if (path === "/f" && edit) {
+            edit = false;
+            await write(p.B, "f", typed);
+          }
+        };
+      },
+    });
+    await p.reopen({ a: slow });
+    expect(await p.all()).toEqual([]);
+    expect((await tree(p.B)).f).toBe(typed);
+    await p.all();
+    expect(await p.sync.pending()).toEqual([{ path: "f", state: "conflict" }]);
+  },
+);
+
+test("a file edited on the other side after a copy that failed is kept: a conflict", async () => {
+  const p = await pair({ f: "one\ntwo", g: "g" });
   await p.all();
-  await write(p.A, "f", "one, changed on A");
-  let edit = true;
-  const A = p.A;
-  const slow = new Proxy(A, {
-    get(target, prop) {
-      const v = Reflect.get(target, prop, target);
-      if (prop !== "read") return typeof v === "function" ? v.bind(target) : v;
-      return async function* (path: string) {
-        yield* A.read(path);
-        if (path === "/f" && edit) {
-          edit = false;
-          await write(p.B, "f", "typed on B meanwhile");
-        }
-      };
-    },
-  });
-  await p.reopen({ a: slow });
+  await write(p.A, "f", "one\ntwo\nthree");
+  await p.reopen({ a: cutShort(p.A, "/f") });
+  await p.all();
+  await write(p.B, "f", "one");
+  await p.reopen();
   expect(await p.all()).toEqual([]);
-  expect((await tree(p.B)).f).toBe("typed on B meanwhile");
-  await p.all();
+  expect((await tree(p.B)).f).toBe("one");
   expect(await p.sync.pending()).toEqual([{ path: "f", state: "conflict" }]);
 });
 
