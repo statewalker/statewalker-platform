@@ -57,6 +57,9 @@ export interface BrowserHostOptions {
   onStart?(host: { fetch(request: Request): Promise<Response>; secret: string }): Promise<void>;
 }
 
+/** How long the token of a tab's own page holds: longer than tabs live. */
+const TAB_TTL = 365 * 86_400_000;
+
 interface Socket {
   accept(): void;
   send(data: string): void;
@@ -173,11 +176,12 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       port.onmessage = (e) => ws.send(e.data);
     };
 
-    /** The page's token for `user`, whose runtimes this tab holds. */
+    /** The page's token for `user`, whose runtimes this tab holds. It holds as long as any tab
+     * lives (statewalker-platform#599): only this page asks for it and keeps it, in its memory. */
     const signIn = async (body: BodyInit | undefined) => {
       const { user } = await new Response(body).json();
       return isUserName(user)
-        ? Response.json({ token: issueToken(hex(keys.secretKey), user) })
+        ? Response.json({ token: issueToken(hex(keys.secretKey), user, { ttl: TAB_TTL }) })
         : Response.json({ error: { code: "invalid", message: "local: user" } }, { status: 400 });
     };
 

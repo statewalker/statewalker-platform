@@ -15,16 +15,35 @@ export interface NarrowDeps {
   call(token: string, method: string, ...args: unknown[]): Promise<unknown>;
 }
 
-/** `narrow(code, params)` over `deps`. */
+/** `narrow(code, params)` over `deps`. The link lasts longer than the page's session: once the page
+ * has another token, that one is narrowed, unless the link was revoked. */
 export const narrower =
   (deps: NarrowDeps) =>
   async (code: string, params?: Readonly<Record<string, string>>): Promise<NarrowedLink> => {
-    const token = attenuate(await deps.token(), code, params);
+    let from = await deps.token();
+    /** Every token this link ran with: the last is in use, one before it may still hold. */
+    const narrowed = [attenuate(from, code, params)];
+    let revoked = false;
     return {
-      run: (command, args) => deps.call(token, "run", command, args),
+      async run(command, args) {
+        const own = await deps.token();
+        if (own !== from && !revoked) {
+          from = own;
+          narrowed.push(attenuate(own, code, params));
+        }
+        return deps.call(narrowed.at(-1) as string, "run", command, args);
+      },
       async revoke() {
+        revoked = true;
         // the page's own token revokes: the narrowed one may run nothing but its grant
-        await deps.call(await deps.token(), "revoke", token);
+        const own = await deps.token();
+        // the one before it too, which may still hold: an older one has expired
+        for (const token of narrowed.slice(-2))
+          await deps.call(own, "revoke", token).catch((e) => {
+            // refused as no token: it expired, or the server has new keys. It opens nothing, nor
+            // does one narrowed from a token older than the page's when it is the page's that did
+            if ((e as { status?: number }).status !== 401) throw e;
+          });
       },
     };
   };
