@@ -817,8 +817,8 @@ const COLUMNS = [
 interface PaneActs {
   /** Opens the file over the opposite pane; a folder here, or in the opposite one (`other`). */
   open(row: Json, how?: { other?: boolean; focus?: boolean }): void;
-  /** The keys that are a pane's alone; whether it was one. */
-  key(e: React.KeyboardEvent, row: Json | undefined): boolean;
+  /** The keys that are a pane's alone, with the rows selected; whether it was one. */
+  key(e: React.KeyboardEvent, row: Json | undefined, selection: string[]): boolean;
   /** The buttons that copy and move to the opposite folder. */
   buttons: React.ReactNode;
 }
@@ -901,13 +901,17 @@ function PaneList({ pane, ...p }: ComponentProps & { pane: string }) {
   const listed = useModel(client, opposite ?? other);
   const target = client.surfaceIds().includes(other) ? str(listed.folder) : "";
   const kinds = new Map(((model.rows ?? []) as Json[]).map((r) => [r.uri, r.kind]));
-  const picked = ((model.selection ?? []) as string[]).filter((u) =>
-    ["file", "directory"].includes(kinds.get(u)),
-  );
-  const ready = !!target && target !== model.folder && picked.length > 0;
-  const transfer = (command: string) => {
-    if (ready) runOn(client, surfaceId, "run", { command, args: { from: picked, to: target } });
+  /** What of a selection goes to the opposite folder. */
+  const taken = (selection: string[]) =>
+    target && target !== model.folder
+      ? selection.filter((u) => ["file", "directory"].includes(kinds.get(u)))
+      : [];
+  const transfer = (command: string, selection: string[]) => {
+    const from = taken(selection);
+    if (from.length) runOn(client, surfaceId, "run", { command, args: { from, to: target } });
   };
+  const picked: string[] = model.selection ?? [];
+  const ready = taken(picked).length > 0;
   const button = (label: string, key: string, command: string) => (
     <Button
       type="button"
@@ -916,7 +920,7 @@ function PaneList({ pane, ...p }: ComponentProps & { pane: string }) {
       className="h-7 min-w-0 shrink px-2 text-xs pointer-coarse:h-11"
       disabled={!ready}
       title={`${label} (${key})`}
-      onClick={() => transfer(command)}
+      onClick={() => transfer(command, picked)}
     >
       <span className="truncate">{label}</span>
     </Button>
@@ -931,14 +935,14 @@ function PaneList({ pane, ...p }: ComponentProps & { pane: string }) {
       runOn(client, opposite, "navigate", { uri: row.uri });
       showOpposite(pane);
     },
-    key(e, row) {
+    key(e, row, selection) {
       if (e.altKey || e.shiftKey) return false;
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && row) this.open(row, { other: true });
       else if (e.ctrlKey || e.metaKey) return false;
       else if (e.key === "F4" && row?.kind === "file") this.open(row, { focus: true });
       // never the browser's reload, whatever is picked
-      else if (e.key === "F5") transfer(CopyTo.id);
-      else if (e.key === "F6") transfer(MoveTo.id);
+      else if (e.key === "F5") transfer(CopyTo.id, selection);
+      else if (e.key === "F6") transfer(MoveTo.id, selection);
       else if (e.key === "Tab") goOpposite(pane);
       else if (e.key === "Escape") return closeOpposite(pane);
       else return false;
@@ -971,12 +975,41 @@ const folderName = (uri: string): string => {
 
 export const FilePanel = (p: ComponentProps) => <FolderList {...p} />;
 
+/** How long a selection the runtime took otherwise is still shown. */
+const SETTLES = 1000;
+
+/** A list's selection, which `select` changes at once: until the runtime's own arrives, the next key
+ * (Enter, F5) acts on the row the person sees picked, not on the one before. */
+function useSelection(
+  client: ComponentProps["client"],
+  surfaceId: string,
+  arrived: string[],
+): [string[], (uris: string[]) => void] {
+  const [asked, setAsked] = useState<{ uris: string[]; taken?: boolean }>();
+  const same = asked?.taken && asked.uris.join("\n") === arrived.join("\n");
+  useEffect(() => {
+    if (same) return setAsked(undefined);
+    if (!asked?.taken) return;
+    const timer = setTimeout(() => setAsked(undefined), SETTLES);
+    return () => clearTimeout(timer);
+  }, [asked, same]);
+  const select = (uris: string[]) => {
+    const mine = { uris };
+    setAsked(mine);
+    client.run(surfaceId, { name: "select", context: { uris } }).then(
+      () => setAsked((now) => (now === mine ? { uris, taken: true } : now)),
+      () => setAsked((now) => (now === mine ? undefined : now)),
+    );
+  };
+  return [asked?.uris ?? arrived, select];
+}
+
 /** A folder as a list, in a file panel or in a pane. */
 function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
   const { client, surfaceId } = p;
   const model = useModel(client, surfaceId);
   const rows: Json[] = model.rows ?? [];
-  const selection: string[] = model.selection ?? [];
+  const [selection, select] = useSelection(client, surfaceId, model.selection ?? []);
   const [anchor, setAnchor] = useState<string>();
   const [cursor, setCursor] = useState<string>();
   const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined);
@@ -991,7 +1024,6 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
   const panelDrop = useDrop(p, virtual ? undefined : model.folder, takeFiles(t));
   const list = useRef<HTMLDivElement>(null);
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
-  const select = (uris: string[]) => act("select", { uris });
   const entries = rows.filter((r) => r.kind !== "up");
   const known = entries.filter((r) => r.kind !== "virtual");
   const tiles = model.look === "thumbnails";
@@ -1003,10 +1035,12 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
   );
   const columns = tiles ? [] : columnsOf(info);
   // the keyboard cursor follows the selection that arrives from elsewhere
+  const selected = selection.join("\n");
+  // (only then: the cursor alone may leave the selection, to `..`)
   useEffect(() => {
     if (selection.length && !selection.includes(cursor ?? ""))
       setCursor(selection[selection.length - 1]);
-  }, [selection, cursor]);
+  }, [selected]);
 
   const click = (e: React.MouseEvent, row: Json) => {
     if (row.kind === "up") return;
@@ -1102,7 +1136,7 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
         }}
         onKeyDown={(e) => {
           const at = rows.findIndex((r) => r.uri === cursor);
-          if (pane?.key(e, rows[at])) {
+          if (pane?.key(e, rows[at], selection)) {
             e.preventDefault();
             e.stopPropagation();
             return;

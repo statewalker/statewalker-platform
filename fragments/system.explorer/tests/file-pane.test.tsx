@@ -31,9 +31,15 @@ function connection() {
   const model = (folder: string) => ({
     folder,
     sort: { by: "name", desc: false },
-    rows: [{ uri: `${folder}/a.md`, name: "a.md", kind: "file", icon: "file" }],
-    total: 1,
-    offset: 0,
+    rows: [
+      { uri: "resource://notes", name: "..", kind: "up", icon: "arrow-up" },
+      ...["a.md", "b.md", "c.md"].map((name) => ({
+        uri: `${folder}/${name}`,
+        name,
+        kind: "file",
+        icon: "file",
+      })),
+    ],
     selection: [`${folder}/a.md`],
     crumbs: [],
     labels: {},
@@ -104,3 +110,33 @@ it("comes back to this page's own folders after a drop and after a reload", asyn
   expect(next.asked("pane-2")).toEqual([src]);
   // the components are loaded a second time, which takes seconds on a busy machine
 }, 30_000);
+
+it("acts on the row just picked, before the runtime has answered", async () => {
+  const page = connection();
+  const props = { client: page.client, surfaceId: "pane-1", props: {}, node: {} };
+  page.show("pane-2", "resource://notes/src");
+  page.show("pane-1", "resource://notes/docs");
+  render(<FilePane {...(props as unknown as ComponentProps)} />);
+  const list = screen.getByRole("grid");
+  const copied = () =>
+    page.run.mock.calls
+      .filter(([, a]) => a.name === "run")
+      .map(([, a]) => (a.context as { args: { from: string[] } }).args.from);
+  const picked = () => list.querySelector("[aria-selected=true]")?.textContent;
+  expect(picked()).toContain("a.md");
+  // the runtime's selection stays a.md: its answer is on the way
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  expect(picked()).toContain("c.md");
+  fireEvent.keyDown(list, { key: "ArrowUp" });
+  fireEvent.keyDown(list, { key: "F5" });
+  expect(copied()).toEqual([["resource://notes/docs/b.md"]]);
+  // Enter on `..` goes up, though a file stays selected
+  fireEvent.keyDown(list, { key: "Home" });
+  fireEvent.keyDown(list, { key: "Enter" });
+  await act(async () => {});
+  expect(page.run).toHaveBeenCalledWith("pane-1@me", {
+    name: "navigate",
+    context: { uri: "resource://notes" },
+  });
+});
