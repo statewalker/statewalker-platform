@@ -12,7 +12,7 @@
 // `notify`, used by apps/files' commands). Simplified: no dialog types by id, no progress, no
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
-import type { Workspace } from "@statewalker/core.sdk";
+import type { CommandAccess, RuntimeApi, Workspace } from "@statewalker/core.sdk";
 import { declare, Members, ON_PAGE, Settings, Views } from "@statewalker/core.sdk";
 import {
   type DialogAnswer,
@@ -40,6 +40,15 @@ const { key } = declare(ID);
 export const WORKBENCH_TYPE = key("workbench");
 /** A member's dialogs view (`dialogsView`): the dialog on show for them. */
 export const DIALOGS_TYPE = key("dialogs");
+
+/** What a member may do on the runtime now; undefined for one who is no member. */
+export function levelOf(runtime: RuntimeApi, user: string): CommandAccess | undefined {
+  try {
+    return runtime.member(user).level;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Whom a dialog is for: its `answeredBy` member, or undefined (everyone connected). */
 /** A dialog as the page draws it. */
@@ -91,6 +100,23 @@ export class WorkbenchState implements WorkbenchApi {
   constructor(workspace: Workspace) {
     this.#workspace = workspace;
     this.#tabs = new OpenTabs((page, user) => !!workspace.require(Views).serves?.(page, user));
+  }
+
+  /** The level each member of a page here had last: their own view says it (`level`), and says it
+   * again once it changes. */
+  readonly #levels = new Map<string, CommandAccess | undefined>();
+  #followLevel(user: string, runtime: RuntimeApi): void {
+    if (!this.#workspace.registry.has(Members.id)) return;
+    if (!this.#levels.size)
+      this.#workspace.require(Members).onChange(() => {
+        for (const [who, before] of this.#levels) {
+          const now = levelOf(runtime, who);
+          if (now === before) continue;
+          this.#levels.set(who, now);
+          if (now) this.#show(who);
+        }
+      });
+    this.#levels.set(user, levelOf(runtime, user));
   }
 
   /** While a page is asked something: a connection that ends says nothing, so what it was asked is
@@ -252,11 +278,22 @@ export class WorkbenchState implements WorkbenchApi {
   }
 
   /** The page's tabs show `open`: what no page shows any more, and what none shows. */
-  async pageTabs(page: string, open: readonly string[], user?: string, leaving?: boolean) {
+  async pageTabs(
+    page: string,
+    open: readonly string[],
+    runtime: RuntimeApi,
+    user?: string,
+    leaving?: boolean,
+  ) {
     const hub = this.#workspace.require(Views);
     // the member's own view: what a page tells that a reader may tell too goes there
-    if (user && !leaving)
-      await hub.open({ id: dialogsView(user), type: DIALOGS_TYPE, params: { user } });
+    if (user && !leaving) {
+      this.#followLevel(user, runtime);
+      const own = await hub.open({ id: dialogsView(user), type: DIALOGS_TYPE, params: { user } });
+      // it may be older than their level: they connect again when that changes
+      if (((await hub.get(own))?.data.level ?? undefined) !== this.#levels.get(user))
+        await hub.reload(own);
+    }
     const views = await hub.list();
     // a page came or goes: what the one gone was asked is asked on the others
     const asked = this.#dialogs.filter((d) => d.page && user && audience(d.spec) === user);
