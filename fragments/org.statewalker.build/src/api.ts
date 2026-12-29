@@ -155,6 +155,12 @@ const project = s.string({
   maxLength: MAX_PROJECT,
   description: `A project's name or its folder's URI (resource://…), at most ${MAX_PROJECT} characters`,
 });
+/** The project a command acts on when it names none: the one its caller works in. */
+const chosen = s.string({
+  minLength: 1,
+  maxLength: MAX_PROJECT,
+  description: `A project's name or its folder's URI (resource://…), at most ${MAX_PROJECT} characters; by default the one the caller works in`,
+});
 const builder = s.string({
   minLength: 1,
   maxLength: MAX_BUILDER,
@@ -165,7 +171,8 @@ const Builds = s.object({ builds: s.array(BuildInfoSchema) });
 const notFound = s.object({ project: s.string() }, { description: 'No project "{project}"' });
 const tools = { expose: ["agent", "mcp"] as const };
 
-/** Builds a project now (every builder it has, or `builder`), and waits for the builds; `full`
+/** Builds a project now (the one its caller works in, unless it names one; every builder it has, or
+ * `builder`), and waits for the builds; `full`
  * runs every task again. From now on, its changes build it again by themselves. */
 export const Build = command("build", {
   title: "Build: Build a Project",
@@ -175,10 +182,17 @@ export const Build = command("build", {
   keywords: ["compile", "bundle", "make", "publish"],
   ...tools,
   input: {
-    project,
+    project: s.optional(chosen),
     builder: s.optional(builder),
     full: s.optional(s.boolean({ description: "Run every task again, not only what changed" })),
   },
+  output: Builds,
+  errors: { "not-found": notFound },
+});
+/** Builds the project its caller works in again from nothing: `Build` with `full`, for the menu. */
+export const RebuildProject = command("rebuild", {
+  title: "Build: Rebuild the Project",
+  input: {},
   output: Builds,
   errors: { "not-found": notFound },
 });
@@ -219,7 +233,7 @@ export const CleanBuild = command("clean", {
   tags: ["build.run"],
   keywords: ["reset", "output"],
   ...tools,
-  input: { project, builder: s.optional(builder) },
+  input: { project: s.optional(chosen), builder: s.optional(builder) },
   output: s.object({
     cleaned: s.array(s.string(), { description: "The output folders' URIs it emptied" }),
   }),

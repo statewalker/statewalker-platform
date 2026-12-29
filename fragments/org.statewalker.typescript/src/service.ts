@@ -10,7 +10,15 @@
 // the project is.
 
 import ts from "typescript-js";
-import type { Completion, Definition, Diagnostic, QuickInfo, SymbolInfo } from "./api.js";
+import type {
+  Completion,
+  Definition,
+  Diagnostic,
+  QuickInfo,
+  Reference,
+  SymbolInfo,
+  TextEdit,
+} from "./api.js";
 
 /** Where the libraries are, for TypeScript: a folder no project file can be in. */
 const LIB_DIR = "/@typescript/lib/";
@@ -31,6 +39,8 @@ const DEFAULTS: ts.CompilerOptions = {
   noEmit: true,
   esModuleInterop: true,
   resolveJsonModule: true,
+  // a file with no import nor export is a module too, as the builders make it: its names are its own
+  moduleDetection: ts.ModuleDetectionKind.Force,
   allowImportingTsExtensions: true,
   isolatedModules: true,
   types: [],
@@ -64,6 +74,18 @@ const lineAndColumn = (file: ts.SourceFile, offset: number) => {
   return { line: line + 1, column: character + 1 };
 };
 
+/** Whether the name at `at` stands for a property and its value at once: `{ a }`. */
+function isShorthand(file: ts.SourceFile, at: number): boolean {
+  const visit = (node: ts.Node): boolean => {
+    if (at < node.getStart(file) || at >= node.end) return false;
+    if (ts.isShorthandPropertyAssignment(node)) return true;
+    if (ts.isBindingElement(node) && !node.propertyName && node.name.getStart(file) === at)
+      return true;
+    return ts.forEachChild(node, visit) ?? false;
+  };
+  return visit(file);
+}
+
 /** Symbols in the order of the file (TypeScript's tree groups them by kind). */
 const inOrder = (symbols: SymbolInfo[]) => symbols.sort((a, b) => a.offset - b.offset);
 
@@ -79,10 +101,30 @@ export interface TypeScriptProject {
   completions(path: string, offset: number): { from: number; entries: Completion[] };
   quickInfo(path: string, offset: number): QuickInfo | undefined;
   definition(path: string, offset: number): Definition[];
+  /** Every place of the project that names what is at a position, its declaration too. */
+  references(path: string, offset: number): Reference[];
+  /** The places a new name goes to, each with what stands around the name there; none when what is at
+   * the position can't be renamed. */
+  renames(path: string, offset: number): RenamePlace[];
+  /** What makes the file's text well laid out. */
+  format(path: string): TextEdit[];
+}
+
+/** Where a new name goes: in place of `from` to `to` of a file, between `before` and `after`
+ * (`{ a }` becomes `{ a: b }`). */
+export interface RenamePlace {
+  path: string;
+  from: number;
+  to: number;
+  before?: string;
+  after?: string;
 }
 
 /** At most this many completions in one answer (the best first). */
 const MAX_COMPLETIONS = 500;
+/** At most this many references in one answer, and this much of each one's line. */
+const MAX_REFERENCES = 1000;
+const MAX_LINE = 200;
 
 /** A language service over files given to it, on the libraries `libs` (file name -> text). */
 export function createTypeScriptProject(libs: ReadonlyMap<string, string>): TypeScriptProject {
@@ -255,6 +297,79 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
           text,
           ...(documentation ? { documentation } : {}),
         };
+      }),
+    references: (path, offset) =>
+      guard([], () => {
+        const file = sourceOf(path);
+        if (!file) return [];
+        const program = service.getProgram();
+        return (service.findReferences(file.fileName, offset) ?? [])
+          .flatMap((symbol) => symbol.references)
+          .flatMap((r): Reference[] => {
+            const target = program?.getSourceFile(r.fileName);
+            if (!target || r.fileName.startsWith(LIB_DIR)) return [];
+            const place = lineAndColumn(target, r.textSpan.start);
+            const start = target.getPositionOfLineAndCharacter(place.line - 1, 0);
+            const text = target.text.slice(start).split(/\r?\n/, 1)[0] ?? "";
+            return [
+              {
+                path: toRelative(r.fileName),
+                offset: r.textSpan.start,
+                ...place,
+                text: text.trim().slice(0, MAX_LINE),
+              },
+            ];
+          })
+          .slice(0, MAX_REFERENCES);
+      }),
+    renames: (path, offset) =>
+      guard([], () => {
+        const file = sourceOf(path);
+        if (!file) return [];
+        if (!service.getRenameInfo(file.fileName, offset, {}).canRename) return [];
+        const found = (aliases: boolean) =>
+          service.findRenameLocations(file.fileName, offset, false, false, {
+            providePrefixAndSuffixTextForRename: aliases,
+          }) ?? [];
+        // everywhere, through the imports; but `{ a }` keeps its property: `{ a: b }`
+        const kept = new Map(found(true).map((p) => [`${p.fileName}:${p.textSpan.start}`, p]));
+        const places = found(false).map((p) => {
+          const target = service.getProgram()?.getSourceFile(p.fileName);
+          const { start, length } = p.textSpan;
+          if (!target || !isShorthand(target, start)) return p;
+          // (another file's, reached through its import alone: the value's name, too)
+          const { prefixText = undefined, suffixText = undefined } = kept.get(
+            `${p.fileName}:${start}`,
+          ) ?? {
+            prefixText: `${target.text.slice(start, start + length)}: `,
+          };
+          return { ...p, prefixText, suffixText };
+        });
+        // a library's name is not the project's to change
+        if (places.some((p) => p.fileName.startsWith(LIB_DIR))) return [];
+        return places.map((p) => ({
+          path: toRelative(p.fileName),
+          from: p.textSpan.start,
+          to: p.textSpan.start + p.textSpan.length,
+          ...(p.prefixText ? { before: p.prefixText } : {}),
+          ...(p.suffixText ? { after: p.suffixText } : {}),
+        }));
+      }),
+    format: (path) =>
+      guard([], () => {
+        const file = sourceOf(path);
+        if (!file) return [];
+        // indented as the file is
+        const indent = /^(\t| {2,8})\S/m.exec(file.text)?.[1] ?? "  ";
+        const size = indent === "\t" ? 4 : indent.length;
+        return service
+          .getFormattingEditsForDocument(file.fileName, {
+            ...ts.getDefaultFormatCodeSettings("\n"),
+            indentSize: size,
+            tabSize: size,
+            convertTabsToSpaces: indent !== "\t",
+          })
+          .map((c) => ({ from: c.span.start, to: c.span.start + c.span.length, text: c.newText }));
       }),
     definition: (path, offset) =>
       guard([], () => {

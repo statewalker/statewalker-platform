@@ -12,5 +12,15 @@ export const TEXTS = {
   "view.nooutput": "Nothing built yet: build the project to preview it.",
   "view.nosessions":
     "No session origin here: the page's host serves none, so nothing can be previewed.",
+  "view.path": "Address in the site",
+  "view.phone": "Phone width",
+  "view.building": "Building…",
+  "view.failed": "The build failed. This is the last build that worked.",
+  "view.failed-first": "The build failed: there is nothing to show yet.",
+  "console.title": "Console",
+  "console.clear": "Clear",
+  "console.empty": "What the page writes to its console, and its errors, show here.",
+  "console.reached":
+    "Breakpoint reached. Open the browser's developer tools (F12) to stop here and step.",
   "view.isolated": "Cross-origin isolated",
 } as const;

@@ -1,6 +1,7 @@
 // The code studio on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views (the
-//            explorer, the Git view, the chats and the problems; statewalker-platform#340); then
+//            explorer, the Git view, the preview, the chats and the problems;
+//            statewalker-platform#340); then
 //            the scenario (scripts/code-studio.ts) through the page, with the editor's tab and the
 //            preview's frame on its session origin seen in Chromium
 //   `node scripts/run.ts node`  the scenario on the Node host, through its edge
@@ -79,16 +80,55 @@ async function inPanel(page: Page, tab: string, editor: string) {
   if (left > 120) throw new Error(`the editor leaves ${left} px under it`);
 }
 
-/** The Problems view's builds table, in its quarter-width panel, shows every column: its
- * container does not scroll sideways (statewalker-platform#397). */
+/** The Problems view shows its rows whole in its narrow panel: it does not scroll sideways
+ * (statewalker-platform#397). */
 async function builds(page: Page) {
-  const table = page.locator('[data-panel^="build-problems"] [data-slot="table-container"]');
-  await table.first().waitFor();
-  const overflow = await table
-    .first()
-    .evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth }));
-  if (overflow.scroll > overflow.client + 1)
-    throw new Error(`the builds table is clipped: ${overflow.scroll} > ${overflow.client} px`);
+  const panel = page.locator('[data-panel^="build-problems"]').first();
+  await panel.getByText("Client modules").first().waitFor();
+  const over = await panel.evaluate((e) =>
+    [e, ...e.querySelectorAll("*")]
+      .filter((x) => /auto|scroll/.test(getComputedStyle(x).overflowX))
+      .map((x) => x.scrollWidth - x.clientWidth)
+      .reduce((a, b) => Math.max(a, b), 0),
+  );
+  if (over > 1) throw new Error(`the Problems view is ${over} px wider than its panel`);
+}
+
+/** An edit typed in the editor reaches the page that runs, by itself; one that does not build is
+ * said over the page that still runs, and its problem opens at its line. */
+async function editAndRun(page: Page) {
+  const frame = page.frameLocator("iframe").first();
+  await page.locator(".dv-tab").filter({ hasText: "main.ts" }).first().click();
+  const text = page.locator(".typescript-editor .cm-content");
+  const typed = async (add: string) => {
+    await text.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.insertText(add);
+  };
+  await typed('document.title = "Edited";\nconsole.log("ran", document.title);\n');
+  const console_ = page.getByRole("button", { name: /^Console/ });
+  await console_.click();
+  const line = page.locator("li[data-level]").filter({ hasText: "ran Edited" });
+  await line.waitFor({ timeout: 30_000 });
+  await line.getByText(/src\/main\.ts:\d+/).waitFor();
+  console.log(
+    "   typed in the editor, saved, built and running by itself; its console line names src/main.ts",
+  );
+  await typed("const broken: = 1;\n");
+  const failed = page.getByRole("alert").filter({ hasText: "src/main.ts" });
+  await failed.first().waitFor({ timeout: 30_000 });
+  await frame.locator("#greeting", { hasText: "Hi, Alice and Bob!" }).waitFor();
+  const problem = page
+    .locator('[data-panel^="build-problems"]')
+    .getByRole("button", { name: /src\/main\.ts:\d+/ });
+  await problem.first().click();
+  await page.locator(".cm-activeLine", { hasText: "const broken" }).waitFor();
+  console.log(
+    "   an edit that does not build: said over the last page that did, its problem opens its line",
+  );
+  await page.keyboard.press("Control+z");
+  await failed.first().waitFor({ state: "detached", timeout: 30_000 });
+  console.log("   undone: it builds again");
 }
 
 /** What a person sees: the editor's tab, the preview's frame showing the built page. */
@@ -103,7 +143,7 @@ async function onThePage(page: Page, preview: string) {
   await inPanel(page, "main.ts", ".typescript-editor");
   console.log("   its Save button and status inside the panel, the editor filling the rest (#396)");
   await builds(page);
-  console.log("   the Problems view's builds table fits its quarter-width panel (#397)");
+  console.log("   the Problems view fits its narrow panel (#397)");
   await page
     .locator(".dv-tab")
     .filter({ hasText: /Preview/ })
@@ -116,7 +156,27 @@ async function onThePage(page: Page, preview: string) {
   await page.getByRole("dialog").getByText("/backup/web", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   console.log("   the icon of the synchronized folder opens its box, with the other folder's path");
+  await editAndRun(page);
 }
+
+/** The web app written, built, committed and previewed, with its `src/main.ts` open. */
+const inUse = async (page: Page) => {
+  const run = (id: string, args: object) =>
+    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+      RT,
+      id,
+      args,
+    ] as const);
+  for (const [path, text] of Object.entries(FILES))
+    await run("system.files/write", { uri: `${PROJECT}/${path}`, text });
+  await run("org.statewalker.build/build", { project: "web" });
+  await run("org.statewalker.git/init", { project: PROJECT });
+  await run("org.statewalker.git/commit", { project: PROJECT, message: "A web app" });
+  await run("org.statewalker.preview/show", { project: "web" });
+  await run("system.files/open", { uri: `${PROJECT}/src/main.ts` });
+  await page.locator(".cm-content").first().waitFor();
+  await page.waitForTimeout(2000);
+};
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if (command === "serve") await serve(app, kind, Number(port));
@@ -125,31 +185,27 @@ else if (command === "browser" || command === "node") {
   console.log("\nOK: every step passed");
 } else if (command === "screenshots") {
   await pageScreenshots(app, [
-    // its layout: the explorer, the Git view, the chats, the problems
+    // its layout: the explorer and the Git view, the preview and the chats, the problems
     { name: "1-start" },
     // in use: the web app edited, built, previewed, committed, pushed, and edited again
     {
       name: "2-in-use",
+      act: inUse,
+    },
+    // an edit that does not build: its problem in the panel, and over the page that still runs
+    {
+      name: "3-problem",
       act: async (page) => {
-        const run = (id: string, args: object) =>
-          page.evaluate(
-            ([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args),
-            [RT, id, args] as const,
-          );
-        for (const [path, text] of Object.entries(FILES))
-          await run("system.files/write", { uri: `${PROJECT}/${path}`, text });
-        await run("org.statewalker.build/build", { project: "web" });
-        await run("org.statewalker.git/init", { project: PROJECT });
-        await run("org.statewalker.git/commit", { project: PROJECT, message: "A web app" });
-        await run("org.statewalker.preview/show", { project: "web" });
-        await run("system.files/open", { uri: `${PROJECT}/src/main.ts` });
-        await page.locator(".cm-content").first().waitFor();
-        await page.waitForTimeout(2000);
+        await inUse(page);
+        await page.locator(".typescript-editor .cm-content").click();
+        await page.keyboard.press("Control+End");
+        await page.keyboard.insertText("const broken: = 1;\n");
+        await page.getByRole("alert").filter({ hasText: "src/main.ts" }).first().waitFor();
       },
     },
     // the project's folder kept the same in another storage: the icon on both, and its box
     {
-      name: "4-folder-sync",
+      name: "5-folder-sync",
       act: async (page) => {
         const run = (id: string, args: object = {}) =>
           page.evaluate(
@@ -184,7 +240,7 @@ else if (command === "browser" || command === "node") {
       },
     },
     // at phone width: one view at a time
-    { name: "3-phone", viewport: { width: 390, height: 800 } },
+    { name: "4-phone", viewport: { width: 390, height: 800 } },
   ]);
 } else throw new Error(`Unknown command "${command}": browser, node, serve or screenshots`);
 

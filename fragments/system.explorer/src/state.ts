@@ -24,6 +24,7 @@ import {
 } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  EXPLORER_TYPE,
   EXPLORER_VIEW,
   FilesRefreshed,
   ID,
@@ -36,7 +37,7 @@ import { above, holds, type Listing, pathTo, TOP } from "./tree.js";
 
 const { adapter, change, key } = declare(ID);
 
-export const EXPLORER_TYPE = key("explorer");
+export { EXPLORER_TYPE };
 export const PROPERTIES_TYPE = key("properties");
 export const PANEL_TYPE = key("panel");
 /** One of the two panes, and one connection's folder, order and selection in it (a connection view,

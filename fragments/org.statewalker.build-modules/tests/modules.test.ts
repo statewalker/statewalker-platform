@@ -63,6 +63,15 @@ test("a web page has the nature: its modules transformed, path for path, its oth
   expect(main).toContain("react/jsx-dev-runtime");
   expect(main).not.toContain(": string");
   expect(await text(app, `${SITE}/build/src/h.js`)).toContain("export const h = (x, f) => [x, f]");
+  // each module names its source map, which a debugger reads: line for line, the source inside
+  expect(main).toContain("//# sourceMappingURL=main.js.map");
+  const map = JSON.parse(await text(app, `${SITE}/build/src/main.js.map`));
+  expect(map.sources).toEqual(["main.tsx"]);
+  expect(map.sourcesContent).toEqual([await text(app, `${SITE}/src/main.tsx`)]);
+  const lineOf = (of: string) => (code: string) =>
+    code.split("\n").findIndex((line) => line.includes(of));
+  for (const of of ["format", "hi", "export default"])
+    expect(lineOf(of)(main)).toBe(lineOf(of)(map.sourcesContent[0]));
   expect(await text(app, `${SITE}/build/index.html`)).toContain("./src/main.js");
   expect(await text(app, `${SITE}/build/style.css`)).toBe("b { color: red }\n");
 });
@@ -73,6 +82,9 @@ test("the manifest's config: packages left bare for an import map, production JS
   const main = await text(app, `${SITE}/build/src/main.js`);
   expect(main).toContain('from "date-fns"');
   expect(main).toContain("react/jsx-runtime");
+  // for production, no source goes to the output
+  expect(main).not.toContain("sourceMappingURL");
+  expect(await exists(app, `${SITE}/build/src/main.js.map`)).toBe(false);
 });
 
 test("an edit transforms that file alone; a syntax error is its problem; a removed file's output goes", async () => {
@@ -104,4 +116,12 @@ test("an edit transforms that file alone; a syntax error is its problem; a remov
     { uri: `${SITE}/style.css`, confirm: false },
   );
   await until(async () => (await exists(app, `${SITE}/build/style.css`)) === false);
+
+  await app.ok(
+    app.alice,
+    { id: "system.files/delete" },
+    { uri: `${SITE}/src/h.ts`, confirm: false },
+  );
+  await until(async () => (await exists(app, `${SITE}/build/src/h.js`)) === false);
+  expect(await exists(app, `${SITE}/build/src/h.js.map`)).toBe(false);
 });

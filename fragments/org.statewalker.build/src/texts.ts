@@ -4,15 +4,10 @@
 
 export const TEXTS = {
   "view.title": "Problems",
-  "view.refresh": "Refresh",
   "view.empty": "No problems.",
   "view.noprojects": "No project here has a builder.",
   // the builds
   "builds.title": "Builds",
-  "builds.project": "Project",
-  "builds.builder": "Builder",
-  "builds.state": "State",
-  "builds.output": "Output",
   "builds.build": "Build",
   "builds.rebuild": "Rebuild all",
   "builds.clean": "Clean",
@@ -23,10 +18,6 @@ export const TEXTS = {
   "state.failed": "Failed",
   // the problems
   "problems.title": "Problems",
-  "problems.severity": "Severity",
-  "problems.message": "Message",
-  "problems.file": "File",
-  "problems.builder": "Found by",
   "problems.editor": "Editor",
   "severity.error": "Error",
   "severity.warning": "Warning",

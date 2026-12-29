@@ -5,6 +5,9 @@
 // output folder. On a cross-origin isolated page, what the frame loads must allow it: COEP and
 // CORP on every answer (the session origin's ServiceWorker passes them on).
 
+import { childUri } from "@statewalker/core.sdk";
+import { FRAME_SCRIPT, withFrameScript } from "./frame.js";
+
 /** A resource's bytes by URI, as the member reads them; undefined when there are none. A
  * refusal throws (its `status`, 403 or 404). */
 export type Read = (uri: string) => Promise<Uint8Array | undefined>;
@@ -42,12 +45,22 @@ export const isolationHeaders = (isolated: boolean): Record<string, string> =>
       }
     : {};
 
+/** What the studio's own frame adds to what it is served; a page opened in a tab gets it too, and
+ * it does nothing there. */
+export interface Live {
+  /** The script of `FRAME_SCRIPT` (`frameScript`). */
+  script: string;
+  /** A module of the output as it is run: with its breakpoints. */
+  module(path: string, code: string): Promise<string>;
+}
+
 /** The output folder's file a request asks for, or a 404 (403 when refused). */
 export async function serveOutput(
   read: Read,
   output: string,
   request: Request,
   isolated = false,
+  live?: Live,
 ): Promise<Response> {
   const headers = { "cache-control": "no-store", ...isolationHeaders(isolated) };
   const reply = (status: number) => new Response(null, { status, headers });
@@ -58,6 +71,8 @@ export async function serveOutput(
   } catch {
     return reply(400);
   }
+  if (live && path === FRAME_SCRIPT)
+    return new Response(live.script, { headers: { ...headers, "content-type": typeOf("a.js") } });
   const segments = path.split("/").filter(Boolean);
   if (segments.some((s) => s === ".." || s === "." || s.includes("\\"))) return reply(404);
   const rel = segments.join("/");
@@ -70,13 +85,20 @@ export async function serveOutput(
   for (const at of tries) {
     let bytes: Uint8Array | undefined;
     try {
-      bytes = await read(`${output}/${at}`);
+      bytes = await read(childUri(output, at));
     } catch (e) {
       const status = (e as { status?: number }).status;
       if (status === 403) return reply(403);
       continue;
     }
     if (bytes === undefined) continue;
+    if (live && /\.(html?|m?js)$/i.test(at)) {
+      const text = new TextDecoder().decode(bytes);
+      const told = /\.html?$/i.test(at)
+        ? withFrameScript(text)
+        : await live.module(at, text).catch(() => text);
+      if (told !== text) bytes = new TextEncoder().encode(told);
+    }
     return new Response(request.method === "HEAD" ? null : (bytes as BodyInit), {
       status: 200,
       headers: { ...headers, "content-type": typeOf(at) },

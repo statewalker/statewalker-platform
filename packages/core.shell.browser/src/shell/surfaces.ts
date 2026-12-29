@@ -73,6 +73,10 @@ export const pageSurfaces = {
   layoutZone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> | undefined {
     return placed.get(surfaceId);
   },
+  /** The places the application's layout gave a surface, if any. */
+  layoutPlaces(surfaceId: string): readonly ViewPlace[] | undefined {
+    return wished.get(surfaceId);
+  },
   /** A surface's view type (`/surface`), once its data model arrived. */
   type(model: unknown): string | undefined {
     const type = tabOf(model)?.type;
