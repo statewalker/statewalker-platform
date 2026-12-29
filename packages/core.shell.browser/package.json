@@ -54,6 +54,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@observablehq/plot": "catalog:",
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.sdk": "workspace:^",

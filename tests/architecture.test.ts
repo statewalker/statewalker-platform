@@ -455,6 +455,10 @@ function logicalCssSources(): string[] {
 /** File (from the repository's root) → the physical CSS it keeps, exactly (the matches, without
  * their lines), and why. */
 const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }> = {
+  "packages/core.shell.browser/src/shell/chart-plot.ts": {
+    why: "Observable Plot's options for a drawing that runs from the left in every language",
+    expect: ["marginLeft:", "marginRight:"],
+  },
   "packages/core.ui.view-shadcn/src/internal/components/alert-dialog.tsx": {
     why: "centred with left-[50%] and translate-x-[-50%]: the same in either direction",
     expect: ["left-[50%]"],

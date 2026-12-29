@@ -28,7 +28,7 @@ and resources' bytes.
 | The fragment needs… | Client half? | Example |
 | --- | --- | --- |
 | text, fields, buttons, lists, images | no: base A2UI components | hello, system.l10n, image |
-| a component the basics lack (an editor, a table, a tree, a chart) | yes: `renderer.component` (React) or `renderer.define` (DOM) | notes' `NoteEditor`, fsm-process's panels, markdown's editor |
+| a component the basics lack (an editor, a table, a tree) | yes: `renderer.component` (React) or `renderer.define` (DOM) | notes' `NoteEditor`, fsm-process's panels, markdown's editor |
 | its tab's title and icon | no: from `viewType({ title, icon })`, sent by the hub with the surface | hello |
 | its tab's zone or width | no: from the view's `place` ([views](05-views-and-a2ui.md)); `renderer.surface` for surfaces matched by prefix | fsm-process |
 | a menu item that needs a user gesture in the page (a folder picker) | yes: `renderer.pageItems` | system.explorer |
