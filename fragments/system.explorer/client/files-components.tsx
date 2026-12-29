@@ -984,7 +984,7 @@ function useSelection(
   client: ComponentProps["client"],
   surfaceId: string,
   arrived: string[],
-): [string[], (uris: string[]) => void] {
+): [string[], (uris: string[], action?: { name: string; context: Json }) => void] {
   const [asked, setAsked] = useState<{ uris: string[]; taken?: boolean }>();
   const same = asked?.taken && asked.uris.join("\n") === arrived.join("\n");
   useEffect(() => {
@@ -993,10 +993,10 @@ function useSelection(
     const timer = setTimeout(() => setAsked(undefined), SETTLES);
     return () => clearTimeout(timer);
   }, [asked, same]);
-  const select = (uris: string[]) => {
+  const select = (uris: string[], action = { name: "select", context: { uris } as Json }) => {
     const mine = { uris };
     setAsked(mine);
-    client.run(surfaceId, { name: "select", context: { uris } }).then(
+    client.run(surfaceId, action).then(
       () => setAsked((now) => (now === mine ? { uris, taken: true } : now)),
       () => setAsked((now) => (now === mine ? undefined : now)),
     );
@@ -1044,13 +1044,13 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
 
   const click = (e: React.MouseEvent, row: Json) => {
     if (row.kind === "up") return;
-    if (e.ctrlKey || e.metaKey)
-      select(
-        selection.includes(row.uri)
-          ? selection.filter((u) => u !== row.uri)
-          : [...selection, row.uri],
-      );
-    else if (e.shiftKey && anchor) {
+    if (e.ctrlKey || e.metaKey) {
+      const others = selection.filter((u) => u !== row.uri);
+      select(others.length < selection.length ? others : [...selection, row.uri], {
+        name: "toggle",
+        context: { uri: row.uri },
+      });
+    } else if (e.shiftKey && anchor) {
       const [a, b] = [
         entries.findIndex((r) => r.uri === anchor),
         entries.findIndex((r) => r.uri === row.uri),

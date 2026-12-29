@@ -1402,7 +1402,10 @@ function Workspace({ client, registry }: AppProps) {
   return (
     <MirrorCtx.Provider value={mirror}>
       <PageItems.Provider value={items}>
-        <div className="flex h-dvh flex-col">
+        {/* fixed and clipped: the dock rounds its size to whole pixels, so at a fractional scale it
+            is a fraction larger than the window. In the document's flow that gave the page a
+            scrollbar, which resized the dock, which took the scrollbar away, without end. */}
+        <div className="fixed inset-0 flex flex-col overflow-hidden">
           <Header>
             {mirror && client.surface(WORKBENCH) ? (
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />

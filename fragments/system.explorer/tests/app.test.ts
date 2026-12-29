@@ -107,6 +107,13 @@ test("a file's properties, and a file panel on a folder", async () => {
   const { surfaceId: panel } = await run(NewPanel, { uri: "resource://notes/docs" });
   await tab.until(() => names(tab.model(panel)?.rows).length === 2);
   expect(names(tab.model(panel).rows).sort()).toEqual(["plan.md", "todo.txt"]);
+  // Ctrl+clicks, faster than the page hears of them: each adds its file, and again takes it out
+  const [plan, todo] = ["plan.md", "todo.txt"].map((n) => `resource://notes/docs/${n}`);
+  await Promise.all([plan, todo].map((uri) => tab.act(panel, "toggle", { uri })));
+  await tab.until(() => tab.model(panel).status === "2 of 2 selected");
+  await tab.act(panel, "toggle", { uri: plan });
+  await tab.until(() => tab.model(panel).status === "1 of 2 selected");
+  expect(tab.model(panel).rows.find((r: Json) => r.selected).name).toBe("todo.txt");
   // thumbnails are kept in the page by the files' versions
   await tab.act(panel, "look", { look: "thumbnails" });
   await tab.until(() => tab.model(panel).look === "thumbnails");
