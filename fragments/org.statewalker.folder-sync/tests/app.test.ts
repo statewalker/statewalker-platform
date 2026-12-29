@@ -107,7 +107,11 @@ test("a file changed in both folders waits for a choice; the explorer says so", 
       icon: "arrow-left-right",
       title: "Synchronized with b",
       lines: [
-        { title: "Folder", value: "/b", run: { command: "system.explorer/reveal", args: { uri: B } } },
+        {
+          title: "Folder",
+          value: "/b",
+          run: { command: "system.explorer/reveal", args: { uri: B } },
+        },
         { title: "Last checked", time: pair.at },
       ],
       actions: [

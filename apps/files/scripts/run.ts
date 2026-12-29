@@ -144,7 +144,11 @@ else if (command === "screenshots") {
       act: async (page) => {
         await tree(page);
         const docs = "resource://notes/docs";
-        await call(page, "system.files/mount", { name: "backup", backend: "sqlite", root: "backup" });
+        await call(page, "system.files/mount", {
+          name: "backup",
+          backend: "sqlite",
+          root: "backup",
+        });
         await call(page, "system.files/write", { uri: `${docs}/plan.md`, text: "# Plan\n" });
         await call(page, "org.statewalker.folder-sync/pair", {
           a: docs,
