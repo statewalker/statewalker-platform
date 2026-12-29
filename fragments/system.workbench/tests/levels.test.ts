@@ -3,7 +3,8 @@
 // the menus' reading commands from their own view, and nothing else.
 
 import { Subscriber } from "@statewalker/core.host/testing";
-import { expect, test } from "vitest";
+import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
+import { expect, test, vi } from "vitest";
 import { dialogsView, PageTabs, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
 import { Change, Look, start } from "./app.js";
 
@@ -59,4 +60,22 @@ test("one who only reads runs a reading command from their own view, and no othe
   expect(cleo.model(own).notifications).toEqual([
     expect.objectContaining({ level: "error", message: expect.stringMatching(/may not run/) }),
   ]);
+}, 60_000);
+
+test("a run under a session that is over is refused as the action's own outcome", async () => {
+  const app = await start();
+  await app.call("share", "cleo", "viewer");
+  const [bob, cleo] = [await page(app, "bob"), await page(app, "cleo")];
+  vi.setSystemTime(Date.now() + 2 * SESSION_TTL);
+  try {
+    // an unhandled rejection would fail this run
+    for (const [sub, view] of [
+      [bob, WORKBENCH_VIEW],
+      [bob, dialogsView("bob")],
+      [cleo, dialogsView("cleo")],
+    ] as const)
+      expect(await sub.act(view, "run", { command: Look.id })).toMatchObject({ ok: false });
+  } finally {
+    vi.useRealTimers();
+  }
 }, 60_000);

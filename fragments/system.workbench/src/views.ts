@@ -130,6 +130,9 @@ async function workOnFile(ctx: Ctx, id: string): Promise<void> {
  * `show`: what it answers is shown too, when it opens no view. */
 function start(input: Record<string, unknown>, ctx: Ctx): void {
   const state = stateOf(ctx);
+  // before it runs: a session that is over by then refuses the action itself, and one that ends
+  // meanwhile still leaves somebody to tell
+  const user = callerOf(ctx);
   const command = String(input.command);
   const args = (input.args ?? {}) as object;
   const shown = async (result: unknown) => {
@@ -144,19 +147,13 @@ function start(input: Record<string, unknown>, ctx: Ctx): void {
   void ctx.runtime
     .run(byId(command), args)
     .then(shown)
-    .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
-    .catch((e) => state.notify("error", message(e), told(ctx)));
+    .then((output) => state.focusOutput(output, { user, page: input.page }))
+    .catch((e) => state.notify("error", message(e), user ? { user } : {}));
 }
 
 /** The user an action runs as (none: the runtime's own). */
 const callerOf = (ctx: Ctx) =>
   ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
-
-/** Whoever asked, to tell them alone how it went. */
-const told = (ctx: Ctx) => {
-  const user = callerOf(ctx);
-  return user ? { user } : {};
-};
 
 /** Answers a dialog as the action's caller (none: the runtime's own). */
 async function answer({ input, ctx }: { input: Record<string, unknown>; ctx: Ctx }) {
@@ -379,11 +376,7 @@ export const views = () => [
         });
       },
       async run({ input, ctx }) {
-        const state = stateOf(ctx);
-        void ctx.runtime
-          .run(byId(String(input.command)), {})
-          .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
-          .catch((e) => state.notify("error", message(e), told(ctx)));
+        start({ command: input.command, page: input.page }, ctx);
       },
       /** The dialog closes on the page that says so (`page`); the last one closes the view. */
       async leave({ object, input, ctx }) {
