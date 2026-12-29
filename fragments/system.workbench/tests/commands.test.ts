@@ -56,6 +56,7 @@ test("its menu items and keys, and the groups of the View menu", () => {
   expect(registry.menus("view")).toEqual([
     {
       command: "system.workbench/toggle-theme",
+      access: "write",
       title: "Toggle Dark Mode",
       menu: "view",
       group: "appearance",
@@ -63,6 +64,7 @@ test("its menu items and keys, and the groups of the View menu", () => {
     },
     {
       command: "system.workbench/set-language",
+      access: "write",
       title: "Display Language…",
       menu: "view",
       group: "appearance",
@@ -71,6 +73,7 @@ test("its menu items and keys, and the groups of the View menu", () => {
     },
     {
       command: "system.workbench/outline",
+      access: "read",
       title: "Outline",
       menu: "view",
       group: "files",
@@ -82,6 +85,7 @@ test("its menu items and keys, and the groups of the View menu", () => {
   expect(registry.menus("file")).toEqual([
     {
       command: "system.workbench/settings",
+      access: "write",
       title: "Settings",
       menu: "file",
       group: "settings",
