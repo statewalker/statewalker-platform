@@ -24,6 +24,8 @@ import {
 } from "@statewalker/core.host/page";
 import { type CommandToken, failureOf } from "@statewalker/core.sdk";
 import { inviteLink } from "@statewalker/core.sdk/access/sign-in";
+import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
+import type { Closed } from "./link.js";
 import { narrower } from "./narrow.js";
 import { personAt, type SignedIn } from "./person.js";
 import { workerUrl } from "./worker-url.js";
@@ -167,33 +169,131 @@ export async function makeInvite(asks: {
   return { id, name, expires, link: inviteLink(page, name, invite) };
 }
 
-const tokens = new Map<string, Promise<string>>();
+/** A session this page holds: its token, and when it asked for it. */
+interface Session {
+  token: Promise<string>;
+  since: number;
+  /** The session that takes its place, while it is asked for. */
+  next?: Promise<string>;
+}
+const sessions = new Map<string, Session>();
 /** Whose token a call to runtime `name` carries: the person's own, whoever owns the runtime; on
  * a host that needs no login, its owner's. */
 const PERSON = "";
 const holder = async (name: string) =>
   (await needsNoLogin()) ? (name.split("/")[0] ?? "") : PERSON;
 
+/** Signs in as `user`: a new session token. */
+async function signIn(user: string): Promise<string> {
+  if (user === PERSON) return (await person.signIn()).token;
+  const res = await send(HOST === "browser" ? "/auth/local" : "/auth/dev-login", {
+    method: "POST",
+    body: JSON.stringify({ user }),
+  });
+  const reply = await res.json();
+  if (!reply.token) throw failureOf(reply, res.status);
+  return reply.token as string;
+}
+
 /** The session token for a call to runtime `name`, signed in once. */
 async function tokenFor(name: string): Promise<string> {
   const user = await holder(name);
-  let token = tokens.get(user);
-  if (!token) {
-    token =
-      user === PERSON
-        ? person.signIn().then((signed) => signed.token)
-        : send(HOST === "browser" ? "/auth/local" : "/auth/dev-login", {
-            method: "POST",
-            body: JSON.stringify({ user }),
-          }).then(async (res) => {
-            const reply = await res.json();
-            if (!reply.token) throw failureOf(reply, res.status);
-            return reply.token as string;
-          });
-    tokens.set(user, token);
-    token.catch(() => tokens.delete(user));
+  let session = sessions.get(user);
+  if (!session) {
+    session = { token: signIn(user), since: Date.now() };
+    sessions.set(user, session);
+    session.token.catch(() => sessions.delete(user));
+    keepSessions();
   }
-  return token;
+  return session.token;
+}
+
+/** A token is asked for again this long after the last: what it was given to (a command that runs,
+ * a connection not moved yet) still holds it a while. */
+const RENEW_MS = (SESSION_TTL * 5) / 6;
+const RENEW_CHECK_MS = 60_000;
+/** A token refused this young was not refused for its age: another would be too. */
+const YOUNG_MS = 30_000;
+/** How long a connection waits for the runs on it before it moves to the new session. */
+const MOVE_WAIT_MS = SESSION_TTL / 12;
+
+/** Another session in place of the one whose token is `old`; the page's view hub connection moves
+ * to it. The one that took its place already, if one did. */
+async function renewed(user: string, old: string): Promise<string> {
+  const session = sessions.get(user);
+  if (!session) throw new Error("This page has no session");
+  if ((await session.token) !== old) return session.token;
+  session.next ??= (async () => {
+    const since = Date.now();
+    const token = await signIn(user);
+    sessions.set(user, { token: Promise.resolve(token), since });
+    return token;
+  })();
+  try {
+    return await session.next;
+  } catch (e) {
+    session.next = undefined; // away, or refused: the old one stays
+    throw e;
+  }
+}
+
+/** Asks for another session before each one's time is over (statewalker-platform#599): the calls
+ * would be refused then, and the actions of its views, which the runtime runs under their
+ * connection's token. A platform in this tab gives its page a token for the tab's life. */
+async function renewOld(): Promise<void> {
+  for (const [user, { token, since }] of [...sessions])
+    if (Date.now() - since >= RENEW_MS)
+      await token
+        .then((old) => renewed(user, old))
+        .then((fresh) => move(user, fresh, Date.now() - since >= SESSION_TTL))
+        .catch(() => undefined); // tried again at the next check
+}
+let keeping = false;
+function keepSessions(): void {
+  if (keeping || HOST === "browser") return;
+  keeping = true;
+  setInterval(() => void renewOld(), RENEW_CHECK_MS);
+  // timers stand still while the computer sleeps, or the page is frozen
+  if (typeof addEventListener === "function") {
+    for (const back of ["focus", "online", "pageshow"])
+      addEventListener(back, () => void renewOld());
+  }
+}
+
+/** The open connections that must carry the page's session: the view hub's. The runtime keeps the
+ * others through a token's expiry. */
+const held = new Map<WebSocket, { user: string; token: string; moved?: true }>();
+/** What runs on the view hub's connection now: moving it would lose the answers. */
+const runs = new Set<Promise<unknown>>();
+
+/** Tells of a run on the view hub's connection, which stays until it is answered. */
+export function running<T>(run: Promise<T>): Promise<T> {
+  const settled = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  runs.add(settled);
+  void settled.then(() => runs.delete(settled));
+  return run;
+}
+
+/** Closes the connections of `user` under another token than `token`, so that they open again
+ * under it: the runtime refuses the actions of a page connected under two. `now`: the old token is
+ * refused already; else what runs on them is waited for, a while. */
+async function move(user: string, token: string, now = false): Promise<void> {
+  if (!now && runs.size) {
+    await Promise.race([
+      Promise.all(runs),
+      new Promise((resolve) => setTimeout(resolve, MOVE_WAIT_MS)),
+    ]);
+    // another session came meanwhile, and moved them
+    if ((await sessions.get(user)?.token) !== token) return;
+  }
+  for (const [ws, on] of held)
+    if (on.user === user && on.token !== token && !on.moved) {
+      on.moved = true;
+      ws.close();
+    }
 }
 
 let signedName = "";
@@ -206,24 +306,46 @@ export const ownsRuntime = async (): Promise<boolean> =>
  * another. */
 export function signedInAs({ name, token, runtime }: SignedIn): void {
   signedName = name;
-  tokens.set(PERSON, Promise.resolve(token));
+  sessions.set(PERSON, { token: Promise.resolve(token), since: Date.now() });
+  keepSessions();
   if (runtime) RUNTIME = runtime;
   else if (!params.get("runtime")) RUNTIME = `${name}/${RUNTIME.split("/").slice(1).join("/")}`;
 }
 
-const auth = async (name: string) => ({ authorization: `Bearer ${await tokenFor(name)}` });
+const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+const auth = async (name: string) => bearer(await tokenFor(name));
 
-/** A method of a Durable Object, with the request's headers (its token). */
+/** A request about runtime `name` under this page's session, sent again under another one when the
+ * server refuses the token: it expired (the computer slept), or the server has new keys. */
+async function sendSigned(
+  name: string,
+  path: string,
+  init: Parameters<Send>[1],
+): Promise<Response> {
+  const user = await holder(name);
+  const token = await tokenFor(name);
+  const as = (its: string) => send(path, { ...init, headers: bearer(its) });
+  const res = await as(token);
+  if (res.status !== 401) return res;
+  const session = sessions.get(user);
+  if (session && Date.now() - session.since < YOUNG_MS && (await session.token) === token)
+    return res;
+  const fresh = await renewed(user, token).catch(() => undefined);
+  if (!fresh) return res;
+  void move(user, fresh, true);
+  return as(fresh);
+}
+
+/** A method of a Durable Object, by a request sent with a token (`by`). */
 async function callWith(
-  headers: Record<string, string>,
+  by: (path: string, init: Parameters<Send>[1]) => Promise<Response>,
   kind: Kind,
   name: string,
   method: string,
   args: unknown[],
 ) {
-  const res = await send(apiPath(kind, method, name), {
+  const res = await by(apiPath(kind, method, name), {
     method: "POST",
-    headers,
     body: JSON.stringify({ name, args }),
   });
   const reply = await res.json();
@@ -233,25 +355,21 @@ async function callWith(
 
 /** A method of a Durable Object: the runtime's public ones, or, on a debug edge, any listed. */
 export async function call(kind: Kind, name: string, method: string, ...args: unknown[]) {
-  return callWith(await auth(name), kind, name, method, args);
+  return callWith((path, init) => sendSigned(name, path, init), kind, name, method, args);
 }
 
 /** Resources' bytes of this page's runtime, by URI: what client halves read and upload. */
 export const content = {
   async read(uri: string): Promise<Uint8Array | undefined> {
-    const res = await send(contentPath(RUNTIME, uri), {
-      method: "GET",
-      headers: await auth(RUNTIME),
-    });
+    const res = await sendSigned(RUNTIME, contentPath(RUNTIME, uri), { method: "GET" });
     if (res.status === 404) return undefined;
     if (!res.ok) throw failureOf(await res.json().catch(() => undefined), res.status);
     return new Uint8Array(await res.arrayBuffer());
   },
   async write(uri: string, bytes: Uint8Array): Promise<void> {
-    const res = await send(contentPath(RUNTIME, uri), {
+    const res = await sendSigned(RUNTIME, contentPath(RUNTIME, uri), {
       method: "PUT",
       body: bytes,
-      headers: await auth(RUNTIME),
     });
     if (!res.ok) throw failureOf(await res.json().catch(() => undefined), res.status);
   },
@@ -265,7 +383,13 @@ export const rt = (method: string, ...args: unknown[]) => call("runtime", RUNTIM
 export const narrow = narrower({
   token: () => tokenFor(RUNTIME),
   call: (token, method, ...args) =>
-    callWith({ authorization: `Bearer ${token}` }, "runtime", RUNTIME, method, args),
+    callWith(
+      (path, init) => send(path, { ...init, headers: bearer(token) }),
+      "runtime",
+      RUNTIME,
+      method,
+      args,
+    ),
 });
 
 /** A command by its token: the arguments are checked against the command's type. */
@@ -295,12 +419,14 @@ async function refusal(name: string, token: string): Promise<401 | 403 | undefin
 }
 
 /** A connection to runtime `name`'s view hub (or its storage connection). `onClose` hears a
- * WebSocket close (the runtime slept, the server restarted): the caller connects again. */
+ * WebSocket close (the runtime slept, the server restarted; or `moved`: this page has a new
+ * session): the caller connects again. */
 export async function connect(
   name: string,
-  onClose?: () => void,
+  onClose?: Closed,
   kind: ConnectionKind = "runtime",
 ): Promise<Port> {
+  const user = await holder(name);
   const token = await tokenFor(name);
   const tab = worker();
   if (tab) return tab.connect(name, kind, token);
@@ -314,9 +440,24 @@ export async function connect(
   });
   if (!opened) {
     const status = await refusal(name, token);
-    if (status === 401) tokens.delete(await holder(name));
-    throw Object.assign(new Error(`no connection to ${name}`), status === 403 ? { status } : {});
+    let ended = status === 403;
+    if (status === 401)
+      await renewed(user, token).then(
+        (fresh) => move(user, fresh, true),
+        (e) => {
+          // the host does not know this person any more (their name, or this device, was removed)
+          ended = [401, 403].includes((e as { status?: number }).status ?? 0);
+        },
+      );
+    throw Object.assign(new Error(`no connection to ${name}`), ended ? { status: 403 } : {});
   }
-  ws.onclose = () => onClose?.();
+  if (kind === "runtime") held.set(ws, { user, token });
+  ws.onclose = () => {
+    const moved = held.get(ws)?.moved;
+    held.delete(ws);
+    onClose?.(moved);
+  };
+  // the page took a new session while this opened
+  void sessions.get(user)?.token.then((now) => move(user, now, true));
   return socketPort(ws);
 }

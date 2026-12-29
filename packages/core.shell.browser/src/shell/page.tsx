@@ -108,6 +108,7 @@ import {
   RUNTIME,
   rt,
   run,
+  running,
   runPageItem,
   type SignedIn,
   servePageStorages,
@@ -1541,7 +1542,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   const client = new ClientStub(PAGE);
   pageClient = client;
   // a file's own Close button closes this page's tab of it
-  const act = client.run.bind(client);
+  const send = client.run.bind(client);
+  const act: typeof send = (surfaceId, event) => running(send(surfaceId, event));
   const close = (surfaceId: string) => act(surfaceId, { name: "close" });
   client.run = (surfaceId, event) => {
     if (event.name !== "close" || !isEditor(surfaceId)) return act(surfaceId, event);
