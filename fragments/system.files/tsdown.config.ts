@@ -8,6 +8,7 @@ export default defineConfig({
     "src/breakpoints.ts",
     "src/breakpoint-gutter.ts",
     "src/cells.ts",
+    "src/csv.ts",
     "src/embedded-calls.ts",
     "src/embeds.ts",
     "src/server.ts",
