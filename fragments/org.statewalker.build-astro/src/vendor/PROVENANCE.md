@@ -27,8 +27,13 @@ The edits are these:
    `packages/platform/scripts/build.mjs`).
 6. `loaded-builder.ts` runs its builds one at a time (they set the realm's globals, and Workers
    loaded with the same code are one Worker), and takes packages from the project's
-   `node_modules` first, then the npm registry, or (`x-astro-npm: false`) from `node_modules`
-   only; `loader.ts` sends that header from its `npm` option.
+   `node_modules` first, then the npm registry, or from `node_modules` only (`loader.ts`'s `npm`
+   option).
+7. The loaded Worker has no network (statewalker-platform#419): `loader.ts` loads it with
+   `globalOutbound: null` and calls its entrypoint's `build(request, registry)`, a method in place
+   of `fetch`, `registry` being the function of `../registry.ts` that reads the npm registry (null
+   without `npm`). `loaded-builder.ts` is that `WorkerEntrypoint`, and gets its packages through
+   `registry`. `loaded-modules.d.ts` declares the part of `cloudflare:workers` it uses.
 
 Behaviour is otherwise unchanged. To update, copy the same files from a newer commit of cellb.dev and apply
 the edits again.
