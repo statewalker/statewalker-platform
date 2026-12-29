@@ -840,12 +840,7 @@ export function FilePanel(p: ComponentProps) {
 
   const click = (e: React.MouseEvent, row: Json) => {
     if (row.kind === "up") return;
-    if (e.ctrlKey || e.metaKey)
-      select(
-        selection.includes(row.uri)
-          ? selection.filter((u) => u !== row.uri)
-          : [...selection, row.uri],
-      );
+    if (e.ctrlKey || e.metaKey) act("toggle", { uri: row.uri });
     else if (e.shiftKey && anchor) {
       const [a, b] = [
         entries.findIndex((r) => r.uri === anchor),

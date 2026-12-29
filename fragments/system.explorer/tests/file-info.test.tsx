@@ -98,7 +98,13 @@ function shown(Component: ComponentType<ComponentProps>, model: Record<string, u
       .map(([, a]) => a as unknown as { name: string; context: Record<string, unknown> })
       .filter((a) => a.name === "run")
       .map(({ context: { page: _, ...rest } }) => rest);
-  return { update, ran };
+  const acted = () =>
+    sent.mock.calls.map(([, a]) => {
+      const { name, context } = a as { name: string; context: Record<string, unknown> };
+      const { page: _, ...rest } = context;
+      return { name, ...rest };
+    });
+  return { update, ran, acted };
 }
 
 const row = (uri: string, index = 0) => ({
@@ -142,6 +148,21 @@ it("shows a row's heaviest status, and lists them all with their commands", asyn
   ]);
   fireEvent.click(screen.getAllByRole("menuitem")[0] as HTMLElement);
   expect(ran()).toEqual([{ command: "t/resolve", args: { uri: A } }]);
+});
+
+it("Ctrl+clicks in a panel each say their file, not the selection the page last heard of", async () => {
+  const { acted } = shown(FilePanel, {
+    folder: "resource://notes",
+    rows: [row(A), row(B)],
+    selection: [],
+  });
+  // both before the runtime answers the first
+  for (const line of screen.getAllByRole("row").slice(-2)) fireEvent.click(line, { ctrlKey: true });
+  await settle();
+  expect(acted()).toEqual([
+    { name: "toggle", uri: A },
+    { name: "toggle", uri: B },
+  ]);
 });
 
 it("asks nothing while no fragment has anything to say", async () => {
