@@ -60,7 +60,13 @@ test("a commit, a branch or a tag opens as a folder beside the repository's, wit
 
   const list = async (uri: string) => (await ok<Listed>(alice, ListFiles, { uri })).entries;
   const names = (await list(opened.uri)).map((e) => `${e.name}:${e.kind}`);
-  expect(names).toEqual(["a.md:file", "docs:directory", "gone.md:file", "link.md:file", "secret:directory"]);
+  expect(names).toEqual([
+    "a.md:file",
+    "docs:directory",
+    "gone.md:file",
+    "link.md:file",
+    "secret:directory",
+  ]);
   const read = async (path: string) =>
     (await ok<{ text: string }>(alice, ReadFile, { uri: `${opened.uri}/${path}` })).text;
   expect(await read("a.md")).toBe("one\n");
@@ -69,14 +75,18 @@ test("a commit, a branch or a tag opens as a folder beside the repository's, wit
   expect(deep).toMatchObject({ uri: `${opened.uri}/docs/deep/b %231.md`, size: 4 });
   expect(await read("docs/deep/b %231.md")).toBe("old\n");
   // the folder itself stays as it is
-  expect((await ok<{ text: string }>(alice, ReadFile, { uri: "resource://doc/a.md" })).text).toBe("three\n");
+  expect((await ok<{ text: string }>(alice, ReadFile, { uri: "resource://doc/a.md" })).text).toBe(
+    "three\n",
+  );
   expect(git(dir, "status", "--short")).toBe(" M a.md\n");
 
   // the tag is the same commit: the same folder; the branch is another
   expect(await ok<Opened>(alice, OpenVersion, { project: "doc", version: "v1" })).toEqual(opened);
   const main = await ok<Opened>(alice, OpenVersion, { project: "doc", version: "main" });
   expect(main.id).toBe(git(dir, "rev-parse", "main").trim());
-  expect((await ok<{ text: string }>(alice, ReadFile, { uri: `${main.uri}/a.md` })).text).toBe("two\n");
+  expect((await ok<{ text: string }>(alice, ReadFile, { uri: `${main.uri}/a.md` })).text).toBe(
+    "two\n",
+  );
 
   const none = await run(alice, OpenVersion, { project: "doc", version: "nothing" });
   expect(none.code).toBe("unknown-version");

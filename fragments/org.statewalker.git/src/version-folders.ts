@@ -232,7 +232,7 @@ class VersionFiles implements FilesApi {
 const versionStorage = () =>
   provide(StorageTypes, {
     level: "workspace",
-    create: () => ({
+    create: (workspace) => ({
       id: VERSION_BACKEND,
       title: "Git version",
       icon: "history",
@@ -245,7 +245,8 @@ const versionStorage = () =>
         const { commit, subject } = spec as VersionSpec;
         return `${short(commit)} ${subject}`;
       },
-      open: (mount) => {
+      open: (name) => {
+        const mount = (workspace as Workspace).mount(name);
         const spec = versionAt(mount) as VersionSpec;
         const { folders = [], reads = [] } = mount.shows ?? {};
         // whose access it follows is what it reads

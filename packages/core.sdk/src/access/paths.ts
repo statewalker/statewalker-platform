@@ -12,7 +12,6 @@
 //   object's frame): every URI the principal may not read is dropped from lists, nulled in fields,
 //   and a value that is itself such a URI is gone.
 
-import { uriPath } from "../uris.js";
 import { type Level, principalsOf, type Role, roleOf } from "./levels.js";
 
 /** What a path rule allows under its pattern. */
@@ -243,6 +242,9 @@ export interface ShownAt {
   reads?: readonly string[];
 }
 
+/** A path's names as they stand in a URI (`uriPath`, which access/ does not reach). */
+const inUri = (path: string) => path.replace(/[%#?]/g, encodeURIComponent);
+
 /** The innermost of `shown` that holds `uri`, and the path in it, as it stands in a URI. */
 function shownAt(shown: readonly ShownAt[], uri: string) {
   const resource = resourceOf(uri);
@@ -251,7 +253,7 @@ function shownAt(shown: readonly ShownAt[], uri: string) {
     const root = resourceOf(at.root);
     if (resource !== root && !resource.startsWith(`${root}/`)) continue;
     if (root.length > (best?.length ?? -1))
-      best = { at, rest: uriPath(resource.slice(root.length)), length: root.length };
+      best = { at, rest: inUri(resource.slice(root.length)), length: root.length };
   }
   return best;
 }

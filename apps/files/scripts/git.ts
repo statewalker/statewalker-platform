@@ -21,6 +21,27 @@ export async function changedSite(run: (id: string, args?: Json) => Promise<Json
   return site;
 }
 
+/** A project whose first version is open as a folder beside it (statewalker-platform#831), in the
+ * page's runtime: the folders' URIs. */
+export async function versionBeside(run: (id: string, args?: Json) => Promise<Json>) {
+  const doc = "resource://notes/doc";
+  const write = (path: string, text: string) =>
+    run("system.files/write", { uri: `${doc}/${path}`, text });
+  const commit = (message: string) => run("org.statewalker.git/commit", { project: doc, message });
+  await write("guide.md", "# Guide\n\nThe first draft, kept short.\n");
+  await write("old-notes.md", "# Notes\n\nThey went away in the second version.\n");
+  await run("org.statewalker.git/init", { project: doc });
+  await commit("First draft of the guide");
+  await write("guide.md", "# Guide\n\nThe second version.\n\n## Install\n\nRun the setup.\n");
+  await write("images/readme.md", "# Images\n");
+  await run("system.files/delete", { uri: `${doc}/old-notes.md`, confirm: false });
+  await commit("Add the install steps");
+  const { commits } = await run("org.statewalker.git/log", { project: doc });
+  const first = commits.at(-1).id as string;
+  const { uri } = await run("org.statewalker.git/open-version", { project: doc, version: first });
+  return { doc, version: uri as string, id: first };
+}
+
 export async function gitChecks(page: Page, open: (query: string) => Promise<unknown>) {
   const RT = "gina/files";
   await open(`runtime=${RT}`);
@@ -67,6 +88,23 @@ export async function gitChecks(page: Page, open: (query: string) => Promise<unk
   await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
   await row("new.ts").waitFor({ state: "detached" });
   console.log("   committed in the panel, a new file discarded once asked");
+
+  // a version from the history (#831): a folder beside the project's, closed from the panel
+  await page.getByRole("button", { name: /The first version/ }).click();
+  await page.getByRole("button", { name: "Open as a folder" }).click();
+  const beside = page.getByRole("treeitem", { name: /site-[0-9a-f]{7}/ });
+  await beside.first().waitFor();
+  const { commits } = await run("org.statewalker.git/log", { project: site });
+  // (opened already: the same folder)
+  const { uri } = await run("org.statewalker.git/open-version", {
+    project: site,
+    version: commits.at(-1).id,
+  });
+  const old = await run("system.files/read", { uri: `${uri}/src/main.ts` });
+  if (!JSON.stringify(old).includes("world")) throw new Error("not the version's own file");
+  await page.getByRole("button", { name: /^Close site-/ }).click();
+  await beside.first().waitFor({ state: "detached" });
+  console.log("   a version opened as a folder beside the project's, then closed");
 
   // a phone: the panel is in a drawer over the file, its commands in the toolbox all the same
   const size = page.viewportSize();

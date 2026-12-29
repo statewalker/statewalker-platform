@@ -63,7 +63,7 @@ export function servedHere(mount: Mount): (() => FilesApi) | undefined {
   const { backend } = storageOf(mount);
   for (const p of workspace.registry.match(workspace, StorageTypes.id)) {
     const type = p.create(workspace) as StorageType | undefined;
-    if (type?.open && type.backend === backend) return () => type.open?.(mount) as FilesApi;
+    if (type?.open && type.backend === backend) return () => type.open?.(mount.name) as FilesApi;
   }
   return undefined;
 }
