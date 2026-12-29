@@ -4,6 +4,7 @@
 import { type Picker, type PickerItem, recentFiles } from "@statewalker/core.shell.browser";
 import { run } from "@statewalker/core.shell.browser/connection";
 import { fileIconName } from "@statewalker/core.ui.view-shadcn";
+import { childUri, decoded } from "@statewalker/system.files/addresses";
 import { FindFiles, OpenResource } from "@statewalker/system.files/api";
 
 type Projects = readonly {
@@ -25,12 +26,12 @@ export function fileItems(projects: Projects, recent: readonly string[]): Picker
           ...paths,
           ...(truncated ? recent : [])
             .filter((uri) => uri.startsWith(`${root}/`))
-            .map((uri) => uri.slice(root.length + 1)),
+            .map((uri) => decoded(uri.slice(root.length + 1))),
         ]),
       ]
         .sort((a, b) => a.localeCompare(b))
         .map((path): PickerItem => {
-          const uri = `${root}/${path}`;
+          const uri = childUri(root, path);
           const cut = path.lastIndexOf("/");
           const folder = path.slice(0, Math.max(0, cut));
           return {

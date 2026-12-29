@@ -50,6 +50,7 @@ import {
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { takeFiles } from "./drop-files.js";
 import { columnsOf, offeredFor, RowInfo, useFileInfo, useStatusMenu } from "./file-info.js";
 import { Thumbnail } from "./thumbnails.js";
 import { type LongPress, longPress } from "./touch.js";
@@ -158,6 +159,16 @@ function useOwnView(client: ComponentProps["client"], surfaceId: string): string
   );
 }
 
+/** What a drag of `uri` takes: the selection it is in, else itself. A storage or a folder that only
+ * leads to one stays where it is. */
+export function dragged(uri: string, selection: string[], rows: Json[]): string[] {
+  if (!selection.includes(uri)) return [uri];
+  const fixed = new Set(
+    rows.filter((r) => r.kind === "mount" || r.kind === "virtual").map((r) => r.uri),
+  );
+  return selection.filter((u) => !fixed.has(u));
+}
+
 /** The explorer: its row of tools, in the list a breadcrumb (each folder's dropdown lists the
  * folders beside it), and the rows: a list as tall as the whole tree, in its panel's scroll,
  * drawing only the rows the panel shows. The runtime sends a window of rows (`/rows` from
@@ -244,6 +255,13 @@ export function FilesTree(p: ComponentProps) {
   }, [selectedIndex]);
 
   const cursor = rows.find((r) => r.cursor === true);
+  // files of the computer dropped beside the rows: into the folder shown, else the only storage
+  const tops = rows.filter((r) => r.depth === 0 && r.kind !== "up");
+  const shownFolder =
+    str((list && model.folder) || model.root) ||
+    (!list && tops.length === 1 && total <= rows.length ? str(tops[0]?.uri) : "");
+  const beside = useDrop(p, shownFolder || undefined, takeFiles(t), true);
+  const selection: string[] = model.selection ?? [];
   const page = Math.max(1, shown.last - shown.first - 2);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (editing || e.altKey) return;
@@ -276,7 +294,14 @@ export function FilesTree(p: ComponentProps) {
     model.info,
   );
   return (
-    <section aria-label={str(labels.title)} className="@container flex w-full flex-col gap-1">
+    <section
+      aria-label={str(labels.title)}
+      className={cn(
+        "@container flex min-h-full w-full flex-col gap-1 rounded-md",
+        beside.over && "ring-1 ring-primary ring-inset",
+      )}
+      {...beside.props}
+    >
       <Tools p={p} model={model} act={act} onMount={storages.show} />
       {list ? (
         <Breadcrumb
@@ -317,6 +342,7 @@ export function FilesTree(p: ComponentProps) {
                 <RowInfo info={info.get(str(row.uri))} name={str(row.name)} show={statuses.show} />
               }
               touch={touch}
+              drag={() => dragged(str(row.uri), selection, rows)}
               editing={editing === row.uri}
               onEdited={(name) => {
                 setEditing(undefined);
@@ -565,6 +591,7 @@ function TreeItem({
   touch,
   editing,
   onEdited,
+  drag,
 }: {
   p: ComponentProps;
   row: Json;
@@ -578,14 +605,20 @@ function TreeItem({
   touch: LongPress;
   editing: boolean;
   onEdited(name?: string): void;
+  /** What is dragged with it: the selection it is in, else itself. */
+  drag(): string[];
 }) {
   const kind = str(row.kind);
   const uri = str(row.uri);
   const depth = list ? 0 : Number(row.depth ?? 0);
   const folder = kind === "directory" || kind === "mount" || kind === "virtual";
+  const t = useT();
   const drop = useDrop(
     p,
-    folder && kind !== "virtual" ? uri : kind === "up" ? uri || undefined : undefined,
+    // files of the computer dropped on a file go beside it
+    kind === "virtual" || kind === "error" ? undefined : uri || undefined,
+    takeFiles(t),
+    kind === "file",
   );
   if (kind === "error")
     return (
@@ -651,7 +684,7 @@ function TreeItem({
             runOn(p.client, p.surfaceId, "select", { uris: [uri] });
             onMenu({ ...at, preventDefault: () => {} }, uri, kind);
           }))}
-      {...(row.root || kind === "up" ? {} : dragProps(() => [uri]))}
+      {...(row.root || kind === "up" ? {} : dragProps(drag))}
       {...drop.props}
       aria-current={cursor || undefined}
       title={row.detail ? `${str(row.name)} ${str(row.detail)}` : str(row.name)}
@@ -785,7 +818,7 @@ export function FilePanel(p: ComponentProps) {
   const labels: Json = model.labels ?? {};
   // nothing can be put in a folder that only leads to storages (the top)
   const virtual = model.folderKind === "virtual";
-  const panelDrop = useDrop(p, virtual ? undefined : model.folder);
+  const panelDrop = useDrop(p, virtual ? undefined : model.folder, takeFiles(t));
   const list = useRef<HTMLDivElement>(null);
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
   const select = (uris: string[]) => act("select", { uris });
@@ -982,7 +1015,7 @@ export function FilePanel(p: ComponentProps) {
               if (!selection.includes(row.uri)) select([row.uri]);
               menu.show(e, row.uri, row.kind);
             }}
-            drag={() => (selection.includes(row.uri) ? selection : [row.uri])}
+            drag={() => dragged(row.uri, selection, rows)}
             press={
               row.kind === "up"
                 ? undefined
@@ -1099,7 +1132,7 @@ function Crumb({
   label: string;
   last: boolean;
 }) {
-  const drop = useDrop(p, uri || undefined);
+  const drop = useDrop(p, uri || undefined, takeFiles(useT()));
   return (
     <button
       type="button"
@@ -1148,7 +1181,11 @@ function PanelRow({
   press?: ReturnType<LongPress["row"]>;
 }) {
   const folder = row.kind !== "file";
-  const drop = useDrop(p, folder && row.kind !== "virtual" ? row.uri || undefined : undefined);
+  const drop = useDrop(
+    p,
+    folder && row.kind !== "virtual" ? row.uri || undefined : undefined,
+    takeFiles(useT()),
+  );
   const icon =
     row.kind === "up"
       ? "arrow-up"

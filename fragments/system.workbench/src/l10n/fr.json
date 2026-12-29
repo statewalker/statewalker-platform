@@ -101,6 +101,7 @@
   "page.panel.storages": "Stockages S3",
   "page.panel.files": "Panneau {n}",
   "page.panel.breadcrumb": "Fil d'Ariane",
+  "page.drop.sending": "Envoi de {count} fichiers…",
   "page.panel.column.name": "Nom",
   "page.panel.column.size": "Taille",
   "page.panel.column.modified": "Modifié",

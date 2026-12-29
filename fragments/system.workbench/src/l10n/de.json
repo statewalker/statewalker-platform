@@ -101,6 +101,7 @@
   "page.panel.storages": "S3-Speicher",
   "page.panel.files": "Fenster {n}",
   "page.panel.breadcrumb": "Pfad",
+  "page.drop.sending": "{count} Dateien werden hochgeladen…",
   "page.panel.column.name": "Name",
   "page.panel.column.size": "Größe",
   "page.panel.column.modified": "Geändert",

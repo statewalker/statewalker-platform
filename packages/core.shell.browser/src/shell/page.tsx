@@ -133,6 +133,7 @@ import {
   workedIn,
   zoneOf,
 } from "./dock.js";
+import { refuseStrayFiles } from "./dropped.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
@@ -1558,6 +1559,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
         .catch(() => undefined);
     if (again) viewStates.tellAll();
   });
+  refuseStrayFiles();
   // closed or loaded again, it says so; one shown again from the browser's memory is back
   addEventListener("pagehide", () => pageTabs.leave());
   addEventListener("pageshow", (e) => {

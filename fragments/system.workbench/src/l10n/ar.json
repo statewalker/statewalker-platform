@@ -101,6 +101,7 @@
   "page.panel.storages": "مخازن S3",
   "page.panel.files": "اللوحة {n}",
   "page.panel.breadcrumb": "مسار التنقل",
+  "page.drop.sending": "جارٍ رفع {count} ملفات…",
   "page.panel.column.name": "الاسم",
   "page.panel.column.size": "الحجم",
   "page.panel.column.modified": "تاريخ التعديل",

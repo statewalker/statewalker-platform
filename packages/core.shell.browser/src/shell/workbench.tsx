@@ -241,26 +241,38 @@ export const dragProps = (uris: () => string[]) => ({
   },
 });
 
-/** A drop target that runs the object's `drop` action with `to`. */
-export function useDrop(p: Pick<ComponentProps, "client" | "surfaceId">, to: string | undefined) {
+/** A drop target that runs the object's `drop` action with `to`. With `onFiles` it takes files of
+ * the computer too, and gives it what was dropped (`droppedFiles` reads it) and `to`; `only`: these
+ * alone. */
+export function useDrop(
+  p: Pick<ComponentProps, "client" | "surfaceId">,
+  to: string | undefined,
+  onFiles?: (dropped: DataTransfer, to: string) => void,
+  only = false,
+) {
   const [over, setOver] = useState(false);
   if (!to) return { over: false, props: {} };
   return {
     over,
     props: {
       onDragOver: (e: React.DragEvent) => {
-        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        // the page's own entries, else files of the computer
+        const files = !e.dataTransfer.types.includes(DRAG_TYPE);
+        if (files ? !onFiles || !e.dataTransfer.types.includes("Files") : only) return;
         e.preventDefault();
         e.stopPropagation();
+        if (files) e.dataTransfer.dropEffect = "copy";
         setOver(true);
       },
       onDragLeave: () => setOver(false),
       onDrop: (e: React.DragEvent) => {
         setOver(false);
         const from = e.dataTransfer.getData(DRAG_TYPE);
-        if (!from) return;
+        const files = !from && e.dataTransfer.types.includes("Files");
+        if (files ? !onFiles : !from || only) return;
         e.preventDefault();
         e.stopPropagation();
+        if (files) return onFiles?.(e.dataTransfer, to);
         runOn(p.client, p.surfaceId, "drop", { from: from.split("\n"), to });
       },
     },

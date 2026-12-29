@@ -23,7 +23,7 @@ import {
   ShownChanged,
   TITLE_MENU,
 } from "./api.js";
-import { kindOf, type Located, locate, parentUri } from "./paths.js";
+import { kindOf, type Located, locate, parentUri, within } from "./paths.js";
 import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State, showExplorer } from "./state.js";
 import { topOf } from "./tree.js";
 
@@ -84,7 +84,9 @@ export const commands = () => [
     menu: { menu: "view", group: "files", key: "Alt+E", icon: "files" },
   }),
 
-  command(Drop, async (ctx, { from, to, op, onClash }) => {
+  command(Drop, async (ctx, { from: dropped, to, op, onClash }) => {
+    // what is inside another of them goes with it
+    const from = dropped.filter((u) => !dropped.some((f) => f !== u && within(u, f)));
     const folder = found(Drop, ctx, to);
     const target = (await kindOf(folder)) === "directory" ? folder.uri : parentUri(folder.uri);
     const sameFolder = from.every((f) => parentUri(f) === target);

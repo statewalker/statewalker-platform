@@ -82,7 +82,8 @@ A notification shows for six seconds, then stays in the list behind the bell in 
 | `useT` | Translates a text |
 | `runOn` | Runs an action of a view. For a command, use `run` of `./connection` |
 | `useContextMenu`, `MenuItem` | Opens a resource's menu |
-| `useDrop`, `dragProps`, `DRAG_TYPE` | Drags files between views |
+| `useDrop`, `dragProps`, `DRAG_TYPE` | Drags files between views; with `onFiles`, a view takes files of the computer too |
+| `droppedFiles` | The files and folders of a drop from the computer, each file with its path. The page refuses such a drop where no view takes it, or the browser would open the file in its place |
 | `useNarrow`, `useCoarse` | Whether the view is small, and whether the pointer is a finger |
 | `CopyValue` | Draws a value with its Copy button, as A2UI's `CopyText` does |
 | `pageRegistry` | Registers components, from a client half's `activate` |
