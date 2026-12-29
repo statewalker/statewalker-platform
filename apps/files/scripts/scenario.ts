@@ -1,5 +1,6 @@
 // The files application's part of the cross-host scenario (statewalker-platform#338; step 15 of
-// apps/platform-model's scenario before): an S3 bucket mounted, its key sealed in the
+// apps/platform-model's scenario before): two storages kept the same by the fragment's own clock
+// (org.statewalker.folder-sync), through a restart; an S3 bucket mounted, its key sealed in the
 // user's vault by a page holding it, and every files command on it; after a sleep the runtime
 // holds no key until a page unseals it again; the user's other runtime has the bucket, another
 // user's has not. Skipped when no S3 endpoint answers (devkit's `s3Target`: S3_TEST_ENDPOINT).
@@ -10,6 +11,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import type { CommandToken } from "@statewalker/core.sdk";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import type { HostRun } from "@statewalker/devkit.app.node/hosts";
+import { ListPairs, PairFolders, SyncNow } from "@statewalker/fragment.folder-sync/api";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import {
   CopyTo,
@@ -49,6 +51,33 @@ export async function filesScenario(
     rt(on, "run", token.id, args);
   const client = async (id: string, runtime: string) => new Subscriber(id, await connect(runtime));
   const rowsOf = (c: Subscriber) => (c.model("explorer")?.rows ?? []).map((r: Json) => r.uri);
+
+  log("\nTwo storages kept the same: a change of either comes to the other, after a restart too");
+  const S = "alice/folder-sync";
+  await rt(S, "create", {
+    id: S,
+    owner: "alice",
+    application: filesApp.id,
+    mounts: ["left", "right"],
+  });
+  const text = async (uri: string) =>
+    ((await run(ReadFile, { uri }, S).catch(() => undefined)) as Json)?.text;
+  const comes = async (uri: string, expected: string) => {
+    const end = Date.now() + 20_000;
+    while ((await text(uri)) !== expected) {
+      assert.ok(Date.now() < end, `${uri} did not come`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  await run(WriteFile, { uri: "resource://left/a.md", text: "a" }, S);
+  await run(PairFolders, { a: "resource://left", b: "resource://right" }, S);
+  await comes("resource://right/a.md", "a");
+  await restart();
+  await run(WriteFile, { uri: "resource://right/a.md", text: "a, changed" }, S);
+  await comes("resource://left/a.md", "a, changed");
+  const { pairs } = (await run(ListPairs, {}, S)) as Json;
+  assert.deepEqual(pairs[0].conflicts, []);
+  show("files the same", pairs[0].files);
 
   if (!s3) {
     log("\n(no S3 endpoint: the files application's S3 step is skipped)");
@@ -147,10 +176,49 @@ export async function filesScenario(
   await ftab.until(() => ftab.model(`editor:${S3_ROOT}/team/welcome.md`)?.text);
   show("an S3 file in the Markdown editor", ftab.model(`editor:${S3_ROOT}/team/welcome.md`).text);
 
+  log("\nS3: a folder of the bucket and one of the project kept the same");
+  const NEAR = "resource://notes/near";
+  const FAR = `${S3_ROOT}/far`;
+  const until = async (what: string, check: () => Promise<unknown>) => {
+    const end = Date.now() + 30_000;
+    while (!(await check())) {
+      assert.ok(Date.now() < end, what);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  };
+  const inBucket = (path: string) => s3.object(`${s3.prefix}/far/${path}`);
+  const near = async (path: string) =>
+    ((await run(ReadFile, { uri: `${NEAR}/${path}` }, F).catch(() => undefined)) as Json)?.text;
+  const pair = async () => ((await run(ListPairs, {}, F)) as Json).pairs[0];
+  await run(NewFolder, { uri: "resource://notes", name: "near" }, F);
+  await run(NewFolder, { uri: S3_ROOT, name: "far" }, F);
+  await run(WriteFile, { uri: `${NEAR}/one.md`, text: "1" }, F);
+  await run(WriteFile, { uri: `${FAR}/sub/two.md`, text: "2" }, F);
+  await run(PairFolders, { a: NEAR, b: FAR }, F);
+  await until("one.md came to the bucket", async () => (await inBucket("one.md")) === "1");
+  await until("two.md came to the project", async () => (await near("sub/two.md")) === "2");
+  await run(WriteFile, { uri: `${NEAR}/one.md`, text: "1, changed" }, F);
+  await until("the change came", async () => (await inBucket("one.md")) === "1, changed");
+  await run(Delete, { uri: `${FAR}/sub/two.md`, confirm: false }, F);
+  await until("the deletion came", async () => (await near("sub/two.md")) === undefined);
+  show("the pair", await pair());
+
   // after a sleep the runtime holds no key: a page holding the vault unseals it again
   await restart();
+  // a bucket that cannot be read is no empty folder: nothing is deleted
+  await run(SyncNow, {}, F).catch(() => {});
+  await until("the pair says why it stopped", async () => (await pair()).state === "error");
+  show("the pair without the key", await pair());
+  assert.equal(await near("one.md"), "1, changed");
+  await run(WriteFile, { uri: `${NEAR}/three.md`, text: "3" }, F);
   ftab.reconnect(await connect(F));
   await vaultPage();
+  await run(SyncNow, {}, F);
+  await until(
+    "three.md came once the key is back",
+    async () => (await inBucket("three.md")) === "3",
+  );
+  assert.equal(await inBucket("one.md"), "1, changed");
   // and her other runtime, woken, has the bucket too; bob's has not
   const names = async (id: string) =>
     ((await rt(id, "describe")) as Json).mounts.map((m: Json) =>

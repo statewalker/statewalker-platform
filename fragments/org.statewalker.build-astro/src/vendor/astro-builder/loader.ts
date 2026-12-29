@@ -13,6 +13,7 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import { readFile } from "@statewalker/webrun-files";
 import { npmRegistrySource } from "@statewalker/webrun-modules";
 import builderSource from "../../generated/loaded-builder.js";
+import { type Registry, registryOnly } from "../../registry.js";
 import { sha256Hex, unzip, zip } from "../platform-core/util.js";
 import { ASTRO_COMPILER_BINDING } from "./compiler.js";
 import { bundleAstroConfig } from "./integrations.js";
@@ -35,10 +36,13 @@ export function canEvaluate(): Promise<boolean> {
 }
 
 export interface WorkerLoader {
-  get(
-    id: string,
-    code: () => unknown,
-  ): { getEntrypoint(): { fetch(input: string, init?: RequestInit): Promise<Response> } };
+  get(id: string, code: () => unknown): { getEntrypoint(): unknown };
+}
+
+/** The loaded Worker's entrypoint (./loaded-builder.ts). `registry`: how it reaches the npm
+ * registry, null for the project's node_modules only. */
+export interface LoadedBuilder {
+  build(request: Request, registry: Registry | null): Promise<Response>;
 }
 
 const wasmBytes = new Map<string, Promise<ArrayBuffer>>();
@@ -64,7 +68,8 @@ export async function astroInLoader(opts: {
   files: FilesApi;
   esbuild: Esbuild & { version: string };
   packages: PackageStore;
-  /** Fetch for the npm registry (the package store), for the WebAssembly the isolate needs. */
+  /** Fetch for the npm registry (the package store), for the WebAssembly the isolate needs and,
+   * as `registryOnly` narrows it, the isolate's packages. */
   registryFetch: typeof fetch;
   spec?: AstroSpec;
   /** Packages from the npm registry too, after the project's node_modules (default true). */
@@ -102,15 +107,23 @@ export async function astroInLoader(opts: {
       "esbuild.wasm": { wasm: esbuildWasm },
       "astro.wasm": { wasm: astroWasm },
     },
+    // no network of its own (the loader's would reach the host's private addresses): packages come
+    // through `registry`, given to each build
+    globalOutbound: null,
   }));
   const input: [string, Uint8Array][] = [];
   for await (const e of opts.files.list("/", { recursive: true }))
     if (e.kind === "file") input.push([e.path, await readFile(opts.files, e.path)]);
-  const res = await worker.getEntrypoint().fetch("http://astro-builder/", {
+  const request = new Request("http://astro-builder/", {
     method: "POST",
-    headers: { "x-astro-spec": JSON.stringify(spec), "x-astro-npm": String(opts.npm !== false) },
+    headers: { "x-astro-spec": JSON.stringify(spec) },
     body: zip(input) as BodyInit,
   });
+  const builder = worker.getEntrypoint() as LoadedBuilder;
+  const res = await builder.build(
+    request,
+    opts.npm === false ? null : registryOnly(opts.registryFetch),
+  );
   if (!res.ok) throw new Error(`the Astro build failed in its isolate: ${await res.text()}`);
   const files = await unzip(new Uint8Array(await res.arrayBuffer()));
   const meta = JSON.parse(

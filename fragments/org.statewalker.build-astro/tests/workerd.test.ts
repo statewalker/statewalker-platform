@@ -5,7 +5,7 @@
 //
 // - With a Worker Loader (`tests/hosts/entry-workerd-loader.ts`, LOADER bound): the site is built
 //   in a Worker the loader loads, on a host that does not trust its projects' writers; the project's
-//   code there reaches none of the host's bindings.
+//   code there reaches none of the host's bindings, nor its network.
 // - Without one (`tests/hosts/entry-workerd.ts`): the build fails with one problem, at the config,
 //   and writes nothing.
 
@@ -161,7 +161,7 @@ describe("with a Worker Loader", () => {
     );
   }, 300_000);
 
-  test("the project's code in the loaded Worker reaches none of the host's bindings or storage", async () => {
+  test("the project's code in the loaded Worker reaches none of the host's bindings, storage or network", async () => {
     const site = await runtime(w, "alice/probe");
     // the config reports what it can reach, as its build's error
     await site.write(
@@ -184,7 +184,21 @@ const seen = {
     .filter((k) => typeof g[k] === "string")
     .map((k) => k + "=" + g[k]),
 };
-throw new Error("PROBE " + JSON.stringify(seen) + " END");
+// the network: its host's own address, another name of it, and a public one (in a hook: a Worker
+// fetches nothing while its modules load)
+const urls = ${JSON.stringify([`${w.base}/auth/dev-login`, w.base.replace("127.0.0.1", "localhost"), "https://registry.npmjs.org/astro"])};
+const probe = async () => {
+  const network = await Promise.all(
+    urls.map((url) =>
+      fetch(url, { method: "POST", body: '{"user":"alice"}' }).then(
+        (r) => url + " answered " + r.status,
+        () => "refused",
+      ),
+    ),
+  );
+  throw new Error("PROBE " + JSON.stringify({ ...seen, network }) + " END");
+};
+export default { integrations: [{ name: "probe", hooks: { "astro:config:setup": probe } }] };
 `,
     );
     await site.write("src/pages/index.astro", "<h1>Hi</h1>\n");
@@ -195,6 +209,8 @@ throw new Error("PROBE " + JSON.stringify(seen) + " END");
     // its Worker's env is empty: no Durable Object namespace (the host's storage), no Worker
     // Loader, no key; nor are they globals or process.env
     expect(seen).toEqual(expect.objectContaining({ workers: [], globals: [], process: [] }));
+    // nor does it reach the network, its host's own address first (statewalker-platform#419)
+    expect(seen.network).toEqual(["refused", "refused", "refused"]);
     // no credential of any kind: not the host's keys, no token
     for (const s of seen.strings as string[]) {
       for (const key of w.keys) expect(s).not.toContain(key);

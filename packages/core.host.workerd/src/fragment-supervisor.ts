@@ -361,13 +361,34 @@ export function loaderForwardClass(): new (ctx: never, env: never) => object {
       entrypoint: string | undefined,
       request: Request,
     ): Promise<Response> {
+      return this.#entrypoint(id, code, entrypoint).fetch(request);
+    }
+
+    /** A call of a method of the entrypoint's own, with `args`: awaited here, so that the
+     * functions among them live until it answers. */
+    async call(
+      id: string,
+      code: () => Promise<WorkerCode> | WorkerCode,
+      entrypoint: string | undefined,
+      method: string,
+      args: unknown[],
+    ): Promise<unknown> {
+      const its = this.#entrypoint(id, code, entrypoint) as unknown as Record<
+        string,
+        (...args: unknown[]) => Promise<unknown>
+      >;
+      return await its[method]?.(...args);
+    }
+
+    #entrypoint(
+      id: string,
+      code: () => Promise<WorkerCode> | WorkerCode,
+      entrypoint: string | undefined,
+    ) {
       const loader = this.env.LOADER;
       if (!loader) throw new Error("This host has no Worker Loader (LOADER)");
       const { prefix } = (this.ctx as { props: { prefix: string } }).props;
-      return loader
-        .get(`${prefix}/${String(id)}`, () => code())
-        .getEntrypoint(entrypoint)
-        .fetch(request);
+      return loader.get(`${prefix}/${String(id)}`, () => code()).getEntrypoint(entrypoint);
     }
   };
 }

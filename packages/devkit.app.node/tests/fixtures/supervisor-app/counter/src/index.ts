@@ -54,6 +54,31 @@ const server = defineServer(
       }));
       return worker ? (await worker.getEntrypoint().fetch("http://sandbox/")).text() : null;
     },
+    /** A dynamic worker without a network, given over RPC a request and a function that answers
+     * for the network (what org.statewalker.build-astro does): what it read of both, and what its
+     * own `fetch` did. */
+    lent: async (ctx: Ctx) => {
+      const worker = ctx.loader?.get("lent", () => ({
+        compatibilityDate: "2026-11-01",
+        mainModule: "lent.js",
+        modules: {
+          "lent.js": `import { WorkerEntrypoint } from "cloudflare:workers";
+export default class extends WorkerEntrypoint {
+  async read(request, registry) {
+    const alone = await fetch("https://example.com/").then(() => "reached", () => "refused");
+    const packages = await Promise.all(["a", "b"].map(async (p) => (await registry(p)).text()));
+    return new Response([await request.text(), ...packages, alone].join(" "));
+  }
+}`,
+        },
+        globalOutbound: null,
+      }));
+      const its = worker?.getEntrypoint() as unknown as {
+        read(request: Request, registry: (p: string) => Promise<Response>): Promise<Response>;
+      };
+      const request = new Request("http://sandbox/", { method: "POST", body: "project" });
+      return (await its.read(request, async (p) => new Response(`package-${p}`))).text();
+    },
   },
   { state },
 );
@@ -87,6 +112,7 @@ export const counterTokens = {
     input: s.object(key),
     output: s.nullable(s.string()),
   }),
+  Lent: commandToken(`${ID}/lent`, { title: "Lent", input: s.object(key), output: s.string() }),
 };
 
 /** The fragment's gateway: its main instance, or the one keyed `key`. */
@@ -115,5 +141,6 @@ export default defineFragment({
     command(t.Fired, async (ctx, { key }) => on(ctx, key).fired()),
     command(t.Env, async (ctx, { key }) => on(ctx, key).env()),
     command(t.Sandbox, async (ctx, { key }) => on(ctx, key).sandbox()),
+    command(t.Lent, async (ctx, { key }) => on(ctx, key).lent()),
   ],
 });
