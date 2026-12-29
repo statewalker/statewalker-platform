@@ -50,7 +50,8 @@ Files whose name starts with a dot are hidden. Settings › Files › Explorer s
       title: "Copy, move, rename and delete",
       text: `Choose a file or a folder in the explorer, or several with Ctrl or Shift. The Edit menu, the right-click menu and the keys act on them.
 
-- Drag files onto a folder: a question lets you copy or move them. It works from one storage to another too.
+- Drag files onto a folder: a question lets you copy or move them. It works from one storage to another too, and with several files selected.
+- Drag files or folders from your computer onto a folder to upload them. If some names are taken, one question lets you replace them, keep both or skip them.
 - Deleting asks first. **A deleted file can't be brought back.**`,
       keywords: ["duplicate", "remove", "erase", "trash", "drag", "drop", "clipboard"],
       commands: [Cut.id, Copy.id, Paste.id, Duplicate.id, Rename.id, Delete.id, CopyPath.id],

@@ -3046,7 +3046,19 @@
             },
             "required": ["name", "base64"]
           },
-          "description": "The files: each its name and its bytes as base64"
+          "description": "The files: each its name, or its path in the folder (\"photos/a.jpg\"), and its bytes as base64"
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Folders to make, also with no file in them (\"photos/empty\")"
+        },
+        "onClash": {
+          "enum": ["replace", "keep", "skip"],
+          "type": "string",
+          "description": "When the target has an entry of that name; asked in a dialog when absent"
         }
       },
       "required": ["files"],
@@ -3085,11 +3097,41 @@
         "required": ["storage"],
         "description": "This storage is kept by a browser ({storage}): open the app there"
       },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
       "no-project": {
         "type": "object",
         "properties": {},
         "required": [],
         "description": "No project to create in"
+      },
+      "not-a-folder": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is not a folder"
+      },
+      "not-a-name": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Not a name: \"{name}\""
       }
     }
   },
@@ -4497,6 +4539,117 @@
         },
         "required": ["name"],
         "description": "No project \"{name}\""
+      }
+    }
+  },
+  "PlaceFiles": {
+    "kind": "command",
+    "id": "system.files/place-files",
+    "title": "Names for an upload",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The folder (a file's: its folder); the selection's when absent"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The files' names or paths in the folder"
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Folders to make, also with no file in them (\"photos/empty\")"
+        },
+        "onClash": {
+          "enum": ["replace", "keep", "skip"],
+          "type": "string",
+          "description": "When the target has an entry of that name; asked in a dialog when absent"
+        }
+      },
+      "required": ["files"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "names": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["folder", "names"]
+    },
+    "errors": {
+      "bad-uri": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "Not a resource URI of this workspace: {uri}"
+      },
+      "storage-unavailable": {
+        "type": "object",
+        "properties": {
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": ["storage"],
+        "description": "This storage is kept by a browser ({storage}): open the app there"
+      },
+      "unavailable": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "description": "unavailable: no page to ask \"{title}\""
+      },
+      "no-project": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "No project to create in"
+      },
+      "not-a-folder": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "{uri} is not a folder"
+      },
+      "not-a-name": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "description": "Not a name: \"{name}\""
       }
     }
   }

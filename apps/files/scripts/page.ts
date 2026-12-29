@@ -2,7 +2,7 @@
 // browser host of apps/platform-model's runner before): the explorer, the editors, menus, dialogs,
 // settings and languages with an agent on the same runtime, a PDF, a folder of many files, several
 // explorers, mounts, the toolbar, Open With, upload and download, editors saving by themselves,
-// keys; then phones (scripts/phone.ts) and apps/files' data carried into the application.
+// keys; then phones (scripts/phone.ts), files dragged (scripts/drag.ts) and apps/files' data carried into the application.
 
 import { createRequire } from "node:module";
 import { Subscriber } from "@statewalker/core.host/testing";
@@ -52,6 +52,7 @@ export async function filesPageChecks(
   connect: HostRun["connect"],
   { browser, page, open, origin }: HostPage,
 ) {
+  const { dragChecks } = await import("./drag.ts");
   const { phoneChecks } = await import("./phone.ts");
   console.log(
     "\n16. The files app in the page, driven by clicks, and an agent on the same runtime",
@@ -721,6 +722,9 @@ export async function filesPageChecks(
   await panel("properties").getByText("URI: resource://notes/images").waitFor();
   console.log("   File Properties follows the editor in front, then the explorer's selection");
   await viewStateChecks(connect, page, RT);
+  console.log("\n24. Files dragged between storages, and from the computer (#580)");
+  await dragChecks(page, open);
+
   console.log("\n23. On phones: iPhone 14 portrait and landscape, Pixel 7, with touch (#635)");
   await phoneChecks(browser, origin, `${root}data/`);
   await filesAppDataChecks(browser);

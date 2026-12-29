@@ -46,6 +46,8 @@
   "clash.message": "{folder} contient déjà « {name} ». Le remplacer, garder les deux, ou ignorer {uri} ?",
   "clash.replace": "Remplacer",
   "clash.keep": "Garder les deux",
+  "upload.clash.title": "{count} d’entre eux existent déjà",
+  "upload.clash.message": "{folder} contient déjà : {names}. Remplacer, garder les deux ou ignorer ?",
   "clash.skip": "Ignorer",
   "editor.conflict": "Ce fichier a été modifié ailleurs pendant que vous tapiez. Garder votre version ou prendre l’autre ?",
   "editor.keepMine": "Garder la mienne",

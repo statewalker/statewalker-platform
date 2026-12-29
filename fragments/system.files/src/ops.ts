@@ -7,11 +7,12 @@
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
 import type { CommandScope, Ctx, Resource, ResourceAccess } from "@statewalker/core.sdk";
-import { Access, childUri, nameOf, parentUri, Workspace, within } from "@statewalker/core.sdk";
+import { Access, parentUri, Workspace, within } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
+import { childUri, nameOf, uriPath } from "./addresses.js";
 import { type OnClash, ProjectFiles } from "./api.js";
 import { closeEditors, followEditors } from "./editors.js";
 import { Refusal, resourceAt } from "./failures.js";
@@ -59,8 +60,7 @@ function guard(
   let out = byFiles.get(files);
   if (!out) {
     // the path is a name as it is: what an address reads otherwise is escaped
-    const uriOf = (path: string) =>
-      path === "/" ? root : root + path.replace(/[%#?]/g, encodeURIComponent);
+    const uriOf = (path: string) => (path === "/" ? root : root + uriPath(path));
     const guarded = new GuardedFilesApi(
       new FilteredFilesApi(files, (path) => access(uriOf(path)) !== "hidden"),
       [
@@ -183,7 +183,7 @@ export function locate(at: Acting, uri: string): Located {
   const files = resource.mount.require(ProjectFiles).files;
   const caller = at instanceof Workspace ? undefined : at.caller;
   return {
-    uri: resource.path ? resource.uri : resource.mount.root,
+    uri: resource.path ? childUri(resource.mount.root, resource.path) : resource.mount.root,
     resource,
     files: caller
       ? guard(files, resource.mount.root, workspace.require(Access).of({ caller }), (uri) =>
@@ -202,14 +202,20 @@ export async function kindOf(l: Located): Promise<"file" | "directory" | undefin
   return (await l.files.stats(l.path))?.kind;
 }
 
-/** `name`, else "name copy", "name copy 2", … : the first not taken in `folder`. */
-export async function freeName(at: Acting, folder: string, name: string) {
+/** `name`, else "name copy", "name copy 2", … : the first not taken in `folder`, nor one of
+ * `given`. */
+export async function freeName(
+  at: Acting,
+  folder: string,
+  name: string,
+  given?: ReadonlySet<string>,
+) {
   const dot = name.lastIndexOf(".");
   const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   for (let i = 0; ; i++) {
     const candidate = i === 0 ? name : `${base} copy${i > 1 ? ` ${i}` : ""}${ext}`;
     const { files, path } = locate(at, childUri(folder, candidate));
-    if (!(await files.exists(path))) return candidate;
+    if (!given?.has(candidate) && !(await files.exists(path))) return candidate;
   }
 }
 

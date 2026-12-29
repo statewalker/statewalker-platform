@@ -108,6 +108,7 @@
   "page.panel.storages": "Хранилища S3",
   "page.panel.files": "Панель {n}",
   "page.panel.breadcrumb": "Путь",
+  "page.drop.sending": "Загрузка файлов: {count}…",
   "page.panel.column.name": "Имя",
   "page.panel.column.size": "Размер",
   "page.panel.column.modified": "Изменён",

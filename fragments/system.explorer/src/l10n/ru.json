@@ -131,6 +131,7 @@
   "mounts.mount": "Подключить хранилище здесь",
   "mounts.reconnect": "Переподключить",
   "mounts.configure": "Настроить…",
+  "mounts.silent": "Нет соединения",
   "mounts.add": "Подключить хранилище",
   "menus.file.system.files/mount-storage": "Подключить хранилище…",
   "menus.system.explorer/context.system.files/reconnect": "Переподключить",

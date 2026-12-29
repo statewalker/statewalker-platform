@@ -129,6 +129,7 @@
   "mounts.mount": "Speicher hier einhängen",
   "mounts.reconnect": "Neu verbinden",
   "mounts.configure": "Konfigurieren…",
+  "mounts.silent": "Nicht verbunden",
   "mounts.add": "Speicher einhängen",
   "menus.file.system.files/mount-storage": "Speicher einhängen…",
   "menus.system.explorer/context.system.files/reconnect": "Neu verbinden",

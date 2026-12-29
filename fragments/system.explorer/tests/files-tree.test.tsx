@@ -6,7 +6,7 @@
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { FilesTree } from "../client/files-components.js";
+import { dragged, FilesTree, MountsTable } from "../client/files-components.js";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -208,6 +208,72 @@ it("says why a storage does not answer, with what mends it", () => {
     name: "run",
     context: { command: "system.files/configure-mount", uri: "resource://s3" },
   });
+});
+
+it("says in the settings which storage does not answer, and why", () => {
+  const model = {
+    labels: { silent: "Not connected", reconnect: "Reconnect" },
+    mounts: [
+      { name: "notes", title: "Notes", mountPoint: "/notes", storage: "database" },
+      { name: "s3", title: "Archive", mountPoint: "/s3", storage: "s3: a", error: "No answer" },
+    ],
+  };
+  const run = vi.fn();
+  const client = {
+    ...{ onChange: () => () => {}, surface: () => ({ dataModel: model }), surfaceIds: () => [] },
+    ...{ model: () => model, run },
+  } as unknown as ComponentProps["client"];
+  const props = { client, surfaceId: "mounts" } as unknown as ComponentProps;
+  const { container } = render(<MountsTable {...props} />);
+  expect(run.mock.calls.map(([, a]) => a)).toMatchObject([{ name: "check" }]);
+  expect(screen.getByRole("alert").textContent).toBe("Not connected: No answer");
+  expect(container.querySelector('[data-mount="s3"]')?.contains(screen.getByRole("alert"))).toBe(
+    true,
+  );
+});
+
+// Dragging (statewalker-platform#580): a selection goes whole, storages stay where they are.
+it("drags the selection a row is in, without the storages, else the row alone", () => {
+  const rows = [
+    { uri: "resource://notes", kind: "mount" },
+    { uri: "resource://notes/a.md", kind: "file" },
+  ];
+  const selection = ["resource://notes", "resource://notes/a.md", "resource://notes/far.md"];
+  const both = ["resource://notes/a.md", "resource://notes/far.md"];
+  expect(dragged("resource://notes/a.md", selection, rows)).toEqual(both);
+  expect(dragged("resource://notes/b.md", selection, rows)).toEqual(["resource://notes/b.md"]);
+
+  const all = ["resource://notes/a.md", "resource://notes/b.md"];
+  tree("tree", { selection: all });
+  const file = screen.getAllByRole("treeitem")[1] as HTMLElement;
+  const data = new Map<string, string>();
+  const dataTransfer = { setData: (k: string, v: string) => data.set(k, v) };
+  fireEvent.dragStart(file, { dataTransfer });
+  const uri = file.getAttribute("data-uri") as string;
+  expect(data.get("application/x-statewalker-files")).toBe(
+    all.includes(uri) ? all.join("\n") : uri,
+  );
+});
+
+it("takes files of the computer on a folder, beside a file, and beside the rows", () => {
+  const run = tree();
+  const files = { types: ["Files"], items: [], getData: () => "", dropEffect: "" };
+  const [folder, file] = screen.getAllByRole("treeitem") as [HTMLElement, HTMLElement];
+  for (const at of [folder, file, screen.getByRole("tree")]) {
+    // `false`: the browser is told the drop is taken
+    expect(fireEvent.dragOver(at, { dataTransfer: files })).toBe(false);
+    expect(fireEvent.drop(at, { dataTransfer: files })).toBe(false);
+  }
+  // the page's own entries go on folders only
+  const own = { types: ["application/x-statewalker-files"], getData: () => "resource://notes/x" };
+  expect(fireEvent.dragOver(file, { dataTransfer: own })).toBe(true);
+  fireEvent.drop(folder, { dataTransfer: own });
+  const drops = run.mock.calls
+    .map(([, a]) => a as { name: string; context: object })
+    .filter((a) => a.name === "drop");
+  expect(drops).toMatchObject([
+    { context: { from: ["resource://notes/x"], to: "resource://notes" } },
+  ]);
 });
 
 it("sends the keys to the runtime and keeps the focus on the tree", () => {

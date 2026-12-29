@@ -4,6 +4,7 @@
 
 import { Access, command, fail, fromBase64, toBase64 } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
+import { childUri } from "./addresses.js";
 import {
   type Entry,
   FileContent,
@@ -161,7 +162,7 @@ export const commands = () => [
       for await (const e of files.list(path)) {
         const child = resource.mount.resource(e.path.slice(1));
         entries.push({
-          uri: `${base}/${e.name}`,
+          uri: childUri(base, e.name),
           name: e.name,
           kind: e.kind,
           ...(e.kind === "file" ? fileFields(e.size, child.mime, e.lastModified) : {}),
