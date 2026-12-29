@@ -129,6 +129,7 @@
   "mounts.mount": "Monter un stockage ici",
   "mounts.reconnect": "Reconnecter",
   "mounts.configure": "Configurer…",
+  "mounts.silent": "Non connecté",
   "mounts.add": "Monter un stockage",
   "menus.file.system.files/mount-storage": "Monter un stockage…",
   "menus.system.explorer/context.system.files/reconnect": "Reconnecter",

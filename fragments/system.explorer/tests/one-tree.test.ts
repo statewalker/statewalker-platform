@@ -6,6 +6,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import filesRuntime from "@statewalker/system.files";
 import {
   CopyTo,
@@ -30,6 +31,7 @@ import {
   ShowExplorer,
 } from "../src/api.js";
 import explorer from "../src/index.js";
+import { silent } from "../src/tree.js";
 
 const files = withServer(filesRuntime, filesServer);
 
@@ -138,6 +140,72 @@ test("a storage that does not answer says so in its place, the rest of the tree 
     ...{ name: "browser-mine", title: "Mine", mountPoint: "/mine", storage: "browser: mine" },
     icon: "app-window",
   });
+  // and say which one does not answer, and why
+  const mount = (title: string) =>
+    tab.model(MOUNTS_VIEW).mounts.find((m: Json) => m.title === title);
+  await tab.until(() => mount("Mine").error);
+  expect(tab.model(MOUNTS_VIEW).mounts.filter((m: Json) => m.error)).toHaveLength(1);
+  expect(tab.model(MOUNTS_VIEW).labels.silent).toBe("Not connected");
+}, 60_000);
+
+test("why a storage does not answer is said in its kind's words, each time it is asked anew", async () => {
+  let down = "";
+  let asked = 0;
+  const kind = {
+    ...{ id: "far", title: "Far", icon: "cloud", backend: "far", parameters: [] },
+    toSpec: () => ({ backend: "far" }),
+    fromSpec: () => ({}),
+    describe: () => "far",
+    explain: async (texts: Json, _spec: Json, error: string) =>
+      texts.t("why", "No answer from far away ({error})", { error: error.split(" #")[0] }),
+  };
+  const far = defineFragment({
+    id: "test.far",
+    contributes: [
+      provide(StorageTypes, { level: "workspace", create: () => kind as never }) as never,
+    ],
+  });
+  registerFilesBackend("far", () => {
+    const files = {
+      async *list() {
+        asked++;
+        if (down) throw new TypeError(`${down} #${asked}`);
+        yield* [] as Json[];
+      },
+      ...{ stats: async () => undefined, exists: async () => false },
+    };
+    return files as never;
+  });
+  const app = await testApplication([l10n, workbench, files, explorer, far], { owner: "alice" });
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  const tab = new Subscriber("tab", await app.connect());
+  await run(ShowExplorer);
+  await run(ShowSettings);
+  await run(Mount, { name: "far", backend: "far" });
+  const mount = () => tab.model(MOUNTS_VIEW)?.mounts?.find((m: Json) => m.name === "far");
+  await tab.until(() => mount());
+  expect(mount().error).toBeUndefined();
+
+  down = "Failed to fetch";
+  const why = "No answer from far away (Failed to fetch)";
+  expect((await run(Reconnect, { name: "far" })).status).toEqual({ ok: false, error: why });
+  await tab.until(() => mount().error === why);
+  await tab.until(() =>
+    tab.model("explorer").rows.some((r: Json) => r.kind === "error" && r.name === why),
+  );
+  // the news of it does not ask again
+  const once = asked;
+  await new Promise((done) => setTimeout(done, 300));
+  expect(asked).toBe(once);
+
+  down = "";
+  await run(Reconnect, { name: "far" });
+  await tab.until(() => !mount().error);
+
+  // lost while the settings were closed: the page that shows the list again asks
+  down = "Failed to fetch";
+  await tab.act(MOUNTS_VIEW, "check", {});
+  await tab.until(() => mount().error === why);
 }, 60_000);
 
 test("a storage its kind cannot describe stays in the tree by its backend's name, beside the others", async () => {
@@ -171,4 +239,26 @@ test("a copy never replaces a storage mounted under the same name", async () => 
     run(CopyTo, { from, to: "resource://notes/docs", onClash: "replace" }),
   ).rejects.toMatchObject({ code: "move-root" });
   expect((await run(ReadFile, { uri: "resource://notes/docs/archive/old.md" })).text).toBe("old");
+});
+
+test("a storage that hangs is given up, and does not hide another that refuses", async () => {
+  const mount = (root: string, list: () => AsyncGenerator<never>) => ({
+    root,
+    require: () => ({ spec: { backend: "none" }, files: { list } }),
+  });
+  const mounts = [
+    mount("resource://hangs", async function* () {
+      await new Promise(() => {});
+    }),
+    // biome-ignore lint/correctness/useYield: it refuses
+    mount("resource://refuses", async function* () {
+      throw new Error("ECONNREFUSED");
+    }),
+    mount("resource://answers", async function* () {}),
+  ];
+  const workspace = { mounts: () => mounts, registry: { match: () => [] } };
+  expect(await silent({ workspace } as never, 1000)).toEqual({
+    "resource://hangs": "TimeoutError: no answer in 1 s",
+    "resource://refuses": "ECONNREFUSED",
+  });
 });

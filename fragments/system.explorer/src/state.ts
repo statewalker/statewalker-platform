@@ -23,11 +23,18 @@ import {
   FileStatus,
 } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { EXPLORER_VIEW, FilesRefreshed, ID, isExplorerId, ShownChanged } from "./api.js";
+import {
+  EXPLORER_VIEW,
+  FilesRefreshed,
+  ID,
+  isExplorerId,
+  MOUNTS_VIEW,
+  ShownChanged,
+} from "./api.js";
 import { kindOf, locate, parentUri, within } from "./paths.js";
 import { above, holds, type Listing, pathTo, TOP } from "./tree.js";
 
-const { adapter, key } = declare(ID);
+const { adapter, change, key } = declare(ID);
 
 export const EXPLORER_TYPE = key("explorer");
 export const PROPERTIES_TYPE = key("properties");
@@ -35,6 +42,9 @@ export const PANEL_TYPE = key("panel");
 export const MOUNTS_TYPE = key("mounts");
 /** One connection's window of an explorer's rows (a connection view, `<explorer>@<client>`). */
 export const EXPLORER_WINDOW_TYPE = key("explorer-window");
+
+/** Another storage stopped answering, or answers again: the settings' list of mounts reloads. */
+export const MountsChecked = change("mounts-checked");
 
 /** Which folders of an explorer's tree are open: those of its top unless they are in `closed`, the
  * others when they are in `expanded`. The function says whether `uri` is open; with `change`, it
@@ -80,6 +90,12 @@ export class FilesState implements FileSelectionApi {
   /** Each panel's folder as listed (`key`: the folder and the generation), so that what other
    * fragments say about files changes without listing it again. */
   readonly listings = new Map<string, { key: string; listing: Listing }>();
+  /** Why each storage that did not answer when it was last asked did not, by its mount's root. */
+  silent: Record<string, string> = {};
+  #checks = 0;
+  /** When the list was last told of a change: the load it causes does not ask again (a storage may
+   * say something else each time, as a request's id). */
+  #told = { at: 0, generation: -1 };
   /** Bumped when what other fragments say about files changes (`FileInfoChanged`). */
   #said = 0;
 
@@ -250,6 +266,24 @@ export class FilesState implements FileSelectionApi {
           selection: (view.fields.selection ?? []).filter((u: string) => !gone(u)),
         });
     }
+  }
+
+  /** Asks the storages again (`ask`) and tells the mounts' list when the answer changed. The last
+   * one asked says it: a slower, older one is left out. `loading`: the list loads, for this change
+   * maybe. */
+  async check(ask: () => Promise<Record<string, string>>, loading = false): Promise<void> {
+    if (loading && this.#told.generation === this.generation && Date.now() - this.#told.at < 2000)
+      return;
+    const check = ++this.#checks;
+    const silent = await ask();
+    if (check !== this.#checks || JSON.stringify(silent) === JSON.stringify(this.silent)) return;
+    this.silent = silent;
+    // a view that opens hears no change until its first load ends, and this may be sooner
+    const views = this.#workspace.require(Views);
+    for (let tries = 0; tries < 50 && !(await views.get(MOUNTS_VIEW)); tries++)
+      await new Promise((done) => setTimeout(done, 100));
+    this.#told = { at: Date.now(), generation: this.generation };
+    this.#workspace.publish(MountsChecked, {});
   }
 
   /** Lists the files again: the cached trees are stale, and the explorers, the panels, File

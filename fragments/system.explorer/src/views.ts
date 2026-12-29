@@ -69,6 +69,7 @@ import {
   EXPLORER_TYPE,
   EXPLORER_WINDOW_TYPE,
   MOUNTS_TYPE,
+  MountsChecked,
   PANEL_TYPE,
   PROPERTIES_TYPE,
   State,
@@ -77,12 +78,15 @@ import {
 import {
   above,
   type Entry,
+  explained,
   holds,
   isFolder,
   kindAt,
+  type Listing,
   listTree,
   nearest,
   pathTo,
+  silent,
   storageOf,
   TOP,
   titleOf,
@@ -241,8 +245,12 @@ async function shownIn(ctx: Ctx, object: View, folder: string) {
   const { entries, error } = await listTree(ctx.workspace, folder);
   const shown = entries.filter((e) => showHidden || !e.name.startsWith(".") || e.kind === "mount");
   if (folder !== TOP) shown.sort(order(foldersFirst, sortOf(object)));
-  return { entries: shown, error };
+  return { entries: shown, error: await inWords(ctx, error) };
 }
+
+/** A listing's error as a person reads it. */
+const inWords = async (ctx: Ctx, error: Listing["error"]) =>
+  error && { ...error, message: await explained(ctx, error.mount, error.message) };
 
 type NewRow = Omit<Row, "index" | "selected">;
 
@@ -410,7 +418,8 @@ async function listing(ctx: Ctx, panel: string, folder: string) {
   const key = JSON.stringify([state.generation, folder, mounts]);
   const kept = state.listings.get(panel);
   if (kept?.key === key) return kept.listing;
-  const listing = await listTree(ctx.workspace, folder);
+  const { entries, error } = await listTree(ctx.workspace, folder);
+  const listing = { entries, error: await inWords(ctx, error) };
   state.listings.set(panel, { key, listing });
   return listing;
 }
@@ -779,20 +788,24 @@ export const views = () => [
   }),
 
   // Every mount: its name, its place, its storage, in the settings dialog (the page's MountsTable):
-  // the same commands and forms as the explorer's.
+  // the same commands and forms as the explorer's. The list does not wait for the storages: each is
+  // asked whether it answers, and the list is shown again when that changed (MountsChecked).
   viewType({
     type: MOUNTS_TYPE,
     title: "Mounts",
     icon: "hard-drive",
-    on: [FilesRefreshed],
+    on: [FilesRefreshed, MountsChecked],
     data: ["mounts", "types", "labels"],
     async load(object, ctx) {
       const { workspace, runtime } = ctx;
+      const state = ctx.get(State);
+      void state.check(() => silent(ctx), true);
       object.data.mounts = workspace.mounts().map((m) => {
+        const error = state.silent[m.root];
         const { icon, text } = storageOf(workspace, m);
         return {
           ...{ name: m.name, title: m.title, uri: m.root, mountPoint: `/${m.mountPoint}` },
-          ...{ storage: text, icon },
+          ...{ storage: text, icon, ...(error ? { error } : {}) },
         };
       });
       object.data.types = (await runtime.run(ListStorageTypes, {})).types.map(
@@ -801,11 +814,16 @@ export const views = () => [
       object.data.labels = await texts({
         ...mountLabels(ctx),
         unmount: ctx.t("mounts.unmount", "Unmount…"),
+        silent: ctx.t("mounts.silent", "Not connected"),
         add: ctx.t("mounts.add", "Mount a storage"),
       });
     },
     components: () => [{ id: "root", component: "MountsTable" }],
     actions: {
+      /** The page shows the list: the storages are asked again. */
+      async check({ ctx }) {
+        void ctx.get(State).check(() => silent(ctx));
+      },
       async mount({ input, ctx }) {
         detach(ctx, MountStorage, { type: String(input.type) });
       },
@@ -874,7 +892,7 @@ export const views = () => [
         object.data.lines = [
           {
             text: await ctx.t("properties.unavailable", "Unavailable: {error}", {
-              error: failure,
+              error: await explained(ctx, at.resource.mount, failure ?? ""),
             }),
           },
         ];
