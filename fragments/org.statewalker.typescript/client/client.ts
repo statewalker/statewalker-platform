@@ -333,7 +333,7 @@ export function activate(renderer: ClientRenderer): void {
       let latest: Partial<TypeScriptEditorProps> = props;
       const { text, uri } = props;
       const element = document.createElement("div");
-      element.className = "typescript-editor sw-fill min-h-64 overflow-hidden rounded-md border";
+      element.className = "typescript-editor sw-fill min-h-64 overflow-hidden";
       const draft = draftText(context, "text", text ?? "", (t) => editor.setText(t));
       const run: Run = (command, args) => context.run(command, args);
       const { open } = context;

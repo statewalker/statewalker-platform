@@ -14,7 +14,7 @@ export function activate(renderer: ClientRenderer): void {
     CODE_EDITOR,
     ({ text, uri }: CodeEditorProps, context) => {
       const element = document.createElement("div");
-      element.className = "code-editor sw-fill min-h-64 overflow-hidden rounded-md border";
+      element.className = "code-editor sw-fill min-h-64 overflow-hidden";
       const draft = draftText(context, "text", text ?? "", (t) => editor.setText(t));
       const editor = createCodeEditor(
         element,

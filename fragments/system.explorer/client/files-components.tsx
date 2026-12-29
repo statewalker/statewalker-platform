@@ -1498,7 +1498,7 @@ export function MountsTable(p: ComponentProps) {
   );
   return (
     <div className="flex flex-col gap-4" data-mounts>
-      <ul className="flex flex-col divide-y rounded-md border">
+      <ul className="flex flex-col divide-y border-y">
         {((model.mounts ?? []) as Json[]).map((m) => (
           <li key={m.name} data-mount={m.name} className="flex items-center gap-3 px-3 py-2">
             <Icon name={str(m.icon)} />

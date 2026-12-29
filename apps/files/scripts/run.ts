@@ -88,7 +88,7 @@ else if (command === "screenshots") {
     },
     // at phone width: one view at a time
     { name: "4-phone", viewport: { width: 390, height: 800 }, act: tree },
-    // the rich-text editor (Portable Text) and its toolbar, the kit's Toolbar (#208)
+    // the rich-text editor (Portable Text), its tools in the toolbox
     {
       name: "5-rich-text",
       act: async (page) => {
@@ -103,7 +103,7 @@ else if (command === "screenshots") {
           text: "# Rich text\n\nA paragraph with **bold** and a [link](welcome.md).\n\n- one\n- two\n",
         });
         await call(page, "system.files/open", { uri: "resource://notes/rich.md" });
-        await page.getByRole("toolbar", { name: "Formatting" }).waitFor();
+        await page.locator(".sw-fill [contenteditable=true]").first().waitFor();
       },
     },
     // 2-in-use in Arabic, the right-to-left fixture: the page with dir="rtl" (statewalker-root#911)

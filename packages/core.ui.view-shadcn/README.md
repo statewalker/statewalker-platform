@@ -10,7 +10,7 @@ The buttons, menus, dialogs, tables and other components that the platform's pag
 | Input | `Input`, `Textarea`, `Select`, `NativeSelect`, `Checkbox`, `Switch`, `RadioGroup`, `Label` |
 | Menus | `Menubar`, `DropdownMenu`, `ContextMenu`, `PointMenu`, `Popover`, `Command` |
 | Windows | `Dialog`, `AlertDialog`, `Tooltip`, `Toaster` with `toast` |
-| Content | `Card`, `Table`, `Tabs`, `Tree`, `Alert`, `Badge`, `Avatar`, `Icon` |
+| Content | `Section`, `Card`, `Table`, `Tabs`, `Tree`, `Alert`, `Badge`, `Avatar`, `Icon` |
 | Layout | `ResizablePanelGroup`, `ScrollArea`, `Separator`, `Collapsible` |
 | Helpers | `cn`, which joins class names; `DirectionProvider`, `useDirection`, `isRtl` and `inlineKey`, for right-to-left text |
 

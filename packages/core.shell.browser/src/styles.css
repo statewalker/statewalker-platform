@@ -736,6 +736,28 @@ button.h-7.justify-start {
 [data-panel] .sw-fill {
   min-height: 16rem;
 }
+/* An editor, and a view that asks for it (`sw-flush`), reaches its panel's edges: the panel is its
+   frame, as in other development environments. What is beside an editor (a conflict above, the
+   status below) keeps its distance from the edges. */
+[data-panel^="editor:"]:has(.sw-fill:not([data-in-slot] *)),
+[data-panel]:has(.sw-flush:not([data-in-slot] *)) {
+  padding: 0;
+}
+[data-panel^="editor:"]
+  :has(.sw-fill:not([data-in-slot] *))
+  > :not(.sw-fill, :has(.sw-fill:not([data-in-slot] *))),
+[data-panel^="editor:"]
+  :has(.sw-fill:not([data-in-slot] *))
+  > .contents:not(:has(.sw-fill:not([data-in-slot] *)))
+  > * {
+  margin-inline: 0.75rem;
+}
+/* What a view says is wrong is a tinted strip of its panel, without a frame. */
+[data-panel] [data-slot="alert"] {
+  border: 0;
+  border-radius: 0;
+  background-color: color-mix(in oklab, currentColor 8%, var(--background));
+}
 /* in a slot there is no height to fill: a viewer has one of its own */
 [data-in-slot] .sw-fill {
   height: min(32rem, 70dvh);

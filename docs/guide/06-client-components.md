@@ -255,6 +255,11 @@ Tailwind utilities over the shared tokens: they work either way.
   client halves. The page sets `dir` from the locale; panel contents follow it.
 - **Icons by name.** Use `Icon` from core.ui.view-shadcn: directional icons mirror there, in one place.
   ArrowLeft and ArrowRight swap in trees and lists.
+- **No frames in a panel.** The panel is the frame. Draw its parts as `Section`s (a small title with
+  its actions, the content, a thin line from the part before) and its items as rows, with no `Card`,
+  border or shadow around them, as VS Code and the JetBrains IDEs do. Borders are for what a person
+  types in, for buttons, and for what floats: dialogs, menus, info boxes. A view that has a toolbar of
+  its own reaches the panel's edges with the class `sw-flush`.
 - **No colours of your own.** Use the shadcn tokens (`bg-muted`, `text-muted-foreground`,
   `border`): an application's brand sets them as CSS variables. A fragment cannot contribute a
   brand.
@@ -264,7 +269,7 @@ Tailwind utilities over the shared tokens: they work either way.
 ## Examples
 
 - **fsm-process** (`fragments/org.statewalker.fsm-process/client/client.tsx`): many React panels,
-  each drawing one view object's whole data model with shadcn tables, cards and dialogs, and
+  each drawing one view object's whole data model with shadcn tables, sections and dialogs, and
   surfaces matched by id prefix, placed in zones and groups:
 
   ```tsx

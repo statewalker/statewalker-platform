@@ -5,10 +5,10 @@
 import {
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
   Tabs,
   TabsContent,
   TabsList,
@@ -77,10 +77,10 @@ export function GuestViewer({
     return () => void toast.dismiss(id);
   }, [offline, away]);
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+    <Section>
+      <SectionHeader className="items-center">
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="text-base">{say(labels, "guest.joined", { name })}</CardTitle>
+          <SectionTitle>{say(labels, "guest.joined", { name })}</SectionTitle>
           <Badge variant={offline ? "outline" : "secondary"} data-testid="guest-link">
             {say(labels, offline ? "guest.offline" : "guest.connected")}
           </Badge>
@@ -88,8 +88,8 @@ export function GuestViewer({
         <Button variant="outline" size="sm" onClick={onClose}>
           {say(labels, "guest.close")}
         </Button>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      </SectionHeader>
+      <SectionContent className="gap-3">
         {services.length === 0 ? (
           <Notice
             title={say(labels, "guest.empty", { name })}
@@ -133,7 +133,7 @@ export function GuestViewer({
             </div>
           </Tabs>
         )}
-      </CardContent>
-    </Card>
+      </SectionContent>
+    </Section>
   );
 }
