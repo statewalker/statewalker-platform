@@ -31,7 +31,12 @@ export default defineFragment({
           throw new AuthError(403, "The preview is not for agents");
         return { surfaceId: await showPreview(ctx, whose(ctx), project) };
       },
-      { menu: { menu: "view", group: "development", order: 1, icon: "play" } },
+      {
+        menu: [
+          { menu: "view", group: "development", order: 1, icon: "play" },
+          { menu: "run", title: "Run Project", group: "start", key: "Ctrl+F5", icon: "play" },
+        ],
+      },
     ),
     ...views(),
   ],

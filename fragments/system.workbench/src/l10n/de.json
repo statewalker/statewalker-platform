@@ -2,6 +2,7 @@
   "menus.file.title": "Datei",
   "menus.edit.title": "Bearbeiten",
   "menus.view.title": "Ansicht",
+  "menus.run.title": "Ausführen",
   "menus.help.title": "Hilfe",
   "menus.file.system.workbench/settings": "Einstellungen",
   "menus.view.system.workbench/toggle-theme": "Dunkelmodus umschalten",
@@ -236,5 +237,11 @@
   "page.dialog.chooseFolder": "Ordner wählen…",
   "page.dialog.folderMissing": "Wählen Sie zuerst einen Ordner",
   "page.dialog.folderElsewhere": "In einem anderen Browser",
-  "page.dialog.folderUnsupported": "Dieser Browser kann keinen Ordner des Computers öffnen"
+  "page.dialog.folderUnsupported": "Dieser Browser kann keinen Ordner des Computers öffnen",
+  "page.tools.references": "Verweise suchen",
+  "page.tools.next-problem": "Nächstes Problem",
+  "page.tools.rename": "Symbol umbenennen…",
+  "page.tools.format": "Dokument formatieren",
+  "page.tools.breakpoint": "Haltepunkt umschalten",
+  "page.tools.position": "Zeile {line}, Spalte {column}"
 }

@@ -2,6 +2,7 @@
   "menus.file.title": "Файл",
   "menus.edit.title": "Правка",
   "menus.view.title": "Вид",
+  "menus.run.title": "Запуск",
   "menus.help.title": "Справка",
   "menus.file.system.workbench/settings": "Настройки",
   "menus.view.system.workbench/toggle-theme": "Тёмная тема вкл./выкл.",
@@ -236,5 +237,11 @@
   "page.dialog.chooseFolder": "Выбрать папку…",
   "page.dialog.folderMissing": "Сначала выберите папку",
   "page.dialog.folderElsewhere": "В другом браузере",
-  "page.dialog.folderUnsupported": "Этот браузер не может открыть папку компьютера"
+  "page.dialog.folderUnsupported": "Этот браузер не может открыть папку компьютера",
+  "page.tools.references": "Найти ссылки",
+  "page.tools.next-problem": "Следующая проблема",
+  "page.tools.rename": "Переименовать символ…",
+  "page.tools.format": "Форматировать документ",
+  "page.tools.breakpoint": "Точка останова",
+  "page.tools.position": "Стр {line}, стлб {column}"
 }

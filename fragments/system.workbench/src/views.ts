@@ -68,7 +68,13 @@ export const YOU_TYPE = declare(WORKBENCH).key("you");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow, but for those shown
  * elsewhere: the settings' pages, and what only the list of commands (Ctrl+P) has. */
-const BAR: Record<string, string> = { file: "File", edit: "Edit", view: "View", help: "Help" };
+const BAR: Record<string, string> = {
+  file: "File",
+  edit: "Edit",
+  view: "View",
+  run: "Run",
+  help: "Help",
+};
 
 /** The `page.*` keys of the workbench's bundles: the page's texts. */
 const pageKeys = (workspace: Workspace) =>

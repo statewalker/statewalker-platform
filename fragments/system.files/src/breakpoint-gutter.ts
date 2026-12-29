@@ -1,10 +1,10 @@
 // The editor's breakpoints (./breakpoints.ts): a dot beside the line numbers, set and taken away
-// by a click there or by F9, as in other development environments. They move with their lines as
+// by a click there, or at the cursor by the editor's own act (`toggleBreakpointAt`). They move with their lines as
 // the text is typed.
 
 import { type Extension, RangeSet, StateEffect, StateField } from "@codemirror/state";
-import { EditorView, GutterMarker, gutter, keymap, ViewPlugin } from "@codemirror/view";
-import { breakpointsOf, onBreakpoints, setBreakpoints } from "./breakpoints.js";
+import { EditorView, GutterMarker, gutter, ViewPlugin } from "@codemirror/view";
+import { breakpointsOf, onBreakpoints, setBreakpoints, toggleBreakpoint } from "./breakpoints.js";
 
 const replaced = StateEffect.define<readonly number[]>();
 
@@ -42,14 +42,6 @@ export function breakpointGutter(uri: string): Extension {
       return next;
     },
   });
-  const toggle = (view: EditorView, pos: number) => {
-    const { number } = view.state.doc.lineAt(pos);
-    const lines = linesOf(view, view.state.field(marks));
-    setBreakpoints(
-      uri,
-      lines.includes(number) ? lines.filter((n) => n !== number) : [...lines, number],
-    );
-  };
   return [
     marks,
     gutter({
@@ -58,7 +50,7 @@ export function breakpointGutter(uri: string): Extension {
       initialSpacer: () => dot,
       domEventHandlers: {
         mousedown: (view, line) => {
-          toggle(view, line.from);
+          toggleBreakpoint(uri, view.state.doc.lineAt(line.from).number);
           return true;
         },
       },
@@ -92,15 +84,6 @@ export function breakpointGutter(uri: string): Extension {
         },
       };
     }),
-    keymap.of([
-      {
-        key: "F9",
-        run: (view) => {
-          toggle(view, view.state.selection.main.head);
-          return true;
-        },
-      },
-    ]),
     EditorView.theme({
       ".cm-breakpoints": { width: "16px", cursor: "pointer" },
       ".cm-breakpoints .cm-gutterElement": {
@@ -126,3 +109,7 @@ export function breakpointGutter(uri: string): Extension {
     }),
   ];
 }
+
+/** Puts a breakpoint at the cursor's line in the editor of `uri`, or takes it away. */
+export const toggleBreakpointAt = (view: EditorView, uri: string): void =>
+  toggleBreakpoint(uri, view.state.doc.lineAt(view.state.selection.main.head).number);

@@ -5,10 +5,20 @@
 
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { afterEach, expect, test } from "vitest";
-import { Completions, DefinitionAt, Diagnostics, QuickInfoAt, Symbols } from "../src/api.js";
+import {
+  Completions,
+  DefinitionAt,
+  Diagnostics,
+  FormatText,
+  QuickInfoAt,
+  ReferencesAt,
+  RenameSymbol,
+  Symbols,
+} from "../src/api.js";
+import { edited } from "../src/commands.js";
 import { useTypeScriptLibs } from "../src/libs.js";
 import { nodeLibs } from "../src/node.js";
-import { type Json, start } from "./app.js";
+import { type Json, RT, start } from "./app.js";
 
 const MAIN = "resource://notes/web/src/main.ts";
 const GREET = "resource://notes/web/src/greet.ts";
@@ -197,4 +207,71 @@ test("files whose names an address reads otherwise: asked about, and defined in,
   expect(definitions[0]).toMatchObject({ uri: `${root}/greet%23.ts`, path: "greet#.ts" });
   const { symbols } = await ok(alice, Symbols, { uri: definitions[0].uri });
   expect(symbols.map((s: Json) => s.name)).toEqual(["greet"]);
+}, 60_000);
+
+test("references, across the project's files; a rename changes them all, the editor's own aside", async () => {
+  const { h, ok, run, rules, alice, bob } = await project();
+  const at = { uri: MAIN, line: 4, column: 18 };
+  const { references } = await ok(alice, ReferencesAt, at);
+  expect(references.map((r: Json) => [r.path, r.line])).toEqual(
+    expect.arrayContaining([
+      ["src/greet.ts", 2],
+      ["src/main.ts", 1],
+      ["src/main.ts", 4],
+    ]),
+  );
+  expect(references.find((r: Json) => r.line === 4)).toMatchObject({
+    uri: MAIN,
+    text: 'document.title = greet("Alice") + key;',
+  });
+
+  // from an editor with unsaved text: its own changes come back, the other files are written
+  const text = `// a note\n${main}`;
+  const typed = { ...at, line: 5, text };
+  const renamed = await ok(alice, RenameSymbol, { ...typed, name: "welcome" });
+  expect(renamed.files.sort()).toEqual([GREET, MAIN]);
+  expect(renamed.edits).toHaveLength(2);
+  expect(text.slice(renamed.edits[0].from, renamed.edits[0].to)).toBe("greet");
+  expect((await ok(alice, ReadFile, { uri: GREET })).text).toContain("function welcome(name");
+  expect((await ok(alice, ReadFile, { uri: MAIN })).text).toBe(main);
+
+  // with no text (an agent, a script), the file named is written too
+  await ok(alice, RenameSymbol, { uri: GREET, line: 2, column: 17, name: "greet" });
+  expect((await ok(alice, ReadFile, { uri: GREET })).text).toBe(greet);
+
+  const refused = async (args: object) => (await run(alice, RenameSymbol, args)).error;
+  expect(await refused({ ...at, name: "a b" })).toContain('"a b" is not a name');
+  // nothing is there, or a library's
+  expect(await refused({ uri: MAIN, line: 3, column: 1, name: "x" })).toContain("can't be renamed");
+  expect(await refused({ uri: MAIN, line: 4, column: 1, name: "x" })).toContain("can't be renamed");
+
+  // a member who may not write one of the files changes none
+  await h.api("runtime", RT, "share", "bob", "editor");
+  await rules([{ path: GREET, mode: "read", user: "bob" }]);
+  expect((await run(bob, RenameSymbol, { ...at, name: "hey" })).status).toBe(403);
+  expect((await ok(alice, ReadFile, { uri: MAIN })).text).toBe(main);
+}, 60_000);
+
+test("a build's output is no source: what it declares again is no error", async () => {
+  const { ok, alice } = await project();
+  const uri = "resource://notes/web/src/plain.ts";
+  await ok(alice, WriteFile, { uri, text: "const count: number = 1;\nconsole.log(count);\n" });
+  await ok(alice, WriteFile, {
+    uri: "resource://notes/web/build/src/plain.js",
+    text: "const count = 1;\nconsole.log(count);\n",
+  });
+  await ok(alice, WriteFile, {
+    uri: "resource://notes/web/src/two.ts",
+    text: "const count = 2;\n",
+  });
+  expect((await ok(alice, Diagnostics, { uri })).diagnostics).toEqual([]);
+  const { references } = await ok(alice, ReferencesAt, { uri, line: 1, column: 7 });
+  expect(references.map((r: Json) => r.path)).toEqual(["src/plain.ts", "src/plain.ts"]);
+}, 60_000);
+
+test("a text laid out: indented as it is, spaces where they go", async () => {
+  const { ok, alice } = await project();
+  const text = "function a( ){\n    return   {b:1}\n}\n";
+  const { edits } = await ok(alice, FormatText, { uri: MAIN, text });
+  expect(edited(text, edits)).toBe("function a() {\n    return { b: 1 }\n}\n");
 }, 60_000);

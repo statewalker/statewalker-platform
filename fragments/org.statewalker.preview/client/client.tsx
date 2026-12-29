@@ -387,11 +387,11 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       </div>
     );
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-1 border-b p-1">
+    <div className="sw-fill flex flex-col overflow-hidden">
+      <div className="flex items-center gap-1 border-b pb-1">
         <Select value={project} onValueChange={(project) => act("project", { project })}>
           <SelectTrigger
-            className="h-8 min-w-0 max-w-40 px-2"
+            className="h-8 min-w-0 max-w-32 px-2"
             aria-label={t("view.project", "Project")}
           >
             <SelectValue placeholder={t("view.project", "Project")} />
@@ -454,9 +454,13 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
             </a>
           </Button>
         ) : null}
-        <Button size="sm" disabled={m.building} onClick={() => act("build")}>
-          {m.building ? t("view.building", "Building…") : t("view.build", "Build")}
-        </Button>
+        <IconButton
+          icon="hammer"
+          label={m.building ? t("view.building", "Building…") : t("view.build", "Build")}
+          className={cn(m.building && "animate-pulse")}
+          disabled={m.building}
+          onClick={() => act("build")}
+        />
         {isolated ? (
           <Badge variant="secondary">{t("view.isolated", "Cross-origin isolated")}</Badge>
         ) : null}

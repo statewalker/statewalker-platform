@@ -3,6 +3,7 @@
   "console.empty": "Ce que la page écrit dans sa console, et ses erreurs, s’affichent ici.",
   "console.reached": "Point d’arrêt atteint. Ouvrez les outils de développement du navigateur (F12) pour vous arrêter ici et avancer pas à pas.",
   "console.title": "Console",
+  "menus.run.org.statewalker.preview/show": "Exécuter le projet",
   "menus.view.org.statewalker.preview/show": "Aperçu",
   "view.build": "Compiler",
   "view.building": "Compilation…",

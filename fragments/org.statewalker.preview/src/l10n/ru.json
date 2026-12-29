@@ -3,6 +3,7 @@
   "console.empty": "Здесь появляется то, что страница пишет в консоль, и её ошибки.",
   "console.reached": "Достигнута точка останова. Откройте инструменты разработчика браузера (F12), чтобы остановиться здесь и идти по шагам.",
   "console.title": "Консоль",
+  "menus.run.org.statewalker.preview/show": "Запустить проект",
   "menus.view.org.statewalker.preview/show": "Предпросмотр",
   "view.build": "Собрать",
   "view.building": "Сборка…",

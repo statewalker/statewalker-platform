@@ -17,7 +17,7 @@ import {
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
-import { STATUSBAR } from "@statewalker/system.workbench/api";
+import { STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
   Build,
   type BuilderInfo,
@@ -29,6 +29,7 @@ import {
   ListBuilders,
   ListProblems,
   outputFolder,
+  RebuildProject,
   ShowProblems,
 } from "./api.js";
 import { buildsOf, configured, entryIn } from "./builds.js";
@@ -43,6 +44,17 @@ export const whose = (scope: CommandScope) =>
 export async function visibleProjects(ctx: Ctx): Promise<ProjectData[]> {
   if (!ctx.workspace.registry.has(Projects.id)) return [];
   return ctx.get(Projects).list(ctx.caller ? { caller: ctx.caller } : {});
+}
+
+/** The project a build is of when none is named: the one the caller works in, else the first of
+ * theirs. */
+async function workedIn(ctx: Ctx): Promise<string> {
+  const { registry } = ctx.workspace;
+  const uri = registry.has(Workbench.id)
+    ? ctx.workspace.require(Workbench).projectOf(whose(ctx))
+    : undefined;
+  const all = await visibleProjects(ctx);
+  return (all.find((p) => p.uri === uri) ?? all[0])?.uri ?? "";
 }
 
 /** The commands that name a project, each declaring `not-found`. */
@@ -137,13 +149,32 @@ async function covered(ctx: Ctx, token: Named, project: string | undefined) {
 }
 
 export const commands = () => [
-  command(Build, async (ctx, { project, builder, full }) => {
-    const p = await projectNamed(ctx, Build, project);
-    assertWrite(ctx, p.uri);
-    await assertOutput(ctx, p);
-    const b = buildsOf(ctx.workspace);
-    // a job of the caller's: theirs to follow and cancel in the Jobs views
-    return { builds: await b.build(b.entriesOf([p], builder), full === true, ctx.get(BuildJobs)) };
+  command(
+    Build,
+    async (ctx, { project, builder, full }) => {
+      const p = await projectNamed(ctx, Build, project ?? (await workedIn(ctx)));
+      assertWrite(ctx, p.uri);
+      await assertOutput(ctx, p);
+      const b = buildsOf(ctx.workspace);
+      // a job of the caller's: theirs to follow and cancel in the Jobs views
+      const entries = b.entriesOf([p], builder);
+      return { builds: await b.build(entries, full === true, ctx.get(BuildJobs)) };
+    },
+    {
+      menu: [
+        {
+          menu: "run",
+          title: "Build Project",
+          group: "build",
+          order: 1,
+          key: "Ctrl+Shift+B",
+          icon: "hammer",
+        },
+      ],
+    },
+  ),
+  command(RebuildProject, (ctx) => ctx.runtime.run(Build, { full: true }), {
+    menu: { menu: "run", title: "Rebuild Project", group: "build", order: 2 },
   }),
   command(BuildStatus, async (ctx, { project }) => {
     const b = buildsOf(ctx.workspace);
@@ -170,13 +201,17 @@ export const commands = () => [
     const own = await covered(ctx, ListProblems, project);
     return { problems: b.problemsFor(await b.load(b.entriesOf(own)), ctx) };
   }),
-  command(CleanBuild, async (ctx, { project, builder }) => {
-    const p = await projectNamed(ctx, CleanBuild, project);
-    assertWrite(ctx, p.uri);
-    await assertOutput(ctx, p);
-    const b = buildsOf(ctx.workspace);
-    return { cleaned: await b.clean(await b.builtIn([p], builder)) };
-  }),
+  command(
+    CleanBuild,
+    async (ctx, { project, builder }) => {
+      const p = await projectNamed(ctx, CleanBuild, project ?? (await workedIn(ctx)));
+      assertWrite(ctx, p.uri);
+      await assertOutput(ctx, p);
+      const b = buildsOf(ctx.workspace);
+      return { cleaned: await b.clean(await b.builtIn([p], builder)) };
+    },
+    { menu: { menu: "run", title: "Clean Project", group: "build", order: 3, icon: "trash-2" } },
+  ),
   command(ListBuilders, async (ctx, { project }) => {
     const specs = buildsOf(ctx.workspace).specs();
     const { steps } = chainOf(ctx.workspace);

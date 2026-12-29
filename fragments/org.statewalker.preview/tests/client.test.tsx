@@ -86,7 +86,7 @@ test("the panel frames the session origin, whose handler serves the output as th
   // our script first, then the page as it was built
   expect(await res?.text()).toBe('<script src="/_preview/frame.js"></script><p>hi</p>');
   expect(read).toHaveBeenCalledWith(`${WEB}/build/index.html`);
-  fireEvent.click(screen.getByText("Construire"));
+  fireEvent.click(screen.getByLabelText("Construire"));
   expect(run).toHaveBeenLastCalledWith("preview-alice", { name: "build", context: {} });
   // Reload draws a new frame
   await act(async () => fireEvent.click(screen.getByLabelText("Reload")));

@@ -12,6 +12,9 @@ export const ANSWERS = [
   "completions",
   "quickInfo",
   "definition",
+  "references",
+  "renames",
+  "format",
 ] as const;
 export type Answers = Pick<TypeScriptProject, (typeof ANSWERS)[number]>;
 

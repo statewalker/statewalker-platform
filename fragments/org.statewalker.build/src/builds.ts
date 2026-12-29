@@ -525,6 +525,9 @@ export class Builds {
           const engine = await this.#open(entry);
           entry.problems = [...(await problemsOf(engine, entry.spec.id)), ...this.#keptOut(entry)];
           this.#count(entry);
+          // what an earlier start of the runtime built is built
+          if (entry.info.state === "idle" && entry.outputs.size)
+            entry.info.state = entry.info.errors ? "failed" : "ok";
         } catch (e) {
           entry.info.error = failure(e);
         }

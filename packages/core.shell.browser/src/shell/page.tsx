@@ -120,12 +120,14 @@ import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import {
   chosenFor,
+  columnsTo,
   followMoves,
   homeInPlace,
   isWorkedIn,
   lastPane,
   moveEntries,
   moveTo,
+  opensBehind,
   oppositeOf,
   placingOrder,
   rememberChoice,
@@ -802,6 +804,7 @@ function Dock({
       api.addPanel({
         id,
         ...(half ? { initialWidth: half } : {}),
+        ...(opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
         component: "surface",
         title: titleOf(surfaceId, t, client),
         tabComponent: "surface",
@@ -819,6 +822,8 @@ function Dock({
       if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
         homePanel?.group.api.setSize({ width: homeWidth });
       sizeTo(api.getPanel(id), spot);
+      const added = api.getPanel(id);
+      if (added && !spot.editor && zoneOf(added) === "main") columnsTo(api);
     }
     for (const panel of api.panels)
       if (!ids.includes(panel.id)) {
