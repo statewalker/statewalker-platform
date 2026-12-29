@@ -238,6 +238,19 @@ test("a key typed in the text runs its tool; in a field only the note's own do",
   expect(tool("reading")?.pressed).toBe(true);
 });
 
+test("a key typed in a code block's field formats nothing of the note", async () => {
+  const { written } = await opened("# Para\n\n```js\none()\n```\n\nlast\n");
+  const content = screen.getByRole("textbox", { name: "Code" });
+  await act(async () => EditorView.findFromDOM(content)?.focus());
+  await act(async () =>
+    fireEvent.keyDown(content, { key: "2", code: "Digit2", ctrlKey: true, altKey: true }),
+  );
+  await act(async () => fireEvent.keyDown(content, { key: "b", code: "KeyB", ctrlKey: true }));
+  await later(400);
+  expect(written).toEqual([]);
+  expect(document.activeElement).toBe(content);
+});
+
 test("Mod-S in such a field saves what is typed there", async () => {
   const { written, action } = await opened(NOTE);
   const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown" });

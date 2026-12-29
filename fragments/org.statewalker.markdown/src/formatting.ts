@@ -47,26 +47,30 @@ const lines =
   (editor) => {
     const { state } = editor;
     const numbers = new Set<number>();
-    for (const { from, to } of state.selection.ranges)
-      for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++)
-        numbers.add(n);
+    for (const { from, to } of state.selection.ranges) {
+      const end = state.doc.lineAt(to);
+      // a whole line selected ends where the next one starts: that one is not selected
+      const last = to > from && to === end.from ? end.number - 1 : end.number;
+      for (let n = state.doc.lineAt(from).number; n <= last; n++) numbers.add(n);
+    }
     const all = [...numbers].map((n) => state.doc.line(n));
     const written = all.filter((line) => line.text.trim());
     const chosen = written.length ? written : all;
     const off = chosen.every((line) => is.test(line.text));
-    editor.dispatch({
-      changes: chosen.map((line, i) => {
+    const changes = state.changes(
+      chosen.map((line, i) => {
         const [, indent = "", had = ""] = lead.exec(line.text) ?? [];
         const from = line.from + indent.length;
         return { from, to: from + had.length, insert: off ? "" : mark(i + 1) };
       }),
+    );
+    editor.dispatch({
+      changes,
+      // what is typed next goes after the mark, also from the line's start
+      selection: state.selection.map(changes, 1),
       userEvent: "input",
       scrollIntoView: true,
     });
-    // an empty line begun: what is typed next goes after the mark
-    const { main } = editor.state.selection;
-    const line = editor.state.doc.lineAt(main.head);
-    if (main.empty && !written.length) editor.dispatch({ selection: { anchor: line.to } });
   };
 
 /** Puts a block under the line of the cursor, empty lines around it; the cursor goes to

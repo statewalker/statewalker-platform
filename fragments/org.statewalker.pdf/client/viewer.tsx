@@ -279,13 +279,15 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   const { asked, ask, moves } = useAsked<number>();
 
   const go = useCallback(
-    ({ page: pageNumber, y }: Place) =>
+    ({ page: pageNumber, y }: Place) => {
+      ask(undefined);
       scroll?.scrollToPage({
         pageNumber,
         ...(y ? { pageCoordinates: { x: 0, y } } : {}),
         behavior: "instant",
-      }),
-    [scroll],
+      });
+    },
+    [scroll, ask],
   );
 
   // turned pages are laid out anew: the reader stays on the page
@@ -376,8 +378,8 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         const n = headings.ids.indexOf(id);
         const place = bookmarks[n]?.place;
         if (!place) return;
-        ask(n);
         go(place);
+        ask(n);
       },
     }),
     [headings, active, bookmarks, ask, go],

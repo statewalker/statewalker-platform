@@ -390,7 +390,8 @@ function useLinkCard(links: Links, editor: RefObject<Editor | null>) {
 /** Whether a key goes to a field (a property, a code block) or to the note's text. */
 function typedIn(target: EventTarget): "field" | "text" | undefined {
   if (!(target instanceof HTMLElement)) return undefined;
-  if (target.closest("input, textarea")) return "field";
+  // a code block's field is a CodeMirror, whose content is editable as the note's is
+  if (target.closest("input, textarea, .cm-editor")) return "field";
   return target.closest("[contenteditable=true]") ? "text" : undefined;
 }
 

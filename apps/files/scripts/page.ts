@@ -48,6 +48,40 @@ function makePng(width: number, height: number): Buffer {
   ]);
 }
 
+/** A PDF of a page per name, each a bookmark of its outline; its readers find its objects without
+ * a table of them. */
+function bookmarkedPdf(names: readonly string[]): string {
+  const of = (i: number) => ({ page: 10 + 3 * i, text: 11 + 3 * i, mark: 12 + 3 * i });
+  const objects: [number, string][] = [
+    [1, "<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R >>"],
+    [
+      2,
+      `<< /Type /Pages /Kids [${names.map((_, i) => `${of(i).page} 0 R`).join(" ")}] /Count ${names.length} >>`,
+    ],
+    [
+      3,
+      `<< /Type /Outlines /First ${of(0).mark} 0 R /Last ${of(names.length - 1).mark} 0 R /Count ${names.length} >>`,
+    ],
+    [4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"],
+  ];
+  names.forEach((name, i) => {
+    const { page, text, mark } = of(i);
+    const stream = `BT /F1 24 Tf 72 720 Td (${name}) Tj ET`;
+    const next = i + 1 < names.length ? ` /Next ${of(i + 1).mark} 0 R` : "";
+    const previous = i ? ` /Prev ${of(i - 1).mark} 0 R` : "";
+    objects.push(
+      [
+        page,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${text} 0 R /Resources << /Font << /F1 4 0 R >> >> >>`,
+      ],
+      [text, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`],
+      [mark, `<< /Title (${name}) /Parent 3 0 R /Dest [${page} 0 R /Fit]${previous}${next} >>`],
+    );
+  });
+  const body = objects.map(([n, o]) => `${n} 0 obj\n${o}\nendobj\n`).join("");
+  return `%PDF-1.4\n${body}trailer\n<< /Root 1 0 R >>\n%%EOF\n`;
+}
+
 export async function filesPageChecks(
   connect: HostRun["connect"],
   { browser, page, open, origin }: HostPage,
@@ -240,6 +274,30 @@ export async function filesPageChecks(
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${root}data/browser-pdf.png` });
   await tab("paper.pdf").getByRole("button", { name: "Close", exact: true }).click(); // close it
+  // its outline marks the bookmark gone to, and follows the page's number
+  const parts = ["Part 1", "Part 2", "Part 3", "Part 4"];
+  await call("system.files/write", {
+    uri: "resource://notes/parts.pdf",
+    text: bookmarkedPdf(parts),
+  });
+  await row("parts.pdf").click();
+  await panel("editor:resource://notes/parts.pdf")
+    .locator('[data-page="1"] img')
+    .first()
+    .waitFor({ timeout: 30000 });
+  await call("system.workbench/outline", {});
+  const outlined = page.locator('[data-panel^="outline"]');
+  const read = (name: string) =>
+    outlined.locator('[role=treeitem][aria-selected="true"]', { hasText: name });
+  await outlined.getByRole("treeitem", { name: "Part 4" }).click();
+  await read("Part 4").waitFor();
+  const at = page.getByRole("textbox", { name: "Page" });
+  await at.fill("2");
+  await at.press("Enter");
+  await read("Part 2").waitFor();
+  console.log("   its outline marks the page read, gone to by a bookmark or by its number");
+  await closeAside("Outline");
+  await tab("parts.pdf").getByRole("button", { name: "Close", exact: true }).click();
 
   console.log("\n18. The files app in several states (data/files-*.png)");
   await call("system.files/write", {

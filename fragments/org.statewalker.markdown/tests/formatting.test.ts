@@ -76,3 +76,26 @@ test("the keys the menu shows are the editor's", () => {
   expect(view.state.doc.toString()).toBe("## one");
   view.destroy();
 });
+
+test("a whole line selected is that line only; what is typed next goes after the mark", () => {
+  const typed = (doc: string, id: string, from: number, to = from) => {
+    const view = new EditorView({
+      state: EditorState.create({ doc, selection: EditorSelection.single(from, to) }),
+    });
+    formatting(() => view)
+      .find((t) => t.id === id)
+      ?.run();
+    const formatted = view.state.doc.toString();
+    view.dispatch(view.state.replaceSelection("x"));
+    const text = view.state.doc.toString();
+    view.destroy();
+    return { formatted, text };
+  };
+  // Shift+Down selects up to the next line's start
+  expect(typed("one\ntwo\nthree", "heading-2", 0, 4).formatted).toBe("## one\ntwo\nthree");
+  expect(typed("one\ntwo\nthree", "bulleted-list", 0, 5).formatted).toBe("- one\n- two\nthree");
+  expect(typed("one", "heading-2", 0).text).toBe("## xone");
+  expect(typed("one", "quote", 0).text).toBe("> xone");
+  expect(typed("one", "heading-2", 2).text).toBe("## onxe");
+  expect(typed("", "bulleted-list", 0).text).toBe("- x");
+});

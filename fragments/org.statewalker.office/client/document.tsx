@@ -174,6 +174,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   const go = useCallback(
     (to: number) => {
       if (!scroller) return;
+      ask(undefined);
       setPage(to);
       const find = () => scroller.querySelector<HTMLElement>(`${PAGE}[data-index="${to - 1}"]`);
       const reveal = (element: HTMLElement) =>
@@ -191,7 +192,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
         }),
       );
     },
-    [scroller, count],
+    [scroller, count, ask],
   );
 
   const { nodes } = editor.model;
@@ -216,12 +217,13 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   const goTo = useCallback(
     ({ section }: DocumentPlace) => {
       if (section === undefined || !scroller) return;
+      ask(undefined);
       const start = sectionStart(nodes, section);
       if (start === "start") scroller.scrollTo({ top: 0 });
       else if (start === "end") scroller.scrollTo({ top: scroller.scrollHeight });
       else if (start !== undefined) showParagraph(scroller, start, nodes.length);
     },
-    [nodes, scroller],
+    [nodes, scroller, ask],
   );
   const viewing = useViewTools(t, {
     strip: { on: strip, onChange: setStrip },
