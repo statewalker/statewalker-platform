@@ -1,6 +1,7 @@
 // The workbench's view objects:
 //
-//   workbench (one per workspace)  data: menus (the menu bar's menus, the status bar's and the
+//   workbench (one per workspace)  data: menus (each item with the `access` its command asks for;
+//            the menu bar's menus, the status bar's and the
 //            activity bar's items, and every other menu, for the views whose context menus name
 //            them), the dialog on show, notifications, focus
 //            (the view last brought to the front: { id, n }, n counting requests), and
@@ -17,7 +18,8 @@
 //            dialog is one anyone connected answers: a dialog `answeredBy` a member shows in
 //   dialogs (one per member, `params.user`: served to that member alone, #328)  data: dialog (the
 //            oldest waiting for them), notifications (their own, #415), focus (the
-//            view last brought to the front on one of their pages, `page`); actions: answer {id,
+//            view last brought to the front on one of their pages, `page`), level (what they may
+//            do here: the page leaves out the menu items above it); actions: answer {id,
 //            choice, values}, run {command, args}, dismiss {id}. The page draws it as a modal
 //            (`WorkbenchDialog`) and toasts, not as a panel.
 //   settings (open while the settings dialog shows)  data: groups (the settings groups as a tree,
@@ -60,7 +62,7 @@ import {
   Workbench,
   WorkbenchChanged,
 } from "./api.js";
-import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
+import { DIALOGS_TYPE, levelOf, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
@@ -123,9 +125,28 @@ async function workOnFile(ctx: Ctx, id: string): Promise<void> {
   if (project) stateOf(ctx).workOn(project.uri, callerOf(ctx) ?? "");
 }
 
-/** The member a view is for (`params.user`), or undefined. */
-const memberOf = (object: { params: Record<string, unknown> }) =>
-  typeof object.params.user === "string" && object.params.user ? object.params.user : undefined;
+/** Runs a menu item's or a button's command as the action's caller, WITHOUT waiting for it: the
+ * view it opened comes to the front on their page, its failure becomes a notification of theirs.
+ * `show`: what it answers is shown too, when it opens no view. */
+function start(input: Record<string, unknown>, ctx: Ctx): void {
+  const state = stateOf(ctx);
+  const command = String(input.command);
+  const args = (input.args ?? {}) as object;
+  const shown = async (result: unknown) => {
+    const { caller } = ctx;
+    const views = input.show ? ctx.get(Views) : undefined;
+    const opened = !!(result as { surfaceId?: unknown } | null)?.surfaceId;
+    if (!views?.show || opened) return result;
+    const call = { command, args, result, ...(caller ? { caller } : {}) };
+    const surfaceId = await views.show(call, { zone: "main" });
+    return surfaceId ? { surfaceId } : result;
+  };
+  void ctx.runtime
+    .run(byId(command), args)
+    .then(shown)
+    .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
+    .catch((e) => state.notify("error", message(e), told(ctx)));
+}
 
 /** The user an action runs as (none: the runtime's own). */
 const callerOf = (ctx: Ctx) =>
@@ -227,24 +248,7 @@ export const views = () => [
     components: () => [{ id: "root", component: "Workbench" }],
     actions: {
       async run({ input, ctx }) {
-        const state = stateOf(ctx);
-        const command = String(input.command);
-        const args = (input.args ?? {}) as object;
-        // `show`: what it answers is shown too, when it opens no view
-        const shown = async (result: unknown) => {
-          const { caller } = ctx;
-          const views = input.show ? ctx.get(Views) : undefined;
-          const opened = !!(result as { surfaceId?: unknown } | null)?.surfaceId;
-          if (!views?.show || opened) return result;
-          const call = { command, args, result, ...(caller ? { caller } : {}) };
-          const surfaceId = await views.show(call, { zone: "main" });
-          return surfaceId ? { surfaceId } : result;
-        };
-        void ctx.runtime
-          .run(byId(command), args)
-          .then(shown)
-          .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
-          .catch((e) => state.notify("error", message(e), told(ctx)));
+        start(input, ctx);
       },
       fill,
       answer,
@@ -264,7 +268,7 @@ export const views = () => [
   viewType({
     type: DIALOGS_TYPE,
     on: [DialogsChanged],
-    data: ["dialog", "onPages", "notifications", "focus", "moves"],
+    data: ["dialog", "onPages", "notifications", "focus", "moves", "level"],
     async load(object, ctx) {
       const user = object.params.user;
       const state = stateOf(ctx);
@@ -274,11 +278,14 @@ export const views = () => [
       object.data.notifications = member ? state.notificationsOf(member) : [];
       object.data.focus = member ? state.focusedOf(member) : null;
       object.data.moves = member ? state.movesOf(member) : [];
+      object.data.level = member ? (levelOf(ctx.runtime, member) ?? null) : null;
     },
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
     // for those who only read too: what a text shows is drawn (`fill` runs reading commands
-    // alone), and their views follow the project of the file in front of them
-    readerActions: ["fill", "activate"],
+    // alone), their views follow the project of the file in front of them, and the menus' reading
+    // commands run from here, the workbench object taking no action of theirs: the runtime
+    // refuses them every other command, and what one asks or tells them is theirs alone
+    readerActions: ["fill", "activate", "run", "answer", "dismiss"],
     actions: {
       answer,
       fill,
@@ -286,14 +293,10 @@ export const views = () => [
       async activate({ input, ctx }) {
         if (input.id) await workOnFile(ctx, String(input.id));
       },
-      // a notification's button: its command, run as whoever clicks it (the member); its
-      // failure is theirs alone
-      async run({ input, ctx, object }) {
-        const state = stateOf(ctx);
-        void ctx.runtime
-          .run(byId(String(input.command)), (input.args ?? {}) as object)
-          .then((output) => state.focusOutput(output, { user: callerOf(ctx), page: input.page }))
-          .catch((e) => state.notify("error", message(e), { user: memberOf(object) }));
+      // a notification's button, and a menu item of a member who only reads: its command, run as
+      // whoever clicks it (the member)
+      async run({ input, ctx }) {
+        start(input, ctx);
       },
       async dismiss({ input, ctx, object }) {
         const user = object.params.user;

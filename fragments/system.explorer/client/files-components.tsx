@@ -25,8 +25,10 @@ import {
   type MenuItem,
   menuEntries,
   openOpposite,
+  runCommand,
   runOn,
   showOpposite,
+  useAllowed,
   useCoarse,
   useContextMenu,
   useDrop,
@@ -403,12 +405,11 @@ function Tools({
     items: PointMenuEntry[];
   }>();
   const labels: Json = model.labels ?? {};
-  const items: MenuItem[] = model.toolbar ?? [];
+  const items: MenuItem[] = useAllowed(client, model.toolbar as MenuItem[] | undefined);
   const button = (item: MenuItem) => !!item.icon && !item.group;
   const perform = (item: MenuItem) =>
     void (
-      runPageItem(item) ||
-      runOn(client, surfaceId, "run", { command: item.command, args: item.args })
+      runPageItem(item) || runCommand(client, surfaceId, { command: item.command, args: item.args })
     );
   const popup = (e: React.MouseEvent, label: string, entries: PointMenuEntry[]) => {
     const r = e.currentTarget.getBoundingClientRect();

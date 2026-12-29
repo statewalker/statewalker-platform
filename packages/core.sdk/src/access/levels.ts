@@ -30,6 +30,9 @@ export const roleOf = (level: Level): Role => LEVEL_ROLE[level];
 
 const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
 
+/** Whether who holds `level` may do what `needs` asks for. */
+export const levelCovers = (level: Level, needs: Level): boolean => RANK[level] >= RANK[needs];
+
 /** How a person's key is written as a principal (./sign-in `principalOf`). No name has a colon. */
 export const KEY_PREFIX = "key:";
 
