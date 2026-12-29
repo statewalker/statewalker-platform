@@ -29,6 +29,7 @@ import {
   isRuntimeEvent,
   type LayoutView,
   type RuntimeLink,
+  shownPath,
 } from "@statewalker/core.sdk";
 import { deviceLinkIn, inviteIn } from "@statewalker/core.sdk/access/sign-in";
 import type { ClientModule } from "@statewalker/core.sdk/client";
@@ -133,6 +134,7 @@ import {
   workedIn,
   zoneOf,
 } from "./dock.js";
+import { refuseStrayFiles } from "./dropped.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
@@ -232,7 +234,7 @@ const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientS
   // a file of another project than the home one says which
   const m = surfaceId.match(/^editor:resource:\/\/([^/]+)\/([^#]+)(?:#.*\/(.*))?$/);
   return m
-    ? `${m[2]}${m[1] !== HOME_PROJECT ? ` · ${m[1]}` : ""}${m[3] ? ` · ${m[3]}` : ""}`
+    ? `${shownPath(`resource://${m[2]}`).slice(1)}${m[1] !== HOME_PROJECT ? ` · ${m[1]}` : ""}${m[3] ? ` · ${m[3]}` : ""}`
     : surfaceId;
 };
 
@@ -1558,6 +1560,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
         .catch(() => undefined);
     if (again) viewStates.tellAll();
   });
+  refuseStrayFiles();
   // closed or loaded again, it says so; one shown again from the browser's memory is back
   addEventListener("pagehide", () => pageTabs.leave());
   addEventListener("pageshow", (e) => {

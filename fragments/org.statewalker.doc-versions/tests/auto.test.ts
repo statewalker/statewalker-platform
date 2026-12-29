@@ -32,7 +32,11 @@ async function withDocument() {
     (await t.ok<{ versions: Version[] }>(t.alice, ListVersions, { uri })).versions;
   /** The runtime writes the document (a page's upload): the change stream reports it. */
   const upload = (name: string, text: string) =>
-    t.ok(t.alice, Upload, { uri: "resource://p", files: [{ name, base64: base64(docx(text)) }] });
+    t.ok(t.alice, Upload, {
+      uri: "resource://p",
+      files: [{ name, base64: base64(docx(text)) }],
+      onClash: "replace",
+    });
   return { ...t, dir, versionsOf, upload };
 }
 

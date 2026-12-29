@@ -619,6 +619,18 @@ export const ConfigureDefaultEditor = command("configure-default-editor", {
 
 // ---- creating, renaming, deleting -----------------------------------------------------------
 
+/** What putting files into a folder may fail with. */
+const uploading = {
+  ...storage,
+  ...asking,
+  "no-project": NoProject,
+  "not-a-folder": NotAFolder,
+  "not-a-name": NotAName,
+} as const;
+const UploadFolders = optional(
+  s.array(s.string()),
+  'Folders to make, also with no file in them ("photos/empty")',
+);
 /** Writes files into the folder at `uri` (a file's: its folder; none: the selection's). The page's
  * Upload item picks them and sends each as base64. */
 export const Upload = command("upload", {
@@ -627,11 +639,29 @@ export const Upload = command("upload", {
     uri: Target("The folder (a file's: its folder); the selection's when absent"),
     files: described(
       s.array(s.object({ name: s.string(), base64: s.string() })),
-      "The files: each its name and its bytes as base64",
+      'The files: each its name, or its path in the folder ("photos/a.jpg"), and its bytes as base64',
     ),
+    folders: UploadFolders,
+    onClash: OnClashSchema,
   }),
   output: s.object({ uris: s.array(s.string()) }),
-  errors: { ...storage, "no-project": NoProject },
+  errors: uploading,
+});
+/** The name each file or folder of an upload gets in the folder: what is there already is asked
+ * about once for all. For a page that then sends the files in several uploads. */
+export const PlaceFiles = command("place-files", {
+  title: "Names for an upload",
+  input: s.strict({
+    uri: Target("The folder (a file's: its folder); the selection's when absent"),
+    files: described(s.array(s.string()), "The files' names or paths in the folder"),
+    folders: UploadFolders,
+    onClash: OnClashSchema,
+  }),
+  output: s.object({
+    folder: s.string(),
+    names: s.record(s.string()),
+  }),
+  errors: uploading,
 });
 /** A file's name and bytes (base64), which the page's Download item saves. */
 export const Download = command("download", {

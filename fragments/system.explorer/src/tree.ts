@@ -13,7 +13,7 @@ import {
   StorageTypes,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { kindOf, locate, nameOf, within } from "./paths.js";
+import { childUri, kindOf, locate, nameOf, within } from "./paths.js";
 
 /** The top of the tree. */
 export const TOP = "";
@@ -111,7 +111,7 @@ export async function listTree(workspace: Workspace, folder: string): Promise<Li
   const entries = new Map<string, Entry>();
   try {
     for await (const e of at.files.list(at.path)) {
-      const uri = `${folder}/${e.name}`;
+      const uri = childUri(folder, e.name);
       if (own.has(uri)) continue;
       entries.set(uri, {
         uri,

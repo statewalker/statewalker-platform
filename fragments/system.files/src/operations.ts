@@ -10,7 +10,6 @@ import {
   type Ctx,
   command,
   fail,
-  fromBase64,
   mountPointOf,
   parseUri,
   Settings,
@@ -43,6 +42,7 @@ import {
   OpenResource,
   OpenWith,
   Paste,
+  PlaceFiles,
   Rename,
   ShowFile,
   Unmount,
@@ -66,6 +66,7 @@ import { Refusal, refusing, resourceAt } from "./failures.js";
 import { movesOf } from "./moves.js";
 import { ask, childUri, isRoot, kindOf, locate, nameOf, parentUri, transfer } from "./ops.js";
 import { changeMount, secretsOf } from "./storages.js";
+import { incomingOf, place, writeAll } from "./uploads.js";
 
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
@@ -510,17 +511,26 @@ export const operations = () => [
 
   command(
     Upload,
-    refusing(Upload, async (ctx, { uri, files }) => {
+    refusing(Upload, async (ctx, { uri, files, folders = [], onClash }) => {
       const folder = await folderOf(ctx, uri);
-      const uris: string[] = [];
-      for (const file of files) {
-        const target = childUri(folder, file.name);
-        ctx.get(Access).assert(target, "write", ctx);
-        await resourceAt(ctx.workspace, target).require(FileContent).write(fromBase64(file.base64));
-        uris.push(target);
-      }
-      if (uris[0]) await reveal(ctx, uris[0]);
+      const incoming = incomingOf(
+        files.map((f) => f.name),
+        folders,
+      );
+      const names = await place(ctx, folder, incoming, onClash);
+      const uris = await writeAll(ctx, folder, files, folders, names);
+      // the first of them in the folder: a file, or the folder it came in
+      const first = Object.values(names)[0];
+      if (first) await reveal(ctx, locate(ctx, childUri(folder, first)).uri);
       return { uris };
+    }),
+  ),
+
+  command(
+    PlaceFiles,
+    refusing(PlaceFiles, async (ctx, { uri, files, folders, onClash }) => {
+      const folder = await folderOf(ctx, uri);
+      return { folder, names: await place(ctx, folder, incomingOf(files, folders), onClash) };
     }),
   ),
 

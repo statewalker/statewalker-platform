@@ -74,6 +74,7 @@ test("saving from the view; the view goes stale when its document changes", asyn
     {
       uri: "resource://p",
       files: [{ name: "report.docx", base64: base64(docx("Third")) }],
+      onClash: "replace",
     },
   );
   await tab.until(() => (tab.model(surfaceId) as Json)?.stale > 0);
