@@ -17,6 +17,7 @@ import { s } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
 import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragment.build/builder";
 import {
+  type Deploy,
   ID,
   KEPT_DAYS,
   KEPT_VERSIONS,
@@ -30,6 +31,7 @@ import {
   type ScriptRunDetails,
   ScriptsChanged,
   type ScriptsState,
+  type ScriptsVersion,
 } from "./api.js";
 import { bundleScripts, type Pins } from "./bundling.js";
 import {
@@ -57,6 +59,8 @@ interface Version {
   /** When it was built (ms). */
   at: number;
   files: string[];
+  /** The git commit it was built from, once known. */
+  commit?: string;
 }
 
 /** What a project's instance keeps besides its runs. */
@@ -67,6 +71,8 @@ const state = {
   versions: s.json<Version[]>({ type: "array" }, { default: [] }),
   /** The version in use. */
   inUse: s.string({ default: "" }),
+  /** What the last good build made: building the same again puts nothing in use. */
+  built: s.string({ default: "" }),
   /** The versions of the packages it was built with. */
   pins: s.json<Pins>({ type: "object" }, { default: {} }),
 };
@@ -109,7 +115,7 @@ const runOf = (row: Record<string, unknown>): ScriptRun => ({
 });
 
 /** The runs of this process, by the instance's name and the run's id. */
-const running = new Map<string, { its: RunningScript; ended: Promise<void> }>();
+const running = new Map<string, { its: RunningScript; ended: Promise<void>; version: string }>();
 const nameOf = (ctx: Ctx, run: string) => `${ctx.appRuntime}:${ctx.key}/${run}`;
 
 /** Ends the runs that another process, stopped since, left unfinished. */
@@ -180,15 +186,40 @@ const textOf = async (ctx: Ctx, path: string) => {
   return text;
 };
 
-/** What the builder asks of a project's instance, as the runtime. */
+const told = (ctx: Ctx, { id, at, commit }: Version): ScriptsVersion => ({
+  id,
+  at,
+  ...(commit && { commit }),
+  used: id === ctx.state.get("inUse"),
+});
+
+/** Keeps `versions`, the newest first: the last ones, the one in use and those that run. */
+async function keep(ctx: Ctx, versions: Version[]): Promise<void> {
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  const needed = new Set([ctx.state.get("inUse")]);
+  for (const [name, { version }] of running) if (name.startsWith(mine)) needed.add(version);
+  const kept = versions.filter(({ id }, i) => i < KEPT_VERSIONS || needed.has(id));
+  ctx.state.put("versions", kept);
+  if (kept.length === versions.length) return;
+  const storage = await ctx.files(VERSIONS);
+  for (const old of versions.filter((v) => !kept.includes(v))) {
+    await storage.remove(`/${old.id}.js`);
+    await storage.remove(`/${old.id}.js.map`);
+  }
+}
+
+/** What the runtime asks of a project's instance: the builder, and what follows its commits. */
 export interface BuildApi {
-  /** Bundles the scripts of project `uri`, its files lent under `files`; a good bundle is in use
-   * from then on. */
+  /** Bundles the scripts of project `uri`, its files lent under `files`. A good bundle is a version,
+   * in use from then on with `deploy` "save". */
   build(
     uri: string,
     files: string,
     scripts: string[],
+    deploy: Deploy,
   ): Promise<{ version?: string; problems: Problem[] }>;
+  /** `version` was built from the files of `commit`. */
+  committed(version: string, commit: string): Promise<void>;
 }
 
 /** What a script's run asks of its project's data instance. */
@@ -238,7 +269,7 @@ const methods = {
     if (data && isDataKey(ctx.key)) await imported(ctx, data, fromBase64);
   },
 
-  build: async (ctx, uri, files, scripts) => {
+  build: async (ctx, uri, files, scripts, deploy) => {
     const { state } = ctx;
     const bundled = await bundleScripts(lentFiles(ctx.ask, files), scripts, state.get("pins"));
     const { built, problems } = bundled;
@@ -247,7 +278,8 @@ const methods = {
     const id = await hashOf(code);
     state.put("project", uri);
     state.put("pins", pins);
-    if (id === state.get("inUse")) return { version: id, problems };
+    // the same again: an earlier version that a person put in use stays
+    if (id === state.get("built")) return { version: id, problems };
     const storage = await ctx.files(VERSIONS);
     await writeBytes(storage, `${id}.js`, code);
     await writeBytes(storage, `${id}.js.map`, map);
@@ -255,14 +287,34 @@ const methods = {
       { id, at: Date.now(), files: scripts },
       ...state.get("versions").filter((v) => v.id !== id),
     ];
-    state.put("versions", all.slice(0, KEPT_VERSIONS));
-    state.put("inUse", id);
-    for (const old of all.slice(KEPT_VERSIONS)) {
-      await storage.remove(`/${old.id}.js`);
-      await storage.remove(`/${old.id}.js.map`);
-    }
+    state.put("built", id);
+    if (deploy === "save") state.put("inUse", id);
+    await keep(ctx, all);
     announce(ctx);
     return { version: id, problems };
+  },
+
+  committed: (ctx, version, commit): void => {
+    const versions = ctx.state.get("versions");
+    if (!versions.some((v) => v.id === version && !v.commit)) return;
+    ctx.state.put(
+      "versions",
+      versions.map((v) => (v.id === version ? { ...v, commit } : v)),
+    );
+    announce(ctx);
+  },
+
+  versions: (ctx) => ctx.state.get("versions").map((v) => told(ctx, v)),
+
+  use: (ctx, version) => {
+    const all = ctx.state.get("versions");
+    const wanted = version === undefined ? all[0] : all.find((v) => v.id === version);
+    if (!wanted) return failed("no-version", { version: version ?? "" });
+    if (wanted.id !== ctx.state.get("inUse")) {
+      ctx.state.put("inUse", wanted.id);
+      announce(ctx);
+    }
+    return told(ctx, wanted);
   },
 
   state: (ctx): ScriptsState => {
@@ -285,7 +337,7 @@ const methods = {
     const host = scriptsHost(loader);
     if (host !== "on" || !loader) return failed(host === "off" ? "off" : "none", {});
     const version = inUse(ctx);
-    if (!version) return failed("not-built", {});
+    if (!version) return failed(ctx.state.get("built") ? "not-used" : "not-built", {});
     if (!version.files.includes(file)) return failed("no-script", { file });
     settle(ctx);
     forget(ctx);
@@ -334,7 +386,7 @@ const methods = {
         running.delete(name);
         announce(ctx);
       });
-    running.set(name, { its, ended });
+    running.set(name, { its, ended, version: version.id });
     announce(ctx);
     return details(ctx, id) as ScriptRunDetails;
   },

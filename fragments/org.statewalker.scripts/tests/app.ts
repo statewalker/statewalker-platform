@@ -7,6 +7,8 @@ import build from "@statewalker/fragment.build";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
+import git from "@statewalker/fragment.git";
+import { server as gitServer } from "@statewalker/fragment.git/server";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -27,7 +29,14 @@ export async function start(
 ) {
   const scripts = await fragmentPackage(new URL("..", import.meta.url));
   const app = await testApplication(
-    [l10n, workbench, withServer(files, filesServer), withServer(build, buildServer), scripts],
+    [
+      l10n,
+      workbench,
+      withServer(files, filesServer),
+      withServer(build, buildServer),
+      withServer(git, gitServer),
+      scripts,
+    ],
     // created here, with a mount
     { owner: "alice", again: true, settings },
   );

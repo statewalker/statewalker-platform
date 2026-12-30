@@ -64,5 +64,15 @@
   "menus.view.org.statewalker.scripts/show-data": "Daten der Skripte",
   "error.writes": "Diese Anweisung schreibt: Dafür gibt es den Befehl, der die Daten ändert",
   "error.no-blob": "Kein Blob „{key}“",
-  "error.bad-sql": "Die Anweisung ist fehlgeschlagen: {reason}"
+  "error.bad-sql": "Die Anweisung ist fehlgeschlagen: {reason}",
+  "versions.title": "Versionen",
+  "versions.newer": "Eine neuere Version wartet darauf, verwendet zu werden.",
+  "versions.usenewest": "Verwenden",
+  "versions.used": "In Gebrauch",
+  "versions.use": "Verwenden",
+  "versions.commit": "Commit {commit}",
+  "versions.save": "Jedes Speichern sofort verwenden",
+  "error.no-version": "Keine Version „{version}“",
+  "error.not-used": "Von den Skripten von „{project}“ ist noch keine Version in Gebrauch: Wählen Sie eine",
+  "error.bad-manifest": "Das Manifest des Projekts ist beschädigt: Es muss von Hand berichtigt werden"
 }

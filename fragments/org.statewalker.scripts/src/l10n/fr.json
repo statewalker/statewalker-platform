@@ -64,5 +64,15 @@
   "menus.view.org.statewalker.scripts/show-data": "Données des scripts",
   "error.writes": "Cette instruction écrit : elle demande la commande qui modifie les données",
   "error.no-blob": "Aucun blob « {key} »",
-  "error.bad-sql": "L’instruction a échoué : {reason}"
+  "error.bad-sql": "L’instruction a échoué : {reason}",
+  "versions.title": "Versions",
+  "versions.newer": "Une version plus récente attend d’être utilisée.",
+  "versions.usenewest": "L’utiliser",
+  "versions.used": "Utilisée",
+  "versions.use": "Utiliser",
+  "versions.commit": "Commit {commit}",
+  "versions.save": "Utiliser chaque enregistrement aussitôt",
+  "error.no-version": "Aucune version « {version} »",
+  "error.not-used": "Aucune version des scripts de « {project} » n’est encore utilisée : choisissez-en une",
+  "error.bad-manifest": "Le manifeste du projet est endommagé : il faut le corriger à la main"
 }

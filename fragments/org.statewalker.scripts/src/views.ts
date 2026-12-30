@@ -15,13 +15,16 @@ import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ListRuns,
   ListScripts,
+  ListVersions,
   ReadRun,
   SCRIPTS_PANEL,
   SCRIPTS_TYPE,
   ScriptsChanged,
+  SetDeploy,
   ShowData,
   StopRun,
   scriptsView,
+  UseVersion,
 } from "./api.js";
 import { scriptProjects, startAlone, whose } from "./commands.js";
 import { TEXTS } from "./texts.js";
@@ -57,17 +60,23 @@ async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> 
   const run = ctx.runtime.run.bind(ctx.runtime);
   const projects = (await scriptProjects(ctx)).map(({ uri, name }) => ({ uri, name }));
   const project = (projects.find((p) => p.uri === shown.project) ?? projects[0])?.uri;
-  const none = { projects, project: "", scripts: [], runs: [], file: "", run: null, host: "on" };
+  const none = {
+    ...{ projects, project: "", scripts: [], runs: [], file: "", run: null, host: "on" },
+    ...{ versions: [], deploy: "save" },
+  };
   if (!project) return none;
   const { host, scripts } = await run(ListScripts, { project });
+  const { versions, deploy } = await run(ListVersions, { project });
   const file = (scripts.find((s) => s.file === shown.file) ?? scripts[0])?.file;
-  if (!file) return { ...none, project, host };
+  if (!file) return { ...none, project, host, versions, deploy };
   const { runs } = await run(ListRuns, { project, file, limit: 20 });
   const id = (runs.find((r) => r.id === shown.run) ?? runs[0])?.id;
   return {
     projects,
     project,
     host,
+    versions,
+    deploy,
     scripts,
     file,
     runs,
@@ -140,6 +149,8 @@ export const views = (): Contribution[] => {
         "projects",
         "project",
         "host",
+        "versions",
+        "deploy",
         "scripts",
         "file",
         "runs",
@@ -168,6 +179,17 @@ export const views = (): Contribution[] => {
         }),
         stop: acting(async (ctx, shown) => {
           await ctx.runtime.run(StopRun, { project: shown.project, run: shown.run ?? "" });
+          return shown;
+        }),
+        use: acting(async (ctx, shown, { version }) => {
+          await ctx.runtime.run(UseVersion, { project: shown.project, version: String(version) });
+          return shown;
+        }),
+        deploy: acting(async (ctx, shown, { deploy }) => {
+          await ctx.runtime.run(SetDeploy, {
+            project: shown.project,
+            deploy: deploy === "hand" ? "hand" : "save",
+          });
           return shown;
         }),
         /** Opens the Data view of the project shown. */
