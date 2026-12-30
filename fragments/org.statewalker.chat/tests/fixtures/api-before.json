@@ -110,6 +110,11 @@
         "title": {
           "type": "string",
           "description": "Its title; none: its first message's"
+        },
+        "draft": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "A message written for its user, who sends it, changes it or not"
         }
       },
       "required": [],

@@ -9,6 +9,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { command, commandToken, defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
+import { viewStateId } from "@statewalker/core.sdk/views";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { Questions, type SessionEvent, Transcripts } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
@@ -27,6 +28,7 @@ import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   DeleteSession,
+  DRAFT,
   FindFiles,
   FindSessions,
   LastChat,
@@ -227,6 +229,18 @@ test("opening a session's view again brings it to the front, as a file's editor 
   await run(OpenSession, { id });
   await tab.until(() => tab.model("workbench").focus.n > first);
   expect(tab.model("workbench").focus.id).toBe(surfaceId);
+});
+
+test("a new session opens with a message written for its user, and nothing sent", async () => {
+  const { app, run } = await chatRuntime();
+  const tab = new Subscriber("test", await app.connect());
+  const { id, surfaceId } = await run(NewSession, { draft: "Correct this:\n- a.ts:3" });
+  const kept = viewStateId("test", surfaceId);
+  await tab.until(() => tab.model(kept)?.state?.[DRAFT]);
+  expect(tab.model(kept).state).toEqual({ [DRAFT]: "Correct this:\n- a.ts:3" });
+  expect((await run(SessionHistory, { id })).events).toEqual([]);
+  const other = await run(NewSession);
+  expect(tab.model(viewStateId("test", other.surfaceId))).toBeUndefined();
 });
 
 /** A fragment that suggests these questions. */

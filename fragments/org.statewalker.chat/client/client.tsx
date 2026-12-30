@@ -45,6 +45,7 @@ import { createPortal } from "react-dom";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
+  DRAFT,
   FindFiles,
   type FoundSession,
   SESSIONS_VIEW_PREFIX,
@@ -342,7 +343,7 @@ export function ChatSession(view: ComponentProps) {
   const silent = model.silent as { why: string; settings: boolean } | null | undefined;
   // what is typed and not sent; and, for a view drawn again, what waited to be: it is not sent by
   // itself then, as another page of its member may start from it too
-  const [draft, keepDraft] = useViewState(surfaceId, "text", "");
+  const [draft, keepDraft] = useViewState(surfaceId, DRAFT, "");
   const [text, setText] = useState(draft);
   const [failed, setFailed] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);

@@ -29,6 +29,7 @@ import {
   type ChatSession,
   Chats,
   DeleteSession,
+  DRAFT,
   FindFiles,
   FindSessions,
   ID,
@@ -172,8 +173,17 @@ const openSession = async (ctx: Ctx, id: string) => {
 export const commands = () => [
   command(
     NewSession,
-    async (ctx, { title }) => {
+    async (ctx, { title, draft }) => {
       const session = await ctx.get(Chats).create(whose(ctx), (title ?? "").trim(), Date.now());
+      // as what they typed there and did not send: its view starts from it
+      if (draft)
+        await ctx
+          .get(Views)
+          .keepState?.(
+            sessionView(whose(ctx), session.id),
+            { [DRAFT]: draft },
+            ctx.caller ? { caller: ctx.caller } : {},
+          );
       return { id: session.id, ...(await openSession(ctx, session.id)) };
     },
     { menu: { menu: "file", group: "new", order: 3, key: "Ctrl+Alt+C" } },
