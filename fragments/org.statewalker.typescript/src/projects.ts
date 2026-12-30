@@ -44,7 +44,7 @@ const MAX_OWN = 16_000_000;
 export const PACKAGE_TYPES = "package-types";
 /** The questions answered at once with the types there are; the others wait a while for those of
  * the packages a file imports. */
-const AT_ONCE = new Set<keyof Answers>(["symbols", "completions", "format"]);
+const AT_ONCE = new Set<keyof Answers>(["symbols", "completions", "format", "signatures"]);
 const WAIT = 6000;
 
 const kept = new WeakMap<Workspace, Map<string, Promise<Snapshot>>>();

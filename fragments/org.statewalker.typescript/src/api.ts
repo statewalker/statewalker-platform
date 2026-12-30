@@ -95,6 +95,18 @@ export interface Reference extends Place {
   text: string;
 }
 
+/** A call being typed: what may be called, and the parameter at the position. */
+export interface SignatureHelp {
+  signatures: {
+    label: string;
+    documentation?: string;
+    /** Each parameter's place in `label`. */
+    parameters: { label: [from: number, to: number]; documentation?: string }[];
+  }[];
+  active: number;
+  parameter: number;
+}
+
 /** A change of a text: what is between two offsets becomes `text`. */
 export interface TextEdit {
   from: number;
@@ -315,4 +327,24 @@ export const FormatText = command("format", {
   input: FileInput,
   output: s.object({ edits: Edits }),
   errors,
+});
+
+/** A request of the Language Server Protocol about one file: how an editor that speaks it (the
+ * page's, by `commandTransport` of system.files/language-server) works with this service. It keeps
+ * nothing between two requests: each brings the text it is about. ./lsp.ts says which it answers. */
+export const LanguageServerRequest = command("lsp", {
+  title: "Language Server Request",
+  access: "read",
+  input: {
+    ...FileInput,
+    method: s.string({ description: "The protocol's method: textDocument/hover" }),
+    params: s.optional(s.unknown({ description: "The method's parameters" })),
+  },
+  output: s.object({
+    result: s.optional(s.unknown({ description: "The method's result; none for null" })),
+  }),
+  errors: {
+    ...errors,
+    "no-method": s.object({ method: s.string() }, { description: "{method} is not answered" }),
+  },
 });
