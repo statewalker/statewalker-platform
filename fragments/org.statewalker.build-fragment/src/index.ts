@@ -8,10 +8,12 @@
 import { adapter, childUri, defineFragment, provide } from "@statewalker/core.sdk";
 import { Build, Builder, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
+import { ModuleTypes } from "@statewalker/fragment.typescript/api";
 import { BUILDS_FOLDER, FragmentBuilds, FragmentStart } from "@statewalker/system.fragments/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { type BuilderState, ID, NewFeature, State, type Store } from "./api.js";
 import { commands } from "./commands.js";
+import names from "./generated/type-names.js";
 import { featureHelp } from "./help.js";
 import { pipeline } from "./pipeline.js";
 import type { server } from "./server.js";
@@ -45,6 +47,14 @@ export default defineFragment({
         run: (code) => runtime.server.run(code),
         styles: (files, ...asked) => lend(files, (from) => runtime.server.styles(from, ...asked)),
       };
+    }),
+    // the platform's own packages are in no registry: their types come from what it builds against
+    provide(ModuleTypes, {
+      level: "workspace",
+      create: () => ({
+        package: names,
+        files: async (name) => (await import("./generated/types.js")).default[name] ?? {},
+      }),
     }),
     provide(Builder, {
       level: "workspace",
