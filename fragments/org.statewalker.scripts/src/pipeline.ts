@@ -10,6 +10,8 @@ import { type BuildTarget, PROBLEMS, type Problem, SOURCES } from "@statewalker/
 import { hearing, readText, reportProblems } from "@statewalker/fragment.build/builder";
 import type { BuilderDef } from "@statewalker/webrun-builder";
 import type { FilesApi } from "@statewalker/webrun-files";
+import { ID } from "./api.js";
+import { clashes } from "./loaders.js";
 
 const SCRIPTS = "scripts";
 const VERSIONS = "versions";
@@ -58,7 +60,12 @@ export function pipeline(target: BuildTarget, build: BuildScripts): BuilderDef[]
         const heard = new Set<string>();
         try {
           const { version, problems } = await build(hearing(target.files, heard), scripts);
-          reportProblems(ctx, BUNDLE, problems);
+          const files = hearing(target.files, heard);
+          const twice = await clashes(scripts, async (path) => files.exists(`/${path}`));
+          reportProblems(ctx, BUNDLE, [
+            ...problems,
+            ...twice.map((c) => ({ builder: ID, severity: "warning" as const, ...c })),
+          ]);
           if (version) ctx.emit(VERSIONS, "in-use", version);
         } finally {
           // what esbuild read, or looked for, is what this task depends on

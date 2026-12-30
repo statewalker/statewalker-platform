@@ -41,5 +41,7 @@ Limits: a run ends after the time that the settings say (a minute by default). N
 
 A schedule: ${SetSchedule.id} with \`every\`, "15 minutes" or a cron expression of five fields, and \`timeZone\`. The person is asked first. The script then gets {"lastRunAt": …} as its input. Run it by hand before.
 
+A data file: a script named after one makes it. \`data/weather.json.ts\` makes \`data/weather.json\`, which the pages of the project (notebooks above all) read as a file: \`FileAttachment("data/weather.json").json()\`. What it returns is the file, a text, bytes or a Response as they are, anything else as JSON, up to 10 MB. It gets {"lastRunAt": …}, runs when a page needs data that is missing or made by older code, by \`run\`, and by a schedule; a failure keeps the last good data and is a problem. Prefer it to a script that writes the file into the project.
+
 A page: a script of the form \`export default async (request: Request, context) => new Response(…)\`, made the project's page with ${SetPage.id}. The project's members open it in the preview; you cannot. Its requests are runs, with their logs and errors. In a project whose build writes a site (notebooks, a web page), the site's files answer first and the script the rest: a cell reads rows with \`await fetch("/api/rows").then((r) => r.json())\`.
 `;

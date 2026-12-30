@@ -96,6 +96,15 @@ const guests = await fetch("/api/guests").then((r) => r.json());
 \`\`\`
 
 \${guests.length} signed: \${guests.map((g) => g.name).join(", ")}.
+
+\`\`\`js
+const today = await FileAttachment("data/now.json").json();
+\`\`\`
+
+It is \${today.high} °C in \${today.city}.
+`,
+  // the data that the page reads as a file (statewalker/statewalker-root#1162)
+  "data/now.json.ts": `export default async () => ({ city: "Paris", high: 12 });
 `,
   "server/guests.ts": `import type { ScriptContext } from "@statewalker/fragment.scripts/api";
 

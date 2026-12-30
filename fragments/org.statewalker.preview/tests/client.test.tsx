@@ -394,6 +394,21 @@ test("a built page asks the fragment that answers for the project for what the o
   await move({ page: { fragment: "org.x", file: "f", version: "", problem: "Not built" } });
   expect(screen.queryByText("Not built")).toBeNull();
   expect(frame()).toBeTruthy();
+  // an address with a file of its own is asked of that file
+  await move({
+    page: {
+      fragment: "org.x",
+      file: `${WEB}/api.ts`,
+      files: { "d/a b.json": `${WEB}/d/a b.json.ts` },
+      version: "a",
+    },
+  });
+  const askedFor = () =>
+    new URLSearchParams(String(request.mock.calls.at(-1)?.[1]).split("?")[1]).get("file");
+  await says("/d/a%20b.json");
+  expect(askedFor()).toBe(`${WEB}/d/a b.json.ts`);
+  await says("/d/other.json");
+  expect(askedFor()).toBe(`${WEB}/api.ts`);
 });
 
 test("a file's own page starts there, without the preview's bar", async () => {

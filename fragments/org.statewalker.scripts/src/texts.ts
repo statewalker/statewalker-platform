@@ -58,6 +58,11 @@ export const TEXTS = {
   "page.notbuilt": "The scripts are not built yet: see Problems.",
   "page.noscript":
     "“{file}” is no script of the version in use: a script is a file with a default export.",
+  "made.title": "Data file",
+  "made.file": "What it returns is {file}, for the project's pages.",
+  "made.at": "Made {at}, {bytes} bytes.",
+  "made.none": "Not made yet: a page that reads it, or a run, makes it.",
+  "made.failed": "Its last run failed: pages have the data made before it, if any.",
   "versions.title": "Versions",
   "versions.newer": "A newer version waits to be put in use.",
   "versions.usenewest": "Use it",

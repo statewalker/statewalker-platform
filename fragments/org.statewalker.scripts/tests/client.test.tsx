@@ -176,6 +176,21 @@ test("the project's page: a script made it, opened, and taken away; a request na
   expect(last()).toContain('"on":false');
 });
 
+test("a script that makes a data file says which, how old it is, and that it failed since", () => {
+  const its = (makes: object) => ({
+    ...model,
+    scripts: [{ file: "a.ts", uri: `${SITE}/a.ts`, makes: { path: "d/a.json", ...makes } }],
+  });
+  draw(its({ failed: false }));
+  expect(screen.getByText(/What it returns is d\/a\.json/)).toBeTruthy();
+  expect(screen.getByText(/^Not made yet/)).toBeTruthy();
+  expect(screen.queryByText("Page")).toBeNull();
+  document.body.innerHTML = "";
+  draw(its({ at: 1000, bytes: 12, failed: true }));
+  expect(screen.getByText(/, 12 bytes\./)).toBeTruthy();
+  expect(screen.getByText(/^Its last run failed/)).toBeTruthy();
+});
+
 const kept = {
   labels: TEXTS,
   projects: model.projects,
