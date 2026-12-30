@@ -40,7 +40,7 @@ export function asPerson(ctx: Ctx) {
   if (ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).agent !== undefined)
     throw new AuthError(403, "Projects are deployed by people");
 }
-const mayWrite = (ctx: Ctx, uri: string) => {
+export const mayWrite = (ctx: Ctx, uri: string) => {
   if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
 };
 

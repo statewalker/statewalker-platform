@@ -94,58 +94,9 @@ export interface Harness {
   ): Promise<Outcome>;
 }
 
-/** `counted`: the bundle counts its steps, anew for each run. */
-export const harness = (
-  counted: boolean,
-): string => `import { WorkerEntrypoint } from "cloudflare:workers";
-${counted ? `import { reset } from "./${STEPS_MODULE}";` : "const reset = () => {};"}
-const short = (text, max) => (text.length > max ? text.slice(0, max) + "…" : text);
-const plain = (key, value) =>
-  typeof value === "bigint" ? String(value)
-  : value instanceof Error ? { name: value.name, message: value.message }
-  : value instanceof Map ? Object.fromEntries(value)
-  : value instanceof Set ? [...value]
-  : ArrayBuffer.isView(value) || value instanceof ArrayBuffer ? value.byteLength + " bytes"
-  : value;
-const text = (value) => {
-  if (typeof value === "string") return value;
-  if (value instanceof Error) return value.stack || String(value);
-  try {
-    return JSON.stringify(value, plain) ?? String(value);
-  } catch {
-    return String(value);
-  }
-};
-/** The run the console writes to: a Worker has one at a time. */
-let write = () => {};
-/** Takes the run's secrets out of a text. */
-let hide = (text) => text;
-const hiding = ({ values, secrets }) => {
-  const forms = secrets.flatMap((name) => [values[name], JSON.stringify(values[name]).slice(1, -1)]);
-  forms.sort((a, b) => b.length - a.length);
-  return (text) => forms.reduce((t, form) => t.replaceAll(form, "•••"), text);
-};
-const shown = (key, value) => {
-  const it = plain(key, value);
-  if (typeof it !== "string" && typeof it !== "number") return it;
-  const told = hide(String(it));
-  return told === String(it) ? it : told;
-};
-for (const [method, level] of Object.entries({ log: "info", info: "info", debug: "debug", trace: "debug", dir: "info", warn: "warn", error: "error" }))
-  console[method] = (...values) => write(level, values.map(text).join(" "));
-const answerOf = async (value) => {
-  if (value === undefined) return {};
-  if (value instanceof Response)
-    value = { status: value.status, headers: Object.fromEntries(value.headers), body: await value.text() };
-  const json = JSON.stringify(value, shown);
-  // a secret that is the name of a field
-  const answer = json === undefined || hide(json) === json ? json : JSON.stringify(hide(json));
-  if (answer === undefined) return { answer: JSON.stringify(String(value)) };
-  if (answer.length > ${MAX_ANSWER})
-    throw new Error("The answer is too long: " + answer.length + " characters, at most ${MAX_ANSWER}");
-  return { answer };
-};
-const responseOf = async (value, file) => {
+/** What a script is given and how what it answers is read, as source: the same in a loaded Worker and
+ * in the application that runs without the platform (standalone/worker.ts). */
+const CONTEXT = `const responseOf = async (value, file) => {
   if (!(value instanceof Response))
     throw new Error(file + " answered " + (value === null ? "null" : typeof value) + ", not a Response, which a page answers");
   const body = new Uint8Array(await value.arrayBuffer());
@@ -233,7 +184,63 @@ const contextOf = (calls, { values, withheld }) => {
     });
   return { sql, blobs, files, call, vars: Object.freeze(vars), sources };
 };
-export default class extends WorkerEntrypoint {
+`;
+
+/** It, as a module of its own. */
+export const contextModule = (): string => `${CONTEXT}export { contextOf, madeOf, responseOf };\n`;
+
+/** `counted`: the bundle counts its steps, anew for each run. */
+export const harness = (
+  counted: boolean,
+): string => `import { WorkerEntrypoint } from "cloudflare:workers";
+${counted ? `import { reset } from "./${STEPS_MODULE}";` : "const reset = () => {};"}
+const short = (text, max) => (text.length > max ? text.slice(0, max) + "…" : text);
+const plain = (key, value) =>
+  typeof value === "bigint" ? String(value)
+  : value instanceof Error ? { name: value.name, message: value.message }
+  : value instanceof Map ? Object.fromEntries(value)
+  : value instanceof Set ? [...value]
+  : ArrayBuffer.isView(value) || value instanceof ArrayBuffer ? value.byteLength + " bytes"
+  : value;
+const text = (value) => {
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.stack || String(value);
+  try {
+    return JSON.stringify(value, plain) ?? String(value);
+  } catch {
+    return String(value);
+  }
+};
+/** The run the console writes to: a Worker has one at a time. */
+let write = () => {};
+/** Takes the run's secrets out of a text. */
+let hide = (text) => text;
+const hiding = ({ values, secrets }) => {
+  const forms = secrets.flatMap((name) => [values[name], JSON.stringify(values[name]).slice(1, -1)]);
+  forms.sort((a, b) => b.length - a.length);
+  return (text) => forms.reduce((t, form) => t.replaceAll(form, "•••"), text);
+};
+const shown = (key, value) => {
+  const it = plain(key, value);
+  if (typeof it !== "string" && typeof it !== "number") return it;
+  const told = hide(String(it));
+  return told === String(it) ? it : told;
+};
+for (const [method, level] of Object.entries({ log: "info", info: "info", debug: "debug", trace: "debug", dir: "info", warn: "warn", error: "error" }))
+  console[method] = (...values) => write(level, values.map(text).join(" "));
+const answerOf = async (value) => {
+  if (value === undefined) return {};
+  if (value instanceof Response)
+    value = { status: value.status, headers: Object.fromEntries(value.headers), body: await value.text() };
+  const json = JSON.stringify(value, shown);
+  // a secret that is the name of a field
+  const answer = json === undefined || hide(json) === json ? json : JSON.stringify(hide(json));
+  if (answer === undefined) return { answer: JSON.stringify(String(value)) };
+  if (answer.length > ${MAX_ANSWER})
+    throw new Error("The answer is too long: " + answer.length + " characters, at most ${MAX_ANSWER}");
+  return { answer };
+};
+${CONTEXT}export default class extends WorkerEntrypoint {
   async run(file, input, calls, given, request, makes) {
     reset();
     hide = hiding(given);

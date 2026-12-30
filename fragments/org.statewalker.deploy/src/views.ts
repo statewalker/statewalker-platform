@@ -10,6 +10,7 @@ import {
   Deploy,
   DeploymentsChanged,
   deploymentsView,
+  ExportDeployment,
   OpenDeployment,
   type Release,
   RemoveDeployment,
@@ -59,10 +60,11 @@ export const deploymentsType = viewType({
     const rights = rightsOf(ctx, String(params?.user ?? ""));
     const all = rights ? await deployments(ctx, (uri) => rights.may(uri) !== "hidden") : [];
     const { registry } = ctx.workspace;
-    const [open, scripts, again, remove, use, stable] = await Promise.all([
+    const [open, scripts, again, exporting, remove, use, stable] = await Promise.all([
       ctx.t("view.open", "Open"),
       ctx.t("view.scripts", "Scripts"),
       ctx.t("view.again", "Deploy again"),
+      ctx.t("view.export", "Export…"),
       ctx.t("view.remove", "Remove"),
       ctx.t("view.use", "Use it"),
       ctx.t("view.stable", "stable"),
@@ -91,7 +93,9 @@ export const deploymentsType = viewType({
             ...(registry.command(ShowPreview.id) ? [button(open, "open")] : []),
             ...(registry.command(ShowScripts.id) ? [button(scripts, "scripts")] : []),
             ...(writes ? [button(again, "again", project)] : []),
-            ...(rights?.level === "admin" ? [button(remove, "remove")] : []),
+            ...(rights?.level === "admin"
+              ? [button(exporting, "export"), button(remove, "remove")]
+              : []),
           ],
           releases: await Promise.all(
             others.map(async (r) => ({
@@ -137,6 +141,8 @@ export const deploymentsType = viewType({
             return ctx.command(ShowScripts).settle({ project: deployment });
           case "use":
             return ctx.command(UseRelease).settle({ deployment, release: at });
+          case "export":
+            return ctx.command(ExportDeployment).settle({ deployment });
           case "remove":
             return ctx.command(RemoveDeployment).settle({ deployment });
           default:
