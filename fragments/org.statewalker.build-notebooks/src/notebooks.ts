@@ -21,6 +21,7 @@ import {
   type Render,
 } from "./api.js";
 import {
+  importsIn,
   isCode,
   isConfig,
   isKit,
@@ -41,7 +42,8 @@ const NOTES = "notes";
 /** What a page imports of the project (`string[]`), by its source; and what a piece of code does. */
 const PAGE_IMPORTS = "page-imports";
 const CODE_IMPORTS = "code-imports";
-/** The code that goes to the site, by its path. */
+/** The code that goes to the site: its source, by the module it becomes (a source of another
+ * extension in its place writes the same file, so it is the same row). */
 const REACHED = "reached";
 const MODULES = "modules";
 
@@ -222,8 +224,10 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
         await ctx.get(SOURCES, path);
         if (!isCode(path)) return;
         // code that no page imports may be anything: what is wrong with it is told of a module
-        const { imports } = await compile(path, await readText(path), cdn);
-        ctx.emit(CODE_IMPORTS, path, imports);
+        const source = await readText(path);
+        const { imports, problem } = await compile(path, source, cdn);
+        // one that does not compile keeps its last good code in the site, and what that imports
+        ctx.emit(CODE_IMPORTS, path, problem ? importsIn(source) : imports);
       },
     },
     {
@@ -262,7 +266,7 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
         // a page's own missing imports are its problems already
         for (const { key, value } of await ctx.list(PAGE_IMPORTS))
           await follow(key, value as string[], false);
-        for (const [out, source] of reached) ctx.emit(REACHED, source, out);
+        for (const [out, source] of reached) ctx.emit(REACHED, out, source);
         reportProblems(ctx, "reach", problems);
       },
     },
@@ -272,17 +276,17 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
       reads: [SOURCES],
       outputs: [MODULES, PROBLEMS],
       async run(ctx) {
-        const path = ctx.key;
-        const out = (await ctx.get(REACHED, path)) as string;
+        const out = ctx.key;
+        const path = (await ctx.get(REACHED, out)) as string;
         if ((await ctx.get(SOURCES, path)) === undefined) return;
         const { code, problem } = await compile(path, await readText(path), cdn);
         reportProblems(ctx, "module", problem ? [problem] : []);
         // one that does not compile leaves its last good code
         if (code !== undefined) await writeBytes(target.output, out, code);
-        ctx.emit(MODULES, path, { out });
+        ctx.emit(MODULES, out, path);
       },
       async dispose(_, outputs) {
-        for (const o of outputs) if (o.collection === MODULES) await remove(modulePath(o.key));
+        for (const o of outputs) if (o.collection === MODULES) await remove(o.key);
       },
     },
   ];

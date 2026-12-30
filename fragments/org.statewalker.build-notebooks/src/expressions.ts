@@ -43,6 +43,18 @@ function endOfString(text: string, at: number, quote: string): number {
   return -1;
 }
 
+/** `text` between the marks of a template: its own marks there are text, those in its `${…}` code. */
+export function inTemplate(text: string): string {
+  let made = "";
+  for (let i = 0; i < text.length; ) {
+    const end = text.startsWith("${", i) ? endOf(text, i + 2) : -1;
+    const next = end > 0 ? end : text[i] === "\\" ? i + 2 : i + 1;
+    made += text[i] === "`" ? "\\`" : text.slice(i, next);
+    i = next;
+  }
+  return made;
+}
+
 export interface Expression {
   source: string;
   /** Where it starts in the text. */

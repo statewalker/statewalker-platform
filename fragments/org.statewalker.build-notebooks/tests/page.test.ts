@@ -103,3 +103,12 @@ test("the styles: notebook-kit's for a light and a dark page, or the manifest's 
   const own = pageOf("a.md", "# A\n", { ...URLS, styles: "/my.css" }, SITE).page ?? "";
   expect(own.match(/<link [^>]*>/g)).toEqual(['<link rel="stylesheet" href="/my.css">']);
 });
+
+test("an html cell holds templates in its expressions, and a mark in its text", () => {
+  const { page = "", problems } = make(
+    block("html cell", "<ul>${[1, 2].map((d) => html`<li>${d}</li>`)}</ul> a ` mark"),
+  );
+  expect(problems).toEqual([]);
+  expect(page).toContain("html`<li>${d}</li>`");
+  expect(page).toContain("a \\` mark");
+});
