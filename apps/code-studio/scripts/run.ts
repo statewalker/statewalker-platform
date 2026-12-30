@@ -313,7 +313,108 @@ export default ({ names }: Input) => {
   await panel.getByText("Nobody to greet").first().waitFor();
   await page.waitForTimeout(1000);
 };
+/** A project's page: a script made it from the Scripts view, opened in the preview; its form sent, and
+ * a change saved, which shows in the open page. */
+const scriptsPage = async (page: Page) => {
+  const run = (id: string, args: object): Promise<Json> =>
+    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+      RT,
+      id,
+      args,
+    ] as const);
+  const project = "resource://notes/tools";
+  const source = (
+    title: string,
+  ) => `import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (request: Request, { sql }: ScriptContext) => {
+  await sql("create table if not exists guests (name)");
+  if (request.method === "POST") {
+    const form = await request.formData();
+    await sql\`insert into guests values (\${String(form.get("name"))})\`;
+    return new Response(null, { status: 303, headers: { location: "/" } });
+  }
+  const guests = await sql("select name from guests");
+  return html(\`<h1>${title}</h1>
+    <form method="post"><input name="name" size="10" placeholder="Your name"> <button>Sign</button></form>
+    <ul>\${guests.map((g: { name: string }) => \`<li>\${safe(g.name)}</li>\`).join("")}</ul>\`);
+};
+
+const safe = (text: string) => text.replace(/[&<]/g, (c) => \`&#\${c.charCodeAt(0)};\`);
+const html = (body: string) =>
+  new Response(\`<!doctype html><style>body { font: 14px system-ui; margin: 1rem }</style>\${body}\`, {
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+`;
+  const write = (path: string, text: string) =>
+    run("system.files/write", { uri: `${project}/${path}`, text });
+  await write(
+    ".project/manifest.json",
+    '{ "name": "tools", "natures": ["org.statewalker.scripts"] }\n',
+  );
+  await write("main.ts", source("Guests"));
+  await run("org.statewalker.build/build", { project: "tools" });
+  await run("system.files/open", { uri: `${project}/main.ts` });
+  await run("org.statewalker.scripts/show", { project: "tools", file: "main.ts" });
+  await page.getByLabel("It answers the project's requests").click();
+  await page.getByRole("button", { name: "Open the page" }).click();
+  const site = page.frameLocator('[data-panel^="preview"] iframe');
+  for (const name of ["Alice", "Bob"]) {
+    await site.getByPlaceholder("Your name").fill(name);
+    await site.getByRole("button", { name: "Sign" }).click();
+    await site.getByRole("listitem").filter({ hasText: name }).waitFor();
+  }
+  await write("main.ts", source("Guest book"));
+  await site.getByRole("heading", { name: "Guest book" }).waitFor();
+  await page.waitForTimeout(1000);
+};
 /** What a project's scripts keep: opened from their view, a table read by a click, a blob taken. */
+// ---- the shot of the scripts' variables and grant: a secret set on the page, in a vault made there
+const scriptsAccess = async (page: Page) => {
+  const run = (id: string, args: object): Promise<Json> =>
+    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+      RT,
+      id,
+      args,
+    ] as const);
+  const project = "resource://notes/tools";
+  const files = {
+    ".project/manifest.json": '{ "name": "tools", "natures": ["org.statewalker.scripts"] }\n',
+    "digest.ts": `import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (_: unknown, { files, call, vars }: ScriptContext) => {
+  const { problems } = await call<{ problems: unknown[] }>("org.statewalker.build/problems");
+  const names = (await files.list()).map((f: { path: string }) => f.path);
+  await files.write("out/digest.md", \`\${names.join("\\n")}\\nProblems: \${problems.length}\\n\`);
+  console.log("sent to", vars.CHANNEL, "with", vars.API_KEY);
+};
+`,
+  };
+  for (const [path, text] of Object.entries(files))
+    await run("system.files/write", { uri: `${project}/${path}`, text });
+  await run("org.statewalker.build/build", { project: "tools" });
+  await run("system.files/open", { uri: `${project}/digest.ts` });
+  await run("org.statewalker.scripts/set-variable", { name: "CHANNEL", value: "#digest" });
+  await run("org.statewalker.scripts/show", { project: "tools" });
+  await page.getByRole("button", { name: "Variables and grant" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("API_KEY");
+  await page.getByLabel(/^Secret, kept/).click();
+  await page.getByLabel("Value", { exact: true }).fill("s3cr3t-key");
+  await page.getByRole("button", { name: "Set", exact: true }).click();
+  const vault = page.getByRole("dialog");
+  await vault.getByLabel("Vault password").fill("correct horse");
+  await vault.getByRole("button", { name: "Create" }).click();
+  await page.getByLabel("Remove: API_KEY").waitFor();
+  await page.getByLabel("Write in the folder").fill("out");
+  await page.getByLabel(/build\/problems$/).click();
+  await page.getByRole("button", { name: "Save the grant" }).click();
+  await page.waitForTimeout(500);
+  const { log } = await run("org.statewalker.scripts/run", { project: "tools", file: "digest.ts" });
+  const told = log.map((l: Json) => l.text);
+  if (told.at(-1) !== "sent to #digest with •••" || !told.includes("Wrote out/digest.md"))
+    throw new Error(`Its log is ${JSON.stringify(told)}`);
+};
+
 const scriptsData = async (page: Page) => {
   const run = (id: string, args: object): Promise<Json> =>
     page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
@@ -446,6 +547,10 @@ else if (command === "browser" || command === "node") {
     { name: "6-scripts", act: scripts },
     // what the scripts of a project keep
     { name: "7-data-of-scripts", act: scriptsData },
+    // a script that answers requests, open in the preview
+    { name: "8-page-of-scripts", act: scriptsPage },
+    // what the scripts of a project are given and may do
+    { name: "9-access-of-scripts", act: scriptsAccess },
   ];
   await pageScreenshots(
     app,

@@ -65,8 +65,11 @@ export interface AgentsStatus {
 export interface AgentMember {
   user: string;
   level: CommandAccess;
-  /** The member's token: their files are read through it, narrowed for an agent. */
+  /** The member's token: their files are read through it, narrowed for an agent. One held to chosen
+   * files (`withinFiles`) holds the turn's agent to them. */
   caller: string;
+  /** The agent that token names already (the runtime's principal), if any. */
+  agent?: string;
 }
 
 /** A tool of the runtime's the member's agent may call beside the harness's own (statewalker/
@@ -162,7 +165,9 @@ export interface AgentsApi {
     host?: AgentTurnHost,
     thread?: string,
   ): Promise<AgentEvent[]>;
-  /** The approvals the member's turns wait on. */
+  /** The approvals the member's turns wait on: not those of a conversation held to chosen files
+   * (`withinFiles`), which only its own turn asks (`host.approve`), so that no answer given later
+   * lets it go on held to nothing. */
   approvals(member: AgentMember): Promise<AgentApproval[]>;
   /** Answers an approval of the member's and follows the turn it continues: its events. */
   answer(

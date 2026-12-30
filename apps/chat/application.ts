@@ -9,6 +9,7 @@ import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as BUILD } from "@statewalker/fragment.build/api";
 import { ID as CHARTS } from "@statewalker/fragment.charts/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
+import { ID as COLLECTIONS } from "@statewalker/fragment.collections/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
@@ -57,6 +58,8 @@ export const chatApp: Application = {
     MCP_SERVERS,
     // the wikis' index (statewalker/statewalker-root#862)
     SEARCH,
+    // documents of one subject, which a chat may rest on
+    COLLECTIONS,
     WIKI,
     // sites written from the files (their text through the build fragment's chain), as jobs
     JOBS,

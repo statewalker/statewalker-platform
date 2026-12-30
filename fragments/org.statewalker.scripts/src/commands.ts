@@ -15,10 +15,13 @@ import {
   Projects,
   pathIn,
   toBase64,
+  Vault,
   Views,
 } from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
 import { ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { showAccess } from "./access-view.js";
 import {
   ChangeData,
   DeleteBlob,
@@ -27,17 +30,25 @@ import {
   ListData,
   ListRuns,
   ListScripts,
+  ListVariables,
   ListVersions,
   QueryData,
   ReadBlob,
+  ReadGrant,
   ReadRun,
   RemoveSchedule,
+  RemoveVariable,
+  ResumeRuns,
   RunFile,
   RunScript,
   type ScriptRunDetails,
   Scripts,
   SetDeploy,
+  SetGrant,
+  SetPage,
   SetSchedule,
+  SetVariable,
+  ShowAccess,
   ShowData,
   ShowScripts,
   StopRun,
@@ -46,6 +57,9 @@ import {
 import { lookForCommit } from "./commits.js";
 import { showData } from "./data-view.js";
 import { followSchedules, seconds } from "./following.js";
+import { folderOf, type ScriptGrant } from "./grant.js";
+import { pageOf, withPage } from "./page.js";
+import { offeredCommands, secretKey } from "./platform.js";
 import { nextRun, withSchedule } from "./schedules.js";
 import { deployOf } from "./scripts.js";
 import { showScripts } from "./views.js";
@@ -75,6 +89,12 @@ export async function chosen(ctx: Ctx, name?: string): Promise<ProjectData | und
 }
 
 type Named =
+  | typeof ListVariables
+  | typeof SetVariable
+  | typeof RemoveVariable
+  | typeof ReadGrant
+  | typeof SetGrant
+  | typeof ResumeRuns
   | typeof ListScripts
   | typeof RunScript
   | typeof ListRuns
@@ -83,6 +103,7 @@ type Named =
   | typeof ListVersions
   | typeof UseVersion
   | typeof SetDeploy
+  | typeof SetPage
   | typeof SetSchedule
   | typeof RemoveSchedule;
 
@@ -115,6 +136,15 @@ const mayWrite = (ctx: Ctx, uri: string) => {
   if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
 };
 
+/** What the scripts are given and may do is for a person to change, never for an agent, whichever way
+ * its call came; the grant, for an administrator. */
+function asPerson(ctx: Ctx, level: "write" | "admin" = "write") {
+  if (!ctx.caller) return;
+  const who = ctx.runtime.principal({ caller: ctx.caller });
+  if (who.agent !== undefined || (level === "admin" && who.level !== "admin"))
+    throw new AuthError(403, "The variables and the grant of scripts are set by people");
+}
+
 /** Starts a script, as the caller, who may write its project. */
 export async function start(ctx: Ctx, name: string | undefined, file: string, input: unknown) {
   const { project, scripts, sees } = await scriptsOf(ctx, RunScript, name);
@@ -127,6 +157,7 @@ export async function start(ctx: Ctx, name: string | undefined, file: string, in
   if (code === "not-built" || code === "not-used")
     return fail(RunScript, code, { project: project.name });
   if (code === "no-script") return fail(RunScript, code, { file });
+  if (code === "locked") return fail(RunScript, code, started["~failed"].data);
   return fail(RunScript, code, {});
 }
 
@@ -169,12 +200,17 @@ const changeManifest = (
   change: (manifest: ProjectManifest) => ProjectManifest,
 ) => ctx.get(ProjectManifests).update(uri, change, ctx.caller ? { caller: ctx.caller } : {});
 
+/** The script that answers the requests of the project at `uri`. */
+const pageIn = async (ctx: Ctx, uri: string) =>
+  pageOf((await ctx.workspace.requireFor(Projects, undefined).of(uri))?.manifest);
+
 export const commands = (): Contribution[] => [
   command(ListScripts, async (ctx, { project: name }) => {
     const { project, scripts, sees } = await scriptsOf(ctx, ListScripts, name);
     // a manifest changed while the runtime did not hear it
     await followSchedules(ctx, project.uri);
     const { host, version, built, files, last, schedules } = await scripts.state();
+    const page = await pageIn(ctx, project.uri);
     return {
       project: project.uri,
       name: project.name,
@@ -188,6 +224,7 @@ export const commands = (): Contribution[] => [
           ...(last[file] && { last: last[file] }),
         })),
       schedules: schedules.filter(sees),
+      ...(page && sees({ file: page }) && { page }),
     };
   }),
   command(RunScript, async (ctx, { project, file, input }) => {
@@ -286,6 +323,21 @@ export const commands = (): Contribution[] => [
     await followSchedules(ctx, project.uri);
     return {};
   }),
+  command(SetPage, async (ctx, { project: name, file, on = true }) => {
+    const { project, scripts, sees } = await scriptsOf(ctx, SetPage, name);
+    mayWrite(ctx, project.uri);
+    const { files } = await scripts.state();
+    if (!sees({ file }) || (on && !files.includes(file)))
+      return fail(SetPage, "no-script", { file });
+    const page = await pageIn(ctx, project.uri);
+    if (on === (page === file)) return page && sees({ file: page }) ? { page } : {};
+    const refused = await changeManifest(ctx, project.uri, (m) =>
+      withPage(m, on ? file : undefined),
+    );
+    if (refused === "not-a-project") return fail(SetPage, "not-found", { project: project.name });
+    if (refused) return fail(SetPage, refused, {});
+    return on ? { page: file } : {};
+  }),
   command(
     ShowScripts,
     async (ctx, { project: name, file }) => {
@@ -293,6 +345,72 @@ export const commands = (): Contribution[] => [
       return { surfaceId: await showScripts(ctx, whose(ctx), { project, file }) };
     },
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
+  ),
+  command(ListVariables, async (ctx, { project }) => {
+    const { scripts } = await scriptsOf(ctx, ListVariables, project);
+    return { variables: await scripts.variables() };
+  }),
+  command(SetVariable, async (ctx, { project: name, ...given }) => {
+    const { project, scripts } = await scriptsOf(ctx, SetVariable, name);
+    asPerson(ctx);
+    mayWrite(ctx, project.uri);
+    const had = (await scripts.variables()).find((v) => v.name === given.name);
+    const secret = given.secret ?? had?.secret ?? false;
+    const key = await secretKey(project.uri, given.name);
+    // the vault refuses anyone but the owner
+    if (secret)
+      try {
+        await ctx.get(Vault).put(key, given.value, as(ctx));
+      } catch (e) {
+        if (e instanceof AuthError) throw e;
+        return fail(SetVariable, "still-locked", { reason: String((e as Error)?.message ?? e) });
+      }
+    else if (had?.secret) await ctx.get(Vault).remove(key, as(ctx));
+    const its = { name: given.name, secret, ...(!secret && { value: given.value }) };
+    return (await scripts.setVariable(its)) ? its : fail(SetVariable, "too-many", {});
+  }),
+  command(RemoveVariable, async (ctx, { project: name, name: variable }) => {
+    const { project, scripts } = await scriptsOf(ctx, RemoveVariable, name);
+    asPerson(ctx);
+    mayWrite(ctx, project.uri);
+    const had = (await scripts.variables()).find((v) => v.name === variable);
+    if (!had) return fail(RemoveVariable, "no-variable", { name: variable });
+    if (had.secret) await ctx.get(Vault).remove(await secretKey(project.uri, variable), as(ctx));
+    await scripts.removeVariable(variable);
+    return {};
+  }),
+  command(ReadGrant, async (ctx, { project }) => {
+    const { scripts } = await scriptsOf(ctx, ReadGrant, project);
+    return { grant: await scripts.grant(), offered: offeredCommands(ctx.workspace) };
+  }),
+  command(SetGrant, async (ctx, { project: name, folder, commands = [] }) => {
+    const { scripts } = await scriptsOf(ctx, SetGrant, name);
+    asPerson(ctx, "admin");
+    const offered = offeredCommands(ctx.workspace);
+    const other = commands.find((id) => !offered.some((c) => c.id === id));
+    if (other !== undefined) return fail(SetGrant, "not-offered", { command: other });
+    let grant: ScriptGrant = { commands: [...new Set(commands)] };
+    try {
+      if (folder !== undefined) grant = { ...grant, folder: folderOf(folder) };
+    } catch (e) {
+      return fail(SetGrant, "bad-folder", { reason: (e as Error).message });
+    }
+    await scripts.setGrant(grant);
+    return { grant };
+  }),
+  command(ResumeRuns, async (ctx, { project: name }) => {
+    const { project, scripts } = await scriptsOf(ctx, ResumeRuns, name);
+    mayWrite(ctx, project.uri);
+    const { runs, locked } = await scripts.resume();
+    return locked === undefined ? { runs } : fail(ResumeRuns, "still-locked", { reason: locked });
+  }),
+  command(
+    ShowAccess,
+    async (ctx, { project: name }) => {
+      const project = await chosen(ctx, name);
+      return { surfaceId: await showAccess(ctx, whose(ctx), project?.uri) };
+    },
+    { menu: [{ menu: "view", group: "development", order: 5, icon: "lock" }] },
   ),
   command(ListData, async (ctx, { project }) => {
     const { data } = await dataOf(ctx, ListData, project);

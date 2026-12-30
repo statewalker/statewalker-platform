@@ -6,6 +6,7 @@
 // message, and the turn followed to its end, its items read as they come.
 
 import {
+  Access,
   declare,
   isVaultRef,
   Settings,
@@ -13,6 +14,7 @@ import {
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -197,12 +199,14 @@ interface Followed {
   /** Their harness workspace, for another token when the turn outlives this one. */
   ws: string;
   model: string;
+  /** The conversation whose harness workspace it runs in, when it has its own. */
+  own?: string;
   limit?: number;
 }
 
 /** What a runtime's agents keep while it is awake, whichever caller its adapter is made for. */
 interface AgentsState {
-  /** Scratch projects, per member. */
+  /** Scratch projects, per harness workspace. */
   scratch: Map<string, FilesApi>;
   /** The turn each member's agent runs now, in each of their sessions (`turnKey`). */
   turns: Map<string, string>;
@@ -212,6 +216,10 @@ interface AgentsState {
 }
 /** Where a member's turn is kept: as its thread's, or as their own session's with none. */
 const turnKey = (user: string, thread?: string) => JSON.stringify(thread ? [user, thread] : [user]);
+/** Where the session of a conversation held to chosen files is kept: apart from the one it had when
+ * it was held to none, whose agent remembers what it read. */
+const heldThread = (thread = "") => `held:${thread}`;
+const isHeld = (member: AgentMember) => agentOf(member.agent ?? "").within.length > 0;
 /** Forgets `value` under `key`, unless a later turn took its place. */
 const forget = <T>(kept: Map<string, T>, key: string, value: T) => {
   if (kept.get(key) === value) kept.delete(key);
@@ -250,43 +258,59 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     return answer.body as T;
   };
 
+  /** The conversation of `thread` in the harness: once held to chosen files it has a workspace of its
+   * own (`own`), where it stays also when it is held to none again. */
+  async function placeOf(user: string, thread?: string, held = false) {
+    const own = heldThread(thread);
+    const session = await server.session(user, own);
+    if (session || held) return { own, kept: own, session };
+    return { kept: thread, session: await server.session(user, thread) };
+  }
+
   /** Puts the member's grant in the registry: their projects as their agent may reach them and
    * their role, with the owner's model and key when given (a turn's). Their workspace's token and
    * first project. */
-  async function grant(member: AgentMember, model?: Model, turn?: AgentTurnHost) {
+  async function grant(member: AgentMember, own?: string, model?: Model, turn?: AgentTurnHost) {
     let key = "";
     if (model) {
       key = (await ownerKey(workspace)) ?? "";
       if (!key) throw new Error("The owner has not set the model provider's key");
     }
     const agent = asAgent(member.caller, AGENT);
+    const ws = workspaceOf(await server.runtime(), member.user, own);
+    // without a model (a read of the history), a turn running now keeps its model and key
+    const running = model ? undefined : registry().grants.get(ws);
     const files = new CompositeFilesApi(new MemFilesApi());
     const projects: string[] = [];
+    // an agent held to chosen files is not told of the projects that hold none of them
+    const access = agentOf(member.agent ?? "").within.length
+      ? workspace.require(Access).of({ caller: agent })
+      : undefined;
     for (const m of workspace.mounts()) {
-      let own: FilesApi;
+      if (access?.(m.root) === "hidden") continue;
+      let reached: FilesApi;
       try {
         // path rules for agents hold, folder copies, moves and removes too (system.files)
-        own = m.require(ProjectFiles).as(agent);
+        reached = m.require(ProjectFiles).as(agent);
       } catch {
         continue;
       }
-      files.mount(`/${m.name}`, own);
+      files.mount(`/${m.name}`, reached);
       projects.push(m.name);
     }
     if (!projects.length) {
-      const own = scratch.get(member.user) ?? new MemFilesApi();
-      scratch.set(member.user, own);
-      files.mount(`/${SCRATCH}`, own);
+      const kept = scratch.get(ws) ?? new MemFilesApi();
+      scratch.set(ws, kept);
+      files.mount(`/${SCRATCH}`, kept);
       projects.push(SCRATCH);
     }
-    const ws = workspaceOf(await server.runtime(), member.user);
-    // without a model (a read of the history), a turn running now keeps its model and key
-    const running = model ? undefined : registry().grants.get(ws);
     const entry: MemberGrant = {
       user: member.user,
       role: ROLES[member.level],
       admin: member.level === "admin",
-      files,
+      // a read tells nothing of what the conversation is held to: its turn's files stay, and there
+      // are none where the runtime slept since
+      files: own === undefined || model ? files : (running?.files ?? new MemFilesApi()),
       ...(model
         ? {
             models: {
@@ -319,14 +343,14 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
   }
 
   /** The member's grant for a turn: the harness runs, the owner's model and key, the mode. */
-  async function ready(member: AgentMember, host?: AgentTurnHost) {
+  async function ready(member: AgentMember, host?: AgentTurnHost, own?: string) {
     if (!member.user) throw new Error("An agent session is a member's: no caller");
     if (!(await server.available())) throw new Error("unavailable: this host does not run agents");
     const model = await ownerModel(workspace);
     if (!model) throw new Error("The owner has not chosen a model provider");
     const limit = await monthlyLimit(workspace);
-    const granted = await grant(member, model, host);
-    await settle(member.user, granted.token);
+    const granted = await grant(member, own, model, host);
+    await settle(member.user, granted.token, own);
     const why = await server.refusal(limit);
     if (why) throw unavailable(why);
     if (host?.mode)
@@ -336,14 +360,19 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         token: granted.token,
         body: { mode: host.mode },
       });
-    return { ...granted, model: model.model, ...(limit ? { limit } : {}) };
+    return {
+      ...granted,
+      model: model.model,
+      ...(own === undefined ? {} : { own }),
+      ...(limit ? { limit } : {}),
+    };
   }
 
   /** Counts what the member's turns used that nobody follows any more: the runtime slept, or gave
    * one up as too long. */
-  async function settle(user: string, token: string): Promise<void> {
+  async function settle(user: string, token: string, own?: string): Promise<void> {
     const followed = new Set(turns.values());
-    for (const id of await server.begun(user)) {
+    for (const id of await server.begun(user, own)) {
       if (followed.has(id)) continue;
       const path = `/v1/turns/${encodeURIComponent(id)}`;
       const { status, body } = await call({ method: "GET", path, token });
@@ -415,8 +444,13 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
   ): Promise<AgentEvent[]> {
     const key = turnKey(member.user, thread ?? undefined);
     if (thread !== null) turns.set(key, turnId);
-    const { token, model, limit } = by;
-    await server.begin(turnId, { user: member.user, for: ID, model });
+    const { token, model, own, limit } = by;
+    await server.begin(turnId, {
+      user: member.user,
+      for: ID,
+      model,
+      ...(own === undefined ? {} : { own }),
+    });
     const deadline = Date.now() + TURN_MS;
     let counted = 0;
     let over: string | undefined;
@@ -508,12 +542,13 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     },
 
     async send(member, text, progress, host, thread) {
-      const by = await ready(member, host);
+      const place = await placeOf(member.user, thread, isHeld(member));
+      const by = await ready(member, host, place.own);
       const { token, project, ws } = by;
       const at = Date.now();
       const mine: AgentEvent = { role: "user", text, at };
       progress?.([mine]);
-      let session = await server.session(member.user, thread);
+      let { session } = place;
       // the session this turn is in, by which the harness asks for its instructions
       const own = registry().turns;
       let inSession = "";
@@ -536,7 +571,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         try {
           accepted = session ? await post(session) : undefined;
           if (!session || (accepted && accepted.status === 404)) {
-            session = await startSession(member.user, token, project, thread);
+            session = await startSession(member.user, token, project, place.kept);
             accepted = await post(session);
           }
         } finally {
@@ -572,12 +607,12 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
 
     async stop(member, thread) {
       if (!member.user || !(await server.available())) return false;
-      const { token } = await grant(member);
+      const { own, session } = await placeOf(member.user, thread);
+      const { token } = await grant(member, own);
       // the turn this runtime follows, else the session's last one: the harness keeps it, so a
       // stop finds the turn even when the send was followed elsewhere (another wake, another call)
       const key = turnKey(member.user, thread);
       let current = (await posting.get(key)) ?? turns.get(key);
-      const session = await server.session(member.user, thread);
       if (!current && session) {
         const last = await call({
           method: "GET",
@@ -604,9 +639,9 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     },
 
     async history(member, thread) {
-      const session = await server.session(member.user, thread);
+      const { own, session } = await placeOf(member.user, thread);
       if (!session || !(await server.available())) return [];
-      const { token } = await grant(member);
+      const { token } = await grant(member, own);
       const page = await ok<{ items: Item[] }>({
         method: "GET",
         path: `/v1/sessions/${encodeURIComponent(session)}/items`,
@@ -616,11 +651,12 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     },
 
     async hasThread(user, thread) {
-      return !!(await server.session(user, thread));
+      return !!(await placeOf(user, thread)).session;
     },
 
     async clear(user, thread) {
       await server.setSession(user, undefined, thread);
+      await server.setSession(user, undefined, heldThread(thread));
     },
   };
 }

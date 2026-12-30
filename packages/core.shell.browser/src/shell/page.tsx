@@ -108,6 +108,7 @@ import {
   pageStorages,
   person,
   RUNTIME,
+  request,
   rt,
   run,
   running,
@@ -1724,7 +1725,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
   // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
   // `narrow`) before any of its views mounts
-  for (const begin of starts) await begin({ run: link.run, content, narrow });
+  for (const begin of starts) await begin({ run: link.run, content, request, narrow });
   createRoot(document.getElementById("root") as HTMLElement).render(
     <App client={client} registry={page.registry} />,
   );

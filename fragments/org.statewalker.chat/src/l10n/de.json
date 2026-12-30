@@ -45,5 +45,13 @@
   "settings.under-pages.description": "Zeigt unter dem Editor einer Datei einen Chat über sie: für jede Person einen eigenen",
   "error.no-page": "Geben Sie die Datei der Seite als `about` an",
   "fillings.file.below.org.statewalker.chat/page": "Fragen Sie etwas zu dieser Seite",
-  "settingsGroups.chat.title": "Chat"
+  "settingsGroups.chat.title": "Chat",
+  "session.documents": "Dokumente, auf die sich dieser Chat stützt",
+  "session.allDocuments": "Alle Dokumente",
+  "session.leftOut": "ausgelassen: {count}",
+  "session.noCollections": "Noch keine Sammlungen: Ansicht › Sammlungen legt eine an.",
+  "session.noDocuments": "Sie enthält kein Dokument, das Sie lesen dürfen.",
+  "session.notRead": "die Suche hat es nicht gelesen",
+  "error.no-collection": "Die Sammlung dieses Chats ist nicht lesbar: {collection}. Wählen Sie eine andere oder alle Dokumente",
+  "error.too-many": "Zu viele Dokumente sind einzeln ausgelassen: Ändern Sie stattdessen die Sammlung"
 }

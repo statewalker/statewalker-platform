@@ -14,7 +14,7 @@ const commands = Object.values(api).filter(
 
 test("the fragment is its api's ID; every command is under it, none for agents yet", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands).toHaveLength(19);
+  expect(commands).toHaveLength(27);
   for (const c of commands) {
     expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
     // statewalker/statewalker-root#1153
@@ -22,6 +22,8 @@ test("the fragment is its api's ID; every command is under it, none for agents y
   }
   expect(api.RunScript.access).toBe("write");
   expect(api.StopRun.access).toBe("write");
+  // an administrator's alone, and no agent's: none is exposed
+  expect(api.SetGrant.access).toBe("admin");
   // reading the data and changing it are two commands
   expect(api.QueryData.access).toBe("read");
   for (const c of [
@@ -30,8 +32,12 @@ test("the fragment is its api's ID; every command is under it, none for agents y
     api.EraseData,
     api.UseVersion,
     api.SetDeploy,
+    api.SetPage,
     api.SetSchedule,
     api.RemoveSchedule,
+    api.SetVariable,
+    api.RemoveVariable,
+    api.ResumeRuns,
   ])
     expect(c.access).toBe("write");
 });
@@ -50,7 +56,9 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "adapter",
     "adapter",
     "adapter",
+    "adapter",
     ...commands.map(() => "command"),
+    "viewType",
     "viewType",
     "viewType",
     "settingsGroup",
@@ -60,7 +68,10 @@ test("the runtime half stands alone; the package pairs it with its server part",
     [
       ...["build", "rpc", "run", "runs", "start", "state", "stop", "wait"],
       ...["committed", "use", "versions"],
+      ...["fetch", "answer"],
       ...["alarm", "follow", "told", "turn"],
+      ...["resume", "resumeNow", "toldWaiting"],
+      ...["grant", "setGrant", "variables", "setVariable", "removeVariable"],
       // the data instance's, and the main one's to erase it
       ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "eraseOf"],
       ...["export", "import"],
