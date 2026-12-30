@@ -43,7 +43,9 @@ export function runDefinition(loader: Loader, code: string): Promise<FragmentFac
 /** Runs it in a Worker that ends with it, where the host can end one (CellB). workerd can't, nor
  * stop a loop: there, a definition that never yields blocks the process. */
 async function run(loader: Loader, code: string): Promise<FragmentFacts> {
-  const worker = loader.get(`definition@${await hash16(code)}`, () => ({
+  // not `definition@…`: a tab's host would take it for an installed fragment's own code, and not
+  // isolate it (core.host.browser isPlatformCode)
+  const worker = loader.get(`definition:${await hash16(code)}`, () => ({
     compatibilityDate: "2026-02-24",
     compatibilityFlags: ["nodejs_compat"],
     mainModule: "main.js",

@@ -84,10 +84,11 @@ export function holdPool(pool: string, ms: number): Promise<boolean> {
 /** Whether `id` is the code id of a loaded Worker of the platform's own: an app runtime's
  * (core.host.workerd runtime-supervisor.ts, `[<owner>/<runtime>/]runtime@<repository version>`) or
  * an installed fragment's server half (fragment-supervisor.ts `codeIdOf`). What a fragment loads
- * has the fragment's own ids, or those behind its code id and a "/". */
+ * has the fragment's own ids, or those behind its code id and a "/": a fragment built into the
+ * application must not name one `<name>@<16 hex digits>`. */
 export const isPlatformCode = (id: string): boolean =>
-  /^(?:[^@]*\/)?runtime@[0-9a-f]*$/.test(id) ||
-  /^[\w-]+(?:\.[\w-]+)+@[0-9a-f]{16}(?:\+loader)?$/.test(id);
+  /^(?:[^/@]+\/.+\/)?runtime@[0-9a-f]*$/.test(id) ||
+  /^[a-z0-9][a-z0-9.-]*@[0-9a-f]{16}(?:\+loader)?$/.test(id);
 
 /** Where an application's runtime keeps its cells and files in OPFS. */
 export function storageOf(name: string): { pool: string; filesDir: string } {
