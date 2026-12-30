@@ -60,17 +60,21 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
     const now = await ask<Listed>(ListReports);
     if (now && turn === asked.current) setListed(now);
   }, [ask]);
+  const { rev } = model;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another `rev` asks again
   useEffect(() => {
     void ask<{ collections: { uri: string; title: string }[] }>(ListCollections).then((a) => {
       if (!a) return;
       setCollections(a.collections);
     });
-    void ask<{ recipes: Recipe[] }>(ListRecipes).then((a) => a && setRecipes(a.recipes));
     void reload();
+  }, [ask, reload, rev]);
+  useEffect(() => {
+    void ask<{ recipes: Recipe[] }>(ListRecipes).then((a) => a && setRecipes(a.recipes));
     return () => {
       asked.current++;
     };
-  }, [ask, reload]);
+  }, [ask]);
   const making = !!listed?.making.length;
   useEffect(() => {
     if (!making) return;

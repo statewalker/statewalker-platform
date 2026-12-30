@@ -3,7 +3,7 @@
 // data holds only the texts.
 
 import { type Ctx, viewType } from "@statewalker/core.sdk";
-import { REPORTS_PANEL, REPORTS_TYPE } from "./api.js";
+import { REPORTS_PANEL, REPORTS_TYPE, ReportsChanged } from "./api.js";
 
 const readsOnly = (ctx: Ctx, user: string) => {
   try {
@@ -22,8 +22,11 @@ export const views = () => [
       { beside: "system.explorer/explorer", side: "tab" },
       { zone: "side", width: 360 },
     ],
-    data: ["reader", "labels"],
+    on: [ReportsChanged],
+    data: ["reader", "rev", "labels"],
     async load(object, ctx) {
+      // another one with each change: the page asks again
+      object.data.rev = Number(object.data.rev ?? 0) + 1;
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
       object.data.labels = {
         collection: await ctx.t("view.collection", "Collection"),
