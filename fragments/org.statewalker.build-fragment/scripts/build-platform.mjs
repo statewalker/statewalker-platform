@@ -40,7 +40,12 @@ writeFileSync(
 );
 console.log(`built ${out} (${specifiers.length} modules, ${(bytes / 1e3).toFixed(0)} kB)`);
 
-const { packages, lost } = platformTypes(specifiers, root);
+// and what a fragment's tests import, which org.statewalker.build-tests runs them with
+const testing = ["@statewalker/core.host/testing", "@statewalker/core.host.node/testing"];
+const { packages, lost } = platformTypes(
+  [...specifiers, ...systems.map((name) => `@statewalker/${name}`), ...testing],
+  root,
+);
 if (lost.length) console.warn(`no declarations of:\n  ${lost.join("\n  ")}`);
 const types = JSON.stringify(packages);
 writeFileSync(

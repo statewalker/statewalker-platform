@@ -9,10 +9,11 @@ import {
   nodeModulesPackages,
   npmPackages,
 } from "@statewalker/webrun-bundler";
-import type { FilesApi } from "@statewalker/webrun-files";
+import { type FilesApi, readText } from "@statewalker/webrun-files";
 import type * as Esbuild from "esbuild-wasm";
 import type { TestsConfig } from "./api.js";
 import { MODULE } from "./places.js";
+import { type Platform, TESTING, TESTING_WORKER } from "./platform.js";
 import { API } from "./report.js";
 
 /** What Vitest exports that a test file imports by name. */
@@ -50,6 +51,31 @@ const NODE =
 
 const ENTRY = "tests:entry";
 
+/** The test application's module for the project's tests, over the platform's: `fragmentPackage`
+ * gives the project's own package, whose halves are bundled with the test. */
+async function testingModule(files: FilesApi): Promise<string> {
+  const pkg = await readText(files, "/package.json");
+  const { version, exports = {} } = (pkg ? JSON.parse(pkg) : {}) as {
+    version?: string;
+    exports?: Record<string, string | { source?: string; import?: string; default?: string }>;
+  };
+  const halves = [".", "./server"].flatMap((name) => {
+    const entry = exports[name];
+    const file =
+      typeof entry === "string" ? entry : (entry?.source ?? entry?.import ?? entry?.default);
+    return file ? [`${JSON.stringify(name)}: () => import(${JSON.stringify(HALF + file)})`] : [];
+  });
+  return `import { packageOf } from ${JSON.stringify(TESTING_WORKER)};
+export * from ${JSON.stringify(TESTING_WORKER)};
+const halves = { ${halves.join(", ")} };
+export const fragmentPackage = packageOf({
+  pkg: ${JSON.stringify({ version })},
+  load: (entry) => halves[entry]?.(),
+});
+`;
+}
+const HALF = "tests:half:";
+
 /** The entry module of the test file `path`: its `load()` runs the file. esbuild wraps what is
  * behind the `import()` in functions, so the file's modules run inside the call. */
 function entryPlugin(path: string): Esbuild.Plugin {
@@ -64,12 +90,34 @@ function entryPlugin(path: string): Esbuild.Plugin {
       build.onResolve({ filter: /^tests:file$/ }, () =>
         build.resolve(path, { kind: "entry-point", resolveDir: "/" }),
       );
+      build.onResolve({ filter: /^tests:half:/ }, ({ path: half }) =>
+        build.resolve(half.slice(HALF.length).replace(/^\.?\//, ""), {
+          kind: "entry-point",
+          resolveDir: "/",
+        }),
+      );
+    },
+  };
+}
+
+/** Leaves the platform's modules as imports, and tells which ones there are. */
+function platformPlugin(platform: Platform, used: Set<string>): Esbuild.Plugin {
+  return {
+    name: "tests-platform",
+    setup(build) {
+      build.onResolve({ filter: /^@statewalker\// }, ({ path }) => {
+        if (path === TESTING || !platform.has(path)) return undefined;
+        used.add(path);
+        return { path, external: true };
+      });
     },
   };
 }
 
 export interface TestBundle {
   code: string;
+  /** The platform's modules it imports. */
+  platform: string[];
   /** Its source map: `sources` as paths in the project, undefined for a package's. */
   map: { sources: (string | undefined)[]; mappings: string };
 }
@@ -103,14 +151,19 @@ export async function bundleTest(
   files: FilesApi,
   path: string,
   config: TestsConfig,
+  platform?: Platform,
 ): Promise<TestBundle> {
+  const used = new Set<string>();
   const { code, map } = await bundle({
     esbuild: await esbuild(),
     files,
     root: "/",
     outfile: "test.js",
     entry: ENTRY,
-    modules: { vitest: VITEST },
+    modules: {
+      vitest: VITEST,
+      ...(platform ? { [TESTING]: await testingModule(files) } : {}),
+    },
     packages:
       config.npm === false
         ? nodeModulesPackages()
@@ -118,14 +171,18 @@ export async function bundleTest(
     external: [/^(node|cloudflare):/, NODE],
     conditions: ["source", "workerd", "worker", "browser"],
     platform: "neutral",
-    define: { "process.env.NODE_ENV": '"test"' },
+    define: {
+      "process.env.NODE_ENV": '"test"',
+      // the test's place in the project, as `new URL("..", import.meta.url)` reads it
+      "import.meta.url": JSON.stringify(`file:///${path.replace(/^\//, "")}`),
+    },
     esbuildOptions: {
       jsx: "automatic",
       keepNames: true,
       loader: { ".css": "empty" },
-      plugins: [entryPlugin(path)],
+      plugins: [entryPlugin(path), ...(platform ? [platformPlugin(platform, used)] : [])],
     },
   });
   const { sources, mappings } = map as { sources: string[]; mappings: string };
-  return { code, map: { sources: sources.map(projectPath), mappings } };
+  return { code, platform: [...used], map: { sources: sources.map(projectPath), mappings } };
 }

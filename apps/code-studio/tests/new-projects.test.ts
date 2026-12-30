@@ -36,16 +36,16 @@ test.each(["workerd", "cellb", "browser"] as const)(
       const write = (uri: string, text: string) => call(WriteFile, { uri, text });
       await api("create", { id: RT, owner: "alice", application: codeStudioApp.id });
       /** Writes a project, builds it and runs its tests. */
-      const made = async (at: string, files: Record<string, string>) => {
+      const made = async (at: string, files: Record<string, string>, tests: number) => {
         for (const [path, text] of Object.entries(files)) await write(`${at}/${path}`, text);
         const { builds } = (await call(Build, { project: at })) as { builds: BuildInfo[] };
         expect((await call(ListProblems, { project: at })).problems).toEqual([]);
         expect(builds.every((b) => b.state === "ok")).toBe(true);
-        expect(await call(RunTests, { project: at })).toMatchObject({ passed: 1, failed: 0 });
+        expect(await call(RunTests, { project: at })).toMatchObject({ passed: tests, failed: 0 });
       };
 
       const site = "resource://notes/guests";
-      await made(site, webApp("guests"));
+      await made(site, webApp("guests"), 1);
       const sign = signer(run, call);
       expect(await sign(site, "a draft")).toEqual(["a draft"]);
       const { deployment } = await call(Deploy, { project: site });
@@ -55,7 +55,7 @@ test.each(["workerd", "cellb", "browser"] as const)(
       expect(await sign(deployment.uri, "Bob")).toEqual(["Bob", "Ada"]);
 
       const list = "resource://notes/list";
-      await made(list, newFragment("Shopping list"));
+      await made(list, newFragment("Shopping list"), 2);
       await call(RunHere, { project: list });
       const tab = new Subscriber("alice", await run.connect(RT));
       const { surfaceId } = await call(ShowFragments);

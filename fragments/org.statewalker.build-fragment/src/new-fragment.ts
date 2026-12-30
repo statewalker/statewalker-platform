@@ -200,6 +200,24 @@ test("says how much is done", () => {
   ).toBe("1 of 2 done");
 });
 `,
+    "tests/app.test.ts": `// The fragment in a small application of its own, driven by its commands as a page or an agent does.
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { expect, test } from "vitest";
+import { AddItem, ListItems, SetDone } from "../src/api.ts";
+
+const own = await fragmentPackage(new URL("..", import.meta.url));
+
+test("keeps the list, also after a restart", async () => {
+  const app = await testApplication([l10n, workbench, own]);
+  const { id } = await app.run(AddItem, { text: "Bread" });
+  await app.run(SetDone, { id, done: true });
+  await app.sleep();
+  expect(await app.run(ListItems)).toEqual({ items: [{ id, text: "Bread", done: true }] });
+  await app.host.close();
+});
+`,
     "README.md": `# ${name}
 
 A fragment of the StateWalker platform: commands, a server part that keeps a list, and a view.

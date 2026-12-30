@@ -1,2 +1,3 @@
 # Vitest for a loaded Worker, made by scripts/build-runner.mjs
 src/generated/vitest.js
+src/generated/platform/

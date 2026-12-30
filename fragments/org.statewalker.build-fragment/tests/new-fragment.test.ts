@@ -40,7 +40,13 @@ test("it builds as it is", async () => {
 
 test("its editor has the platform's types, and says a wrong use at its line", async () => {
   const { ask, said, write, alice } = await project();
-  for (const path of ["src/api.ts", "src/server.ts", "src/index.ts", "src/items.ts"])
+  for (const path of [
+    "src/api.ts",
+    "src/server.ts",
+    "src/index.ts",
+    "src/items.ts",
+    "tests/app.test.ts",
+  ])
     expect(await said(path)).toEqual([]);
 
   // a handler's input is of the command's schema
@@ -55,9 +61,7 @@ test("its editor has the platform's types, and says a wrong use at its line", as
     uri: `${AT}/src/index.ts`,
     offset: wrong.indexOf("ctx.get(Items).all") + 4,
   });
-  expect(entries.map((c) => c.name)).toEqual(
-    expect.arrayContaining(["command", "get", "setting"]),
-  );
+  expect(entries.map((c) => c.name)).toEqual(expect.arrayContaining(["command", "get", "setting"]));
 });
 
 test("a package of the project's own goes before the platform's", async () => {

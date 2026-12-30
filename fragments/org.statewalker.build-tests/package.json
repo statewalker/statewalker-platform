@@ -51,7 +51,7 @@
     "client"
   ],
   "scripts": {
-    "build": "node scripts/build-runner.mjs && tsdown",
+    "build": "node scripts/build-runner.mjs && node scripts/build-platform.mjs && tsdown",
     "dev": "tsdown --watch",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -76,9 +76,18 @@
     "esbuild-wasm": "catalog:"
   },
   "devDependencies": {
+    "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/system.agents": "workspace:^",
+    "@statewalker/system.explorer": "workspace:^",
+    "@statewalker/system.fragments": "workspace:^",
+    "@statewalker/system.help": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
+    "@statewalker/system.members": "workspace:^",
+    "@statewalker/system.peers": "workspace:^",
+    "@statewalker/system.s3": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-files-mem": "catalog:",
     "@testing-library/react": "catalog:",
