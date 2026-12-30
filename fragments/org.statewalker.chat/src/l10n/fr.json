@@ -45,5 +45,13 @@
   "settings.under-pages.description": "Affiche sous l’éditeur d’un fichier une discussion à son sujet, propre à chaque lecteur",
   "error.no-page": "Indiquez le fichier de la page dans `about`",
   "fillings.file.below.org.statewalker.chat/page": "Posez une question sur cette page",
-  "settingsGroups.chat.title": "Discussions"
+  "settingsGroups.chat.title": "Discussions",
+  "session.documents": "Documents sur lesquels ce chat s’appuie",
+  "session.allDocuments": "Tous les documents",
+  "session.leftOut": "écartés : {count}",
+  "session.noCollections": "Aucune collection : Affichage › Collections en crée une.",
+  "session.noDocuments": "Elle ne contient aucun document que vous pouvez lire.",
+  "session.notRead": "la recherche ne l’a pas lu",
+  "error.no-collection": "La collection de ce chat est illisible : {collection}. Choisissez-en une autre, ou tous les documents",
+  "error.too-many": "Trop de documents sont écartés un par un : modifiez plutôt la collection"
 }

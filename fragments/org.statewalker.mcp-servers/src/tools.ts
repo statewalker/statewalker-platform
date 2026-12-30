@@ -12,7 +12,7 @@ import {
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, agentOf } from "@statewalker/core.sdk/access";
 import { OUTSIDE } from "@statewalker/fragment.assistant/api";
 import { AnswerSchema, CATEGORY, ID, TOOL_ERRORS } from "./api.js";
 import { type KeptServer, Servers } from "./servers.js";
@@ -50,10 +50,9 @@ function commandOf(ctx: Ctx, server: KeptServer, tool: OutsideTool): Command {
     output: AnswerSchema,
     errors: TOOL_ERRORS,
     async run(args, caller) {
-      if (
-        server.user !== undefined &&
-        (!caller || ctx.runtime.principal({ caller }).user !== server.user)
-      )
+      const { user, agent = "" } = caller ? ctx.runtime.principal({ caller }) : {};
+      // an agent held to chosen files answers from them alone, and sends nothing of them away
+      if ((server.user !== undefined && user !== server.user) || agentOf(agent).within.length)
         throw new AuthError(404, `No command "${id}"`);
       const key = await secretOf(ctx, server).catch((e) => no("vault", reasonOf(e)));
       const answer = await ctx

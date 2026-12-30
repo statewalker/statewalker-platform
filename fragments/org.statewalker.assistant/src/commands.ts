@@ -9,7 +9,9 @@ import {
   commandCard,
   fail,
   Views,
+  withCaller,
 } from "@statewalker/core.sdk";
+import { withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { FindCommands, MAX_COMMANDS } from "@statewalker/fragment.search/api";
 import { type AgentMember, Agents, type AgentsApi, Model } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -64,8 +66,8 @@ async function ready(ctx: Ctx, token: typeof Send | typeof RunTurn | typeof Answ
 /** The caller as a member the agents run for. */
 function memberOf(scope: CommandScope): AgentMember {
   if (!scope.caller) throw new Error("An agent session is a member's: no caller");
-  const { user, level } = scope.runtime.principal({ caller: scope.caller });
-  return { user, level, caller: scope.caller };
+  const { user, level, agent } = scope.runtime.principal({ caller: scope.caller });
+  return { user, level, caller: scope.caller, ...(agent !== undefined ? { agent } : {}) };
 }
 
 /** The answers to `names`, from what the person gave. */
@@ -224,18 +226,20 @@ export const commands = () => [
     ctx.get(Suggested).set(whose(ctx), questions);
     return { questions };
   }),
-  command(RunTurn, async (ctx, { text, stream, thread }) => {
+  command(RunTurn, async (ctx, { text, stream, thread, within }) => {
     const said = text.trim();
     const agents = await ready(ctx, RunTurn);
+    // held to some files: every tool, command and file of the turn goes by this token
+    const scope = within ? withCaller(ctx, ctx.caller && withinFiles(ctx.caller, within)) : ctx;
     // a thread of the caller's on the harness keeps its history (a chat session's,
     // statewalker/statewalker-root#943); none: the caller's current session
     const events = withCommands(ctx)(
       await agents
         .send(
-          memberOf(ctx),
+          memberOf(scope),
           said,
           progressOf(ctx, stream),
-          { ...turnHost(ctx, said, thread), mode: await modeOf(ctx) },
+          { ...turnHost(scope, said, thread), mode: await modeOf(ctx) },
           ...(thread ? [thread] : []),
         )
         .catch(why(RunTurn)),

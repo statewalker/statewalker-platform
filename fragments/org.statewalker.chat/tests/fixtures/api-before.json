@@ -87,6 +87,27 @@
                 "type": "string",
                 "description": "The file it is about, whose page it is shown in: its resource URI"
               },
+              "rests": {
+                "type": "object",
+                "properties": {
+                  "collection": {
+                    "type": "string",
+                    "description": "The collection: its file's URI"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The collection's title when it was chosen"
+                  },
+                  "without": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Its documents that this chat leaves out: <project>/<path>"
+                  }
+                },
+                "required": ["collection", "title", "without"]
+              },
               "own": {
                 "const": true,
                 "description": "The conversation the assistant had before there were chats"
@@ -110,6 +131,10 @@
         "title": {
           "type": "string",
           "description": "Its title; none: its first message's"
+        },
+        "collection": {
+          "type": "string",
+          "description": "The collection it rests on (its file's URI); none: every document"
         }
       },
       "required": [],
@@ -128,6 +153,24 @@
         }
       },
       "required": ["id", "surfaceId"]
+    },
+    "errors": {
+      "no-collection": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          }
+        },
+        "required": ["collection"],
+        "description": "The collection of this chat can't be read: {collection}. Choose another, or all documents"
+      },
+      "too-many": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Too many documents are left out one by one: change the collection instead"
+      }
     }
   },
   "OpenSession": {
@@ -210,6 +253,27 @@
         "about": {
           "type": "string",
           "description": "The file it is about, whose page it is shown in: its resource URI"
+        },
+        "rests": {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "type": "string",
+              "description": "The collection: its file's URI"
+            },
+            "title": {
+              "type": "string",
+              "description": "The collection's title when it was chosen"
+            },
+            "without": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Its documents that this chat leaves out: <project>/<path>"
+            }
+          },
+          "required": ["collection", "title", "without"]
         },
         "own": {
           "const": true,
@@ -341,6 +405,22 @@
         "required": [],
         "description": "Nothing to send"
       },
+      "no-collection": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          }
+        },
+        "required": ["collection"],
+        "description": "The collection of this chat can't be read: {collection}. Choose another, or all documents"
+      },
+      "too-many": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Too many documents are left out one by one: change the collection instead"
+      },
       "unavailable": {
         "type": "object",
         "properties": {
@@ -469,6 +549,10 @@
         "query": {
           "type": "string",
           "description": "A part of the name; empty, the topmost"
+        },
+        "id": {
+          "type": "string",
+          "description": "The session: only of the documents it rests on"
         }
       },
       "required": ["query"],

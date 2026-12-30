@@ -178,6 +178,7 @@ export const ClearSession = command("clear", {
  * and the agent plugins are this fragment's, the model the owner's (system.agents), and the calls
  * run as the caller. `thread` names the caller's harness session the turn goes to (one per chat
  * session, statewalker/statewalker-root#943), which keeps its history; none, their current one.
+ * `within` holds the turn's agent to these files, by its rights (statewalker/statewalker-platform#388).
  * Fails `unavailable`, with why, where no agents run (plain Node, no model chosen). Not exposed:
  * no agent runs turns. */
 export const RunTurn = command("turn", {
@@ -186,6 +187,13 @@ export const RunTurn = command("turn", {
     text: Said,
     stream: Stream,
     thread: s.optional(s.string({ description: "The caller's harness session the turn goes to" })),
+    within: s.optional(
+      s.array(s.string(), {
+        maxItems: 200, // MAX_WITHIN of core.sdk/access
+        description:
+          "The only files the agent may reach: <project>/<path>, with the masks *, ? and **, a folder for all it holds, ! first to leave some out; all of the caller's when absent",
+      }),
+    ),
   },
   output: Events,
   errors: { unavailable: Unavailable },

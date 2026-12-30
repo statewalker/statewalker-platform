@@ -17,6 +17,7 @@ import {
   validate,
   withCaller,
 } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
@@ -65,13 +66,17 @@ const DEFAULTS: Settings = {
 /** A workspace, and whose turn it is when it is a member's. */
 type Turn = Pick<CommandScope, "workspace"> & Partial<Pick<CommandScope, "runtime" | "caller">>;
 
+const isOutside = ({ tags }: Command) => !!tags?.some((tag) => isUnderTag(OUTSIDE, tag));
+
 /** The commands exposed to agents: the session's tools. Those of the member's own (`Command.only`)
- * are in their turns alone. */
+ * are in their turns alone. An agent held to chosen files (`RunTurn`'s `within`) gets none that
+ * answers with outside text: it answers from those files. */
 export function toolsOf({ workspace: { registry }, runtime, caller }: Turn) {
-  const user = caller ? runtime?.principal({ caller }).user : undefined;
+  const { user, agent = "" } = (caller && runtime?.principal({ caller })) || {};
+  const held = agentOf(agent).within.length > 0;
   return registry.commands(user).flatMap(({ id }) => {
     const c = registry.command(id);
-    return c?.expose.includes("agent") ? [c] : [];
+    return c?.expose.includes("agent") && !(held && isOutside(c)) ? [c] : [];
   });
 }
 
@@ -371,10 +376,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
   };
   /** What a script may run: nothing that waits on the user, nor what answers with outside text,
    * whose mark a pipe would drop. */
-  const scripted = () =>
-    toolsOf(scope).filter(
-      ({ id, tags }) => id !== AskUser.id && !tags?.some((tag) => isUnderTag(OUTSIDE, tag)),
-    );
+  const scripted = () => toolsOf(scope).filter((c) => c.id !== AskUser.id && !isOutside(c));
   return {
     async commands() {
       await commandsReady(scope);

@@ -15,6 +15,8 @@ import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
 import { server as chatServer } from "@statewalker/fragment.chat/server";
+import collections from "@statewalker/fragment.collections";
+import collectionsTexts from "@statewalker/fragment.collections/l10n";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import markdownRuntime from "@statewalker/fragment.markdown";
@@ -111,6 +113,7 @@ export const catalog = newCatalog(
     mcpServers,
     build,
     chat,
+    collections,
     image,
     markdown,
     office,
@@ -130,6 +133,7 @@ export const catalog = newCatalog(
     agentsTexts,
     chatTexts,
     mcpServersTexts,
+    collectionsTexts,
     imageTexts,
     officeTexts,
     ocrTexts,

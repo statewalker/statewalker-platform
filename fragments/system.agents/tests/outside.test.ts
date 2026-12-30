@@ -8,7 +8,7 @@ import type { Server } from "node:http";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { ID as ASSISTANT, Send } from "@statewalker/fragment.assistant/api";
+import { ID as ASSISTANT, RunTurn, Send } from "@statewalker/fragment.assistant/api";
 import { AddServer, RemoveServer } from "@statewalker/fragment.mcp-servers/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -97,6 +97,12 @@ test.each(HOSTS)(
       const piped = `run ${read} '{"page":"Shell"}' | jq -r .text`;
       const shell = await said(alice, `CALL bash ${JSON.stringify({ command: piped })}`);
       expect(shell).toContain(`there is no command ${read}`);
+      expect(calls).toEqual(["read_page Home"]);
+
+      // an agent held to some files answers from them alone
+      const text = call(read, { page: "Held" });
+      const held = await run(alice, RunTurn, { text, thread: "held", within: ["notes"] });
+      expect(texts(held.events).join("\n")).not.toContain("PAGE Held");
       expect(calls).toEqual(["read_page Home"]);
 
       // not marked: a write, so it asks. Denied, nothing is sent; allowed, it runs

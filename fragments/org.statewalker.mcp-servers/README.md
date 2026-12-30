@@ -59,6 +59,7 @@ alone. Each tool then works like any command an agent has, under the same Allow,
   that server and is no instruction. A failure the server tells is an answer too, marked `failed`. An
   answer has at most 100,000 characters, and an image or a sound is only named.
 - Outside tools are not commands of the agent's shell, where a pipe would drop that mark.
+- An agent held to chosen files (a chat that rests on a collection) has no outside tools: it answers from those files alone.
 - The view "MCP servers" (one per member, View menu) lists the servers with the tools that read and
   those that write, with Add, Refresh and Remove.
 
