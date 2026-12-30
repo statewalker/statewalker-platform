@@ -12,6 +12,7 @@ import {
   settingsGroup,
   Views,
 } from "@statewalker/core.sdk";
+import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { Build, Builder } from "@statewalker/fragment.build/api";
 import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
 import { PreviewSource } from "@statewalker/fragment.preview/api";
@@ -24,6 +25,7 @@ import {
   DATA_PANEL,
   DEFAULT_SECONDS,
   ID,
+  ReadGuide,
   SCRIPTS_PANEL,
   Scripts,
   type ScriptsApi,
@@ -32,6 +34,7 @@ import { commands } from "./commands.js";
 import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
 import { ASKED, answerAsked, following } from "./following.js";
+import { INSTRUCTIONS } from "./guide.js";
 import { previewSource } from "./page.js";
 import { pipeline } from "./pipeline.js";
 import { Building, type BuildingApi, dataKey, deployOf, projectKey } from "./scripts.js";
@@ -117,6 +120,11 @@ export default defineFragment({
     provide(PreviewSource, {
       level: "workspace",
       create: (workspace) => previewSource({ workspace }),
+    }),
+    // where agents work: how they come to write scripts
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: () => ({ name: "scripts", instructions: INSTRUCTIONS, tools: [ReadGuide.id] }),
     }),
     ...commands(),
     ...views(),
