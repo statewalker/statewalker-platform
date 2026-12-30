@@ -59,6 +59,7 @@ Its page is laid out as development environments are:
 
 Working in it:
 
+- **Start a project.** File, New, New Project… makes one that works from a template: a dashboard, a report, a small API, or scripts with a page and a schedule.
 - **Edit and see.** The editors save by themselves, a save builds the project, and the preview takes the build: new styles in place, anything else by loading the page again where it was. While a build fails, the last page that was built stays, with the problems over it.
 - **Notebooks.** A Markdown file with cells of code (`js`, `sql`, …) is a page whose cells run in the preview; the project's notebooks are a site with a menu. The site has its packages in it, and a search box; `"packages": "cdn"` leaves them on the CDN. The page stands beside its text in the editor, where F9 sets a breakpoint in a cell, and the Console opens an error at its line of the notebook. `builders` in its manifest names `org.statewalker.build-notebooks` when the notebooks are not in a `notebooks` folder.
 - **Tests.** A project with files like `sum.test.ts` has them run by Vitest in the same tab: after each edit, once the project is built, only the files the edit reaches. A failure is in the Tests view and the Problems view, and opens at its line; the preview shows the edit all the same. A platform fragment's own tests run too, on a whole application inside the test, as they do in its repository. An agent runs them and reads what they said through the same commands.
@@ -82,7 +83,8 @@ Working in it:
 - [a dashboard from its template](tests/screenshots/15-dashboard.png): deployed, and open in the Preview as it was, while the project beside it goes on;
 - [a wiki written from files](tests/screenshots/17-wiki.png): the Sites view, and a page with its citations and a chart of a table in the Preview; [the same page read on a phone](tests/screenshots/18-wiki-phone.png);
 - [a web app with a server](tests/screenshots/20-web-app.png): its page in the Preview, its Durable Object in the editor and its Worker's log beside them;
-- [at phone width](tests/screenshots/4-phone.png), and [a deployed dashboard there](tests/screenshots/16-deployed-phone.png).
+- [a fragment of the platform](tests/screenshots/21-fragment.png): made from its template, installed in the workspace it was written in, its view open and its own tests run;
+- [at phone width](tests/screenshots/4-phone.png), with [a deployed dashboard](tests/screenshots/16-deployed-phone.png), [a Worker](tests/screenshots/22-worker-phone.png) and [the deployments](tests/screenshots/23-deployments-phone.png).
 
 Each is drawn by its fragment's client half with the shadcn kit, or as A2UI by the platform's
 renderer. The editor is CodeMirror.
@@ -134,7 +136,7 @@ To make a fragment and run it here:
   5. It commits and pushes: `git init`, a commit, a remote, a push; the bare repository's log holds the commit.
   6. It is edited again: git sees the change, the build follows the change stream, and nothing else is committed. An agent's edit after a checkpoint is in `tests/agents.test.ts`, where agents run.
   7. Its folder is kept the same in another storage: an edit is copied there, and the project's row names the copy.
-  8. In the browser only: the editor's tab, and the preview's frame showing "Hi, Alice and Bob!", the edit rebuilt. Then an edit typed in the editor runs in the preview by itself, one that does not build is said over the page, and its problem opens at its line. The icon of the synchronized folder opens its box.
+  8. In the browser only: the editor's tab, and the preview's frame showing "Hi, Alice and Bob!", the edit rebuilt. Then an edit typed in the editor runs in the preview by itself, one that does not build is said over the page, and its problem opens at its line. The icon of the synchronized folder opens its box.. Last, a dashboard is made from its template by clicks and deployed, the project changes, and the deployment does not.
 - `tests/new-projects.test.ts`: a new web app and a new fragment, built, tested, run and deployed, on workerd, CellB and in a tab.
 - `tests/fragment-tests.test.ts`: the tests of `org.statewalker.hello` as they are in its folder, run in the studio on the same three.
 - `tests/code-studio.test.ts`: its fragments, its catalog with their translations, its layout, and the scenario on the Node host.

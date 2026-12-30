@@ -33,6 +33,7 @@ export default defineFragment({
   // no agent sees the builds, as it sees no `.git`, unless the owner lets it
   rules: [{ path: `resource://**/${BUILDS_FOLDER}`, mode: "hidden", agent: true }],
   contributes: [
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => fragmentHelp }) }),
     ...commands,
     provide(ProjectTemplate, { level: "workspace", create: () => FEATURE }),
     provide(FragmentStart, { level: "workspace", create: () => ({ command: NewFeature.id }) }),

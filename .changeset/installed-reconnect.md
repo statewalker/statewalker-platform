@@ -1,6 +1,5 @@
 ---
-"@statewalker/core.host.workerd": patch
 "@statewalker/core.host.browser": patch
 ---
 
-A page stays connected when a fragment is installed: the runtime closes its connections before it starts again on other code, and in a browser tab the worker tells the page that one ended.
+A page stays connected when a fragment is installed into an application that runs in its own tab: the worker tells the page that its connection ended, and the page connects again.

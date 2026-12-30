@@ -79,6 +79,8 @@ test.each(["workerd", "cellb", "browser"] as const)(
         progress: "1 of 1 done",
         items: [{ line: "✓ Bread" }],
       });
+      // so does the page that was open all the time: it connected again by itself
+      await run.page?.page.getByText("1 of 1 done").first().waitFor();
     });
   },
 );
