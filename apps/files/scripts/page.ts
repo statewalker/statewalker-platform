@@ -724,6 +724,9 @@ export async function filesPageChecks(
   await shot("18-file-info-phone");
   await page.keyboard.press("Escape");
   await about.waitFor({ state: "detached" });
+  // File Properties is of the file being worked on
+  await row("welcome.md").click();
+  await page.locator('[data-panel="editor:resource://notes/welcome.md"]').waitFor();
   await menu("View", "File Properties");
   await panel("properties").getByText("URI: resource://notes/welcome.md").waitFor();
   await shot("18-properties-phone");
