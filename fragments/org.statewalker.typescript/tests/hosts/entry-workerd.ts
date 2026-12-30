@@ -10,7 +10,7 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import typescriptRuntime from "../../src/index.js";
-import { fetchLibs, useTypeScriptLibs } from "../../src/libs.js";
+import { fetchLibs, useTypeScriptLibs, useTypesRegistry } from "../../src/libs.js";
 import { server as typescriptServer } from "../../src/server.js";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
@@ -18,7 +18,9 @@ const files = withServer(filesRuntime, filesServer);
 const typescript = withServer(typescriptRuntime, typescriptServer);
 
 declare const __TS_LIBS__: string;
+declare const __TYPES_REGISTRY__: string;
 useTypeScriptLibs(fetchLibs(__TS_LIBS__));
+useTypesRegistry(__TYPES_REGISTRY__);
 
 const worker = runtimeWorker(
   newCatalog(
