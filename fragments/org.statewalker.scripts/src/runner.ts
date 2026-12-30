@@ -56,6 +56,10 @@ export interface RunningScript {
   stop(): void;
 }
 
+/** Lets go of what came over RPC at once, not when it is collected: held, it keeps the Durable
+ * Object from sleeping. */
+const letGo = (held: object) => (held as Partial<Disposable>)[Symbol.dispose]?.();
+
 const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
 
 function laneOf({ loader, bundle, code }: RunOf): Lane & { worker: Loaded } {
@@ -121,12 +125,16 @@ export function runScript(run: RunOf): RunningScript {
     },
   };
   const its = (async (): Promise<Outcome & { well?: true }> => {
+    const entrypoint = worker.getEntrypoint() as unknown as Harness;
     try {
-      const entrypoint = worker.getEntrypoint() as unknown as Harness;
-      const { answer, error } = await entrypoint.run(run.file, run.input, calls);
+      const told = await entrypoint.run(run.file, run.input, calls);
+      const { answer, error } = told;
+      letGo(told);
       return { ...(answer !== undefined && { answer }), ...(error && { error }), well: true };
     } catch (e) {
       return { error: { message: messageOf(e) } };
+    } finally {
+      letGo(entrypoint);
     }
   })();
   const done = Promise.race([its, ended]).then((outcome) => {

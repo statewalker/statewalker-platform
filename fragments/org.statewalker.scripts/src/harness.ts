@@ -101,6 +101,7 @@ export default class extends WorkerEntrypoint {
     }
     // the log is whole before the run ends
     while (sending) await sending;
+    write = () => {};
     return outcome;
   }
 }

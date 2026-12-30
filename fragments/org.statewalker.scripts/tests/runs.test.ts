@@ -63,22 +63,6 @@ inWorkerd(
   },
 );
 
-inWorkerd("runs and their logs are there after a sleep, the last first", async () => {
-  const { app, make, on } = await start({
-    "count.ts": 'export default (n: number) => { console.warn("n is", n); return { n }; };\n',
-  });
-  await make();
-  const first = await on.runScript({ file: "count.ts", input: 1 });
-  const second = await on.runScript({ file: "count.ts", input: 2 });
-  await app.sleep();
-  const { runs } = await on.listRuns({ file: "count.ts" });
-  expect(runs.map((r) => r.id)).toEqual([second.id, first.id]);
-  expect(await on.readRun({ run: first.id })).toEqual(first);
-  expect(first).toMatchObject({ answer: '{"n":1}', log: [{ level: "warn", text: "n is 1" }] });
-  // and it still runs
-  expect(await on.runScript({ file: "count.ts", input: 3 })).toMatchObject({ state: "ok" });
-});
-
 inWorkerd("a script that does not build leaves the last good version in use", async () => {
   const { write, make, on } = await start({ "a.ts": "export default () => 1;\n" });
   await make();

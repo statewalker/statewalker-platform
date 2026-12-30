@@ -67,6 +67,7 @@ Working in it:
 - [a build that fails](tests/screenshots/3-problem.png): its problem in the editor, in the Problems view and over the last page that was built;
 - [a test that fails after an edit](tests/screenshots/6-tests.png): its failure in the Tests view, open at its line, and the page with the edit;
 - [a folder kept the same in another storage](tests/screenshots/5-folder-sync.png): the icon on both folders, and its box;
+- [a project of scripts](tests/screenshots/6-scripts.png): the Scripts view on a run that failed, with its place in the source;
 - [at phone width](tests/screenshots/4-phone.png).
 
 Each is drawn by its fragment's client half with the shadcn kit, or as A2UI by the platform's

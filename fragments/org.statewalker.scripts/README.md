@@ -109,6 +109,7 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 ## Test
 
 - `tests/runs.test.ts` (inside workerd): a script with its input, answer and log; a package of the registry; an error at its line; the time limit, a stop, and a loop without end, after which the next script runs; no variable of the host in reach; the last good version stays in use.
+- `tests/sleep.test.ts` (inside workerd): the runs and their logs are there after the instance slept.
 - `tests/views.test.ts` (inside workerd): the view shows a member the runs, and what changed.
 - `tests/node.test.ts`: on the in-process Node host, scripts are listed and refused.
 - `tests/steps.test.ts`, `tests/parts.test.ts`: the counted steps, what is a script, on which host they run, an error traced to its source.

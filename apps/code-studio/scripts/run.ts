@@ -275,7 +275,7 @@ else if (command === "browser" || command === "node") {
   await scenarioOn(command);
   console.log("\nOK: every step passed");
 } else if (command === "screenshots") {
-  const shots = [
+  const shots: Parameters<typeof pageScreenshots>[1] = [
     // its layout: the explorer and the Git view, the preview and the chats, the problems
     { name: "1-start" },
     // in use: the web app edited, built, previewed, committed, pushed, and edited again
