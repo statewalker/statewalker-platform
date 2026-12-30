@@ -56,10 +56,14 @@ export async function notingModel(to?: string, key = "") {
       );
       return;
     }
+    // a small model can say the same without end
+    const most = Number(process.env.MAX_TOKENS);
+    for (const key of ["max_tokens", "max_completion_tokens"])
+      if (most && asked[key] > most) asked[key] = most;
     const answer = await reach(`${to.replace(/\/+$/, "")}${(req.url ?? "").replace(/^\/v1/, "")}`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body,
+      body: JSON.stringify(asked),
     });
     if (!answer) {
       res.writeHead(502).end();

@@ -12,7 +12,7 @@
 //                                               whose results it orders, before they are cut
 //
 // `ONLY=<text>` asks only the questions of that kind, or with that text, and `EACH=1` one of each kind.
-// `OUT=<file>` keeps every answer as JSON.
+// `OUT=<file>` keeps every answer as JSON. `MAX_TOKENS` cuts an answer of a model that repeats itself.
 // The search by meaning takes part when the model was shipped (`pnpm model`).
 
 import { writeFile } from "node:fs/promises";
