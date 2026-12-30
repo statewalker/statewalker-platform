@@ -316,3 +316,17 @@ test("a failed build says so over the last good one, with its errors", async () 
     expect(run).toHaveBeenCalledWith("preview-failed", { name: "builds", context: {} }),
   );
 });
+
+test("a file's own page starts there, without the preview's bar", async () => {
+  setOpener(async (name) => ({
+    name,
+    origin: `http://ps-${name}.localhost`,
+    url: (p = "/") => `http://ps-${name}.localhost${p}`,
+    close: async () => {},
+  }));
+  const { props } = clientWith("preview-page", { ...model("pv-9"), only: "/notes/a.html" });
+  render(<PreviewPanel {...props} />);
+  const frame = (await screen.findByTitle("web")) as HTMLIFrameElement;
+  expect(frame.src).toBe("http://ps-pv-9.localhost/notes/a.html");
+  expect(screen.getByLabelText("Reload").closest(".hidden")).toBeTruthy();
+});

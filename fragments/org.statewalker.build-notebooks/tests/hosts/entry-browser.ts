@@ -46,16 +46,16 @@ async function main() {
   const first = await once();
   await writeBytes(files, "a.md", "# A\n\n```js\nconst a = 2 * 21;\n```\n");
   const second = await once(["a.md"]);
-  const page = (await readText(files, "build/a.html")) ?? "";
+  const page = (await readText(files, "build/a.html.js")) ?? "";
   // the page's cell, run as notebook-kit's runtime would: its body is a function of its inputs
-  const body = /body: (\(\) => \{[\s\S]*?\n\})/.exec(page)?.[1] ?? "";
+  const body = /body:\s*(\(\) => \{[\s\S]*?\n\})/.exec(page)?.[1] ?? "";
   const value = (new Function(`return (${body})();`) as () => { a: number })().a;
   await writeBytes(files, "a.md", "# A\n\n```js\nconst = ;\n```\n");
   const broken = await once(["a.md"]);
   return {
     first: first.stats,
     second: second.stats,
-    kit: (await readText(files, "build/b.html")) ?? "",
+    kit: (await readText(files, "build/b.html.js")) ?? "",
     value,
     problems: broken.problems,
   };

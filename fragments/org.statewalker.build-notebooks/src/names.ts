@@ -20,6 +20,9 @@ export const isConfig = (path: string) =>
 /** A notebook's page path: its own, with `.html`. */
 export const pagePath = (path: string) => path.replace(/\.(md|markdown|html?)$/i, ".html");
 
+/** The path of the module that runs a page's cells: beside it. */
+export const scriptPath = (page: string) => `${page}.js`;
+
 /** A module's path in the site: its own, with `.js`. */
 export const modulePath = (path: string) => path.replace(/\.([cm]?[jt]s|[jt]sx)$/i, ".js");
 
@@ -32,6 +35,9 @@ export function relativeTo(from: string, to: string): string {
   const up = "../".repeat(base.length - same);
   return `${up || "./"}${at.slice(same).join("/")}`;
 }
+
+/** A path as an address: what would end it, or escape, is escaped ("C#.html"). */
+export const hrefOf = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
 /** Whether an import names a file of the project, not a package or an address. */
 export const isLocal = (specifier: string) => /^\.{0,2}\//.test(specifier);

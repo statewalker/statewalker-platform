@@ -67,7 +67,8 @@ const ROLES: Record<AgentMember["level"], HarnessRole> = {
   read: "reader",
 };
 
-/** The owner's model: their provider, endpoint and model, from their own settings only. */
+/** The owner's model: their provider, endpoint and model, from their own settings only; `fast` is the
+ * one for small requests, the same model where they chose none. */
 export async function ownerModel(workspace: Workspace) {
   const own = async (key: string) => {
     const { user } = await workspace.require(Settings).inspect(declare(ID).key(key));
@@ -85,7 +86,8 @@ export async function ownerModel(workspace: Workspace) {
   } catch {
     return undefined;
   }
-  return { provider, api: kind.api, endpoint, model, host };
+  const fast = (await own("fast-model")) || model;
+  return { provider, api: kind.api, endpoint, model, fast, host };
 }
 
 /** Whether the owner's vault holds the provider's key (its value is not read). */

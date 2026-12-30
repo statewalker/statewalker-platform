@@ -25,6 +25,13 @@ export const CODE_EDITOR = "CodeEditor";
  * address is the view's `params.uri`. */
 export const BELOW_FILE = "file.below";
 
+/** How a file that a project's build makes a page of (a notebook) is shown as that page, where
+ * something shows them: the call whose view it is, which an editor shows beside the text. */
+export interface BuiltPageApi {
+  /** Undefined for a file that becomes no page. */
+  callOf(uri: string): Promise<{ command: string; args: Record<string, unknown> } | undefined>;
+}
+
 export interface CodeEditorProps {
   text: string;
   uri: string;
@@ -230,6 +237,7 @@ export interface StorageProblem {
 export const StorageTypes = adapter<StorageType>("storage-type");
 
 export const ProjectFiles = adapter<ProjectFiles>("project");
+export const BuiltPage = adapter<BuiltPageApi>("built-page");
 export const MarkdownAdapter = adapter<MarkdownAdapter>("markdown");
 export const DocumentEditor = adapter<DocumentEditor>("document-editor");
 

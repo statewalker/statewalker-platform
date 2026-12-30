@@ -48,7 +48,7 @@ const EXPORTS: Record<(typeof OBJECT_NAMES)[number], string> = {
 export default defineFragment({
   id: ID,
   title: "Agents",
-  settings: { provider: "", endpoint: "", model: "" } satisfies Settings,
+  settings: { provider: "", endpoint: "", model: "", "fast-model": "" } satisfies Settings,
   requires: [SettingsApi, Vault],
   bindings: {
     objects: OBJECT_NAMES.map((name) => ({
@@ -109,6 +109,15 @@ export default defineFragment({
         "The model the provider runs (claude-opus-5-5 for the Claude API when empty; required for OpenAI-compatible). Read from the owner's own settings only",
       type: "string",
       order: 3,
+    }),
+    setting<Settings>({
+      key: "fast-model",
+      group: MODEL_SETTINGS,
+      title: "Fast model",
+      description:
+        "A smaller model of the same provider for many small requests, such as choosing the commands a task needs; the model above when empty. Read from the owner's own settings only",
+      type: "string",
+      order: 4,
     }),
   ],
 });
