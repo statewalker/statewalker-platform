@@ -274,7 +274,11 @@ export async function written(blocks: readonly ContentBlock[], to: Writing): Pro
       kinds[at.level] = at.ordered;
     }
     for (let k = 0; k < kinds.length; k++) kinds[k] ??= kinds[k - 1] ?? ordered;
-    now = { num: String(lists.add(kinds)), kinds, from: 0 };
+    now = {
+      num: String(lists.add(kinds, ordered ? Number(first.start) || 1 : 1, level)),
+      kinds,
+      from: 0,
+    };
     return now;
   }
 

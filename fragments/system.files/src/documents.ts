@@ -173,7 +173,7 @@ const signed = (sign: string, text: string) =>
 export function changeLines(uri: string, places: readonly ChangedPlace[]): string {
   const lines = [uri];
   let size = 0;
-  for (const [i, { where, before, after }] of places.entries()) {
+  for (const [i, { where, before, after, lost }] of places.entries()) {
     const [was, is] =
       before !== undefined && after !== undefined && !/\n/.test(before + after)
         ? around(before, after)
@@ -183,6 +183,7 @@ export function changeLines(uri: string, places: readonly ChangedPlace[]): strin
       where,
       ...(was ? [signed("-", was)] : []),
       ...(is ? [signed("+", is)] : []),
+      ...(lost ? [`- [${lost}]`] : []),
     ].join("\n");
     size += place.length;
     if (size > MAX_SHOWN) {

@@ -15,7 +15,7 @@ const MARKS: Record<string, string> = {
 };
 
 /** Why letters cannot be changed: they are worked out by Word, or shown from elsewhere. */
-export type Fixed = "field" | "binding" | "control" | "shape";
+export type Fixed = "field" | "binding" | "control" | "shape" | "break";
 
 /** A stretch of a paragraph's text: a `w:t`, or an element that is one letter. */
 interface Piece {
@@ -173,10 +173,10 @@ export function differences(old: string, next: string, look = plain): Splice[] {
       else q++;
     }
   }
-  // a space alone between two changes is no reason to make two of them
+  // a space alone (a line end is more than one) between two changes is no reason to make two of them
   const solid = kept.filter(
     ([p, q], j) =>
-      !/^\s+$/.test(a[p] ?? "") ||
+      !/^[^\S\n]+$/.test(a[p] ?? "") ||
       (kept[j - 1]?.[0] === p - 1 && kept[j - 1]?.[1] === q - 1) ||
       (kept[j + 1]?.[0] === p + 1 && kept[j + 1]?.[1] === q + 1),
   );
@@ -251,6 +251,8 @@ export function rewrite(xml: string, words: Words, changes: readonly Splice[]): 
   for (const { from, to, text } of changes) {
     const gone = words.pieces.filter((p) => p.start < to && p.start + p.text.length > from);
     gone.forEach(refuse);
+    if (gone.some(({ el }) => el.name === "w:br" && isPageBreak(xml, el)))
+      throw new InTheWay("break");
     if (gone.length) {
       gone.forEach((piece, i) => {
         const into = i ? "" : text;
@@ -295,6 +297,10 @@ export function rewrite(xml: string, words: Words, changes: readonly Splice[]): 
   }
   return splices;
 }
+
+/** A line end that begins a page or a column. */
+export const isPageBreak = (xml: string, el: El) =>
+  /^(page|column)$/.test(attr(xml, el, "w:type") ?? "");
 
 function isLinked(el: El): boolean {
   for (let at = el.parent; at; at = at.parent) if (at.name === "w:hyperlink") return true;

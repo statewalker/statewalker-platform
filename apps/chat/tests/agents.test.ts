@@ -237,6 +237,26 @@ test.each(HOSTS)(
       expect(refused).toContain("does not hold the text of edit 1");
       expect(page.model(bench)?.dialog).toBeFalsy();
 
+      // what is allowed is what was shown: the document changed while the dialog stood open
+      const late = run(SendMessage, {
+        id: w.id,
+        text: `CALL run_command ${JSON.stringify({
+          command: EditDocument.id,
+          args: { uri: report, edits: [{ do: "replace", old: "4 euros", new: "5 euros" }] },
+        })}`,
+      });
+      await page.until(() => page.model(bench)?.dialog, 30_000);
+      const open = page.model(bench).dialog;
+      await run(EditDocument, {
+        uri: report,
+        edits: [{ do: "replace", old: "Tea costs", new: "Coffee costs" }],
+      });
+      await page.act(bench, "answer", { id: open.id, choice: "allow" });
+      expect(texts((await late).events).join("\n")).toContain(
+        "is no longer what the user was asked",
+      );
+      expect((await run(ReadDocument, { uri: report })).markdown).toContain("Coffee costs 4 euros");
+
       // a member sees only their own sessions (through the edge: a page is its owner's alone)
       if (h.edge) {
         expect((await bob("run", ListSessions.id, {})).sessions).toEqual([]);

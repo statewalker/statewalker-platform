@@ -2,6 +2,7 @@
 // out: told in words, so that nothing goes unseen. What only marks a place (the ends of a bookmark
 // or a comment begun elsewhere, a section's end) is kept instead.
 
+import { isPageBreak } from "./text.js";
 import { attr, type El, kid, source, within } from "./tree.js";
 
 const KINDS: Record<string, string> = {
@@ -34,8 +35,7 @@ function kindOf(xml: string, el: El): string | undefined {
   if (/^w:(ins|del)$/.test(el.name) && /Pr$/.test(el.parent?.name ?? "")) return undefined;
   if (el.name === "w:drawing" && xml.slice(el.inner, el.close).includes("<pic:pic"))
     return "picture";
-  if (el.name === "w:br")
-    return /^(page|column)$/.test(attr(xml, el, "w:type") ?? "") ? "page break" : undefined;
+  if (el.name === "w:br") return isPageBreak(xml, el) ? "page break" : undefined;
   if (el.name === "w:fldChar")
     return attr(xml, el, "w:fldCharType") === "begin" ? "field" : undefined;
   if (el.name === "w:bookmarkStart")

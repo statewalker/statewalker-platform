@@ -130,6 +130,8 @@ export interface ChangedPlace {
   /** What was there and what is there now: text, or Markdown for what was added. */
   before?: string;
   after?: string;
+  /** What went with it that the text does not show: "1 picture, 1 comment". */
+  lost?: string;
 }
 export interface EditedDocument {
   bytes: Uint8Array;

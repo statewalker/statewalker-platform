@@ -57,6 +57,7 @@ const FIXED: Record<Fixed, string> = {
   binding: "a content control that shows a value kept elsewhere in the file",
   control: "a content control that is locked",
   shape: "a drawn shape, which keeps a second copy of its text",
+  break: "a page or column break; name the words before and after it in two edits",
 };
 
 /** A part of the document as it is now. */
@@ -105,15 +106,19 @@ export async function makeWord(
 
 const blocksOf = (markdown: string): ContentBlock[] =>
   markdownDocument("", markdown.replace(/\r\n?/g, "\n")).blocks();
-/** The words of a Markdown text, for one who gives them with its signs. */
-const wordsOf = (markdown: string) =>
-  blocksOf(markdown)
-    .map((b) =>
-      Array.isArray(b.children)
-        ? b.children.map((c: { text?: string }) => c.text ?? "").join("")
-        : "",
-    )
-    .join("\n");
+/** The words of a Markdown text, for one who gives them with its signs; undefined where it says
+ * more than words, or words that its reader leaves out (`<name>`). */
+function wordsOf(markdown: string): string | undefined {
+  const blocks = blocksOf(markdown);
+  const spans = blocks.map((b) => (b._type === "block" ? (b.children as Span[]) : undefined));
+  if (!spans.every((of) => of?.every((c) => c._type === "span"))) return undefined;
+  const words = spans.map((of) => (of as Span[]).map((c) => c.text ?? "").join("")).join("\n");
+  // an address and an item's number are signs too
+  const said = markdown.replace(/\]\([^)]*\)/g, "]").replace(/^\s*\d+[.)]\s/gm, "");
+  return letters(said) === letters(words) ? words : undefined;
+}
+type Span = { _type?: string; text?: string };
+const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 
 class Editor {
   readonly file: WordFile;
@@ -215,29 +220,36 @@ class Editor {
 
   /** The places of `words` in the paragraphs of `parts`: as they are written, else with plain
    * spaces and quotes, else without the signs of Markdown. */
-  #find(parts: readonly Part[], old: string, next = "", whole = false) {
+  #find(parts: readonly Part[], old: string, edit: number, next = "", whole = false) {
     const all = [...this.#paragraphs(parts)];
-    const tries: { old: string; next: string; look: (text: string) => string }[] = [
+    const tries: { old: string; next?: string; look: (text: string) => string }[] = [
       { old, next, look: (text) => text },
       { old: plain(old), next, look: plain },
     ];
     const [bare, bareNext] = [wordsOf(old), wordsOf(next)];
-    if (bare !== old && bare.trim()) tries.push({ old: plain(bare), next: bareNext, look: plain });
+    if (bare !== undefined && bare !== old && bare.trim())
+      tries.push({ old: plain(bare), next: bareNext, look: plain });
     for (const { old, next, look } of tries) {
       const asked = whole ? old.trim() : old;
       const found = all.flatMap((p) => {
         const text = look(p.words.text);
         const at = whole ? (text.trim() === asked ? [0] : []) : places(text, asked);
-        return at.length ? [{ ...p, at, length: asked.length, next, look }] : [];
+        return at.length ? [{ ...p, at, length: asked.length, look }] : [];
       });
-      if (found.length) return found;
+      if (!found.length) continue;
+      if (next === undefined)
+        throw new NotEdited("cannot-change", {
+          edit,
+          what: "words given with Markdown signs, for which `new` is not words alone; give `old` and `new` without the signs",
+        });
+      return found.map((f) => ({ ...f, next }));
     }
     return [];
   }
 
   /** The one paragraph that says `words`. */
   #one(parts: readonly Part[], words: string, edit: number, whole = false) {
-    let found = this.#find(parts, words, "", whole);
+    let found = this.#find(parts, words, edit, "", whole);
     // a table of contents says each heading again
     const own = found.filter(({ now, words }) => now.reader.fixedAt(words.paragraph) !== "field");
     if (own.length) found = own;
@@ -272,22 +284,25 @@ class Editor {
     else if (edit.do === "add") await this.#add(parts, edit, n);
     else if (edit.do === "remove") {
       const { now, words, part } = this.#one(parts, edit.paragraph, n, true);
-      this.#tell(n, part, words.text);
-      this.#write(now, this.#removal(now, words.paragraph, n, edit.lose));
+      const taken = this.#removal(now, words.paragraph, n, edit.lose);
+      this.#tell(n, part, { before: words.text, lost: heldBy(now.xml, [words.paragraph]) });
+      this.#write(now, taken);
     } else if (edit.do === "remove-table") {
       const { now, el, part, table } = this.#table(parts, edit.table, n);
-      this.#tell(n, part, tableText(table));
-      this.#write(now, this.#removal(now, el, n, edit.lose));
+      const taken = this.#removal(now, el, n, edit.lose);
+      this.#tell(n, part, { before: tableText(table), lost: heldBy(now.xml, [el]) });
+      this.#write(now, taken);
     } else this.#cell(parts, edit, n);
   }
 
-  #tell(edit: number, part: Part, before?: string, after?: string, where = part.head.title): void {
-    this.places.push({
-      edit,
-      where,
-      ...(before === undefined ? {} : { before }),
-      ...(after === undefined ? {} : { after }),
-    });
+  /** `lost`: what went besides words; empty for nothing. */
+  #tell(
+    edit: number,
+    part: Part,
+    { lost, ...change }: Pick<ChangedPlace, "before" | "after" | "lost">,
+    where = part.head.title,
+  ): void {
+    this.places.push({ edit, where, ...change, ...(lost ? { lost } : {}) });
   }
 
   #replace(
@@ -295,7 +310,7 @@ class Editor {
     { old, new: next, all }: Extract<DocumentEdit, { do: "replace" }>,
     edit: number,
   ): void {
-    const found = this.#find(parts, old, next).map((f) => ({
+    const found = this.#find(parts, old, edit, next).map((f) => ({
       ...f,
       changes: f.at.map((at) =>
         differences(f.words.text.slice(at, at + f.length), f.next, f.look).map((d) => ({
@@ -329,7 +344,7 @@ class Editor {
       const mine = changes.flat();
       const splices = rewrite(now.xml, words, mine);
       byPart.set(now, [...(byPart.get(now) ?? []), ...splices]);
-      this.#tell(edit, part, words.text, spliced(words.text, mine));
+      this.#tell(edit, part, { before: words.text, after: spliced(words.text, mine) });
     }
     for (const [now, splices] of byPart) this.#write(now, splices);
   }
@@ -382,21 +397,33 @@ class Editor {
     const words = paragraphs.map((p) => now.reader.words(p));
     const lines = text.split("\n");
     const splices: Splice[] = [];
+    const gone: El[] = [];
     // a line for each paragraph, those left over taken out
     for (const [i, w] of words.entries()) {
       const line = lines[i];
       if (line === undefined) {
+        gone.push(w.paragraph);
         splices.push(...this.#removal(now, w.paragraph, edit, lose));
         continue;
       }
-      if (w.pieces.length) splices.push(...rewrite(now.xml, w, differences(w.text, line)));
+      if (w.pieces.length)
+        splices.push(
+          ...rewrite(
+            now.xml,
+            w,
+            differences(w.text, line, (text) => text),
+          ),
+        );
       else if (line) splices.push(...firstWords(now, w.paragraph, line));
     }
     for (const other of blocks) {
       if (other.name === "w:p") continue;
       if (!lose) throw new NotEdited("would-lose", { edit, what: "1 table" });
       splices.push(...this.#removal(now, other, edit, lose));
+      gone.push(other);
     }
+    const inner = gone.filter((el) => el.name === "w:tbl").length;
+    const lost = [inner ? `${inner} table${inner > 1 ? "s" : ""}` : "", heldBy(now.xml, gone)];
     const last = paragraphs.at(-1) as El;
     if (lines.length > paragraphs.length)
       splices.push({
@@ -410,8 +437,11 @@ class Editor {
     this.#tell(
       edit,
       part,
-      words.map((w) => w.text).join("\n"),
-      text,
+      {
+        before: words.map((w) => w.text).join("\n"),
+        after: text,
+        lost: lost.filter(Boolean).join(", "),
+      },
       `${part.head.title}: row ${row}, column ${column}${n && n > 1 ? `, table ${n}` : ""}`,
     );
     this.#write(now, splices);
@@ -459,8 +489,7 @@ class Editor {
     this.#tell(
       edit,
       part ?? { head: { key: "", title: this.#name, level: 0, place: {} }, body: [] },
-      undefined,
-      markdown.trim(),
+      { after: markdown.trim() },
     );
   }
 

@@ -346,3 +346,67 @@ test("a document made from Markdown says the same", async () => {
     /Extension="png".*<Override/,
   );
 });
+
+test("what goes besides words is told where it was allowed to go", async () => {
+  const picture =
+    '<w:r><w:drawing><a:graphic xmlns:a="a"><pic:pic xmlns:pic="p"/></a:graphic></w:drawing></w:r>';
+  const inner = tbl([tc(p(r("inner data")))]);
+  const bytes = docx(p(r("gone") + picture) + tbl([tc(p(r("a")) + inner + p(""))]) + p(r("end")));
+  const { places } = await editWord(
+    "doc.docx",
+    bytes,
+    [
+      { do: "remove", paragraph: "gone", lose: true },
+      { do: "set-cell", row: 1, column: 1, text: "b", lose: true },
+    ],
+    async () => undefined,
+  );
+  expect(places.map(({ lost }) => lost)).toEqual(["1 picture", "1 table"]);
+});
+
+test("new words given with signs of Markdown are written whole, or not at all", async () => {
+  const bytes = docx(p(r("Status", "<w:b/>") + r(": open")));
+  const old = "**Status**: open";
+  const { body } = await run(bytes, [{ do: "replace", old, new: "**Status**: a*b & closed" }]);
+  expect(body).toContain("a*b &amp; closed");
+  for (const next of ["**Status**: <unknown> & a*b", "---", "![logo](a.png)"])
+    expect(await refusal(bytes, { do: "replace", old, new: next })).toMatchObject({
+      code: "cannot-change",
+    });
+});
+
+test("a cell gets the letters it is given, those that look alike too", async () => {
+  const { body } = await run(docx(tbl([tc(p(r("it's")))])), [
+    { do: "set-cell", row: 1, column: 1, text: "it\u2019s" },
+  ]);
+  expect(body).toContain("it\u2019s");
+});
+
+test("a page break is not taken out as a line end", async () => {
+  const bytes = docx(p(`${r("Intro")}<w:r><w:br w:type="page"/></w:r>${r("Chapter")}`));
+  expect(
+    await refusal(bytes, { do: "replace", old: "Intro\nChapter", new: "Intro Chapter" }),
+  ).toMatchObject({ code: "cannot-change" });
+  const { body } = await run(bytes, [
+    { do: "replace", old: "Intro\nChapter", new: "In\nChapters" },
+  ]);
+  expect(body).toContain('<w:br w:type="page"/>');
+});
+
+test("a numbered list goes on after what stands between its items", async () => {
+  for (const markdown of [
+    "1. a\n\ntext\n\n2. b\n3. c",
+    "1. Step\n\n   ```\n   npm i\n   ```\n2. Next",
+  ]) {
+    const { bytes } = await makeWord("r.docx", markdown, async () => undefined);
+    const numbers = strFromU8(unzipSync(bytes)["word/numbering.xml"] as Uint8Array);
+    expect([...numbers.matchAll(/startOverride w:val="(\d+)"/g)].map(([, n]) => n)).toEqual([
+      "1",
+      "2",
+    ]);
+  }
+  const { bytes } = await makeWord("r.docx", "- one\n\n  second\n- two", async () => undefined);
+  expect(strFromU8(unzipSync(bytes)["word/document.xml"] as Uint8Array)).toMatch(
+    /one<\/w:t><w:br\/><w:t[^>]*>second/,
+  );
+});

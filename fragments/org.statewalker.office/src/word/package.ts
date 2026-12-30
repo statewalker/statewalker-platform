@@ -253,8 +253,9 @@ export class Lists {
     this.#file = file;
   }
 
-  /** A new list, `ordered` telling which of its levels are numbered: its number. */
-  add(ordered: readonly boolean[]): number {
+  /** A new list, `ordered` telling which of its levels are numbered: its number. Its level `from`
+   * begins with `start`. */
+  add(ordered: readonly boolean[], start = 1, from = 0): number {
     const text = this.#file.text("word/numbering.xml");
     const next = (pattern: RegExp) =>
       Math.max(0, ...[...text.matchAll(pattern)].map(([, n]) => Number(n))) + 1;
@@ -279,7 +280,7 @@ export class Lists {
     const num = next(/<w:num\s[^<>]*w:numId="(\d+)"/g);
     this.#file.append(
       "word/numbering.xml",
-      `<w:num w:numId="${num}"><w:abstractNumId w:val="${abstract}"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`,
+      `<w:num w:numId="${num}"><w:abstractNumId w:val="${abstract}"/><w:lvlOverride w:ilvl="${from}"><w:startOverride w:val="${start}"/></w:lvlOverride></w:num>`,
       /<w:numIdMacAtCleanup[\s>]/,
     );
     return num;
