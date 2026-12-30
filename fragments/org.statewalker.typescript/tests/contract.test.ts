@@ -23,7 +23,7 @@ test("the fragment is org.statewalker.typescript, its api's ID", () => {
 });
 
 test("every command is under the fragment's id and reads, but a rename; completions are not an agent's", () => {
-  expect(commands().length).toBe(8);
+  expect(commands().length).toBe(9);
   for (const c of commands()) {
     expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
     expect(c.access).toBe(c.id === api.RenameSymbol.id ? "write" : "read");
@@ -37,7 +37,8 @@ test("every command is under the fragment's id and reads, but a rename; completi
     api.RenameSymbol,
   ])
     expect(c.expose, c.id).toEqual(["agent", "mcp"]);
-  for (const c of [api.Completions, api.FormatText]) expect(c.expose ?? [], c.id).toEqual([]);
+  for (const c of [api.Completions, api.FormatText, api.LanguageServerRequest])
+    expect(c.expose ?? [], c.id).toEqual([]);
 });
 
 test("its client half draws the TypeScript editor and ships in the package", () => {
@@ -53,6 +54,7 @@ test("the fragment's code is host-free: only ./node reads Node's files", () => {
     "api.ts",
     "commands.ts",
     "halves.ts",
+    "lsp.ts",
     "programs.ts",
     "projects.ts",
     "server.ts",

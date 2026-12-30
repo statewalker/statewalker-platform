@@ -11,6 +11,7 @@ import {
   DefinitionAt,
   Diagnostics,
   FormatText,
+  LanguageServerRequest,
   type PositionArgs,
   QuickInfoAt,
   ReferencesAt,
@@ -18,6 +19,7 @@ import {
   Symbols,
   type TextEdit,
 } from "./api.js";
+import { METHODS } from "./lsp.js";
 import { fileFor, offsetOf } from "./projects.js";
 
 /** The file, and the position's offset in its text. */
@@ -101,4 +103,10 @@ export const commands = () => [
   command(FormatText, async (ctx, { uri, text }) => ({
     edits: await (await fileFor(ctx, uri, text)).ask("format"),
   })),
+  command(LanguageServerRequest, async (ctx, { uri, text, method, params }) => {
+    const answer = Object.hasOwn(METHODS, method) ? METHODS[method] : undefined;
+    if (!answer) return fail(LanguageServerRequest, "no-method", { method });
+    const result = await answer(await fileFor(ctx, uri, text), (params ?? {}) as object);
+    return result === undefined ? {} : { result };
+  }),
 ];
