@@ -220,7 +220,7 @@ test("an open view asks again when a file changes, and when a report is made", a
   await write("papers/bank.txt", "Anna paid 400 euros on 2026-05-02.\n");
   await tab.until(() => tab.model(surfaceId).rev !== rev);
   const { rev: read } = tab.model(surfaceId);
-  await make("table");
+  await make("summary");
   await tab.until(() => tab.model(surfaceId).rev !== read);
 }, 60_000);
 

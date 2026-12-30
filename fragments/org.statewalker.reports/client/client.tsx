@@ -61,7 +61,6 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
     if (now && turn === asked.current) setListed(now);
   }, [ask]);
   const { rev } = model;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another `rev` asks again
   useEffect(() => {
     void ask<{ collections: { uri: string; title: string }[] }>(ListCollections).then((a) => {
       if (!a) return;
