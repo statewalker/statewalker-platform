@@ -69,7 +69,7 @@ Then, in the page:
   made and read, and a report refused while no model is chosen.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
 - `node scripts/run.ts browser` (the CI job `research (browser)`), with a scripted model: the three
-  columns; a table made from a collection of two offers, each cell with the words it rests on; a source
+  columns; a table made from a collection of Markdown pages, a PDF and a workbook of two offers, each cell with the words it rests on; a source
   opened from it and changed, the report told out of date and made again; a chat that rests on the
   collection, whose search finds the offers and not the diary beside them.
 

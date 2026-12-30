@@ -13,6 +13,7 @@ import {
   runOnHost,
   serve,
 } from "@statewalker/devkit.app.node/hosts";
+import { strToU8, zipSync } from "fflate";
 import type { Page } from "playwright-core";
 import { app } from "./build.ts";
 import { offersModel } from "./scripted.ts";
@@ -34,8 +35,31 @@ const runIn = (page: Page, id: string, args: object = {}): Promise<Json> =>
 const tab = (page: Page, title: string) =>
   page.locator(".dv-tab, [role=tab]", { hasText: title }).first();
 
-const offer = (name: string, price: number, roof: string, month: string) =>
-  `# Offer ${name}\n\nOffer ${name}: ${price} euros, ${roof}, done by ${month}.\n`;
+const said = (name: string, price: number, roof: string, month: string) =>
+  `Offer ${name}: ${price} euros, ${roof}, done by ${month}.`;
+const offer = (...of: Parameters<typeof said>) => `# Offer ${of[0]}\n\n${said(...of)}\n`;
+
+/** An offer printed to a PDF. */
+async function printed(page: Page, text: string): Promise<string> {
+  const made = await page.context().newPage();
+  await made.setContent(`<p>${text}</p>`);
+  const base64 = (await made.pdf()).toString("base64");
+  await made.close();
+  return base64;
+}
+
+/** A workbook of one sheet, with a row of these cells. */
+function workbook(sheet: string, cells: string[]): string {
+  const row = cells.map((text) => `<c t="inlineStr"><is><t>${text}</t></is></c>`).join("");
+  const parts = {
+    "xl/workbook.xml": `<workbook><sheets><sheet name="${sheet}" r:id="r1"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels":
+      '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>',
+    "xl/worksheets/sheet1.xml": `<worksheet><sheetData><row>${row}</row></sheetData></worksheet>`,
+  };
+  const entries = Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)]);
+  return Buffer.from(zipSync(Object.fromEntries(entries))).toString("base64");
+}
 
 /** Two offers, and the collection that names them. */
 async function offers(page: Page): Promise<string> {
@@ -110,6 +134,11 @@ else if (command === "browser") {
     await withModel(run, page, async () => {
       console.log("\nA table made from a collection");
       const collection = await offers(page);
+      for (const [name, base64] of [
+        ["offer-c.pdf", await printed(page, said("C", 8300, "tile", "June"))],
+        ["offer-d.xlsx", workbook("Offers", [said("D", 8800, "copper", "August"), "by post"])],
+      ])
+        await runIn(page, "system.files/write", { uri: `resource://notes/roof/${name}`, base64 });
       // the views follow what is made elsewhere: no reload
       await page.getByRole("button", { name: /^New roof/ }).waitFor();
       await page.getByRole("button", { name: "Make: Comparison Table" }).click();
@@ -124,7 +153,10 @@ else if (command === "browser") {
       const report = page.locator("[data-preview]:visible");
       await report.getByRole("cell", { name: /7400 euros/ }).waitFor();
       await report.getByText("Offer B: 7400 euros, zinc, done by July.").waitFor();
-      console.log("   each cell with the words it rests on");
+      // a PDF and a workbook are read as the pages of text are
+      for (const price of ["8300", "8800"])
+        await report.getByRole("cell", { name: new RegExp(`${price} euros`) }).waitFor();
+      console.log("   of pages, a PDF and a workbook, each cell with the words it rests on");
       await shot("report");
 
       console.log("\nA source opens beside it, and a change of it is told");

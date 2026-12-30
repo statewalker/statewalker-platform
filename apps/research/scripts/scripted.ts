@@ -23,7 +23,7 @@ export const offersModel = (): Promise<ServedModel> =>
         return JSON.stringify({
           facts: [...user.matchAll(/^Passage (\d+)\n<file [^>]*>\n([\s\S]*?)\n<\/file>/gm)].flatMap(
             ([, passage, text = ""]) =>
-              [...text.matchAll(/^Offer .*$/gm)].map(([line]) => ({
+              [...text.matchAll(/Offer \w: \d+ euros, \w+, done by \w+\./g)].map(([line]) => ({
                 passage: Number(passage),
                 statement: line,
                 quote: line,
