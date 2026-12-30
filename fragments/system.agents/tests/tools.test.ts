@@ -330,6 +330,19 @@ test.each(HOSTS)(
       const all = await said(shell, false);
       expect(all).toMatch(/B-TEXT[\s\S]*C-TEXT/);
       expect(all).not.toContain("new.md");
+      // held again, its agent does not know what it read meanwhile; held to the same, it goes on;
+      // held to less, it starts anew once more
+      const known = async (text: string, files: string[]) => {
+        const from = model.requests.length;
+        await run(alice, RunTurn, { text, thread: "t", within: files });
+        return JSON.stringify(model.requests.slice(from).map((r) => r.messages));
+      };
+      const again = await known('CALL read {"path":"/notes/guide/a.md"}', within);
+      expect(again).toContain("A-TEXT");
+      expect(again).not.toMatch(/B-TEXT|C-TEXT/);
+      expect(await known("the same", within)).toContain("A-TEXT");
+      expect(await known("more", ["notes/other", ...within])).toContain("A-TEXT");
+      expect(await known("less", ["notes/other"])).not.toContain("A-TEXT");
       // a turn of another chat of theirs, held to nothing, runs meanwhile: each keeps its own files,
       // and so does a look at what was said
       const slow = `CALL bash ${JSON.stringify({ command: "cat /notes/guide/a.md; sleep 3; cat /notes/guide/a.md /notes/other/b.md" })}`;
