@@ -4,7 +4,7 @@
 import { parseNotebookHtml } from "@statewalker/notebook-build";
 import { parseHTML } from "linkedom";
 import MarkdownIt from "markdown-it";
-import { type Expression, takeExpressions } from "./expressions.js";
+import { type Expression, inTemplate, takeExpressions } from "./expressions.js";
 import { frontMatter, isMarkdown, titleOf } from "./names.js";
 
 export interface Prose {
@@ -71,8 +71,7 @@ export function cellOf(info: string, source: string, line?: number): CodeCell | 
     kind: "cell",
     mode: template ? "js" : name,
     language,
-    // a template can't hold the mark that ends it
-    source: template ? `${template}\`${source.replaceAll("`", "\\`")}\`` : source,
+    source: template ? `${template}\`${inTemplate(source)}\`` : source,
     ...(line !== undefined && { line }),
     ...(said.run === "false" && { still: true }),
     ...(asked("echo") && { echo: true }),

@@ -69,12 +69,24 @@ export function builtSpecifier(from: string, specifier: string, cdn: string): st
   return `${cdn}${specifier.replace(/^npm:/, "")}`;
 }
 
-/** The scripts of the project that an HTML text loads. */
-export const scriptsOf = (html: string): string[] =>
-  [...html.matchAll(/<script\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/gi)]
+/** The files of the project that `code` imports, as its text says it: for code that does not
+ * compile, or that nothing compiles. */
+export const importsIn = (code: string): string[] =>
+  [...code.matchAll(/\b(?:from|import)\s*\(?\s*(["'])([^"'\n]+)\1/g)]
+    .map((m) => m[2] as string)
+    .filter(isLocal);
+
+/** The code of the project that an HTML text loads: its scripts, and what those written in it
+ * import. */
+export const scriptsOf = (html: string): string[] => [
+  ...[...html.matchAll(/<script\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/gi)]
     .map((m) => m[1] as string)
     .filter((src) => !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src))
-    .map((src) => (isLocal(src) ? src : `./${src}`));
+    .map((src) => (isLocal(src) ? src : `./${src}`)),
+  ...[
+    ...html.matchAll(/<script\b[^>]*?\stype\s*=\s*["']?module\b[^>]*>([\s\S]*?)<\/script/gi),
+  ].flatMap((m) => importsIn(m[1] as string)),
+];
 
 /** The properties at the top of a Markdown text (`key: value` lines), and the text after them. */
 export function frontMatter(text: string): { properties: Record<string, string>; body: string } {

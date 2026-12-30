@@ -1047,7 +1047,8 @@ export class Builds {
     const { project, spec } = entry;
     const config = this.applies(spec, project) ?? {};
     const outputPath = outputOf(project);
-    const version = JSON.stringify([spec.version ?? "", config, outputPath]);
+    // the project's name too: a builder may write it (a site's title)
+    const version = JSON.stringify([spec.version ?? "", config, outputPath, project.name]);
     if (entry.engine && entry.version === version) return entry.engine;
     const { files: mountFiles, path } = this.#filesOf(project);
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;

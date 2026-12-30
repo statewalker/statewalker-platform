@@ -286,3 +286,53 @@ test("a cell imports the project's modules: they alone are in the site, made aga
   ]);
   expect(await exists(app, `${NB}/build/lib/x.js`)).toBe(false);
 });
+
+test("a module that does not compile keeps what its last good code imports", async () => {
+  const app = await project();
+  const put = (path: string, source: string) => app.write(app.alice, `${NB}/${path}`, source);
+  await put("lib/x.ts", 'import { y } from "./y.js";\nexport const x = y;\n');
+  await put("lib/y.ts", "export const y = 1;\n");
+  await put("use.md", '```js\nimport { x } from "./lib/x.js";\nx\n```\n');
+  await app.ok(app.alice, Build, { project: "nb" });
+  await put("lib/x.ts", 'import { y } from "./y.js";\nexport const x: number = ;\n');
+  await until(async () => (await status(app))?.state === "failed");
+  expect(await text(app, `${NB}/build/lib/x.js`)).toContain("./y.js");
+  expect(await exists(app, `${NB}/build/lib/y.js`)).toBe(true);
+});
+
+test("a module whose source has another extension stays in the site", async () => {
+  const app = await project();
+  const { alice, write } = app;
+  await write(alice, `${NB}/lib/x.tsx`, "export const x = 1;\n");
+  await write(alice, `${NB}/use.md`, '```js\nimport { x } from "./lib/x.js";\nx\n```\n');
+  await app.ok(alice, Build, { project: "nb" });
+  await remove(app, "lib/x.tsx");
+  await write(alice, `${NB}/lib/x.js`, "export const x = 2;\n");
+  await app.ok(alice, Build, { project: "nb" });
+  expect(await text(app, `${NB}/build/lib/x.js`)).toContain("x = 2");
+  expect((await status(app))?.state).toBe("ok");
+});
+
+test("what a script written in a page imports is in the site", async () => {
+  const app = await project();
+  const { alice, write } = app;
+  const script = (name: string) => `<script type="module">import "./${name}.js"</script>\n`;
+  await write(alice, `${NB}/one.ts`, "export const one = 1;\n");
+  await write(alice, `${NB}/two.js`, "export const two = 2;\n");
+  await write(alice, `${NB}/plain.html`, script("one"));
+  await write(alice, `${NB}/note.md`, `# Note\n\n${script("two")}`);
+  await app.ok(alice, Build, { project: "nb" });
+  for (const name of ["one", "two"]) expect(await exists(app, `${NB}/build/${name}.js`)).toBe(true);
+});
+
+test("the site is named as its project, renamed too", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "nb" });
+  await app.write(
+    app.alice,
+    `${NB}/.project/manifest.json`,
+    JSON.stringify({ name: "weather", builders: [ID] }),
+  );
+  await app.ok(app.alice, Build, { project: "weather" });
+  expect(await text(app, `${NB}/build/hello.html`)).toContain("<title>Hello | weather</title>");
+});

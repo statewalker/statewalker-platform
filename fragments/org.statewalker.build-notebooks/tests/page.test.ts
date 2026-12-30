@@ -129,3 +129,12 @@ test("the module of a page's cells names the lines of the notebook they are at",
   expect(lineOf("+ 1`")).toBe(at("+ 1"));
   expect(lineOf("define(")).toBe(-1);
 });
+
+test("an html cell holds templates in its expressions, and a mark in its text", () => {
+  const { script, problems } = make(
+    block("html cell", "<ul>${[1, 2].map((d) => html`<li>${d}</li>`)}</ul> a ` mark"),
+  );
+  expect(problems).toEqual([]);
+  expect(script?.code).toContain("html`<li>${d}</li>`");
+  expect(script?.code).toContain("a \\` mark");
+});
