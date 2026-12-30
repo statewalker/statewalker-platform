@@ -79,7 +79,9 @@ await runOnHost(app, host, async (run) => {
     application: scriptsApp.id,
     mounts: ["w"],
   });
-  await run.api("runtime", RT, "setSetting", `${ID}/seconds`, "3");
+  const seconds = (n: string) =>
+    run.api("runtime", RT, "setSetting", `workspace://${RT}`, `${ID}/seconds`, n);
+  await seconds("3");
   const command = <T>(c: { id: string }, args: object = {}) =>
     run.api("runtime", RT, "run", c.id, args) as Promise<T>;
   const script = (file: string, input?: unknown) =>
@@ -125,15 +127,16 @@ await runOnHost(app, host, async (run) => {
     say(`${file}: ${ended.error?.message} (${Date.now() - started} ms)`);
     assert.equal((await script("wait.ts", "1h")).state, "ok");
   }
-  // the tab itself has no limit to give a Worker
-  if (host !== "browser" && process.env.MEMORY !== "no") {
+  // a tab has no limit to give a Worker, and wrangler dev gives none (Cloudflare does)
+  if (host !== "browser" && host !== "cloudflare") {
     const full = await script("memory.ts");
     say(`memory.ts: ${full.state}, ${full.error?.message}`);
     assert.equal(full.state, "failed");
     assert.equal((await script("wait.ts", "1h")).state, "ok");
   }
 
-  // a restart in the middle of a run
+  // a restart in the middle of a run, longer than a server waits for its requests to end
+  await seconds("60");
   void script("tick.ts").catch(() => {});
   let cut: ScriptRun | undefined;
   for (let i = 0; i < 100 && !cut; i++) {
@@ -145,7 +148,7 @@ await runOnHost(app, host, async (run) => {
   await wait(300);
   await run.restart();
   const after = await command<ScriptRunDetails>(ReadRun, { run: cut.id });
-  assert.equal(after.state, "interrupted");
+  assert.equal(after.state, "interrupted", JSON.stringify(after));
   assert.ok(after.log.length > 0);
   assert.equal((await command<ScriptRunDetails>(ReadRun, { run: first.id })).answer, first.answer);
   assert.equal((await script("wait.ts", "1h")).answer, "3600000");

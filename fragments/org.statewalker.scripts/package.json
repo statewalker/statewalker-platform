@@ -113,5 +113,7 @@
     "react": "catalog:peers",
     "react-dom": "catalog:peers"
   },
-  "sideEffects": false
+  "sideEffects": [
+    "./tests/hosts/**"
+  ]
 }
