@@ -270,8 +270,8 @@ export function activate(renderer: ClientRenderer): void {
       let { base } = props;
       const element = el("div", "flex flex-col gap-2");
       element.dataset.markdownEditor = "";
-      const panes = el("div", "sw-fill grid min-h-64 gap-3");
-      const source = el("div", "min-w-0 overflow-hidden rounded-md border");
+      const panes = el("div", "sw-fill grid min-h-64");
+      const source = el("div", "min-w-0 overflow-hidden");
       const shown = preview(
         props.uri,
         context,
@@ -291,7 +291,7 @@ export function activate(renderer: ClientRenderer): void {
         },
         { cells: props.cells === "run" ? "run" : "ask" },
       );
-      shown.element.classList.add("overflow-auto", "rounded-md", "border", "px-6", "py-4");
+      shown.element.classList.add("overflow-auto", "px-6", "py-4");
       shown.element.dataset.preview = "";
       panes.append(source, shown.element);
       element.append(panes, shown.host);
@@ -326,6 +326,9 @@ export function activate(renderer: ClientRenderer): void {
         source.hidden = to === "preview";
         shown.element.hidden = to === "edit";
         panes.classList.toggle("md:grid-cols-2", to === "split");
+        // a line between the text and its preview
+        for (const line of ["max-md:border-t", "md:border-s"])
+          shown.element.classList.toggle(line, to === "split");
         tell();
       };
       const editor = createCodeEditor(

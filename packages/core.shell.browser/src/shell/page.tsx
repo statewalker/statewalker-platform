@@ -56,6 +56,7 @@ import {
 } from "@statewalker/system.workbench/api";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
 import {
+  CardChrome,
   type SurfaceMirror,
   useSurfaceMirror,
   ViewsSurface,
@@ -426,7 +427,10 @@ function PanelView({
   }, [panelId, surfaceId]);
   return (
     <PanelId.Provider value={panelId}>
-      <ViewsSurface key={surfaceId} mirror={mirror} surfaceId={surfaceId} />
+      {/* the panel is the frame: a view's cards draw none of their own */}
+      <CardChrome.Provider value="flat">
+        <ViewsSurface key={surfaceId} mirror={mirror} surfaceId={surfaceId} />
+      </CardChrome.Provider>
     </PanelId.Provider>
   );
 }

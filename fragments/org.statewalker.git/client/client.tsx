@@ -1033,7 +1033,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
             {m.selected && m.diff ? (
               <section
                 aria-label={t("changes.diff", "Diff")}
-                className="max-h-80 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-xs"
+                className="max-h-80 overflow-auto bg-muted/40 p-2 font-mono text-xs"
               >
                 <pre>{m.diff}</pre>
               </section>
