@@ -11,17 +11,21 @@ import {
   type Command,
   type CommandScope,
   commandToken,
+  isUnderTag,
   jsonSchemaOf,
   Settings as SettingsApi,
   validate,
   withCaller,
 } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { CallPreview, type CallPreviewApi, Workbench } from "@statewalker/system.workbench/api";
 import {
   AGENT,
+  AgentCommands,
+  type AgentCommandsApi,
   AgentPlugin,
   type AgentPluginApi,
   type AgentRunHook,
@@ -30,6 +34,7 @@ import {
   argsOf,
   type Decision,
   ID,
+  OUTSIDE,
   type SessionEvent,
   TurnStreams,
 } from "./api.js";
@@ -58,12 +63,33 @@ const DEFAULTS: Settings = {
   [TOOLS]: "find",
 };
 
-/** The commands exposed to agents: the session's tools. */
-export function toolsOf({ workspace: { registry } }: Pick<CommandScope, "workspace">) {
-  return registry.commands().flatMap(({ id }) => {
+/** A workspace, and whose turn it is when it is a member's. */
+type Turn = Pick<CommandScope, "workspace"> & Partial<Pick<CommandScope, "runtime" | "caller">>;
+
+const isOutside = ({ tags }: Command) => !!tags?.some((tag) => isUnderTag(OUTSIDE, tag));
+
+/** The commands exposed to agents: the session's tools. Those of the member's own (`Command.only`)
+ * are in their turns alone. An agent held to chosen files (`RunTurn`'s `within`) gets none that
+ * answers with outside text: it answers from those files. */
+export function toolsOf({ workspace: { registry }, runtime, caller }: Turn) {
+  const { user, agent = "" } = (caller && runtime?.principal({ caller })) || {};
+  const held = agentOf(agent).within.length > 0;
+  return registry.commands(user).flatMap(({ id }) => {
     const c = registry.command(id);
-    return c?.expose.includes("agent") ? [c] : [];
+    return c?.expose.includes("agent") && !(held && isOutside(c)) ? [c] : [];
   });
+}
+
+/** Waits for the commands that fragments add while the runtime runs. A fragment that fails to add its
+ * own leaves the turn the others. */
+async function commandsReady({ workspace }: Turn): Promise<void> {
+  await Promise.all(
+    workspace.registry.match(workspace, AgentCommands.id).map((p) =>
+      (p.create(workspace) as AgentCommandsApi).ready().catch((e) => {
+        console.error(`${p.source}: its commands were not added:`, e);
+      }),
+    ),
+  );
 }
 
 /** The agent plugins the runtime's fragments carry (A6), with the fragment of each. */
@@ -227,7 +253,7 @@ const noCommand = (id: string) =>
 
 /** A turn's events, each tool's call with the command it runs: a call of `RUN` as a call of that
  * command. */
-export function withCommands(scope: Pick<CommandScope, "workspace">) {
+export function withCommands(scope: Turn) {
   const commands = new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   return (events: readonly AgentEvent[]): SessionEvent[] =>
     events.map((given) => {
@@ -297,6 +323,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     return all.flat();
   };
   const offered = async () => {
+    await commandsReady(scope);
     const choice = await use(scope, SettingsApi).get(`${ID}/${TOOLS}`);
     return turnTools(
       scope,
@@ -347,10 +374,12 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
       return c ? run(c, args) : { output: noCommand(id), isError: true };
     },
   };
-  /** What a script may run: nothing that waits on the user. */
-  const scripted = () => toolsOf(scope).filter(({ id }) => id !== AskUser.id);
+  /** What a script may run: nothing that waits on the user, nor what answers with outside text,
+   * whose mark a pipe would drop. */
+  const scripted = () => toolsOf(scope).filter((c) => c.id !== AskUser.id && !isOutside(c));
   return {
     async commands() {
+      await commandsReady(scope);
       return shellCommands({
         commands: scripted(),
         async refused({ id, access }) {
@@ -379,6 +408,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     },
     async gate(call) {
       if (call.kind === "host") {
+        await commandsReady(scope);
         // a call of `RUN` is decided as a call of the command it runs, and nobody is asked to allow
         // one that would fail on its arguments
         const inner = call.tool === RUN ? asked(commands(), call.args) : undefined;

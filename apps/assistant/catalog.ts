@@ -9,6 +9,12 @@ import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
 import { server as chatServer } from "@statewalker/fragment.chat/server";
+import mcpServersRuntime from "@statewalker/fragment.mcp-servers";
+import mcpServersTexts from "@statewalker/fragment.mcp-servers/l10n";
+import mcpServersPackage from "@statewalker/fragment.mcp-servers/package.json" with {
+  type: "json",
+};
+import { server as mcpServersServer } from "@statewalker/fragment.mcp-servers/server";
 import plannerRuntime from "@statewalker/fragment.planner";
 import plannerPackage from "@statewalker/fragment.planner/package.json" with { type: "json" };
 import tallyRuntime from "@statewalker/fragment.tally";
@@ -44,10 +50,16 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 // so are the help's
 const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
+// the outside MCP servers' tools, for the agents
+const mcpServers = withServer(mcpServersRuntime, mcpServersServer, {
+  version: mcpServersPackage.version,
+});
+
 export const catalog = newCatalog(
   [assistantApp],
   [
     assistant,
+    mcpServers,
     agents,
     chat,
     planner,
@@ -61,5 +73,6 @@ export const catalog = newCatalog(
     workbenchTexts,
     helpTexts,
     chatTexts,
+    mcpServersTexts,
   ],
 );

@@ -76,8 +76,8 @@ export class CheckedRegistry extends Registry {
     this.#workspace = workspace;
   }
 
-  override addCommand(command: Command): void {
-    super.addCommand(checked(command, this.#workspace));
+  override addCommand(command: Command): () => void {
+    return super.addCommand(checked(command, this.#workspace));
   }
 }
 

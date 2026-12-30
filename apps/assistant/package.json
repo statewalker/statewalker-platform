@@ -26,6 +26,7 @@
     "@statewalker/devkit.app.node": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
+    "@statewalker/fragment.mcp-servers": "workspace:^",
     "@statewalker/fragment.planner": "workspace:^",
     "@statewalker/fragment.tally": "workspace:^",
     "@statewalker/fragment.todos": "workspace:^",
