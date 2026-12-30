@@ -15,7 +15,7 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useId, useState } from "react";
-import type { OfferedCommand, Variable } from "../src/api.js";
+import type { NamedSource, OfferedCommand, Variable } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
 import { TITLE } from "./styles.js";
 
@@ -24,6 +24,7 @@ interface Model {
   projects?: { uri: string; name: string }[] | null;
   project?: string | null;
   variables?: Variable[] | null;
+  sources?: NamedSource[] | null;
   /** The grant: the folder ("" for none) and the commands. */
   folder?: string | null;
   commands?: string[] | null;
@@ -157,6 +158,13 @@ export function AccessPanel({ client, surfaceId }: ComponentProps) {
               </label>
             ) : null}
           </form>
+          <Sources
+            key={project}
+            sources={m.sources ?? []}
+            connects={!!m.grants}
+            say={say}
+            act={act}
+          />
           <h3 className={TITLE}>{say("access.grant")}</h3>
           <p className="px-2 pb-1 text-muted-foreground">{say("access.reads")}</p>
           <div className="flex items-center gap-2 px-2 pb-1">
@@ -235,3 +243,177 @@ export function AccessPanel({ client, surfaceId }: ComponentProps) {
     </div>
   );
 }
+
+const NEW = {
+  name: "",
+  kind: "service" as NamedSource["kind"],
+  protocol: "libsql",
+  address: "",
+  header: "",
+  key: "",
+  writes: false,
+};
+const KINDS = ["service", "database", "folder"] as const;
+const PROTOCOLS = { libsql: "libSQL (Turso)", d1: "Cloudflare D1", postgres: "Postgres (Neon)" };
+/** The address that a source of this kind, or protocol, is like. */
+const LIKE: Record<string, string> = {
+  service: "https://api.example.org/v1",
+  folder: "resource://workspace/folder",
+  libsql: "libsql://name.turso.io",
+  d1: "https://api.cloudflare.com/client/v4/accounts/…/d1/database/…",
+};
+
+/** The project's data sources, and for an administrator the form that connects one. */
+function Sources({
+  sources,
+  connects,
+  say,
+  act,
+}: {
+  sources: NamedSource[];
+  connects: boolean;
+  say: (key: keyof typeof TEXTS) => string;
+  act: (action: string, input: Record<string, unknown>) => unknown;
+}) {
+  const [typed, setTyped] = useState(NEW);
+  const type = (more: Partial<typeof NEW>) => setTyped({ ...typed, ...more });
+  const writes = useId();
+  const { name, kind, protocol } = typed;
+  const postgres = kind === "database" && protocol === "postgres";
+  return (
+    <>
+      <h3 className={TITLE}>{say("access.sources")}</h3>
+      {sources.length ? (
+        <ul aria-label={say("access.sources")}>
+          {sources.map((it) => (
+            <li key={it.name} className="flex items-center gap-2 border-b px-2">
+              <span className="font-mono">{it.name}</span>
+              <span className="shrink-0">{say(`access.kind.${it.kind}`)}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                {it.connected ? whereOf(it) : say("access.unconnected")}
+              </span>
+              {connects ? (
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={`${say("access.remove")}: ${it.name}`}
+                  title={say("access.remove")}
+                  onClick={() => act("disconnect", { name: it.name })}
+                >
+                  <Icon name="trash-2" plain />
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-2 pb-1 text-muted-foreground">{say("access.nosources")}</p>
+      )}
+      {connects ? (
+        <form
+          aria-label={say("access.sources")}
+          className="flex flex-wrap items-center gap-1 px-2 py-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            act("connect", {
+              ...typed,
+              // what the kind chosen has no field for
+              address: postgres ? "" : typed.address,
+              header: kind === "service" ? typed.header : "",
+              key: kind === "folder" ? "" : typed.key,
+            });
+            setTyped(NEW);
+          }}
+        >
+          <Input
+            className={FIELD}
+            aria-label={say("access.source")}
+            placeholder="weather"
+            pattern="[a-z][A-Za-z0-9_]*"
+            maxLength={64}
+            value={name}
+            onChange={(e) => type({ name: e.target.value })}
+          />
+          <NativeSelect
+            size="sm"
+            aria-label={say("access.kind")}
+            value={kind}
+            onChange={(e) => type({ kind: e.target.value as typeof kind })}
+          >
+            {KINDS.map((k) => (
+              <NativeSelectOption key={k} value={k}>
+                {say(`access.kind.${k}`)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          {kind === "database" ? (
+            <NativeSelect
+              size="sm"
+              aria-label={say("access.protocol")}
+              value={protocol}
+              onChange={(e) => type({ protocol: e.target.value })}
+            >
+              {Object.entries(PROTOCOLS).map(([id, title]) => (
+                <NativeSelectOption key={id} value={id}>
+                  {title}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          ) : null}
+          {postgres ? null : (
+            <Input
+              className={`${FIELD} basis-full`}
+              aria-label={say("access.address")}
+              placeholder={LIKE[kind === "database" ? protocol : kind]}
+              value={typed.address}
+              onChange={(e) => type({ address: e.target.value })}
+            />
+          )}
+          {kind === "folder" ? null : (
+            <Input
+              className={FIELD}
+              aria-label={say(postgres ? "access.connection" : "access.key")}
+              placeholder={say(postgres ? "access.connection" : "access.key")}
+              type="password"
+              autoComplete="off"
+              value={typed.key}
+              onChange={(e) => type({ key: e.target.value })}
+            />
+          )}
+          {kind === "service" ? (
+            <Input
+              className={FIELD}
+              aria-label={say("access.header")}
+              placeholder="Authorization: Bearer"
+              pattern="[-A-Za-z0-9]+"
+              value={typed.header}
+              onChange={(e) => type({ header: e.target.value })}
+            />
+          ) : null}
+          <Button
+            size="xs"
+            type="submit"
+            variant="outline"
+            disabled={!name || !(postgres ? typed.key : typed.address)}
+          >
+            {say("access.connect")}
+          </Button>
+          {kind === "database" ? null : (
+            <label htmlFor={writes} className="flex basis-full items-center gap-2">
+              <Checkbox
+                id={writes}
+                checked={typed.writes}
+                onCheckedChange={(on) => type({ writes: on === true })}
+              />
+              {say("access.writes")}
+            </label>
+          )}
+        </form>
+      ) : null}
+    </>
+  );
+}
+
+/** Where a source is, for those who are told. */
+const whereOf = ({ to }: NamedSource) =>
+  to?.kind === "folder" ? to.uri : (to?.url ?? (to?.kind === "database" ? to.protocol : ""));

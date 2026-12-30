@@ -12,6 +12,7 @@ export default fragmentConfig(import.meta.url, {
     "tests/runs.test.ts",
     "tests/scheduled.test.ts",
     "tests/sleep.test.ts",
+    "tests/sources.test.ts",
     "tests/versions.test.ts",
     "tests/views.test.ts",
     "tests/told.test.ts",

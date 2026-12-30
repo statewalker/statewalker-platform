@@ -94,9 +94,20 @@ What the function returns is the file: a text, bytes or a \`Response\` as they a
 
 - **Variables** are read as \`vars.NAME\`. A **secret** is kept in the owner's vault, never in the project.
 - An administrator can let the scripts write in one folder, and run the commands ticked.
+- A **data source** is a web service, a SQL database or a folder of a storage, which scripts use as \`sources.NAME\`. An administrator connects it, and its key reaches no script.
 
-Whoever may change the scripts uses all of this, secrets included. An agent can write and run scripts, but it can't change the variables or the grant, and it asks before it sets a schedule.`,
-      keywords: ["secret", "key", "password", "vault", "permission", "agent", "environment"],
+Whoever may change the scripts uses all of this, secrets included. An agent can write and run scripts, but it can't change the variables, the data sources or the grant, and it asks before it sets a schedule.`,
+      keywords: [
+        "secret",
+        "key",
+        "password",
+        "vault",
+        "permission",
+        "agent",
+        "environment",
+        "database",
+        "api",
+      ],
       views: [ACCESS_TYPE],
       commands: [ShowAccess.id],
     },

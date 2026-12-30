@@ -30,6 +30,7 @@ const KEYS = [
     "bad-manifest",
     "no-blob",
     ...["locked", "still-locked", "too-many", "no-variable", "bad-folder", "not-offered"],
+    ...["bad-source", "many-sources", "no-source"],
     ...["not-a-name", "exists", "no-storage", "has-data"],
   ].map((c) => `error.${c}`),
   "views.scripts",

@@ -23,6 +23,7 @@ import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragm
 import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.preview/pages";
 import {
   AT_A_TIME,
+  type Connection,
   DEFAULT_LIMITS,
   type Deploy,
   ID,
@@ -34,6 +35,7 @@ import {
   MAX_BODY,
   MAX_LINE,
   MAX_LOG,
+  MAX_SOURCES,
   MAX_VARIABLES,
   MadeMoved,
   type ProjectData,
@@ -76,6 +78,7 @@ import {
 import { scriptsHost } from "./host.js";
 import { type Made, type MadeProblem, madeBy, madeKey, typeOf } from "./loaders.js";
 import type { Answering } from "./page.js";
+import type { Asked, secretsOf } from "./platform.js";
 import { type RunningScript, runScript } from "./runner.js";
 import { nextRun, type Trigger } from "./schedules.js";
 import { ACTING, ANSWERING, dataKey, FOLLOWED, isDataKey, projectKey, SECRETS } from "./scripts.js";
@@ -118,6 +121,8 @@ const state = {
   /** The versions of the packages it was built with. */
   pins: s.json<Pins>({ type: "object" }, { default: {} }),
   variables: s.json<KeptVariable[]>({ type: "array" }, { default: [] }),
+  /** The data sources, by name; a key is in the owner's vault. */
+  sources: s.json<Record<string, Connection>>({ type: "object" }, { default: {} }),
   grant: s.json<ScriptGrant>({ type: "object" }, { default: EMPTY_GRANT }),
   /** The data files that its scripts made, by the script's path; their bytes are blobs. */
   made: s.json<Record<string, Made>>({ type: "object" }, { default: {} }),
@@ -336,57 +341,94 @@ const ASKED = { batch, blobs, getBlob, deleteBlob, putBlob } as unknown as Recor
 
 // ---- what a run gets of the platform -------------------------------------------------------------
 
+/** What a run is given, and the keys of the sources it names, which stay on this side. */
+interface GivenHere extends Given {
+  keys: Record<string, string>;
+}
+
+const hasKey = (to: Connection | undefined) => !!to && "key" in to && to.key;
+
 /** The variables for a run of `file`, its secrets asked of the vault: those that its files name.
  * `quick`: without waiting for a person to unlock it. */
 async function givenTo(
   ctx: Ctx,
   file: string,
   quick: boolean,
-): Promise<Given | { names: string; reason: string }> {
+): Promise<GivenHere | { names: string; reason: string }> {
   const variables = ctx.state.get("variables");
   const values: Record<string, string> = {};
   for (const v of variables) if ("value" in v) values[v.name] = v.value;
   const secrets = variables.flatMap((v) => ("value" in v ? [] : [v.name]));
-  if (!secrets.length) return { values, secrets, withheld: [] };
+  const keyed = Object.entries(ctx.state.get("sources")).filter(([, to]) => hasKey(to));
+  if (!secrets.length && !keyed.length) return { values, secrets, withheld: [], keys: {} };
   const version = inUse(ctx);
   const words = version ? (await notesOf(ctx, version.id)).words[file] : undefined;
   const needed = secrets.filter((name) => words?.includes(name));
   const withheld = secrets.filter((name) => !needed.includes(name));
-  if (!needed.length) return { values, secrets: [], withheld };
+  const sources = keyed.map(([name]) => name).filter((name) => words?.includes(name));
+  const wanted = [...needed, ...sources];
+  if (!wanted.length) return { values, secrets: [], withheld, keys: {} };
   const answer = (await ctx.ask(SECRETS, [
     ctx.appRuntime,
     ctx.state.get("project"),
-    needed,
+    wanted,
     quick,
   ])) as { values: Record<string, string> } | { locked: string };
-  if ("locked" in answer) return { names: needed.join(", "), reason: answer.locked };
-  return { values: { ...values, ...answer.values }, secrets: needed, withheld };
+  if ("locked" in answer) return { names: wanted.join(", "), reason: answer.locked };
+  const of = (names: string[]) =>
+    Object.fromEntries(names.map((name) => [name, answer.values[name] as string]));
+  return { values: { ...values, ...of(needed) }, secrets: needed, withheld, keys: of(sources) };
 }
 
 const DID = { write: "Wrote", delete: "Deleted", run: "Ran" } as const;
 
+/** What a run does of the platform, for its log; undefined for what only reads. */
+function deedOf(ask: PlatformAsk): { does: keyof typeof DID; to: string } | undefined {
+  const [what, target] = ask;
+  if (what === "write" || what === "delete" || what === "run") return { does: what, to: target };
+  if (what !== "source") return undefined;
+  const [how, at] = ask[2];
+  if (how === "write" || how === "delete") return { does: how, to: `${target}: ${at}` };
+  if (how !== "fetch" || at.method === "GET" || at.method === "HEAD") return undefined;
+  return { does: "run", to: `${target}: ${at.method} ${at.url}` };
+}
+
+/** The source `name` and its key: one that the script's files do not write is asked of the vault. */
+async function sourceFor(ctx: Ctx, name: string, keys: Record<string, string>): Promise<Asked> {
+  const to = ctx.state.get("sources")[name];
+  if (!to || !hasKey(to)) return { ...(to && { to }) };
+  if (keys[name] === undefined) {
+    const { appRuntime, state } = ctx;
+    const asked = [appRuntime, state.get("project"), [name], true];
+    const answer = (await ctx.ask(SECRETS, asked)) as Awaited<ReturnType<typeof secretsOf>>;
+    if ("locked" in answer) throw new Error(`The source "${name}": ${answer.locked}`);
+    Object.assign(keys, answer.values);
+  }
+  return { to, key: keys[name] };
+}
+
 /** What a run asks of the platform: the runtime does it, under the grant as it stands now. Each
  * write and each command is noted in the run's log, done or refused. */
-function platform(ctx: Ctx, log: Log, { values, secrets }: Given) {
+function platform(ctx: Ctx, log: Log, { values, secrets, keys }: GivenHere) {
   let acts = 0;
   const hide = (text: string) =>
     secrets.reduce((t, name) => t.replaceAll(values[name] as string, "•••"), text);
   return async (ask: PlatformAsk): Promise<Answered> => {
-    const [what, target] = ask;
-    const acting = what === "write" || what === "delete" || what === "run";
-    if (acting && ++acts > MAX_ACTS)
+    const deed = deedOf(ask);
+    if (deed && ++acts > MAX_ACTS)
       return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
     let answer: Answered;
     try {
       const { appRuntime, state } = ctx;
-      const asked = [appRuntime, state.get("project"), state.get("grant"), ask];
+      const source = ask[0] === "source" ? await sourceFor(ctx, ask[1], keys) : undefined;
+      const asked = [appRuntime, state.get("project"), state.get("grant"), ask, source];
       answer = (await ctx.ask(ACTING, asked)) as Answered;
     } catch (e) {
       answer = { refused: String((e as Error)?.message ?? e) };
     }
-    if (acting) {
+    if (deed) {
       const text =
-        "refused" in answer ? `Refused: ${answer.refused}` : `${DID[what]} ${String(target)}`;
+        "refused" in answer ? `Refused: ${answer.refused}` : `${DID[deed.does]} ${deed.to}`;
       await log([{ at: Date.now(), level: "act", text: hide(text).slice(0, MAX_LINE) }], 0);
     }
     return answer;
@@ -399,7 +441,7 @@ function begin(
   file: string,
   input: string | undefined,
   limits: Limits,
-  given: Given,
+  { keys, ...given }: GivenHere,
   { schedule, request }: { schedule?: Kept; request?: ScriptRequest } = {},
 ) {
   const { loader, envelope } = ctx;
@@ -441,7 +483,7 @@ function begin(
     given,
     calls: {
       log,
-      platform: platform(ctx, log, given),
+      platform: platform(ctx, log, { ...given, keys }),
       data: (ask) => dataOf(ctx).asked(ask),
     },
   });
@@ -953,12 +995,13 @@ const methods = {
       }
     }
   },
-  /** Whether it has a version, a run, a variable, a grant or a schedule that is on. */
+  /** Whether it has a version, a run, a variable, a data source, a grant or a schedule that is on. */
   used: (ctx): boolean => {
     const { folder, commands } = ctx.state.get("grant");
     return (
       ctx.state.get("versions").length > 0 ||
       ctx.state.get("variables").length > 0 ||
+      Object.keys(ctx.state.get("sources")).length > 0 ||
       ctx.state.get("schedules").some((s) => s.on) ||
       folder !== undefined ||
       commands.length > 0 ||
@@ -1090,6 +1133,14 @@ const methods = {
     announce(ctx);
   },
 
+  sources: (ctx) => ctx.state.get("sources"),
+  setSource: (ctx, name, to) => {
+    const { [name]: _, ...others } = ctx.state.get("sources");
+    if (to && Object.keys(others).length >= MAX_SOURCES) return false;
+    ctx.state.put("sources", to ? { ...others, [name]: to } : others);
+    announce(ctx);
+    return true;
+  },
   grant: (ctx) => ctx.state.get("grant"),
   setGrant: (ctx, grant): void => {
     ctx.state.put("grant", grant);

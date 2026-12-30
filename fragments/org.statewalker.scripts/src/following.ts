@@ -32,7 +32,7 @@ import { scriptProjects } from "./commands.js";
 import type { ScriptGrant } from "./grant.js";
 import type { PlatformAsk } from "./harness.js";
 import { answering } from "./page.js";
-import { act, secretsOf } from "./platform.js";
+import { type Asked, act, secretsOf } from "./platform.js";
 import { schedulesOf } from "./schedules.js";
 import { ACTING, ANSWERING, Building, FOLLOWED, SECRETS } from "./scripts.js";
 import type { Followed } from "./server.js";
@@ -83,8 +83,8 @@ export async function answerAsked(op: string, args: unknown[]): Promise<unknown>
   const ctx = ASKED.includes(op) ? asked.get(runtime) : undefined;
   if (!ctx) throw new Error(`Nothing answers "${op}" here`);
   if (op === ACTING) {
-    const [, , grant, ask] = args as [string, string, ScriptGrant, PlatformAsk];
-    return act(ctx, uri, grant, ask);
+    const [, , grant, ask, source] = args as [string, string, ScriptGrant, PlatformAsk, Asked?];
+    return act(ctx, uri, grant, ask, source);
   }
   if (op === SECRETS) {
     const [, , names, quick] = args as [string, string, string[], boolean];

@@ -89,7 +89,8 @@ const pinned = (store: PackageStore, pins: Pins, used: Pins): PackageStore => ({
   },
 });
 
-/** The names in capitals that each script's own files write, by script: the variables it may use. */
+/** The names that each script's own files write, by script: the variables it may use, in capitals,
+ * and with data sources the names of those. */
 export type Words = Record<string, string[]>;
 
 type Imports = Record<string, { imports: { path: string }[] }>;
@@ -148,7 +149,11 @@ async function readScripts(
     const its = await Promise.all(
       [...reached].sort().map(async (path) => [path, await textOf(path)] as const),
     );
-    words[script] = [...new Set(its.flatMap(([, t]) => t.match(/\b[A-Z][A-Z0-9_]*\b/g) ?? []))];
+    // where its files say "sources", every name may be one's
+    const names = its.some(([, t]) => /\bsources\b/.test(t))
+      ? /\b[A-Za-z]\w*\b/g
+      : /\b[A-Z][A-Z0-9_]*\b/g;
+    words[script] = [...new Set(its.flatMap(([, t]) => t.match(names) ?? []))];
     codes[script] = await hashOf(JSON.stringify([its, Object.entries(pins).sort()]));
   }
   return { words, codes };
