@@ -96,6 +96,14 @@ catalog:
   # the TypeScript fragment's editor: completions, diagnostics and hover (statewalker-root#860)
   "@codemirror/autocomplete": ^6.20.4
   "@codemirror/lint": ^6.9.8
+  # language servers in the code editor (system.files/language-server). dompurify cleans what a server
+  # says in Markdown; the vscode-* ones are a standard server for its test, and the protocol's types.
+  "@codemirror/lsp-client": ^6.3.2
+  dompurify: ^3.5.2
+  vscode-json-languageservice: ^5.6.0
+  vscode-languageserver: ^9.0.1
+  vscode-languageserver-textdocument: ^1.0.12
+  vscode-languageserver-types: ^3.17.5
   # the TypeScript fragment's language service only, pinned exactly: TypeScript's JavaScript API, whose
   # last line is 6.x. `typescript` above (7.x, every package's tsc) is the native compiler, which
   # has no language service to import; it is not this entry and stays as it is.

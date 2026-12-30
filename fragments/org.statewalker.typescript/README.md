@@ -17,6 +17,7 @@ TypeScript's language service for the files of a Project: symbols, problems, com
 | `references` | Find References | read | agent, mcp | `no-libs` |
 | `rename` | Rename Symbol | write | agent, mcp | `no-libs`, `not-a-name`, `no-rename`, `changed` |
 | `format` | Format Document | read |  | `no-libs` |
+| `lsp` | Language Server Request | read |  | `no-libs`, `no-method` |
 
 **View types**
 
@@ -78,15 +79,16 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - One service is kept per caller and project, for the last eight.
 - An `Editor` for `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs`, ranked above the files fragment's text editor. It is the view type `org.statewalker.typescript/editor`, drawn by `TypeScriptEditor`.
   - It works like the text editor: the text is a shared draft, and Save (or a pause in typing) writes it through `FileContent`. Save is refused to a member who may only read.
-- Client half (`client/client.ts`): `TypeScriptEditor` is the files fragment's CodeMirror (`./code-editor`) with:
-  - completions as one types;
+- Client half (`client/client.ts`): `TypeScriptEditor` is the files fragment's CodeMirror (`./code-editor`) with this service as its language server (`./language-server` of the files fragment):
+  - completions as one types, and the parameters of the call being typed;
   - problems underlined, their count in the status bar, and F8 (Shift+F8) to the next (the one before);
   - the type under the pointer;
   - F12, Mod-click or Edit > Go to Definition to a definition (in this file, or by opening the other file);
   - Shift+F12, the references to pick from; F2, a new name for the symbol; Shift+Alt+F, the text formatted;
   - breakpoints (F9, or a click beside the line's number), which the preview stops at.
 
-  Each is one of the commands above, run with the editor's unsaved text. A command that fails gives no completion, never an error.
+  The server is the command `lsp`, run with the editor's unsaved text; a new name is the command `rename`. One that fails gives no answer, never an error.
+- `lsp` (`src/lsp.ts`): one request of the Language Server Protocol about one file, answered from the same service and by the same rights as the other commands. For editors only, not for agents. It keeps nothing between two requests: each brings the text. It answers `textDocument/completion`, `hover`, `signatureHelp`, `definition`, `references`, `formatting` and `diagnostic`.
 - `./libs`: how a host gives TypeScript's libraries (`lib.es2022.full.d.ts` and what it references).
   - Call `useTypeScriptLibs(loader)` once in the host's entry: `fetchLibs(url)` where a build copied them beside the page (`typescript-js/lib/lib.*.d.ts`).
   - Without a loader, the commands say there is no language service on this host. A fragment installed from its archive while the runtime runs gets none: a host's entry can't reach it.
@@ -95,10 +97,10 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
 
 ## Requires
 
-- `@statewalker/system.files`: `FileContent`, `ProjectChanges` and `ProjectFiles`, plus `OpenResource` and `./code-editor` in the client.
+- `@statewalker/system.files`: `FileContent`, `ProjectChanges` and `ProjectFiles`, plus `OpenResource`, `./code-editor` and `./language-server` in the client.
 - `@statewalker/system.l10n`: `L10n`.
 - `@statewalker/core.sdk` (`Access`, `Projects`, with `./a2ui` and `./client`), `@statewalker/core.sdk/access` (`AuthError`).
-- `@statewalker/webrun-modules` (the npm registry's archives), `typescript-js` (`npm:typescript@6.0.3`), `@codemirror/autocomplete`, `@codemirror/lint`, `@codemirror/view`, `@codemirror/state`.
+- `@statewalker/webrun-modules` (the npm registry's archives), `typescript-js` (`npm:typescript@6.0.3`), `@codemirror/view`.
 
 ## Use
 
@@ -148,11 +150,12 @@ An application includes it by listing `org.statewalker.typescript` in its `Appli
   - the project's folder, so a file outside it is not in it;
   - a member a file is hidden from, through an import. Its type, documentation, exports and file appear in no diagnostic, quick info, definition or completion. The owner gets them all, which shows the probes ask the right questions. A direct request for the file is refused exactly as a missing file is;
   - an agent's path rules, and completions not offered to an agent;
+  - each method of the language server protocol, with Windows line ends too;
   - a stranger;
   - a host without libraries;
   - a `tsconfig.json` with a target and no `lib` (that target's libraries), and with a `lib`.
 - `tests/editor.test.ts`: the editor on a test application (`core.host.node/testing`'s `testApplication`). A TypeScript file opens in it and saves; JavaScript and JSX open in it while JSON keeps the text editor; a member who may only read cannot save.
-- `tests/client.test.ts` (jsdom): completions, problems, hover and definitions through a fake runtime; failures as nothing; the component's draft and Mod-S.
+- `tests/client.test.ts` (jsdom): problems, definitions, references and a new name through a fake runtime; failures as nothing; the component's draft and Mod-S.
 - `tests/workerd.test.ts`: the test application bundled as a Worker (Rolldown, minified), its gzipped size within Cloudflare's limit, and under `workerd serve` with the libraries fetched from the loopback. It covers symbols, diagnostics and definitions, a package's types, a member's hidden file, and an agent.
 - `tests/contract.test.ts`: its id; every command is a read and `completions` is not an agent's; its client half ships in the package; its code is host-free, only `./node` reading Node's files; the runtime half does not import TypeScript. `tests/l10n.test.ts`: the sidecar's texts.
 

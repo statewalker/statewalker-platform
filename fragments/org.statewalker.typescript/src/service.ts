@@ -17,6 +17,7 @@ import type {
   Diagnostic,
   QuickInfo,
   Reference,
+  SignatureHelp,
   SymbolInfo,
   TextEdit,
 } from "./api.js";
@@ -129,6 +130,8 @@ export interface TypeScriptProject {
   renames(path: string, offset: number): RenamePlace[];
   /** What makes the file's text well laid out. */
   format(path: string): TextEdit[];
+  /** The call around a position, for help with its parameters. */
+  signatures(path: string, offset: number): SignatureHelp | undefined;
 }
 
 /** Where a new name goes: in place of `from` to `to` of a file, between `before` and `after`
@@ -621,6 +624,33 @@ export function createTypeScriptProject(libs: ReadonlyMap<string, string>): Type
             convertTabsToSpaces: indent !== "\t",
           })
           .map((c) => ({ from: c.span.start, to: c.span.start + c.span.length, text: c.newText }));
+      }),
+    signatures: (path, offset) =>
+      guard(undefined, () => {
+        const file = sourceOf(path);
+        const found = file && service.getSignatureHelpItems(file.fileName, offset, {});
+        if (!found) return undefined;
+        const textOf = (parts: ts.SymbolDisplayPart[] | undefined) =>
+          ts.displayPartsToString(parts);
+        const said = (documentation: string) => (documentation ? { documentation } : {});
+        return {
+          signatures: found.items.map((item) => {
+            let label = textOf(item.prefixDisplayParts);
+            const parameters = item.parameters.map((p, i) => {
+              if (i) label += textOf(item.separatorDisplayParts);
+              const from = label.length;
+              label += textOf(p.displayParts);
+              return {
+                label: [from, label.length] as [number, number],
+                ...said(textOf(p.documentation)),
+              };
+            });
+            label += textOf(item.suffixDisplayParts);
+            return { label, parameters, ...said(textOf(item.documentation)) };
+          }),
+          active: found.selectedItemIndex,
+          parameter: found.argumentIndex,
+        };
       }),
     definition: (path, offset) =>
       guard([], () => {

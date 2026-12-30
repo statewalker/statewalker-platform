@@ -15,6 +15,7 @@ export const ANSWERS = [
   "references",
   "renames",
   "format",
+  "signatures",
 ] as const;
 export type Answers = Pick<TypeScriptProject, (typeof ANSWERS)[number]>;
 
