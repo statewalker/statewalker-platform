@@ -56,7 +56,7 @@ interface Model {
   built?: boolean;
   session?: string;
   /** The one page it shows, for a file's own view: with it, there is no bar. */
-  page?: string;
+  only?: string;
   /** The change stream's batch that last wrote the output: the page loads again. */
   version?: number;
   /** The batch that last wrote only style sheets: they are replaced in place. */
@@ -216,7 +216,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const answers = useRef(false);
 
   const opened = useRef<Session>(undefined);
-  const { project = "", output = "", session: name, page: own = "" } = m;
+  const { project = "", output = "", session: name, only: own = "" } = m;
   useEffect(() => {
     if (!name || !output) return;
     if (opener === null) opener = defaultOpener();
