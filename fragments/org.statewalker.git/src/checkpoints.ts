@@ -46,7 +46,7 @@ export const checkpointCommands = () => [
         // the prompt stays out: every member who reads the checkpoints sees their messages
         const message = run.user ? `Before an agent run of ${run.user}` : "Before an agent run";
         // every mount: its whole storage, whatever projects it holds
-        for (const mount of workspace.mounts())
+        for (const mount of workspace.storages())
           await checkpointed(projectOf({ workspace }, mount.name), "takeCheckpoint", { message });
       },
     }),

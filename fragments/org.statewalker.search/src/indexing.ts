@@ -53,7 +53,7 @@ export async function scopesOf(ws: Workspace): Promise<ProjectScope[]> {
     ? new Map((await ws.require(ProjectsToken).list()).map((p) => [plainUri(trim(p.uri)), p]))
     : new Map<string, ProjectData>();
   const out: ProjectScope[] = [];
-  for (const mount of ws.mounts()) {
+  for (const mount of ws.storages()) {
     if (!mount.get(ProjectFiles)?.files) continue;
     const root = trim(mount.root);
     const mine = [...projects.keys()].filter((p) => p === root || p.startsWith(`${root}/`));

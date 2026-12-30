@@ -63,7 +63,8 @@ const offered = (ctx: Ctx) => {
   const backends = ctx.runtime.backends();
   return known(ctx).filter(
     ({ type }) =>
-      type.offered !== false && (isPageBackend(type.backend) || backends.includes(type.backend)),
+      type.offered !== false &&
+      (!!type.open || isPageBackend(type.backend) || backends.includes(type.backend)),
   );
 };
 

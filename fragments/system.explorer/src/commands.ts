@@ -236,7 +236,7 @@ export const commands = () => [
     async (ctx, { uri }) => {
       const folder = uri
         ? found(NewPanel, ctx, uri).uri
-        : (ctx.workspace.mounts()[0]?.root ?? fail(NewPanel, "no-mount", {}));
+        : (ctx.workspace.storages()[0]?.root ?? fail(NewPanel, "no-mount", {}));
       return { surfaceId: await openPanel(ctx, folder) };
     },
     { menu: { menu: "file", group: "open", icon: "columns-2" } },
@@ -245,7 +245,7 @@ export const commands = () => [
   command(
     ShowPanes,
     async (ctx, { start, end }) => {
-      const roots = ctx.workspace.mounts().map((m) => m.root);
+      const roots = ctx.workspace.storages().map((m) => m.root);
       const first = roots[0] ?? fail(ShowPanes, "no-mount", {});
       const views = ctx.get(Views);
       // each on a storage of its own, when there are two

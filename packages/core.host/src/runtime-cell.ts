@@ -155,7 +155,10 @@ import {
   redact,
   resourceOf,
   roleOf,
+  type ShownAt,
   type Subject,
+  shownAccess,
+  shownSources,
   urisIn,
 } from "@statewalker/core.sdk/access";
 import {
@@ -728,6 +731,7 @@ const OWN_BACKENDS: unknown[] = ["sqlite", "memory"];
  * runtime's files only, so it stays in its configuration. */
 const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
   typeof p !== "string" &&
+  !p.shows &&
   !!p.files &&
   !OWN_BACKENDS.includes((p.files as { backend?: string }).backend);
 
@@ -1175,11 +1179,17 @@ export class RuntimeCell {
     const own = new Set(this.config.mounts.map(nameOf));
     const wanted = new Map(this.#userMounts().map((m) => [m.name, m]));
     for (const p of ws.mounts())
-      if (!own.has(p.name) && !wanted.has(p.name)) ws.removeMount(p.name);
+      if (!own.has(p.name) && !wanted.has(p.name)) {
+        this.#dropShown(p.name);
+        ws.removeMount(p.name);
+      }
     for (const m of wanted.values()) {
       const current = ws.mounts().find((p) => p.name === m.name);
       if (current && JSON.stringify(current.options) === JSON.stringify(m)) continue;
-      if (current) ws.removeMount(m.name);
+      if (current) {
+        this.#dropShown(m.name);
+        ws.removeMount(m.name);
+      }
       ws.addMount(m);
     }
     ws.setDeclaredProjects(this.#declared());
@@ -2336,7 +2346,8 @@ export class RuntimeCell {
       formatVersion: FORMAT_VERSION,
       application: config.application,
       overlay: config.overlay,
-      mounts: config.mounts,
+      // (one that shows other folders is of this runtime, for a time)
+      mounts: config.mounts.filter((m) => typeof m === "string" || !m.shows),
       projects: config.projects ?? [],
       settings: { workspace, mount },
     };
@@ -2424,9 +2435,11 @@ export class RuntimeCell {
 
   /** While path rules exist, only an owner changes the mounts: another mount of the same storage,
    * or a project moved to another mount point, would show protected data at URIs no rule names.
-   * Without a caller (the runtime's own work), allowed. */
-  #mountChange(caller: string | undefined) {
+   * Without a caller (the runtime's own work), allowed; so is a mount that shows other folders,
+   * whose access follows theirs. */
+  #mountChange(caller: string | undefined, mount?: string | MountDeclaration) {
     if (!caller || !this.#rules().length) return;
+    if (typeof mount === "object" && mount.shows) return;
     const { user, level } = this.#callerSubject(caller);
     if (level !== "admin")
       throw new AuthError(403, `Only an owner changes the mounts of ${this.config.id}`, user);
@@ -2434,7 +2447,7 @@ export class RuntimeCell {
 
   async addMount(declaration: string | MountDeclaration, caller?: string) {
     await this.#ready();
-    this.#mountChange(caller);
+    this.#mountChange(caller, declaration);
     const name = nameOf(declaration);
     if (isUserMount(declaration)) {
       this.#profileWrite(caller);
@@ -2465,7 +2478,12 @@ export class RuntimeCell {
       throw new Error(
         `The files of "${name}" stay ${outside ? "outside" : "in"} this runtime: mount it anew`,
       );
-    const before = this.#ws.mounts().find((p) => p.name === name)?.root;
+    const was = this.#ws.mounts().find((p) => p.name === name);
+    const before = was?.root;
+    const place = patch.mountPoint === undefined ? was?.mountPoint : mountPointOf(patch.mountPoint);
+    const taken = this.#ws.mounts().some((p) => p.name !== name && p.mountPoint === place);
+    // (one refused below, its place another's, changes nothing)
+    if (!taken && (place !== was?.mountPoint || patch.files)) this.#dropShown(name);
     const project = this.#ws.updateMount(name, patch);
     // the runtime's rules name URIs, and the projects declared on it are folders: both follow it
     // to its new mount point; not those of a mount nested under it (the longest mount point holds
@@ -2509,7 +2527,7 @@ export class RuntimeCell {
 
   async removeMount(name: string, caller?: string) {
     await this.#ready();
-    this.#mountChange(caller);
+    this.#mountChange(caller, this.#ws.mounts().find((m) => m.name === name)?.options);
     if (this.#userMounts().some((m) => m.name === name)) {
       this.#profileWrite(caller);
       const mounts = await this.#readMounts();
@@ -2519,6 +2537,7 @@ export class RuntimeCell {
       config.mounts = config.mounts.filter((p) => nameOf(p) !== name);
       this.kv.put("config", config);
     }
+    this.#dropShown(name); // once it is sure to leave
     this.#ws.removeMount(name);
     return this.#allMounts();
   }
@@ -2790,6 +2809,40 @@ export class RuntimeCell {
     ];
   }
 
+  /** The mounts that show other folders' files (`MountDeclaration.shows`), whose access follows
+   * those folders'. */
+  #shown(): ShownAt[] {
+    return this.config.mounts.flatMap((m) =>
+      typeof m !== "string" && m.shows
+        ? [{ root: `resource://${m.mountPoint ?? m.name}`, ...m.shows }]
+        : [],
+    );
+  }
+
+  /** Takes away the mounts that show a folder of the mount `name`, which leaves or moves, and those
+   * that show one of theirs. */
+  #dropShown(name: string) {
+    const config = this.config;
+    const gone = new Set([name]);
+    const isGone = (uri: string) => {
+      try {
+        return gone.has(this.#ws.resource(uri).mount.name);
+      } catch {
+        return true; // in no mount any more
+      }
+    };
+    for (let before = 0; before !== gone.size; ) {
+      before = gone.size;
+      for (const m of config.mounts)
+        if (typeof m !== "string" && m.shows?.folders.some(isGone)) gone.add(m.name);
+    }
+    gone.delete(name);
+    if (!gone.size) return;
+    config.mounts = config.mounts.filter((m) => !gone.has(nameOf(m)));
+    this.kv.put("config", config);
+    for (const it of gone) this.#ws.removeMount(it);
+  }
+
   /** The default path rules of this runtime's fragments (`Fragment.rules`,
    * statewalker/statewalker-root#858): under the owner's, only narrowing (./access
    * `pathAccess`). */
@@ -2822,12 +2875,14 @@ export class RuntimeCell {
         : r,
     );
     const defaults = this.#defaults();
-    if (!rules.length && !defaults.length) return undefined;
-    const key = JSON.stringify([rules, defaults, subject]);
+    const shown = this.#shown();
+    if (!rules.length && !defaults.length && !shown.length) return undefined;
+    const key = JSON.stringify([rules, defaults, subject, shown]);
     let compiled = this.#compiled.get(key);
     if (!compiled) {
       if (this.#compiled.size > 200) this.#compiled.clear();
       compiled = pathAccess(rules, subject, defaults);
+      if (shown.length) compiled = shownAccess(compiled, shown);
       this.#compiled.set(key, compiled);
     }
     return compiled;
@@ -4066,7 +4121,10 @@ export class RuntimeCell {
       assert: (uri, need, { caller }) => {
         if (caller) this.#check(this.#callerAccess(caller), uri, need);
       },
-      covers: (from, to) => covers(this.#rules(), this.#defaults(), from, to),
+      covers: (from, to) =>
+        shownSources(this.#shown(), from).every((uri) =>
+          covers(this.#rules(), this.#defaults(), uri, to),
+        ),
       // a command run in process for a caller: the entry's checks for `run` (#345)
       run: async (command, args, { caller }, go) => {
         if (!caller) return go();

@@ -161,6 +161,12 @@ export interface StorageType {
   parameters: readonly StorageParameter[];
   /** false: its mounts are known, but no new one is offered. */
   offered?: boolean;
+  /** The files of the mount named `mount`, of this kind, where the fragment serves them itself, from what the
+   * runtime has already (a version in a repository, several folders compared): no backend of the
+   * host opens its specs then, and `backend` only names them. Asked once per mount, for every
+   * caller: their path rules hold around it. Nothing watches such a storage: whoever serves it
+   * tells its changes (`workspace.changed`). */
+  open?(mount: string): FilesApi;
   /** What is wrong with the values as typed, before anything is stored. */
   validate?(
     values: StorageValues,

@@ -101,7 +101,7 @@ async function folderOf(ctx: Ctx, uri?: string): Promise<string> {
   if (!picked) {
     const folder = await selection?.folder();
     if (folder) return folder;
-    const first = ctx.workspace.mounts()[0];
+    const first = ctx.workspace.storages()[0];
     if (!first) throw new Refusal("no-project", {}, "No project to create in");
     return first.root;
   }
@@ -249,7 +249,7 @@ export const operations = () => [
             {
               name: "uri",
               label: await ctx.t("openFile.uri", "URI"),
-              value: `${workspace.mounts()[0]?.root ?? "resource://"}/`,
+              value: `${workspace.storages()[0]?.root ?? "resource://"}/`,
             },
           ],
           choices: [

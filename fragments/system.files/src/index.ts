@@ -73,7 +73,7 @@ const settings = () => [
     type: "choice",
     // the editors that take a Markdown file here, by the fragments the runtime has
     choices: async (workspace) => {
-      const project = workspace.mounts()[0];
+      const project = workspace.storages()[0];
       return project ? editorChoices(workspace, project.resource("x.md")) : [];
     },
   }),

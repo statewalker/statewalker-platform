@@ -17,7 +17,7 @@ import {
   serve,
 } from "@statewalker/devkit.app.node/hosts";
 import { app } from "./build.ts";
-import { changedSite } from "./git.ts";
+import { changedSite, versionBeside } from "./git.ts";
 import { filesScenario } from "./scenario.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window
@@ -181,6 +181,19 @@ else if (command === "screenshots") {
         await call(page, "org.statewalker.git/show", { project: site, panel: true });
         await page.locator(".cm-change").first().waitFor();
         await page.locator('[data-sign="M"]').first().waitFor();
+      },
+    },
+    // a version of a folder under git open beside it (statewalker-platform#831)
+    {
+      name: "14-git-version",
+      act: async (page) => {
+        await tree(page);
+        const { doc, version } = await versionBeside((id, args) => call(page, id, args));
+        await call(page, "system.files/open", { uri: `${version}/guide.md` });
+        await call(page, "system.explorer/reveal", { uri: `${version}/guide.md` });
+        await call(page, "org.statewalker.git/show", { project: doc, panel: true });
+        await page.getByRole("button", { name: /First draft/ }).click();
+        await page.getByRole("button", { name: /^Close doc-/ }).waitFor();
       },
     },
     // right-to-left (statewalker-root#914): the explorer's context menu, the File menu, a dialog

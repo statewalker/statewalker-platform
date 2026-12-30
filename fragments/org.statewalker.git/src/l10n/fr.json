@@ -171,5 +171,18 @@
   "token.problem": "Le dépôt distant a refusé ce jeton.",
   "token.ok": "Se connecter",
   "error.not-empty": "{project} contient déjà des fichiers : clonez dans un dossier vide",
-  "branches.switch": "Basculer sur {name}"
+  "branches.switch": "Basculer sur {name}",
+  "history.openFolder": "Ouvrir comme dossier",
+  "history.openFolderHint": "Cette version des fichiers, en lecture seule, à côté du dossier du projet",
+  "history.reveal": "Montrer {name} dans les fichiers",
+  "history.close": "Fermer {name}",
+  "history.more": "Afficher plus",
+  "version.title": "Git : version {commit}, en lecture seule",
+  "version.commit": "Commit",
+  "version.message": "Message",
+  "version.author": "Auteur",
+  "version.close": "Fermer cette version",
+  "version.compare": "Comparer avec le fichier actuel",
+  "error.unknown-version": "{project} n'a pas de version « {version} »",
+  "error.not-a-version": "{uri} n'est dans aucune version ouverte comme dossier"
 }

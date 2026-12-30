@@ -124,7 +124,7 @@ interface Place {
 async function placesOf(ws: Workspace): Promise<Map<string, Place>> {
   const projects = ws.registry.has(Projects.id) ? await ws.require(Projects).list({}) : [];
   const places = new Map<string, Place>();
-  for (const mount of ws.mounts()) {
+  for (const mount of ws.storages()) {
     const files = mount.get(ProjectFiles)?.files;
     if (!files) continue;
     const root = trim(mount.root);
