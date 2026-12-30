@@ -25,8 +25,10 @@ let run: ClientContext["run"] | undefined;
 
 const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
 
-/** How soon the documents are asked for again while the search reads some (ms). */
+/** How soon the documents are asked for again while the search reads some, and while some wait for
+ * it (ms). */
 const READING_MS = 3000;
+const WAITING_MS = 10_000;
 
 /** What a command answers, asked again when `again` changes or `reload` is called; an answer that
  * comes after a newer question is dropped. */
@@ -215,12 +217,13 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     partial: boolean;
   }>(ListDocuments.id, { collection }, model.rev);
   const [draft, setDraft] = useViewState<Draft | null>(surfaceId, "change", null, isDraft);
-  const reading = answer?.documents.some((d) => d.state === "reading");
+  const states = new Set(answer?.documents.map((d) => d.state));
+  const soon = states.has("reading") ? READING_MS : states.has("waiting") ? WAITING_MS : 0;
   useEffect(() => {
-    if (!reading) return;
-    const timer = setInterval(reload, READING_MS);
+    if (!soon) return;
+    const timer = setInterval(reload, soon);
     return () => clearInterval(timer);
-  }, [reading, reload]);
+  }, [soon, reload]);
   const save = async ({ title, files }: Draft) => {
     const before = answer?.collection.files ?? [];
     const after = linesOf(files);
