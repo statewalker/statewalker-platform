@@ -46,6 +46,8 @@ export interface Row {
   right?: FileEntryStats;
   /** The places that have a folder there. */
   folders?: Set<Place>;
+  /** Those whose folder has files that the base has not. */
+  made?: Set<Place>;
 }
 
 export interface OverlayOptions {
@@ -53,8 +55,9 @@ export interface OverlayOptions {
   right: FilesApi;
   /** The version both come from; the right one when absent. */
   base?: FilesApi;
-  /** Answers from memory whether two files are the same, or finds it out. */
-  same?: (row: Row, one: Place, other: Place, compare: () => Promise<boolean>) => Promise<boolean>;
+  /** Answers from memory what comparing a file told, or finds it out: whether it is the same in two
+   * places, or whether its versions in all three merge. */
+  recall?: (row: Row, places: readonly Place[], find: () => Promise<boolean>) => Promise<boolean>;
   /** The most files it takes (20,000 when absent): with more, `TooMany` is thrown. */
   most?: number;
 }
@@ -68,8 +71,9 @@ const PLACES: readonly Place[] = ["left", "base", "right"];
 
 /** Folders never looked into: a repository's own data, and installed packages. */
 const LEFT_OUT = new Set([".git", "node_modules"]);
-/** A larger file is not merged (bytes): both sides changed it, so it is a conflict. */
-const MAX_MERGED = 1_000_000;
+/** A larger file is not merged (bytes): both sides changed it, so it is a conflict. A
+ * merge holds up everything else: this much takes up to 3 s where most lines are alike. */
+const MAX_MERGED = 200_000;
 /** After every path of a folder, in a listing's order. */
 const LAST = "\u{10FFFF}";
 
@@ -118,11 +122,11 @@ const sideOf = (row: Row, side: "left" | "right", same: boolean): SideState => {
 /** What became of a file, by what is the same as the base; undefined when both sides changed it, so
  * that the two must be compared. */
 function settled(row: Row, sameLeft: boolean, sameRight: boolean): Compared | undefined {
-  const { path, folders } = row;
+  const { path, made } = row;
   const [left, right] = [sideOf(row, "left", sameLeft), sideOf(row, "right", sameRight)];
-  // a file on one side where the other made a folder: they cannot both be there
+  // a file on one side where the other put files in a folder: they cannot both be there
   const clash = (is: SideState, other: "left" | "right") =>
-    (is === "new" || is === "changed") && folders?.has(other);
+    (is === "new" || is === "changed") && made?.has(other);
   if (clash(left, "right") || clash(right, "left")) return { path, state: "conflict", left, right };
   if (left === "same" || right === "same" || !(row.left || row.right))
     return { path, state: left === "same" ? right : left, left, right };
@@ -131,14 +135,14 @@ function settled(row: Row, sameLeft: boolean, sameRight: boolean): Compared | un
 
 export class OverlayFiles implements FilesApi {
   readonly #files: Record<Place, FilesApi>;
-  readonly #same: OverlayOptions["same"];
+  readonly #recall: NonNullable<OverlayOptions["recall"]>;
   readonly #most: number;
   /** Files left out by the last `rows`, for `.gitignore` or `.projectignore` names them. */
   ignored = 0;
 
-  constructor({ left, right, base = right, same, most = 20_000 }: OverlayOptions) {
+  constructor({ left, right, base = right, recall, most = 20_000 }: OverlayOptions) {
     this.#files = { left, base, right };
-    this.#same = same;
+    this.#recall = recall ?? ((_row, _places, find) => find());
     this.#most = most;
   }
 
@@ -156,10 +160,13 @@ export class OverlayFiles implements FilesApi {
         for await (const info of this.#list(place, clean(path))) {
           if (info.kind !== "file") continue;
           const key = clean(info.path);
-          const row = rows.get(key) ?? { path: key };
+          let row = rows.get(key);
+          if (!row) {
+            if (rows.size >= this.#most) throw new TooMany(this.#most);
+            row = { path: key };
+            rows.set(key, row);
+          }
           row[place] = { kind: "file", size: info.size, lastModified: info.lastModified };
-          if (rows.size >= this.#most) throw new TooMany(this.#most);
-          rows.set(key, row);
         }
       }),
     );
@@ -177,7 +184,11 @@ export class OverlayFiles implements FilesApi {
         const above = rows.get(row.path.slice(0, at));
         if (!above) continue;
         above.folders ??= new Set();
-        for (const place of PLACES) if (row[place]) above.folders.add(place);
+        for (const place of PLACES) {
+          if (!row[place]) continue;
+          above.folders.add(place);
+          if (!row.base) above.made = new Set(above.made).add(place);
+        }
       }
     return kept.sort((a, b) => comparePaths(a.path, b.path));
   }
@@ -224,7 +235,22 @@ export class OverlayFiles implements FilesApi {
         else if (stats) row.folders = new Set(row.folders).add(place);
       }),
     );
+    for (const [side, other] of [
+      ["left", "right"],
+      ["right", "left"],
+    ] as const)
+      if (row[side] && row.folders?.has(other) && (await this.#makes(other, at)))
+        row.made = new Set(row.made).add(other);
     return row;
+  }
+
+  /** Whether a side's folder has a file that the base has not. */
+  async #makes(side: Place, folder: string): Promise<boolean> {
+    const { base } = this.#files;
+    if (this.#files[side] === base) return false;
+    for await (const { kind, path } of this.#list(side, folder))
+      if (kind === "file" && (await base.stats(path))?.kind !== "file") return true;
+    return false;
   }
 
   /** What is told of a file without reading it; undefined when its bytes must say. */
@@ -248,8 +274,9 @@ export class OverlayFiles implements FilesApi {
     const known = this.#glance(row, place, other);
     if (known !== undefined) return known;
     const at = `/${row.path}`;
-    const compare = () => sameBytes(this.#files[place].read(at), this.#files[other].read(at));
-    return this.#same ? this.#same(row, place, other, compare) : compare();
+    return this.#recall(row, [place, other], () =>
+      sameBytes(this.#files[place].read(at), this.#files[other].read(at)),
+    );
   }
 
   /** What became of a file, its bytes read where nothing else says it. */
@@ -261,8 +288,11 @@ export class OverlayFiles implements FilesApi {
     const [left, right] = [sideOf(row, "left", l), sideOf(row, "right", r)];
     // both changed it: to the same?
     if (await this.#is(row, "left", "right")) return { path, state: left, left, right };
-    const merged = await this.#merge(row);
-    return merged && !merged.conflicts
+    const merges = await this.#recall(row, PLACES, async () => {
+      const merged = await this.#merge(row);
+      return !!merged && !merged.conflicts;
+    });
+    return merges
       ? { path, state: "changed", left, right, merges: true }
       : { path, state: "conflict", left, right };
   }

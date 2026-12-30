@@ -101,6 +101,20 @@ test("a file opens the two versions that tell most, or the pair chosen", async (
   ]);
 });
 
+test("a base chosen from the sides, where there was none, leaves its side to the third folder", async () => {
+  const { base: _, ...sides } = model;
+  show({ ...sides, base: "" });
+  const trigger = await screen.findByRole("button", { name: /^Base/ });
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /mine/ }));
+  expect(told.ran).toEqual([
+    [
+      "roles",
+      { left: "resource://p/doc", right: "resource://p/theirs", base: "resource://p/mine" },
+    ],
+  ]);
+});
+
 test("a failure is said, and folders that are the same too", async () => {
   show(model, [FILES[1] as ComparedFile]);
   await screen.findByText("The folders are the same.");
