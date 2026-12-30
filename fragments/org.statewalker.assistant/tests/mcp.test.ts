@@ -16,6 +16,7 @@ import {
   defineFragment,
   defineServer,
   forward,
+  provide,
   type ServerContext,
   toolName,
   withServer,
@@ -26,7 +27,7 @@ import agentsPackage from "@statewalker/system.agents/package.json" with { type:
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { CallPreview, SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { AskUser } from "../src/api.js";
 
@@ -64,6 +65,13 @@ const AddNote = commandToken(`${NB}/add`, {
   }),
   output: s.json<{ items: string[] }>({ type: "object" }),
 });
+/** A write whose approval shows what it would change. */
+const Rename = commandToken(`${NB}/rename`, {
+  title: "Rename",
+  expose: ["agent", "mcp"],
+  input: s.json<{ to: string }>({ type: "object", properties: { to: { type: "string" } } }),
+  output: s.json<{ to: string }>({ type: "object" }),
+});
 /** The notebook's stored state: its items. */
 const notesState = { items: s.array(s.string(), { default: [] }) };
 type NotesCtx = ServerContext<typeof notesState>;
@@ -89,6 +97,17 @@ const notebook = defineFragment({
   contributes: [
     adapter(Notebook, forward("list", "add")),
     command(ListNotes, async (ctx) => ({ items: await ctx.get(Notebook).list() })),
+    command(Rename, async (_, { to }) => ({ to })),
+    provide(CallPreview, {
+      level: "workspace",
+      create: () => ({
+        command: Rename.id,
+        async changes({ to }) {
+          if (!to) throw new Error("A notebook has a name");
+          return `- Notes\n+ ${to}`;
+        },
+      }),
+    }),
     command(AddNote, async (ctx, { text }) => ({ items: await ctx.get(Notebook).add(text) })),
   ],
 });
@@ -240,6 +259,18 @@ test("on the wire: a write under Ask asks its approval first, and runs only once
   expect(blocked).toMatchObject({ resultType: "complete", isError: true });
   expect(blocked.content[0].text).toMatch(/blocked/i);
   expect(await app.run(ListNotes)).toEqual({ items: ["bread"] });
+  app.sleep();
+});
+
+test("an approval shows what a call would change, and one that would fail is not asked for", async () => {
+  const { app, rpc } = await setUp();
+  const rename = (to: string) =>
+    rpc("tools/call", { name: toolName(Rename.id), arguments: { to } });
+  const [request] = Object.values((await rename("Plans")).inputRequests) as Json[];
+  expect(request.params.message).toContain("The changes:\n- Notes\n+ Plans");
+  const refused = await rename("");
+  expect(refused).toMatchObject({ resultType: "complete", isError: true });
+  expect(refused.content[0].text).toContain("A notebook has a name");
   app.sleep();
 });
 

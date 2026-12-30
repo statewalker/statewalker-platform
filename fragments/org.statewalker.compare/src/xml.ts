@@ -27,6 +27,8 @@ export interface Tag {
   closes: boolean;
   /** The text up to the next tag, still escaped. */
   words: string;
+  /** Where its `<` is in the part's text. */
+  at: number;
 }
 
 /** The tags of a part, in order: an empty element's opens and closes. The document's time is looked
@@ -54,6 +56,7 @@ export function* tagsOf({ read, tick }: Archive, part: string): Generator<Tag> {
       opens: !ending,
       closes: ending || tag.endsWith("/"),
       words: xml.slice(end + 1, next < 0 ? undefined : next),
+      at,
     };
     at = next;
   }
