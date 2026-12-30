@@ -231,3 +231,23 @@ test("a repository the runtime stores: a version stays as it was while the files
   await ok(alice, Commit, { project: "p", message: "second" });
   expect((await ok<{ text: string }>(alice, ReadFile, { uri: `${uri}/a.md` })).text).toBe("one");
 });
+
+test("looking after the versions sets no interval, which would keep the runtime awake", async () => {
+  const real = globalThis.setInterval;
+  let ours = 0;
+  const timers = vi.spyOn(globalThis, "setInterval").mockImplementation(((
+    ...args: Parameters<typeof setInterval>
+  ) => {
+    if (/version-folders\.(ts|js)/.test(String(new Error().stack).replace(/\S*tests\/\S*/g, "")))
+      ours++;
+    return real(...args);
+  }) as typeof setInterval);
+  try {
+    const { dir } = repository();
+    const { alice, ok } = await start([onDisk(dir)]);
+    await ok<Opened>(alice, OpenVersion, { project: "doc", version: "v1" });
+    expect(ours).toBe(0);
+  } finally {
+    timers.mockRestore();
+  }
+});
