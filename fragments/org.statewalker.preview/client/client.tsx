@@ -55,6 +55,8 @@ interface Model {
   output?: string;
   built?: boolean;
   session?: string;
+  /** The one page it shows, for a file's own view: with it, there is no bar. */
+  only?: string;
   /** The change stream's batch that last wrote the output: the page loads again. */
   version?: number;
   /** The batch that last wrote only style sheets: they are replaced in place. */
@@ -214,7 +216,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const answers = useRef(false);
 
   const opened = useRef<Session>(undefined);
-  const { project = "", output = "", session: name } = m;
+  const { project = "", output = "", session: name, only: own = "" } = m;
   useEffect(() => {
     if (!name || !output) return;
     if (opener === null) opener = defaultOpener();
@@ -230,9 +232,9 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
           // another project: its page starts at its own root
           opened.current = s;
           answers.current = false;
-          setPath("/");
+          setPath(own || "/");
           setLines([]);
-          setShown(({ n }) => ({ n: n + 1, path: "/" }));
+          setShown(({ n }) => ({ n: n + 1, path: own || "/" }));
         }
         setSession(s);
         setFailure("");
@@ -241,7 +243,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     return () => {
       live = false;
     };
-  }, [surfaceId, name, project, output]);
+  }, [surfaceId, name, project, output, own]);
 
   const ask = useCallback(
     (request: FrameRequest) => {
@@ -399,8 +401,14 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       </div>
     );
   return (
-    <div className="sw-fill sw-flush flex flex-col overflow-hidden">
-      <div className="flex items-center gap-1 border-b p-1">
+    <div
+      className={cn(
+        "flex flex-col overflow-hidden",
+        // as high as what it is shown in
+        own ? "h-[100cqh] min-h-64" : "sw-fill sw-flush",
+      )}
+    >
+      <div className={cn("flex items-center gap-1 border-b p-1", own && "hidden")}>
         <Select value={project} onValueChange={(project) => act("project", { project })}>
           <SelectTrigger
             className="h-8 min-w-0 max-w-32 px-2"

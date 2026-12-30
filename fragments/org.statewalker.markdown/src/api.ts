@@ -25,7 +25,13 @@ export interface MarkdownEditorProps {
   previewLabel: string;
   /** "run": the text's live cells run in the preview at once; else once the reader says so. */
   cells?: string;
+  /** "yes": the slot `PAGE_SLOT` shows the page its project makes of the note, in place of the
+   * preview, and breakpoints can be set beside its lines. */
+  page?: string;
 }
+
+/** The slot of the editor that holds the page a build makes of its note. */
+export const PAGE_SLOT = "note.page";
 
 /** The client half's component of a note shown to read inside another view, or of its section. */
 export const MARKDOWN_NOTE = "MarkdownNote";
