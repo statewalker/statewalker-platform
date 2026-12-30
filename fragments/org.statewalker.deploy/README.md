@@ -15,6 +15,7 @@ there, until someone deploys it again.
 | `list` | List Deployments | read | agent, mcp |  |
 | `use-release` | Put a Release in Use | write |  | `no-deployment`, `no-release` |
 | `remove` | Remove a Deployment | admin |  | `no-deployment` |
+| `export` | Export a Deployment | admin |  | `no-deployment`, `bad-folder`, `not-empty` |
 | `open` | Open a Deployment | read |  | `no-deployment`, `no-preview` |
 | `show` | Deployments | read |  |  |
 
@@ -66,6 +67,14 @@ starts with none of them. Every member of the runtime sees it, unless a path rul
 - **Removing it** erases its releases, data, variables and secrets, data sources, schedules and runs.
   The dialog says how many of each. Unmounting its folder erases nothing, and leaves them out of reach.
 
+**Exported,** with `export` or the view's "Export…", a deployment is a folder that runs without the
+platform: `npx wrangler dev`, or CellB with the folder's `serve.mjs`. It holds a Worker, its Durable
+Object, the pages as static files, `wrangler.json` and a README that says how to start it, put it online
+and set its secrets, whose values are not in it. With `data`, the tables and blobs come along and are put
+in place at the first start. The scripts have there what they have here, but for the platform's
+commands and the sources that are its folders, which refuse. The Worker has no sign-in, and its page
+does not tell why a script failed: its log does. An administrator exports.
+
 Whoever may write in the project deploys it, and whoever may write in the deployment changes its release;
 only an administrator removes one, and an agent does none of it. Agents may list the deployments.
 
@@ -97,6 +106,8 @@ await app.run(UseRelease, { deployment: "tools", release: "1" }); // back
 - `tests/deploy.test.ts` (inside workerd): the project changed and deleted, deployed again, going back;
   a page that answers; what is erased; commits and stable releases; who deploys and what is left out;
   the view.
+- `tests/exported.test.ts` (on Node): an exported folder under `wrangler dev` and CellB, as programs: its
+  pages, data, variables, secrets, sources, refusals, and what no request reaches.
 - `tests/alone.test.ts` (inside workerd): an exported deployment, with its data, in an application
   without builders or git.
 - `tests/sleep.test.ts` (inside workerd): schedules and runs after its instances slept.
