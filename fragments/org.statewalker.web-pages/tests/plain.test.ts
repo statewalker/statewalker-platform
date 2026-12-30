@@ -6,12 +6,12 @@ import { plainPage } from "../src/plain.js";
 test("what Readability looks at stays; what holds nothing to read goes", () => {
   const { html, title, base } = plainPage(
     '<title>A &amp; B</title><base href="/x/"><p class="a" onclick="b()" data-x="1">1 &lt; 2<!-- c --> or 3<br>4</p>' +
-      '<button>no</button><script>no()</script><script type="application/ld+json">{"a":"<b>"}</script><pre>a\n  b</pre>',
+      '<button>no</button><script>no()</script><script type="application/ld+json">{"name":"<b>","articleBody":"long"}</script><pre>a\n  b</pre>',
   );
   expect({ title, base }).toEqual({ title: "A & B", base: "/x/" });
   expect(html).toBe(
     '<title>A &amp; B</title><base href="/x/"><p class="a">1 &lt; 2 or 3<br>4</p>' +
-      '<script type="application/ld+json">{"a":"<b>"}</script><pre>a\n  b</pre>',
+      '<script type="application/ld+json">{"name":"\\u003cb>"}</script><pre>a\n  b</pre>',
   );
 });
 

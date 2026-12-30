@@ -42,6 +42,33 @@ const line = (text: unknown) =>
     ? text.replace(/\s+/g, " ").trim().slice(0, 300) || undefined
     : undefined;
 
+/** How long Readability may work on a page, in milliseconds: what it is given makes little work
+ * (plain.ts), and it stops where that was judged wrong. */
+const TIME = 3000;
+
+/** What Readability takes for the page's main text; undefined for a page it can't tell it of. */
+function articleOf(html: string): ReturnType<Readability["parse"]> | undefined {
+  try {
+    const { document } = parseHTML(html);
+    const reader = new Readability(document as unknown as Document, { charThreshold: 200 });
+    const until = performance.now() + TIME;
+    // each step of its own looks at the time first
+    const steps = reader as unknown as Record<string, unknown>;
+    for (const name of ["log", ...Object.keys(Readability.prototype)]) {
+      const step = steps[name];
+      if (typeof step !== "function") continue;
+      steps[name] = (...args: unknown[]) => {
+        if (performance.now() > until) throw new Error("too long");
+        return step.apply(reader, args);
+      };
+    }
+    return reader.parse();
+  } catch {
+    // a page it does not understand is kept whole
+    return undefined;
+  }
+}
+
 /** What the page `html`, read at `address`, says; undefined for one that says next to nothing
  * until a browser runs its scripts. Throws `Unreadable` for one larger than a document may be. */
 export function pageText(html: string, address: string): PageText | undefined {
@@ -53,15 +80,7 @@ export function pageText(html: string, address: string): PageText | undefined {
   const base = URL.parse(plain.base ?? "", address)?.href;
   const own = line(plain.title);
   let items = itemsOf(html, { budget: new Budget(), base: base ?? address, main: true });
-  let article: ReturnType<Readability["parse"]> | undefined;
-  if (plain.html) {
-    try {
-      const { document } = parseHTML(plain.html);
-      article = new Readability(document as unknown as Document, { charThreshold: 200 }).parse();
-    } catch {
-      // a page it does not understand is kept whole
-    }
-  }
+  const article = plain.html ? articleOf(plain.html) : undefined;
   if (article?.content) {
     const main = itemsOf(article.content, { budget: new Budget(), base: base ?? address });
     if (lengthOf(main) >= lengthOf(items) * ENOUGH) items = main;

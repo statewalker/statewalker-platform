@@ -13,6 +13,8 @@ const ATTRIBUTES = new Set(
 );
 /** The longest one, in letters; one that is longer is cut, a link left out. */
 const ATTRIBUTE = 2000;
+/** The longest title, name or date, in letters: Readability compares them word by word. */
+const NAME = 300;
 
 /** Holds nothing to read. */
 const NEVER = new Set(
@@ -22,8 +24,9 @@ const NEVER = new Set(
 );
 const EMPTY = new Set("area base br col hr img input link meta param track wbr".split(" "));
 
-/** The most work: elements and texts, and letters, each as often as it is deep in others. */
-export const WORK = { nodes: 2_000_000, letters: 60_000_000 };
+/** The most work: elements and texts, and letters, each as often as it is deep in others; and what
+ * an element holds, as often as there is of it, since linkedom counts it anew at each step. */
+export const WORK = { nodes: 2_000_000, letters: 60_000_000, siblings: 50_000_000 };
 
 export interface PlainPage {
   title?: string;
@@ -36,18 +39,50 @@ export interface PlainPage {
 const escaped = (text: string) =>
   text.replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt" }[c] ?? "quot"};`);
 
+/** What Readability reads of a page's data for searches (JSON-LD), and nothing else of it. */
+const DATA = new Set(
+  "@context @vocab @type @graph name headline author publisher datePublished description".split(
+    " ",
+  ),
+);
+function dataOf(text: string): string {
+  const short = (value: unknown, depth: number): unknown => {
+    if (typeof value === "string") return value.slice(0, NAME);
+    if (typeof value !== "object" || !value || depth > 4) return undefined;
+    if (Array.isArray(value)) return value.slice(0, 100).map((v) => short(v, depth + 1) ?? {});
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => DATA.has(key))
+        .map(([key, v]) => [key, short(v, depth + 1)]),
+    );
+  };
+  try {
+    const data = JSON.parse(text.replace("<![CDATA[", "").replace("]]>", ""));
+    return JSON.stringify(short(data, 0) ?? {}).replaceAll("<", "\\u003c");
+  } catch {
+    return "";
+  }
+}
+
 export function plainPage(html: string): PlainPage {
   const page: PlainPage = {};
-  const open: { name: string; never: boolean; written: boolean }[] = [];
+  const top = { name: "", never: false, written: false, holds: 0 };
+  const open: (typeof top)[] = [top];
   let out: string[] = [];
   let title: string[] | undefined;
   let nodes = 0;
   let letters = 0;
+  let siblings = 0;
   let cheap = true;
   const costs = (count: number, length: number) => {
-    nodes += count * (open.length + 1);
-    letters += length * (open.length + 1);
-    if (!cheap || (nodes <= WORK.nodes && letters <= WORK.letters)) return;
+    nodes += count * open.length;
+    letters += length * open.length;
+    const around = open.at(-1) ?? top;
+    // the sum of the squares of what each holds
+    siblings += count * (2 * around.holds + count);
+    around.holds += count;
+    if (!cheap || (nodes <= WORK.nodes && letters <= WORK.letters && siblings <= WORK.siblings))
+      return;
     cheap = false;
     out = [];
   };
@@ -55,15 +90,17 @@ export function plainPage(html: string): PlainPage {
   let said: string[] = [];
   const endText = () => {
     if (!said.length) return;
-    const text = said
-      .join("")
-      .replace(/\s+/g, open.some(({ name }) => name === "pre") ? "$&" : " ");
+    const name = open.at(-1)?.name;
+    let text = said.join("");
     said = [];
-    if (open.at(-1)?.name === "script") {
-      costs(1, text.length);
-      if (cheap) out.push(text);
+    if (name === "script") {
+      const data = dataOf(text);
+      costs(1, data.length);
+      if (cheap) out.push(data);
       return;
     }
+    text = text.replace(/\s+/g, open.some(({ name }) => name === "pre") ? "$&" : " ");
+    if (name === "title") text = text.trim().slice(0, NAME);
     // linkedom makes a text of each sign that is written out
     const own = escaped(text);
     costs(1 + (own === text ? 0 : (text.match(/[&<>"]/g)?.length ?? 0) * 2), text.length);
@@ -83,14 +120,14 @@ export function plainPage(html: string): PlainPage {
           for (const key in given) {
             const value = given[key] ?? "";
             if (!ATTRIBUTES.has(key) || (key === "href" && value.length > ATTRIBUTE)) continue;
-            tag += ` ${key}="${escaped(value.replace(/\s+/g, " ").slice(0, ATTRIBUTE))}"`;
+            tag += ` ${key}="${escaped(value.replace(/\s+/g, " ").slice(0, key === "content" ? NAME : ATTRIBUTE))}"`;
           }
           costs(1, tag.length);
           if (cheap) out.push(`${tag}>`);
           if (name === "base") page.base ??= given.href;
           else if (name === "title" && page.title === undefined) title ??= [];
         }
-        open.push({ name, never, written });
+        open.push({ name, never, written, holds: 0 });
       },
       ontext(text) {
         if (open.at(-1)?.never) return;
