@@ -24,7 +24,7 @@ vi.mock("@statewalker/cellb/browser", () => ({
   },
 }));
 
-const { holdPool, serveBrowserHost, storageOf } = await import("../src/worker.js");
+const { holdPool, isPlatformCode, serveBrowserHost, storageOf } = await import("../src/worker.js");
 
 function fakeScope() {
   const posted: unknown[] = [];
@@ -200,4 +200,36 @@ test("the shipped files are fetched beside the worker, wherever the page is", as
   await serveBrowserHost({ name: "app", base: "http://app/build/cellb-host.js", scope });
   const { config } = started[0] as { config: { vars: Record<string, string> } };
   expect(config.vars.SHIPPED_URL).toBe("http://app/build/shipped/");
+});
+
+test("what a fragment loads is isolated; the platform's own loaded code is not", async () => {
+  const { scope } = fakeScope();
+  await serveBrowserHost({ name: "app", base: "http://app/build/cellb-host.js", scope });
+  const { isolateScript, isolates } = started[0] as {
+    isolateScript: URL;
+    isolates(id: string): boolean;
+  };
+  expect(isolateScript.href).toBe("http://app/build/cellb-isolate.js");
+  const fragment = "org.example.notes@0123456789abcdef";
+  for (const own of [
+    "runtime@",
+    "runtime@0123456789abcdef",
+    "alice/alice/desk/runtime@0123456789abcdef",
+    // the name of a runtime is a person's own words
+    "alice/alice/my@desk/runtime@0123456789abcdef",
+    // an id without a dot is one too
+    "notes@0123456789abcdef",
+    fragment,
+    `${fragment}+loader`,
+  ]) {
+    expect(isPlatformCode(own), own).toBe(true);
+    expect(isolates(own), own).toBe(false);
+  }
+  for (const loaded of [
+    "pdf",
+    "definition:0123456789abcdef",
+    `${fragment}+loader/stuck`,
+    `${fragment}+loader/x/runtime@0123456789abcdef`,
+  ])
+    expect(isolates(loaded), loaded).toBe(true);
 });
