@@ -186,7 +186,8 @@ test("a note shown many times is read once, up to its first letters", async () =
   await change("b.md", "Short.\n");
   await waitFor(() => expect(screen.getAllByText("Short.")).toHaveLength(15), { timeout: 5000 });
   expect(reads).toHaveLength(2);
-});
+  // fifteen long notes drawn: 2 s alone, more than the default 5 s beside other suites on CI
+}, 30_000);
 
 test("notes that hold many others end the page's work early", async () => {
   const many = "![x](x.md)\n\n![y](y.md)\n\n![z](z.md)\n\n";
