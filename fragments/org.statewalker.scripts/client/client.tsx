@@ -26,6 +26,7 @@ import {
   type RunState,
   SCRIPTS_PANEL,
   SCRIPTS_VIEW_PREFIX,
+  type Schedule,
   type Script,
   type ScriptRun,
   type ScriptRunDetails,
@@ -34,7 +35,8 @@ import {
 } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
 import { DataPanel, usePage } from "./data.js";
-import { ROW, TEXT, TITLE } from "./styles.js";
+import { ScheduleOf } from "./schedule.js";
+import { ROW, TEXT, TITLE, timeOf } from "./styles.js";
 
 interface Model {
   labels?: Record<string, string>;
@@ -43,6 +45,7 @@ interface Model {
   host?: ScriptsHost | null;
   versions?: ScriptsVersion[] | null;
   deploy?: Deploy | null;
+  schedules?: Schedule[] | null;
   scripts?: Script[] | null;
   file?: string;
   runs?: ScriptRun[] | null;
@@ -70,8 +73,6 @@ function State({ state, say }: { state: RunState; say: Say }) {
   );
 }
 
-const timeOf = (at: number) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" });
 const lasted = ({ started, ended }: ScriptRun) =>
   ended === undefined
     ? ""
@@ -220,9 +221,11 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   const scripts = m.scripts ?? [];
   const runs = m.runs ?? [];
   const versions = m.versions ?? [];
+  const schedules = m.schedules ?? [];
   const deploy = m.deploy ?? "save";
   const newest = versions[0];
   const [open, setOpen] = useViewState<boolean>(surfaceId, "versions", false);
+  const next = (of: string) => schedules.find((s) => s.file === of)?.next;
   const [inputs, setInputs] = useViewState<Record<string, string>>(surfaceId, "inputs", {});
   const key = `${project}/${file}`;
   const input = inputs[key] ?? "";
@@ -307,12 +310,14 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                 <span className="min-w-0 flex-1 truncate" title={name}>
                   {name}
                 </span>
-                {last ? (
-                  <>
-                    <span className="text-muted-foreground">{timeOf(last.started)}</span>
-                    <State state={last.state} say={say} />
-                  </>
+                {next(name) ? (
+                  <span className="truncate text-muted-foreground">
+                    {say("schedule.next", { at: timeOf(next(name) as number) })}
+                  </span>
+                ) : last ? (
+                  <span className="text-muted-foreground">{timeOf(last.started)}</span>
                 ) : null}
+                {last ? <State state={last.state} say={say} /> : null}
               </button>
               <Button
                 size="icon-xs"
@@ -368,6 +373,13 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
               </Button>
             ) : null}
           </div>
+          <ScheduleOf
+            of={key}
+            surfaceId={surfaceId}
+            schedule={schedules.find((s) => s.file === file)}
+            say={say}
+            act={act}
+          />
           <h3 className={TITLE}>{say("runs.title")}</h3>
           {runs.length ? (
             <ul aria-label={say("runs.title")} className="max-h-40 shrink-0 overflow-auto border-b">
@@ -382,7 +394,9 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                     <State state={r.state} say={say} />
                     <span>{timeOf(r.started)}</span>
                     <span className="text-muted-foreground">{lasted(r)}</span>
-                    <span className="ms-auto truncate text-muted-foreground">{r.by}</span>
+                    <span className="ms-auto truncate text-muted-foreground">
+                      {r.scheduled ? say("run.scheduled") : r.by}
+                    </span>
                   </button>
                 </li>
               ))}

@@ -22,6 +22,8 @@ const KEYS = [
     "writes",
     "bad-sql",
     "no-version",
+    "no-schedule",
+    "bad-schedule",
     "not-used",
     "bad-manifest",
     "no-blob",
