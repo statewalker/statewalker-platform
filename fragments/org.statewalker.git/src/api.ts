@@ -164,6 +164,14 @@ const errors = {
     { description: 'No checkpoint "{id}" of {project}' },
   ),
   "no-project": s.object({}, { description: "No project to show" }),
+  "unknown-version": s.object(
+    { project: s.string(), version: s.string() },
+    { description: '{project} has no version "{version}"' },
+  ),
+  "not-a-version": s.object(
+    { uri: s.string() },
+    { description: "{uri} is in no version opened as a folder" },
+  ),
 };
 const { "unknown-project": unknownProject, "not-a-repository": notARepository, refused } = errors;
 /** What every command on a project's repository may end with. */
@@ -435,6 +443,43 @@ export const ListCommitFiles = command("commit-files", {
   input: { project, id: described("The commit (its id, or a branch)") },
   output: s.object({ files: s.array(CommitFileSchema), parent: s.optional(s.string()) }),
   errors: onRepo,
+});
+/** Opens a version of the project as a folder beside the project's own (`doc-ab34eh1` beside
+ * `doc`), or finds it open: read-only, read from the repository without a copy, and for a time. */
+export const OpenVersion = command("open-version", {
+  title: "Git: Open a Version as a Folder",
+  description:
+    "Mounts a version of a project, read-only, as a folder next to the project's own, until it is closed.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["history", "checkout", "worktree", "commit", "browse"],
+  ...tools,
+  input: {
+    project,
+    version: s.string({
+      minLength: 1,
+      description: "The version: a commit's id, a branch or a tag",
+    }),
+  },
+  output: s.object({
+    /** The folder's URI. */
+    uri: s.string(),
+    name: s.string(),
+    /** The commit's id. */
+    id: s.string(),
+  }),
+  errors: { ...onRepo, "unknown-version": errors["unknown-version"] },
+});
+export const CloseVersion = command("close-version", {
+  title: "Git: Close a Version",
+  description: "Takes away the folder of a version; the repository keeps the version.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["history", "unmount", "worktree"],
+  ...tools,
+  input: { uri: s.string({ minLength: 1, description: "The version's folder, or a file in it" }) },
+  output: s.object({ uri: s.string() }),
+  errors: { "not-a-version": errors["not-a-version"] },
 });
 /** Leaves files or folders out of git: lines added to the project's `.gitignore`. */
 export const Ignore = command("ignore", {

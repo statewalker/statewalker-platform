@@ -59,7 +59,7 @@ const forgets = (mount: Mount) =>
   (mount.options.files as { backend?: string } | undefined)?.backend === "memory";
 /** The first project that keeps its files; undefined where there is none, or no files. */
 const firstProject = (workspace: Workspace) =>
-  workspace.mounts().find((mount) => !forgets(mount) && mount.get(ProjectFiles));
+  workspace.storages().find((mount) => !forgets(mount) && mount.get(ProjectFiles));
 
 async function folderOf(f: AdapterLink, setting: string): Promise<Folder | undefined> {
   const first = firstProject(f.workspace);

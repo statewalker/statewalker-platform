@@ -57,11 +57,23 @@ export interface Listing {
 const mountAt = (workspace: Workspace, uri: string) =>
   workspace.mounts().find((m) => m.root === uri);
 
+/** The mounts, each that shows other folders (a version of one) after the first of them. */
+function inOrder(workspace: Workspace): Mount[] {
+  const out = workspace.storages();
+  for (const mount of workspace.mounts()) {
+    const [folder] = mount.shows?.folders ?? [];
+    if (!mount.shows) continue;
+    const last = out.findLastIndex((m) => m.root === folder || m.shows?.folders[0] === folder);
+    out.splice(last < 0 ? out.length : last + 1, 0, mount);
+  }
+  return out;
+}
+
 /** The entries of `folder` that lead to mounts, in the mounts' order. */
 function mounted(workspace: Workspace, folder: string): Entry[] {
   const depth = folder === TOP ? 0 : pathOf(folder).split("/").length;
   const out = new Map<string, Entry>();
-  for (const m of workspace.mounts()) {
+  for (const m of inOrder(workspace)) {
     if (m.root === folder || !holds(folder, m.root)) continue;
     const segments = pathOf(m.root).split("/");
     const uri = uriOf(segments.slice(0, depth + 1).join("/"));

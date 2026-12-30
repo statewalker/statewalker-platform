@@ -201,5 +201,18 @@
   "error.no-bundle": "Keine Datei „{file}“",
   "error.not-a-bundle": "{file} ist kein Git-Bundle",
   "error.missing-base": "{project} fehlen die Commits, die dieses Bundle fortsetzt ({commits}): zuerst das frühere Bundle importieren",
-  "error.holds-files": "{project} enthält Dateien und ist kein Repository: in einen leeren Ordner importieren"
+  "error.holds-files": "{project} enthält Dateien und ist kein Repository: in einen leeren Ordner importieren",
+  "history.openFolder": "Als Ordner öffnen",
+  "history.openFolderHint": "Diese Version der Dateien, schreibgeschützt, neben dem Ordner des Projekts",
+  "history.reveal": "{name} in den Dateien zeigen",
+  "history.close": "{name} schließen",
+  "history.more": "Mehr anzeigen",
+  "version.title": "Git: Version {commit}, schreibgeschützt",
+  "version.commit": "Commit",
+  "version.message": "Nachricht",
+  "version.author": "Autor",
+  "version.close": "Diese Version schließen",
+  "version.compare": "Mit der aktuellen Datei vergleichen",
+  "error.unknown-version": "{project} hat keine Version „{version}“",
+  "error.not-a-version": "{uri} liegt in keiner als Ordner geöffneten Version"
 }

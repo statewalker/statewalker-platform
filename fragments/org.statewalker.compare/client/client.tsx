@@ -1,7 +1,7 @@
 // The compare fragment's client half: the two versions side by side in CodeMirror's merge view, as
 // the code editor looks, read-only; in a narrow panel or on a phone one text, what went above what
 // came. The page asks for each side's text as its member, so a view
-// holds none of it.
+// holds none of it. (folders.tsx compares folders.)
 
 import {
   getChunks,
@@ -19,8 +19,9 @@ import { codeAppearance, languageOf } from "@statewalker/system.files/code-edito
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { COMPARISON, ReadSide, type Side, type SideText } from "../src/api.js";
+import { COMPARISON, FOLDERS, ReadSide, type Side, type SideText } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
+import { FolderComparison, startFolders } from "./folders.js";
 
 interface Model {
   before?: Side;
@@ -294,8 +295,10 @@ function Sides(p: {
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(COMPARISON, FileComparison);
+  renderer.component?.(FOLDERS, FolderComparison);
 }
 
 export function start(context: ClientContext): void {
   page = context;
+  startFolders(context);
 }

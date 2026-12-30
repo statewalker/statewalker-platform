@@ -201,5 +201,18 @@
   "error.no-bundle": "Aucun fichier « {file} »",
   "error.not-a-bundle": "{file} n'est pas un bundle git",
   "error.missing-base": "{project} n'a pas les commits que ce bundle continue ({commits}) : importez d'abord le bundle précédent",
-  "error.holds-files": "{project} contient des fichiers et n'est pas un dépôt : importez dans un dossier vide"
+  "error.holds-files": "{project} contient des fichiers et n'est pas un dépôt : importez dans un dossier vide",
+  "history.openFolder": "Ouvrir comme dossier",
+  "history.openFolderHint": "Cette version des fichiers, en lecture seule, à côté du dossier du projet",
+  "history.reveal": "Montrer {name} dans les fichiers",
+  "history.close": "Fermer {name}",
+  "history.more": "Afficher plus",
+  "version.title": "Git : version {commit}, en lecture seule",
+  "version.commit": "Commit",
+  "version.message": "Message",
+  "version.author": "Auteur",
+  "version.close": "Fermer cette version",
+  "version.compare": "Comparer avec le fichier actuel",
+  "error.unknown-version": "{project} n'a pas de version « {version} »",
+  "error.not-a-version": "{uri} n'est dans aucune version ouverte comme dossier"
 }

@@ -131,15 +131,17 @@ test("what it finds is told as problems, not as a build that failed", async () =
 });
 
 test("a run ended by a change that another builder fails on waits for nothing after it", async () => {
-  const files = Object.fromEntries(Array.from({ length: 3 }, (_, n) => [`${n}.txt`, "one"]));
-  const { write, states, build } = await project(files);
+  const { write, states, build } = await project({ "a.txt": "one", "b.txt": "one" });
   await build();
-  waits = 600;
-  await write("0.txt", "two");
-  await write("1.txt", "two");
-  await until(async () => judged.length >= 4 && (await states())[JUDGE] === "running");
-  // its other builder fails well before the judge's file in progress ends
-  await write("2.txt", "ERROR");
+  // long enough that its other builder fails while it is on this file
+  waits = 3000;
+  await write("a.txt", "two");
+  await until(async () => judged.length === 3);
+  await write("b.txt", "ERROR");
   await until(async () => (await states())[UPPER] === "failed");
+  expect((await states())[JUDGE]).toBe("running");
+  await until(async () => (await states())[JUDGE] !== "running");
+  // queued for the moment between the end of its run and what is made of it
   await until(async () => (await states())[JUDGE] === "idle");
+  expect(judged).toHaveLength(3);
 });

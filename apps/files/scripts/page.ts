@@ -86,6 +86,7 @@ export async function filesPageChecks(
   connect: HostRun["connect"],
   { browser, page, open, origin }: HostPage,
 ) {
+  const { compareChecks } = await import("./compare.ts");
   const { dragChecks } = await import("./drag.ts");
   const { gitChecks } = await import("./git.ts");
   const { panesChecks } = await import("./panes.ts");
@@ -823,6 +824,8 @@ export async function filesPageChecks(
     "\n26. A folder under git: its state in the files, the editor and the Git panel (#806)",
   );
   await gitChecks(page, open);
+  console.log("\n27. Three folders compared");
+  await compareChecks(page, open);
 
   console.log("\n23. On phones: iPhone 14 portrait and landscape, Pixel 7, with touch (#635)");
   await phoneChecks(browser, origin, `${root}data/`);

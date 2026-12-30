@@ -56,6 +56,8 @@ export const gitWork = () =>
     const { server } = f.asRuntime();
     return {
       run: (operation, lent, input) => server.run(operation, lent, input),
+      used: (mount, at) => server.used(mount, at),
+      usedAt: () => server.usedAt(),
       checkpoints: async () => (await f.setting("checkpoints")) !== false,
     };
   });

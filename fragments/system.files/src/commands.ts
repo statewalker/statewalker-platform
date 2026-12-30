@@ -173,7 +173,7 @@ export const commands = () => [
 
   command(FindFiles, async (ctx) => ({
     projects: await Promise.all(
-      ctx.workspace.mounts().map(async ({ root, title }) => {
+      ctx.workspace.storages().map(async ({ root, title }) => {
         try {
           // as the caller: what is hidden from them is not listed
           const found = await filePaths(located(ctx, root).files);

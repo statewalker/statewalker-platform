@@ -4,8 +4,14 @@
 // per project in the instance's own `sqlite` FilesApi, so they never touch a project's files or
 // its `.git` (statewalker-root#858).
 
-import { CommandFailure, defineServer, type ServerOf } from "@statewalker/core.sdk";
+import {
+  CommandFailure,
+  defineServer,
+  type ServerContext,
+  type ServerOf,
+} from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
+import { s } from "@statewalker/core.sdk/schema";
 import { type Bundled, bundling } from "./bundle-work.js";
 import { checkpoints } from "./checkpoint-work.js";
 import { type Ask, type Done, type Failure, type GitWorkApi, type Lent, PART } from "./halves.js";
@@ -36,8 +42,21 @@ type Work<On> = (on: On, input: object, more?: unknown) => Promise<Done<unknown>
 const own = <On>(all: object, name: string) =>
   Object.hasOwn(all, name) ? (all as Record<string, Work<On>>)[name] : undefined;
 
+const state = {
+  /** When the versions open as folders were last read, by their mounts' names. */
+  used: s.record(s.number(), { default: {} }),
+};
+/** How long a version's last use is kept (ms). */
+const KEPT = 7 * 24 * 60 * 60 * 1000;
+type Context = ServerContext<typeof state>;
+
 const methods = {
-  async run({ ask: askRuntime, files: storages }, operation, lent: Lent, input) {
+  async run(
+    { ask: askRuntime, files: storages }: Context,
+    operation: string,
+    lent: Lent,
+    input: object,
+  ) {
     const { project, root } = lent;
     const ask: Ask = (op, ...args) => askRuntime(op, [lent.token, ...args]);
     const files = lentFiles(ask);
@@ -88,6 +107,14 @@ const methods = {
       return { failure: failureOf(e) };
     }
   },
-} satisfies ServerOf<GitWorkApi>;
+  async used({ state }: Context, mount: string, at: number) {
+    // (one not read for that long is closed)
+    const kept = Object.entries(state.get("used")).filter(([, t]) => at - t < KEPT);
+    state.put("used", { ...Object.fromEntries(kept), [mount]: at });
+  },
+  async usedAt({ state }: Context) {
+    return state.get("used");
+  },
+} satisfies ServerOf<GitWorkApi, typeof state>;
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });

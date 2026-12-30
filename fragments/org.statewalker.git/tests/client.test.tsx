@@ -266,3 +266,35 @@ test("the state in a line; the branches at their commits; what the remote has mo
   fireEvent.click(screen.getByText("Add a remote…"));
   await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Address")));
 });
+
+test("an opened commit is offered as a folder; open, it is shown and closed; older ones listed", async () => {
+  const id = "a".repeat(40);
+  const closed = clientWith({ ...model, commit: id, files: [], versions: [], max: 30, more: true });
+  const { unmount } = render(<GitPanel {...closed.props} />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Open as a folder" }));
+  });
+  expect(closed.run).toHaveBeenCalledWith(ID, {
+    name: "openVersion",
+    context: { project: "p", version: id },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  });
+  expect(closed.run).toHaveBeenLastCalledWith(ID, {
+    name: "show",
+    context: { project: "p", show: { max: 120 } },
+  });
+  unmount();
+  const uri = "resource://p-aaaaaaa";
+  const versions = [{ uri, name: "p-aaaaaaa", id }];
+  const open = clientWith({ ...model, commit: id, files: [], versions });
+  render(<GitPanel {...open.props} />);
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  expect(screen.getByRole("button", { name: "p-aaaaaaa" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close p-aaaaaaa" }));
+  expect(open.run).toHaveBeenLastCalledWith(ID, {
+    name: "closeVersion",
+    context: { project: "p", uri },
+  });
+});

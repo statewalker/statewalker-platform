@@ -50,6 +50,10 @@ export type Value<O extends Operation> = Awaited<ReturnType<Operations[O]>>["val
 /** The server part, as the runtime half reaches it. */
 export interface GitWorkApi {
   run(operation: string, lent: Lent, input: object): Promise<Outcome<unknown>>;
+  /** The version open as the mount `mount` was read at `at` (./version-folders.ts). */
+  used(mount: string, at: number): Promise<void>;
+  /** When each was last read. */
+  usedAt(): Promise<Record<string, number>>;
 }
 
 /** What the server part asks of the runtime half (`ctx.ask`), each with the lent token first. */

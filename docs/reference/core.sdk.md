@@ -292,6 +292,8 @@ A host that has identified a peer of a mesh passes this on to its Worker in a si
 
 A person mounts a storage through its kind: [system.files](../../fragments/system.files/README.md)' `StorageTypes` says what its form asks for.
 
+A mount with `shows: { folders, reads? }` holds no files of its own: it shows folders of other mounts in another way, such as an old version of one. It is read-only. A caller reads a path of it when they may read the same path in every folder of `folders`, and everything in `reads`. Anyone allowed to run the command that mounts it may do so, also where only the owner changes mounts. It stays out of the owner's profile and of exports, goes when a folder it shows is unmounted or moved, and `workspace.storages()` leaves it out of `workspace.mounts()`.
+
 ## Views and the page's half
 
 `./a2ui` describes views as [A2UI](https://a2ui.org/) components; it draws nothing. It also holds the views fragments share: `Editor`, which every editing fragment provides, with `editorRef`, `editorHead` and `watchesOwn`.

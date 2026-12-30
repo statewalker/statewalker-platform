@@ -235,6 +235,62 @@ export function pathAccess(
   };
 }
 
+/** A mount that shows other folders' files (`MountDeclaration.shows`), at `root`. */
+export interface ShownAt {
+  root: string;
+  folders: readonly string[];
+  reads?: readonly string[];
+}
+
+/** A path's names as they stand in a URI (`uriPath`, which access/ does not reach). */
+const inUri = (path: string) => path.replace(/[%#?]/g, encodeURIComponent);
+
+/** The innermost of `shown` that holds `uri`, and the path in it, as it stands in a URI. */
+function shownAt(shown: readonly ShownAt[], uri: string) {
+  const resource = resourceOf(uri);
+  let best: { at: ShownAt; rest: string; length: number } | undefined;
+  for (const at of shown) {
+    const root = resourceOf(at.root);
+    if (resource !== root && !resource.startsWith(`${root}/`)) continue;
+    if (root.length > (best?.length ?? -1))
+      best = { at, rest: inUri(resource.slice(root.length)), length: root.length };
+  }
+  return best;
+}
+
+/** The folders shown in a folder shown, at most: a longer chain (or a ring) shows nothing. */
+const MAX_SHOWN = 8;
+
+/** `access` over mounts that show other folders too: in one, a subject may only read, at most what
+ * they may at the same path in each folder it shows, and nothing while a URI it `reads` is hidden
+ * from them. */
+export function shownAccess(
+  access: (uri: string) => Access,
+  shown: readonly ShownAt[],
+): (uri: string) => Access {
+  const at = (uri: string, depth: number): Access => {
+    const its = shownAt(shown, uri);
+    if (!its) return access(uri);
+    if (depth >= MAX_SHOWN) return "hidden";
+    const { folders, reads = [] } = its.at;
+    if (reads.some((r) => at(r, depth + 1) === "hidden")) return "hidden";
+    return folders.reduce<Access>(
+      (least, folder) => lower(least, at(`${folder}${its.rest}`, depth + 1)),
+      lower(access(uri), folders.length ? "read" : "hidden"),
+    );
+  };
+  return (uri) => at(uri, 0);
+}
+
+/** What `uri` in a mount that shows other folders is read from: the same path in each of them, and
+ * what the mount `reads`; else `uri` itself. */
+export function shownSources(shown: readonly ShownAt[], uri: string, depth = 0): string[] {
+  const its = shownAt(shown, uri);
+  if (!its || depth >= MAX_SHOWN) return [uri];
+  const from = [...its.at.folders.map((f) => `${f}${its.rest}`), ...(its.at.reads ?? [])];
+  return [uri, ...from.flatMap((u) => shownSources(shown, u, depth + 1))];
+}
+
 /** The URI a string names: the string is one, or an id that ends in one (`editor:resource://…#2`),
  * spaces in its path and all; or it is one token that holds one. A sentence that comes to a URI
  * later names none. Whatever `parseUri` opens is seen here: it takes any case of the scheme, and any

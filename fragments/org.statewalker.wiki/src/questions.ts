@@ -133,7 +133,7 @@ export async function suggest(workspace: Workspace, ctx: AgentContextScope): Pro
     }
     return known;
   };
-  for (const project of workspace.mounts()) {
+  for (const project of workspace.storages()) {
     const files = project.get(ProjectFiles)?.files;
     if (!files) continue;
     const root = project.root.replace(/\/+$/, "");

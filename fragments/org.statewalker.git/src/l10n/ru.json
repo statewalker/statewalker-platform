@@ -201,5 +201,18 @@
   "error.no-bundle": "Нет файла «{file}»",
   "error.not-a-bundle": "{file} не является git bundle",
   "error.missing-base": "В {project} нет коммитов, которые продолжает этот bundle ({commits}): сначала импортируйте предыдущий",
-  "error.holds-files": "В {project} есть файлы, и это не репозиторий: импортируйте в пустую папку"
+  "error.holds-files": "В {project} есть файлы, и это не репозиторий: импортируйте в пустую папку",
+  "history.openFolder": "Открыть как папку",
+  "history.openFolderHint": "Эта версия файлов, только для чтения, рядом с папкой проекта",
+  "history.reveal": "Показать {name} в файлах",
+  "history.close": "Закрыть {name}",
+  "history.more": "Показать ещё",
+  "version.title": "Git: версия {commit}, только для чтения",
+  "version.commit": "Коммит",
+  "version.message": "Сообщение",
+  "version.author": "Автор",
+  "version.close": "Закрыть эту версию",
+  "version.compare": "Сравнить с текущим файлом",
+  "error.unknown-version": "В {project} нет версии «{version}»",
+  "error.not-a-version": "{uri} не относится ни к одной версии, открытой как папка"
 }
