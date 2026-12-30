@@ -17,7 +17,7 @@ import {
   Textarea,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import {
   type RunState,
   SCRIPTS_PANEL,
@@ -32,8 +32,8 @@ import { TEXTS } from "../src/texts.js";
 interface Model {
   labels?: Record<string, string>;
   projects?: { uri: string; name: string }[] | null;
-  project?: string;
-  host?: ScriptsHost;
+  project?: string | null;
+  host?: ScriptsHost | null;
   scripts?: Script[] | null;
   file?: string;
   runs?: ScriptRun[] | null;
@@ -44,10 +44,10 @@ interface Model {
 type Say = (key: keyof typeof TEXTS, params?: Record<string, unknown>) => string;
 
 const ICONS: Record<RunState, [name: string, className: string]> = {
-  running: ["loader-circle", "animate-spin text-muted-foreground"],
-  ok: ["circle-check", "text-emerald-600 dark:text-emerald-500"],
+  running: ["refresh-cw", "animate-spin text-muted-foreground"],
+  ok: ["check", "text-emerald-600 dark:text-emerald-500"],
   failed: ["circle-x", "text-destructive"],
-  stopped: ["circle-stop", "text-muted-foreground"],
+  stopped: ["square", "text-muted-foreground"],
   interrupted: ["alert", "text-amber-600 dark:text-amber-500"],
 };
 
@@ -64,7 +64,9 @@ function State({ state, say }: { state: RunState; say: Say }) {
 const timeOf = (at: number) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" });
 const lasted = ({ started, ended }: ScriptRun) =>
-  ended === undefined ? "" : `${((ended - started) / 1000).toFixed(ended - started < 10000 ? 2 : 0)} s`;
+  ended === undefined
+    ? ""
+    : `${((ended - started) / 1000).toFixed(ended - started < 10000 ? 2 : 0)} s`;
 
 /** An answer as it reads best: a text as it is, anything else laid out. */
 function shown(answer: string): string {
@@ -78,7 +80,7 @@ const TEXT = "whitespace-pre-wrap font-mono [overflow-wrap:anywhere]";
 
 /** A run: its error with a way to its place, its answer and its log. */
 function Run({ run, project, say }: { run: ScriptRunDetails; project: string; say: Say }) {
-  const { error, answer, log, dropped, state } = run;
+  const { error, input, answer, log, dropped, state } = run;
   const place = error?.path;
   return (
     <>
@@ -115,12 +117,17 @@ function Run({ run, project, say }: { run: ScriptRunDetails; project: string; sa
           )}
         </>
       ) : null}
+      {input === undefined ? null : (
+        <>
+          <h3 className={TITLE}>{say("script.input")}</h3>
+          <pre className={cn(TEXT, "max-h-32 overflow-auto px-2 pb-1")}>{shown(input)}</pre>
+        </>
+      )}
       <h3 className={TITLE}>{say("run.log")}</h3>
       {log.length ? (
         <ol aria-label={say("run.log")} className="px-2 pb-1">
           {log.map(({ at, level, text }, i) => (
             <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: a log only grows at its end
               key={i}
               title={timeOf(at)}
               className={cn(
@@ -150,14 +157,17 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
     (m.labels?.[key] ?? TEXTS[key]).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ""));
   const act = (action: string, input: Record<string, unknown> = {}) =>
     runOn(client, surfaceId, action, input);
-  const { project = "", file, run, host = "on" } = m;
-  // an empty list may come as null
+  const { file, run } = m;
+  // what is not there yet, and an empty list, may come as null
+  const project = m.project ?? "";
+  const host = m.host ?? "on";
   const projects = m.projects ?? [];
   const scripts = m.scripts ?? [];
   const runs = m.runs ?? [];
   const [inputs, setInputs] = useViewState<Record<string, string>>(surfaceId, "inputs", {});
   const key = `${project}/${file}`;
   const input = inputs[key] ?? "";
+  const inputTitle = useId();
 
   // something moved (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
@@ -246,16 +256,19 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
       )}
       {file ? (
         <>
-          <label className="flex flex-col">
-            <span className={TITLE}>{say("script.input")}</span>
+          <div className="flex flex-col">
+            <span id={inputTitle} className={TITLE}>
+              {say("script.input")}
+            </span>
             <Textarea
+              aria-labelledby={inputTitle}
               rows={2}
               className="mx-2 min-h-0 w-auto rounded-none font-mono text-xs"
               placeholder={say("script.input.hint")}
               value={input}
               onChange={(e) => setInputs({ ...inputs, [key]: e.target.value })}
             />
-          </label>
+          </div>
           <div className="flex gap-1 px-2 py-1">
             <Button size="xs" disabled={host !== "on"} onClick={() => start(file)}>
               <Icon name="play" plain />

@@ -48,17 +48,20 @@ export default async (input: { name: string }) => {
   expect((await on.listScripts({})).scripts[0]?.last?.id).toBe(run.id);
 });
 
-inWorkerd("a script uses a package of the npm registry, in the version package.json asks for", async () => {
-  const { make, on } = await start({
-    "package.json": JSON.stringify({ name: "tools", dependencies: { ms: "2.1.2" } }),
-    "wait.ts": 'import ms from "ms";\nexport default (input: string) => ms(input);\n',
-  });
-  expect(await make()).toEqual([]);
-  expect(await on.runScript({ file: "wait.ts", input: "2 days" })).toMatchObject({
-    state: "ok",
-    answer: "172800000",
-  });
-});
+inWorkerd(
+  "a script uses a package of the npm registry, in the version package.json asks for",
+  async () => {
+    const { make, on } = await start({
+      "package.json": JSON.stringify({ name: "tools", dependencies: { ms: "2.1.2" } }),
+      "wait.ts": 'import ms from "ms";\nexport default (input: string) => ms(input);\n',
+    });
+    expect(await make()).toEqual([]);
+    expect(await on.runScript({ file: "wait.ts", input: "2 days" })).toMatchObject({
+      state: "ok",
+      answer: "172800000",
+    });
+  },
+);
 
 inWorkerd("runs and their logs are there after a sleep, the last first", async () => {
   const { app, make, on } = await start({

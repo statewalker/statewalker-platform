@@ -27,5 +27,11 @@
     "jsx": "react-jsx"
   },
   "include": ["./src", "./client", "./tests"],
-  "exclude": ["node_modules", "dist", "tests/hosts/workerd", "tests/hosts/web/build"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tests/hosts/workerd",
+    "tests/hosts/web/build",
+    "tests/hosts/cloudflare"
+  ]
 }

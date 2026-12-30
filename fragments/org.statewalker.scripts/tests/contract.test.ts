@@ -27,8 +27,7 @@ test("the fragment is its api's ID; every command is under it, none for agents y
 test("every command declares its title, its output and descriptions; the tokens are plain data", () => {
   expect(contractProblems(api)).toEqual([]);
   for (const [name, value] of Object.entries(api))
-    if (typeof value !== "function")
-      expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+    if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });
 
 test("the runtime half stands alone; the package pairs it with its server part", () => {

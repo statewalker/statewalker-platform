@@ -48,6 +48,9 @@ export default async (urls: string[]) => ({
   ),
 });
 `,
+  "lib/throw.ts":
+    'export function check(n: number) {\n  if (n > 1) throw new RangeError("too many");\n}\n',
+  "fail.ts": 'import { check } from "./lib/throw.ts";\n\nexport default (n: number) => check(n);\n',
   "never.ts":
     "export default async () => { while (true) await new Promise((r) => setTimeout(r, 50)); };\n",
   "loop.ts": "export default () => { while (true) {} };\n",
@@ -104,16 +107,28 @@ await runOnHost(app, host, async (run) => {
   let started = Date.now();
   const first = await script("wait.ts", "2 days");
   assert.equal(first.answer, "172800000", JSON.stringify(first));
-  assert.deepEqual(first.log.map((l) => l.text), ["wait 2 days"]);
+  assert.deepEqual(
+    first.log.map((l) => l.text),
+    ["wait 2 days"],
+  );
   say(`the first run of the version: ${Date.now() - started} ms`);
   started = Date.now();
   await script("wait.ts", "1h");
   say(`the next: ${Date.now() - started} ms`);
 
+  const thrown = await script("fail.ts", 2);
+  assert.ok(thrown.error);
+  const { stack, ...error } = thrown.error;
+  // CellB on a server's process bundles loaded code anew, and keeps no places of it
+  const place = server ? {} : { path: "lib/throw.ts", line: 2, column: 20 };
+  assert.deepEqual(error, { message: "RangeError: too many", ...place }, JSON.stringify(thrown));
+  say(`an error at its place: ${stack?.split("\n").join(" ")}`);
+
   // a tab's fetch is the browser's; wrangler dev's network is this machine's
   const inside = ["http://127.0.0.1:1/", "http://10.0.0.1/", "http://169.254.169.254/"];
   const look = await script("look.ts", host === "workerd" || host === "cellb" ? inside : []);
-  const seen = JSON.parse(look.answer ?? "null");
+  assert.ok(look.answer);
+  const seen = JSON.parse(look.answer);
   assert.deepEqual(seen.env, []);
   assert.ok(!seen.reached.includes(true), look.answer);
   // CellB on a server's process says it hides nothing of it: why they are off there

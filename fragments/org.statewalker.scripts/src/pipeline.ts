@@ -43,7 +43,8 @@ export function pipeline(target: BuildTarget, build: BuildScripts): BuilderDef[]
       async run(ctx) {
         if (!maybeScript(ctx.key)) return;
         await ctx.get(SOURCES, ctx.key);
-        if (hasDefault((await readText(target.files, ctx.key)) ?? "")) ctx.emit(SCRIPTS, ctx.key, 1);
+        if (hasDefault((await readText(target.files, ctx.key)) ?? ""))
+          ctx.emit(SCRIPTS, ctx.key, 1);
       },
     },
     {

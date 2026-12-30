@@ -17,12 +17,23 @@ test.each([
   ["while", "export default () => { while (true) {} }"],
   ["for with no body", "export default () => { for (;;); }"],
   ["do", "export default () => { do { let a = 1; } while (true) }"],
-  ["a loop that catches", "export default () => { while (true) { try { while (true) {} } catch {} } }"],
-  ["generator", "function* g() { while (true) yield 1; }\nexport default () => { for (const n of g()) n; }"],
-  ["queued calls", "const next = async () => { await null; return next(); };\nexport default () => next()"],
+  [
+    "a loop that catches",
+    "export default () => { while (true) { try { while (true) {} } catch {} } }",
+  ],
+  [
+    "generator",
+    "function* g() { while (true) yield 1; }\nexport default () => { for (const n of g()) n; }",
+  ],
+  [
+    "queued calls",
+    "const next = async () => { await null; return next(); };\nexport default () => next()",
+  ],
 ])("%s: ended past the limit", async (_, code) => {
   const { module } = await counted(code, 10_000);
-  await expect((async () => module.default())()).rejects.toThrow(/too long without|ran for too long/);
+  await expect((async () => module.default())()).rejects.toThrow(
+    /too long without|ran for too long/,
+  );
 });
 
 test("code within the limit answers as before, run after run", async () => {

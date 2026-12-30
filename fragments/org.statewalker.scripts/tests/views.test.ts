@@ -9,8 +9,7 @@ import { start } from "./app.js";
 
 test.runIf(testHost === "workerd")("a script run from the view, its input typed", async () => {
   const { app, make } = await start({
-    "greet.ts":
-      "export default (input) => { console.log(typeof input); return ['hi', input]; };\n",
+    "greet.ts": "export default (input) => { console.log(typeof input); return ['hi', input]; };\n",
   });
   await make();
   const tab = new Subscriber("tab", await app.connect());

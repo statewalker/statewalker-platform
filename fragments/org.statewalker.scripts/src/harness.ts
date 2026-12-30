@@ -10,11 +10,22 @@ export const HARNESS_MODULE = "harness.js";
 /** The bundle's module: `scripts`, by file, each a function importing it. */
 export const SCRIPTS_MODULE = "scripts.js";
 
+/** The bundle, telling its places: a stack names it also where a module has no name of its own (a
+ * tab's have blob: URLs), and `placed`, a stack and the line it is from, tells how many lines the
+ * host put before it. */
+export const located = (code: string): string =>
+  `${code}\nexport const placed = { stack: new Error().stack, line: ${code.split("\n").length + 1} };\n//# sourceURL=${SCRIPTS_MODULE}\n`;
+
 /** What a run answers its host. */
 export interface Outcome {
   /** The answer as JSON; absent for none. */
   answer?: string;
-  error?: { name?: string; message: string; stack?: string };
+  error?: {
+    name?: string;
+    message: string;
+    stack?: string;
+    placed?: { stack?: string; line: number };
+  };
 }
 
 /** What a run may call of its host. */
@@ -28,7 +39,9 @@ export interface Harness {
 }
 
 /** `counted`: the bundle counts its steps, anew for each run. */
-export const harness = (counted: boolean): string => `import { WorkerEntrypoint } from "cloudflare:workers";
+export const harness = (
+  counted: boolean,
+): string => `import { WorkerEntrypoint } from "cloudflare:workers";
 ${counted ? `import { reset } from "./${STEPS_MODULE}";` : "const reset = () => {};"}
 const short = (text, max) => (text.length > max ? text.slice(0, max) + "…" : text);
 const plain = (key, value) =>
@@ -75,14 +88,16 @@ export default class extends WorkerEntrypoint {
       sending ??= send().catch(() => {});
     };
     let outcome;
+    let placed;
     try {
-      const { scripts } = await import("./${SCRIPTS_MODULE}");
+      const { scripts, placed: at } = await import("./${SCRIPTS_MODULE}");
+      placed = at;
       const { default: script } = await scripts[file]();
       if (typeof script !== "function") throw new Error("The default export of " + file + " is not a function");
       outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input)));
     } catch (e) {
       const thrown = e instanceof Error ? e : { message: text(e) };
-      outcome = { error: { name: thrown.name, message: String(thrown.message), stack: thrown.stack } };
+      outcome = { error: { name: thrown.name, message: String(thrown.message), stack: thrown.stack, placed } };
     }
     // the log is whole before the run ends
     while (sending) await sending;

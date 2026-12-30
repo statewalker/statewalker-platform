@@ -12,6 +12,7 @@ import {
   HARNESS_MODULE,
   type Harness,
   harness,
+  located,
   type Outcome,
   type RunCalls,
   SCRIPTS_MODULE,
@@ -71,7 +72,7 @@ function laneOf({ loader, bundle, code }: RunOf): Lane & { worker: Loaded } {
       mainModule: HARNESS_MODULE,
       modules: {
         [HARNESS_MODULE]: harness(counted),
-        [SCRIPTS_MODULE]: counted ? countSteps(text) : text,
+        [SCRIPTS_MODULE]: located(counted ? countSteps(text) : text),
         ...(counted && { [STEPS_MODULE]: stepsModule(MAX_STEPS) }),
       },
     };
@@ -107,7 +108,10 @@ export function runScript(run: RunOf): RunningScript {
     end = resolve;
   });
   const timer = setTimeout(
-    () => end({ error: { message: `It took more than ${run.time / 1000} s, the most a run may take` } }),
+    () =>
+      end({
+        error: { message: `It took more than ${run.time / 1000} s, the most a run may take` },
+      }),
     run.time,
   );
   const calls: RunCalls = {

@@ -28,11 +28,7 @@ const LOOPS = new Set([
   "ForInStatement",
   "ForOfStatement",
 ]);
-const FUNCTIONS = new Set([
-  "FunctionDeclaration",
-  "FunctionExpression",
-  "ArrowFunctionExpression",
-]);
+const FUNCTIONS = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 
 /** `code`, a module, counting its steps with `STEPS_MODULE`. */
 export function countSteps(code: string): string {

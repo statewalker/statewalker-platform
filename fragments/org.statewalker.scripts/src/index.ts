@@ -3,7 +3,14 @@
 // org.statewalker.build, the gateway to the instance of the server part that holds a project's
 // scripts, the commands and the Scripts view. The host pairs it with its server part (`./server`).
 
-import { adapter, defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.sdk";
+import {
+  adapter,
+  defineFragment,
+  provide,
+  setting,
+  settingsGroup,
+  Views,
+} from "@statewalker/core.sdk";
 import { Build, Builder } from "@statewalker/fragment.build/api";
 import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
 import { Nature, ProjectFiles } from "@statewalker/system.files/api";

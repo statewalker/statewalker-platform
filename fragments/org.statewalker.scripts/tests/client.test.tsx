@@ -75,6 +75,12 @@ test("a failed run shows its error, a way to its place, and its log", () => {
   expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"file":"c.ts"');
 });
 
+test("a view opened before its data came draws no script", () => {
+  const none = Object.fromEntries(Object.keys(model).map((key) => [key, null]));
+  draw(none);
+  expect(screen.getByText(/^No project with scripts/)).toBeTruthy();
+});
+
 test("where scripts are off, Run is disabled and the reason is told; a stale view is read again", () => {
   const run = draw({ ...model, host: "off", run: null, runs: null, stale: 4 });
   expect(screen.getByRole("note").textContent).toContain("STATEWALKER_SCRIPTS=on");

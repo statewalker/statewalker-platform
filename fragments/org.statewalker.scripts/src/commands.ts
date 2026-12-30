@@ -162,9 +162,7 @@ export const commands = (): Contribution[] => [
       return { surfaceId: await showScripts(ctx, whose(ctx), { project, file, run: run.id }) };
     },
     {
-      menu: [
-        { menu: "run", title: "Run Script", group: "start", key: "Ctrl+Alt+R", icon: "play" },
-      ],
+      menu: [{ menu: "run", title: "Run Script", group: "start", key: "Ctrl+Alt+R", icon: "play" }],
     },
   ),
   command(ListRuns, async (ctx, { project, file, limit }) => {
@@ -190,4 +188,3 @@ export const commands = (): Contribution[] => [
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
   ),
 ];
-

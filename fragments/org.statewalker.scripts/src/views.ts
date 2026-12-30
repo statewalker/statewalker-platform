@@ -151,7 +151,12 @@ export const views = (): Contribution[] => {
         /** Reads the view again, on the project, the script or the run given. */
         show: acting(async (_, shown) => shown),
         run: acting(async (ctx, shown, { input }) => {
-          const { project, run } = await startAlone(ctx, shown.project, shown.file ?? "", typed(input));
+          const { project, run } = await startAlone(
+            ctx,
+            shown.project,
+            shown.file ?? "",
+            typed(input),
+          );
           return { project: project.uri, file: run.file, run: run.id };
         }),
         stop: acting(async (ctx, shown) => {

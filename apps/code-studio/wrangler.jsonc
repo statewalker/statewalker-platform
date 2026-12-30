@@ -12,7 +12,7 @@
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
   // the app runtime's code and the installed fragments', each loaded in a Worker of its own; so are
   // the definition of a fragment that is built (org.statewalker.build-fragment) and each test file
-  // of a project (org.statewalker.build-tests)
+  // of a project (org.statewalker.build-tests), and each script (org.statewalker.scripts)
   "worker_loaders": [{ "binding": "LOADER", "limits": { "memory_mb": 512 } }],
   "durable_objects": {
     "bindings": [

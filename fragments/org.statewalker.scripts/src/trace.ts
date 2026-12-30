@@ -3,6 +3,7 @@
 
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
 import type { RunError } from "./api.js";
+import type { Outcome } from "./harness.js";
 
 /** The source of a bundle's file id: `~/src/a.ts` is the project's `src/a.ts`. */
 const sourceOf = (id: string) => {
@@ -12,22 +13,28 @@ const sourceOf = (id: string) => {
 
 /** The error `thrown` by the module `module`, whose source map is `map` (JSON). */
 export function traced(
-  thrown: { name?: string; message: string; stack?: string },
+  thrown: NonNullable<Outcome["error"]>,
   module: string,
   map: string,
 ): RunError {
-  const { name, message, stack = "" } = thrown;
+  const { name, message, stack = "", placed } = thrown;
   const error: RunError = {
     message: name && name !== "Error" ? `${name}: ${message}` : message,
   };
-  const frame = new RegExp(`(?:^|[/\\s(])${module.replaceAll(".", "\\.")}[^\\s:)]*:(\\d+):(\\d+)`);
+  const frame = new RegExp(`(?:^|[/\\s(@])${module.replaceAll(".", "\\.")}[^\\s:)]*:(\\d+):(\\d+)`);
+  // a host may put lines of its own before the module
+  const first = placed && frame.exec(placed.stack ?? "")?.[1];
+  const before = first ? Number(first) - placed.line : 0;
   let traces: TraceMap | undefined;
   const frames: string[] = [];
   for (const line of stack.split("\n")) {
     const at = frame.exec(line);
     if (!at) continue;
     traces ??= new TraceMap(map);
-    const from = originalPositionFor(traces, { line: Number(at[1]), column: Number(at[2]) - 1 });
+    const from = originalPositionFor(traces, {
+      line: Number(at[1]) - before,
+      column: Number(at[2]) - 1,
+    });
     if (!from.source) continue;
     const source = sourceOf(from.source);
     const column = from.column + 1;

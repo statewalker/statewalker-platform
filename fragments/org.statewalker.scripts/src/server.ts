@@ -249,7 +249,11 @@ const methods = {
       .then(async ({ answer, error, stopped }) => {
         const told =
           error &&
-          traced(error, SCRIPTS_MODULE, await textOf(ctx, `${version.id}.js.map`).catch(() => "{}"));
+          traced(
+            error,
+            SCRIPTS_MODULE,
+            await textOf(ctx, `${version.id}.js.map`).catch(() => "{}"),
+          );
         sql(
           ctx,
           "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
