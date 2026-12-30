@@ -22,6 +22,40 @@ export const KEPT_DAYS = 10;
 export const KEPT_VERSIONS = 20;
 /** The most runs `ListRuns` answers. */
 export const MAX_RUNS = 200;
+/** The most rows a query of a person or an agent answers. */
+export const MAX_ROWS = 500;
+/** How many of the others are counted, at most. */
+export const MAX_COUNTED = 100_000;
+/** The largest blob, in bytes. */
+export const MAX_BLOB = 10_000_000;
+
+// ---- what a script is given ----------------------------------------------------------------------
+
+/** A script's second argument: `export default async (input, { sql, blobs }: ScriptContext) => …`. */
+export interface ScriptContext {
+  sql: ScriptSql;
+  blobs: ScriptBlobs;
+}
+type SqlRow = Record<string, unknown>;
+/** The project's SQLite database. A statement and its values (`?`), or a template whose parts are
+ * values: `` sql`select * from notes where id = ${id}` ``. It answers the rows. */
+export interface ScriptSql {
+  <T = SqlRow>(statement: string, ...values: unknown[]): Promise<T[]>;
+  <T = SqlRow>(statement: TemplateStringsArray, ...values: unknown[]): Promise<T[]>;
+  /** Several statements, each with its values, applied whole or not at all; the rows of each. */
+  batch(statements: (string | [statement: string, ...values: unknown[]])[]): Promise<SqlRow[][]>;
+}
+/** The project's blobs: bytes or texts by key. */
+export interface ScriptBlobs {
+  /** The blob as a `Response` (`.text()`, `.json()`, `.arrayBuffer()`), undefined for none. */
+  get(key: string): Promise<Response | undefined>;
+  put(key: string, value: string | ArrayBuffer | ArrayBufferView | Blob | Response): Promise<void>;
+  /** Whether there was one. */
+  delete(key: string): Promise<boolean>;
+  list(prefix?: string): Promise<{ key: string; size: number; at: number }[]>;
+}
+
+// ---- the contract --------------------------------------------------------------------------------
 
 const Count = s.integer({ minimum: 0 });
 
@@ -54,8 +88,10 @@ const runFields = {
   /** When it started and ended (ms). */
   started: s.number(),
   ended: s.optional(s.number()),
-  /** Who ran it. */
+  /** Who ran it, or turned on the schedule that did. */
   by: s.optional(s.string()),
+  /** Whether a schedule ran it. */
+  scheduled: s.optional(s.boolean()),
   error: s.optional(ErrorSchema),
 };
 const RunSchema = s.object(runFields);
@@ -107,6 +143,23 @@ const run = s.string({ minLength: 1, maxLength: 100, description: "The run's id"
 const notFound = s.object({ project: s.string() }, { description: 'No project "{project}"' });
 const noRun = s.object({ run: s.string() }, { description: 'No run "{run}"' });
 
+const ScheduleSchema = s.object({
+  file: s.string(),
+  every: s.string(),
+  timeZone: s.optional(s.string()),
+  /** Whether it runs: never before someone turned it on here. */
+  on: s.boolean(),
+  /** When it runs next, and when it last ran (ms). */
+  next: s.optional(s.number()),
+  last: s.optional(s.number()),
+  /** Its last run failed, or could not start. */
+  failing: s.optional(s.boolean()),
+  /** Why it can't run as it is written. */
+  problem: s.optional(s.string()),
+});
+/** When a script runs by itself. */
+export type Schedule = Infer<typeof ScheduleSchema>;
+
 /** The scripts of a project, each with its last run, and whether they run on this host. */
 export const ListScripts = command("list", {
   title: "Scripts: List",
@@ -124,6 +177,7 @@ export const ListScripts = command("list", {
     /** When it was built (ms). */
     built: s.optional(s.number()),
     scripts: s.array(ScriptSchema),
+    schedules: s.array(ScheduleSchema),
   }),
   errors: { "not-found": notFound },
 });
@@ -147,6 +201,10 @@ export const RunScript = command("run", {
     "not-built": s.object(
       { project: s.string() },
       { description: 'The scripts of "{project}" are not built yet: see Problems' },
+    ),
+    "not-used": s.object(
+      { project: s.string() },
+      { description: 'No version of the scripts of "{project}" is in use yet: put one in use' },
     ),
     "no-script": s.object(
       { file: s.string() },
@@ -219,6 +277,133 @@ export const StopRun = command("stop", {
   errors: { "not-found": notFound, "no-run": noRun },
 });
 
+// ---- the versions --------------------------------------------------------------------------------
+
+/** How a good build gets into use: `save`, at once; `hand`, when a command says so. */
+const DeploySchema = s.enum(["save", "hand"], {
+  description: "save: each good build is in use at once; hand: it waits for a command",
+});
+export type Deploy = Infer<typeof DeploySchema>;
+
+const VersionSchema = s.object({
+  id: s.string(),
+  /** When it was built (ms). */
+  at: s.number(),
+  /** The git commit whose files it was built from, when nothing else was changed. */
+  commit: s.optional(s.string()),
+  /** Whether it is the one that runs. */
+  used: s.boolean(),
+});
+export type ScriptsVersion = Infer<typeof VersionSchema>;
+const noVersion = s.object({ version: s.string() }, { description: 'No version "{version}"' });
+
+/** The last versions of a project's scripts, the newest first. */
+export const ListVersions = command("versions", {
+  title: "Scripts: Versions",
+  description:
+    "Lists the last versions of a project's scripts, the newest first, and which one is in use.",
+  categories: ["Scripts"],
+  tags: ["scripts.inspect"],
+  access: "read",
+  input: { project },
+  output: s.object({ deploy: DeploySchema, versions: s.array(VersionSchema) }),
+  errors: { "not-found": notFound },
+});
+
+/** Puts a version in use: an earlier one, or the newest when saving does not. What runs finishes
+ * on its own. */
+export const UseVersion = command("use-version", {
+  title: "Scripts: Put a Version in Use",
+  description:
+    "Puts a version of a project's scripts in use, the newest by default. A run in progress finishes on its own version.",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: {
+    project,
+    version: s.optional(
+      s.string({ minLength: 1, maxLength: 100, description: "Its id; by default the newest" }),
+    ),
+  },
+  output: VersionSchema,
+  errors: { "not-found": notFound, "no-version": noVersion },
+});
+
+const badManifest = s.object(
+  {},
+  { description: "The project's manifest is damaged: it is to be put right by hand" },
+);
+
+/** Says in the project's manifest (`scripts.deploy`) how a new version gets into use; with `save`
+ * the newest is in use from now on. */
+export const SetDeploy = command("set-deploy", {
+  title: "Scripts: Set How Versions Get in Use",
+  description:
+    "Sets whether each save of a project's scripts is in use at once (save) or waits for a command (hand).",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: { project, deploy: DeploySchema },
+  output: s.object({ deploy: DeploySchema }),
+  errors: {
+    "not-found": notFound,
+    "bad-manifest": badManifest,
+  },
+});
+
+// ---- the schedules -------------------------------------------------------------------------------
+
+const noSchedule = s.object({ file: s.string() }, { description: '"{file}" has no schedule' });
+
+/** Gives a script a schedule (in the project's manifest) and turns it on, or turns the one it has
+ * on or off. */
+export const SetSchedule = command("set-schedule", {
+  title: "Scripts: Set a Schedule",
+  description:
+    'Runs a script by itself every so often ("15 minutes") or by a cron expression in a time zone, or pauses its schedule.',
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: {
+    project,
+    file,
+    every: s.optional(
+      s.string({
+        minLength: 1,
+        maxLength: 200,
+        description: '"15 minutes", or a cron expression of five fields; by default as it is',
+      }),
+    ),
+    timeZone: s.optional(
+      s.string({
+        maxLength: 100,
+        description: 'Of the cron expression ("Europe/Paris"), else UTC',
+      }),
+    ),
+    on: s.optional(s.boolean({ description: "false: pauses it" })),
+  },
+  output: ScheduleSchema,
+  errors: {
+    "not-found": notFound,
+    "no-script": s.object({ file: s.string() }, { description: 'No script "{file}"' }),
+    "no-schedule": noSchedule,
+    "bad-schedule": s.object({ reason: s.string() }, { description: "{reason}" }),
+    "bad-manifest": badManifest,
+  },
+});
+
+/** Takes a script's schedule out of the manifest. */
+export const RemoveSchedule = command("remove-schedule", {
+  title: "Scripts: Remove a Schedule",
+  description: "Removes the schedule of a script: it runs by hand alone.",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: { project, file },
+  output: s.object({}),
+  errors: { "not-found": notFound, "no-schedule": noSchedule, "bad-manifest": badManifest },
+});
+
 /** Opens the caller's Scripts view, on a script when `file` is given. */
 export const ShowScripts = command("show", {
   title: "Scripts",
@@ -227,12 +412,142 @@ export const ShowScripts = command("show", {
   output: s.object({ surfaceId: s.string() }),
 });
 
+// ---- the data ------------------------------------------------------------------------------------
+
+const TableSchema = s.object({
+  name: s.string(),
+  columns: s.array(s.string()),
+  rows: Count,
+});
+export type Table = Infer<typeof TableSchema>;
+const BlobSchema = s.object({ key: s.string(), size: Count, at: s.number() });
+export type BlobInfo = Infer<typeof BlobSchema>;
+const RowsSchema = s.object({
+  columns: s.array(s.string()),
+  /** Bytes are told by their length. */
+  rows: s.array(s.record(s.unknown())),
+  /** How many rows there were beyond those answered, `MAX_COUNTED` at most. */
+  more: Count,
+});
+export type Rows = Infer<typeof RowsSchema>;
+
+const statement = s.string({ minLength: 1, maxLength: 100_000, description: "The SQL (SQLite)" });
+const values = s.optional(s.array(s.unknown(), { description: "The values of its ?" }));
+const key = s.string({ minLength: 1, maxLength: 1024, description: "The blob's key" });
+
+const badSql = s.object({ reason: s.string() }, { description: "The statement failed: {reason}" });
+
+/** What the scripts of a project keep. */
+export const ListData = command("list-data", {
+  title: "Scripts: List Data",
+  description: "Lists the tables and the blobs that a project's scripts keep.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "read",
+  input: { project },
+  output: s.object({ tables: s.array(TableSchema), blobs: s.array(BlobSchema) }),
+  errors: { "not-found": notFound },
+});
+
+/** Reads the project's database; a statement that writes is refused. */
+export const QueryData = command("query-data", {
+  title: "Scripts: Query Data",
+  description:
+    "Runs one SQL statement that reads the database of a project's scripts, and answers its rows.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "read",
+  input: { project, sql: statement, values },
+  output: RowsSchema,
+  errors: {
+    "not-found": notFound,
+    "bad-sql": badSql,
+    writes: s.object(
+      {},
+      { description: "This statement writes: it needs the command that changes the data" },
+    ),
+  },
+});
+
+/** Changes the project's database: several statements are applied whole or not at all. */
+export const ChangeData = command("change-data", {
+  title: "Scripts: Change Data",
+  description:
+    "Runs SQL that may change the database of a project's scripts. Several statements are applied whole or not at all.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "write",
+  input: { project, sql: statement, values },
+  output: RowsSchema,
+  errors: { "not-found": notFound, "bad-sql": badSql },
+});
+
+const noBlob = s.object({ key: s.string() }, { description: 'No blob "{key}"' });
+
+export const ReadBlob = command("read-blob", {
+  title: "Scripts: Read a Blob",
+  description: "Reads a blob that a project's scripts keep, as base64.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "read",
+  input: { project, key },
+  output: s.object({ name: s.string(), base64: s.string() }),
+  errors: { "not-found": notFound, "no-blob": noBlob },
+});
+
+export const DeleteBlob = command("delete-blob", {
+  title: "Scripts: Delete a Blob",
+  description: "Deletes a blob that a project's scripts keep.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "write",
+  input: { project, key },
+  output: s.object({}),
+  errors: { "not-found": notFound, "no-blob": noBlob },
+});
+
+/** Every table and blob, for good. The runs and the versions stay. */
+export const EraseData = command("erase-data", {
+  title: "Scripts: Erase All Data",
+  description: "Erases every table and blob that a project's scripts keep, for good.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "write",
+  input: { project },
+  output: s.object({}),
+  errors: { "not-found": notFound },
+});
+
+/** Opens the caller's Data view. */
+export const ShowData = command("show-data", {
+  title: "Scripts' Data",
+  access: "read",
+  input: { project },
+  output: s.object({ surfaceId: s.string() }),
+});
+
+/** The data of a project's scripts, in an instance of its own. */
+export interface ProjectData {
+  tables(): Promise<Table[]>;
+  blobs(prefix?: string): Promise<BlobInfo[]>;
+  query(
+    sql: string,
+    values: unknown[],
+    writes: boolean,
+  ): Promise<
+    Rows | Failed<"writes", Record<string, never>> | Failed<"bad-sql", { reason: string }>
+  >;
+  getBlob(key: string): Promise<Uint8Array | null>;
+  deleteBlob(key: string): Promise<boolean>;
+}
+
 /** A project's scripts as they stand. */
 export interface ScriptsState {
   host: ScriptsHost;
   version?: string;
   built?: number;
   files: string[];
+  schedules: Schedule[];
   /** The last run of each file, by its path. */
   last: Record<string, ScriptRun>;
 }
@@ -247,7 +562,7 @@ export interface ProjectScripts {
     seconds: number,
   ): Promise<
     | ScriptRunDetails
-    | Failed<"not-built", Record<string, never>>
+    | Failed<"not-built" | "not-used", Record<string, never>>
     | Failed<"no-script", { file: string }>
     | Failed<"off" | "none", Record<string, never>>
   >;
@@ -255,11 +570,28 @@ export interface ProjectScripts {
   runs(file: string | undefined, limit: number): Promise<ScriptRun[]>;
   run(run: string): Promise<ScriptRunDetails | null>;
   stop(run: string): Promise<ScriptRunDetails | null>;
+  /** Its last versions, the newest first. */
+  versions(): Promise<ScriptsVersion[]>;
+  /** Turns the schedule of `file` on, as the caller's, or off. */
+  turn(file: string, on: boolean): Promise<Schedule | Failed<"no-schedule", { file: string }>>;
+  /** Puts a version in use, the newest by default. */
+  use(version?: string): Promise<ScriptsVersion | Failed<"no-version", { version: string }>>;
 }
 
 /** Something moved in the scripts of `project`: a version came in use, a run started, wrote its log
  * or ended. */
 export const ScriptsChanged = change<{ project: string }>("scripts-changed");
+
+/** Scripts of `project` run by their schedules: the runtime waits for them, which keeps them awake. */
+export const ScheduleRan = change<{ project: string; runs: string[] }>("schedule-ran");
+/** A schedule that went well fails since `run` (none: it could not start), or goes well again. */
+export const ScheduleFailing = change<{
+  project: string;
+  file: string;
+  by?: string;
+  run?: string;
+  failing: boolean;
+}>("schedule-failing");
 
 /** The Scripts view: a member's (`params.user`), read as that member. */
 export const SCRIPTS_PANEL = "ScriptsPanel";
@@ -268,9 +600,19 @@ export const SCRIPTS_VIEW_PREFIX = "scripts-";
 export const scriptsView = (user: string) =>
   `${SCRIPTS_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
 
+/** The Data view: a member's, as the Scripts view. */
+export const DATA_PANEL = "ScriptsDataPanel";
+export const DATA_TYPE = viewObject("data").type;
+export const DATA_VIEW_PREFIX = "scripts-data-";
+export const dataView = (user: string) =>
+  `${DATA_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
+
 /** The fragment's gateway to its server part: the scripts of the project whose folder is `uri`, as
  * the caller. Whether they may is asked before (src/commands.ts). */
 export interface ScriptsApi {
   of(uri: string): Promise<ProjectScripts>;
+  /** What they keep. */
+  data(uri: string): Promise<ProjectData>;
+  erase(uri: string): Promise<void>;
 }
 export const Scripts = adapter<ScriptsApi>("scripts");

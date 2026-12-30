@@ -150,6 +150,24 @@ test.each(HOSTS)(
       await policy("read", "allow");
       await policy("write", "ask");
 
+      // the app's commands in the shell (statewalker/statewalker-root#1190): as alice's agent, their
+      // answers piped; one that asks alice, or is blocked, is refused with the reason and never runs
+      const bash = async (command: string) =>
+        (await said(`CALL bash ${JSON.stringify({ command })}`)).join("\n");
+      expect(await bash("probe-whoami | jq -r '.user + \"+\" + .agent'")).toContain(
+        "tool: answered: alice+assistant",
+      );
+      expect(await bash("files-read-document /notes/a.md | jq -r .markdown")).toMatch(
+        /tool: answered: [\s\S]*\nA-TEXT\n/,
+      );
+      expect(await bash("echo /notes/a.md | doc-text | tr A-Z a-z")).toMatch(
+        /tool: answered: [\s\S]*\na-text\n/,
+      );
+      const { charges, wipes } = await run(alice, ProbeLog);
+      expect(await bash("probe-charge --amount 5")).toMatch(/is asked before .*call it as a tool/);
+      expect(await bash("probe-wipe")).toMatch(/blocked by your policy/);
+      expect(await run(alice, ProbeLog)).toMatchObject({ charges, wipes });
+
       // stop: a running turn ends
       // (one hold per host: the model is shared, and a released hold stays held)
       const hold = `stop-${host}`;

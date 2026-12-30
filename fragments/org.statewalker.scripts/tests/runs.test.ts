@@ -103,13 +103,11 @@ export function check(n: number): void {
   expect(run.error?.stack).toMatch(/at check \(lib\/check\.ts:3:\d+\)\nat .*fails\.ts:7:\d+/);
 });
 
-inWorkerd("a run over its time fails, one without end by its steps, and others go on", async () => {
+inWorkerd("a run over its time fails", async () => {
   const { make, on } = await start(
     {
       "slow.ts":
         "export default async () => { while (true) await new Promise((r) => setTimeout(r, 20)); };\n",
-      "loop.ts": "export default () => { while (true) {} };\n",
-      "ok.ts": "export default () => 'ok';\n",
     },
     { settings: { [`${ID}/seconds`]: "2" } },
   );
@@ -118,6 +116,14 @@ inWorkerd("a run over its time fails, one without end by its steps, and others g
     state: "failed",
     error: { message: "It took more than 2 s, the most a run may take" },
   });
+});
+
+inWorkerd("a loop without end fails by its steps, and others go on", async () => {
+  const { make, on } = await start({
+    "loop.ts": "export default () => { while (true) {} };\n",
+    "ok.ts": "export default () => 'ok';\n",
+  });
+  await make();
   const loop = await on.runScript({ file: "loop.ts" });
   expect(loop).toMatchObject({ state: "failed", error: { path: "loop.ts", line: 1 } });
   expect(loop.error?.message).toMatch(/too long without a pause/);

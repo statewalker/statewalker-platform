@@ -232,6 +232,11 @@ test.each(HOSTS)(
       const read = await say(`CALL bash ${cat}`);
       expect(read).toContain("absorption");
       expect(read).not.toContain("The sky");
+      // the application's commands in the shell are held to them too
+      const line = JSON.stringify({ command: "wiki-search rayleigh" });
+      const piped = await say(`CALL bash ${line}`);
+      expect(piped).toContain("sea.md");
+      expect(piped).not.toContain("sky.md");
       await run(DeleteSession, { id: c.id });
 
       // a Word document changed by the agent: the approval shows the words before and after, and the

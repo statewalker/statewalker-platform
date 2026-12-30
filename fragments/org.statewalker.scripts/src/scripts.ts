@@ -1,10 +1,14 @@
 // The runtime half's gateway to a project's instance of the server part: as the caller for what a
 // person or an agent does (src/api.ts `Scripts`), as the runtime for the build (`Building`).
 
-import { adapterToken } from "@statewalker/core.sdk";
+import { adapterToken, type ProjectManifest } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { ID } from "./api.js";
+import { type Deploy, ID, type ScriptsVersion } from "./api.js";
 import type { BuildScripts } from "./pipeline.js";
+import type { Trigger } from "./schedules.js";
+
+/** What a project's instance asks the runtime when a schedule is due. */
+export const FOLLOWED = "schedules";
 
 /** The key of the instance that holds the scripts of the project whose folder is `uri`. */
 export async function projectKey(uri: string): Promise<string> {
@@ -13,11 +17,28 @@ export async function projectKey(uri: string): Promise<string> {
   return `project-${hex.slice(0, 32)}`;
 }
 
+/** The key of the instance that holds what the scripts of the project of instance `key` keep. */
+export const dataKey = (key: string): string => `data-${key}`;
+export const isDataKey = (key: string | undefined): boolean => !!key?.startsWith("data-");
+
+/** How a project's versions get into use: its manifest's `scripts.deploy`. */
+export function deployOf(manifest: ProjectManifest | undefined): Deploy {
+  const { deploy } = (manifest?.scripts ?? {}) as { deploy?: unknown };
+  return deploy === "hand" ? "hand" : "save";
+}
+
 /** The build's side: no command reaches it. */
 export interface BuildingApi {
   /** Where the engines keep their state. */
   storage: FilesApi;
   /** Builds the scripts of the project whose folder is `uri`. */
-  build(uri: string): BuildScripts;
+  build(uri: string, deploy: () => Promise<Deploy>): BuildScripts;
+  /** What it built last, and that it was from the files of `commit`. */
+  versions(uri: string): Promise<ScriptsVersion[]>;
+  follow(uri: string, now: { triggers: Trigger[]; seconds: number }): Promise<void>;
+  told(uri: string, file: string): Promise<void>;
+  /** Waits for a run's end, which keeps its instance awake. */
+  wait(uri: string, run: string): Promise<unknown>;
+  committed(uri: string, version: string, commit: string): Promise<void>;
 }
 export const Building = adapterToken<BuildingApi>(`${ID}/building`);

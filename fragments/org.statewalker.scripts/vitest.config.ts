@@ -4,8 +4,11 @@ import { fragmentConfig } from "../../packages/devkit.app.node/src/vitest/index.
 export default fragmentConfig(import.meta.url, {
   workerd: [
     "tests/runner.test.ts",
+    "tests/data.test.ts",
     "tests/runs.test.ts",
+    "tests/scheduled.test.ts",
     "tests/sleep.test.ts",
+    "tests/versions.test.ts",
     "tests/views.test.ts",
   ],
   testTimeout: 60_000,

@@ -14,7 +14,7 @@ const commands = Object.values(api).filter(
 
 test("the fragment is its api's ID; every command is under it, none for agents yet", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands).toHaveLength(7);
+  expect(commands).toHaveLength(19);
   for (const c of commands) {
     expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
     // statewalker/statewalker-root#1153
@@ -22,6 +22,18 @@ test("the fragment is its api's ID; every command is under it, none for agents y
   }
   expect(api.RunScript.access).toBe("write");
   expect(api.StopRun.access).toBe("write");
+  // reading the data and changing it are two commands
+  expect(api.QueryData.access).toBe("read");
+  for (const c of [
+    api.ChangeData,
+    api.DeleteBlob,
+    api.EraseData,
+    api.UseVersion,
+    api.SetDeploy,
+    api.SetSchedule,
+    api.RemoveSchedule,
+  ])
+    expect(c.access).toBe("write");
 });
 
 test("every command declares its title, its output and descriptions; the tokens are plain data", () => {
@@ -40,10 +52,18 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "adapter",
     ...commands.map(() => "command"),
     "viewType",
+    "viewType",
     "settingsGroup",
     "setting",
   ]);
   expect(Object.keys(fragment.server ?? {}).sort()).toEqual(
-    ["build", "rpc", "run", "runs", "start", "state", "stop", "wait"].sort(),
+    [
+      ...["build", "rpc", "run", "runs", "start", "state", "stop", "wait"],
+      ...["committed", "use", "versions"],
+      ...["alarm", "follow", "told", "turn"],
+      // the data instance's, and the main one's to erase it
+      ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "eraseOf"],
+      ...["export", "import"],
+    ].sort(),
   );
 });
