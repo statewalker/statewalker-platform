@@ -11,7 +11,7 @@
 // Source: statewalker-platform apps/files fragments/system.files/client/selection.ts.
 
 import type { Workspace } from "@statewalker/core.sdk";
-import { Views } from "@statewalker/core.sdk";
+import { SettingChanged, Views } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
 import {
   FileActions,
@@ -112,7 +112,8 @@ export class FilesState implements FileSelectionApi {
       this.generation++;
     });
     workspace.onPublish((change) => {
-      if (change === FileInfoChanged.id) this.#said++;
+      // (a setting may choose what is said)
+      if (change === FileInfoChanged.id || change === SettingChanged.id) this.#said++;
       if (change === FilesRefreshed.id) this.generation++;
     });
     // the page reports the view it shows in front; File Properties follows one with a file

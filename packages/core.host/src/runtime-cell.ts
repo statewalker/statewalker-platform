@@ -132,6 +132,7 @@ import {
   type RuntimeEvent,
   runAt,
   type Sealed,
+  SettingChanged,
   Settings,
   type SettingsApi,
   snapshotOf,
@@ -1084,7 +1085,7 @@ export class RuntimeCell {
       mounts: [...config.mounts, ...this.#userMounts(config)],
       declared: this.#declared(config),
     });
-    this.#runtimeAdapters(registry, config);
+    this.#runtimeAdapters(registry, config, () => workspace);
     const runtime = this.#runtime;
     const fragments = [...this.fragmentIds(config), ...this.sidecarIds(config)].map((id) => {
       const fragment = this.#catalog.fragments.get(id);
@@ -4263,7 +4264,8 @@ export class RuntimeCell {
   // ---- what every app runtime provides (platform.md: "by default the Application Runtime
   // registers adapters, allowing to access the user's profile, settings, vault") -------------
 
-  #runtimeAdapters(registry: Registry, config: RuntimeConfig): void {
+  /** `workspace`: the one being assembled, read once something is set. */
+  #runtimeAdapters(registry: Registry, config: RuntimeConfig, workspace: () => Workspace): void {
     const kv = this.kv;
     const catalog = this.#catalog;
     // the runtime's own texts, in English (command-checks.ts): packs translate them
@@ -4295,7 +4297,8 @@ export class RuntimeCell {
     // a setting set here: any open view may read it (the explorer's hidden files, the default
     // editor, the language, the theme), so every one reloads, as after a change of the
     // configuration; a view type need not declare it (`on`)
-    const reloadViews = () => {
+    const changed = (key: string) => {
+      workspace().publish(SettingChanged, { key });
       void this.#hub?.then(async (hub) => {
         for (const id of await hub.list()) void hub.reload(id);
       });
@@ -4349,11 +4352,11 @@ export class RuntimeCell {
           // the owner's profile: only under the owner's own token (#185)
           profileWrite(options?.caller);
           await setUser(key, value);
-          return reloadViews();
+          return changed(key);
         }
         if (scope !== "workspace") throw new Error(`No ${scope} here: set it on a ${scope}`);
         put("settings/workspace/", key, value);
-        reloadViews();
+        changed(key);
       },
       async inspect(key) {
         return {
@@ -4389,7 +4392,7 @@ export class RuntimeCell {
             // "project" on a mount: its own settings, as before; removed after the next release
             if (scope === "mount" || scope === "project") {
               put(`settings/mount/${name}/`, key, value);
-              reloadViews();
+              changed(key);
             } else await workspaceSettings.set(key, value, scope, options);
           },
           async inspect(key) {

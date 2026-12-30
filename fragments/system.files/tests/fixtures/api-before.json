@@ -3501,6 +3501,9 @@
                       "enum": ["added", "modified", "conflict", "ignored"],
                       "type": "string"
                     },
+                    "detail": {
+                      "type": "boolean"
+                    },
                     "run": {
                       "type": "object",
                       "properties": {
@@ -3562,6 +3565,9 @@
                       "type": "string"
                     },
                     "ok": {
+                      "type": "boolean"
+                    },
+                    "detail": {
                       "type": "boolean"
                     },
                     "lines": {
