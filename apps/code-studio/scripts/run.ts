@@ -205,8 +205,10 @@ async function runTests(page: Page) {
  * screenshot shows them run, and this step asks for nothing outside of the machine. */
 async function notebooks(page: Page) {
   const run = commandOn(page);
-  await run("org.statewalker.preview/show", { project: "lab" });
-  const frame = page.frameLocator("iframe:visible").first();
+  // the preview follows the file worked in, so one of the site's: asked for by its name, it would
+  // go back to the last file's project when the page tells of that one late
+  await run("system.files/open", { uri: `${LAB}/index.md` });
+  const frame = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
   await frame.getByRole("heading", { name: "Weather in Paris" }).waitFor({ timeout: 30_000 });
   await frame.getByText("Weather lab", { exact: true }).click();
   await frame.locator(".menu").getByRole("link", { name: "Months" }).click();
