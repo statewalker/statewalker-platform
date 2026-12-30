@@ -7,13 +7,17 @@
 // user's side).
 
 import type { ModelMessage, ResolvedSecret } from "@statewalker/ai-environment";
-import { ID, type ModelStep, type ModelStepAnswer } from "./api.js";
+import {
+  ANSWER_TOKENS,
+  ID,
+  MAX_ANSWER_TOKENS,
+  type ModelStep,
+  type ModelStepAnswer,
+} from "./api.js";
 import { SECRET } from "./vars.js";
 
 /** The provider's id in the request's catalog. */
 const PROVIDER = "owner";
-/** The most a one-shot answer may take. */
-const MAX_TOKENS = 4096;
 
 const EMPTY_USAGE = {
   input: 0,
@@ -101,7 +105,11 @@ export function answerOf(message: ModelMessage): ModelStepAnswer {
       name: String(p.name),
       ...(p.arguments !== undefined ? { args: p.arguments } : {}),
     }));
-  return { ...(text ? { text } : {}), ...(toolCalls.length ? { toolCalls } : {}) };
+  return {
+    ...(text ? { text } : {}),
+    ...(toolCalls.length ? { toolCalls } : {}),
+    ...(message.stopReason === "length" ? { cut: true as const } : {}),
+  };
 }
 
 /** The owner's model a step is sent to, the key for this one request, and who it is for. */
@@ -113,6 +121,8 @@ export interface ModelTarget {
   model: string;
   key: string;
   user: string;
+  /** The most tokens the answer may have. */
+  maxTokens?: number;
 }
 
 /** One request of the owner's model. */
@@ -122,12 +132,14 @@ export async function requestModel(target: ModelTarget, step: ModelStep): Promis
     "@statewalker/ai-environment"
   );
   const id = `${PROVIDER}/${target.model}`;
+  const asked = Math.floor(target.maxTokens ?? 0);
+  const maxTokens = asked > 0 ? Math.min(asked, MAX_ANSWER_TOKENS) : ANSWER_TOKENS;
   const { catalog, problems } = resolveModels([
     {
       level: "user",
       config: {
         providers: [{ id: PROVIDER, api: target.api, baseUrl: target.endpoint, secret: SECRET }],
-        models: [{ id, maxTokens: MAX_TOKENS }],
+        models: [{ id, maxTokens }],
         default: id,
       },
     },
@@ -145,7 +157,7 @@ export async function requestModel(target: ModelTarget, step: ModelStep): Promis
   });
   const { message } = await gateway.request(
     { catalog, model: id, fallbacks: [] },
-    { context: contextOf(step, target.model), maxTokens: MAX_TOKENS },
+    { context: contextOf(step, target.model), maxTokens },
     () => true,
     { session: ID, user: target.user, project: "" },
   );
@@ -162,5 +174,6 @@ export async function requestModel(target: ModelTarget, step: ModelStep): Promis
           })),
         }
       : {}),
+    ...(answer.cut ? { cut: answer.cut } : {}),
   };
 }
