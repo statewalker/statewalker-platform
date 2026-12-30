@@ -50,6 +50,21 @@ describe("an agent held to files", () => {
     expect(at("notes/private/a.md")).toBe("hidden");
   });
 
+  test("a folder left out by a mask holds no file for it either", () => {
+    const at = reach(withinFiles(alice, ["notes", "!notes/draft*", "!notes/**/old?"]));
+    expect(at("notes/a.md")).toBe("write");
+    for (const path of ["drafts", "drafts/c.md", "drafts/deep/c.md", "guide/old1/x.md"])
+      expect(at(`notes/${path}`), path).toBe("hidden");
+  });
+
+  test("a long path left out is; a mask too long to be read leaves out everything", () => {
+    const long = `notes/${"folder/".repeat(90)}a.md`;
+    expect(reach(withinFiles(alice, ["notes", `!${long}`]))(long)).toBe("hidden");
+    expect(reach(withinFiles(alice, [long]))(long)).toBe("write");
+    const unread = reach(withinFiles(alice, ["notes", `!notes/${"a".repeat(600)}*`]));
+    expect(unread("notes/a.md")).toBe("hidden");
+  });
+
   test("the rules hold on: nobody gets more by choosing", () => {
     const rules: PathRule[] = [
       { path: "resource://notes/guide/secret", mode: "hidden" },
