@@ -17,6 +17,9 @@ import { escapeHtml, type Heading, pageHtml, type Site } from "./site.js";
 
 type Notebook = Parameters<typeof transpileNotebook>[0];
 
+/** What a compiled `jsx` cell imports, whatever its source does. */
+const REACT = ["react", "react/jsx-runtime", "react-dom/client"];
+
 /** Where a compile error says it stopped, "(3:7)", and its words without it. */
 function errorOf(e: unknown): { line?: number; message: string } {
   const message = String((e as Error)?.message ?? e);
@@ -87,7 +90,18 @@ const INLINE = `const inline = ({root}) => ({
 function defined(cell: CellDefinition, inline: boolean): string {
   const { id, body, inputs, outputs, output, autodisplay } = cell;
   const state = `{root: document.getElementById("cell-${id}"), variables: [], expanded: []}`;
-  const facts = JSON.stringify({ id, inputs, outputs, output, autodisplay });
+  // `viewof x` and `mutable x` give x too: notebook-build does not say so, the names it gives do
+  const autoview = output?.startsWith("viewof$");
+  const automutable = output?.startsWith("initial ");
+  const facts = JSON.stringify({
+    id,
+    inputs,
+    outputs,
+    output,
+    autodisplay,
+    ...(autoview && { autoview }),
+    ...(automutable && { automutable }),
+  });
   // an expression that calls display() says itself what it shows
   const observer = inline && autodisplay ? ", inline" : "";
   return `define(${state}, {...${facts}, body: ${body}}${observer});`;
@@ -140,7 +154,9 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
     );
     const notebook = { title, cells } as unknown as Notebook;
     const specifiers = collectSpecifiers(notebook);
-    const pins = new Map(specifiers.map((s) => [s, builtSpecifier(path, s, urls.cdn)]));
+    const pins = new Map(
+      [...specifiers, ...REACT].map((s) => [s, builtSpecifier(path, s, urls.cdn)]),
+    );
     const compiled = new Map(transpileNotebook(notebook, pins).map((cell) => [cell.id, cell]));
 
     const defines: string[] = [];

@@ -55,6 +55,21 @@ test("tex, dot and mermaid blocks are drawn by notebook-kit's library", () => {
   expect(page).toContain("mermaid`graph");
 });
 
+test("viewof and mutable of an ojs cell give their values", () => {
+  const { page = "", problems } = make(
+    `${block("ojs", "viewof k = Inputs.range([0, 9])")}\n${block("ojs", "mutable n = 1")}`,
+  );
+  expect(problems).toEqual([]);
+  expect(page).toMatch(/"output":"viewof\$k".*"autoview":true/);
+  expect(page).toMatch(/"output":"initial n".*"automutable":true/);
+});
+
+test("a jsx cell takes React from the CDN", () => {
+  const { page = "" } = make(block("jsx", "display(<b>1</b>);"));
+  for (const module of ["react", "react/jsx-runtime", "react-dom/client"])
+    expect(page).toContain(`import("https://cdn/${module}")`);
+});
+
 test("an error is told at its line, in a cell and in the prose, and the rest of the page is made", () => {
   const { page = "", problems } = make(
     `---\ntitle: T\n---\n# A\n\n${block("js", "const ok = 1;\nconst = 2;")}\nA ${"${x +}"} b\n\n${block("js", "const b = 1;")}`,
