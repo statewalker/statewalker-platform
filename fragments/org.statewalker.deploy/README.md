@@ -85,7 +85,7 @@ chooses:
   there, and a script's error is told in its run alone.
 - **Limits.** A script that needs a secret answers 503 until the owner's page has unlocked the vault since
   the application last started. Six requests run a script at once, and 100 wait. A file over 25 MB is
-  read in parts (`Range`). There are no WebSockets and no answers in a stream.
+  sent only to a request for a part of it (`Range`): a plain request for one fails. There are no WebSockets and no answers in a stream.
 
 It needs a host with [public addresses](../../docs/reference/http-api.md#public-addresses).
 
