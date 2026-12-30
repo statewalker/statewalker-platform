@@ -66,7 +66,10 @@ const textOf = (v: unknown): string =>
   isEmpty(v) ? "" : typeof v === "object" ? JSON.stringify(v) : String(v).trim();
 
 /** The values of a column as numbers, as a chart reads them; undefined when one of them is none. */
-export function chartNumbers(rows: readonly Row[], column: string): (number | undefined)[] | undefined {
+export function chartNumbers(
+  rows: readonly Row[],
+  column: string,
+): (number | undefined)[] | undefined {
   const texts = rows.map((row) => textOf(row[column]));
   const given = texts.filter(Boolean);
   if (!given.length) return;

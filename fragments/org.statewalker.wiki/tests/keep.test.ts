@@ -1,8 +1,8 @@
 // An answer kept as a page of a site (statewalker/statewalker-root#1183): its citations as numbers,
 // each with the words of its section nearest to what cites it, and the page through the viewer.
 
-import { testApplication } from "@statewalker/core.host.node/testing";
 import { Subscriber } from "@statewalker/core.host/testing";
+import { testApplication } from "@statewalker/core.host.node/testing";
 import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import sitesRuntime from "@statewalker/fragment.sites";
 import { server as sitesServer } from "@statewalker/fragment.sites/server";
