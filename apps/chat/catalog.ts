@@ -39,6 +39,8 @@ import sitesRuntime from "@statewalker/fragment.sites";
 import sitesTexts from "@statewalker/fragment.sites/l10n";
 import sitesPackage from "@statewalker/fragment.sites/package.json" with { type: "json" };
 import { server as sitesServer } from "@statewalker/fragment.sites/server";
+import webPages from "@statewalker/fragment.web-pages";
+import webPagesTexts from "@statewalker/fragment.web-pages/l10n";
 import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
@@ -106,6 +108,7 @@ export const catalog = newCatalog(
     ocr,
     search,
     sites,
+    webPages,
     wiki,
     explorer,
     files,
@@ -125,6 +128,7 @@ export const catalog = newCatalog(
     buildTexts,
     sitesTexts,
     jobsTexts,
+    webPagesTexts,
     wikiTexts,
     explorerTexts,
     filesTexts,

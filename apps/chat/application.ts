@@ -16,6 +16,7 @@ import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as SITES } from "@statewalker/fragment.sites/api";
+import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
 import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
@@ -42,6 +43,8 @@ export const chatApp: Application = {
     IMAGE,
     OFFICE,
     PDF,
+    // web pages and pasted text kept as files, and e-books read by chapters
+    WEB_PAGES,
     // a table of a file as a chart, in a page or an answer
     CHARTS,
     // the text of scanned pages and pictures, for the search

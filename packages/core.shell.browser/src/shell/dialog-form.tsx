@@ -12,6 +12,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Textarea,
 } from "@statewalker/core.ui.view-shadcn";
 import type { DialogChoice, DialogInput, DialogSpec } from "@statewalker/system.workbench/api";
 import { useEffect, useRef, useState } from "react";
@@ -180,6 +181,17 @@ function Field({
           value={String(value)}
           missing={unpicked}
           onChange={onChange}
+        />
+      ) : input.type === "multiline" ? (
+        <Textarea
+          id={id}
+          name={input.name}
+          className="max-h-[50vh] min-h-40"
+          placeholder={input.placeholder}
+          required={input.required}
+          value={String(value)}
+          onChange={(e) => onChange(e.target.value)}
+          {...described}
         />
       ) : (
         <Input

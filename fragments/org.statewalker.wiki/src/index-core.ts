@@ -8,12 +8,13 @@ import type { SectionPlace } from "@statewalker/system.files/api";
 /** Read as text everywhere. */
 export const TEXT_EXTENSIONS = ["md", "markdown", "txt", "text"];
 
-/** The files of a wiki its search covers: Markdown and text, PDF, and the files of Word, Excel,
+/** The files of a wiki its search covers: Markdown and text, PDF, e-books, and the files of Word, Excel,
  * PowerPoint and OpenDocument. Code and data are not documents. A kind is read when a fragment of
  * the application reads it (system.files' `MarkdownAdapter`); the search leaves the others out. */
 export const WIKI_EXTENSIONS = [
   ...TEXT_EXTENSIONS,
   "pdf",
+  "epub",
   ...["docx", "docm", "dotx", "dotm", "xlsx", "xlsm", "xltx", "xltm"],
   ...["pptx", "pptm", "ppsx", "potx", "odt", "ott", "ods", "ots", "odp", "otp"],
 ];
