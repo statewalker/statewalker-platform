@@ -837,7 +837,7 @@ else if (command === "browser" || command === "node") {
     },
     // a web app from its template: its page in the preview, its Worker's log beside it
     {
-      name: "14-web-app",
+      name: "20-web-app",
       act: async (page) => {
         const run = commandOn(page);
         const at = "resource://notes/guests";

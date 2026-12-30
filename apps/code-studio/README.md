@@ -81,7 +81,7 @@ Working in it:
 - [a new project](tests/screenshots/14-new-project.png): its name and the template it starts from;
 - [a dashboard from its template](tests/screenshots/15-dashboard.png): deployed, and open in the Preview as it was, while the project beside it goes on;
 - [a wiki written from files](tests/screenshots/17-wiki.png): the Sites view, and a page with its citations and a chart of a table in the Preview; [the same page read on a phone](tests/screenshots/18-wiki-phone.png);
-- [a web app with a server](tests/screenshots/14-web-app.png): its page in the Preview, its Durable Object in the editor and its Worker's log beside them;
+- [a web app with a server](tests/screenshots/20-web-app.png): its page in the Preview, its Durable Object in the editor and its Worker's log beside them;
 - [at phone width](tests/screenshots/4-phone.png), and [a deployed dashboard there](tests/screenshots/16-deployed-phone.png).
 
 Each is drawn by its fragment's client half with the shadcn kit, or as A2UI by the platform's
