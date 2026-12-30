@@ -16,6 +16,7 @@ there, until someone deploys it again.
 | `use-release` | Put a Release in Use | write |  | `no-deployment`, `no-release` |
 | `remove` | Remove a Deployment | admin |  | `no-deployment` |
 | `export` | Export a Deployment | admin |  | `no-deployment`, `bad-folder`, `not-empty` |
+| `visitors` | Open a Deployment to Visitors | admin |  | `no-deployment`, `no-addresses`, `address-taken`, `has-address` |
 | `open` | Open a Deployment | read |  | `no-deployment`, `no-preview` |
 | `show` | Deployments | read |  |  |
 
@@ -34,11 +35,12 @@ there, until someone deploys it again.
 | --- | --- | --- | --- |
 | `org.statewalker.deploy/instances` | workspace | any |  |
 | `system.files/storage-type` | workspace | any |  |
+| `runtime/visited` | workspace | any |  |
 | `org.statewalker.deploy/deployments` | workspace | any |  |
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `read`, `next`, `add`, `scripts`, `drop`, `using`, `erase`, `export`, `import`.
+- Server part (its fragment instance): `rpc`, `read`, `open`, `visited`, `next`, `add`, `scripts`, `drop`, `using`, `erase`, `export`, `import`.
 
 **Requires**
 
@@ -67,6 +69,26 @@ starts with none of them. Every member of the runtime sees it, unless a path rul
 - **Removing it** erases its releases, data, variables and secrets, data sources, schedules and runs.
   The dialog says how many of each. Unmounting its folder erases nothing, and leaves them out of reach.
 
+**Open to visitors,** with `visitors` or the view's "Visitors…", a deployment has a public address, a host
+name of its own, where people with no account open it. A new one is open to nobody. An administrator
+chooses:
+
+- **Everyone,** or **people with a secret link**. The link's secret leaves the address at the first visit
+  and stays in a cookie of that site for 30 days. `newLink` makes another one, and the link and the
+  cookies before it open nothing more. Search engines are asked to leave such a site out.
+- **The address** has the deployment's name, or another given the first time. It then stays, over
+  releases, restarts and while the deployment is closed. A deployment that was imported is closed and
+  has none.
+- **Visitors get** its pages, with every file the build put beside them (a notebook project's data files
+  too), the data files its scripts make, and what its `http` script answers. The script has the site's own
+  cookies and `Authorization`, and says itself who signs in. Nothing else of the application answers
+  there, and a script's error is told in its run alone.
+- **Limits.** A script that needs a secret answers 503 until the owner's page has unlocked the vault since
+  the application last started. Six requests run a script at once, and 100 wait. A file over 25 MB is
+  read in parts (`Range`). There are no WebSockets and no answers in a stream.
+
+It needs a host with [public addresses](../../docs/reference/http-api.md#public-addresses).
+
 **Exported,** with `export` or the view's "Export…", a deployment is a folder that runs without the
 platform: `npx wrangler dev`, or CellB with the folder's `serve.mjs`. It holds a Worker, its Durable
 Object, the pages as static files, `wrangler.json` and a README that says how to start it, put it online
@@ -76,7 +98,7 @@ commands and the sources that are its folders, which refuse. The Worker has no s
 does not tell why a script failed: its log does. An administrator exports.
 
 Whoever may write in the project deploys it, and whoever may write in the deployment changes its release;
-only an administrator removes one, and an agent does none of it. Agents may list the deployments.
+only an administrator removes one or opens it to visitors, and an agent does none of it. Agents may list the deployments.
 
 **Where it runs.** An application needs this fragment, `org.statewalker.scripts` for the scripts and
 `org.statewalker.preview` for the pages: neither builders, editors nor git. A release comes there with a
@@ -92,13 +114,15 @@ runtime's export, which takes the release in use of each deployment, and its dat
 ## Use
 
 ```ts
-import { Deploy, UseRelease } from "@statewalker/fragment.deploy/api";
+import { Deploy, SetVisitors, UseRelease } from "@statewalker/fragment.deploy/api";
 
 const { deployment } = await app.run(Deploy, { project: "tools" });
 // { name: "tools", uri: "resource://deployed/tools", release: "1", releases: [{ id: "1", … }], … }
 await app.run(SetVariable, { project: deployment.uri, name: "CITY", value: "Lyon" });
 await app.run(Deploy, { project: "tools" }); // release 2, the same data
 await app.run(UseRelease, { deployment: "tools", release: "1" }); // back
+await app.run(SetVisitors, { deployment: "tools", visitors: "link" });
+// { url: "https://tools.sites.example.org", visitors: "link", link: "https://tools.sites.example.org/?_visit=…" }
 ```
 
 ## Test
@@ -111,6 +135,9 @@ await app.run(UseRelease, { deployment: "tools", release: "1" }); // back
 - `tests/alone.test.ts` (inside workerd): an exported deployment, with its data, in an application
   without builders or git.
 - `tests/sleep.test.ts` (inside workerd): schedules and runs after its instances slept.
+- `tests/visitors.test.ts` (inside workerd): a visitor with no account at a public address: pages, scripts,
+  nothing of the platform or the project, the same address over releases; the secret link; who opens one;
+  the view.
 - `tests/contract.test.ts`, `tests/l10n.test.ts`: the contract as data, and every text translated.
 
 ## Layer
