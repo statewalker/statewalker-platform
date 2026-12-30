@@ -5,6 +5,7 @@ import { Readability } from "@mozilla/readability";
 import { blocksToMarkdown } from "@statewalker/system.files/content";
 import { parseHTML } from "linkedom";
 import { Budget, blocksOf, type Item, itemsOf, textOf } from "./html.js";
+import { plainPage } from "./plain.js";
 
 export interface PageText {
   title: string;
@@ -24,8 +25,6 @@ const isEmptyShell = (items: readonly Item[]) =>
     const said = item.kind === "paragraph" ? textOf(item) : "";
     return said.length >= SENTENCE && !/java\s?script/i.test(said);
   });
-/** The most elements Readability looks at: its time grows faster than they do. */
-const ELEMENTS = 60_000;
 /** The part of a page's text its main text has to hold: less is a guess that failed. */
 const ENOUGH = 0.2;
 
@@ -43,23 +42,6 @@ const line = (text: unknown) =>
     ? text.replace(/\s+/g, " ").trim().slice(0, 300) || undefined
     : undefined;
 
-/** The longest attribute the parsers below look at, in letters; a link may be longer. */
-const ATTRIBUTE = 1000;
-
-/** Shortens what an element says of itself: Readability and linkedom look at it with expressions
- * that take minutes over a long value made for that. The addresses of pictures are not kept. */
-function shorten(element: Element): void {
-  for (const { name, value } of [...element.attributes]) {
-    if (/srcset$/i.test(name)) {
-      element.removeAttribute(name);
-      continue;
-    }
-    const said = value.replace(/\s+/g, " ");
-    const short = name === "href" ? said : said.slice(0, ATTRIBUTE);
-    if (short !== value) element.setAttribute(name, short);
-  }
-}
-
 /** What the page `html`, read at `address`, says; undefined for one that says next to nothing
  * until a browser runs its scripts. Throws `Unreadable` for one larger than a document may be. */
 export function pageText(html: string, address: string): PageText | undefined {
@@ -67,16 +49,14 @@ export function pageText(html: string, address: string): PageText | undefined {
   const budget = new Budget();
   const all = itemsOf(html, { budget, base: address });
   if (/<script\b/i.test(html) && isEmptyShell(all)) return undefined;
-  const { document } = parseHTML(html);
-  const base = URL.parse(document.querySelector("base")?.getAttribute("href") ?? "", address)?.href;
-  const own = line(document.querySelector("title")?.textContent);
+  const plain = plainPage(html);
+  const base = URL.parse(plain.base ?? "", address)?.href;
+  const own = line(plain.title);
   let items = itemsOf(html, { budget: new Budget(), base: base ?? address, main: true });
   let article: ReturnType<Readability["parse"]> | undefined;
-  // (linkedom's getElementsByTagName("*") of a document finds none)
-  const elements = document.querySelectorAll("*");
-  if (elements.length <= ELEMENTS) {
-    for (const element of [...elements]) shorten(element as unknown as Element);
+  if (plain.html) {
     try {
+      const { document } = parseHTML(plain.html);
       article = new Readability(document as unknown as Document, { charThreshold: 200 }).parse();
     } catch {
       // a page it does not understand is kept whole

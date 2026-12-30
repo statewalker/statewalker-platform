@@ -109,6 +109,7 @@ An application includes it by listing `org.statewalker.web-pages` in its `Applic
 
 ## Test
 
+- `tests/slow.test.ts` and `tests/plain.test.ts`: pages made to be slow are read in time.
 - `tests/app.test.ts`: the commands on a test application: a page and a text kept, read again with and without changes, an edited file, the dialogs, the explorer's menu, an e-book read by `read-document`, and what a reader or an agent may do.
 - `tests/source.test.ts`: how a page is read: redirects, sizes, time, character sets, pages that need a browser, short pages that do not.
 - `tests/address.test.ts`: which addresses are public, in every way a number can be written.
