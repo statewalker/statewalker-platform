@@ -241,10 +241,12 @@ whose utilities it uses. From `apps/template/web/styles.css`:
 So a client half imports `react`, `@statewalker/core.ui.view-shadcn` and
 `@statewalker/core.shell.browser` (`useModel`, `runOn`) and bundles none of them.
 
-**Status: planned.** Today an application's build bundles the client halves of all its fragments.
-An import map for the shared modules and prebuilt CSS per fragment would let a client half be built
-and installed on its own. Write client halves that import only the shared modules and use only
-Tailwind utilities over the shared tokens: they work either way.
+**Status: today.** An application's build bundles the client halves of its fragments. One installed
+while the application runs is built on its own, with the same shared modules and the styles it uses
+(`client.css`), which the page applies in its views
+([loading fragments at run time](../reference/run-time-loading.md#styles)). Write client halves that
+import only the shared modules and use only Tailwind utilities over the shared tokens: they work
+either way.
 
 ## Right-to-left and branding
 
@@ -320,4 +322,4 @@ builds the application's web code.
 | `useViewState`, `useInstanceState` | what a view keeps when it is drawn again | `packages/core.shell.browser/src/shell/view-states.ts` | today |
 | `pageRegistry` | the page's component registry | `packages/core.shell.browser/src/shell/components.tsx` | today |
 | Tab title and icon from `viewType` | no client half for A2UI-only fragments | `packages/core.host/src/runtime-views.ts` | today |
-| Shared modules by import map, CSS per fragment | client halves built and installed apart | not built | planned |
+| Shared modules, CSS per fragment | client halves built and installed apart | `packages/devkit.app.node/src/page-modules.ts`, `packages/core.sdk/src/styles.ts` | today |

@@ -6,7 +6,7 @@
 // catalogs: fragments are code, and no binding could carry them.
 
 import { ARCHIVED } from "virtual:statewalker/archive";
-import type { Env, StoredArchive } from "@statewalker/core.host";
+import type { BuiltArchive, Env } from "@statewalker/core.host";
 import { type RuntimeWorker, runtimeWorker } from "@statewalker/core.host.workerd/worker";
 import { type Catalog, workflowsOf } from "@statewalker/core.sdk";
 
@@ -30,7 +30,7 @@ const KINDS = ["RUNTIME", "FRAGMENT", "PROFILE", "STORE"] as const;
 
 export interface TestedApplication {
   /** The archive its runtimes run the fragment under test from, if any. */
-  archive: StoredArchive | undefined;
+  archive: BuiltArchive | undefined;
   worker: RuntimeWorker;
   /** The bindings its objects see: its own objects only, under the names a host gives them. */
   envOf(base: TestEnv): Env;
@@ -71,7 +71,7 @@ export function addApplication(
   id: string,
   catalog: Catalog,
   vars: Record<string, unknown>,
-  archive: StoredArchive | undefined,
+  archive: BuiltArchive | undefined,
 ): TestedApplication {
   const reached = new Set<string>();
   const alarms = applications.get(id)?.alarms ?? new Map<string, number>();

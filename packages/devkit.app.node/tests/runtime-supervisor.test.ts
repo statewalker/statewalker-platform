@@ -10,13 +10,13 @@
 // on CellB on Node and on CellB in a browser tab (statewalker/statewalker-root#981 brought CellB's
 // fixes; tests/worker-tab.ts runs the tab without a page).
 
-import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { StoredArchive } from "@statewalker/core.host";
+import type { BuiltArchive } from "@statewalker/core.host";
 import { afterAll, expect, test } from "vitest";
 import { type HostApp, runOnHost, type Scenario } from "../src/hosts/index.js";
-import { appBuilder, buildFragmentArchive, RELEASE_SPECIFIERS } from "../src/index.js";
+import { appBuilder, buildFragmentArchive, RELEASE_SPECIFIERS, readArchive } from "../src/index.js";
+import { changed } from "./archives.js";
 import { BUILTIN, catalog, supervisedApp } from "./fixtures/supervised-app/catalog.js";
 import { runOnWorkerTab } from "./worker-tab.js";
 
@@ -44,12 +44,12 @@ const tmp = mkdtempSync(join(root, ".fragments-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** The fragment `name` of the fixture built alone, at `version`, with its answer changed. */
-async function archiveOf(
+async function built(
   name: string,
   version: string,
   answer?: string,
   id?: string,
-): Promise<StoredArchive> {
+): Promise<BuiltArchive> {
   const dir = join(tmp, `${id ?? name}-${version}`);
   cpSync(join(root, "fragments", name), dir, { recursive: true });
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -57,36 +57,40 @@ async function archiveOf(
   const index = join(dir, "src", "index.ts");
   let source = readFileSync(index, "utf8");
   if (answer) source = source.replace("loaded v1", answer);
+  else if (name === "loaded") {
+    // its answer comes from the `/api` of a fragment that no host here has
+    const absent = join(dir, "node_modules", "@statewalker", "fragment.absent");
+    mkdirSync(absent, { recursive: true });
+    const manifest = { name: "@statewalker/fragment.absent", exports: { "./api": "./api.js" } };
+    writeFileSync(join(absent, "package.json"), JSON.stringify(manifest));
+    writeFileSync(
+      join(absent, "api.js"),
+      'import { adapterToken } from "@statewalker/core.sdk";\nexport const Said = adapterToken("loaded v1");\n',
+    );
+    source = `import { Said } from "@statewalker/fragment.absent/api";\n${source.replace('"loaded v1"', "Said.id")}`;
+  }
   if (id) source = source.replace(LOADED, id);
   writeFileSync(index, source);
-  const { manifest, dir: out } = await buildFragmentArchive(dir, { shared: RELEASE_SPECIFIERS });
-  const files: Record<string, string> = {};
-  for (const half of Object.values(manifest.halves))
-    if (half) files[half.file] = readFileSync(join(out, half.file), "utf8");
-  return { manifest, files };
+  const { dir: out } = await buildFragmentArchive(dir, { shared: RELEASE_SPECIFIERS });
+  return readArchive(out);
 }
 
-const hash16 = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
 /** `archive` as fragment BROKEN, its runtime half importing a module the release lacks. */
-function broken(archive: StoredArchive): StoredArchive {
-  const code = `import "@statewalker/core.nothing";\n${String(
-    archive.files[archive.manifest.halves.runtime.file],
-  ).replaceAll(LOADED, BROKEN)}`;
-  const hash = hash16(code);
-  const half = { file: `runtime.${hash}.js`, hash, imports: ["@statewalker/core.nothing"] };
-  return {
-    manifest: { ...archive.manifest, id: BROKEN, halves: { runtime: half } },
-    files: { [half.file]: code },
-  };
-}
+const broken = (archive: BuiltArchive) =>
+  changed(
+    archive,
+    BROKEN,
+    (code) => `import "@statewalker/core.nothing";\n${code.replaceAll(LOADED, BROKEN)}`,
+    { roles: ["runtime"], imports: ["@statewalker/core.nothing"] },
+  );
 
 type Supervision = { supervised: boolean; code: string; starts: number; workers: string[] };
 
 for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
   test(`on ${host}: a fragment from the store installs, upgrades and leaves a running runtime`, async () => {
-    const v1 = await archiveOf("loaded", "1.0.0");
-    const v2 = await archiveOf("loaded", "1.1.0", "loaded v2");
-    const needy = await archiveOf("needy", "1.0.0");
+    const v1 = await built("loaded", "1.0.0");
+    const v2 = await built("loaded", "1.1.0", "loaded v2");
+    const needy = await built("needy", "1.0.0");
     const out: Record<string, unknown> = {};
     const onHost = (scenario: Scenario) =>
       host === "browser" ? runOnWorkerTab(app, scenario) : runOnHost(app, host, scenario);
@@ -166,7 +170,7 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
 
       // an archive whose code doesn't load (an import the release lacks): refused, and the
       // runtime goes back to its code
-      await api("uploadArchive", broken(v1));
+      await api("uploadArchive", await broken(v1));
       out.broken = await api("install", BROKEN).then(
         () => "installed",
         (e: Error) => e.message,
@@ -180,7 +184,7 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
       };
 
       // two installs at once: each gets its own result, and the refused one leaks no archive
-      await api("uploadArchive", await archiveOf("loaded", "1.0.0", "other", OTHER));
+      await api("uploadArchive", await built("loaded", "1.0.0", "other", OTHER));
       const both = await Promise.allSettled([api("install", NEEDY), api("install", OTHER)]);
       out.concurrent = {
         settled: both.map((b) => b.status),

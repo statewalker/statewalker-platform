@@ -62,11 +62,13 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "esbuild": "catalog:",
     "playwright-core": "catalog:",
-    "rolldown": "catalog:"
+    "rolldown": "catalog:",
+    "tailwindcss": "catalog:"
   },
   "peerDependencies": {
     "@cloudflare/vitest-plugin": "catalog:peers",

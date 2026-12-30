@@ -50,7 +50,7 @@
     "src"
   ],
   "scripts": {
-    "build": "tsdown",
+    "build": "node scripts/build-platform.mjs && tsdown",
     "dev": "tsdown --watch",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -67,13 +67,21 @@
     "@statewalker/webrun-builder": "catalog:",
     "@statewalker/webrun-bundler": "catalog:",
     "@statewalker/webrun-files": "catalog:",
-    "esbuild-wasm": "catalog:"
+    "esbuild-wasm": "catalog:",
+    "tailwindcss": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/system.agents": "workspace:^",
+    "@statewalker/system.explorer": "workspace:^",
+    "@statewalker/system.help": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.members": "workspace:^",
+    "@statewalker/system.peers": "workspace:^",
+    "@statewalker/system.s3": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
     "rimraf": "catalog:",

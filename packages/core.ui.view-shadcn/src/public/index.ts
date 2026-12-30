@@ -190,3 +190,9 @@ export {
   isRtl,
   useDirection,
 } from "../internal/direction.js";
+export {
+  FragmentScope,
+  PageScope,
+  SameScope,
+  useFragmentScope,
+} from "../internal/fragment-scope.js";

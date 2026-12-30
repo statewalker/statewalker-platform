@@ -3,11 +3,13 @@
 // follows core.sdk's recipe (archive.ts): the platform's modules in the runtime and server halves,
 // the page's in the client half; every other library is bundled in.
 
+import type { ServerContext } from "@statewalker/core.sdk";
 import {
   type HalfName,
   isHostSpecifier,
   isPageSpecifier,
   readFragmentFacts,
+  unsharedImports,
 } from "@statewalker/core.sdk/archive";
 import type { Problem } from "@statewalker/fragment.build/api";
 import { esbuild } from "@statewalker/fragment.build-bundle/esbuild";
@@ -20,6 +22,8 @@ import {
 } from "@statewalker/webrun-bundler";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type BuiltHalf, type FragmentBuildConfig, ID } from "./api.js";
+import { runDefinition } from "./definition.js";
+import platform from "./generated/platform.js";
 
 type Plugin = NonNullable<NonNullable<BundleOptions["esbuildOptions"]>["plugins"]>[number];
 
@@ -40,7 +44,7 @@ const problemOf = (m: EsbuildMessage, severity: Problem["severity"]): Problem =>
   message: m.text,
 });
 
-const failure = (e: unknown, path: string): Problem[] => {
+export const failure = (e: unknown, path: string): Problem[] => {
   const errors = (e as { errors?: EsbuildMessage[] }).errors;
   if (errors?.length) return errors.map((m) => problemOf(m, "error"));
   return [{ builder: ID, path, severity: "error", message: String((e as Error)?.message ?? e) }];
@@ -117,11 +121,11 @@ export async function bundleHalf(
     const optional = [...new Set(kept.map((i) => i.path))]
       .filter((path) => !imports.includes(path))
       .sort();
-    const missing = client
-      ? []
-      : [...imports, ...optional].filter(
-          (i) => isHostSpecifier(i) && config.shared && !config.shared.includes(i),
-        );
+    const missing = unsharedImports(
+      half,
+      client ? imports : [...imports, ...optional],
+      config.shared,
+    );
     const problems = (warnings as EsbuildMessage[]).map((w) => problemOf(w, "warning"));
     if (missing.length)
       return {
@@ -131,7 +135,7 @@ export async function bundleHalf(
             builder: ID,
             path: entry,
             severity: "error" as const,
-            message: `"${m}" is imported, which this host does not share with installed fragments`,
+            message: `"${m}" is imported, which ${client ? "the page" : "this host"} does not share with installed fragments`,
           })),
         ],
       };
@@ -158,10 +162,34 @@ export async function factsOf(index: string, api: string | undefined) {
         })
       ).code;
     const facts = readFragmentFacts(await compiled(index), api && (await compiled(api)));
-    return { facts, problems: [] };
+    return { facts, problems: [], versions: platform.versions };
   } catch (e) {
     // a syntax error in either: the runtime half's build says where
     const syntax = (e as { errors?: unknown[] }).errors?.length;
     return { problems: syntax ? [] : failure(e, INDEX) };
+  }
+}
+
+/** What only running the definition in the built runtime half `code` says. */
+export async function declaredBy(loader: ServerContext["loader"], code: string) {
+  const INDEX = "src/index.ts";
+  if (!loader)
+    return {
+      problems: [
+        {
+          builder: ID,
+          path: INDEX,
+          severity: "warning" as const,
+          message:
+            "This host can't run the definition apart (it has no Worker Loader): fragment.json does not say its commands, what it requires and its permissions",
+        },
+      ],
+    };
+  try {
+    return { facts: await runDefinition(loader, code), problems: [] };
+  } catch (e) {
+    return {
+      problems: failure(new Error(`The definition does not run: ${(e as Error).message}`), INDEX),
+    };
   }
 }

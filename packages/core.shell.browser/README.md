@@ -126,7 +126,7 @@ A view reaches the page as [A2UI](https://a2ui.org/) data. The page registry has
 
 - **The page holds no state of its own.** The runtime sends each view as data, and the page draws it and sends back what the user does. A reload, or a second tab, shows the same thing. Only the arrangement of the panels is kept in the browser.
 - **Three layers, one direction.** The shell uses the connection and the vault; the connection uses the vault; neither knows React. A command-line client can use the lower two.
-- **Fragments bring their own components.** A fragment's client half registers them in `pageRegistry` when the page loads it; views made of the standard components need none.
+- **Fragments bring their own components.** A fragment's client half registers them in `pageRegistry` when the page loads it; views made of the standard components need none. The half of a fragment installed while the application runs comes with its styles, which apply in that fragment's views alone.
 - **The runtime never sees the vault's password.** It stores sealed values and asks the page to open one.
 
 ## Test

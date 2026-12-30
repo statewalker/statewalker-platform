@@ -78,16 +78,17 @@ A fragment package exports each half as an entry of its own. From
 **Status: today.** [Loading fragments at run time](../reference/run-time-loading.md) has the steps,
 the hosts that support it and the configuration.
 
-- **An archive** holds a fragment's id, its version, and a module and a content hash per half
-  (server, runtime, client), described by its `fragment.json`. The host's archive store keeps
+- **An archive** holds a fragment's id, its version, a module per half (server, runtime, client)
+  and the client half's styles, described by its `fragment.json`. The host's archive store keeps
   archives by fragment id and hash.
 - **A code id** names the code a supervisor loads: `<fragment id>@<server hash>` for a server
   part (`org.statewalker.hello@3f9c…`), and one per repository version for an app runtime's
   runtime halves.
 - **A repository version** is the set of archives an app runtime has installed. Install, upgrade
   and remove change it; nothing else does.
-- **The shared modules** are what a fragment may import: core.sdk and other fragments' `/api`
-  entries. The host provides them, so an archive never carries a copy.
+- **The shared modules** are what a fragment may import: the core packages and the `/api` entries
+  of the `system.*` fragments. The host provides them, so an archive never carries a copy. It
+  carries the `/api` of any other fragment it uses.
 
 ## Where each half is loaded
 
@@ -120,9 +121,15 @@ The page loads client halves by name. The app runtime lists them; from
       fragments.map(async (fragment) => {
         const { id, client } = fragment as AnyFragment;
         const components = client?.components ?? [];
-        const hash = await this.#clientHash(id);
+        const { hash, styles } = await this.#clientHashes(id);
         return hash
-          ? { id, module: `archives/${id}/${hash}.js`, hash, components }
+          ? {
+              id,
+              module: `archives/${id}/${hash}.js`,
+              hash,
+              ...(styles ? { styles } : {}),
+              components,
+            }
           : { id, module: `fragments/${id}.js`, components };
       }),
     );
@@ -176,11 +183,12 @@ Two things let a host answer from data, without running a fragment:
   // …
   ```
 
-- **The archive's `fragment.json`**: the fragment's id and version, and each half's file, hash and
-  remaining imports. The build writes it, never a person.
+- **The archive's `fragment.json`**: the fragment's id and version, what it requires, its commands
+  with their access levels, its permissions, and each file's hash and remaining imports. The build
+  writes it, never a person ([its fields](../reference/run-time-loading.md#the-manifest)).
 
-**Status: planned.** An `api.json` beside it, with the fragment's commands and their schemas as
-plain JSON.
+**Status: planned.** An `api.json` beside it, with the schemas of the fragment's commands as plain
+JSON.
 
 ## Install, upgrade and remove while the app runs
 
@@ -271,8 +279,8 @@ Installing there needs a catalog that offers more than the application, as the *
 | `declaredContributions(fragment)` | contributions read without running | `packages/core.sdk/src/fragment.ts` | today |
 | `install`, `remove`, `upgrade`, `proposeInstall` | change the overlay | `packages/core.host/src/runtime-cell.ts` | today |
 | `clientModules()`, `clientHalf()` | the page's client halves | `packages/core.host/src/runtime-cell.ts` | today |
-| archive, archive store | id, version, a module and hash per half | `packages/core.host/src/archive-store.ts` | today |
+| archive, archive store | id, version, a file per half and its styles | `packages/core.host/src/archive-store.ts` | today |
 | code id | `<fragment id>@<server hash>` | `packages/core.host.workerd/src/fragment-supervisor.ts` | today |
 | `runtimeSupervisor`, `runtimeWorker` | the supervisors | `packages/core.host.workerd/src/` | today |
-| `fragment.json` | an archive's description | `packages/devkit.app.node/src/archive.ts` | today |
+| `fragment.json` | an archive's description | `packages/core.sdk/src/manifest.ts` | today |
 | `api.json` | commands and schemas as JSON | not built | planned |
