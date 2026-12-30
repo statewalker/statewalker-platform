@@ -11,6 +11,9 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
 | --- | --- | --- | --- |
 | `org.statewalker.build-notebooks/state` | workspace | any |  |
 | `org.statewalker.build/builder` | workspace | any |  |
+| `org.statewalker.build/project-template` | workspace | any |  |
+| `org.statewalker.build/project-template` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 
 **Halves**
@@ -55,11 +58,13 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
   | `runtime` | notebook-kit's runtime module | its build on the CDN (`DEFAULT_RUNTIME`) |
 
 - A nature, "Notebooks": a `notebooks` folder in the project.
-- Its builder's title is translated by the sidecar `org.statewalker.build-notebooks.l10n` (de, fr, ru).
+- Two templates for "New Project…" (`src/templates.ts`). "Dashboard" is a page with a control, a chart and a table over data that a script of the project makes (it is offered where `org.statewalker.scripts` is). "Report" is a text whose figures and tables are computed from a CSV file.
+- Two help pages: how a notebook is written, and where its data comes from.
+- Its texts are translated by the sidecar `org.statewalker.build-notebooks.l10n` (de, fr, ru).
 
 ## Requires
 
-- `@statewalker/fragment.build` (`Builder`, `Build`, `./builder`), `@statewalker/system.files` (`Nature`).
+- `@statewalker/fragment.build` (`Builder`, `Build`, `./builder`), `@statewalker/system.files` (`Nature`), `@statewalker/system.workbench` (`HelpSource`).
 - `@statewalker/notebook-build` (and its peers `@statewalker/webrun-builder`, `@statewalker/webrun-files`, `@statewalker/webrun-modules`), `linkedom`, `markdown-it`. No Node API: it runs on every host.
 - A build that puts packages in the site reaches the CDN from the fragment's server part. With `"packages": "cdn"` the pages do, and on a cross-origin isolated page the CDN must allow it (CORS); esm.sh does.
 
@@ -132,7 +137,7 @@ An application includes it by listing `org.statewalker.build-notebooks` in `Appl
 - `tests/notebooks.test.ts`: Markdown and Notebook Kit notebooks become pages; `npm:` imports go to the CDN; data is copied; the config (CDN, runtime); the nature; an edit rebuilds that notebook alone; a cell that does not compile is its problem at its line, gone when fixed; a removed notebook's page goes; a plain `.htm` copied and removed as itself; a notebook whose page is another file's a problem; when the file that owns a page goes, the next one's page stays.
   The site: the menu follows a new notebook, an edit makes one page; the manifest's title and menu; the index of a site that has none; the modules cells import, and they alone.
 - `tests/page.test.ts`: a page from its text: cells and samples, expressions, `echo` and `run=false`, diagrams, the outline, the styles, an error's line.
-- `tests/contract.test.ts`: the fragment contributes its adapter, its builder and its nature, its state in its instance; its runtime half carries no compiler. `tests/l10n.test.ts`: the sidecar.
+- `tests/contract.test.ts`: the fragment contributes its adapter, its builder, its templates, its help and its nature, its state in its instance; its runtime half carries no compiler. `tests/l10n.test.ts`: the sidecar.
 - `tests/workerd.test.ts`: under `workerd serve`, with Notebook Kit's HTML parsed through linkedom in the Worker.
 - `tests/browser.test.ts`: in a headless Chromium page, which runs a built cell.
 
@@ -143,6 +148,6 @@ An application includes it by listing `org.statewalker.build-notebooks` in `Appl
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files), [`system.workbench`](../system.workbench).
 - Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

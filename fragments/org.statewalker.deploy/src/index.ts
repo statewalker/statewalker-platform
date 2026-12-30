@@ -11,12 +11,13 @@ import {
   isChangeEvent,
   type Mount,
   Projects,
+  provide,
   Views,
 } from "@statewalker/core.sdk";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { ProjectFiles, StorageTypes } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import {
   Deploy,
   DeploymentImported,
@@ -51,6 +52,7 @@ import {
   whose,
 } from "./deployments.js";
 import { exportTo, isTaken } from "./export.js";
+import { deployHelp } from "./help.js";
 import { TooLarge } from "./release.js";
 import type { server } from "./server.js";
 import { deploymentStorage, Instances, type InstancesApi, specOf } from "./storage.js";
@@ -123,6 +125,7 @@ export default defineFragment({
     };
   },
   contributes: [
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => deployHelp }) }),
     adapter<InstancesApi, typeof server>(Instances, (f) => {
       const runtime = f.asRuntime();
       return {

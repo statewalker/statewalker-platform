@@ -37,7 +37,6 @@ import {
   ListVariables,
   ListVersions,
   MAX_SOURCES,
-  NewProject,
   QueryData,
   ReadBlob,
   ReadGrant,
@@ -71,7 +70,6 @@ import { followSchedules, limits } from "./following.js";
 import { folderOf, type ScriptGrant } from "./grant.js";
 import { GUIDE } from "./guide.js";
 import { madeBy } from "./loaders.js";
-import { newProject } from "./new-project.js";
 import { pageOf, withPage } from "./page.js";
 import { offeredCommands, secretKey } from "./platform.js";
 import { nextRun, withSchedule } from "./schedules.js";
@@ -407,9 +405,6 @@ export const commands = (): Contribution[] => [
     },
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
   ),
-  command(NewProject, newProject, {
-    menu: [{ menu: "file", group: "new", order: 5, icon: "square-terminal" }],
-  }),
   command(ReadGuide, async () => ({ guide: GUIDE })),
   command(ListVariables, async (ctx, { project }) => {
     const { scripts } = await scriptsOf(ctx, ListVariables, project);

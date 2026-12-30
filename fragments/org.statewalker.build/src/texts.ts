@@ -40,3 +40,12 @@ export const NOTICES = {
   // the job of a chain (what is derived from a project's files) that takes long
   "chain.title": "Read the files of {project}",
 } as const;
+
+/** The dialog of a new project. */
+export const NEW_PROJECT = {
+  "new.title": "New project",
+  "new.name": "Name",
+  "new.template": "Start from",
+  "new.ok": "Create",
+  "new.cancel": "Cancel",
+} as const;

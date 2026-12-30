@@ -317,6 +317,10 @@ async function onThePage(page: Page, preview: string) {
   await editAndRun(page);
   await runTests(page);
   await notebooks(page);
+  await dashboard(page);
+  console.log(
+    "   a dashboard from its template, deployed, then changed: the deployment is as it was",
+  );
 }
 
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
@@ -591,6 +595,66 @@ const onPhone = (last: "Scripts" | "Data" | "Variables and grant") => async (pag
 };
 const PHONE = { width: 390, height: 800 };
 
+/** On a phone: a dashboard from its template, deployed, and opened from the view of the
+ * deployments. */
+const deployedOnPhone = async (page: Page) => {
+  const run = commandOn(page);
+  const made = run("org.statewalker.build/new-project", {});
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("sales");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await made;
+  await run("org.statewalker.deploy/deploy", { project: "sales" });
+  await page.getByText("Release 1 ·").waitFor();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  await site.locator("svg[class^=plot]").first().waitFor({ timeout: 60_000 });
+  const widths = await site
+    .locator("html")
+    .evaluate((html) => [html.scrollWidth, html.clientWidth] as const);
+  if (widths[0] > widths[1]) throw new Error(`The dashboard is ${widths[0]} px of ${widths[1]}`);
+  await page.waitForTimeout(500);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (wide > 0) throw new Error(`The page is ${wide} px wider than the phone`);
+};
+
+const askNewProject = async (page: Page) => {
+  for (const name of ["File", "New", "New Project…"])
+    await page.getByRole("menuitem", { name, exact: true }).click();
+};
+
+/** The spec's scenario by clicks (statewalker/statewalker-root#1158): a dashboard from its template,
+ * its page seen, deployed, then changed: the deployment is as it was. */
+async function dashboard(page: Page) {
+  const run = commandOn(page);
+  await askNewProject(page);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("sales");
+  await dialog.getByLabel("Start from").click();
+  await page.getByRole("option", { name: /^Dashboard/ }).click();
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await page
+    .locator(".dv-tab")
+    .filter({ hasText: /sales\/index\.md/ })
+    .last()
+    .waitFor({ timeout: 90_000 });
+  await run("org.statewalker.deploy/deploy", { project: "sales" });
+  const uri = "resource://notes/sales";
+  const { text } = await run("system.files/read", { uri: `${uri}/index.md` });
+  await run("system.files/write", {
+    uri: `${uri}/index.md`,
+    text: text.replace("# Sales", "# Sales, in work"),
+  });
+  const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  const shows = (name: string) =>
+    site.getByRole("heading", { name, exact: true }).waitFor({ timeout: 60_000 });
+  await run("org.statewalker.preview/show", { project: "sales" });
+  await shows("Sales, in work");
+  await run("org.statewalker.deploy/open", { deployment: "sales" });
+  await shows("Sales");
+  return site;
+}
+
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if (command === "serve") await serve(app, kind, Number(port));
 else if (command === "browser" || command === "node") {
@@ -709,6 +773,26 @@ else if (command === "browser" || command === "node") {
     { name: "10-scripts-phone", viewport: PHONE, act: onPhone("Scripts") },
     { name: "11-data-phone", viewport: PHONE, act: onPhone("Data") },
     { name: "12-access-phone", viewport: PHONE, act: onPhone("Variables and grant") },
+    // a new project: the templates it can start from
+    {
+      name: "14-new-project",
+      act: async (page) => {
+        await askNewProject(page);
+        await page.getByRole("dialog").getByLabel("Name").waitFor();
+        await page.waitForTimeout(500);
+      },
+    },
+    // the dashboard of the template as it is, deployed
+    {
+      name: "15-dashboard",
+      act: async (page) => {
+        const site = await dashboard(page);
+        await site.getByText("orders brought").waitFor();
+        await site.locator("figure svg, svg[class^=plot]").first().waitFor({ timeout: 60_000 });
+        await page.waitForTimeout(1500);
+      },
+    },
+    { name: "16-deployed-phone", viewport: PHONE, act: deployedOnPhone },
   ];
   // all of them, or those whose name holds `kind`
   await pageScreenshots(app, process.argv[3] ? shots.filter((s) => s.name.includes(kind)) : shots);

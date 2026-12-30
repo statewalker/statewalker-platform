@@ -72,22 +72,35 @@
     "@statewalker/webrun-files-rpc": "catalog:"
   },
   "devDependencies": {
+    "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/cellb": "catalog:platform",
     "@statewalker/core.host": "workspace:^",
+    "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
+    "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/devkit.app.node": "workspace:^",
     "@statewalker/fragment.build-bundle": "workspace:^",
     "@statewalker/fragment.build-notebooks": "workspace:^",
+    "@statewalker/webrun-files-sqlite": "catalog:",
+    "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "esbuild-wasm": "catalog:",
+    "playwright-core": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "rimraf": "catalog:",
+    "tailwindcss": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "workerd": "catalog:",
     "wrangler": "catalog:"
   },
-  "sideEffects": false
+  "sideEffects": [
+    "./tests/hosts/**"
+  ]
 }
