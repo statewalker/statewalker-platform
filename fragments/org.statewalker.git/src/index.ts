@@ -15,7 +15,7 @@ import { fileStatus } from "./file-status.js";
 import { remoteCommands } from "./remotes.js";
 import { answerLent, gitWork } from "./repositories.js";
 import { gitServer } from "./serving.js";
-import { closingUnused, versionFolders } from "./version-folders.js";
+import { closingVersions, versionFolders } from "./version-folders.js";
 import { fileBaselines, fileVersions } from "./versions.js";
 import { views } from "./views.js";
 
@@ -73,5 +73,5 @@ export default defineFragment({
     }),
   ],
   // the versions open as folders that nobody reads are closed
-  start: closingUnused,
+  start: closingVersions,
 });

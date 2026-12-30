@@ -2528,7 +2528,6 @@ export class RuntimeCell {
   async removeMount(name: string, caller?: string) {
     await this.#ready();
     this.#mountChange(caller, this.#ws.mounts().find((m) => m.name === name)?.options);
-    this.#dropShown(name);
     if (this.#userMounts().some((m) => m.name === name)) {
       this.#profileWrite(caller);
       const mounts = await this.#readMounts();
@@ -2538,6 +2537,7 @@ export class RuntimeCell {
       config.mounts = config.mounts.filter((p) => nameOf(p) !== name);
       this.kv.put("config", config);
     }
+    this.#dropShown(name); // once it is sure to leave
     this.#ws.removeMount(name);
     return this.#allMounts();
   }

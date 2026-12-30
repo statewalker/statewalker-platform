@@ -2,19 +2,22 @@
 // commit's, as the git CLI says; nobody writes in it, nor sees more in it than in the repository.
 
 import { execFileSync } from "node:child_process";
-import { rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import compare from "@statewalker/fragment.compare";
 import { ReadSide } from "@statewalker/fragment.compare/api";
 import {
+  Delete,
   EditMount,
   FileActionsFor,
   FilesInfo,
   FindFiles,
   ListFiles,
   ListStorageTypes,
+  Mount,
   Projects,
   ReadFile,
+  Rename,
   Unmount,
   WriteFile,
 } from "@statewalker/system.files/api";
@@ -48,6 +51,15 @@ function repository(dir = folder()) {
 const onDisk = (root: string, name = "doc") => ({ name, files: { backend: "node", root } });
 const mounts = async (h: Awaited<ReturnType<typeof start>>, who = h.alice) =>
   (await h.ok<Listed>(who, ListFiles, {})).entries.map((e) => e.uri);
+/** The versions mounted, wherever they are. */
+const gitMounts = async (h: Awaited<ReturnType<typeof start>>) => {
+  const { value } = await h.call<{ mounts: { mountPoint?: string; shows?: object }[] }>(
+    h.alice,
+    "describe",
+    [],
+  );
+  return value?.mounts.filter((m) => m.shows).map((m) => `resource://${m.mountPoint}`);
+};
 
 test("a commit, a branch or a tag opens as a folder beside the repository's, with that commit's files", async () => {
   const { dir, first } = repository();
@@ -108,7 +120,8 @@ test("nobody writes in a version, the owner neither", async () => {
 
 test("a version shows a member no more than the repository's folder does", async () => {
   const { dir } = repository();
-  const { h, alice, bob, agent, ok, run } = await start([onDisk(dir)]);
+  const at = await start([onDisk(dir)]);
+  const { h, alice, bob, agent, ok, run } = at;
   await h.api("runtime", RT, "setRules", [
     { path: "resource://doc/secret", mode: "hidden", user: "bob" },
   ]);
@@ -127,7 +140,44 @@ test("a version shows a member no more than the repository's folder does", async
   ]);
   expect((await run(bob, ReadFile, { uri: `${uri}/a.md` })).status).toBe(404);
   expect((await run(bob, CloseVersion, { uri })).status).toBe(404);
+  // the runtime tells of its mounts: not of what the commit says
+  await ok(alice, FilesInfo, { uris: [uri] });
+  const told = JSON.stringify((await at.call(bob, "describe", [])).value);
+  expect(told).toContain("git-version");
+  expect(told).not.toMatch(/first|Cli/);
   await ok(alice, CloseVersion, { uri });
+});
+
+test("an unmount that is refused leaves the versions open", async () => {
+  const { dir } = repository();
+  const at = await start(["p"]);
+  const { alice, bob, ok, run } = at;
+  await ok(alice, Mount, { name: "doc", backend: "node", root: dir });
+  const { uri } = await ok<Opened>(alice, OpenVersion, { project: "doc", version: "v1" });
+  expect((await run(bob, Unmount, { name: "doc", confirm: false })).status).toBe(403);
+  expect(await mounts(at)).toContain(uri);
+  await ok(alice, Unmount, { name: "doc", confirm: false });
+  expect(await mounts(at)).toEqual(["resource://p"]);
+});
+
+test("the versions of a repository in a folder go when it, or one above it, is moved or deleted", async () => {
+  const top = folder();
+  for (const name of ["work/site", "other"]) {
+    mkdirSync(join(top, name), { recursive: true });
+    repository(join(top, name));
+  }
+  const at = await start([onDisk(top, "p")]);
+  const { alice, ok } = at;
+  const open = (project: string) => ok<Opened>(alice, OpenVersion, { project, version: "v1" });
+  const site = await open("resource://p/work/site");
+  const other = await open("resource://p/other");
+  await ok(alice, WriteFile, { uri: "resource://p/work/site/a.md", text: "four\n" });
+  await ok(alice, Rename, { uri: "resource://p/work", name: "moved" });
+  await vi.waitFor(async () => expect(await gitMounts(at)).toEqual([other.uri]));
+  expect(site.uri).not.toBe(other.uri);
+  await open("resource://p/moved/site");
+  await ok(alice, Delete, { uri: "resource://p/other", confirm: false });
+  await vi.waitFor(async () => expect(await gitMounts(at)).toHaveLength(1));
 });
 
 test("a repository in a folder has its versions beside that folder", async () => {
