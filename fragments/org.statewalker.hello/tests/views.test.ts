@@ -90,6 +90,16 @@ test("the open view reloads on a greeting by the server part's Workflow, across 
   await tab.until(() => tab.model(surfaceId).count === "Greetings so far: 1", 20_000);
 }, 60_000);
 
+test("a greeting later survives a restart of the server part while its Workflow waits", async () => {
+  const { app, surfaceId } = await opened();
+  await app.run(GreetLater, { name: "Lin", seconds: 2 });
+  // the run has reached the server part by now, and must reach it anew
+  await new Promise((done) => setTimeout(done, 500));
+  app.sleep();
+  const tab = new Subscriber("tab-2", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.count === "Greetings so far: 1", 20_000);
+}, 60_000);
+
 test("a greeting later shows its job in the view, for the member who asked alone", async () => {
   const { tab, surfaceId } = await opened();
   await tab.write(surfaceId, "/name", "Lin");

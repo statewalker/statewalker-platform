@@ -327,8 +327,7 @@ export function fragmentWorkflowClass(
       if (!opened?.code)
         throw new Error(`Instance ${event.instanceId} is not a loaded fragment's Workflow`);
       const { appRuntime, fragment, workflow, code, job } = opened;
-      const instance = fragmentsOf(this.env as never).getByName(`${appRuntime}/${fragment}`);
-      const host = workflowHost(instance, opened);
+      const host = workflowHost(fragmentsOf(this.env as never), opened);
       let runner: ReturnType<ReturnType<Loader["get"]>["getEntrypoint"]>;
       try {
         const archive = await readArchive(this.env, code.owner, fragment, code.archive);
