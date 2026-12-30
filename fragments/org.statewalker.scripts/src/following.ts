@@ -12,6 +12,7 @@ import {
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { ProblemsChanged } from "@statewalker/fragment.build/api";
 import { PageChanged } from "@statewalker/fragment.preview/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -19,6 +20,7 @@ import {
   DEFAULT_LIMITS,
   ID,
   type Limits,
+  MadeMoved,
   ResumeRuns,
   RunsWait,
   ScheduleFailing,
@@ -30,7 +32,7 @@ import { scriptProjects } from "./commands.js";
 import type { ScriptGrant } from "./grant.js";
 import type { PlatformAsk } from "./harness.js";
 import { answering } from "./page.js";
-import { act, secretsOf } from "./platform.js";
+import { type Asked, act, secretsOf } from "./platform.js";
 import { schedulesOf } from "./schedules.js";
 import { ACTING, ANSWERING, Building, FOLLOWED, SECRETS } from "./scripts.js";
 import type { Followed } from "./server.js";
@@ -81,14 +83,14 @@ export async function answerAsked(op: string, args: unknown[]): Promise<unknown>
   const ctx = ASKED.includes(op) ? asked.get(runtime) : undefined;
   if (!ctx) throw new Error(`Nothing answers "${op}" here`);
   if (op === ACTING) {
-    const [, , grant, ask] = args as [string, string, ScriptGrant, PlatformAsk];
-    return act(ctx, uri, grant, ask);
+    const [, , grant, ask, source] = args as [string, string, ScriptGrant, PlatformAsk, Asked?];
+    return act(ctx, uri, grant, ask, source);
   }
   if (op === SECRETS) {
     const [, , names, quick] = args as [string, string, string[], boolean];
     return secretsOf(ctx, uri, names, quick);
   }
-  if (op === ANSWERING) return answering(ctx, uri);
+  if (op === ANSWERING) return answering(ctx, uri, String(args[2]));
   // an instance left behind by a project that is gone has no schedule of the one there now
   const its = (await buildingOf(ctx.workspace).key(uri)) === args[2];
   return its ? now(ctx, uri) : { triggers: [], limits: await limits(ctx) };
@@ -199,6 +201,8 @@ export function following(
         const { project, version } = event.payload as { project: string; version?: string };
         if (version) pageChanged(project);
       }
+      if (event.change === MadeMoved.id)
+        workspace.publish(ProblemsChanged, event.payload as { project: string });
       if (event.change === ScheduleRan.id) {
         const { project, runs } = event.payload as { project: string; runs: string[] };
         for (const run of runs)

@@ -6,12 +6,16 @@ import {
   ACCESS_PANEL,
   ACCESS_TYPE,
   accessView,
+  ListSources,
   ListVariables,
   ReadGrant,
+  RemoveSource,
   RemoveVariable,
   ScriptsChanged,
   SetGrant,
+  SetSource,
   SetVariable,
+  type SourceKind,
 } from "./api.js";
 import { scriptProjects } from "./commands.js";
 import { type ActionContext, labelsOf, movesOf, word } from "./views.js";
@@ -21,12 +25,15 @@ async function read(ctx: Ctx, wanted?: string): Promise<Record<string, unknown>>
   const projects = (await scriptProjects(ctx)).map(({ uri, name }) => ({ uri, name }));
   const project = (projects.find((p) => p.uri === wanted) ?? projects[0])?.uri;
   const grants = !ctx.caller || ctx.runtime.principal({ caller: ctx.caller }).level === "admin";
-  if (!project)
-    return { projects, project: "", variables: [], folder: "", commands: [], offered: [], grants };
+  if (!project) {
+    const none = { variables: [], sources: [], folder: "", commands: [], offered: [] };
+    return { projects, project: "", ...none, grants };
+  }
   const { variables } = await ctx.runtime.run(ListVariables, { project });
+  const { sources } = await ctx.runtime.run(ListSources, { project });
   const { grant, offered } = await ctx.runtime.run(ReadGrant, { project });
   const { folder = "", commands } = grant;
-  return { projects, project, variables, folder, commands, offered, grants };
+  return { projects, project, variables, sources, folder, commands, offered, grants };
 }
 
 /** Opens (or brings back) the caller's view. */
@@ -66,6 +73,7 @@ export const accessViews = (): Contribution[] => {
         "projects",
         "project",
         "variables",
+        "sources",
         "folder",
         "commands",
         "offered",
@@ -93,6 +101,22 @@ export const accessViews = (): Contribution[] => {
         ),
         remove: acting((ctx, project, { name }) =>
           ctx.runtime.run(RemoveVariable, { project, name: String(name ?? "") }),
+        ),
+        connect: acting((ctx, project, { name, kind, address, protocol, header, key, writes }) =>
+          ctx.runtime.run(SetSource, {
+            project,
+            name: String(name ?? ""),
+            // the command says what it can't be
+            kind: kind as SourceKind,
+            ...(word(address) && { address: word(address) }),
+            ...(kind === "database" && { protocol: protocol as "libsql" }),
+            ...(word(header) && { header: word(header) }),
+            ...(word(key) && { key: word(key) }),
+            writes: writes === true,
+          }),
+        ),
+        disconnect: acting((ctx, project, { name }) =>
+          ctx.runtime.run(RemoveSource, { project, name: String(name ?? "") }),
         ),
         grant: acting((ctx, project, { folder, commands }) =>
           ctx.runtime.run(SetGrant, {

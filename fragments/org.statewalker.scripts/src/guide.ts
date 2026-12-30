@@ -3,7 +3,16 @@
 
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { WriteFile } from "@statewalker/system.files/api";
-import { ID, NewProject, ReadGrant, ReadGuide, RunScript, SetPage, SetSchedule } from "./api.js";
+import {
+  ID,
+  ListSources,
+  NewProject,
+  ReadGrant,
+  ReadGuide,
+  RunScript,
+  SetPage,
+  SetSchedule,
+} from "./api.js";
 
 /** What every session of an agent is told. */
 export const INSTRUCTIONS = `To automate something with code (fetch an address, work over files, keep rows, run every morning, answer requests as a small page), write a script in a project of scripts. Read ${ReadGuide.id} before you write or change one.`;
@@ -36,10 +45,13 @@ What it has:
 - \`files.read(path)\` (a Response or undefined) and \`files.list(folder)\`: the project's files, paths from its folder, no name that begins with a dot.
 - \`files.write(path, value)\`, \`files.delete(path)\` and \`call(commandId, input)\` need the project's grant. ${ReadGrant.id} tells it. Only a person changes it: say what the script needs, and why.
 - \`vars.NAME\`: the project's variables, names in capitals. Only a person sets them, a secret above all: never ask for the value of a secret, never write one in a file. Say which variable to set in the view "Scripts' Variables and Grant". The script must write the name as it is (\`vars.API_KEY\`).
+- \`sources.NAME\`: the project's data sources; ${ListSources.id} tells their names and kinds. Prefer one to a key in a variable. A service has \`fetch(path, init)\`, under its address, with its key added; a database has \`sql(statement, ...values)\` or a template, which answers rows, in its own SQL; a folder has \`read(path)\`, \`list(folder)\`, \`write(path, value)\` and \`delete(path)\`. Only a person connects one, in the same view: say its name, its kind and why, and never ask for its key.
 
 Limits: a run ends after the time that the settings say (a minute by default). Nothing stays in memory between runs: keep it in \`sql\` or \`blobs\`.
 
 A schedule: ${SetSchedule.id} with \`every\`, "15 minutes" or a cron expression of five fields, and \`timeZone\`. The person is asked first. The script then gets {"lastRunAt": …} as its input. Run it by hand before.
 
-A page: a script of the form \`export default async (request: Request, context) => new Response(…)\`, made the project's page with ${SetPage.id}. The project's members open it in the preview; you cannot. Its requests are runs, with their logs and errors.
+A data file: a script named after one makes it. \`data/weather.json.ts\` makes \`data/weather.json\`, which the pages of the project (notebooks above all) read as a file: \`FileAttachment("data/weather.json").json()\`. What it returns is the file, a text, bytes or a Response as they are, anything else as JSON, up to 10 MB. It gets {"lastRunAt": …}, runs when a page needs data that is missing or made by older code, by \`run\`, and by a schedule; a failure keeps the last good data and is a problem. Prefer it to a script that writes the file into the project.
+
+A page: a script of the form \`export default async (request: Request, context) => new Response(…)\`, made the project's page with ${SetPage.id}. The project's members open it in the preview; you cannot. Its requests are runs, with their logs and errors. In a project whose build writes a site (notebooks, a web page), the site's files answer first and the script the rest: a cell reads rows with \`await fetch("/api/rows").then((r) => r.json())\`.
 `;

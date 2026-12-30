@@ -2,7 +2,8 @@
 // of the preview's session origin. The origin is PeerShare's session shell
 // (`@statewalker/fragment.peershare/session`): the page frames its relay and answers every
 // request of it here, reading the project's output folder through the content route as this
-// page's member (`client/serve.ts`), or asking the fragment that answers the project's page itself. A script of ours runs first in the framed page
+// page's member (`client/serve.ts`), and asking the fragment that answers for the project
+// (`PreviewSource`) for what the output has no file for. A script of ours runs first in the framed page
 // (`client/frame.ts`): when a build writes the output, the page loads again where it is, or takes
 // its new style sheets in place, and its console and errors show under it, each at its line of the
 // project's sources (`client/places.ts`).
@@ -64,7 +65,7 @@ interface Model {
   projects?: { uri: string; name: string }[];
   output?: string;
   built?: boolean;
-  /** The page a fragment answers itself, in place of the output. */
+  /** The page a fragment answers itself: every request that the output has no file for. */
   page?: PreviewPage | null;
   session?: string;
   /** The one page it shows, for a file's own view: with it, there is no bar. */
@@ -125,6 +126,9 @@ const readText = async (uri: string) => {
 interface Shown {
   project: string;
   output: string;
+  /** Whether there is an output yet. */
+  built: boolean;
+  /** What answers what the output does not. */
   page?: PreviewPage;
 }
 
@@ -138,6 +142,20 @@ interface Open {
   sent?: boolean;
 }
 const sessions = new Map<string, Open>();
+
+/** The file that answers a request, where the output has none. */
+function answering({ file, files }: PreviewPage, { url, method }: Request): string | undefined {
+  if (method !== "GET" && method !== "HEAD") return file;
+  let path = "";
+  try {
+    path = decodeURIComponent(new URL(url).pathname).slice(1);
+  } catch {
+    // no name of a file
+  }
+  return files && Object.hasOwn(files, path) ? files[path] : file;
+}
+
+const isHtml = (r: Response) => /^text\/html\b/i.test(r.headers.get("content-type") ?? "");
 
 function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
   let s = sessions.get(view);
@@ -154,20 +172,27 @@ function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
         withBreakpoints(code, readText, { ...at, path }, breakpoints()),
     };
     const answer = async (r: Request) => {
-      const { project, page: own, output } = at;
-      if (!own) return serveOutput(read, output, r, isolated, live);
+      const { project, page: own, output, built } = at;
+      const asks = r.method !== "GET" && r.method !== "HEAD";
+      const by = own && answering(own, r);
+      if (!by || (built && !asks)) {
+        const file = await serveOutput(read, output, r, isolated, live);
+        if (!by || file.status !== 404) {
+          if (isHtml(file)) its.sent = false;
+          return file;
+        }
+      }
       const answered = await servePage(
         async (path, init) => {
           if (!page?.request) throw new Error("This page reaches no fragment");
           return page.request(own.fragment, path, init);
         },
-        { project, file: own.file },
+        { project, file: by },
         r,
         isolated,
         live.script,
       );
-      if (/^text\/html\b/i.test(answered.headers.get("content-type") ?? ""))
-        its.sent = r.method !== "GET";
+      if (isHtml(answered)) its.sent = r.method !== "GET";
       return answered;
     };
     const its: Open = { name, shown: at, session: open(name, answer) };
@@ -252,11 +277,16 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
 
   const opened = useRef<Session>(undefined);
   const { project = "", output = "", session: name, only = "" } = m;
-  const { file = "", fragment = "", version: used = "" } = m.page ?? {};
+  const { file, fragment = "", version: used = "" } = m.page ?? {};
+  const files = JSON.stringify(m.page?.files ?? {});
+  const built = m.built !== false;
   // the same page in each model that says so
   const own = useMemo(
-    () => (file ? { file, fragment, version: used } : undefined),
-    [file, fragment, used],
+    () =>
+      file || files !== "{}"
+        ? { ...(file && { file }), files: JSON.parse(files), fragment, version: used }
+        : undefined,
+    [file, files, fragment, used],
   );
   useEffect(() => {
     if (!name || !output) return;
@@ -266,7 +296,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       return;
     }
     let live = true;
-    sessionOf(surfaceId, name, { project, output, ...(own && { page: own }) }, opener)
+    sessionOf(surfaceId, name, { project, output, built, ...(own && { page: own }) }, opener)
       .then((s) => {
         if (!live) return;
         if (opened.current !== s) {
@@ -284,7 +314,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     return () => {
       live = false;
     };
-  }, [surfaceId, name, project, output, own, only]);
+  }, [surfaceId, name, project, output, built, own, only]);
 
   const ask = useCallback(
     (request: FrameRequest) => {
@@ -371,9 +401,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     }
     const timer = setTimeout(() => {
       last.current = { version, styles, own };
-      // what a build writes is not shown while there is a page
-      if (own !== before.own || (version !== before.version && !own)) reload();
-      else if (own) return;
+      if (own !== before.own || version !== before.version) reload();
       else if (!ask({ do: "styles" })) reload();
     }, QUIET);
     return () => clearTimeout(timer);
@@ -417,7 +445,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
   const failures = lines.filter((x) => x.level === "error").length;
   /** Whether there is something to show. */
-  const shows = !!m.page || m.built !== false;
+  const shows = !!m.page?.file || built;
   let body: ReactNode = null;
   if (!m.projects?.length)
     body = (
@@ -425,7 +453,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         {t("view.noprojects", "No project to preview.")}
       </p>
     );
-  else if (m.page?.problem)
+  else if (m.page?.problem && !built)
     body = <p className="p-3 text-muted-foreground text-sm">{m.page.problem}</p>;
   else if (!shows)
     body = m.failed ? null : (

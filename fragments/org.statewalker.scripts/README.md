@@ -27,6 +27,9 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `list-variables` | Scripts: List Variables | read | agent, mcp | `not-found` |
 | `set-variable` | Scripts: Set a Variable | write |  | `not-found`, `still-locked`, `too-many` |
 | `remove-variable` | Scripts: Remove a Variable | write |  | `not-found`, `no-variable` |
+| `list-sources` | Scripts: List Data Sources | read | agent, mcp | `not-found` |
+| `set-source` | Scripts: Connect a Data Source | admin |  | `not-found`, `still-locked`, `bad-source`, `bad-manifest`, `many-sources` |
+| `remove-source` | Scripts: Remove a Data Source | admin |  | `not-found`, `bad-manifest`, `no-source` |
 | `read-grant` | Scripts: Read the Grant | read | agent, mcp | `not-found` |
 | `set-grant` | Scripts: Set the Grant | admin |  | `not-found`, `bad-folder`, `not-offered` |
 | `resume` | Scripts: Run What Waits for a Secret | write |  | `not-found`, `still-locked` |
@@ -60,6 +63,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `system.files/moves` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
+| `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
 
@@ -74,7 +78,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -135,11 +139,30 @@ export default async (request: Request, { sql }: ScriptContext) => {
 ```
 
 - "It answers the project's requests" in the view, `set-page`, or `{ "file": "main.tsx", "on": "http" }` among the triggers of the manifest says which one. A library made for `Request` and `Response` works too: `export default app.fetch` with Hono.
-- **Members open it in the Preview** ("Open the page"), in place of what the project's build writes, on an origin of its own. A version put in use loads the open page again. The page has no public address.
+- **Members open it in the Preview** ("Open the page"), on an origin of its own. A version put in use loads the open page again. The page has no public address.
+- **Beside a site.** Where a build writes pages, as for notebooks, the site's files answer first, and the script gets every address the site has no file for, and every form or other request that sends something. So a cell of a notebook reads the project's rows with `await fetch("/api/notes").then((r) => r.json())`, and a `<form method="post" action="/api/notes">` posts to the script.
+-
 - **Who is answered:** a member who may read the project and the script; anyone else, and an agent, gets a 404. A member who may not write is answered `GET` and `HEAD`, and a 403 for anything else, as a form that posts.
 - **What the script gets** is what the page sent: its address, method, headers and body. Never the member's token, a cookie, their address or their browser's own headers. Cookies that it sets are dropped.
 - An answer comes whole, at most 10 MB, within the longest run of a script: nothing is streamed, and there are no WebSockets. Six requests of a project are answered at a time; the others wait.
 - **Each request is a run**, with who asked, its log and its error; of those, the last 500 are kept. A script that fails answers 500 with the error and its place.
+
+**Data files.** A script named after a data file makes that file, so `data/weather.json.ts` makes `data/weather.json`:
+
+```ts
+// a notebook of the project reads it: FileAttachment("data/weather.json").json()
+export default async ({ lastRunAt }: { lastRunAt: number | null }) =>
+  (await fetch("https://api.example.org/weather?city=Paris")).json();
+```
+
+- **The name says which file**, by a known extension of data before `.ts`, `.js` and the like: `json`, `geojson`, `csv`, `tsv`, `txt`, `md`, `xml`, `yaml`, `svg`, `png`, `jpg`, `webp`, `pdf`, `mp4`, `zip`, `parquet`, `arrow`, `sqlite`, `xlsx`, `bin` and their relatives. It has that extension's content type.
+- **What it returns is the file:** a text, bytes, a `Blob` or a `Response` as they are, anything else as JSON, at most 10 MB. Nothing, or a `Response` that is not a success, is a failure. It is given `{ lastRunAt }`, when the data was made last (ms), `null` for never.
+- **When it runs:** when a page of the project asks for the file and there is none, or its code (its own files and the packages) changed since; when someone runs it; and by its schedule, as any script. A copied project and a build run nothing.
+- **When it fails,** the pages keep the last good data, and Problems tells why. The same code is tried again half a minute later at the soonest. With no data yet, the page is answered 500 with the error.
+- **How old it is:** the answer has `last-modified`, when the data was made, and `x-data`, `ok` or `failed` when a run since then failed: `(await fetch("data/weather.json")).headers.get("last-modified")`. A page reads the data when it loads; one that stays open asks again by itself if it wants to follow it.
+- **Where it is:** a blob of the project's data, `made/data/weather.json`, never a file of the project. So a refresh is no change in git and builds nothing, and other scripts read it with `blobs.get`. The script's source is not among what a build publishes.
+- **A file of the project goes first:** where `data/weather.json` exists, the script is not used, and Problems says so. Of two scripts for one file the first by name is used, and Problems names the other.
+- **Who is answered** is as for the page: a member who may read the project and the script.
 
 **What scripts keep.** A script's second argument is the project's own database and blobs, shared by all its scripts:
 
@@ -187,11 +210,33 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
 - **A locked secret.** The vault opens on the owner's page alone. A run by hand is then refused, with the reason. A scheduled run waits (`waiting`): the owner is told once, on their open page, with a button that unlocks the vault and runs what waits. It also goes on at its next time once the vault is open.
 - **Whoever may change a project's scripts uses its grant and its variables, secrets included.** Give them to a project whose writers you trust with them.
 
+**Data sources: a service, a database, a folder, by name.** A project names what its scripts read, and an administrator says in each place what the name stands for:
+
+```ts
+import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (city: string, { sources }: ScriptContext) => {
+  const { weather, shop, media } = sources;
+  const today = await weather.fetch(`today?city=${city}`); // a Response, the key added
+  const orders = await shop.sql`select * from orders where city = ${city}`; // rows
+  await media.write("weather.json", await today.text());
+  return orders.length;
+};
+```
+
+- **A web service** has an address and, if it needs one, a key. `fetch(path, init)` asks for a path under that address and for no other, also after a redirect. The key is sent as `Authorization: Bearer`, or as it is in the header you name. A script only reads (GET, HEAD) unless the source lets it send. An answer has at most 10 MB and comes whole.
+- **A SQL database** is asked over HTTP, with `sql(statement, ...values)` or a template, in its own SQL: libSQL (Turso), Cloudflare D1 (its REST address, `…/accounts/<id>/d1/database/<id>`) or Postgres at Neon, whose key is the connection string. What a statement may do is what the token allows: give a token that only reads where that is enough. The requests follow each protocol's documentation and are tested against stand-ins, not against a live account.
+- **A folder** of any storage mounted here, `resource://…`, has `read`, `list`, `write` and `delete`, as `files` has, and is only read unless the source lets scripts write. The administrator who connects it opens all of it but the names that begin with a dot: path rules do not narrow it.
+- **The key** is in the owner's vault. The platform does the asking, so the key never enters the script's Worker, and it is hidden in the message of a refusal. A service that answers its own key tells it to the script.
+- **Where it is kept.** The project's manifest has names and kinds alone (`scripts.sources`), so they go with it to git and to a copy. The addresses and the keys stay here: a copied project names its sources and has none connected. Another address takes its key anew.
+- Only an administrator connects or removes one, with the view "Variables and grant" or `set-source`, and never an agent. Members and agents see names, kinds and whether each is connected. What a run sends or writes through one is in its log and counts among its 1000 acts.
+- A locked vault holds a run as a secret does, for the sources that its files name. Whoever may change the scripts uses the sources.
+
 **Agents.** The assistant's agents, and outside agents over MCP, have the commands people have: they list, run and stop scripts, read runs and their logs, query and change the data, set schedules, the page and the version in use.
 
 - `guide` tells how a script is written, built, run and corrected. The assistant names it in every session.
 - The owner's agent policy decides as for every command: reads run, writes ask, unless the owner chose otherwise. **`set-schedule` asks also where writes are allowed**, since a schedule goes on by itself; "Allow" for that very command, in the settings, ends the question.
-- Not for agents: the grant, setting or removing a variable, erasing all the data, going on with runs that wait. They read which variables there are, never a secret's value.
+- Not for agents: the grant, connecting or removing a data source, setting or removing a variable, erasing all the data, going on with runs that wait. They read which variables there are, never a secret's value.
 - A script that an agent writes runs with the project's grant and variables, as one that a person writes. Leave writes and `run` to be asked about where that matters.
 - A run says which agent started it, beside the person it did so for.
 
@@ -250,8 +295,10 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/runner.test.ts` (inside workerd): a run stopped or over its time does nothing more.
 - `tests/data.test.ts` (inside workerd): rows and blobs through scripts and commands; a batch applied whole or not at all; the platform's names refused; who may read and change; the export, the import and the erasure. `tests/statements.test.ts`: what a statement names and whether it only reads.
 - `tests/access.test.ts` (inside workerd): what is refused without a grant and with one, dot names, paths that leave the project, a hidden file; who changes the grant; a secret that is told nowhere. `tests/waiting.test.ts`: a scheduled run that waits for a locked secret, and how it goes on; `tests/told.test.ts`: who is told.
+- `tests/sources.test.ts`: what each kind of data source is asked, and inside workerd, scripts that use the three by name; the key told nowhere; who connects one; a copied project.
 - `tests/versions.test.ts` (inside workerd): going back, deploying by hand, a run that finishes on its version, how many are kept, the git commit.
 - `tests/scheduled.test.ts` (inside workerd, on a clock the test sets): a schedule due, missed, still running, failing, paused and removed. `tests/schedules.test.ts`: when it comes next, in summer and winter time.
+- `tests/loaders.test.ts` (inside workerd): data files made when first asked for, kept, made anew by a schedule, by hand and by new code; a failure; who may read them; two scripts for one file.
 - `tests/page.test.ts` (inside workerd): a form that posts, what the script gets of a request, who is answered, an error, many requests at once, and the Preview that follows the version in use.
 - `tests/sleep.test.ts` (inside workerd): the runs and their logs are there after the instance slept.
 - `tests/views.test.ts` (inside workerd): the views show a member the runs and the data, and what changed.

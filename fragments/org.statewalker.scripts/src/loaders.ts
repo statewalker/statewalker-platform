@@ -1,0 +1,96 @@
+// Scripts that make a data file (statewalker/statewalker-root#1162): `data/weather.json.ts` makes
+// `data/weather.json`. What it returns is kept as a blob of the project's data, never written among
+// the sources, and answers the pages that read the file. Which file, and of what type, its name says.
+
+/** The types of the data that a script's name may promise, by extension. */
+const TYPES: Record<string, string> = {
+  json: "application/json",
+  geojson: "application/geo+json",
+  topojson: "application/json",
+  jsonl: "application/x-ndjson",
+  ndjson: "application/x-ndjson",
+  csv: "text/csv; charset=utf-8",
+  tsv: "text/tab-separated-values; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  md: "text/markdown; charset=utf-8",
+  xml: "application/xml",
+  yaml: "application/yaml",
+  yml: "application/yaml",
+  ics: "text/calendar; charset=utf-8",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  pdf: "application/pdf",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  zip: "application/zip",
+  parquet: "application/vnd.apache.parquet",
+  arrow: "application/vnd.apache.arrow.file",
+  sqlite: "application/vnd.sqlite3",
+  db: "application/vnd.sqlite3",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  bin: "application/octet-stream",
+};
+
+/** The data file that the script `path` makes, by its name; undefined for any other script. */
+export function madeBy(path: string): string | undefined {
+  const made = /^(.*[^/.][^/]*\.([a-z0-9]+))\.[cm]?[jt]sx?$/i.exec(path);
+  return made?.[2] && Object.hasOwn(TYPES, made[2].toLowerCase()) ? made[1] : undefined;
+}
+
+export const typeOf = (path: string): string =>
+  TYPES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream";
+
+/** The key of the blob that holds the data file `path`. */
+export const madeKey = (path: string): string => `made/${path}`;
+
+/** What is kept of a data file beside its bytes. */
+export interface Made {
+  /** When the script that made it started (ms), how many bytes it is, and the code that made it. */
+  at?: number;
+  bytes?: number;
+  code?: string;
+  /** The last run since, which failed: the data is the one before it. */
+  failed?: { at: number; code: string; message: string; path?: string; line?: number };
+}
+
+/** A script that did not make its data file, for the Problems view. */
+export interface MadeProblem {
+  file: string;
+  message: string;
+  path?: string;
+  line?: number;
+}
+
+/** Why a script's data is not used: `other`, first by name, makes it too. */
+export const usedFirst = (other: string, made: string): string =>
+  `${other} makes ${made} too: that one is used`;
+
+/** The scripts whose data file another one makes, or is a file of the project: the first by name
+ * makes it, and a file of the project goes before both. */
+export async function clashes(
+  scripts: readonly string[],
+  exists: (path: string) => Promise<boolean>,
+): Promise<{ path: string; message: string }[]> {
+  const by = new Map<string, string>();
+  const found: { path: string; message: string }[] = [];
+  for (const path of scripts) {
+    const made = madeBy(path);
+    if (!made) continue;
+    const other = by.get(made);
+    if (other) found.push({ path, message: usedFirst(other, made) });
+    else by.set(made, path);
+    if (await exists(made))
+      found.push({
+        path,
+        message: `${made} is a file of the project: it is used, not this script`,
+      });
+  }
+  return found;
+}

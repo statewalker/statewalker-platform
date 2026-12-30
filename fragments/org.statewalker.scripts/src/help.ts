@@ -60,6 +60,18 @@ The members of this workspace open the page, and nobody else: it has no public a
       commands: [ShowScripts.id],
     },
     {
+      id: "made",
+      group: "scripts",
+      order: 35,
+      title: "A script as a data file",
+      text: `A script named after a data file makes that file: \`data/weather.json.ts\` makes \`data/weather.json\`. A notebook reads it as any other file, with \`FileAttachment("data/weather.json")\`.
+
+What the function returns is the file: a text, bytes or a \`Response\` as they are, anything else as JSON. It runs when a page asks for data that is not there or that older code made, when you run it, and by its schedule. When it fails, pages keep the last good data and Problems tells why.`,
+      keywords: ["data loader", "notebook", "json", "csv", "FileAttachment", "refresh"],
+      views: [SCRIPTS_TYPE],
+      commands: [ShowScripts.id],
+    },
+    {
       id: "data",
       group: "scripts",
       order: 40,
@@ -82,9 +94,20 @@ The members of this workspace open the page, and nobody else: it has no public a
 
 - **Variables** are read as \`vars.NAME\`. A **secret** is kept in the owner's vault, never in the project.
 - An administrator can let the scripts write in one folder, and run the commands ticked.
+- A **data source** is a web service, a SQL database or a folder of a storage, which scripts use as \`sources.NAME\`. An administrator connects it, and its key reaches no script.
 
-Whoever may change the scripts uses all of this, secrets included. An agent can write and run scripts, but it can't change the variables or the grant, and it asks before it sets a schedule.`,
-      keywords: ["secret", "key", "password", "vault", "permission", "agent", "environment"],
+Whoever may change the scripts uses all of this, secrets included. An agent can write and run scripts, but it can't change the variables, the data sources or the grant, and it asks before it sets a schedule.`,
+      keywords: [
+        "secret",
+        "key",
+        "password",
+        "vault",
+        "permission",
+        "agent",
+        "environment",
+        "database",
+        "api",
+      ],
       views: [ACCESS_TYPE],
       commands: [ShowAccess.id],
     },

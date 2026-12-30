@@ -15,13 +15,21 @@ const commands = Object.values(api).filter(
 
 test("the fragment is its api's ID; every command is under it; which ones agents have", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands).toHaveLength(30);
+  expect(commands).toHaveLength(33);
   for (const c of commands) expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
   // a person's alone: the grant, the variables, erasing all data, and what a view does
   const people = commands.filter((c) => !c.expose).map((c) => c.id.slice(api.ID.length + 1));
   expect(people.sort()).toEqual(
     [
-      ...["set-grant", "set-variable", "remove-variable", "erase-data", "resume"],
+      ...[
+        "set-grant",
+        "set-variable",
+        "remove-variable",
+        "set-source",
+        "remove-source",
+        "erase-data",
+        "resume",
+      ],
       ...["run-file", "show", "show-data", "show-access"],
     ].sort(),
   );
@@ -30,7 +38,7 @@ test("the fragment is its api's ID; every command is under it; which ones agents
   expect(api.RunScript.access).toBe("write");
   expect(api.StopRun.access).toBe("write");
   // an administrator's alone
-  expect(api.SetGrant.access).toBe("admin");
+  for (const c of [api.SetGrant, api.SetSource, api.RemoveSource]) expect(c.access).toBe("admin");
   // reading the data and changing it are two commands
   expect(api.QueryData.access).toBe("read");
   for (const c of [
@@ -69,6 +77,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "adapter",
     "adapter",
     "adapter",
+    "adapter",
     ...commands.map(() => "command"),
     "viewType",
     "viewType",
@@ -84,10 +93,11 @@ test("the runtime half stands alone; the package pairs it with its server part",
       ...["alarm", "follow", "told", "turn"],
       ...["resume", "resumeNow", "toldWaiting"],
       ...["grant", "setGrant", "variables", "setVariable", "removeVariable"],
+      ...["sources", "setSource"],
       // the data instance's
       ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "tablesOf"],
       // the main one's, over the others
-      ...["eraseOf", "copyOf", "keyOf", "moved", "used"],
+      ...["eraseOf", "copyOf", "keyOf", "moved", "used", "load", "notMade"],
       ...["export", "import"],
     ].sort(),
   );

@@ -4,6 +4,7 @@
 import { adapterToken, type ProjectManifest } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type Deploy, ID, type Limits, type ScriptsState, type ScriptsVersion } from "./api.js";
+import type { MadeProblem } from "./loaders.js";
 import type { BuildScripts } from "./pipeline.js";
 import type { Trigger } from "./schedules.js";
 
@@ -51,6 +52,8 @@ export interface BuildingApi {
   build(uri: string, deploy: () => Promise<Deploy>): BuildScripts;
   /** What it built last, and that it was from the files of `commit`. */
   versions(uri: string): Promise<ScriptsVersion[]>;
+  /** The scripts whose data file was not made. */
+  notMade(uri: string): Promise<MadeProblem[]>;
   follow(uri: string, now: { triggers: Trigger[]; limits: Limits }): Promise<void>;
   told(uri: string, file: string): Promise<void>;
   /** Waits for a run's end, which keeps its instance awake. */

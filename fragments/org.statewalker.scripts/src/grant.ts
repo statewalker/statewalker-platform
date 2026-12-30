@@ -2,10 +2,17 @@
 // statewalker-root#1143, points 16 and 17): write in one folder of the project, and run the commands
 // named. Nothing until an administrator grants it. A path that a script names is checked here.
 
-/** The names in capitals that the files of `file`, a script, write: `kept` is a version's, by script
- * (JSON). None for a version built before they were kept: it runs, and gets no secret. */
-export const namedIn = (kept: string | undefined, file: string): string[] =>
-  (kept && (JSON.parse(kept) as Record<string, string[]>)[file]) || [];
+/** What the build noted of a version's scripts, by script: the names in capitals that its files
+ * write, and what its files were. `kept` is the version's (JSON). A version built before they were
+ * noted has none, and one before the codes has its words alone: it runs, and gets the secrets that
+ * are noted. */
+export function notesIn(kept: string | undefined): {
+  words: Record<string, string[]>;
+  codes: Record<string, string>;
+} {
+  const notes = kept ? JSON.parse(kept) : {};
+  return notes.codes ? notes : { words: notes, codes: {} };
+}
 
 /** What the owner lets the scripts of a project do. */
 export interface ScriptGrant {
