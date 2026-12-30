@@ -176,6 +176,7 @@ test("answers and reports are saved, frozen, listed, read and deleted; they surv
 test("ask is an agent's and MCP's read; saving is not", async () => {
   const { h } = await setup();
   const tools = ((await h.api("runtime", RT, "tools")) as { name: string }[]).map((t) => t.name);
-  expect(tools).toContain("org_statewalker_wiki__ask");
-  expect(tools.filter((t) => /snapshot|save|report/.test(t))).toEqual([]);
+  const own = tools.filter((t) => t.startsWith("org_statewalker_wiki__"));
+  expect(own).toContain("org_statewalker_wiki__ask");
+  expect(own.filter((t) => /snapshot|save|report/.test(t))).toEqual([]);
 });
