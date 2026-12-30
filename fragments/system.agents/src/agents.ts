@@ -26,7 +26,6 @@ import {
   type AgentsStatus,
   type AgentTurnHost,
   ID,
-  type ModelUse,
   VAULT_KEY,
 } from "./api.js";
 import {
@@ -39,6 +38,7 @@ import {
 } from "./host.js";
 import type { HarnessAnswer, HarnessApi, HarnessCall } from "./server.js";
 import { SECRET } from "./vars.js";
+import { cancelTurn, RUNNING, UNIT_COST, useOf, watchTurn } from "./watch.js";
 
 /** What the owner's provider kinds speak, and their defaults. */
 const PROVIDERS = {
@@ -61,6 +61,8 @@ const SCRATCH = "assistant";
 const POLL_MS = 150;
 /** A turn followed longer than this is left running and reported. */
 const TURN_MS = 10 * 60_000;
+/** How often a turn left running is read, to count it (ms). */
+const WATCH_MS = 5_000;
 
 const ROLES: Record<AgentMember["level"], HarnessRole> = {
   admin: "owner",
@@ -130,7 +132,6 @@ export async function ownerKey(workspace: Workspace): Promise<string | undefined
 }
 
 /** The turn statuses that are still going. */
-const RUNNING = new Set(["queued", "running"]);
 
 // biome-ignore lint/suspicious/noExplicitAny: the harness's items, as JSON
 type Item = any;
@@ -189,22 +190,12 @@ function eventsOf(items: Item[], at: number): AgentEvent[] {
     .filter((e): e is AgentEvent => !!e);
 }
 
-/** What a turn used so far, as the harness totals its requests. */
-const useOf = (turn: Item): ModelUse => {
-  const u = turn.usage ?? {};
-  const cached = Number(u.cached_tokens) || 0;
-  return {
-    input: (Number(u.input_tokens) || 0) + cached,
-    output: Number(u.output_tokens) || 0,
-    cached,
-    requests: Number(u.requests) || 0,
-  };
-};
-
 /** A member's turn as it is followed: their token, the owner's model it runs on and the monthly
  * limit it stops at. */
 interface Followed {
   token: string;
+  /** Their harness workspace, for another token when the turn outlives this one. */
+  ws: string;
   model: string;
   limit?: number;
 }
@@ -300,7 +291,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         ? {
             models: {
               providers: [{ id: "owner", api: model.api, baseUrl: model.endpoint, secret: SECRET }],
-              models: [{ id: `owner/${model.model}`, alias: "default" }],
+              models: [{ id: `owner/${model.model}`, alias: "default", cost: UNIT_COST }],
               default: `owner/${model.model}`,
             },
             secrets: { [SECRET]: { value: key, plugins: ["model-gateway"], hosts: [model.host] } },
@@ -437,6 +428,9 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         method: "GET",
         path: `/v1/turns/${encodeURIComponent(turnId)}`,
         token,
+      }).catch((e) => {
+        forget(turns, key, turnId);
+        throw e;
       });
       events = eventsOf(
         (turn.items ?? []).filter((i: Item) => !(i.kind === "message" && i.role === "user")),
@@ -453,12 +447,18 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         const why = await server.count(turnId, use, ended, limit);
         if (why && !ended && !over) {
           over = why;
-          const path = `/v1/turns/${encodeURIComponent(turnId)}/cancel`;
-          await call({ method: "POST", path, token });
+          await cancelTurn(server, token, turnId);
         }
       }
       if (ended) break;
-      if (Date.now() > deadline) return events;
+      if (Date.now() > deadline) {
+        // it goes on, counted; what stops the count (this runtime slept, an error) is made up for
+        // at the member's next message (`settle`)
+        void watchTurn(server, { mint: () => mint(member.user, by.ws), limit }, turnId, WATCH_MS)
+          .catch((e) => console.error(`${ID}: a long turn is not counted now:`, e))
+          .finally(() => forget(turns, key, turnId));
+        return events;
+      }
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
     forget(turns, key, turnId);
