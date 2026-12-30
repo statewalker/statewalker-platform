@@ -11,6 +11,8 @@ import { isPublicName } from "@statewalker/core.sdk";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { sqlKv } from "./kv.js";
 
+export type { VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
+
 /** The one object per host: `env.ADDRESSES.getByName(ADDRESSES_OBJECT)`. */
 export const ADDRESSES_OBJECT = "host";
 

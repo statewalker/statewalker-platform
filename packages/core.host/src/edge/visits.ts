@@ -1,9 +1,8 @@
 // A visitor's request to a public address (../addresses.ts): to the app runtime whose address it is,
 // with no token, and to nothing else. No route of the platform answers here, whatever the path.
 
-import type { VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
-import { ADDRESSES_OBJECT, type AddressTarget, publicOrigin } from "../addresses.js";
-import type { Env } from "../env.js";
+import type { AddressTarget, Env, VisitAnswer, VisitRequest } from "../index.js";
+import { ADDRESSES_OBJECT, publicOrigin } from "../index.js";
 
 /** The longest body of a visitor's request, in bytes. */
 export const MAX_VISIT = 10_000_000;
