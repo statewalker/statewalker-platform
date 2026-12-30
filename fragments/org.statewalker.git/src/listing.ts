@@ -25,11 +25,15 @@ export function listedOnce(files: FilesApi): FilesApi {
    * it is a file. */
   const met = new Map<string, FileStats>();
   const isFolder = (path: string) => met.get(clean(path))?.kind === "directory";
-  /** Forgets what was met at `path`, in it, and above it: a storage may drop an emptied folder. */
+  /** Forgets what was met at `path`, in it, and above it: a storage may drop an emptied folder.
+   * However it is spelled: on a storage that ignores case, `/Docs` is `/docs` too. */
   const unmeet = (path: string) => {
-    const at = clean(path);
-    for (const its of met.keys())
-      if (its === at || its.startsWith(`${at}/`) || at.startsWith(`${its}/`)) met.delete(its);
+    const spelled = (name: string) => name.normalize("NFC").toLowerCase();
+    const at = spelled(clean(path));
+    for (const key of met.keys()) {
+      const its = spelled(key);
+      if (its === at || its.startsWith(`${at}/`) || at.startsWith(`${its}/`)) met.delete(key);
+    }
   };
   const replacing = <T>(paths: string[], change: () => Promise<T>) => {
     paths.forEach(unmeet);

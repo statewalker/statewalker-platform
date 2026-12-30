@@ -135,6 +135,23 @@ test("a folder met is not asked for again, until it is removed", async () => {
   expect((await mem.stats("/docs"))?.kind).toBe("directory");
 });
 
+test("on a storage that ignores case, a folder removed by one name is gone by the other", async () => {
+  const mem = new MemFilesApi();
+  const ignoring = new Proxy(mem, {
+    get(target, name) {
+      const its = Reflect.get(target, name);
+      if (typeof its !== "function") return its;
+      return (path: string, ...args: unknown[]) => its.apply(target, [path.toLowerCase(), ...args]);
+    },
+  });
+  const files = listedOnce(ignoring);
+  await files.write("/docs/a.md", [bytes(1)]);
+  for (const name of ["/docs", "/Docs"]) expect((await files.stats(name))?.kind).toBe("directory");
+  await files.remove("/Docs");
+  expect(await files.stats("/docs")).toBeUndefined();
+  expect(await files.exists("/docs")).toBe(false);
+});
+
 test("a checkout of many files does not ask for their folders again for each", async () => {
   const mem = new MemFilesApi();
   let calls = 0;
