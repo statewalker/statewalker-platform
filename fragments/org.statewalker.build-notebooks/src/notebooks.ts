@@ -7,21 +7,24 @@
 // So a page is made again when it changes, or when the menu does (a notebook added, removed or
 // named otherwise). Code goes to the site only when a page imports it, itself or by another module:
 // what runs on a server, a test or a configuration is never published by lying in the project.
-// Pages and modules are made by the fragment's server part, which holds the compilers.
+// What the site needs of the CDN is put in it (./site-packages.ts), and what it says in the file its
+// search reads. Pages and modules are made by the fragment's server part, which holds the compilers.
 
 import { type BuildTarget, PROBLEMS, type Problem, SOURCES } from "@statewalker/fragment.build/api";
 import { concat, reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
 import type { BuilderDef, TaskContext } from "@statewalker/webrun-builder";
 import {
-  type Compile,
+  type Cdn,
   DEFAULT_CDN,
   DEFAULT_RUNTIME,
   ID,
   type NotebooksConfig,
-  type Render,
+  type NotebooksServerApi,
+  type Section,
 } from "./api.js";
 import {
   importsIn,
+  isCarried,
   isCode,
   isConfig,
   isKit,
@@ -34,7 +37,9 @@ import {
   sourcesOf,
   titleOf,
 } from "./names.js";
-import { indexHtml, siteOf } from "./site.js";
+import { SEARCH_CODE, SEARCH_INDEX, SEARCH_SCRIPT, type SearchEntry } from "./search.js";
+import { indexHtml, siteOf, stylesOf } from "./site.js";
+import { NEEDS, packageTasks } from "./site-packages.js";
 import type { Mapped } from "./source-map.js";
 
 const DEF = "notebook";
@@ -48,6 +53,8 @@ const CODE_IMPORTS = "code-imports";
  * extension in its place writes the same file, so it is the same row). */
 const REACHED = "reached";
 const MODULES = "modules";
+/** What a page says (`Section[]`), by its source. */
+const SECTIONS = "sections";
 
 const INDEX = "index.html";
 
@@ -88,8 +95,16 @@ const missing = (path: string, specifier: string): Problem => ({
   message: `It imports ${specifier}, which is not in the project`,
 });
 
-/** The notebooks' builder; `render`: what makes a notebook's page, `compile`: a module. */
-export function pipeline(target: BuildTarget, render: Render, compile: Compile): BuilderDef[] {
+/** Where a site's packages come from: its CDN, and its server when the site has them itself. */
+function cdnOf({ cdn = DEFAULT_CDN, packages }: NotebooksConfig): Cdn {
+  const [origin] = /^https:\/\/[^/]+(?=\/)/.exec(cdn) ?? [];
+  return { cdn, ...(origin && packages !== "cdn" && { origin }) };
+}
+
+/** The notebooks' builder, with its fragment's server part: what makes a page and a module, what
+ * fetches a package, and where packages are kept. */
+export function pipeline(target: BuildTarget, server: NotebooksServerApi): BuilderDef[] {
+  const { storage, page: render, module: compile, fetched } = server;
   const config = target.config as NotebooksConfig;
   const read = async (path: string) => {
     const chunks: Uint8Array[] = [];
@@ -116,9 +131,9 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
     }
     return false;
   };
-  const cdn = config.cdn ?? DEFAULT_CDN;
+  const cdn = cdnOf(config);
   const urls = {
-    cdn,
+    ...cdn,
     runtime: config.runtime ?? DEFAULT_RUNTIME,
     ...(config.styles && { styles: config.styles }),
   };
@@ -155,7 +170,7 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
       id: DEF,
       inputs: [SOURCES],
       reads: [NOTES],
-      outputs: [OUTPUTS, PAGE_IMPORTS, PROBLEMS],
+      outputs: [OUTPUTS, PAGE_IMPORTS, NEEDS, SECTIONS, PROBLEMS],
       async run(ctx) {
         const path = ctx.key;
         await ctx.get(SOURCES, path);
@@ -186,7 +201,7 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
           ]);
           return;
         }
-        const { page, script, imports, problems } = await render(
+        const { page, script, imports, needs, sections, problems } = await render(
           path,
           text,
           urls,
@@ -202,6 +217,8 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
         for (const made of script ? [`${scriptPath(out)}.map`, scriptPath(out), out] : [out])
           ctx.emit(OUTPUTS, rowKey(made, path), { out: made });
         if (imports.length) ctx.emit(PAGE_IMPORTS, path, imports);
+        if (needs) ctx.emit(NEEDS, path, needs);
+        if (sections) ctx.emit(SECTIONS, path, { page: out, sections });
       },
       async dispose(key, outputs) {
         // the files this source wrote, as its rows name them (a plain `.htm` is copied as itself,
@@ -222,7 +239,7 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
       kind: "reduce",
       // after the pages: one that is no more has removed its file by then
       inputs: [NOTES, OUTPUTS],
-      outputs: ["index"],
+      outputs: ["index", NEEDS],
       async run(ctx) {
         const pages = await ctx.list(OUTPUTS);
         if (pages.some(({ key }) => rowOut(key) === INDEX)) return;
@@ -231,7 +248,33 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
         else {
           await writeBytes(target.output, INDEX, indexHtml(site, urls));
           ctx.emit("index", INDEX, true);
+          if (cdn.origin)
+            ctx.emit(NEEDS, "", {
+              urls: stylesOf(urls).filter((url) => isCarried(url, cdn)),
+              library: [],
+            });
         }
+      },
+    },
+    {
+      id: "search",
+      kind: "reduce",
+      inputs: [SECTIONS],
+      reads: [NOTES],
+      outputs: ["search"],
+      async run(ctx) {
+        const index: SearchEntry[] = [];
+        for (const { key, value } of await ctx.list(SECTIONS)) {
+          const { page, sections } = value as { page: string; sections: Section[] };
+          const { title } = ((await ctx.get(NOTES, key)) ?? { title: page }) as { title: string };
+          index.push([page, title, sections]);
+        }
+        if (!index.length) {
+          for (const path of [SEARCH_INDEX, SEARCH_SCRIPT]) await remove(path);
+          return;
+        }
+        await writeBytes(target.output, SEARCH_INDEX, JSON.stringify(index));
+        await writeBytes(target.output, SEARCH_SCRIPT, SEARCH_CODE);
       },
     },
     {
@@ -293,20 +336,22 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
       id: "module",
       inputs: [REACHED],
       reads: [SOURCES],
-      outputs: [MODULES, PROBLEMS],
+      outputs: [MODULES, NEEDS, PROBLEMS],
       async run(ctx) {
         const out = ctx.key;
         const path = (await ctx.get(REACHED, out)) as string;
         if ((await ctx.get(SOURCES, path)) === undefined) return;
-        const { code, map, problem } = await compile(path, await readText(path), cdn);
+        const { code, map, needs, problem } = await compile(path, await readText(path), cdn);
         reportProblems(ctx, "module", problem ? [problem] : []);
         // one that does not compile leaves its last good code
         if (code !== undefined) await writeMapped(out, { code, map: map ?? "" });
         ctx.emit(MODULES, out, path);
+        if (needs) ctx.emit(NEEDS, path, needs);
       },
       async dispose(_, outputs) {
         for (const o of outputs) if (o.collection === MODULES) await writeMapped(o.key, undefined);
       },
     },
+    ...(cdn.origin ? packageTasks(target.output, storage, fetched, cdn.origin) : []),
   ];
 }
