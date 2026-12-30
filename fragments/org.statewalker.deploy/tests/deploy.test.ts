@@ -75,6 +75,35 @@ inWorkerd("what runs stays as it was deployed, with data and variables of its ow
   expect((await on.listDeployments({})).deployments).toHaveLength(1);
 });
 
+inWorkerd("a release with no scripts runs none of another's", async () => {
+  const { app, on, scripts, write } = await start({ "index.md": "# One" });
+  await on.deploy({ project: "tools" });
+  await write("count.ts", COUNT("two"));
+  await on.deploy({ project: "tools" });
+  const run = () => scripts.runScript({ project: LIVE, file: "count.ts" });
+  expect((await run()).state).toBe("ok");
+  // back to the one before the script was there
+  await on.useRelease({ deployment: "tools", release: "1" });
+  await expect(run()).rejects.toMatchObject({ code: expect.any(String) });
+  await on.useRelease({ deployment: "tools", release: "2" });
+  expect((await run()).state).toBe("ok");
+  // the script is gone, and then the project has none at all
+  await app.run(Delete, { uri: `${SITE}/count.ts`, confirm: false });
+  await on.deploy({ project: "tools" });
+  await expect(run()).rejects.toMatchObject({ code: expect.any(String) });
+  await write("count.ts", COUNT("three"));
+  await on.deploy({ project: "tools" });
+  expect((await run()).state).toBe("ok");
+  const { text } = (await app.run(ReadFile, { uri: `${SITE}/.project/manifest.json` })) as {
+    text: string;
+  };
+  const manifest = JSON.parse(text);
+  const natures = manifest.natures.filter((n: string) => n !== scriptsApi.ID);
+  await write(".project/manifest.json", JSON.stringify({ ...manifest, natures }));
+  await on.deploy({ project: "tools" });
+  await expect(run()).rejects.toMatchObject({ code: expect.any(String) });
+});
+
 inWorkerd("its page answers; what is kept is told and erased with it", async () => {
   const { app, on, scripts } = await start(
     { "main.ts": HTTP, "index.md": "# One" },

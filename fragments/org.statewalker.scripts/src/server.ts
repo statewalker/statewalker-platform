@@ -333,10 +333,10 @@ export interface BuildApi {
   notMade(): Promise<MadeProblem[]>;
   /** The version in use, to run elsewhere; none for a project without one. */
   take(): Promise<ScriptsBundle | null>;
-  /** Puts a bundle that was built elsewhere in use, for the project at `uri`. */
   /** The same, with what is set for it. */
   portable(): Promise<(ScriptsBundle & Portable) | null>;
-  install(uri: string, bundle: ScriptsBundle, now: Followed, by?: string): Promise<void>;
+  /** Puts a bundle that was built elsewhere in use, for the project at `uri`; null: no version is. */
+  install(uri: string, bundle: ScriptsBundle | null, now: Followed, by?: string): Promise<void>;
   /** Starts the runs that wait for a secret, if the vault gives it now. */
   resumeNow(): Promise<{ runs: string[]; locked?: string }>;
 }
@@ -1146,7 +1146,13 @@ const methods = {
       made: ctx.state.get("made"),
     };
   },
-  install: async (ctx, uri, { version, code, map, notes, scheduled }, now, by) => {
+  install: async (ctx, uri, bundle, now, by) => {
+    if (!bundle) {
+      ctx.state.put("inUse", "");
+      methods.follow(ctx, uri, { ...now, triggers: [] });
+      return announce(ctx, "");
+    }
+    const { version, code, map, notes, scheduled } = bundle;
     const { used: _, ...its } = version;
     const { id } = its;
     ctx.state.put("project", uri);

@@ -202,8 +202,9 @@ async function use(ctx: Ctx, { name }: Mount, release: string): Promise<Mount> {
   const mount = workspace.mount(name);
   const project = await workspace.requireFor(Projects, undefined).of(mount.root);
   moved(workspace, mount, outputFolder(project ?? {}));
-  const scripts = await instance.scripts(release);
-  if (scripts) await releasesOf(workspace)?.put(mount.root, scripts, whose(ctx) || undefined);
+  // with none, those of the release before end
+  const scripts = (await instance.scripts(release)) ?? undefined;
+  await releasesOf(workspace)?.put(mount.root, scripts, whose(ctx) || undefined);
   const { releases } = await instance.read();
   const past = releases.filter((r) => !r.stable && r.id !== release).slice(KEPT_RELEASES);
   if (past.length) await instance.drop(past.map((r) => r.id));
@@ -250,8 +251,8 @@ export async function restore(workspace: Workspace): Promise<void> {
   if (!releases) return;
   for (const { mount, spec } of deployed(workspace)) {
     const scripts = await instancesIn(workspace).of(spec.deployment).scripts(spec.release);
-    if (scripts && (await releases.kept(mount.root)).version !== scripts.version.id)
-      await releases.put(mount.root, scripts);
+    if ((await releases.kept(mount.root)).version !== scripts?.version.id)
+      await releases.put(mount.root, scripts ?? undefined);
   }
 }
 

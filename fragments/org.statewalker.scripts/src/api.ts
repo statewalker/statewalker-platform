@@ -1126,8 +1126,9 @@ export interface ReleasesApi {
   /** The version in use of the project at `uri`; undefined for a project with none. */
   take(uri: string): Promise<ScriptsBundle | undefined>;
   /** Puts a bundle in use in the project at `uri`, of `BUILT_NATURE`: its data, variables, grant and
-   * runs stay. A schedule it had not is turned on, as `by`'s, where the bundle says so. */
-  put(uri: string, bundle: ScriptsBundle, by?: string): Promise<void>;
+   * runs stay. A schedule it had not is turned on, as `by`'s, where the bundle says so. With no
+   * bundle none of its scripts runs any more. */
+  put(uri: string, bundle: ScriptsBundle | undefined, by?: string): Promise<void>;
   /** What the project at `uri` keeps. */
   kept(uri: string): Promise<{
     version?: string;

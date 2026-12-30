@@ -86,7 +86,7 @@ export interface BuildingApi {
   take(uri: string): Promise<ScriptsBundle | undefined>;
   install(
     uri: string,
-    bundle: ScriptsBundle,
+    bundle: ScriptsBundle | undefined,
     now: { triggers: Trigger[]; limits: Limits },
     by?: string,
   ): Promise<void>;

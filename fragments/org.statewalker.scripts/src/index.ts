@@ -132,7 +132,8 @@ export default defineFragment({
         resume: async (uri) => (await of(uri)).resumeNow(),
         toldWaiting: async (uri) => (await of(uri)).toldWaiting(),
         take: async (uri) => (await (await of(uri)).take()) ?? undefined,
-        install: async (uri, bundle, now, by) => (await of(uri)).install(uri, bundle, now, by),
+        install: async (uri, bundle, now, by) =>
+          (await of(uri)).install(uri, bundle ?? null, now, by),
         portable: async (uri) => (await (await of(uri)).portable()) ?? undefined,
         tables: async (uri) => runtime.instance(dataKey(await key(uri))).server.tablesOf(),
         blobs: async (uri) =>
