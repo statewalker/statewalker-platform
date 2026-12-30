@@ -12,15 +12,25 @@ import type { ScriptGrant } from "./grant.js";
 export const ID = "org.statewalker.scripts";
 const { command, adapter, change, viewObject } = declare(ID);
 
-/** How long a run may take when the setting says nothing, in seconds. */
-export const DEFAULT_SECONDS = 60;
-/** The lines of one run's log that are kept; the others are counted. */
-export const MAX_LINES = 1000;
+/** The limits of the runs, each a setting of the runtime. */
+export interface Limits {
+  /** How long a run may take, in seconds. */
+  seconds: number;
+  /** The lines of one run's log that are kept; the others are counted. */
+  lines: number;
+  /** How long runs are kept, in days. */
+  days: number;
+  /** The least time between two scheduled runs of a script, in minutes. */
+  minutes: number;
+}
+export const DEFAULT_LIMITS: Limits = { seconds: 60, lines: 1000, days: 10, minutes: 1 };
 /** The longest line of a log and the longest answer that are kept, in characters. */
 export const MAX_LINE = 4000;
 export const MAX_ANSWER = 200_000;
-/** How long runs are kept, in days, and how many versions of a project's scripts. */
-export const KEPT_DAYS = 10;
+/** The most lines a log may keep, whatever its setting, and the most characters. */
+export const MOST_LINES = 5000;
+export const MAX_LOG = 5_000_000;
+/** How many versions of a project's scripts are kept. */
 export const KEPT_VERSIONS = 20;
 /** The most runs `ListRuns` answers. */
 export const MAX_RUNS = 200;
@@ -501,6 +511,42 @@ export const ReadGuide = command("guide", {
   output: s.object({ guide: s.string({ description: "Markdown" }) }),
 });
 
+/** Makes a project of scripts that runs: a page, a script with a schedule and the table they share. */
+export const NewProject = command("new-project", {
+  title: "New Scripts Project…",
+  description:
+    "Makes a project of scripts from a template: a page, a script with a schedule (paused) and the table they share. The name is asked for when it is not given.",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  keywords: ["create", "template", "sample", "example", "start"],
+  access: "write",
+  ...tools,
+  input: {
+    uri: s.optional(
+      s.string({
+        maxLength: 2048,
+        description:
+          "The folder it is made in (resource://<storage>/<path>); by default the one in view",
+      }),
+    ),
+    name: s.optional(
+      s.string({
+        maxLength: 200,
+        description: "The project's name, and its folder's; asked in a dialog when absent",
+      }),
+    ),
+  },
+  output: s.union([
+    s.object({ project: s.string({ description: "The project's folder" }) }),
+    s.object({ cancelled: s.boolean() }),
+  ]),
+  errors: {
+    "not-a-name": s.object({ name: s.string() }, { description: 'Not a name: "{name}"' }),
+    exists: s.object({ uri: s.string() }, { description: "{uri} exists already" }),
+    "no-storage": s.object({}, { description: "There is no storage to make a project in" }),
+  },
+});
+
 /** Opens the caller's Scripts view, on a script when `file` is given. */
 export const ShowScripts = command("show", {
   title: "Scripts",
@@ -765,6 +811,33 @@ export const EraseData = command("erase-data", {
   errors: { "not-found": notFound },
 });
 
+/** Copies what another project's scripts keep: for a copy of a project that goes on with its data. */
+export const CopyData = command("copy-data", {
+  title: "Scripts: Copy Data From…",
+  description:
+    "Copies every table and blob that another project's scripts keep to a project whose scripts keep nothing yet.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "write",
+  ...tools,
+  input: {
+    project,
+    from: s.string({
+      minLength: 1,
+      maxLength: 2048,
+      description: "The project to copy from: its name or its folder's URI (resource://…)",
+    }),
+  },
+  output: s.object({ tables: s.array(TableSchema), blobs: s.array(BlobSchema) }),
+  errors: {
+    "not-found": notFound,
+    "has-data": s.object(
+      {},
+      { description: "The scripts of this project keep data already: erase it first" },
+    ),
+  },
+});
+
 /** Opens the caller's Data view. */
 export const ShowData = command("show-data", {
   title: "Scripts' Data",
@@ -808,7 +881,7 @@ export interface ProjectScripts {
   start(
     file: string,
     input: string | undefined,
-    seconds: number,
+    limits: Limits,
   ): Promise<
     | ScriptRunDetails
     | Failed<"not-built" | "not-used", Record<string, never>>
@@ -882,5 +955,8 @@ export interface ScriptsApi {
   /** What they keep. */
   data(uri: string): Promise<ProjectData>;
   erase(uri: string): Promise<void>;
+  /** Copies what the scripts of the project at `from` keep to those of the one at `to`, which keep
+   * nothing. */
+  copy(from: string, to: string): Promise<void>;
 }
 export const Scripts = adapter<ScriptsApi>("scripts");

@@ -13,9 +13,11 @@ import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts"
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { askPage } from "@statewalker/fragment.preview/pages";
 import {
+  ChangeData,
   ID,
   ListRuns,
   ListScripts,
+  NewProject,
   QueryData,
   ReadRun,
   RunScript,
@@ -29,7 +31,7 @@ import {
   SetVariable,
   UseVersion,
 } from "@statewalker/fragment.scripts/api";
-import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { ReadFile, Rename, WriteFile } from "@statewalker/system.files/api";
 import { app } from "./build.ts";
 import { RT, scriptsApp } from "./catalog.ts";
 
@@ -295,6 +297,36 @@ await runOnHost(app, host, async (run) => {
   const { rows } = await command<{ rows: unknown }>(QueryData, { sql: "select n from kept" });
   assert.deepEqual(rows, [{ n: 1 }, { n: 2 }]);
   say("rows and a blob kept over a restart and a new version");
+
+  // a mistake leaves the last good version in use, till it is corrected
+  const waits = (text: string) => command(WriteFile, { uri: `${SITE}/wait.ts`, text });
+  await waits("export default () => {");
+  await command(Build, { project: "tools" });
+  const { problems } = await command<{ problems: unknown[] }>(ListProblems, { project: "tools" });
+  assert.ok(problems.length > 0);
+  assert.equal((await script("wait.ts", "1h")).answer, "3600000");
+  await waits("export default () => 'mended';\n");
+  await command(Build, { project: "tools" });
+  assert.equal((await script("wait.ts")).answer, '"mended"');
+  say("a mistake leaves the last good version in use");
+
+  // a project of the template, its folder renamed: it keeps its data, also over a restart
+  await command(NewProject, { uri: "resource://w", name: "mine" });
+  const mine = { project: "resource://w/mine" };
+  const listed = await command<{ page?: string; schedules: Schedule[] }>(ListScripts, mine);
+  assert.equal(listed.page, "main.ts");
+  assert.deepEqual(
+    listed.schedules.map(({ file, on }) => [file, on]),
+    [["digest.ts", false]],
+  );
+  const digest = (project: string) =>
+    command<ScriptRunDetails>(RunScript, { project, file: "digest.ts" });
+  assert.equal((await digest(mine.project)).answer, "[]");
+  await command(ChangeData, { ...mine, sql: "insert into notes values ('tea', 5)" });
+  await command(Rename, { uri: mine.project, name: "ours" });
+  await run.restart();
+  assert.equal((await digest("resource://w/ours")).answer, '["tea"]');
+  say("a project of the template, renamed: its data went with it");
   say(`cut off by a restart: ${after.state}, ${after.log.length} lines of its log kept`);
 });
 console.log("\nOK");

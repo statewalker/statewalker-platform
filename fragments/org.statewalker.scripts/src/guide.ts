@@ -3,7 +3,7 @@
 
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { WriteFile } from "@statewalker/system.files/api";
-import { ID, ReadGrant, ReadGuide, RunScript, SetPage, SetSchedule } from "./api.js";
+import { ID, NewProject, ReadGrant, ReadGuide, RunScript, SetPage, SetSchedule } from "./api.js";
 
 /** What every session of an agent is told. */
 export const INSTRUCTIONS = `To automate something with code (fetch an address, work over files, keep rows, run every morning, answer requests as a small page), write a script in a project of scripts. Read ${ReadGuide.id} before you write or change one.`;
@@ -12,7 +12,7 @@ export const GUIDE = `# Scripts
 
 A script is a TypeScript file of a project, with a default export that is a function. It runs on the platform, in a Worker of its own.
 
-1. The project. Take one that the list of scripts knows, or make one: write \`<folder>/.project/manifest.json\` with {"name": "tools", "natures": ["${ID}"]}.
+1. The project. Take one that the list of scripts knows, or make one: ${NewProject.id} with a name makes one with a page, a schedule and a table to start from; for an empty one write \`<folder>/.project/manifest.json\` with {"name": "tools", "natures": ["${ID}"]}.
 2. The file. Write it beside the manifest or under it with ${WriteFile.id} (uri: resource://<storage>/<folder>/digest.ts):
 
 \`\`\`ts

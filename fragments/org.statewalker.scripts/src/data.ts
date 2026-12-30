@@ -182,13 +182,14 @@ export interface DataExport {
 export async function exported(
   ctx: Ctx,
   base64: (bytes: Uint8Array) => string,
+  tablesOnly = false,
 ): Promise<DataExport> {
   const schema = exec(
     ctx,
     "select type, name, tbl_name, sql from sqlite_master where sql is not null order by rowid",
   ) as { type: string; name: string; tbl_name: string; sql: string }[];
   const own = new Map(listed(ctx).map((t) => [t.name, t]));
-  const kept = await blobs(ctx);
+  const kept = tablesOnly ? [] : await blobs(ctx);
   const files = await blobFiles(ctx);
   const bytes: DataExport["blobs"] = [];
   for (const { key } of kept)

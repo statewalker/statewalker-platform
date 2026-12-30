@@ -7,9 +7,9 @@
 import { type Ctx, childUri, type ProjectManifest, Projects } from "@statewalker/core.sdk";
 import type { PreviewPage, PreviewSourceSpec } from "@statewalker/fragment.preview/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID } from "./api.js";
+import { ID, type Limits } from "./api.js";
 import { scriptProjects } from "./commands.js";
-import { seconds } from "./following.js";
+import { limits } from "./following.js";
 import { entriesOf } from "./schedules.js";
 import { Building } from "./scripts.js";
 import { TEXTS } from "./texts.js";
@@ -27,10 +27,10 @@ export function withPage(manifest: ProjectManifest, file: string | undefined): P
   return { ...manifest, scripts: { ...(manifest.scripts as object | undefined), triggers } };
 }
 
-/** Which script answers the requests of a project, and how long it may take. */
+/** Which script answers the requests of a project, and within what limits. */
 export interface Answering {
   file: string;
-  seconds: number;
+  limits: Limits;
 }
 
 /** What the server part asks: who answers for the project at `uri`; null for a project with no page. */
@@ -38,7 +38,7 @@ export async function answering(ctx: Ctx, uri: string): Promise<Answering | null
   const project = (await scriptProjects(ctx)).find((p) => p.uri === uri);
   const own = project && (await ctx.workspace.requireFor(Projects, undefined).of(uri));
   const file = pageOf(own?.manifest);
-  return file ? { file, seconds: await seconds(ctx) } : null;
+  return file ? { file, limits: await limits(ctx) } : null;
 }
 
 /** The preview's source: the page of a project with scripts. */

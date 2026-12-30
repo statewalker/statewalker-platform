@@ -119,6 +119,9 @@ export function DataPanel({ client, surfaceId }: ComponentProps) {
   const [texts, setTexts] = useViewState<Record<string, string>>(surfaceId, "sql", {});
   const sql = texts[project] ?? "";
   const [failed, setFailed] = useState("");
+  const [picked, setFrom] = useState("");
+  const others = projects.filter(({ uri }) => uri !== project);
+  const from = (others.find(({ uri }) => uri === picked) ?? others[0])?.uri ?? "";
 
   // something moved (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
@@ -246,6 +249,24 @@ export function DataPanel({ client, surfaceId }: ComponentProps) {
             <div className="px-2 py-2">
               <Button size="xs" variant="outline" onClick={() => act("erase")}>
                 {say("data.erase")}
+              </Button>
+            </div>
+          ) : others.length ? (
+            <div className="flex flex-wrap items-center gap-1 px-2 py-2">
+              <NativeSelect
+                size="sm"
+                aria-label={say("data.from")}
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+              >
+                {others.map(({ uri, name }) => (
+                  <NativeSelectOption key={uri} value={uri}>
+                    {name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <Button size="xs" variant="outline" onClick={() => act("copy", { from })}>
+                {say("data.copy")}
               </Button>
             </div>
           ) : null}

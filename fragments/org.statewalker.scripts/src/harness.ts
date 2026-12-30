@@ -3,7 +3,7 @@
 // its module loads), sends what the script writes to the console to the host as it comes, and turns
 // the answer and a thrown error into plain text.
 
-import { MAX_ANSWER, MAX_BODY, MAX_LINE, MAX_LINES } from "./api.js";
+import { MAX_ANSWER, MAX_BODY, MAX_LINE, MAX_LOG, MOST_LINES } from "./api.js";
 import { STEPS_MODULE } from "./steps.js";
 
 export const HARNESS_MODULE = "harness.js";
@@ -45,7 +45,7 @@ export interface ScriptResponse {
 
 /** What a run may call of its host. */
 export interface RunCalls {
-  /** What it wrote, and how many lines past `MAX_LINES` it left out. */
+  /** What it wrote, and how many lines past the most a log may keep it left out. */
   log(lines: { at: number; level: string; text: string }[], dropped: number): Promise<void>;
   /** The project's data: its answer, or why it was refused. As values: an error thrown over RPC is
    * logged by the hosts it passes. */
@@ -228,6 +228,7 @@ export default class extends WorkerEntrypoint {
     hide = hiding(given);
     const lines = [];
     let written = 0;
+    let size = 0;
     let dropped = 0;
     let sending;
     // what the host did not take is lost, and the run goes on
@@ -240,13 +241,17 @@ export default class extends WorkerEntrypoint {
       while (lines.length || dropped) {
         const more = dropped;
         dropped = 0;
-        await tell(lines.splice(0), more);
+        // by parts that a message holds
+        await tell(lines.splice(0, 500), more);
       }
       sending = undefined;
     };
     write = (level, line) => {
-      if (written++ < ${MAX_LINES}) lines.push({ at: Date.now(), level, text: short(hide(line), ${MAX_LINE}) });
-      else dropped++;
+      const text = written++ < ${MOST_LINES} && size < ${MAX_LOG} && short(hide(line), ${MAX_LINE});
+      if (typeof text === "string") {
+        size += text.length;
+        lines.push({ at: Date.now(), level, text });
+      } else dropped++;
       sending ??= send();
     };
     let outcome;
