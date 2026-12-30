@@ -7,6 +7,7 @@ import type {
   ContentDocument,
   DocumentSection,
   FileContent,
+  NotEditedCode,
   UnreadableReason,
 } from "../api.js";
 
@@ -34,6 +35,22 @@ export class Unreadable extends Error {
 /** Why reading failed; undefined for a failure of another kind. */
 export const unreadableReason = (e: unknown): UnreadableReason | undefined =>
   e instanceof Error && e.name === "Unreadable" ? (e as Unreadable).reason : undefined;
+
+/** Why a document was left as it is: a code and the data of an error of `EditDocument`. Known by its
+ * name, as `Unreadable`. */
+export class NotEdited extends Error {
+  readonly code: NotEditedCode;
+  readonly data: { edit: number; [field: string]: string | number };
+  constructor(code: NotEditedCode, data: NotEdited["data"]) {
+    super(`The document was not changed (${code})`);
+    this.name = "NotEdited";
+    this.code = code;
+    this.data = data;
+  }
+}
+/** The refusal in `e`; undefined for a failure of another kind. */
+export const notEdited = (e: unknown): NotEdited | undefined =>
+  e instanceof Error && e.name === "NotEdited" ? (e as NotEdited) : undefined;
 
 /** A file's bytes, refused before they are read when there are more than `limit`; undefined when
  * there is no file. */

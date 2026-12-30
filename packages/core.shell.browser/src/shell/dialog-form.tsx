@@ -24,6 +24,36 @@ type PickerWindow = {
   showDirectoryPicker?(o: { mode: string }): Promise<FileSystemDirectoryHandle>;
 };
 
+/** What a yes would change, in the colours of a comparison of files (org.statewalker.compare); the
+ * signs stay for whoever does not see these. */
+function Changes({ text }: { text: string }) {
+  const t = useT();
+  const lines = text.split("\n").map((line, n) => ({ line, n }));
+  return (
+    <section
+      aria-label={t("dialog.changes", "Changes")}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: what scrolls is reached with the keyboard
+      tabIndex={0}
+      className="max-h-[50vh] overflow-auto rounded-md border text-sm"
+    >
+      {lines.map(({ line, n }) => (
+        <div
+          key={n}
+          className={`min-h-5 px-3 py-0.5 break-words whitespace-pre-wrap ${
+            line.startsWith("- ")
+              ? "bg-destructive/10"
+              : line.startsWith("+ ")
+                ? "bg-[color-mix(in_oklab,oklch(0.65_0.17_150)_14%,transparent)]"
+                : "text-muted-foreground"
+          }`}
+        >
+          {line}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function DialogView({
   dialog,
   answer,
@@ -82,6 +112,7 @@ export function DialogView({
       onEscape={() => answer("cancel", values)}
       footer={choices.filter((c) => !listed.includes(c)).map((c) => button(c))}
     >
+      {dialog.changes ? <Changes text={dialog.changes} /> : null}
       {listed.length ? (
         <div className="grid gap-2">{listed.map((c) => button(c, "w-full justify-start"))}</div>
       ) : null}
