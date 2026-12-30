@@ -9,6 +9,7 @@ import { declare } from "@statewalker/core.sdk";
 import type { Problem } from "@statewalker/fragment.build/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Site } from "./site.js";
+import type { Mapped } from "./source-map.js";
 
 export const ID = "org.statewalker.build-notebooks";
 const { adapter } = declare(ID);
@@ -27,6 +28,8 @@ export interface PageUrls {
  * names them), and its problems. */
 export interface Rendered {
   page?: string;
+  /** The module that runs its cells (`scriptPath`) and its source map; none without cells. */
+  script?: Mapped;
   imports: string[];
   problems: Problem[];
 }
@@ -38,6 +41,8 @@ export type Render = (path: string, text: string, urls: PageUrls, site: Site) =>
  * imports. */
 export interface Module {
   code?: string;
+  /** Its source map. */
+  map?: string;
   imports: string[];
   problem?: Problem;
 }

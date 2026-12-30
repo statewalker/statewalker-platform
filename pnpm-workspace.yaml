@@ -229,6 +229,8 @@ catalog:
   # Notebook Kit notebooks to pages), linkedom as their DOM on every host.
   "@statewalker/notebook-build": ^0.6.0
   "linkedom": ^0.18.15
+  # and the source maps of their cells, joined into their page's
+  "@jridgewell/sourcemap-codec": ^1.6.0
   # The Astro builder (statewalker/statewalker-root#859): cellb.dev's astro-builder, vendored, runs
   # Astro's compiler-rs as WebAssembly (wasm32-wasi, a shared memory) through napi-rs' runtime.
   "@napi-rs/wasm-runtime": 1.2.7

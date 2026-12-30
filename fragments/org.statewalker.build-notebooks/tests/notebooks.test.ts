@@ -68,13 +68,14 @@ test("Markdown and Notebook Kit notebooks become pages; npm imports go to the CD
     expect.objectContaining({ builder: ID, state: "ok", title: "Notebooks" }),
   );
   const page = await text(app, `${NB}/build/hello.html`);
-  expect(page).toContain(DEFAULT_RUNTIME);
   expect(page).toContain("Some prose.");
-  expect(page).toContain("https://esm.sh/d3");
-  expect(page).not.toContain('"npm:d3"');
+  const cells = await text(app, `${NB}/build/hello.html.js`);
+  expect(cells).toContain(DEFAULT_RUNTIME);
+  expect(cells).toContain("https://esm.sh/d3");
+  expect(cells).not.toContain('"npm:d3"');
   const kit = await text(app, `${NB}/build/sub/kit.html`);
   expect(kit).toContain("From Notebook Kit");
-  expect(kit).toContain("40 + 2");
+  expect(await text(app, `${NB}/build/sub/kit.html.js`)).toContain("40 + 2");
   expect(await text(app, `${NB}/build/data.csv`)).toBe("a,b\n1,2\n");
 });
 
@@ -84,7 +85,7 @@ test("the config: another CDN and runtime; a nature for a project with a noteboo
     builders: [{ id: ID, cdn: "https://cdn.example/", runtime: "/rt.js" }],
   });
   await app.ok(app.alice, Build, { project: "nb" });
-  const page = await text(app, `${NB}/build/hello.html`);
+  const page = await text(app, `${NB}/build/hello.html.js`);
   expect(page).toContain("https://cdn.example/d3");
   expect(page).toContain("/rt.js");
   const other = await project({ name: "nb" });
@@ -123,6 +124,8 @@ test("an edit rebuilds that notebook alone; a cell that does not compile is its 
     { uri: `${NB}/sub/kit.html`, confirm: false },
   );
   await until(async () => (await exists(app, `${NB}/build/sub/kit.html`)) === false);
+  for (const made of ["js", "js.map"])
+    expect(await exists(app, `${NB}/build/sub/kit.html.${made}`)).toBe(false);
 });
 
 test("a plain .htm page is copied and removed as itself; a notebook whose page is another file's is a problem", async () => {
@@ -258,7 +261,7 @@ test("a cell imports the project's modules: they alone are in the site, made aga
   await put("sub/use.md", '# Use\n\n```js\nimport { x } from "/lib/x.ts";\nx\n```\n');
   await app.ok(app.alice, Build, { project: "nb" });
   expect((await status(app))?.state).toBe("ok");
-  expect(await text(app, `${NB}/build/sub/use.html`)).toContain("../lib/x.js");
+  expect(await text(app, `${NB}/build/sub/use.html.js`)).toContain("../lib/x.js");
   const x = await text(app, `${NB}/build/lib/x.js`);
   expect(x).toContain("./y.js");
   expect(x).not.toContain("number");

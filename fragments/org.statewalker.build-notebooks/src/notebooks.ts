@@ -28,11 +28,13 @@ import {
   localPath,
   modulePath,
   pagePath,
+  scriptPath,
   scriptsOf,
   sourcesOf,
   titleOf,
 } from "./names.js";
 import { indexHtml, siteOf } from "./site.js";
+import type { Mapped } from "./source-map.js";
 
 const DEF = "notebook";
 const OUTPUTS = "pages";
@@ -94,6 +96,14 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
   };
   const readText = async (path: string) => new TextDecoder().decode(await read(path));
   const remove = (path: string) => target.output.remove(`/${path}`).catch(() => false);
+  /** Writes code and, before it, its map: a module read as soon as it is written finds it. None:
+   * what was there goes. */
+  const writeMapped = async (out: string, made: Mapped | undefined) => {
+    if (made) {
+      await writeBytes(target.output, `${out}.map`, made.map);
+      await writeBytes(target.output, out, made.code);
+    } else for (const path of [out, `${out}.map`]) await remove(path);
+  };
   /** Whether a file other than `source` writes the page `out` (a `.htm` only when it is a
    * Notebook Kit document: a plain one is copied as itself). */
   const claimedByAnother = async (out: string, source: string) => {
@@ -174,14 +184,21 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
           ]);
           return;
         }
-        const { page, imports, problems } = await render(path, text, urls, await siteFrom(ctx));
+        const { page, script, imports, problems } = await render(
+          path,
+          text,
+          urls,
+          await siteFrom(ctx),
+        );
         for (const specifier of imports)
           if (!(await meant(hasSource(ctx), path, specifier)))
             problems.push(missing(path, specifier));
         reportProblems(ctx, DEF, problems);
         if (page === undefined) return;
+        await writeMapped(scriptPath(out), script);
         await writeBytes(target.output, out, page);
-        ctx.emit(OUTPUTS, rowKey(out, path), { out });
+        for (const made of script ? [`${scriptPath(out)}.map`, scriptPath(out), out] : [out])
+          ctx.emit(OUTPUTS, rowKey(made, path), { out: made });
         if (imports.length) ctx.emit(PAGE_IMPORTS, path, imports);
       },
       async dispose(key, outputs) {
@@ -192,7 +209,9 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
         for (const o of outputs) {
           if (o.collection !== OUTPUTS) continue;
           const out = rowOut(o.key);
-          if (!(await claimedByAnother(out, key))) await remove(out);
+          // what goes with a page is its owner's too
+          if (!(await claimedByAnother(out.replace(/(\.html)\.js(\.map)?$/i, "$1"), key)))
+            await remove(out);
         }
       },
     },
@@ -275,14 +294,15 @@ export function pipeline(target: BuildTarget, render: Render, compile: Compile):
         const path = ctx.key;
         const out = (await ctx.get(REACHED, path)) as string;
         if ((await ctx.get(SOURCES, path)) === undefined) return;
-        const { code, problem } = await compile(path, await readText(path), cdn);
+        const { code, map, problem } = await compile(path, await readText(path), cdn);
         reportProblems(ctx, "module", problem ? [problem] : []);
         // one that does not compile leaves its last good code
-        if (code !== undefined) await writeBytes(target.output, out, code);
+        if (code !== undefined) await writeMapped(out, { code, map: map ?? "" });
         ctx.emit(MODULES, path, { out });
       },
       async dispose(_, outputs) {
-        for (const o of outputs) if (o.collection === MODULES) await remove(modulePath(o.key));
+        for (const o of outputs)
+          if (o.collection === MODULES) await writeMapped(modulePath(o.key), undefined);
       },
     },
   ];
