@@ -70,7 +70,11 @@ export async function resultsOf(ctx: Ctx, projects: string[]): Promise<ProjectFi
   return all.flat();
 }
 
-const reportOf = (files: ProjectFileResult[], failed?: boolean): TestReport => {
+const reportOf = (
+  builds: BuildInfo[],
+  files: ProjectFileResult[],
+  failed?: boolean,
+): TestReport => {
   const count = (state: string) =>
     files.reduce((n, f) => n + f.tests.filter((t) => t.state === state).length, 0);
   return {
@@ -78,6 +82,7 @@ const reportOf = (files: ProjectFileResult[], failed?: boolean): TestReport => {
     passed: count("pass"),
     failed: count("fail"),
     skipped: count("skip"),
+    running: builds.some((b) => b.state === "queued" || b.state === "running"),
   };
 };
 
@@ -103,6 +108,7 @@ export const commands = () => [
         ctx.runtime.run(Build, { ...(project ? { project } : {}), builder: ID, full: true }),
       );
       return reportOf(
+        builds,
         await resultsOf(
           ctx,
           builds.map((b) => b.project),
@@ -116,6 +122,7 @@ export const commands = () => [
   command(ListTests, async (ctx, { project, failed }) => {
     const builds = await named(ListTests, project, () => testBuilds(ctx, project));
     return reportOf(
+      builds,
       await resultsOf(
         ctx,
         builds.map((b) => b.project),

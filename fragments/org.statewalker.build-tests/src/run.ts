@@ -34,6 +34,8 @@ export default {
 /** A loaded Worker, as far as it is used here. */
 interface Loaded {
   getEntrypoint(): { fetch(input: string, init?: RequestInit): Promise<Response> };
+  /** Ends it: CellB's, and workerd's. */
+  dispose?(): void;
   [Symbol.dispose]?(): void;
 }
 
@@ -140,7 +142,8 @@ async function answerOf(worker: Loaded, path: string, timeout: number | undefine
     return await Promise.race([ran(), late]);
   } finally {
     clearTimeout(timer);
-    worker[Symbol.dispose]?.();
+    if (worker.dispose) worker.dispose();
+    else worker[Symbol.dispose]?.();
   }
 }
 
