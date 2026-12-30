@@ -22,8 +22,8 @@ import {
   sessionView,
 } from "@statewalker/fragment.chat/api";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
-import { WriteFile } from "@statewalker/system.files/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { EditDocument, NewDocument, ReadDocument, WriteFile } from "@statewalker/system.files/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { chatApp } from "../application.ts";
 import { app } from "../scripts/build.ts";
@@ -209,6 +209,33 @@ test.each(HOSTS)(
       expect(model.requests.length).toBe(from);
       if (h.edge)
         expect(await bob("run", ShowAnswer.id, { view: viewW, call })).toEqual({ shown: false });
+
+      // a Word document changed by the agent: the approval shows the words before and after, and the
+      // change is in the file once it is allowed; one that cannot be made is not asked about
+      const report = "resource://notes/report.docx";
+      await run(NewDocument, { uri: report, markdown: "# Prices\n\nTea costs 3 euros." });
+      const priced = (old: string) => ({
+        id: w.id,
+        text: `CALL run_command ${JSON.stringify({
+          command: EditDocument.id,
+          args: { uri: report, edits: [{ do: "replace", old, new: "4 euros" }] },
+        })}`,
+      });
+      const bench = dialogsView("alice");
+      await run(ShowWorkbench);
+      const changing = run(SendMessage, priced("3 euros"));
+      await page.until(() => page.model(bench)?.dialog, 30_000);
+      const { dialog } = page.model(bench);
+      expect(dialog.message).toBe(`An agent asks to run ${EditDocument.id}.`);
+      expect(dialog.changes).toBe(
+        `${report}\n\nPrices\n- Tea costs 3 euros.\n+ Tea costs 4 euros.`,
+      );
+      await page.act(bench, "answer", { id: dialog.id, choice: "allow" });
+      expect(texts((await changing).events).join("\n")).toContain('"changed":1');
+      expect((await run(ReadDocument, { uri: report })).markdown).toContain("4 euros");
+      const refused = texts((await run(SendMessage, priced("3 euros"))).events).join("\n");
+      expect(refused).toContain("does not hold the text of edit 1");
+      expect(page.model(bench)?.dialog).toBeFalsy();
 
       // a member sees only their own sessions (through the edge: a page is its owner's alone)
       if (h.edge) {
