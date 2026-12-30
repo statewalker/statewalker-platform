@@ -45,6 +45,7 @@ import { type ObjectDeclaration, type ObjectNamespace, objectBindingOf } from ".
 import type { Registry } from "./registry.js";
 import {
   Access,
+  type CallerOptions,
   type CallPlace,
   type ResourceAccess,
   type RuntimeApi,
@@ -670,6 +671,8 @@ export function withCaller(
     return access?.run ? access.run(c, args, { caller }, go) : go();
   };
   const { runtime } = scope;
+  // a scope made of this one for a caller of its own, a narrowed one, names that one
+  const as = <O extends CallerOptions>(o?: O) => ({ ...o, caller: o?.caller ?? caller });
   return {
     ...scope,
     caller,
@@ -677,15 +680,15 @@ export function withCaller(
     runtime: {
       ...runtime,
       run: run as RuntimeApi["run"],
-      addMount: (declaration) => runtime.addMount(declaration, { caller }),
-      updateMount: (name, patch) => runtime.updateMount(name, patch, { caller }),
-      removeMount: (name) => runtime.removeMount(name, { caller }),
+      addMount: (declaration, o) => runtime.addMount(declaration, as(o)),
+      updateMount: (name, patch, o) => runtime.updateMount(name, patch, as(o)),
+      removeMount: (name, o) => runtime.removeMount(name, as(o)),
       // removed after the next release (statewalker-root#857)
-      addProject: (declaration) => runtime.addMount(declaration, { caller }),
-      updateProject: (name, patch) => runtime.updateMount(name, patch, { caller }),
-      removeProject: (name) => runtime.removeMount(name, { caller }),
-      principal: () => runtime.principal({ caller }),
-      proposeInstall: (ids, o) => runtime.proposeInstall(ids, { ...o, caller }),
+      addProject: (declaration, o) => runtime.addMount(declaration, as(o)),
+      updateProject: (name, patch, o) => runtime.updateMount(name, patch, as(o)),
+      removeProject: (name, o) => runtime.removeMount(name, as(o)),
+      principal: (o) => runtime.principal(as(o)),
+      proposeInstall: (ids, o) => runtime.proposeInstall(ids, as(o)),
     },
   };
 }

@@ -28,6 +28,7 @@ import {
 } from "@statewalker/webrun-biscuit";
 import { AuthError } from "./errors.js";
 import { type Level, levelOf, principalsOf, type Role } from "./levels.js";
+import { type Files, heldAgent, MAX_WITHIN, MAX_WITHIN_LETTERS } from "./scope.js";
 import { isUserName, principalOf } from "./sign-in.js";
 
 export const hex = (bytes: Uint8Array) =>
@@ -76,6 +77,16 @@ export const attenuate = (token: string, code: string, params?: Datalog["params"
  * for it. No later block takes the fact away, so a token narrowed from it stays an agent's. */
 export const asAgent = (token: string, name: string): string =>
   attenuate(token, "agent({name});", { name });
+
+/** `token` narrowed for an agent that reaches the chosen `files` alone (./scope), in every command,
+ * search, file tool and job it runs, for as long as the token is narrowed on. Narrowed twice, it
+ * reaches what both choose. A token so narrowed is an agent's, also before `asAgent` names it. */
+export function withinFiles(token: string, files: Files): string {
+  const text = JSON.stringify(files);
+  if (files.length > MAX_WITHIN || text.length > MAX_WITHIN_LETTERS)
+    throw new Error("Too many files and folders to hold an agent to: name the folders they are in");
+  return attenuate(token, "only({files});", { files: text });
+}
 
 /** A key pair only a holder of `token` can make, the same each time for the same `purpose`: a
  * token holds a secret (its proof), so its digest is one too. */
@@ -158,20 +169,29 @@ const slows = (verified: VerifiedBiscuit) =>
  * after the first. Read from the blocks themselves, since the authorizer trusts only the first: the
  * mark only ever narrows (rules for agents), so a later block may add it and none removes it. */
 function agentOf(verified: VerifiedBiscuit): string | undefined {
+  let agent: string | undefined;
+  const within: Files[] = [];
   for (const block of verified.token.blocks.slice(1))
     for (const fact of block.facts) {
       const { name, terms } = fact.predicate;
       const term = terms[0];
-      if (
-        name === "agent" &&
-        terms.length === 1 &&
-        term &&
-        "v" in term &&
-        typeof term.v === "string"
-      )
-        return term.v;
+      const text = term && "v" in term ? term.v : undefined;
+      if (name === "agent" && terms.length === 1 && typeof text === "string") agent ??= text;
+      // a set that can't be read holds no file: it was written to narrow
+      if (name === "only") within.push(terms.length === 1 ? filesIn(text) : []);
     }
-  return undefined;
+  if (!within.length) return agent;
+  return heldAgent({ name: agent ?? "agent", within });
+}
+
+/** The files a token's `only(<JSON>)` names. */
+function filesIn(text: unknown): string[] {
+  try {
+    const files: unknown = JSON.parse(String(text));
+    return Array.isArray(files) ? files.filter((f) => typeof f === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 /** The tokens whose signature held, by the key that signed them and their text, the latest asked for
