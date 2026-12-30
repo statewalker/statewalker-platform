@@ -5,11 +5,18 @@
 // binds no class (plain Node) the instance says so. It also keeps each member's
 // current session id, and sends the one-shot requests of the `Model` adapter (gateway.ts).
 
-import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
+import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import type { ModelStep, ModelStepAnswer } from "./api.js";
+import {
+  type ModelStep,
+  type ModelStepAnswer,
+  type ModelUse,
+  UsageChanged,
+  type UsageLine,
+} from "./api.js";
 import { type ModelTarget, requestModel } from "./gateway.js";
 import { ASK, registry } from "./host.js";
+import { type Asked, add, begin, begun, follow, ledgerState, linesOf, refusal } from "./ledger.js";
 import { harnessEnv } from "./vars.js";
 
 /** One harness request: a path under /v1, a member's token, a JSON body. */
@@ -25,8 +32,9 @@ export type HarnessAnswer =
   | { status: 0; body: { error: "unavailable" } };
 
 /** Its stored state: each member's current session (`session/<user>`) and each of their named
- * threads' (a chat's: `thread/<user>/<thread>`, both URI-encoded). */
-const state = { session: s.map(s.string()), thread: s.map(s.string()) };
+ * threads' (a chat's: `thread/<user>/<thread>`, both URI-encoded), and what the model used
+ * (ledger.ts). */
+const state = { session: s.map(s.string()), thread: s.map(s.string()), ...ledgerState };
 
 /** Where a member's current session, or one of their named threads', is kept. */
 type Ctx = ServerContext<typeof state>;
@@ -47,8 +55,20 @@ export interface HarnessApi {
   /** The member's current session (or `thread`'s), if they have one. */
   session(user: string, thread?: string): Promise<string | undefined>;
   setSession(user: string, session: string | undefined, thread?: string): Promise<void>;
-  /** One request of the owner's model, their key given for it and not kept. */
-  step(target: ModelTarget, step: ModelStep): Promise<ModelStepAnswer>;
+  /** One request of the owner's model, their key given for it and not kept; refused once the month's
+   * tokens reached `limit`. What it used is recorded as fragment `by`'s. */
+  step(target: ModelTarget, step: ModelStep, by: string, limit?: number): Promise<ModelStepAnswer>;
+  /** Why the model may not be asked now, under the owner's monthly `limit`. */
+  refusal(limit?: number): Promise<string | undefined>;
+  /** Begins to count what a turn uses. */
+  begin(turn: string, asked: Asked): Promise<void>;
+  /** Counts what the turn used since it was last read, `total` being all of it; why it may not go
+   * on, under `limit`. */
+  count(turn: string, total: ModelUse, ended: boolean, limit?: number): Promise<string | undefined>;
+  /** The member's turns that are still counted. */
+  begun(user: string): Promise<string[]>;
+  /** What the model used in `month`. */
+  used(month: string): Promise<UsageLine[]>;
 }
 
 const methods = {
@@ -90,9 +110,22 @@ const methods = {
     if (session) map.put(sub, session);
     else map.delete(sub);
   },
-  /** One request of the owner's model, their key given for it and not kept. */
-  step: (_, target: ModelTarget, step: ModelStep): Promise<ModelStepAnswer> =>
-    requestModel(target, step),
+  async step(ctx, target: ModelTarget, step: ModelStep, by: string, limit?: number) {
+    const why = refusal(ctx, limit);
+    if (why) throw new Error(why);
+    const asked = { user: target.user, for: by, model: target.model };
+    return requestModel(target, step, (use) => {
+      if (add(ctx, asked, use)) ctx.emit(changed(UsageChanged, {}));
+    });
+  },
+  refusal,
+  begin,
+  count(ctx, turn: string, total: ModelUse, ended: boolean, limit?: number) {
+    if (follow(ctx, turn, total, ended)) ctx.emit(changed(UsageChanged, {}));
+    return refusal(ctx, limit);
+  },
+  begun,
+  used: linesOf,
 } satisfies ServerOf<HarnessApi, typeof state>; // each method with its context
 
 export const server = defineServer(methods, { state });
@@ -102,4 +135,5 @@ export type Settings = {
   endpoint: string;
   model: string;
   "fast-model": string;
+  "monthly-tokens": string;
 };

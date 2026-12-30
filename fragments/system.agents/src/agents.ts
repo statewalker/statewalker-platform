@@ -26,6 +26,7 @@ import {
   type AgentsStatus,
   type AgentTurnHost,
   ID,
+  type ModelUse,
   VAULT_KEY,
 } from "./api.js";
 import {
@@ -90,6 +91,26 @@ export async function ownerModel(workspace: Workspace) {
   return { provider, api: kind.api, endpoint, model, fast, host };
 }
 
+/** The error whose reason the member who sends is told. */
+const unavailable = (why: string) => Object.assign(new Error(why), { code: "unavailable" });
+
+/** The most tokens the owner lets their model read and write in a month, from their own settings only;
+ * undefined for no limit. A text that says no number is refused, not taken for none. */
+export async function monthlyLimit(workspace: Workspace): Promise<number | undefined> {
+  const { user } = await workspace.require(Settings).inspect(declare(ID).key("monthly-tokens"));
+  const text = typeof user === "string" ? user.trim() : "";
+  if (!text) return undefined;
+  const [, digits = "", unit = ""] = /^(\d[\d\s_]*(?:\.\d+)?)\s*([kKM]?)$/.exec(text) ?? [];
+  const limit = Math.floor(
+    Number(digits.replace(/[\s_]/g, "") || Number.NaN) * (unit === "M" ? 1e6 : unit ? 1e3 : 1),
+  );
+  if (!Number.isSafeInteger(limit))
+    throw unavailable(
+      `The monthly limit "${text}" is no number of tokens: write it as 2000000, 500k or 2M`,
+    );
+  return limit || undefined;
+}
+
 /** Whether the owner's vault holds the provider's key (its value is not read). */
 export async function hasOwnerKey(workspace: Workspace): Promise<boolean> {
   return (await workspace.require(Vault).keys()).includes(VAULT_KEY);
@@ -103,7 +124,7 @@ export async function ownerKey(workspace: Workspace): Promise<string | undefined
     .require(Vault)
     .fill(vaultRef(VAULT_KEY))
     .catch((e: unknown) => {
-      throw Object.assign(new Error(String((e as Error)?.message ?? e)), { code: "unavailable" });
+      throw unavailable(String((e as Error)?.message ?? e));
     });
   return typeof filled === "string" && filled && !isVaultRef(filled) ? filled : undefined;
 }
@@ -166,6 +187,26 @@ function eventsOf(items: Item[], at: number): AgentEvent[] {
       return eventOf(approval ? { ...i, approval } : i, at);
     })
     .filter((e): e is AgentEvent => !!e);
+}
+
+/** What a turn used so far, as the harness totals its requests. */
+const useOf = (turn: Item): ModelUse => {
+  const u = turn.usage ?? {};
+  const cached = Number(u.cached_tokens) || 0;
+  return {
+    input: (Number(u.input_tokens) || 0) + cached,
+    output: Number(u.output_tokens) || 0,
+    cached,
+    requests: Number(u.requests) || 0,
+  };
+};
+
+/** A member's turn as it is followed: their token, the owner's model it runs on and the monthly
+ * limit it stops at. */
+interface Followed {
+  token: string;
+  model: string;
+  limit?: number;
 }
 
 /** What a runtime's agents keep while it is awake, whichever caller its adapter is made for. */
@@ -292,7 +333,11 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     if (!(await server.available())) throw new Error("unavailable: this host does not run agents");
     const model = await ownerModel(workspace);
     if (!model) throw new Error("The owner has not chosen a model provider");
+    const limit = await monthlyLimit(workspace);
     const granted = await grant(member, model, host);
+    await settle(member.user, granted.token);
+    const why = await server.refusal(limit);
+    if (why) throw unavailable(why);
     if (host?.mode)
       await ok({
         method: "PUT",
@@ -300,7 +345,21 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         token: granted.token,
         body: { mode: host.mode },
       });
-    return granted;
+    return { ...granted, model: model.model, ...(limit ? { limit } : {}) };
+  }
+
+  /** Counts what the member's turns used that nobody follows any more: the runtime slept, or gave
+   * one up as too long. */
+  async function settle(user: string, token: string): Promise<void> {
+    const followed = new Set(turns.values());
+    for (const id of await server.begun(user)) {
+      if (followed.has(id)) continue;
+      const path = `/v1/turns/${encodeURIComponent(id)}`;
+      const { status, body } = await call({ method: "GET", path, token });
+      // a turn that is gone has nothing more to count
+      if (status < 400) await server.count(id, useOf(body), !RUNNING.has((body as Item).status));
+      else if (status === 404) await server.count(id, useOf({}), true);
+    }
   }
 
   /** The approvals the member's turns wait on. */
@@ -330,7 +389,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
    * here, whose turn a stop asks the harness for). */
   async function answerOne(
     member: AgentMember,
-    token: string,
+    by: Followed,
     approval: string,
     allow: boolean,
     at: number,
@@ -342,19 +401,20 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     const answered = await ok<{ accepted?: { turn_id?: string } }>({
       method: "POST",
       path: `/v1/approvals/${encodeURIComponent(approval)}`,
-      token,
+      token: by.token,
       body: { decision: allow ? "allow" : "deny", scope: "once" },
     });
     const next = answered.accepted?.turn_id;
     if (!next) return [];
-    return follow(member, token, String(next), at, before, progress, host, thread);
+    return follow(member, by, String(next), at, before, progress, host, thread);
   }
 
   /** Follows a turn to its end, its events (no user message); a turn that waits on approvals asks
-   * `host.approve` for each and follows the turn the answer continues. */
+   * `host.approve` for each and follows the turn the answer continues. What it uses is counted as it
+   * goes; at the owner's monthly limit it is stopped, and its last event says so. */
   async function follow(
     member: AgentMember,
-    token: string,
+    by: Followed,
     turnId: string,
     at: number,
     before: AgentEvent[],
@@ -364,7 +424,11 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
   ): Promise<AgentEvent[]> {
     const key = turnKey(member.user, thread ?? undefined);
     if (thread !== null) turns.set(key, turnId);
+    const { token, model, limit } = by;
+    await server.begin(turnId, { user: member.user, for: ID, model });
     const deadline = Date.now() + TURN_MS;
+    let counted = 0;
+    let over: string | undefined;
     let shown = 0;
     let events: AgentEvent[] = [];
     let turn: Item;
@@ -382,11 +446,27 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         shown = events.length;
         progress?.([...before, ...events]);
       }
-      if (!RUNNING.has(turn.status)) break;
+      const use = useOf(turn);
+      const ended = !RUNNING.has(turn.status);
+      if (ended || use.requests > counted) {
+        counted = use.requests;
+        const why = await server.count(turnId, use, ended, limit);
+        if (why && !ended && !over) {
+          over = why;
+          const path = `/v1/turns/${encodeURIComponent(turnId)}/cancel`;
+          await call({ method: "POST", path, token });
+        }
+      }
+      if (ended) break;
       if (Date.now() > deadline) return events;
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
     forget(turns, key, turnId);
+    if (over) {
+      events = [...events, { role: "agent", text: over, at }];
+      progress?.([...before, ...events]);
+      return events;
+    }
     if (turn.status === "failed") throw new Error(String(turn.error ?? "the agent's turn failed"));
     const waiting: string[] =
       turn.status === "waiting" ? (turn.stop_reason?.approval_ids ?? []) : [];
@@ -398,7 +478,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       if (allow === undefined) return events;
       const more = await answerOne(
         member,
-        token,
+        by,
         approval.id,
         allow,
         at,
@@ -428,7 +508,8 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     },
 
     async send(member, text, progress, host, thread) {
-      const { token, project, ws } = await ready(member, host);
+      const by = await ready(member, host);
+      const { token, project, ws } = by;
       const at = Date.now();
       const mine: AgentEvent = { role: "user", text, at };
       progress?.([mine]);
@@ -471,7 +552,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
             ),
           );
         const turnId = String((accepted.body as { turn_id: string }).turn_id);
-        return [mine, ...(await follow(member, token, turnId, at, [mine], progress, host, thread))];
+        return [mine, ...(await follow(member, by, turnId, at, [mine], progress, host, thread))];
       } finally {
         if (host) forget(own, inSession, host);
       }
@@ -484,9 +565,9 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     },
 
     async answer(member, approval, allow, progress, host) {
-      const { token } = await ready(member, host);
+      const by = await ready(member, host);
       const at = Date.now();
-      return answerOne(member, token, approval, allow, at, [], progress, host, null);
+      return answerOne(member, by, approval, allow, at, [], progress, host, null);
     },
 
     async stop(member, thread) {
