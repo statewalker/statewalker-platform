@@ -302,8 +302,57 @@ export default ({ names }: Input) => {
     run("org.statewalker.scripts/run", { project: "tools", file: "greet.ts", input: { names } });
   await greet(["Alice", "Bob"]);
   await greet([]);
+  await run("org.statewalker.scripts/set-schedule", {
+    project: "tools",
+    file: "greet.ts",
+    every: "0 8 * * 1-5",
+    timeZone: "Europe/Amsterdam",
+  });
   await run("org.statewalker.scripts/show", { project: "tools", file: "greet.ts" });
-  await page.locator('[data-panel^="scripts"]').getByText("Nobody to greet").first().waitFor();
+  const panel = page.locator('[data-panel^="scripts"]');
+  await panel.getByText("Nobody to greet").first().waitFor();
+  await page.waitForTimeout(1000);
+};
+/** What a project's scripts keep: opened from their view, a table read by a click, a blob taken. */
+const scriptsData = async (page: Page) => {
+  const run = (id: string, args: object): Promise<Json> =>
+    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+      RT,
+      id,
+      args,
+    ] as const);
+  const project = "resource://notes/tools";
+  const files = {
+    ".project/manifest.json": '{ "name": "tools", "natures": ["org.statewalker.scripts"] }\n',
+    "visits.ts": `import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (names: string[], { sql, blobs }: ScriptContext) => {
+  await sql("create table if not exists visits (id integer primary key, name, at)");
+  for (const name of names)
+    await sql\`insert into visits (name, at) values (\${name}, \${new Date()})\`;
+  const all = await sql("select name, count(*) as times from visits group by name");
+  await blobs.put("reports/visits.json", JSON.stringify(all, null, 2));
+  return all;
+};
+`,
+  };
+  for (const [path, text] of Object.entries(files))
+    await run("system.files/write", { uri: `${project}/${path}`, text });
+  await run("org.statewalker.build/build", { project: "tools" });
+  await run("system.files/open", { uri: `${project}/visits.ts` });
+  await run("org.statewalker.scripts/run", {
+    project: "tools",
+    file: "visits.ts",
+    input: ["Alice", "Bob", "Alice"],
+  });
+  await run("org.statewalker.scripts/show", { project: "tools" });
+  await page.getByRole("button", { name: "Data", exact: true }).click();
+  const data = page.locator('[data-panel^="scripts-data"]');
+  await data.getByRole("button", { name: /^visits/ }).click();
+  await data.getByRole("cell", { name: "Bob" }).waitFor();
+  const taken = page.waitForEvent("download");
+  await data.getByRole("button", { name: "Download: reports/visits.json" }).click();
+  if ((await taken).suggestedFilename() !== "visits.json") throw new Error("Another blob came");
   await page.waitForTimeout(1000);
 };
 
@@ -395,6 +444,8 @@ else if (command === "browser" || command === "node") {
     { name: "4-phone", viewport: { width: 390, height: 800 } },
     // a project of scripts: one run with its log and its answer, then one that failed at a line
     { name: "6-scripts", act: scripts },
+    // what the scripts of a project keep
+    { name: "7-data-of-scripts", act: scriptsData },
   ];
   await pageScreenshots(
     app,

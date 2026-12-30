@@ -40,7 +40,7 @@ const KIT = `<!doctype html>
 </notebook>
 `;
 
-async function project(manifest: object = { name: "nb", builders: [ID] }) {
+async function project(manifest: object = { name: "nb", builders: [CDN] }) {
   const app = await start(["w"]);
   const { alice, write } = app;
   await write(alice, `${NB}/.project/manifest.json`, JSON.stringify(manifest));
@@ -49,6 +49,10 @@ async function project(manifest: object = { name: "nb", builders: [ID] }) {
   await write(alice, `${NB}/data.csv`, "a,b\n1,2\n");
   return app;
 }
+
+/** The builder, for a project whose pages read their packages on the CDN: no network here
+ * (tests/packages.test.ts has a site with its packages). */
+const CDN = { id: ID, packages: "cdn" };
 
 type App = Awaited<ReturnType<typeof project>>;
 
@@ -82,7 +86,7 @@ test("Markdown and Notebook Kit notebooks become pages; npm imports go to the CD
 test("the config: another CDN and runtime; a nature for a project with a notebooks folder", async () => {
   const app = await project({
     name: "nb",
-    builders: [{ id: ID, cdn: "https://cdn.example/", runtime: "/rt.js" }],
+    builders: [{ ...CDN, cdn: "https://cdn.example/", runtime: "/rt.js" }],
   });
   await app.ok(app.alice, Build, { project: "nb" });
   const page = await text(app, `${NB}/build/hello.html.js`);
@@ -214,7 +218,7 @@ test("the manifest's title and menu", async () => {
     name: "nb",
     builders: [
       {
-        id: ID,
+        ...CDN,
         title: "My lab",
         pages: [{ name: "First", path: "sub/kit" }, { name: "All", pages: ["hello.md"] }, "none"],
       },
@@ -331,7 +335,7 @@ test("the site is named as its project, renamed too", async () => {
   await app.write(
     app.alice,
     `${NB}/.project/manifest.json`,
-    JSON.stringify({ name: "weather", builders: [ID] }),
+    JSON.stringify({ name: "weather", builders: [CDN] }),
   );
   await app.ok(app.alice, Build, { project: "weather" });
   expect(await text(app, `${NB}/build/hello.html`)).toContain("<title>Hello | weather</title>");

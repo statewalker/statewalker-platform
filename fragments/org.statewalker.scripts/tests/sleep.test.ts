@@ -15,7 +15,9 @@ inWorkerd("runs and their logs are there after a sleep, the last first", async (
   await make();
   const first = await on.runScript({ file: "count.ts", input: 1 });
   const second = await on.runScript({ file: "count.ts", input: 2 });
+  const schedule = await on.setSchedule({ file: "count.ts", every: "1 hour" });
   await app.sleep();
+  expect((await on.listScripts({})).schedules).toEqual([schedule]);
   const { runs } = await on.listRuns({ file: "count.ts" });
   expect(runs.map((r) => r.id)).toEqual([second.id, first.id]);
   expect(await on.readRun({ run: first.id })).toEqual(first);

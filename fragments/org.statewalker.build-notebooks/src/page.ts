@@ -13,15 +13,20 @@ import { ID, type PageUrls, type Rendered } from "./api.js";
 import { type CodeCell, readNotebook } from "./document.js";
 import { PLACEHOLDER } from "./expressions.js";
 import {
+  addressOf,
   builtSpecifier,
   hrefOf,
+  isCarried,
   isLocal,
   isMarkdown,
   pagePath,
+  placed,
   scriptPath,
   scriptsOf,
 } from "./names.js";
-import { escapeHtml, type Heading, pageHtml, type Site } from "./site.js";
+import { libraryOf } from "./packages.js";
+import { sectionsOf } from "./search.js";
+import { escapeHtml, type Heading, pageHtml, type Site, stylesOf } from "./site.js";
 import { newScript } from "./source-map.js";
 
 type Notebook = Parameters<typeof transpileNotebook>[0];
@@ -164,13 +169,11 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
     );
     const notebook = { title, cells } as unknown as Notebook;
     const specifiers = collectSpecifiers(notebook);
-    const pins = new Map(
-      [...specifiers, ...REACT].map((s) => [s, builtSpecifier(path, s, urls.cdn)]),
-    );
+    const pins = new Map([...specifiers, ...REACT].map((s) => [s, builtSpecifier(path, s, urls)]));
     const compiled = new Map(transpileNotebook(notebook, pins).map((cell) => [cell.id, cell]));
 
     const script = newScript();
-    script.add(`import {define} from ${JSON.stringify(urls.runtime)};`);
+    script.add(`import {define} from ${JSON.stringify(placed(page, urls.runtime, urls))};`);
     const inlines = parts.some((part) => part.kind === "prose" && part.expressions.length);
     if (inlines) script.add(INLINE);
     let runs = false as boolean;
@@ -220,10 +223,30 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
       },
       urls,
     );
+    const made = script.done(scriptPath(page), path, text);
+    // what of the CDN the page names, of all that it may
+    const named = [...pins].flatMap(([specifier, name]) => {
+      const url = addressOf(specifier, urls.cdn);
+      return url && runs && made.code.includes(JSON.stringify(name)) ? [url] : [];
+    });
+    const react = named.some((url) => /\/react(@[^/]*)?(\/|$)/.test(url));
+    const names = [...compiled.values()].flatMap((cell) => cell.inputs ?? []);
+    if (react) names.push("ReactDOM");
+    // a table of rows is one of its inputs
+    if (cells.some((cell) => (cell as { mode?: string }).mode === "sql"))
+      names.push("Inputs", "DuckDBClient");
+    const needs = {
+      urls: [...new Set([...stylesOf(urls), ...(runs ? [urls.runtime] : []), ...named])].filter(
+        (url) => isCarried(url, urls),
+      ),
+      library: runs ? libraryOf(names, made.code) : [],
+    };
     const imports = [...specifiers.filter(isLocal), ...scriptsOf(main.join("\n"))];
     return {
       page: html,
-      ...(runs && { script: script.done(scriptPath(page), path, text) }),
+      ...(runs && { script: made }),
+      ...(urls.origin && { needs }),
+      sections: sectionsOf(main.join("\n")),
       imports: [...new Set(imports)],
       problems,
     };
