@@ -7,13 +7,7 @@
 // is its English message, `{field}` filled from its data; other languages say it as
 // `error.<code>` (the `./l10n` sidecar). One code means one message across every command.
 
-import type {
-  CommandScope,
-  CommandToken,
-  FilesSpec,
-  ProjectData,
-  ProjectManifest,
-} from "@statewalker/core.sdk";
+import type { CommandToken, FilesSpec, ProjectData, ProjectManifest } from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -139,6 +133,9 @@ export interface EditedDocument {
 /** The bytes of a picture, by the address a Markdown text gives it; undefined for none. */
 export type Pictures = (src: string) => Promise<Uint8Array | undefined>;
 
+/** Runs a command as whoever asked for what it is needed for. */
+export type RunsCommand = <I extends object, O>(command: CommandToken<I, O>, args: I) => Promise<O>;
+
 /** Changes and makes files that are no text, beside the `MarkdownAdapter` that reads them. A
  * fragment provides it at the resource level for the extensions it knows. It works on bytes and
  * writes nothing: `EditDocument` and `NewDocument` do. */
@@ -152,9 +149,9 @@ export interface DocumentEditor {
   ): Promise<EditedDocument>;
   /** A new file that says what `markdown` does; absent for a type that is not made. */
   make?: (markdown: string, picture: Pictures) => Promise<{ bytes: Uint8Array; left: string[] }>;
-  /** Keeps the file as it is now, before it is changed, as whoever asks; `none`: nothing here
-   * keeps versions of it. Throws when it should be kept and cannot. */
-  keep?(ctx: CommandScope): Promise<"kept" | "none">;
+  /** Keeps the file as it is now, before it is changed; `run` runs a command as whoever asks.
+   * `none`: nothing here keeps versions of it. Throws when it should be kept and cannot. */
+  keep?(run: RunsCommand): Promise<"kept" | "none">;
 }
 
 // ---- kinds of storage (statewalker/statewalker-root#1135) --------------------------------------

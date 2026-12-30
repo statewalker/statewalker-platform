@@ -27,12 +27,15 @@ import { notEdited, unreadableReason } from "./content/document.js";
 import { Refusal, refusing } from "./failures.js";
 import { locate } from "./ops.js";
 
+/** Whoever asks, and where. */
+type Asking = Pick<CommandScope, "workspace" | "caller">;
+
 /** The most read of one picture, and of all of a document's, in bytes. */
 const MAX_PICTURE = 20 * 1024 * 1024;
 const MAX_PICTURES = 40 * 1024 * 1024;
 
 /** The pictures a text beside `uri` names, read as whoever asks. */
-function picturesFor(ctx: CommandScope, uri: string): Pictures {
+function picturesFor(by: Asking, uri: string): Pictures {
   const folder = uri.slice(0, uri.lastIndexOf("/"));
   let left = MAX_PICTURES;
   return async (src) => {
@@ -45,10 +48,7 @@ function picturesFor(ctx: CommandScope, uri: string): Pictures {
         return bytes;
       }
       if (/^[a-z][\w+.-]*:/i.test(src) && !src.startsWith("resource://")) return undefined;
-      const { files, path } = locate(
-        ctx,
-        src.startsWith("resource://") ? src : beside(folder, src),
-      );
+      const { files, path } = locate(by, src.startsWith("resource://") ? src : beside(folder, src));
       const stats = await files.stats(path);
       if (stats?.kind !== "file" || stats.size > Math.min(MAX_PICTURE, left)) return undefined;
       left -= stats.size;
@@ -93,28 +93,28 @@ async function telling<T>(uri: string, make: () => Promise<T>): Promise<T> {
 }
 
 /** The runtime's own work, which has no caller, may. */
-const mayWrite = ({ workspace, caller }: CommandScope, uri: string) => {
+const mayWrite = ({ workspace, caller }: Asking, uri: string) => {
   if (caller) workspace.require(Access).assert(uri, "write", { caller });
 };
 
 /** A document as `edits` would leave it, for whoever may write it. */
-async function edited(ctx: CommandScope, uri: string, edits: readonly DocumentEdit[]) {
-  const { resource, files, path } = locate(ctx, uri);
+async function edited(by: Asking, uri: string, edits: readonly DocumentEdit[]) {
+  const { resource, files, path } = locate(by, uri);
   if ((await files.stats(path))?.kind !== "file") throw new Refusal("not-a-file", { uri }, "{uri}");
-  mayWrite(ctx, uri);
+  mayWrite(by, uri);
   const editor = resource.get(DocumentEditor);
   if (!editor) throw new Refusal("not-a-document", { uri }, "{uri}");
   // from the storage itself: what is kept of it may be older
   const read = async () => (await tryReadFile(files, path)) ?? new Uint8Array();
   const before = await read();
-  const result = await telling(uri, () => editor.edit(before, edits, picturesFor(ctx, uri)));
+  const result = await telling(uri, () => editor.edit(before, edits, picturesFor(by, uri)));
   return { resource, editor, before, read, ...result };
 }
 
 /** The resource of a new document, and what makes it. */
-async function makeable(ctx: CommandScope, uri: string) {
-  const { resource, files, path } = locate(ctx, uri);
-  mayWrite(ctx, uri);
+async function makeable(by: Asking, uri: string) {
+  const { resource, files, path } = locate(by, uri);
+  mayWrite(by, uri);
   const make = resource.get(DocumentEditor)?.make;
   if (!make) throw new Refusal("not-a-document", { uri }, "{uri}");
   if (await files.stats(path)) throw new Refusal("exists", { uri }, "{uri}");
@@ -127,7 +127,7 @@ const leftOf = (left: string[]) => (left.length ? { left } : {});
 
 /** The changes of one file come one after another. */
 const running = new WeakMap<object, Map<string, Promise<unknown>>>();
-function inTurn<T>({ workspace }: CommandScope, uri: string, run: () => Promise<T>): Promise<T> {
+function inTurn<T>({ workspace }: Asking, uri: string, run: () => Promise<T>): Promise<T> {
   const files = running.get(workspace) ?? new Map<string, Promise<unknown>>();
   running.set(workspace, files);
   const mine = (files.get(uri) ?? Promise.resolve()).then(run, run);
@@ -216,24 +216,24 @@ async function asCall<T>(
 const previews = () => [
   provide(CallPreview, {
     level: "workspace",
-    create: () => ({
+    create: (workspace) => ({
       command: EditDocument.id,
-      changes: (scope, args) =>
+      changes: (args, { caller }) =>
         asCall(EditDocument, async () => {
           const { uri, edits } = args as ArgsOf<typeof EditDocument>;
-          const { places, left } = await edited(scope, uri, edits);
+          const { places, left } = await edited({ workspace, caller }, uri, edits);
           return changeLines(uri, places) + left.map((what) => `\nLeft out: ${what}`).join("");
         }),
     }),
   }),
   provide(CallPreview, {
     level: "workspace",
-    create: () => ({
+    create: (workspace) => ({
       command: NewDocument.id,
-      changes: (scope, args) =>
+      changes: (args, { caller }) =>
         asCall(NewDocument, async () => {
           const { uri, markdown } = args as ArgsOf<typeof NewDocument>;
-          await makeable(scope, uri);
+          await makeable({ workspace, caller }, uri);
           return changeLines(uri, [{ edit: 1, where: "A new document", after: markdown }]);
         }),
     }),
@@ -253,7 +253,8 @@ export const documents = () => [
         );
         let version: "kept" | "none" = "none";
         try {
-          version = (await editor.keep?.(ctx)) ?? "none";
+          version =
+            (await editor.keep?.((command, args) => ctx.runtime.run(command, args))) ?? "none";
         } catch (e) {
           const reason = String((e as Error)?.message ?? e);
           return fail(EditDocument, "no-version", { uri, reason });

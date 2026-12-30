@@ -53,7 +53,7 @@ export default defineFragment({
           ...(/\.docx$/i.test(name)
             ? { make: (markdown: string, picture: Pictures) => makeWord(name, markdown, picture) }
             : {}),
-          keep: (ctx) => keepVersion(ctx, resource.uri),
+          keep: (run) => keepVersion(resource, run),
         };
       },
     }),

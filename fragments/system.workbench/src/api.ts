@@ -5,7 +5,6 @@
 // not here: a fragment adds its items with its commands (`command(Token, run, { menu })`,
 // `@statewalker/core.sdk`), the workbench shows them.
 
-import type { CommandScope } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
@@ -196,9 +195,9 @@ export const Workbench = adapter<WorkbenchApi>("api");
 export interface CallPreviewApi {
   /** The command's id. */
   command: string;
-  /** The changes, as a dialog's `changes`, read as the caller of `scope`; undefined when there is
-   * nothing to show. Throws what the call itself would fail with, and nobody is asked then. */
-  changes(scope: CommandScope, args: Record<string, unknown>): Promise<string | undefined>;
+  /** The changes, as a dialog's `changes`, read as whoever's call it is; undefined when there
+   * is nothing to show. Throws what the call itself would fail with, and nobody is asked then. */
+  changes(args: Record<string, unknown>, by: { caller?: string }): Promise<string | undefined>;
 }
 export const CallPreview = adapter<CallPreviewApi>("call-preview");
 

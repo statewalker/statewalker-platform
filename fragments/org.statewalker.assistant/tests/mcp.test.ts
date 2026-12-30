@@ -102,7 +102,7 @@ const notebook = defineFragment({
       level: "workspace",
       create: () => ({
         command: Rename.id,
-        async changes(_scope, { to }) {
+        async changes({ to }) {
           if (!to) throw new Error("A notebook has a name");
           return `- Notes\n+ ${to}`;
         },

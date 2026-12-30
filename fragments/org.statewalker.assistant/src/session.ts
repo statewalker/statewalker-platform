@@ -109,7 +109,9 @@ async function question(scope: CommandScope, id: string, args: unknown): Promise
     .match(ws, CallPreview.id)
     .map((p) => p.create(ws) as CallPreviewApi)
     .find((p) => p.command === id);
-  const changes = await preview?.changes(scope, args as Record<string, unknown>);
+  const changes = await preview?.changes(args as Record<string, unknown>, {
+    caller: scope.caller,
+  });
   return changes
     ? `An agent asks to run ${id}.${CHANGES}${changes}`
     : `An agent asks to run ${id} with ${JSON.stringify(args)}.`;
