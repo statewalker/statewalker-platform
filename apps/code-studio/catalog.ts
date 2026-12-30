@@ -81,6 +81,7 @@ import typescriptTexts from "@statewalker/fragment.typescript/l10n";
 import typescriptPackage from "@statewalker/fragment.typescript/package.json" with { type: "json" };
 import { server as typescriptServer } from "@statewalker/fragment.typescript/server";
 import agentsRuntime from "@statewalker/system.agents";
+import agentsTexts from "@statewalker/system.agents/l10n";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import explorer from "@statewalker/system.explorer";
@@ -191,6 +192,7 @@ export const catalog = newCatalog(
     peers,
     peershare,
     fileSync,
+    agentsTexts,
     filesTexts,
     l10nTexts,
     workbenchTexts,

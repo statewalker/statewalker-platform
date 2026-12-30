@@ -15,7 +15,13 @@ const agents = await fragmentPackage(new URL("..", import.meta.url));
 test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {
   expect(agents.id).toBe(api.ID);
   expect(contractProblems(api)).toEqual([]);
-  for (const c of [api.GetAgentsStatus, api.SetProviderKey, api.ClearProviderKey])
+  for (const c of [
+    api.GetAgentsStatus,
+    api.SetProviderKey,
+    api.ClearProviderKey,
+    api.GetModelUsage,
+    api.ShowModelUsage,
+  ])
     expect(c.id.startsWith(`${api.ID}/`)).toBe(true);
 });
 

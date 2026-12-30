@@ -16,6 +16,7 @@ import {
   setting,
   settingsGroup,
   Vault,
+  Views,
 } from "@statewalker/core.sdk";
 import { agents } from "./agents.js";
 import {
@@ -23,17 +24,24 @@ import {
   type AgentsApi,
   ClearProviderKey,
   GetAgentsStatus,
+  GetModelUsage,
   ID,
   MODEL_SETTINGS,
   Model,
   type ModelApi,
   OBJECT_NAMES,
   SetProviderKey,
+  ShowModelUsage,
+  USAGE_TYPE,
+  Usage,
+  type UsageApi,
+  usageView,
   VAULT_KEY,
 } from "./api.js";
 import { answers } from "./host.js";
-import { model } from "./model.js";
+import { model, usage } from "./model.js";
 import type { Settings, server } from "./server.js";
+import { usageType } from "./usage.js";
 
 /** The harness's class behind each local name, as `@statewalker/ai-host-do` names it. */
 const EXPORTS: Record<(typeof OBJECT_NAMES)[number], string> = {
@@ -48,8 +56,14 @@ const EXPORTS: Record<(typeof OBJECT_NAMES)[number], string> = {
 export default defineFragment({
   id: ID,
   title: "Agents",
-  settings: { provider: "", endpoint: "", model: "", "fast-model": "" } satisfies Settings,
-  requires: [SettingsApi, Vault],
+  settings: {
+    provider: "",
+    endpoint: "",
+    model: "",
+    "fast-model": "",
+    "monthly-tokens": "",
+  } satisfies Settings,
+  requires: [SettingsApi, Vault, Views],
   bindings: {
     objects: OBJECT_NAMES.map((name) => ({
       name,
@@ -66,6 +80,23 @@ export default defineFragment({
     // the runtime's own work
     adapter<AgentsApi, typeof server>(Agents, (f) => agents(f.workspace, f.asRuntime().server)),
     adapter<ModelApi, typeof server>(Model, (f) => model(f.workspace, f.asRuntime().server)),
+    adapter<UsageApi, typeof server>(Usage, (f) => usage(f.workspace, f.asRuntime().server)),
+    command(GetModelUsage, async (ctx, { month }) => ctx.get(Usage).month(month)),
+    command(
+      ShowModelUsage,
+      async (ctx) => {
+        const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : "";
+        return {
+          surfaceId: await ctx.get(Views).open({
+            id: usageView(user),
+            type: USAGE_TYPE,
+            params: user ? { user } : {},
+          }),
+        };
+      },
+      { menu: { menu: "view", group: "activity", icon: "chart-column" } },
+    ),
+    usageType,
     command(GetAgentsStatus, async (ctx) => ctx.get(Agents).status()),
     // the owner's vault, written under the caller's token (an admin's, and the owner's alone)
     command(SetProviderKey, async (ctx, { key }) => {
@@ -118,6 +149,15 @@ export default defineFragment({
         "A smaller model of the same provider for many small requests, such as choosing the commands a task needs; the model above when empty. Read from the owner's own settings only",
       type: "string",
       order: 4,
+    }),
+    setting<Settings>({
+      key: "monthly-tokens",
+      group: MODEL_SETTINGS,
+      title: "Monthly limit",
+      description:
+        "The most tokens the model may read and write in a month (UTC), for everyone here together: 2000000, 500k or 2M; no limit when empty. Read from the owner's own settings only",
+      type: "string",
+      order: 5,
     }),
   ],
 });
