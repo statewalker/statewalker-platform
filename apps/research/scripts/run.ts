@@ -1,0 +1,184 @@
+// The Research application on its hosts (@statewalker/devkit.app.node/hosts):
+//   `node scripts/run.ts browser`  its page on the browser host: its three columns, a table made
+//            from a collection, its sources, and a document changed since (statewalker-root#1198)
+//   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
+//   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
+//            tests/screenshots/
+
+import { servePageFiles } from "@statewalker/core.host/page";
+import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
+import {
+  type HostRun,
+  pageScreenshots,
+  runOnHost,
+  serve,
+} from "@statewalker/devkit.app.node/hosts";
+import type { Page } from "playwright-core";
+import { app } from "./build.ts";
+import { offersModel } from "./scripted.ts";
+
+const RT = "alice/research";
+/** The password of the vault the scenario makes. */
+const PASSWORD = "correct horse";
+
+// biome-ignore lint/suspicious/noExplicitAny: the page's window, and answers of any JSON
+type Json = any;
+
+/** Runs a command of the page's runtime, as the page's user. */
+const runIn = (page: Page, id: string, args: object = {}): Promise<Json> =>
+  page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+    RT,
+    id,
+    args,
+  ] as const);
+const tab = (page: Page, title: string) =>
+  page.locator(".dv-tab, [role=tab]", { hasText: title }).first();
+
+const offer = (name: string, price: number, roof: string, month: string) =>
+  `# Offer ${name}\n\nOffer ${name}: ${price} euros, ${roof}, done by ${month}.\n`;
+
+/** Two offers, and the collection that names them. */
+async function offers(page: Page): Promise<string> {
+  for (const [path, text] of [
+    ["roof/offer-a.md", offer("A", 9200, "slate", "May")],
+    ["roof/offer-b.md", offer("B", 7400, "zinc", "July")],
+    ["diary.md", "# Diary\n\nNothing about roofs.\n"],
+  ] as const)
+    await runIn(page, "system.files/write", { uri: `resource://notes/${path}`, text });
+  const { uri } = await runIn(page, "org.statewalker.collections/make", {
+    title: "New roof",
+    files: ["notes/roof"],
+  });
+  return uri;
+}
+
+/** The scripted model as the owner's, its key in a vault of theirs. */
+async function withModel(
+  { api, connect }: Pick<HostRun, "api" | "connect">,
+  page: Page,
+  work: () => Promise<void>,
+) {
+  const { header } = await createVault(PASSWORD);
+  await api("profile", "alice", "vaultCreate", header);
+  servePageFiles(
+    (await connect(RT, "storage")) as never,
+    async () => {
+      throw new Error("no storages here");
+    },
+    vaultAgent(async () => PASSWORD),
+  );
+  const served = await offersModel();
+  try {
+    await runIn(page, "system.agents/set-key", { key: "scripted" });
+    for (const [key, value] of Object.entries({
+      provider: "openai",
+      endpoint: `${served.base}/v1`,
+      model: "scripted-model",
+    }))
+      await runIn(page, "system.workbench/set-setting", {
+        key: `system.agents/${key}`,
+        value,
+        scope: "user",
+      });
+    await work();
+  } finally {
+    served.close();
+  }
+}
+
+const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
+if (command === "serve") await serve(app, kind, Number(port));
+else if (command === "browser") {
+  await runOnHost(app, "browser", async (run) => {
+    const { page: host } = run;
+    if (!host) throw new Error("no page");
+    const { page } = host;
+    const shot = async (name: string) => {
+      if (!process.env.SHOTS) return;
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+    };
+    console.log("\nThe page opens on its three columns");
+    await host.open(`runtime=${RT}`);
+    for (const title of ["Collections", "Chats", "Reports"]) await tab(page, title).waitFor();
+    await page.getByText("No collections yet", { exact: false }).waitFor();
+    console.log("   the collections, the chats and the reports; an empty one says what to do");
+
+    await withModel(run, page, async () => {
+      console.log("\nA table made from a collection");
+      const collection = await offers(page);
+      // the views follow what is made elsewhere: no reload
+      await page.getByRole("button", { name: /^New roof/ }).waitFor();
+      await page.getByRole("button", { name: "Make: Comparison Table" }).click();
+      const made = page.getByRole("button", { name: "Comparison Table: New roof", exact: true });
+      await made.waitFor({ timeout: 60_000 });
+      await made.click();
+      const preview = page.locator("[data-toolbox]").getByRole("button", {
+        name: "Preview",
+        exact: true,
+      });
+      await preview.click();
+      const report = page.locator("[data-preview]:visible");
+      await report.getByRole("cell", { name: /7400 euros/ }).waitFor();
+      await report.getByText("Offer B: 7400 euros, zinc, done by July.").waitFor();
+      console.log("   each cell with the words it rests on");
+      await shot("report");
+
+      console.log("\nA source opens beside it, and a change of it is told");
+      await report.getByRole("link", { name: /offer-b\.md/ }).click();
+      await tab(page, "offer-b.md").waitFor();
+      await runIn(page, "system.files/write", {
+        uri: "resource://notes/roof/offer-b.md",
+        text: offer("B", 7900, "zinc", "July"),
+      });
+      await page.getByText("its documents have changed").waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: "Make again: Comparison Table: New roof" }).click();
+      await page
+        .getByText("its documents have changed")
+        .waitFor({ state: "detached", timeout: 60_000 });
+      const { text } = await runIn(page, "system.files/read", {
+        uri: "resource://notes/reports/new-roof-table.md",
+      });
+      if (!text.includes("7900 euros")) throw new Error(`Not made again: ${text}`);
+      console.log("   made again with the new price");
+
+      console.log("\nA chat that rests on the collection");
+      const chat = await runIn(page, "org.statewalker.chat/new", { title: "Roof", collection });
+      await runIn(page, "org.statewalker.search/reindex");
+      await runIn(page, "org.statewalker.chat/send", {
+        id: chat.id,
+        text: `CALL run_command ${JSON.stringify({ command: "org.statewalker.search/search", args: { query: "roofs euros" } })}`,
+      });
+      await page.getByText("Offer B is the cheaper one", { exact: false }).waitFor();
+      await page
+        .getByRole("button", { name: /New roof/ })
+        .last()
+        .waitFor();
+      await page.getByRole("button", { name: /^Tool: Search/ }).click();
+      const found = page.locator("[data-in-slot]");
+      await found.getByText("offer-a.md", { exact: false }).first().waitFor();
+      if (await found.getByText("diary", { exact: false }).count())
+        throw new Error("The chat found a document outside its collection");
+      await shot("chat");
+      console.log("   its search finds the offers, and not the diary");
+    });
+  });
+  console.log("\nOK: every step passed");
+} else if (command === "screenshots") {
+  const viewport = { width: 390, height: 800 };
+  const start = (page: Page) =>
+    page.getByText("No collections yet", { exact: false }).first().waitFor();
+  const inUse = async (page: Page) => {
+    const collection = await offers(page);
+    await runIn(page, "org.statewalker.chat/new", { title: "Which offer?", collection });
+    await page.waitForTimeout(1500);
+  };
+  await pageScreenshots(app, [
+    // empty: what to do first
+    { name: "1-start", act: start },
+    // a collection, and a chat that rests on it
+    { name: "2-in-use", act: inUse },
+    // at phone width: one view at a time
+    { name: "3-phone", viewport, act: inUse },
+  ]);
+} else throw new Error(`Unknown command "${command}": browser, serve or screenshots`);
