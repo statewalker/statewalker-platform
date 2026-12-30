@@ -5,7 +5,10 @@
 
 import {
   changed,
+  childUri,
   defineServer,
+  type ForwardedRequest,
+  type ForwardedResponse,
   failed,
   fromBase64,
   instancesOf,
@@ -17,13 +20,17 @@ import {
 import { s } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
 import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragment.build/builder";
+import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.preview/pages";
 import {
+  AT_A_TIME,
   DEFAULT_SECONDS,
   type Deploy,
   ID,
   KEPT_DAYS,
+  KEPT_REQUESTS,
   KEPT_VERSIONS,
   type LogLine,
+  MAX_BODY,
   MAX_LINES,
   type ProjectData,
   type ProjectScripts,
@@ -51,11 +58,12 @@ import {
   query,
   tables,
 } from "./data.js";
-import { type DataAsk, type RunCalls, SCRIPTS_MODULE } from "./harness.js";
+import { type DataAsk, type RunCalls, SCRIPTS_MODULE, type ScriptRequest } from "./harness.js";
 import { scriptsHost } from "./host.js";
+import type { Answering } from "./page.js";
 import { type RunningScript, runScript } from "./runner.js";
 import { nextRun, type Trigger } from "./schedules.js";
-import { dataKey, FOLLOWED, isDataKey } from "./scripts.js";
+import { ANSWERING, dataKey, FOLLOWED, isDataKey, projectKey } from "./scripts.js";
 import { traced } from "./trace.js";
 
 interface Version {
@@ -107,7 +115,7 @@ const withTables = new WeakSet<object>();
 function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unknown>[] {
   if (!withTables.has(ctx.state)) {
     ctx.storage.sql.exec(
-      "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0, scheduled integer not null default 0)",
+      "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0, scheduled integer not null default 0, request text)",
     );
     ctx.storage.sql.exec("create index if not exists runs_started on runs (started)");
     ctx.storage.sql.exec(
@@ -118,7 +126,7 @@ function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unkn
   return ctx.storage.sql.exec(query, ...values).toArray();
 }
 
-const COLUMNS = "id, file, version, state, started, ended, by, error, scheduled";
+const COLUMNS = "id, file, version, state, started, ended, by, error, scheduled, request";
 
 const runOf = (row: Record<string, unknown>): ScriptRun => ({
   id: row.id as string,
@@ -129,6 +137,7 @@ const runOf = (row: Record<string, unknown>): ScriptRun => ({
   ...(row.ended != null && { ended: Number(row.ended) }),
   ...(row.by != null && { by: row.by as string }),
   ...(Number(row.scheduled) && { scheduled: true }),
+  ...(row.request != null && { request: row.request as string }),
   ...(row.error != null && { error: JSON.parse(row.error as string) as RunError }),
 });
 
@@ -166,15 +175,20 @@ function details(ctx: Ctx, run: string): ScriptRunDetails | null {
   };
 }
 
-/** Forgets the runs older than `KEPT_DAYS`. */
+/** Forgets the runs older than `KEPT_DAYS`, and of the requests all but the last. */
 function forget(ctx: Ctx): void {
-  const before = Date.now() - KEPT_DAYS * DAY;
-  sql(ctx, "delete from log where run in (select id from runs where started < ?)", before);
-  sql(ctx, "delete from runs where started < ?", before);
+  const old =
+    "started < ? or (request is not null and state <> 'running' and rowid not in (select rowid from runs where request is not null order by started desc, rowid desc limit ?))";
+  const values = [Date.now() - KEPT_DAYS * DAY, KEPT_REQUESTS];
+  sql(ctx, `delete from log where run in (select id from runs where ${old})`, ...values);
+  sql(ctx, `delete from runs where ${old}`, ...values);
 }
 
-const announce = (ctx: Ctx) =>
-  ctx.emit(changed(ScriptsChanged, { project: ctx.state.get("project") }));
+/** `version`: it came in use. */
+const announce = (ctx: Ctx, version?: string) =>
+  ctx.emit(
+    changed(ScriptsChanged, { project: ctx.state.get("project"), ...(version && { version }) }),
+  );
 
 /** Keeps a run's log as it comes, `MAX_LINES` of it, and tells the open views now and then. */
 function logger(ctx: Ctx, run: string) {
@@ -249,6 +263,11 @@ export interface BuildApi {
   told(file: string): Promise<void>;
 }
 
+/** What the main instance asks of the instance of a project whose page is asked something. */
+export interface PageCalls {
+  answer(asked: ScriptRequest, by: Answering): Promise<PageAnswer>;
+}
+
 /** What a script's run asks of its project's data instance. */
 export interface DataCalls {
   asked(ask: DataAsk): Promise<{ value: unknown } | { refused: string }>;
@@ -258,13 +277,13 @@ const ASKED = { batch, blobs, getBlob, deleteBlob, putBlob } as unknown as Recor
   (ctx: Ctx, ...args: unknown[]) => unknown
 >;
 
-/** Starts a run; `schedule`: the one that asks for it. */
+/** Starts a run; `schedule`: the one that asks for it; `request`: the one it answers. */
 function begin(
   ctx: Ctx,
   file: string,
   input: string | undefined,
   seconds: number,
-  schedule?: Kept,
+  { schedule, request }: { schedule?: Kept; request?: ScriptRequest } = {},
 ) {
   const { loader, envelope } = ctx;
   const host = scriptsHost(loader);
@@ -277,7 +296,7 @@ function begin(
   const id = crypto.randomUUID();
   sql(
     ctx,
-    "insert into runs (id, file, version, state, started, by, input, scheduled) values (?, ?, ?, 'running', ?, ?, ?, ?)",
+    "insert into runs (id, file, version, state, started, by, input, scheduled, request) values (?, ?, ?, 'running', ?, ?, ?, ?, ?)",
     id,
     file,
     version.id,
@@ -285,6 +304,7 @@ function begin(
     (schedule ? schedule.by : envelope.principal) ?? null,
     input ?? null,
     schedule ? 1 : 0,
+    request ? asLine(request) : null,
   );
   const log = logger(ctx, id);
   const its = runScript({
@@ -293,6 +313,7 @@ function begin(
     code: () => textOf(ctx, `${version.id}.js`),
     file,
     ...(input !== undefined && { input }),
+    ...(request && { request }),
     time: seconds * 1000,
     calls: {
       log,
@@ -402,11 +423,58 @@ function ring(ctx: Ctx): void {
       continue;
     }
     const input = JSON.stringify({ lastRunAt: last ?? null });
-    const run = begin(ctx, file, input, ctx.state.get("seconds"), schedule);
+    const run = begin(ctx, file, input, ctx.state.get("seconds"), { schedule });
     if (isFailed(run)) went(ctx, file, false);
     else runs.push(run.id);
   }
   if (runs.length) ctx.emit(changed(ScheduleRan, { project: ctx.state.get("project"), runs }));
+}
+
+// ---- the page ------------------------------------------------------------------------------------
+
+/** "GET /notes?page=2" */
+function asLine({ method, url }: ScriptRequest): string {
+  const { pathname, search } = new URL(url);
+  return `${method} ${pathname}${search}`.slice(0, 1000);
+}
+
+const told = (status: number, text: string): PageAnswer => ({
+  status,
+  headers: [["content-type", "text/plain; charset=utf-8"]],
+  body: new TextEncoder().encode(text),
+});
+
+/** The requests that wait for one of `AT_A_TIME` to be answered, by the instance's name: a host may
+ * let an instance run only so many Workers at once. */
+const queues = new Map<string, { now: number; waiting: (() => void)[] }>();
+
+async function inTurn<T>(name: string, answer: () => Promise<T>): Promise<T> {
+  const queue = queues.get(name) ?? { now: 0, waiting: [] };
+  queues.set(name, queue);
+  if (queue.now < AT_A_TIME) queue.now++;
+  else await new Promise<void>((go) => queue.waiting.push(go));
+  try {
+    return await answer();
+  } finally {
+    // its place goes to the next one
+    const next = queue.waiting.shift();
+    if (next) next();
+    else if (--queue.now === 0) queues.delete(name);
+  }
+}
+
+/** Runs the page's script on a request. Why it failed is told: who asks may read the script. */
+async function answer(ctx: Ctx, request: ScriptRequest, by: Answering): Promise<PageAnswer> {
+  const run = begin(ctx, by.file, undefined, by.seconds, { request });
+  if (isFailed(run)) return told(503, run["~failed"].code);
+  const now = running.get(nameOf(ctx, run.id));
+  const outcome = await now?.its.done;
+  if (outcome?.response) return outcome.response;
+  await now?.ended;
+  const { error, state } = details(ctx, run.id) ?? {};
+  if (!error) return told(503, state ?? "");
+  const { path, line, message } = error;
+  return told(500, `${message}${path ? `\n${path}${line ? `:${line}` : ""}` : ""}`);
 }
 
 /** What the runtime answers an alarm: the schedules as the manifest has them now, and how long a
@@ -417,6 +485,24 @@ export interface Followed {
 }
 
 const methods = {
+  /** The main instance's: a request of the preview to the page of the project it names. The runtime
+   * let through a caller who may read that project and the script. */
+  fetch: async (ctx, forwarded: ForwardedRequest): Promise<ForwardedResponse> => {
+    const asked = pageRequest(forwarded);
+    // no agent runs a script unseen (statewalker/statewalker-root#1153)
+    if (!asked || ctx.key !== undefined || ctx.envelope.agent !== undefined) return { status: 404 };
+    const { project, file, ...request } = asked;
+    const by = (await ctx.ask(ANSWERING, [ctx.appRuntime, project])) as Answering | null;
+    if (!by || childUri(project, by.file) !== file) return { status: 404 };
+    if ((request.body?.length ?? 0) > MAX_BODY) return { status: 413 };
+    return pageAnswer(
+      await instancesOf<typeof server>(ctx)
+        .get(await projectKey(project))
+        .answer(request, by),
+    );
+  },
+  answer: (ctx, asked, by) => inTurn(`${ctx.appRuntime}:${ctx.key}`, () => answer(ctx, asked, by)),
+
   // the data instance's
   tables: (ctx) => tables(ctx),
   blobs: (ctx, prefix) => blobs(ctx, prefix),
@@ -473,7 +559,7 @@ const methods = {
     state.put("built", id);
     if (deploy === "save") state.put("inUse", id);
     await keep(ctx, all);
-    announce(ctx);
+    announce(ctx, deploy === "save" ? id : undefined);
     return { version: id, problems };
   },
 
@@ -543,7 +629,7 @@ const methods = {
     if (!wanted) return failed("no-version", { version: version ?? "" });
     if (wanted.id !== ctx.state.get("inUse")) {
       ctx.state.put("inUse", wanted.id);
-      announce(ctx);
+      announce(ctx, wanted.id);
     }
     return shownVersion(ctx, wanted);
   },
@@ -559,6 +645,7 @@ const methods = {
       host: scriptsHost(ctx.loader),
       ...(version && { version: version.id, built: version.at }),
       files: version?.files ?? [],
+      waits: !version && ctx.state.get("versions").length > 0,
       schedules: ctx.state.get("schedules").map(shownSchedule),
       last: Object.fromEntries(last.map((run) => [run.file, run])),
     };
@@ -590,6 +677,6 @@ const methods = {
     await now?.ended;
     return details(ctx, run);
   },
-} satisfies ServerOf<ProjectScripts & ProjectData & DataCalls & BuildApi, typeof state>;
+} satisfies ServerOf<ProjectScripts & ProjectData & DataCalls & BuildApi & PageCalls, typeof state>;
 
 export const server = defineServer({ ...stateServer, ...methods }, { state });

@@ -50,7 +50,7 @@ beforeEach(async () => {
     if (!its.holds(token))
       return Response.json({ error: { code: "unauthenticated", message: "x" } }, { status: 401 });
     its.served.push({ path, token });
-    return path.includes("content") ? new Response("bytes") : Response.json({ value: "ok" });
+    return /content|fragments/.test(path) ? new Response("bytes") : Response.json({ value: "ok" });
   });
   vi.stubGlobal(
     "WebSocket",
@@ -228,4 +228,23 @@ it("a page never goes on as another person who signed in in this browser: it sta
   } finally {
     vi.doUnmock("../../src/connection/person.js");
   }
+});
+
+it("a request to a fragment's route carries its own headers beside the page's token", async () => {
+  const seen: RequestInit[] = [];
+  const served = fetch;
+  vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
+    if (path.includes("/fragments/")) seen.push(init);
+    return served(path, init);
+  });
+  const answer = await platform.request("org.x", "page?a=1", {
+    method: "POST",
+    headers: { "x-own": "1" },
+    body: new Uint8Array([1]),
+  });
+  expect(await answer.text()).toBe("bytes");
+  expect(server.served.at(-1)?.path).toBe("/runtimes/alice/app/fragments/org.x/page?a=1");
+  expect(seen).toMatchObject([
+    { method: "POST", headers: { "x-own": "1", authorization: `Bearer ${server.last}` } },
+  ]);
 });

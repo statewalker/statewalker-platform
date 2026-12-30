@@ -26,6 +26,12 @@ export const MAX_RUNS = 200;
 export const MAX_ROWS = 500;
 /** The largest blob, in bytes. */
 export const MAX_BLOB = 10_000_000;
+/** The largest request and answer of a page, in bytes. */
+export const MAX_BODY = 10_000_000;
+/** How many of the requests a project's page answered are kept as runs, and how many it answers at
+ * a time. */
+export const KEPT_REQUESTS = 500;
+export const AT_A_TIME = 6;
 
 // ---- what a script is given ----------------------------------------------------------------------
 
@@ -90,6 +96,8 @@ const runFields = {
   by: s.optional(s.string()),
   /** Whether a schedule ran it. */
   scheduled: s.optional(s.boolean()),
+  /** The request it answered ("GET /notes?page=2"). */
+  request: s.optional(s.string()),
   error: s.optional(ErrorSchema),
 };
 const RunSchema = s.object(runFields);
@@ -176,6 +184,8 @@ export const ListScripts = command("list", {
     built: s.optional(s.number()),
     scripts: s.array(ScriptSchema),
     schedules: s.array(ScheduleSchema),
+    /** The script that answers the project's requests, as its page. */
+    page: s.optional(s.string()),
   }),
   errors: { "not-found": notFound },
 });
@@ -402,6 +412,28 @@ export const RemoveSchedule = command("remove-schedule", {
   errors: { "not-found": notFound, "no-schedule": noSchedule, "bad-manifest": badManifest },
 });
 
+/** Says in the project's manifest which script answers its requests: its page, which members open in
+ * the preview. */
+export const SetPage = command("set-page", {
+  title: "Scripts: Set the Page",
+  description:
+    "Makes a script the page of its project: a function from Request to Response that members open in the preview. Or takes that away.",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: {
+    project,
+    file,
+    on: s.optional(s.boolean({ description: "false: it answers no more" })),
+  },
+  output: s.object({ page: s.optional(s.string({ description: "The script that answers now" })) }),
+  errors: {
+    "not-found": notFound,
+    "no-script": s.object({ file: s.string() }, { description: 'No script "{file}"' }),
+    "bad-manifest": badManifest,
+  },
+});
+
 /** Opens the caller's Scripts view, on a script when `file` is given. */
 export const ShowScripts = command("show", {
   title: "Scripts",
@@ -545,6 +577,8 @@ export interface ScriptsState {
   version?: string;
   built?: number;
   files: string[];
+  /** A good build waits to be put in use. */
+  waits: boolean;
   schedules: Schedule[];
   /** The last run of each file, by its path. */
   last: Record<string, ScriptRun>;
@@ -576,9 +610,9 @@ export interface ProjectScripts {
   use(version?: string): Promise<ScriptsVersion | Failed<"no-version", { version: string }>>;
 }
 
-/** Something moved in the scripts of `project`: a version came in use, a run started, wrote its log
- * or ended. */
-export const ScriptsChanged = change<{ project: string }>("scripts-changed");
+/** Something moved in the scripts of `project`: a version came in use (`version`), a run started,
+ * wrote its log or ended. */
+export const ScriptsChanged = change<{ project: string; version?: string }>("scripts-changed");
 
 /** Scripts of `project` run by their schedules: the runtime waits for them, which keeps them awake. */
 export const ScheduleRan = change<{ project: string; runs: string[] }>("schedule-ran");

@@ -1,6 +1,6 @@
 # @statewalker/fragment.scripts
 
-Runs a project's TypeScript files on the platform. A file with a default export is a script: running it calls that function with the input you give, in a Worker of its own, and shows its answer, its log, or its error at the line it comes from. Scripts are built as their files change, so saving a file is enough to run the new version; an earlier version is one click away. A script also runs by itself, every so often or at a time of day. A project's scripts keep rows in a SQLite database and files as blobs, with nothing to set up, and the Data view shows both.
+Runs a project's TypeScript files on the platform. A file with a default export is a script: running it calls that function with the input you give, in a Worker of its own, and shows its answer, its log, or its error at the line it comes from. Scripts are built as their files change, so saving a file is enough to run the new version; an earlier version is one click away. A script also runs by itself, every so often or at a time of day, or answers requests as a small page that the project's members open in the Preview. A project's scripts keep rows in a SQLite database and files as blobs, with nothing to set up, and the Data view shows both.
 
 ## Provides
 
@@ -20,6 +20,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `set-deploy` | Scripts: Set How Versions Get in Use | write |  | `not-found`, `bad-manifest` |
 | `set-schedule` | Scripts: Set a Schedule | write |  | `not-found`, `no-script`, `no-schedule`, `bad-schedule`, `bad-manifest` |
 | `remove-schedule` | Scripts: Remove a Schedule | write |  | `not-found`, `no-schedule`, `bad-manifest` |
+| `set-page` | Scripts: Set the Page | write |  | `not-found`, `no-script`, `bad-manifest` |
 | `show` | Scripts | read |  |  |
 | `list-data` | Scripts: List Data | read |  | `not-found` |
 | `query-data` | Scripts: Query Data | read |  | `not-found`, `bad-sql`, `writes` |
@@ -46,6 +47,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `org.statewalker.scripts/building` | workspace | any |  |
 | `org.statewalker.build/builder` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
+| `org.statewalker.preview/source` | workspace | any |  |
 
 **Settings**
 
@@ -55,7 +57,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -95,6 +97,29 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 - A script still running when its schedule comes again is not started twice: its log says so.
 - Who turned the schedule on is told when it starts to fail, once, on their open page; again only after it went well. The view shows it as long as it fails.
 - In a browser tab, schedules run while the tab is open.
+
+**The page.** One script of a project can answer requests, a function from the standard `Request` to a `Response`:
+
+```ts
+import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (request: Request, { sql }: ScriptContext) => {
+  await sql("create table if not exists notes (text)");
+  if (request.method === "POST") {
+    await sql("insert into notes values (?)", String((await request.formData()).get("text")));
+    return new Response(null, { status: 303, headers: { location: "/" } });
+  }
+  const notes = await sql("select text from notes");
+  return Response.json(notes);
+};
+```
+
+- "It answers the project's requests" in the view, `set-page`, or `{ "file": "main.tsx", "on": "http" }` among the triggers of the manifest says which one. A library made for `Request` and `Response` works too: `export default app.fetch` with Hono.
+- **Members open it in the Preview** ("Open the page"), in place of what the project's build writes, on an origin of its own. A version put in use loads the open page again. The page has no public address.
+- **Who is answered:** a member who may read the project and the script; anyone else, and an agent, gets a 404. A member who may not write is answered `GET` and `HEAD`, and a 403 for anything else, as a form that posts.
+- **What the script gets** is what the page sent: its address, method, headers and body. Never the member's token, a cookie, their address or their browser's own headers. Cookies that it sets are dropped.
+- An answer comes whole, at most 10 MB, within the longest run of a script: nothing is streamed, and there are no WebSockets. Six requests of a project are answered at a time; the others wait.
+- **Each request is a run**, with who asked, its log and its error; of those, the last 500 are kept. A script that fails answers 500 with the error and its place.
 
 **What scripts keep.** A script's second argument is the project's own database and blobs, shared by all its scripts:
 
@@ -136,6 +161,7 @@ export default async (text: string, { sql, blobs }: ScriptContext) => {
 ## Requires
 
 - `@statewalker/fragment.git` where the application has it: the commit of a version.
+- `@statewalker/fragment.preview` (`PreviewSource`, `./pages`): where the application has it, a project's page opens there.
 - `@statewalker/fragment.build` (`Builder`, `Build`), `@statewalker/system.files` (`Nature`, the projects and their files), `@statewalker/system.workbench` and `@statewalker/system.l10n`.
 - A Worker Loader, `worker_loaders` with the binding `LOADER` in the application's `wrangler.jsonc`.
 - esbuild on every host but Node, given as [`org.statewalker.build-bundle`](../org.statewalker.build-bundle) says (`useEsbuild`). On Cloudflare, where each fragment has a Worker of its own, the application's `src/hosts/org.statewalker.scripts.ts` calls it.
@@ -173,18 +199,19 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/data.test.ts` (inside workerd): rows and blobs through scripts and commands; a batch applied whole or not at all; the platform's names refused; who may read and change; the export, the import and the erasure. `tests/statements.test.ts`: what a statement names and whether it only reads.
 - `tests/versions.test.ts` (inside workerd): going back, deploying by hand, a run that finishes on its version, how many are kept, the git commit.
 - `tests/scheduled.test.ts` (inside workerd, on a clock the test sets): a schedule due, missed, still running, failing, paused and removed. `tests/schedules.test.ts`: when it comes next, in summer and winter time.
+- `tests/page.test.ts` (inside workerd): a form that posts, what the script gets of a request, who is answered, an error, many requests at once, and the Preview that follows the version in use.
 - `tests/sleep.test.ts` (inside workerd): the runs and their logs are there after the instance slept.
 - `tests/views.test.ts` (inside workerd): the views show a member the runs and the data, and what changed.
 - `tests/node.test.ts`: on the in-process Node host, scripts are listed and refused.
 - `tests/steps.test.ts`, `tests/parts.test.ts`: the counted steps, what is a script, on which host they run, an error traced to its source.
 - `tests/client.test.tsx` (jsdom), `tests/contract.test.ts`, `tests/l10n.test.ts`: the panel, the contract, the translations.
-- `node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`: the same on each host, with the memory limit, the private addresses, a restart in the middle of a run, and the data after it and after a new version, and a schedule that the host's alarm runs after a restart.
+- `node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`: the same on each host, with the memory limit, the private addresses, a restart in the middle of a run, and the data after it and after a new version, a request to a page (except in the tab), and a schedule that the host's alarm runs after a restart.
 
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

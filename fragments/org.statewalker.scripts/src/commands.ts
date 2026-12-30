@@ -37,6 +37,7 @@ import {
   type ScriptRunDetails,
   Scripts,
   SetDeploy,
+  SetPage,
   SetSchedule,
   ShowData,
   ShowScripts,
@@ -46,6 +47,7 @@ import {
 import { lookForCommit } from "./commits.js";
 import { showData } from "./data-view.js";
 import { followSchedules, seconds } from "./following.js";
+import { pageOf, withPage } from "./page.js";
 import { nextRun, withSchedule } from "./schedules.js";
 import { deployOf } from "./scripts.js";
 import { showScripts } from "./views.js";
@@ -83,6 +85,7 @@ type Named =
   | typeof ListVersions
   | typeof UseVersion
   | typeof SetDeploy
+  | typeof SetPage
   | typeof SetSchedule
   | typeof RemoveSchedule;
 
@@ -169,12 +172,17 @@ const changeManifest = (
   change: (manifest: ProjectManifest) => ProjectManifest,
 ) => ctx.get(ProjectManifests).update(uri, change, ctx.caller ? { caller: ctx.caller } : {});
 
+/** The script that answers the requests of the project at `uri`. */
+const pageIn = async (ctx: Ctx, uri: string) =>
+  pageOf((await ctx.workspace.requireFor(Projects, undefined).of(uri))?.manifest);
+
 export const commands = (): Contribution[] => [
   command(ListScripts, async (ctx, { project: name }) => {
     const { project, scripts, sees } = await scriptsOf(ctx, ListScripts, name);
     // a manifest changed while the runtime did not hear it
     await followSchedules(ctx, project.uri);
     const { host, version, built, files, last, schedules } = await scripts.state();
+    const page = await pageIn(ctx, project.uri);
     return {
       project: project.uri,
       name: project.name,
@@ -188,6 +196,7 @@ export const commands = (): Contribution[] => [
           ...(last[file] && { last: last[file] }),
         })),
       schedules: schedules.filter(sees),
+      ...(page && sees({ file: page }) && { page }),
     };
   }),
   command(RunScript, async (ctx, { project, file, input }) => {
@@ -285,6 +294,21 @@ export const commands = (): Contribution[] => [
     if (refused) return fail(RemoveSchedule, refused, {});
     await followSchedules(ctx, project.uri);
     return {};
+  }),
+  command(SetPage, async (ctx, { project: name, file, on = true }) => {
+    const { project, scripts, sees } = await scriptsOf(ctx, SetPage, name);
+    mayWrite(ctx, project.uri);
+    const { files } = await scripts.state();
+    if (!sees({ file }) || (on && !files.includes(file)))
+      return fail(SetPage, "no-script", { file });
+    const page = await pageIn(ctx, project.uri);
+    if (on === (page === file)) return page && sees({ file: page }) ? { page } : {};
+    const refused = await changeManifest(ctx, project.uri, (m) =>
+      withPage(m, on ? file : undefined),
+    );
+    if (refused === "not-a-project") return fail(SetPage, "not-found", { project: project.name });
+    if (refused) return fail(SetPage, refused, {});
+    return on ? { page: file } : {};
   }),
   command(
     ShowScripts,

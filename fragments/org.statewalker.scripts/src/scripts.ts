@@ -3,12 +3,14 @@
 
 import { adapterToken, type ProjectManifest } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { type Deploy, ID, type ScriptsVersion } from "./api.js";
+import { type Deploy, ID, type ScriptsState, type ScriptsVersion } from "./api.js";
 import type { BuildScripts } from "./pipeline.js";
 import type { Trigger } from "./schedules.js";
 
 /** What a project's instance asks the runtime when a schedule is due. */
 export const FOLLOWED = "schedules";
+/** What the main instance asks the runtime when a request came for a project's page. */
+export const ANSWERING = "page";
 
 /** The key of the instance that holds the scripts of the project whose folder is `uri`. */
 export async function projectKey(uri: string): Promise<string> {
@@ -39,6 +41,7 @@ export interface BuildingApi {
   told(uri: string, file: string): Promise<void>;
   /** Waits for a run's end, which keeps its instance awake. */
   wait(uri: string, run: string): Promise<unknown>;
+  state(uri: string): Promise<ScriptsState>;
   committed(uri: string, version: string, commit: string): Promise<void>;
 }
 export const Building = adapterToken<BuildingApi>(`${ID}/building`);

@@ -6,6 +6,7 @@
 // CORP on every answer (the session origin's ServiceWorker passes them on).
 
 import { childUri } from "@statewalker/core.sdk";
+import { askPage } from "../src/pages.js";
 import { FRAME_SCRIPT, withFrameScript } from "./frame.js";
 
 /** A resource's bytes by URI, as the member reads them; undefined when there are none. A
@@ -52,6 +53,27 @@ export interface Live {
   script: string;
   /** A module of the output as it is run: with its breakpoints. */
   module(path: string, code: string): Promise<string>;
+}
+
+/** What a page that a fragment answers itself says to a request, asked by `ask`; with the studio's
+ * script in what is HTML. */
+export async function servePage(
+  ask: Parameters<typeof askPage>[0],
+  page: Parameters<typeof askPage>[1],
+  request: Request,
+  isolated = false,
+  script?: string,
+): Promise<Response> {
+  const more = { "cache-control": "no-store", ...isolationHeaders(isolated) };
+  if (script && new URL(request.url).pathname === FRAME_SCRIPT)
+    return new Response(script, { headers: { ...more, "content-type": typeOf("a.js") } });
+  const answer = await askPage(ask, page, request);
+  const headers = new Headers(answer.headers);
+  for (const [name, value] of Object.entries(more)) headers.set(name, value);
+  const html = script && answer.body && /^text\/html\b/i.test(headers.get("content-type") ?? "");
+  if (html) headers.delete("content-length");
+  const body = html ? withFrameScript(await answer.text()) : answer.body;
+  return new Response(body, { status: answer.status, headers });
 }
 
 /** The output folder's file a request asks for, or a 404 (403 when refused). */

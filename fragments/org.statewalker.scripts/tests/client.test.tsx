@@ -144,6 +144,22 @@ test("a script's schedule: started in the person's time zone, paused, removed", 
   expect(screen.getByText(/runs in this tab/)).toBeTruthy();
 });
 
+test("the project's page: a script made it, opened, and taken away; a request names itself", () => {
+  let run = draw(model);
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  fireEvent.click(screen.getByLabelText(/^It answers the project's requests/));
+  expect(last()).toContain('"on":true');
+  expect(screen.queryByText("Open the page")).toBeNull();
+  document.body.innerHTML = "";
+  const request = { ...model.runs[0], id: "r9", request: "GET /notes?page=2" };
+  run = draw({ ...model, page: "a.ts", opens: true, runs: [request] });
+  expect(screen.getByText("GET /notes?page=2")).toBeTruthy();
+  fireEvent.click(screen.getByText("Open the page"));
+  expect(last()).toContain('"open"');
+  fireEvent.click(screen.getByLabelText(/^It answers the project's requests/));
+  expect(last()).toContain('"on":false');
+});
+
 const kept = {
   labels: TEXTS,
   projects: model.projects,

@@ -10,6 +10,7 @@ import { server as buildServer } from "@statewalker/fragment.build/server";
 import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
 import git from "@statewalker/fragment.git";
 import { server as gitServer } from "@statewalker/fragment.git/server";
+import preview from "@statewalker/fragment.preview";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -55,6 +56,7 @@ export async function start(
       withServer(files, filesServer),
       withServer(build, buildServer),
       withServer(git, gitServer),
+      preview,
       scripts,
       probe,
     ],
