@@ -27,13 +27,22 @@ export interface Paragraph {
   /** The list's level, from 1. */
   level?: number;
   quote?: boolean;
+  /** Where it begins in its part's text; a Word document's reader says it, for its editor. */
+  at?: number;
+  /** The part it is in, when that is not the document's body. */
+  part?: string;
 }
 export interface Table {
   /** Rows of cells of paragraphs. */
   rows: Paragraph[][][];
+  /** Where it begins, as a paragraph's `at`, and its cells do; a cell that only fills a row is not
+   * there. */
+  at?: number;
+  part?: string;
+  cells?: (number | undefined)[][];
 }
 export type Item = Paragraph | Table;
-const isTable = (item: Item): item is Table => "rows" in item;
+export const isTable = (item: Item): item is Table => "rows" in item;
 
 /** The most paragraphs, runs and cells read from one document, and tables one inside another. */
 export const LIMIT = { items: 200_000, tables: 50 };
@@ -79,9 +88,9 @@ export class Paragraphs {
   get now(): Paragraph | undefined {
     return this.#open.at(-1);
   }
-  start(): Paragraph {
+  start(at?: number): Paragraph {
     this.#budget.item();
-    const p: Paragraph = { spans: [] };
+    const p: Paragraph = { spans: [], ...(at === undefined ? {} : { at }) };
     this.#open.push(p);
     return p;
   }
@@ -176,14 +185,21 @@ export function sectionOf(
   };
 }
 
-/** The document of a text: a section for each of its headings. */
-export function byHeadings(name: string, items: readonly Item[]): ContentDocument {
+/** A heading and all up to the next one. */
+export interface Part {
+  head: { key: string; title: string; level: number; place: SectionPlace };
+  /** Its heading first, when it has one. */
+  body: Item[];
+}
+
+/** `items` parted at their headings. */
+export function partsOf(name: string, items: readonly Item[]): Part[] {
   const nextKey = sectionKeys();
-  const sections: SectionSource[] = [];
-  let head = { key: "", title: name, level: 0, place: {} };
+  const parts: Part[] = [];
+  let head: Part["head"] = { key: "", title: name, level: 0, place: {} };
   let body: Item[] = [];
   const close = () => {
-    if (body.length) sections.push(sectionOf(head, body));
+    if (body.length) parts.push({ head, body });
   };
   for (const item of items) {
     if (!isTable(item) && item.heading) {
@@ -195,20 +211,26 @@ export function byHeadings(name: string, items: readonly Item[]): ContentDocumen
     body.push(item);
   }
   close();
-  return documentOf(sections);
+  return parts;
 }
+
+/** The document of a text: a section for each of its headings. */
+export const byHeadings = (name: string, items: readonly Item[]): ContentDocument =>
+  documentOf(partsOf(name, items).map(({ head, body }) => sectionOf(head, body)));
 
 /** Tables being read, one inside another. A table in a cell gives the cell its text: Markdown has no
  * place for more. */
 export class Tables {
   readonly #open: { table: Table; row?: Paragraph[][]; cell?: Paragraph[] }[] = [];
+  /** Where cells begin, those a reader says it of. */
+  readonly #at = new Map<Paragraph[], number>();
   readonly #budget: Budget;
   constructor(budget: Budget) {
     this.#budget = budget;
   }
-  start(): void {
+  start(at?: number): void {
     if (this.#open.length >= LIMIT.tables) throw new TooLarge();
-    this.#open.push({ table: { rows: [] } });
+    this.#open.push({ table: { rows: [], ...(at === undefined ? {} : { at }) } });
   }
   row(): void {
     const t = this.#open.at(-1);
@@ -217,11 +239,12 @@ export class Tables {
     t.row = [];
     t.table.rows.push(t.row);
   }
-  cell(): void {
+  cell(at?: number): void {
     const t = this.#open.at(-1);
     if (!t?.row) return;
     this.#budget.item();
     t.cell = [];
+    if (at !== undefined) this.#at.set(t.cell, at);
     t.row.push(t.cell);
   }
   /** The open cell is as wide as `columns`: empty ones follow it. */
@@ -264,6 +287,8 @@ export class Tables {
       this.#budget.item(width - row.length);
       while (row.length < width) row.push([]);
     }
-    return { rows };
+    if (t.table.at === undefined) return { rows };
+    const cells = rows.map((row) => row.map((cell) => this.#at.get(cell)));
+    return { rows, at: t.table.at, cells };
   }
 }

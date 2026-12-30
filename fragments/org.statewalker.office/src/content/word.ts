@@ -18,15 +18,18 @@ import {
 /** A toggle property (`<w:b/>`, `<w:b w:val="0"/>`). */
 const on = (tag: string) => !/^(0|false|off|none)$/.test(attribute(tag, "w:val") ?? "");
 
+/** The part that holds the text. */
+export const BODY = "word/document.xml";
+
 /** What a paragraph style says: its heading level, or its list and the level in it. */
-interface Style {
+export interface Style {
   heading?: number;
   list?: string;
   level?: number;
 }
 
 /** The paragraph styles, by id. */
-function stylesOf({ archive }: Source): Map<string, Style> {
+export function stylesOf({ archive }: Source): Map<string, Style> {
   const styles = new Map<string, Style & { based?: string }>();
   let id: string | undefined;
   for (const { name, tag, opens, closes } of tagsOf(archive, "word/styles.xml")) {
@@ -67,7 +70,7 @@ function stylesOf({ archive }: Source): Map<string, Style> {
 }
 
 /** Which lists are numbered, by `<list>/<level>`. */
-function numbered({ archive }: Source): Set<string> {
+export function numbered({ archive }: Source): Set<string> {
   const formats = new Map<string, Set<string>>();
   const found = new Set<string>();
   let abstract: Set<string> | undefined;
@@ -92,7 +95,8 @@ function numbered({ archive }: Source): Set<string> {
   return found;
 }
 
-const SKIP = /^(mc:Fallback|w:del|w:moveFrom)$/;
+/** What is in no paragraph a reader sees. */
+export const SKIP = /^(mc:Fallback|w:del|w:moveFrom)$/;
 
 /** What a part holds, in order. */
 function items(
@@ -110,29 +114,30 @@ function items(
   const paragraphs = new Paragraphs(budget);
   const tables = new Tables(budget);
   const links = linksOf(archive, part);
+  const other = part === BODY ? {} : { part };
   let skipped = 0;
   let marks: string[] = [];
   let run = false;
   let href: string | undefined;
-  for (const { name, tag, opens, closes, words } of tagsOf(archive, part)) {
+  for (const { name, tag, opens, closes, words, at } of tagsOf(archive, part)) {
     if (SKIP.test(name) && opens !== closes) skipped = Math.max(0, skipped + (opens ? 1 : -1));
     if (skipped) continue;
     const p = paragraphs.now;
     if (name === "w:p") {
-      if (opens) paragraphs.start();
+      if (opens) Object.assign(paragraphs.start(at), other);
       if (closes) {
         const done = paragraphs.end();
         if (done && !tables.put(done)) found.push(done);
       }
     } else if (name === "w:tbl") {
-      if (opens) tables.start();
+      if (opens) tables.start(at);
       if (closes) {
         const table = tables.end();
-        if (table) found.push(table);
+        if (table) found.push(Object.assign(table, other));
       }
     } else if (name === "w:tr" && opens) tables.row();
     else if (name === "w:tc") {
-      if (opens) tables.cell();
+      if (opens) tables.cell(at);
       if (closes) tables.endCell();
     } else if (name === "w:gridSpan" && opens) {
       tables.span(Number(attribute(tag, "w:val")) || 1);
@@ -167,10 +172,11 @@ function items(
   return found;
 }
 
-export function word(source: Source): ContentDocument {
+/** The document's paragraphs and tables, its notes last. */
+export function wordItems(source: Source): Item[] {
   const styles = stylesOf(source);
   const numbers = numbered(source);
-  const all = items(source, "word/document.xml", styles, numbers);
+  const all = items(source, BODY, styles, numbers);
   for (const [part, title] of [
     ["word/footnotes.xml", "Footnotes"],
     ["word/endnotes.xml", "Endnotes"],
@@ -179,5 +185,7 @@ export function word(source: Source): ContentDocument {
     const notes = items(source, part, new Map(), numbers);
     if (notes.length) all.push({ spans: [{ text: title }], heading: 1 }, ...notes);
   }
-  return byHeadings(source.name, all);
+  return all;
 }
+
+export const word = (source: Source): ContentDocument => byHeadings(source.name, wordItems(source));

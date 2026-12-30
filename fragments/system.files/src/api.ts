@@ -121,6 +121,48 @@ export interface MarkdownAdapter {
   document(): Promise<ContentDocument | undefined>;
 }
 
+/** What one change of an `EditDocument` did, to show it before and after. */
+export interface ChangedPlace {
+  /** Which change, from 1. */
+  edit: number;
+  /** Where in the document: its section, a cell. */
+  where: string;
+  /** What was there and what is there now: text, or Markdown for what was added. */
+  before?: string;
+  after?: string;
+  /** What went with it that the text does not show: "1 picture, 1 comment". */
+  lost?: string;
+}
+export interface EditedDocument {
+  bytes: Uint8Array;
+  places: ChangedPlace[];
+  /** What could not be written as asked: a picture that is not there. */
+  left: string[];
+}
+/** The bytes of a picture, by the address a Markdown text gives it; undefined for none. */
+export type Pictures = (src: string) => Promise<Uint8Array | undefined>;
+
+/** Runs a command as whoever asked for what it is needed for. */
+export type RunsCommand = <I extends object, O>(command: CommandToken<I, O>, args: I) => Promise<O>;
+
+/** Changes and makes files that are no text, beside the `MarkdownAdapter` that reads them. A
+ * fragment provides it at the resource level for the extensions it knows. It works on bytes and
+ * writes nothing: `EditDocument` and `NewDocument` do. */
+export interface DocumentEditor {
+  /** `bytes` with `edits` made, in their order, all of them or none; all they do not name stays.
+   * Throws `NotEdited` or `Unreadable` (`./content`). */
+  edit(
+    bytes: Uint8Array,
+    edits: readonly DocumentEdit[],
+    picture: Pictures,
+  ): Promise<EditedDocument>;
+  /** A new file that says what `markdown` does; absent for a type that is not made. */
+  make?: (markdown: string, picture: Pictures) => Promise<{ bytes: Uint8Array; left: string[] }>;
+  /** Keeps the file as it is now, before it is changed; `run` runs a command as whoever asks.
+   * `none`: nothing here keeps versions of it. Throws when it should be kept and cannot. */
+  keep?(run: RunsCommand): Promise<"kept" | "none">;
+}
+
 // ---- kinds of storage (statewalker/statewalker-root#1135) --------------------------------------
 
 /** One field of a storage's form. Its texts are English; the contributing fragment's messages say
@@ -199,6 +241,7 @@ export const StorageTypes = adapter<StorageType>("storage-type");
 export const ProjectFiles = adapter<ProjectFiles>("project");
 export const BuiltPage = adapter<BuiltPageApi>("built-page");
 export const MarkdownAdapter = adapter<MarkdownAdapter>("markdown");
+export const DocumentEditor = adapter<DocumentEditor>("document-editor");
 
 /** resource+text://… : a text file's content as a string, typed by the file's MIME type. Views
  * and editors that work on text read it, not the bytes: a fragment that gives another kind of
@@ -366,6 +409,11 @@ export const UNREADABLE = [
 ] as const;
 export type UnreadableReason = (typeof UNREADABLE)[number];
 
+const Unreadable = error(
+  { uri: s.string(), reason: s.enum([...UNREADABLE]) },
+  "{uri} can't be read as text ({reason})",
+);
+
 /** The longest text `read-document` answers with, in characters. */
 export const MAX_ANSWER = 100_000;
 /** The most sections `read-document` lists. */
@@ -419,12 +467,210 @@ export const ReadDocument = command("read-document", {
       { uri: s.string(), section: s.string() },
       'No section "{section}" in {uri}',
     ),
-    unreadable: error(
-      { uri: s.string(), reason: s.enum([...UNREADABLE]) },
-      "{uri} can't be read as text ({reason})",
-    ),
+    unreadable: Unreadable,
   },
 });
+
+// ---- changing a document ----------------------------------------------------------------------
+
+/** The most changes one `EditDocument` makes. */
+export const MAX_EDITS = 100;
+const InSection = {
+  section: optional(
+    s.string(),
+    "The key of the section it is in, from read-document; the whole document when absent",
+  ),
+};
+const Loses = {
+  lose: optional(
+    s.boolean(),
+    "Take out what is in it besides words too, once you were told what that is (would-lose)",
+  ),
+};
+const NthTable = s.integer({ minimum: 1, description: "Which table of the section, from 1" });
+const OnePlace =
+  "Words of the paragraph, or of the table, beside which it goes; they are there once";
+const DocumentEditSchema = s.union([
+  s.strict(
+    {
+      do: s.literal("replace"),
+      ...InSection,
+      old: s.string({
+        minLength: 1,
+        description:
+          "The words to replace, as they are read, without Markdown signs, in one paragraph or cell, with enough around them to be there once",
+      }),
+      new: s.string({ description: "The words in their place; empty: they are removed" }),
+      all: optional(s.boolean(), "Replace them everywhere they are"),
+    },
+    { description: "Replaces words, and keeps how they look" },
+  ),
+  s.strict(
+    {
+      do: s.literal("add"),
+      ...InSection,
+      after: optional(s.string({ minLength: 1 }), OnePlace),
+      before: optional(s.string({ minLength: 1 }), OnePlace),
+      markdown: s.string({
+        minLength: 1,
+        description:
+          "What to add: paragraphs, headings, lists, tables, links, pictures. A list beside an item of a list goes on with that list",
+      }),
+    },
+    {
+      description:
+        "Adds text, in the look of the document: at the end of the section when neither `after` nor `before` says where",
+    },
+  ),
+  s.strict(
+    {
+      do: s.literal("remove"),
+      ...InSection,
+      paragraph: s.string({
+        minLength: 1,
+        description: "The whole text of the paragraph, heading or list item",
+      }),
+      ...Loses,
+    },
+    { description: "Takes a paragraph out" },
+  ),
+  s.strict(
+    { do: s.literal("remove-table"), ...InSection, table: NthTable, ...Loses },
+    { description: "Takes a table out" },
+  ),
+  s.strict(
+    {
+      do: s.literal("set-cell"),
+      ...InSection,
+      table: s.optional(NthTable),
+      row: s.integer({
+        minimum: 1,
+        description: "The row as it is read, from 1, the header's too",
+      }),
+      column: s.integer({ minimum: 1, description: "The column, from 1" }),
+      text: s.string({ description: "The cell's new text; each line is a paragraph" }),
+      ...Loses,
+    },
+    { description: "Gives a cell of a table another text" },
+  ),
+]);
+/** One change of a document. */
+export type DocumentEdit = Infer<typeof DocumentEditSchema>;
+
+const NotADocument = error(
+  { uri: s.string() },
+  "{uri} is of no type that can be changed or made this way. A text file is written with the commands for text",
+);
+const whichEdit = { uri: s.string(), edit: s.number() };
+/** Why a document was left as it is (`NotEdited`, `./content`). */
+const notEdited = {
+  "not-there": error(
+    whichEdit,
+    "Nothing was changed: {uri} does not hold the text of edit {edit}. Read the file again: each space and line end counts",
+  ),
+  "several-there": error(
+    { ...whichEdit, count: s.number() },
+    "Nothing was changed: {uri} holds the text of edit {edit} {count} times. Give more of what is around it, or `all`",
+  ),
+  "edit-section": error(
+    { ...whichEdit, section: s.string() },
+    'Nothing was changed: {uri} has no section "{section}" for edit {edit}. Read the document again',
+  ),
+  "no-cell": error(
+    whichEdit,
+    "Nothing was changed: {uri} has no such table or cell for edit {edit}, or the cell is merged with the one above it. Read the section again",
+  ),
+  "one-place": error(whichEdit, "Nothing was changed: edit {edit} has both `after` and `before`"),
+  "would-lose": error(
+    { ...whichEdit, what: s.string() },
+    "Nothing was changed: edit {edit} would also take out of {uri}: {what}. Change the words around it, or say `lose` if it may go",
+  ),
+  "cannot-change": error(
+    { ...whichEdit, what: s.string() },
+    "Nothing was changed: edit {edit} is in a place of {uri} that can't be changed here: {what}",
+  ),
+} as const;
+export type NotEditedCode = keyof typeof notEdited;
+/** What only one that writes may fail with. */
+const notWritten = {
+  "no-version": error(
+    { uri: s.string(), reason: s.string() },
+    "Nothing was changed: a version of {uri} could not be kept first ({reason})",
+  ),
+  "changed-meanwhile": error(
+    { uri: s.string() },
+    "Nothing was changed: {uri} was changed by someone else meanwhile. Read it again",
+  ),
+} as const;
+const Left = s.optional(
+  s.array(s.string(), { description: "What could not be written: a picture not found" }),
+);
+
+/** Changes places of a document that is no text (Word), and leaves the rest of the file as it is:
+ * by the `DocumentEditor` of its type. A version is kept first where the application keeps them. */
+export const EditDocument = command("edit-document", {
+  title: "Change a document",
+  description:
+    "Changes places of a Word document: words, paragraphs, headings, lists, tables and cells. The rest of the file stays as it is. Read the document first (read-document) and name its sections by their keys. For text files, Markdown too, use the commands that write text.",
+  categories: ["Files"],
+  tags: ["files.write"],
+  keywords: ["word", "docx", "edit", "replace", "paragraph", "table", "modify"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: Uri,
+    edits: s.array(DocumentEditSchema, {
+      minItems: 1,
+      maxItems: MAX_EDITS,
+      description:
+        "The changes, made in this order, all of them or none. A section keeps its key through them",
+    }),
+  }),
+  output: s.object({
+    uri: s.string(),
+    size: Count,
+    changed: described(Count, "How many places changed"),
+    version: described(
+      s.enum(["kept", "none"]),
+      "Whether a version of the file as it was is kept (the versions commands bring it back)",
+    ),
+    left: Left,
+  }),
+  errors: {
+    ...storage,
+    "not-a-file": NotAFile,
+    "not-a-document": NotADocument,
+    unreadable: Unreadable,
+    ...notEdited,
+    ...notWritten,
+  },
+});
+
+/** Makes a document of the type its name says (`.docx`) from Markdown. */
+export const NewDocument = command("new-document", {
+  title: "Make a document",
+  description:
+    "Makes a Word document (.docx) from Markdown: headings, lists, tables, links and pictures. It overwrites no file.",
+  categories: ["Files"],
+  tags: ["files.write"],
+  keywords: ["word", "docx", "create", "export", "report", "letter", "convert"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: Uri,
+    markdown: s.string({
+      minLength: 1,
+      description:
+        "What it says. A picture (PNG, JPEG or GIF) is named by its path from the document's folder, or by its resource URI",
+    }),
+  }),
+  output: s.object({ uri: s.string(), size: Count, left: Left }),
+  errors: {
+    ...storage,
+    exists: Exists,
+    "not-a-document": NotADocument,
+    unreadable: Unreadable,
+  },
+});
+
 /** Writes a file (creating its folders): `text`, or bytes as `base64`. */
 export const WriteFile = command("write", {
   title: "Write a file",
