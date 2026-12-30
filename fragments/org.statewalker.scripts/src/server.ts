@@ -7,8 +7,11 @@ import {
   changed,
   defineServer,
   failed,
+  fromBase64,
+  instancesOf,
   type ServerContext,
   type ServerOf,
+  toBase64,
 } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
@@ -19,6 +22,7 @@ import {
   KEPT_VERSIONS,
   type LogLine,
   MAX_LINES,
+  type ProjectData,
   type ProjectScripts,
   type RunError,
   type RunState,
@@ -28,9 +32,24 @@ import {
   type ScriptsState,
 } from "./api.js";
 import { bundleScripts, type Pins } from "./bundling.js";
-import { SCRIPTS_MODULE } from "./harness.js";
+import {
+  batch,
+  blobs,
+  type DataExport,
+  deleteBlob,
+  exported,
+  getBlob,
+  imported,
+  putBlob,
+  query,
+  type Row,
+  type Statement,
+  tables,
+} from "./data.js";
+import { type RunCalls, SCRIPTS_MODULE } from "./harness.js";
 import { scriptsHost } from "./host.js";
 import { type RunningScript, runScript } from "./runner.js";
+import { dataKey, isDataKey } from "./scripts.js";
 import { traced } from "./trace.js";
 
 interface Version {
@@ -172,7 +191,53 @@ export interface BuildApi {
   ): Promise<{ version?: string; problems: Problem[] }>;
 }
 
+/** What a script's run asks of its project's data instance. */
+export interface DataCalls {
+  batch(statements: Statement[]): Promise<Row[][]>;
+  putBlob(key: string, bytes: Uint8Array): Promise<void>;
+}
+
+/** A project's data, for a run of its scripts. */
+function dataOf(ctx: Ctx): Omit<RunCalls, "log"> {
+  const data = instancesOf<typeof server>(ctx).get(dataKey(ctx.key ?? ""));
+  return {
+    sql: (statements) => data.batch(statements),
+    blobs: (prefix) => data.blobs(prefix),
+    getBlob: (key) => data.getBlob(key),
+    putBlob: (key, bytes) => data.putBlob(key, bytes),
+    deleteBlob: (key) => data.deleteBlob(key),
+  };
+}
+
 const methods = {
+  // the data instance's
+  tables: (ctx) => tables(ctx),
+  blobs: (ctx, prefix) => blobs(ctx, prefix),
+  query: async (ctx, sql, values, writes) => {
+    try {
+      const rows = await query(ctx, sql, values, writes);
+      return rows === "writes" ? failed("writes", {}) : rows;
+    } catch (e) {
+      return failed("bad-sql", { reason: String((e as Error)?.message ?? e) });
+    }
+  },
+  getBlob: (ctx, key) => getBlob(ctx, key),
+  deleteBlob: (ctx, key) => deleteBlob(ctx, key),
+  batch: (ctx, statements): Promise<Row[][]> => batch(ctx, statements),
+  putBlob: (ctx, key, bytes): Promise<void> => putBlob(ctx, key, bytes),
+
+  /** The main instance's: erases a data instance. */
+  eraseOf: async ({ instances }, key: string): Promise<void> => {
+    if (isDataKey(key)) await instances.delete(key);
+  },
+
+  // the runtime's export and import: the data alone; versions are built anew, runs stay behind
+  export: async (ctx): Promise<DataExport | null> =>
+    isDataKey(ctx.key) ? exported(ctx, toBase64) : null,
+  import: async (ctx, data: DataExport | null): Promise<void> => {
+    if (data && isDataKey(ctx.key)) await imported(ctx, data, fromBase64);
+  },
+
   build: async (ctx, uri, files, scripts) => {
     const { state } = ctx;
     const bundled = await bundleScripts(lentFiles(ctx.ask, files), scripts, state.get("pins"));
@@ -242,7 +307,7 @@ const methods = {
       file,
       ...(input !== undefined && { input }),
       time: seconds * 1000,
-      calls: { log: logger(ctx, id) },
+      calls: { log: logger(ctx, id), ...dataOf(ctx) },
     });
     const name = nameOf(ctx, id);
     const ended = its.done
@@ -298,6 +363,6 @@ const methods = {
     await now?.ended;
     return details(ctx, run);
   },
-} satisfies ServerOf<ProjectScripts & BuildApi, typeof state>;
+} satisfies ServerOf<ProjectScripts & ProjectData & DataCalls & BuildApi, typeof state>;
 
 export const server = defineServer({ ...stateServer, ...methods }, { state });

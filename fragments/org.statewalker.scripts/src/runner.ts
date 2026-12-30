@@ -118,12 +118,16 @@ export function runScript(run: RunOf): RunningScript {
       }),
     run.time,
   );
-  const calls: RunCalls = {
-    // nothing a run given up still says is heard
-    log: async (lines) => {
-      if (!over) await run.calls.log(lines);
-    },
-  };
+  // nothing a run given up still says is heard, nor does it change the data
+  const live =
+    <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      if (over) throw new Error("This run is over");
+      return call(...args);
+    };
+  const calls = Object.fromEntries(
+    Object.entries(run.calls).map(([name, call]) => [name, live(call)]),
+  ) as unknown as RunCalls;
   const its = (async (): Promise<Outcome & { well?: true }> => {
     const entrypoint = worker.getEntrypoint() as unknown as Harness;
     try {
