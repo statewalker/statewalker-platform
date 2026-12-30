@@ -6,7 +6,7 @@
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.collections";
-const { command, key } = declare(ID);
+const { change, command, key } = declare(ID);
 
 /** How the name of a collection's file ends. */
 export const SUFFIX = ".collection.json";
@@ -170,6 +170,9 @@ export const ShowCollections = command("show", {
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });
+
+/** A collection was made, changed or went, whoever did it. */
+export const CollectionsChanged = change("collections-changed");
 
 /** The view of the collections, one per member. */
 export const COLLECTIONS_TYPE = key("collections");

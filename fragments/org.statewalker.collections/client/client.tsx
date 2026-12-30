@@ -145,7 +145,7 @@ export function CollectionsPanel({ client, surfaceId }: ComponentProps) {
   const { answer, failed, reload } = useAnswer<{ collections: Collection[] }>(
     ListCollections.id,
     {},
-    0,
+    model.rev,
   );
   const [draft, setDraft] = useViewState<Draft | null>(surfaceId, "new", null, isDraft);
   const make = async ({ title, files }: Draft) => {

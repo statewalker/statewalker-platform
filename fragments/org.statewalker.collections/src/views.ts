@@ -18,6 +18,7 @@ import {
   COLLECTION_TYPE,
   COLLECTIONS_PANEL,
   COLLECTIONS_TYPE,
+  CollectionsChanged,
   SUFFIX,
 } from "./api.js";
 import { CollectionEditor } from "./editor.js";
@@ -51,8 +52,11 @@ export const views = () => [
       { beside: "system.explorer/explorer", side: "tab" },
       { zone: "side", width: 340 },
     ],
-    data: ["reader", "labels"],
+    on: [CollectionsChanged],
+    data: ["reader", "rev", "labels"],
     async load(object, ctx) {
+      // another one with each change: the page asks again
+      object.data.rev = Number(object.data.rev ?? 0) + 1;
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
       object.data.labels = {
         ...(await formLabels(ctx)),
