@@ -343,6 +343,17 @@ test.each(HOSTS)(
       expect(await known("the same", within)).toContain("A-TEXT");
       expect(await known("more", ["notes/other", ...within])).toContain("A-TEXT");
       expect(await known("less", ["notes/other"])).not.toContain("A-TEXT");
+      // nor can it find what it read before, or keep for later what it was not to know: by the
+      // harness's search in past sessions, or its memory
+      const memory = { kind: "user", actions: [{ op: "add", title: "kept", body: "KEPT-TEXT" }] };
+      expect(await said(`CALL memory ${JSON.stringify(memory)}`, false)).toMatch(/tool: answered/);
+      await said('CALL read {"path":"/notes/guide/drafts/c.md"}', false);
+      const search = (query: string) => `CALL session_search ${JSON.stringify({ query })}`;
+      expect(await said(search("TEXT"), false)).toMatch(/tool: answered/);
+      const found = await known(search("TEXT"), within);
+      expect(found).toMatch(/session_search/);
+      expect(found).not.toMatch(/C-TEXT|KEPT-TEXT/);
+      expect(JSON.stringify(model.requests.at(-1))).not.toContain("KEPT-TEXT");
       // a turn of another chat of theirs, held to nothing, runs meanwhile: each keeps its own files,
       // and so does a look at what was said
       const slow = `CALL bash ${JSON.stringify({ command: "cat /notes/guide/a.md; sleep 3; cat /notes/guide/a.md /notes/other/b.md" })}`;
