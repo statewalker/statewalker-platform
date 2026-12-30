@@ -1,6 +1,6 @@
 // A wiki in the code studio, from its sources to its deployment (statewalker/statewalker-root#1184):
 // an agent starts it and says what is out of date, its pages have a chart of a table, an answer is
-// kept as a page, and what is deployed stays as it was when the project changes. On CellB on Node;
+// kept as a page, and what is deployed stays as it was when the project changes. On CellB on Node and workerd;
 // `AGENTS_HOSTS=browser` runs it in the page, sees the chart drawn, at a desk and on a phone, and with
 // `SHOTS=<folder>` keeps what it saw. The model that writes follows the rules of the sites' tests.
 
@@ -35,7 +35,7 @@ import { app } from "../scripts/build.ts";
 type Json = any;
 
 const RT = "alice/studio-wiki";
-const HOSTS = (process.env.AGENTS_HOSTS ?? "cellb").split(",") as Host[];
+const HOSTS = (process.env.AGENTS_HOSTS ?? "cellb,workerd").split(",") as Host[];
 const PASSWORD = "correct horse";
 const WORKS = "resource://notes";
 const SITE = `${WORKS}/About`;
