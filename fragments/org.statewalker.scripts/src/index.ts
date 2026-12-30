@@ -111,7 +111,7 @@ export default defineFragment({
       return {
         storage: instanceStorage(runtime),
         key,
-        moved: (moves) => runtime.server.moved(moves),
+        moved: (folders, projects) => runtime.server.moved(folders, projects),
         build: (uri, deploy) => async (files, scripts) => {
           const server = await of(uri);
           const how = await deploy();

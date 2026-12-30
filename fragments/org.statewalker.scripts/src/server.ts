@@ -122,6 +122,9 @@ const state = {
   /** The main instance's: the keys of the projects whose folders were moved, by where they are now
    * (`keyOf`). */
   moved: s.json<Record<string, string>>({ type: "object" }, { default: {} }),
+  /** The main instance's: the addresses asked of `keyOf`, so where projects are, or were. A folder
+   * that is moved takes those in it along, also where it is no project for a while. */
+  known: s.json<string[]>({ type: "array" }, { default: [] }),
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -691,8 +694,24 @@ interface MovedExport {
   moved: Record<string, string>;
 }
 
+interface Move {
+  from: string;
+  to: string;
+}
+
 const keyOf = async (ctx: Ctx, uri: string): Promise<string> =>
   ctx.state.get("moved")[uri] ?? (await projectKey(uri));
+
+/** Whether the project of instance `key` keeps what somebody gave it, or a script wrote. */
+async function holds(ctx: Ctx, key: string): Promise<boolean> {
+  const all = instancesOf<typeof server>(ctx);
+  if (await all.get(key).given()) return true;
+  const data = all.get(dataKey(key));
+  return (await data.tables()).length > 0 || (await data.blobs("")).length > 0;
+}
+
+/** Whether `uri` is `folder` or in it. */
+const isIn = (uri: string, folder: string) => uri === folder || uri.startsWith(`${folder}/`);
 
 const methods = {
   /** The main instance's: a request of the preview to the page of the project it names. The runtime
@@ -756,18 +775,43 @@ const methods = {
   },
 
   /** The main instance's: the key of the instance of the project whose folder is `uri` now. */
-  keyOf: (ctx, uri: string) => keyOf(ctx, uri),
-  moved: async (ctx, moves: { from: string; to: string }[]): Promise<void> => {
-    for (const { from, to } of moves) {
-      const key = await keyOf(ctx, from);
-      const { [to]: _, ...moved } = ctx.state.get("moved");
-      ctx.state.put("moved", {
-        ...moved,
-        ...(key !== (await projectKey(to)) && { [to]: key }),
-        // a project made there later has nothing of this one
-        [from]: `project-${crypto.randomUUID().replaceAll("-", "")}`,
-      });
+  keyOf: (ctx, uri: string) => {
+    const known = ctx.state.get("known");
+    if (!known.includes(uri)) ctx.state.put("known", [...known, uri]);
+    return keyOf(ctx, uri);
+  },
+  /** The main instance's: folders were moved, and `projects` are in them now, by where they were. */
+  moved: async (ctx, folders: Move[], projects: Move[]): Promise<void> => {
+    for (const folder of folders) {
+      const inIt = ctx.state.get("known").filter((uri) => isIn(uri, folder.from));
+      const listed = projects.filter((p) => isIn(p.from, folder.from)).map((p) => p.from);
+      for (const from of new Set([...inIt, ...listed])) {
+        const to = folder.to + from.slice(folder.from.length);
+        const key = await keyOf(ctx, from);
+        const there = await keyOf(ctx, to);
+        // what was moved by git, say, and comes back by a command: all it has is still kept there
+        const stays = !(await holds(ctx, key)) && (await holds(ctx, there));
+        const own = await projectKey(to);
+        const { [to]: _, ...moved } = ctx.state.get("moved");
+        const its = stays ? there : key;
+        ctx.state.put("moved", {
+          ...moved,
+          ...(its !== own && { [to]: its }),
+          // a project made there later has nothing of this one
+          [from]: `project-${crypto.randomUUID().replaceAll("-", "")}`,
+        });
+        ctx.state.put("known", [
+          ...ctx.state.get("known").filter((uri) => uri !== from && uri !== to),
+          to,
+        ]);
+      }
     }
+  },
+  /** Whether it has a variable, a grant or a schedule that is on. */
+  given: (ctx): boolean => {
+    const { folder, commands } = ctx.state.get("grant");
+    const on = ctx.state.get("schedules").some((s) => s.on);
+    return on || folder !== undefined || !!commands.length || !!ctx.state.get("variables").length;
   },
 
   // the runtime's export and import: the data, and where it belongs; versions are built anew, runs
@@ -780,7 +824,9 @@ const methods = {
   import: async (ctx, data: DataExport | MovedExport | null): Promise<void> => {
     if (!data) return;
     if ("moved" in data) {
-      if (ctx.key === undefined) ctx.state.put("moved", data.moved);
+      if (ctx.key !== undefined) return;
+      ctx.state.put("moved", data.moved);
+      ctx.state.put("known", Object.keys(data.moved));
     } else if (isDataKey(ctx.key)) await imported(ctx, data, fromBase64);
   },
 
@@ -820,8 +866,9 @@ const methods = {
     const now = triggers.map((t): Kept => {
       const had = all.find((s) => s.file === t.file);
       if (had?.every === t.every && had.timeZone === t.timeZone) return had;
-      const { next: _, timeZone: __, ...rest } = had ?? { on: false };
-      return onward(ctx, { ...rest, ...t });
+      // who wrote the manifest may be an agent: its new times wait for a person, as a new one does
+      const { next: _, timeZone: __, ...rest } = had ?? {};
+      return onward(ctx, { ...rest, ...t, on: false });
     });
     const same = JSON.stringify(now) === JSON.stringify(all);
     if (same && !moved) return;
