@@ -13,25 +13,34 @@ import {
   type ProjectData,
   Projects,
   pathIn,
+  toBase64,
   Views,
 } from "@statewalker/core.sdk";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  ChangeData,
   DEFAULT_SECONDS,
+  DeleteBlob,
+  EraseData,
   ID,
+  ListData,
   ListRuns,
   ListScripts,
+  QueryData,
+  ReadBlob,
   ReadRun,
   RunFile,
   RunScript,
   type ScriptRunDetails,
   Scripts,
+  ShowData,
   ShowScripts,
   StopRun,
 } from "./api.js";
+import { showData } from "./data-view.js";
 import { showScripts } from "./views.js";
 
-const whose = (ctx: Ctx) =>
+export const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
 const as = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
@@ -51,10 +60,7 @@ export async function chosen(ctx: Ctx, name?: string): Promise<ProjectData | und
     const wanted = name.replace(/\/+$/, "");
     return all.find((p) => p.uri === wanted) ?? all.find((p) => p.name === wanted);
   }
-  const { registry } = ctx.workspace;
-  const at = registry.has(Workbench.id)
-    ? ctx.workspace.require(Workbench).projectOf(whose(ctx))
-    : undefined;
+  const at = ctx.get(Workbench).projectOf(whose(ctx));
   return all.find((p) => p.uri === at) ?? all[0];
 }
 
@@ -72,6 +78,22 @@ export async function scriptsOf(ctx: Ctx, token: Named, name?: string) {
   const access = ctx.get(Access).of(as(ctx));
   const sees = ({ file }: { file: string }) => access(childUri(project.uri, file)) !== "hidden";
   return { project, scripts: await ctx.get(Scripts).of(project.uri), sees };
+}
+
+type OnData =
+  | typeof ListData
+  | typeof QueryData
+  | typeof ChangeData
+  | typeof ReadBlob
+  | typeof DeleteBlob
+  | typeof EraseData;
+
+/** The data a command works on: whoever sees the project reads what its scripts keep. */
+async function dataOf(ctx: Ctx, token: OnData, name?: string) {
+  const project = await chosen(ctx, name);
+  if (!project) return fail(token, "not-found", { project: name ?? "" });
+  if (token.access === "write") mayWrite(ctx, project.uri);
+  return { project, data: await ctx.get(Scripts).data(project.uri) };
 }
 
 const mayWrite = (ctx: Ctx, uri: string) => {
@@ -119,8 +141,8 @@ async function seen(
 /** The file in front of the caller, and the project with scripts that holds it. */
 async function inFront(ctx: Ctx, uri?: string) {
   let at = uri;
-  if (at === undefined && ctx.workspace.registry.has(Workbench.id)) {
-    const { active } = ctx.workspace.require(Workbench);
+  if (at === undefined) {
+    const { active } = ctx.get(Workbench);
     const params = active && (await ctx.get(Views).get(active))?.params;
     at = (params as { uri?: string } | undefined)?.uri;
   }
@@ -186,5 +208,49 @@ export const commands = (): Contribution[] => [
       return { surfaceId: await showScripts(ctx, whose(ctx), { project, file }) };
     },
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
+  ),
+  command(ListData, async (ctx, { project }) => {
+    const { data } = await dataOf(ctx, ListData, project);
+    return { tables: await data.tables(), blobs: await data.blobs() };
+  }),
+  command(QueryData, async (ctx, { project, sql, values }) => {
+    const { data } = await dataOf(ctx, QueryData, project);
+    const rows = await data.query(sql, values ?? [], false);
+    if (!isFailed(rows)) return rows;
+    const refused = rows["~failed"];
+    return refused.code === "writes"
+      ? fail(QueryData, refused.code, {})
+      : fail(QueryData, refused.code, refused.data);
+  }),
+  command(ChangeData, async (ctx, { project, sql, values }) => {
+    const { data } = await dataOf(ctx, ChangeData, project);
+    const rows = await data.query(sql, values ?? [], true);
+    if (!isFailed(rows)) return rows;
+    const refused = rows["~failed"];
+    return fail(ChangeData, "bad-sql", refused.code === "writes" ? { reason: "" } : refused.data);
+  }),
+  command(ReadBlob, async (ctx, { project, key }) => {
+    const { data } = await dataOf(ctx, ReadBlob, project);
+    const bytes = await data.getBlob(key);
+    if (!bytes) return fail(ReadBlob, "no-blob", { key });
+    return { name: key.split("/").at(-1) || key, base64: toBase64(bytes) };
+  }),
+  command(DeleteBlob, async (ctx, { project, key }) => {
+    const { data } = await dataOf(ctx, DeleteBlob, project);
+    if (!(await data.deleteBlob(key))) return fail(DeleteBlob, "no-blob", { key });
+    return {};
+  }),
+  command(EraseData, async (ctx, { project: name }) => {
+    const { project } = await dataOf(ctx, EraseData, name);
+    await ctx.get(Scripts).erase(project.uri);
+    return {};
+  }),
+  command(
+    ShowData,
+    async (ctx, { project: name }) => {
+      const project = await chosen(ctx, name);
+      return { surfaceId: await showData(ctx, whose(ctx), project?.uri) };
+    },
+    { menu: [{ menu: "view", group: "development", order: 4, icon: "database" }] },
   ),
 ];

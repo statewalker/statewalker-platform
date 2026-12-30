@@ -11,6 +11,7 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ListRuns,
   ListScripts,
@@ -18,10 +19,11 @@ import {
   SCRIPTS_PANEL,
   SCRIPTS_TYPE,
   ScriptsChanged,
+  ShowData,
   StopRun,
   scriptsView,
 } from "./api.js";
-import { scriptProjects, startAlone } from "./commands.js";
+import { scriptProjects, startAlone, whose } from "./commands.js";
 import { TEXTS } from "./texts.js";
 
 /** How often the scripts moved since the runtime woke, by workspace: the open views are read again
@@ -32,6 +34,9 @@ const moves = new WeakMap<Workspace, number>();
 export const counting = (workspace: Workspace, on: (hear: () => void) => () => void) =>
   on(() => moves.set(workspace, (moves.get(workspace) ?? 0) + 1));
 
+/** How often they moved so far. */
+export const movesOf = (workspace: Workspace): number => moves.get(workspace) ?? 0;
+
 /** What the view shows: a project, one of its scripts, one of that script's runs. */
 interface Shown {
   project?: string;
@@ -39,7 +44,7 @@ interface Shown {
   run?: string;
 }
 
-async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
+export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
   return Object.fromEntries(
     await Promise.all(
       Object.entries(TEXTS).map(async ([k, english]) => [k, await ctx.t(k, english)] as const),
@@ -84,9 +89,11 @@ export async function showScripts(
   return surfaceId;
 }
 
-type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
+export type ActionContext = Parameters<
+  NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]
+>[0];
 
-const word = (value: unknown): string | undefined =>
+export const word = (value: unknown): string | undefined =>
   typeof value === "string" && value ? value : undefined;
 
 /** What a person typed: JSON, else the text as it is; nothing for nothing. */
@@ -144,7 +151,7 @@ export const views = (): Contribution[] => {
         const labels = await labelsOf(ctx);
         object.data.labels = labels;
         object.data.title = labels["view.title"];
-        object.data.stale = moves.get(ctx.workspace) ?? 0;
+        object.data.stale = movesOf(ctx.workspace);
       },
       components: () => [{ id: "root", component: SCRIPTS_PANEL }],
       actions: {
@@ -161,6 +168,12 @@ export const views = (): Contribution[] => {
         }),
         stop: acting(async (ctx, shown) => {
           await ctx.runtime.run(StopRun, { project: shown.project, run: shown.run ?? "" });
+          return shown;
+        }),
+        /** Opens the Data view of the project shown. */
+        data: acting(async (ctx, shown) => {
+          const { surfaceId } = await ctx.runtime.run(ShowData, { project: shown.project });
+          ctx.get(Workbench).focus(surfaceId, { user: whose(ctx) });
           return shown;
         }),
       },

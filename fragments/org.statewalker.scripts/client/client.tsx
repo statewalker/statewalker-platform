@@ -2,9 +2,9 @@
 // view's panel, flat, drawn with the shadcn kit. It draws the view's data model (the scripts of a
 // project, the runs of the one chosen, a run's answer, log and error) and runs the view's actions;
 // its texts are the view's `labels`. When something moved, the runtime marks the view stale and the
-// panel reads it again as its member.
+// panel reads it again as its member. The Data view's panel is data.tsx.
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Alert,
@@ -19,6 +19,8 @@ import {
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useId } from "react";
 import {
+  DATA_PANEL,
+  DATA_VIEW_PREFIX,
   type RunState,
   SCRIPTS_PANEL,
   SCRIPTS_VIEW_PREFIX,
@@ -28,6 +30,8 @@ import {
   type ScriptsHost,
 } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
+import { DataPanel, usePage } from "./data.js";
+import { ROW, TEXT, TITLE } from "./styles.js";
 
 interface Model {
   labels?: Record<string, string>;
@@ -73,10 +77,6 @@ function shown(answer: string): string {
   const value = JSON.parse(answer) as unknown;
   return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
-
-const TITLE = "px-2 pt-2 pb-1 font-medium text-muted-foreground";
-const ROW = "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start hover:bg-accent";
-const TEXT = "whitespace-pre-wrap font-mono [overflow-wrap:anywhere]";
 
 /** A run: its error with a way to its place, its answer and its log. */
 function Run({ run, project, say }: { run: ScriptRunDetails; project: string; say: Say }) {
@@ -204,6 +204,14 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
           ))}
         </NativeSelect>
       ) : null}
+      {project ? (
+        <div className="px-2 py-1">
+          <Button size="xs" variant="outline" onClick={() => act("data")}>
+            <Icon name="database" plain />
+            {say("view.data")}
+          </Button>
+        </div>
+      ) : null}
       {scripts.length ? (
         <ul aria-label={say("view.title")}>
           {scripts.map(({ file: name, uri, last }) => (
@@ -310,8 +318,20 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   );
 }
 
+export function start(context: ClientContext): void {
+  usePage(context);
+}
+
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SCRIPTS_PANEL, ScriptsPanel);
+  renderer.component?.(DATA_PANEL, DataPanel);
+  renderer.surface?.({
+    match: (id) => id.startsWith(DATA_VIEW_PREFIX),
+    title: (_id, model) =>
+      String((model as { title?: string } | undefined)?.title ?? "Scripts' data"),
+    icon: "database",
+    zone: "aside",
+  });
   // the tab says the view's own title, already in the interface language
   renderer.surface?.({
     match: (id) => id.startsWith(SCRIPTS_VIEW_PREFIX),
