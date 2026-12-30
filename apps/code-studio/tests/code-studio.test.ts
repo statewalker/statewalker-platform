@@ -52,6 +52,7 @@ test("the code studio: explorer and editors, builders and the previewer, chats, 
   for (const id of codeStudioApp.fragments) {
     const sidecar = `${id}.l10n`;
     const exists = [
+      "system.agents",
       "system.files",
       "system.l10n",
       "system.workbench",

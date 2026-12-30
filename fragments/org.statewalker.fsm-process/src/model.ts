@@ -51,7 +51,7 @@ export async function agentStep(
   const model = ws.requireFor(Model, undefined);
   if (!(await model.ready()))
     throw new Error("The model provider is not set: the owner's model and key are needed");
-  return model.step(request.step, { caller: request.owner });
+  return model.step(request.step, { caller: request.owner, for: ID });
 }
 
 /** Answers the instance's agent steps while the workspace is assembled (the runtime half's

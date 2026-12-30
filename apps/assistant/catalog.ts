@@ -24,6 +24,7 @@ import todosRuntime from "@statewalker/fragment.todos";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
 import agentsRuntime from "@statewalker/system.agents";
+import agentsTexts from "@statewalker/system.agents/l10n";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import helpRuntime from "@statewalker/system.help";
@@ -67,6 +68,7 @@ export const catalog = newCatalog(
     l10n,
     workbench,
     help,
+    agentsTexts,
     l10nTexts,
     workbenchTexts,
     helpTexts,

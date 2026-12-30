@@ -13,6 +13,7 @@ import {
   MAX_ANSWER_TOKENS,
   type ModelStep,
   type ModelStepAnswer,
+  type ModelUse,
 } from "./api.js";
 import { SECRET } from "./vars.js";
 
@@ -125,8 +126,18 @@ export interface ModelTarget {
   maxTokens?: number;
 }
 
-/** One request of the owner's model. */
-export async function requestModel(target: ModelTarget, step: ModelStep): Promise<ModelStepAnswer> {
+/** The tokens of one request: what it read (from the provider's cache too) and what it wrote. */
+function useOf({ usage }: ModelMessage): ModelUse {
+  const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = usage ?? {};
+  return { input: input + cacheRead + cacheWrite, output, cached: cacheRead, requests: 1 };
+}
+
+/** One request of the owner's model; `used` gets its tokens, also when its answer is a failure. */
+export async function requestModel(
+  target: ModelTarget,
+  step: ModelStep,
+  used: (use: ModelUse) => void,
+): Promise<ModelStepAnswer> {
   // loaded on the first step: an instance that only keeps sessions does without them
   const { MODEL_GATEWAY_PLUGIN, ModelGateway, redactSecrets, resolveModels } = await import(
     "@statewalker/ai-environment"
@@ -161,6 +172,7 @@ export async function requestModel(target: ModelTarget, step: ModelStep): Promis
     () => true,
     { session: ID, user: target.user, project: "" },
   );
+  used(useOf(message));
   // the key never goes back, even when the provider echoes it (in the text or a call's args)
   const answer = answerOf(message);
   const cut = (text: string) => redactSecrets(text, [secret]);
