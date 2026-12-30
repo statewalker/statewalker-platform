@@ -1,0 +1,164 @@
+// The Scripts view (statewalker/statewalker-root#1143, point 23): a member's (`params.user`), its
+// data read as that member through the commands, by the Show command and by each of its actions. Its
+// `load`, the runtime's, sets the labels and moves `stale` on when something changed, on which its
+// panel reads it again as the member (as the Problems view does).
+
+import {
+  type Contribution,
+  type Ctx,
+  type ProjectData,
+  Views,
+  viewType,
+  type Workspace,
+} from "@statewalker/core.sdk";
+import {
+  ListRuns,
+  ListScripts,
+  ReadRun,
+  SCRIPTS_PANEL,
+  SCRIPTS_TYPE,
+  ScriptsChanged,
+  StopRun,
+  scriptsView,
+} from "./api.js";
+import { scriptProjects, startAlone } from "./commands.js";
+import { TEXTS } from "./texts.js";
+
+/** How often the scripts moved since the runtime woke, by workspace: the open views are read again
+ * when it grew. */
+const moves = new WeakMap<Workspace, number>();
+
+/** Counts the changes the server part announces (`defineFragment`'s `start`). */
+export const counting = (workspace: Workspace, on: (hear: () => void) => () => void) =>
+  on(() => moves.set(workspace, (moves.get(workspace) ?? 0) + 1));
+
+/** What the view shows: a project, one of its scripts, one of that script's runs. */
+interface Shown {
+  project?: string;
+  file?: string;
+  run?: string;
+}
+
+async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
+  return Object.fromEntries(
+    await Promise.all(
+      Object.entries(TEXTS).map(async ([k, english]) => [k, await ctx.t(k, english)] as const),
+    ),
+  );
+}
+
+/** The view's data on `shown`, read as the caller; what is gone gives way to the first there is. */
+async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> {
+  const run = ctx.runtime.run.bind(ctx.runtime);
+  const projects = (await scriptProjects(ctx)).map(({ uri, name }) => ({ uri, name }));
+  const project = (projects.find((p) => p.uri === shown.project) ?? projects[0])?.uri;
+  const none = { projects, project: "", scripts: [], runs: [], file: "", run: null, host: "on" };
+  if (!project) return none;
+  const { host, scripts } = await run(ListScripts, { project });
+  const file = (scripts.find((s) => s.file === shown.file) ?? scripts[0])?.file;
+  if (!file) return { ...none, project, host };
+  const { runs } = await run(ListRuns, { project, file, limit: 20 });
+  const id = (runs.find((r) => r.id === shown.run) ?? runs[0])?.id;
+  return {
+    projects,
+    project,
+    host,
+    scripts,
+    file,
+    runs,
+    run: id ? await run(ReadRun, { project, run: id }) : null,
+  };
+}
+
+/** Opens (or brings back) the caller's Scripts view on what is given. */
+export async function showScripts(
+  ctx: Ctx,
+  user: string,
+  { project, file, run }: { project?: ProjectData; file?: string; run?: string },
+): Promise<string> {
+  const views = ctx.get(Views);
+  const id = scriptsView(user);
+  const surfaceId = await views.open({ id, type: SCRIPTS_TYPE, params: user ? { user } : {} });
+  const shown = { project: project?.uri, file, run };
+  await views.update(id, { ...(await dataOf(ctx, shown)), error: "" });
+  return surfaceId;
+}
+
+type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
+
+const word = (value: unknown): string | undefined =>
+  typeof value === "string" && value ? value : undefined;
+
+/** What a person typed: JSON, else the text as it is; nothing for nothing. */
+function typed(text: unknown): unknown {
+  const given = String(text ?? "").trim();
+  if (!given) return undefined;
+  try {
+    return JSON.parse(given);
+  } catch {
+    return given;
+  }
+}
+
+export const views = (): Contribution[] => {
+  /** Runs an action as the member, then reads the view again as them, on what the action answers; a
+   * refusal shows as `error`. */
+  const acting =
+    (act: (ctx: Ctx, shown: Shown, input: Record<string, unknown>) => Promise<Shown>) =>
+    async ({ object, input, ctx }: ActionContext) => {
+      const { data } = object;
+      const given = (input ?? {}) as Record<string, unknown>;
+      let shown: Shown = {
+        project: word(given.project) ?? word(data.project),
+        file: word(given.file) ?? word(data.file),
+        run: word(given.run) ?? word((data.run as { id?: string } | null)?.id),
+      };
+      let error = "";
+      try {
+        shown = await act(ctx, shown, given);
+      } catch (e) {
+        error = String((e as Error)?.message ?? e);
+      }
+      Object.assign(data, await dataOf(ctx, shown), { error });
+    };
+  return [
+    viewType({
+      type: SCRIPTS_TYPE,
+      title: "Scripts",
+      icon: "square-terminal",
+      on: [ScriptsChanged],
+      data: [
+        "title",
+        "labels",
+        "projects",
+        "project",
+        "host",
+        "scripts",
+        "file",
+        "runs",
+        "run",
+        "error",
+        "stale",
+      ],
+      async load(object, ctx) {
+        const labels = await labelsOf(ctx);
+        object.data.labels = labels;
+        object.data.title = labels["view.title"];
+        object.data.stale = moves.get(ctx.workspace) ?? 0;
+      },
+      components: () => [{ id: "root", component: SCRIPTS_PANEL }],
+      actions: {
+        /** Reads the view again, on the project, the script or the run given. */
+        show: acting(async (_, shown) => shown),
+        run: acting(async (ctx, shown, { input }) => {
+          const { project, run } = await startAlone(ctx, shown.project, shown.file ?? "", typed(input));
+          return { project: project.uri, file: run.file, run: run.id };
+        }),
+        stop: acting(async (ctx, shown) => {
+          await ctx.runtime.run(StopRun, { project: shown.project, run: shown.run ?? "" });
+          return shown;
+        }),
+      },
+    }),
+  ];
+};

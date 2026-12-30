@@ -1,0 +1,309 @@
+// The scripts fragment's client half (statewalker/statewalker-root#1143, point 23): the Scripts
+// view's panel, flat, drawn with the shadcn kit. It draws the view's data model (the scripts of a
+// project, the runs of the one chosen, a run's answer, log and error) and runs the view's actions;
+// its texts are the view's `labels`. When something moved, the runtime marks the view stale and the
+// panel reads it again as its member.
+
+import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  cn,
+  Icon,
+  NativeSelect,
+  NativeSelectOption,
+  Textarea,
+} from "@statewalker/core.ui.view-shadcn";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { useEffect } from "react";
+import {
+  type RunState,
+  SCRIPTS_PANEL,
+  SCRIPTS_VIEW_PREFIX,
+  type Script,
+  type ScriptRun,
+  type ScriptRunDetails,
+  type ScriptsHost,
+} from "../src/api.js";
+import { TEXTS } from "../src/texts.js";
+
+interface Model {
+  labels?: Record<string, string>;
+  projects?: { uri: string; name: string }[] | null;
+  project?: string;
+  host?: ScriptsHost;
+  scripts?: Script[] | null;
+  file?: string;
+  runs?: ScriptRun[] | null;
+  run?: ScriptRunDetails | null;
+  error?: string;
+  stale?: number;
+}
+type Say = (key: keyof typeof TEXTS, params?: Record<string, unknown>) => string;
+
+const ICONS: Record<RunState, [name: string, className: string]> = {
+  running: ["loader-circle", "animate-spin text-muted-foreground"],
+  ok: ["circle-check", "text-emerald-600 dark:text-emerald-500"],
+  failed: ["circle-x", "text-destructive"],
+  stopped: ["circle-stop", "text-muted-foreground"],
+  interrupted: ["alert", "text-amber-600 dark:text-amber-500"],
+};
+
+function State({ state, say }: { state: RunState; say: Say }) {
+  const [name, className] = ICONS[state];
+  const title = say(`state.${state}`);
+  return (
+    <span role="img" aria-label={title} title={title} className="shrink-0">
+      <Icon name={name} plain className={className} />
+    </span>
+  );
+}
+
+const timeOf = (at: number) =>
+  new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" });
+const lasted = ({ started, ended }: ScriptRun) =>
+  ended === undefined ? "" : `${((ended - started) / 1000).toFixed(ended - started < 10000 ? 2 : 0)} s`;
+
+/** An answer as it reads best: a text as it is, anything else laid out. */
+function shown(answer: string): string {
+  const value = JSON.parse(answer) as unknown;
+  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+
+const TITLE = "px-2 pt-2 pb-1 font-medium text-muted-foreground";
+const ROW = "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start hover:bg-accent";
+const TEXT = "whitespace-pre-wrap font-mono [overflow-wrap:anywhere]";
+
+/** A run: its error with a way to its place, its answer and its log. */
+function Run({ run, project, say }: { run: ScriptRunDetails; project: string; say: Say }) {
+  const { error, answer, log, dropped, state } = run;
+  const place = error?.path;
+  return (
+    <>
+      {error ? (
+        <div className="border-b px-2 py-1 text-destructive">
+          <p className={TEXT}>{error.message}</p>
+          {place ? (
+            <button
+              type="button"
+              className="cursor-pointer underline [overflow-wrap:anywhere]"
+              onClick={() =>
+                void openFile(
+                  `${project}/${place.split("/").map(encodeURIComponent).join("/")}`,
+                  error.line ? { place: { startLine: error.line } } : undefined,
+                )
+              }
+            >
+              {place}
+              {error.line ? `:${error.line}` : ""}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {state === "interrupted" ? (
+        <p className="px-2 py-1 text-muted-foreground">{say("run.interrupted")}</p>
+      ) : null}
+      {state === "ok" ? (
+        <>
+          <h3 className={TITLE}>{say("run.answer")}</h3>
+          {answer === undefined ? (
+            <p className="px-2 pb-1 text-muted-foreground">{say("run.noanswer")}</p>
+          ) : (
+            <pre className={cn(TEXT, "max-h-64 overflow-auto px-2 pb-1")}>{shown(answer)}</pre>
+          )}
+        </>
+      ) : null}
+      <h3 className={TITLE}>{say("run.log")}</h3>
+      {log.length ? (
+        <ol aria-label={say("run.log")} className="px-2 pb-1">
+          {log.map(({ at, level, text }, i) => (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: a log only grows at its end
+              key={i}
+              title={timeOf(at)}
+              className={cn(
+                TEXT,
+                level === "error" && "text-destructive",
+                level === "warn" && "text-amber-600 dark:text-amber-500",
+                level === "debug" && "text-muted-foreground",
+              )}
+            >
+              {text}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="px-2 pb-1 text-muted-foreground">{say("run.nolog")}</p>
+      )}
+      {dropped ? (
+        <p className="px-2 pb-1 text-muted-foreground">{say("run.dropped", { count: dropped })}</p>
+      ) : null}
+    </>
+  );
+}
+
+export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
+  const m = useModel(client, surfaceId) as Model;
+  const say: Say = (key, params = {}) =>
+    (m.labels?.[key] ?? TEXTS[key]).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ""));
+  const act = (action: string, input: Record<string, unknown> = {}) =>
+    runOn(client, surfaceId, action, input);
+  const { project = "", file, run, host = "on" } = m;
+  // an empty list may come as null
+  const projects = m.projects ?? [];
+  const scripts = m.scripts ?? [];
+  const runs = m.runs ?? [];
+  const [inputs, setInputs] = useViewState<Record<string, string>>(surfaceId, "inputs", {});
+  const key = `${project}/${file}`;
+  const input = inputs[key] ?? "";
+
+  // something moved (the runtime marks the view stale): read it again, as this member
+  useEffect(() => {
+    if (m.stale) runOn(client, surfaceId, "show", {});
+  }, [m.stale, client, surfaceId]);
+
+  const start = (of: string) =>
+    act("run", { project, file: of, input: inputs[`${project}/${of}`] ?? "" });
+
+  return (
+    <div className="flex h-full flex-col overflow-auto text-xs">
+      {m.error ? (
+        <Alert variant="destructive" className="rounded-none border-x-0">
+          <AlertDescription>{m.error}</AlertDescription>
+        </Alert>
+      ) : null}
+      {host === "on" ? null : (
+        <p role="note" className="border-b px-2 py-1.5 text-muted-foreground">
+          {say(`host.${host}`)}
+        </p>
+      )}
+      {projects.length > 1 ? (
+        <NativeSelect
+          size="sm"
+          className="m-1"
+          aria-label={say("view.project")}
+          value={project}
+          onChange={(e) => act("show", { project: e.target.value })}
+        >
+          {projects.map(({ uri, name }) => (
+            <NativeSelectOption key={uri} value={uri}>
+              {name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      ) : null}
+      {scripts.length ? (
+        <ul aria-label={say("view.title")}>
+          {scripts.map(({ file: name, uri, last }) => (
+            <li
+              key={name}
+              className={cn("flex items-center border-b", name === file && "bg-accent/50")}
+            >
+              <button
+                type="button"
+                className={cn(ROW, "min-w-0 flex-1")}
+                aria-current={name === file}
+                onClick={() => act("show", { file: name, run: "" })}
+              >
+                <span className="min-w-0 flex-1 truncate" title={name}>
+                  {name}
+                </span>
+                {last ? (
+                  <>
+                    <span className="text-muted-foreground">{timeOf(last.started)}</span>
+                    <State state={last.state} say={say} />
+                  </>
+                ) : null}
+              </button>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={`${say("script.open")}: ${name}`}
+                title={say("script.open")}
+                onClick={() => void openFile(uri)}
+              >
+                <Icon name="file-pen" plain />
+              </Button>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={`${say("script.run")}: ${name}`}
+                title={say("script.run")}
+                disabled={host !== "on"}
+                onClick={() => start(name)}
+              >
+                <Icon name="play" plain />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-2 py-1.5 text-muted-foreground">
+          {say(project ? "view.empty" : "view.noproject")}
+        </p>
+      )}
+      {file ? (
+        <>
+          <label className="flex flex-col">
+            <span className={TITLE}>{say("script.input")}</span>
+            <Textarea
+              rows={2}
+              className="mx-2 min-h-0 w-auto rounded-none font-mono text-xs"
+              placeholder={say("script.input.hint")}
+              value={input}
+              onChange={(e) => setInputs({ ...inputs, [key]: e.target.value })}
+            />
+          </label>
+          <div className="flex gap-1 px-2 py-1">
+            <Button size="xs" disabled={host !== "on"} onClick={() => start(file)}>
+              <Icon name="play" plain />
+              {say("script.run")}
+            </Button>
+            {run?.state === "running" ? (
+              <Button size="xs" variant="outline" onClick={() => act("stop", { run: run.id })}>
+                <Icon name="square" plain />
+                {say("run.stop")}
+              </Button>
+            ) : null}
+          </div>
+          <h3 className={TITLE}>{say("runs.title")}</h3>
+          {runs.length ? (
+            <ul aria-label={say("runs.title")} className="max-h-40 shrink-0 overflow-auto border-b">
+              {runs.map((r) => (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    className={cn(ROW, r.id === run?.id && "bg-accent/50")}
+                    aria-current={r.id === run?.id}
+                    onClick={() => act("show", { run: r.id })}
+                  >
+                    <State state={r.state} say={say} />
+                    <span>{timeOf(r.started)}</span>
+                    <span className="text-muted-foreground">{lasted(r)}</span>
+                    <span className="ms-auto truncate text-muted-foreground">{r.by}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-2 pb-1 text-muted-foreground">{say("runs.empty")}</p>
+          )}
+          {run ? <Run run={run} project={project} say={say} /> : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+export function activate(renderer: ClientRenderer): void {
+  renderer.component?.(SCRIPTS_PANEL, ScriptsPanel);
+  // the tab says the view's own title, already in the interface language
+  renderer.surface?.({
+    match: (id) => id.startsWith(SCRIPTS_VIEW_PREFIX),
+    title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Scripts"),
+    icon: "square-terminal",
+    zone: "aside",
+  });
+}

@@ -1,0 +1,209 @@
+// A project's scripts, built and run through the fragment's commands inside workerd, where the
+// Worker Loader is the host's own (statewalker/statewalker-root#1147).
+
+import { testHost } from "@statewalker/core.host.node/testing";
+import { expect, test } from "vitest";
+import { ID } from "../src/api.js";
+import { SITE, start } from "./app.js";
+
+// the archive's server part would need esbuild's WASM of its own
+const inWorkerd = test.runIf(testHost === "workerd");
+
+const until = async <T>(read: () => Promise<T | undefined | false>): Promise<T> => {
+  for (let i = 0; i < 200; i++) {
+    const value = await read();
+    if (value) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("timed out");
+};
+
+inWorkerd("a script runs with the input given: its answer, its log, its version", async () => {
+  const { make, on } = await start({
+    "hello.ts": `import { shout } from "./lib/shout.ts";
+export default async (input: { name: string }) => {
+  console.log("hello", input);
+  return shout(input.name);
+};
+`,
+    "lib/shout.ts": "export const shout = (s: string) => s.toUpperCase() + '!';\n",
+    "hello.test.ts": "export default 1;\n",
+    "notes.md": "# notes\n",
+  });
+  expect(await make()).toEqual([]);
+  const listed = await on.listScripts({});
+  expect(listed).toMatchObject({ name: "tools", host: "on", scripts: [{ file: "hello.ts" }] });
+  expect(listed.scripts).toHaveLength(1);
+  const run = await on.runScript({ file: "hello.ts", input: { name: "ada" } });
+  expect(run).toMatchObject({
+    file: "hello.ts",
+    version: listed.version,
+    state: "ok",
+    by: "alice",
+    input: '{"name":"ada"}',
+    answer: '"ADA!"',
+    log: [{ level: "info", text: 'hello {"name":"ada"}' }],
+    dropped: 0,
+  });
+  expect((await on.listScripts({})).scripts[0]?.last?.id).toBe(run.id);
+});
+
+inWorkerd("a script uses a package of the npm registry, in the version package.json asks for", async () => {
+  const { make, on } = await start({
+    "package.json": JSON.stringify({ name: "tools", dependencies: { ms: "2.1.2" } }),
+    "wait.ts": 'import ms from "ms";\nexport default (input: string) => ms(input);\n',
+  });
+  expect(await make()).toEqual([]);
+  expect(await on.runScript({ file: "wait.ts", input: "2 days" })).toMatchObject({
+    state: "ok",
+    answer: "172800000",
+  });
+});
+
+inWorkerd("runs and their logs are there after a sleep, the last first", async () => {
+  const { app, make, on } = await start({
+    "count.ts": 'export default (n: number) => { console.warn("n is", n); return { n }; };\n',
+  });
+  await make();
+  const first = await on.runScript({ file: "count.ts", input: 1 });
+  const second = await on.runScript({ file: "count.ts", input: 2 });
+  await app.sleep();
+  const { runs } = await on.listRuns({ file: "count.ts" });
+  expect(runs.map((r) => r.id)).toEqual([second.id, first.id]);
+  expect(await on.readRun({ run: first.id })).toEqual(first);
+  expect(first).toMatchObject({ answer: '{"n":1}', log: [{ level: "warn", text: "n is 1" }] });
+  // and it still runs
+  expect(await on.runScript({ file: "count.ts", input: 3 })).toMatchObject({ state: "ok" });
+});
+
+inWorkerd("a script that does not build leaves the last good version in use", async () => {
+  const { write, make, on } = await start({ "a.ts": "export default () => 1;\n" });
+  await make();
+  const { version } = await on.listScripts({});
+  await write("a.ts", "export default () => {\n  return 2 +;\n};\n");
+  expect(await make()).toMatchObject([{ path: "a.ts", line: 2, severity: "error" }]);
+  expect((await on.listScripts({})).version).toBe(version);
+  expect(await on.runScript({ file: "a.ts" })).toMatchObject({ version, answer: "1" });
+  await write("a.ts", "export default () => 3;\n");
+  expect(await make()).toEqual([]);
+  expect(await on.runScript({ file: "a.ts" })).toMatchObject({ answer: "3" });
+});
+
+inWorkerd("an error is told at its place in the source", async () => {
+  const { make, on } = await start({
+    "fails.ts": `import { check } from "./lib/check.ts";
+interface Input {
+  n: number;
+}
+export default async (input: Input) => {
+  console.error("before");
+  check(input.n);
+};
+`,
+    "lib/check.ts": `// throws
+export function check(n: number): void {
+  if (n > 1) throw new TypeError("too many: " + n);
+}
+`,
+  });
+  await make();
+  const run = await on.runScript({ file: "fails.ts", input: { n: 2 } });
+  expect(run).toMatchObject({
+    state: "failed",
+    error: { message: "TypeError: too many: 2", path: "lib/check.ts", line: 3 },
+    log: [{ level: "error", text: "before" }],
+  });
+  expect(run.error?.stack).toMatch(/at check \(lib\/check\.ts:3:\d+\)\nat .*fails\.ts:7:\d+/);
+});
+
+inWorkerd("a run over its time fails, one without end by its steps, and others go on", async () => {
+  const { make, on } = await start(
+    {
+      "slow.ts":
+        "export default async () => { while (true) await new Promise((r) => setTimeout(r, 20)); };\n",
+      "loop.ts": "export default () => { while (true) {} };\n",
+      "ok.ts": "export default () => 'ok';\n",
+    },
+    { settings: { [`${ID}/seconds`]: "2" } },
+  );
+  await make();
+  expect(await on.runScript({ file: "slow.ts" })).toMatchObject({
+    state: "failed",
+    error: { message: "It took more than 2 s, the most a run may take" },
+  });
+  const loop = await on.runScript({ file: "loop.ts" });
+  expect(loop).toMatchObject({ state: "failed", error: { path: "loop.ts", line: 1 } });
+  expect(loop.error?.message).toMatch(/too long without a pause/);
+  // the same Worker, its steps counted anew
+  expect(await on.runScript({ file: "ok.ts" })).toMatchObject({ answer: '"ok"' });
+});
+
+// (its network is checked on the hosts, tests/hosts: here it is the test runner's)
+inWorkerd("a script reaches no variable and no binding of the host", async () => {
+  const { make, on } = await start({
+    "look.ts": `import { env } from "cloudflare:workers";
+export default () => ({ env: Object.keys(env), process: Object.keys(process.env) });
+`,
+  });
+  await make();
+  expect(await on.runScript({ file: "look.ts" })).toMatchObject({
+    answer: '{"env":[],"process":[]}',
+  });
+});
+
+inWorkerd("two runs at once keep their logs apart; one is stopped, the other ends", async () => {
+  const { make, on } = await start({
+    "tick.ts": `export default async (n: number) => {
+  for (let i = 0; i < n; i++) {
+    console.log("tick " + n);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+};
+`,
+  });
+  await make();
+  const long = on.runScript({ file: "tick.ts", input: 100000 });
+  const short = await on.runScript({ file: "tick.ts", input: 3 });
+  expect(short.log.map((l) => l.text)).toEqual(["tick 3", "tick 3", "tick 3"]);
+  const { runs } = await on.listRuns({});
+  const { id } = runs.find((r) => r.state === "running") ?? { id: "" };
+  await until(async () => (await on.readRun({ run: id })).log.length > 2);
+  expect(await on.stopRun({ run: id })).toMatchObject({ state: "stopped" });
+  const stopped = await long;
+  expect(stopped).toMatchObject({ id, state: "stopped" });
+  expect(new Set(stopped.log.map((l) => l.text))).toEqual(new Set(["tick 100000"]));
+});
+
+inWorkerd("the log keeps its first lines and counts the others", async () => {
+  const { make, on } = await start({
+    "chat.ts": "export default () => { for (let i = 0; i < 1200; i++) console.log(i); };\n",
+  });
+  await make();
+  const run = await on.runScript({ file: "chat.ts" });
+  expect(run).toMatchObject({ state: "ok", dropped: 200 });
+  expect(run.log).toHaveLength(1000);
+});
+
+inWorkerd("who may run, and what is refused", async () => {
+  const { app, make, on } = await start({ "a.ts": "export default () => 1;\n" });
+  await expect(on.runScript({ file: "a.ts" })).rejects.toMatchObject({ code: "not-built" });
+  await make();
+  await expect(on.runScript({ file: "b.ts" })).rejects.toMatchObject({ code: "no-script" });
+  await expect(on.runScript({ project: "none", file: "a.ts" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+  await expect(on.readRun({ run: "none" })).rejects.toMatchObject({ code: "no-run" });
+  await app.call("share", "carol", "viewer");
+  await expect(app.runAs("carol", `${ID}/run`, { file: "a.ts" })).rejects.toMatchObject({
+    status: 403,
+  });
+  const run = await on.runScript({ file: "a.ts" });
+  expect(await app.runAs("carol", `${ID}/runs`)).toMatchObject({ runs: [{ id: run.id }] });
+  // a script hidden from her, and its runs
+  await app.call("setRules", [{ path: `${SITE}/a.ts`, mode: "hidden", role: "viewer" }]);
+  expect(await app.runAs("carol", `${ID}/runs`)).toEqual({ runs: [] });
+  expect(await app.runAs("carol", `${ID}/list`)).toMatchObject({ scripts: [] });
+  await expect(app.runAs("carol", `${ID}/read-run`, { run: run.id })).rejects.toMatchObject({
+    code: "no-run",
+  });
+});

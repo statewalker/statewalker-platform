@@ -84,6 +84,9 @@ export interface HostApp {
   backends?(): Promise<unknown>;
   /** Hosts its page server serves from a folder of their own (a fragment's session origins). */
   hosts?: ServePageOptions["hosts"];
+  /** On workerd and CellB on Node, it reaches public addresses alone, as those hosts do by default;
+   * else this machine and its network too (a scenario's S3 endpoint, a model). */
+  publicOnly?: boolean;
 }
 
 /** The page of the browser host, for a scenario that drives it. */
@@ -280,7 +283,7 @@ function workerdServer(app: HostApp, port: number, data: string, vars: Record<st
     address: `127.0.0.1:${port}`,
     data,
     // the S3 endpoint of the tests is on this machine: the default "internet" allows public only
-    network: ["public", "private", "local"],
+    ...(app.publicOnly ? {} : { network: ["public", "private", "local"] }),
     // the variables its wrangler.jsonc gives, as CellB and Cloudflare give them
     vars: { ...wranglerConfig(app.root).vars, ...vars },
     // the fragments' Workflows, on workerd's engine (statewalker/statewalker-root#879)
@@ -629,7 +632,8 @@ async function runCellb(app: HostApp, scenario: Scenario) {
     app.catalog,
   );
   // the tests' models and services are on this machine: the default allows public addresses only
-  let project = await loadProject(folder, { data, network: PRIVATE_NETWORK });
+  const options = { data, ...(app.publicOnly ? {} : { network: PRIVATE_NETWORK }) };
+  let project = await loadProject(folder, options);
   const sockets: { close(): void }[] = []; // open sockets keep the process alive
   if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);
   try {
@@ -648,7 +652,7 @@ async function runCellb(app: HostApp, scenario: Scenario) {
       restart: async () => {
         for (const ws of sockets.splice(0)) ws.close();
         await project.close();
-        project = await loadProject(folder, { data, network: PRIVATE_NETWORK });
+        project = await loadProject(folder, options);
       },
       s3: await s3Target("cellb"),
       edge: { fetch: fetcher, login },

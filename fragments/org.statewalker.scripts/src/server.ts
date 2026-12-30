@@ -1,0 +1,299 @@
+// The scripts fragment's server part (statewalker/statewalker-root#1143, points 9 to 11). Its main
+// instance keeps the build's state; each project has an instance of its own (`projectKey`), which
+// bundles its scripts, holds their versions, and runs them, keeping each run with its log. A run
+// belongs to the process it started in: found unfinished by another, it is `interrupted`.
+
+import {
+  changed,
+  defineServer,
+  failed,
+  type ServerContext,
+  type ServerOf,
+} from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
+import type { Problem } from "@statewalker/fragment.build/api";
+import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragment.build/builder";
+import {
+  ID,
+  KEPT_DAYS,
+  KEPT_VERSIONS,
+  type LogLine,
+  MAX_LINES,
+  type ProjectScripts,
+  type RunError,
+  type RunState,
+  type ScriptRun,
+  type ScriptRunDetails,
+  ScriptsChanged,
+  type ScriptsState,
+} from "./api.js";
+import { bundleScripts, type Pins } from "./bundling.js";
+import { SCRIPTS_MODULE } from "./harness.js";
+import { scriptsHost } from "./host.js";
+import { type RunningScript, runScript } from "./runner.js";
+import { traced } from "./trace.js";
+
+interface Version {
+  id: string;
+  /** When it was built (ms). */
+  at: number;
+  files: string[];
+}
+
+/** What a project's instance keeps besides its runs. */
+const state = {
+  /** The project's folder. */
+  project: s.string({ default: "" }),
+  /** The last versions, the newest first. */
+  versions: s.json<Version[]>({ type: "array" }, { default: [] }),
+  /** The version in use. */
+  inUse: s.string({ default: "" }),
+  /** The versions of the packages it was built with. */
+  pins: s.json<Pins>({ type: "object" }, { default: {} }),
+};
+type Ctx = ServerContext<typeof state>;
+
+const VERSIONS = { backend: "sqlite", root: "versions" } as const;
+
+const DAY = 24 * 60 * 60 * 1000;
+/** How often a run that writes its log is announced, at most (ms). */
+const ANNOUNCE = 300;
+
+// ---- the runs ------------------------------------------------------------------------------------
+
+const withTables = new WeakSet<object>();
+function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unknown>[] {
+  if (!withTables.has(ctx.storage)) {
+    ctx.storage.sql.exec(
+      "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0)",
+    );
+    ctx.storage.sql.exec("create index if not exists runs_started on runs (started)");
+    ctx.storage.sql.exec(
+      "create table if not exists log (run text not null, n integer not null, at integer not null, level text not null, text text not null, primary key (run, n))",
+    );
+    withTables.add(ctx.storage);
+  }
+  return ctx.storage.sql.exec(query, ...values).toArray();
+}
+
+const COLUMNS = "id, file, version, state, started, ended, by, error";
+
+const runOf = (row: Record<string, unknown>): ScriptRun => ({
+  id: row.id as string,
+  file: row.file as string,
+  version: row.version as string,
+  state: row.state as RunState,
+  started: Number(row.started),
+  ...(row.ended != null && { ended: Number(row.ended) }),
+  ...(row.by != null && { by: row.by as string }),
+  ...(row.error != null && { error: JSON.parse(row.error as string) as RunError }),
+});
+
+/** The runs of this process, by the instance's name and the run's id. */
+const running = new Map<string, { its: RunningScript; ended: Promise<void> }>();
+const nameOf = (ctx: Ctx, run: string) => `${ctx.appRuntime}:${ctx.key}/${run}`;
+
+/** Ends the runs that another process, stopped since, left unfinished. */
+function settle(ctx: Ctx): void {
+  for (const { id } of sql(ctx, "select id from runs where state = 'running'"))
+    if (!running.has(nameOf(ctx, id as string)))
+      sql(ctx, "update runs set state = 'interrupted' where id = ?", id);
+}
+
+function details(ctx: Ctx, run: string): ScriptRunDetails | null {
+  settle(ctx);
+  const [row] = sql(ctx, `select ${COLUMNS}, input, answer, dropped from runs where id = ?`, run);
+  if (!row) return null;
+  const log = sql(ctx, "select at, level, text from log where run = ? order by n", run);
+  return {
+    ...runOf(row),
+    ...(row.input != null && { input: row.input as string }),
+    ...(row.answer != null && { answer: row.answer as string }),
+    log: log.map(({ at, level, text }) => ({
+      at: Number(at),
+      level: level as LogLine["level"],
+      text: text as string,
+    })),
+    dropped: Number(row.dropped),
+  };
+}
+
+/** Forgets the runs older than `KEPT_DAYS`. */
+function forget(ctx: Ctx): void {
+  const before = Date.now() - KEPT_DAYS * DAY;
+  sql(ctx, "delete from log where run in (select id from runs where started < ?)", before);
+  sql(ctx, "delete from runs where started < ?", before);
+}
+
+const announce = (ctx: Ctx) =>
+  ctx.emit(changed(ScriptsChanged, { project: ctx.state.get("project") }));
+
+/** Keeps a run's log as it comes, `MAX_LINES` of it, and tells the open views now and then. */
+function logger(ctx: Ctx, run: string) {
+  let kept = 0;
+  let told = 0;
+  return async (lines: { at: number; level: string; text: string }[]) => {
+    for (const { at, level, text } of lines) {
+      if (kept < MAX_LINES)
+        sql(ctx, "insert into log values (?, ?, ?, ?, ?)", run, kept++, at, level, text);
+      else sql(ctx, "update runs set dropped = dropped + 1 where id = ?", run);
+    }
+    if (Date.now() - told < ANNOUNCE) return;
+    told = Date.now();
+    announce(ctx);
+  };
+}
+
+// ---- the versions --------------------------------------------------------------------------------
+
+const hashOf = async (text: string) =>
+  [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+    .slice(0, 6)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+const inUse = ({ state }: Ctx): Version | undefined =>
+  state.get("versions").find((v) => v.id === state.get("inUse"));
+
+const textOf = async (ctx: Ctx, path: string) => {
+  const text = await readText(await ctx.files(VERSIONS), path);
+  if (text === undefined) throw new Error("This version of the scripts is gone");
+  return text;
+};
+
+/** What the builder asks of a project's instance, as the runtime. */
+export interface BuildApi {
+  /** Bundles the scripts of project `uri`, its files lent under `files`; a good bundle is in use
+   * from then on. */
+  build(
+    uri: string,
+    files: string,
+    scripts: string[],
+  ): Promise<{ version?: string; problems: Problem[] }>;
+}
+
+const methods = {
+  build: async (ctx, uri, files, scripts) => {
+    const { state } = ctx;
+    const bundled = await bundleScripts(lentFiles(ctx.ask, files), scripts, state.get("pins"));
+    const { built, problems } = bundled;
+    if (!built) return { problems };
+    const { code, map, pins } = built;
+    const id = await hashOf(code);
+    state.put("project", uri);
+    state.put("pins", pins);
+    if (id === state.get("inUse")) return { version: id, problems };
+    const storage = await ctx.files(VERSIONS);
+    await writeBytes(storage, `${id}.js`, code);
+    await writeBytes(storage, `${id}.js.map`, map);
+    const all = [
+      { id, at: Date.now(), files: scripts },
+      ...state.get("versions").filter((v) => v.id !== id),
+    ];
+    state.put("versions", all.slice(0, KEPT_VERSIONS));
+    state.put("inUse", id);
+    for (const old of all.slice(KEPT_VERSIONS)) {
+      await storage.remove(`/${old.id}.js`);
+      await storage.remove(`/${old.id}.js.map`);
+    }
+    announce(ctx);
+    return { version: id, problems };
+  },
+
+  state: (ctx): ScriptsState => {
+    settle(ctx);
+    const version = inUse(ctx);
+    const last = sql(
+      ctx,
+      `select ${COLUMNS}, max(started) from runs group by file order by started`,
+    ).map(runOf);
+    return {
+      host: scriptsHost(ctx.loader),
+      ...(version && { version: version.id, built: version.at }),
+      files: version?.files ?? [],
+      last: Object.fromEntries(last.map((run) => [run.file, run])),
+    };
+  },
+
+  start: (ctx, file, input, seconds) => {
+    const { loader, envelope } = ctx;
+    const host = scriptsHost(loader);
+    if (host !== "on" || !loader) return failed(host === "off" ? "off" : "none", {});
+    const version = inUse(ctx);
+    if (!version) return failed("not-built", {});
+    if (!version.files.includes(file)) return failed("no-script", { file });
+    settle(ctx);
+    forget(ctx);
+    const id = crypto.randomUUID();
+    sql(
+      ctx,
+      "insert into runs (id, file, version, state, started, by, input) values (?, ?, ?, 'running', ?, ?, ?)",
+      id,
+      file,
+      version.id,
+      Date.now(),
+      envelope.principal ?? null,
+      input ?? null,
+    );
+    const its = runScript({
+      loader,
+      bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
+      code: () => textOf(ctx, `${version.id}.js`),
+      file,
+      ...(input !== undefined && { input }),
+      time: seconds * 1000,
+      calls: { log: logger(ctx, id) },
+    });
+    const name = nameOf(ctx, id);
+    const ended = its.done
+      .then(async ({ answer, error, stopped }) => {
+        const told =
+          error &&
+          traced(error, SCRIPTS_MODULE, await textOf(ctx, `${version.id}.js.map`).catch(() => "{}"));
+        sql(
+          ctx,
+          "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
+          stopped ? "stopped" : error ? "failed" : "ok",
+          Date.now(),
+          answer ?? null,
+          told ? JSON.stringify(told) : null,
+          id,
+        );
+      })
+      .catch((e) => console.error(`${ID}: a run's end was not kept:`, e))
+      .then(() => {
+        running.delete(name);
+        announce(ctx);
+      });
+    running.set(name, { its, ended });
+    announce(ctx);
+    return details(ctx, id) as ScriptRunDetails;
+  },
+
+  wait: async (ctx, run) => {
+    await running.get(nameOf(ctx, run))?.ended;
+    return details(ctx, run);
+  },
+
+  runs: (ctx, file, limit) => {
+    settle(ctx);
+    const of = file === undefined ? "" : "where file = ?";
+    const values = file === undefined ? [limit] : [file, limit];
+    return sql(
+      ctx,
+      `select ${COLUMNS} from runs ${of} order by started desc, rowid desc limit ?`,
+      ...values,
+    ).map(runOf);
+  },
+
+  run: (ctx, run) => details(ctx, run),
+
+  stop: async (ctx, run) => {
+    const now = running.get(nameOf(ctx, run));
+    now?.its.stop();
+    await now?.ended;
+    return details(ctx, run);
+  },
+} satisfies ServerOf<ProjectScripts & BuildApi, typeof state>;
+
+export const server = defineServer({ ...stateServer, ...methods }, { state });
