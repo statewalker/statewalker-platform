@@ -42,6 +42,47 @@ export const FILES: Record<string, string> = {
     'import { greet } from "./greet.ts";\n\nconst h1 = document.getElementById("greeting");\nif (h1) h1.textContent = greet("Alice");\n',
 };
 
+/** A project of notebooks (statewalker/statewalker-root#1159): two pages, their data, and a module
+ * their cells import. */
+export const LAB = "resource://notes/lab";
+export const NOTEBOOKS: Record<string, string> = {
+  ".project/manifest.json": JSON.stringify(
+    { name: "lab", builders: [{ id: "org.statewalker.build-notebooks", title: "Weather lab" }] },
+    null,
+    2,
+  ),
+  "index.md": `# Weather in Paris
+
+The warmest month has \${d3.max(year, (d) => d.high)} °C: see [all the months](details/months.md).
+
+\`\`\`js
+import { celsius } from "./lib/units.ts";
+const year = await FileAttachment("data/paris.csv").csv({ typed: true });
+const above = view(Inputs.range([0, 25], { step: 1, value: 10, label: "Warmer than, °C" }));
+\`\`\`
+
+## By month
+
+\`\`\`js echo
+Plot.plot({
+  y: { grid: true, label: "°C" },
+  x: { domain: year.map((d) => d.month), label: null },
+  marks: [
+    Plot.barY(year, { x: "month", y: "high", fill: (d) => (d.high > above ? "high" : "low") }),
+    Plot.ruleY([above]),
+  ],
+})
+\`\`\`
+
+\${year.filter((d) => d.high > above).length} months are warmer than \${celsius(above)}.
+`,
+  "details/months.md": "# Months\n\nBack to [Paris](../index.md).\n",
+  "lib/units.ts": "export const celsius = (t: number): string => `\u0024{t} °C`;\n",
+  "server/secret.ts": "export const key = 'not for the site';\n",
+  "data/paris.csv":
+    "month,high\nJan,7\nFeb,8\nMar,12\nApr,16\nMay,20\nJun,23\nJul,25\nAug,25\nSep,21\nOct,16\nNov,11\nDec,8\n",
+};
+
 /** Its tests: one file reaches src/greet.ts, the other does not. */
 export const TESTS: Record<string, string> = {
   "src/sum.ts": "export const sum = (a: number, b: number) => a + b;\n",
@@ -121,6 +162,21 @@ export async function codeStudioScenario(run: HostRun, remote: string, bare: () 
   const preview = await call(ShowPreview, { project: "web" });
   await tab.until(() => tab.model(preview.surfaceId)?.built === true);
   ok(`the preview of "web": built from ${tab.model(preview.surfaceId).output}`);
+
+  step("A project of notebooks becomes a site, with the modules its cells import");
+  for (const [path, text] of Object.entries(NOTEBOOKS))
+    await call(WriteFile, { uri: `${LAB}/${path}`, text });
+  const site = await call(Build, { project: "lab" });
+  expect(
+    site.builds.length === 1 && site.builds[0].state === "ok",
+    `the notebooks built: ${JSON.stringify(site.builds)}`,
+  );
+  const page = (await call(ReadFile, { uri: `${LAB}/build/index.html` })).text;
+  expect(page.includes('<a href="./details/months.html">Months</a>'), "the site's menu");
+  expect((await call(ReadFile, { uri: `${LAB}/build/lib/units.js` })).text, "the module");
+  const served = await call(ReadFile, { uri: `${LAB}/build/server/secret.js` }).catch(() => ({}));
+  expect(!served.text, "code that no cell imports stays out of the site");
+  ok("build/index.html and build/details/months.html with their menu, and build/lib/units.js");
 
   step("It commits and pushes: its own .git, to a remote over smart HTTP");
   await call(Init, { project: PROJECT });

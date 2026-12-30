@@ -839,6 +839,9 @@ importers:
       '@statewalker/fragment.build-modules':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.build-modules
+      '@statewalker/fragment.build-notebooks':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.build-notebooks
       '@statewalker/fragment.build-tests':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.build-tests
@@ -2152,6 +2155,9 @@ importers:
       linkedom:
         specifier: 'catalog:'
         version: 0.18.15
+      markdown-it:
+        specifier: 'catalog:'
+        version: 15.0.3
     devDependencies:
       '@statewalker/core.host.node':
         specifier: workspace:^

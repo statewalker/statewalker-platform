@@ -1,0 +1,220 @@
+// The site around a notebook's text (statewalker/statewalker-root#1159): the menu of its notebooks,
+// the page's outline, and its styles. Plain text in, HTML out, with no compiler: the runtime half
+// makes the index of a site that has none with it.
+
+import { NOTEBOOK_KIT, type NotebooksConfig, type PageUrls, type SiteEntry } from "./api.js";
+import { pagePath, relativeTo } from "./names.js";
+
+/** An entry of the menu: a page, or a group of them. */
+export interface MenuItem {
+  title: string;
+  /** The page's path in the site. */
+  page?: string;
+  items?: MenuItem[];
+}
+export interface Site {
+  title: string;
+  menu: MenuItem[];
+}
+export interface Heading {
+  id: string;
+  /** 2 or 3. */
+  level: number;
+  /** As HTML. */
+  title: string;
+}
+
+export const escapeHtml = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const isIndex = (page: string) => /(^|\/)index\.html$/.test(page);
+/** "sales-reports" → "Sales reports" */
+const named = (folder: string) => {
+  const words = folder.replace(/[-_]+/g, " ").trim() || folder;
+  return words[0]?.toUpperCase() + words.slice(1);
+};
+
+/** The menu of a site by its folders: in each its index, its pages by name, then its folders. */
+export function menuOf(pages: readonly { page: string; title: string }[], folder = ""): MenuItem[] {
+  const own = pages.filter(({ page }) => !page.slice(folder.length).includes("/"));
+  const folders = new Set(
+    pages.flatMap(({ page }) => {
+      const [name, ...rest] = page.slice(folder.length).split("/");
+      return rest.length && name ? [name] : [];
+    }),
+  );
+  const byName = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+  return [
+    ...own
+      .sort((a, b) => Number(isIndex(b.page)) - Number(isIndex(a.page)) || byName(a.page, b.page))
+      .map(({ page, title }) => ({ title, page })),
+    ...[...folders].sort(byName).map((name): MenuItem => {
+      const at = `${folder}${name}/`;
+      const items = menuOf(
+        pages.filter(({ page }) => page.startsWith(at)),
+        at,
+      );
+      return { title: named(name), items };
+    }),
+  ];
+}
+
+/** The menu the manifest chose: pages by their paths, with or without their ending. */
+function chosen(entries: readonly SiteEntry[], pages: ReadonlyMap<string, string>): MenuItem[] {
+  return entries.flatMap((entry): MenuItem[] => {
+    const { name, path, pages: its } = typeof entry === "string" ? { path: entry } : entry;
+    if (Array.isArray(its)) return [{ title: name ?? "", items: chosen(its, pages) }];
+    if (typeof path !== "string") return [];
+    const at = path.replace(/^\/+/, "");
+    const page = [pagePath(at), `${at}.html`, `${at.replace(/\/$/, "")}/index.html`].find((p) =>
+      pages.has(p),
+    );
+    return page ? [{ title: name ?? pages.get(page) ?? page, page }] : [];
+  });
+}
+
+export function siteOf(
+  project: string,
+  { title, pages: entries }: NotebooksConfig,
+  pages: readonly { page: string; title: string }[],
+): Site {
+  if (Array.isArray(entries)) {
+    const menu = chosen(entries, new Map(pages.map(({ page, title }) => [page, title])));
+    if (menu.length) return { title: title || project, menu };
+  }
+  const menu = menuOf(pages);
+  // the one folder of all the notebooks (`notebooks/`) says nothing: no group for it
+  const [only] = menu;
+  return { title: title || project, menu: (menu.length === 1 && only?.items) || menu };
+}
+
+function menuHtml(menu: readonly MenuItem[], here: string): string {
+  const items = menu.map(({ title, page, items }) => {
+    if (items) return `<li><span>${escapeHtml(title)}</span>${menuHtml(items, here)}</li>`;
+    const at = page ?? "";
+    const current = at === here ? ' aria-current="page"' : "";
+    return `<li><a href="${escapeHtml(encodeURI(relativeTo(here, at)))}"${current}>${escapeHtml(title)}</a></li>`;
+  });
+  return `<ul>${items.join("")}</ul>`;
+}
+
+const count = (menu: readonly MenuItem[]): number =>
+  menu.reduce((n, { items }) => n + (items ? count(items) : 1), 0);
+
+/** notebook-kit's themes for a light and a dark page, or the stylesheet the manifest names. */
+export function stylesHtml({ cdn, styles }: Pick<PageUrls, "cdn" | "styles">): string {
+  const link = (href: string, media = "") =>
+    `<link rel="stylesheet" href="${escapeHtml(href)}"${media && ` media="(prefers-color-scheme: ${media})"`}>`;
+  if (styles) return link(styles);
+  const kit = `${cdn}${NOTEBOOK_KIT}/dist/src/styles`;
+  return [
+    link(`${kit}/index.css`),
+    link(`${kit}/theme-air.css`, "light"),
+    link(`${kit}/theme-near-midnight.css`, "dark"),
+  ].join("\n");
+}
+
+const STYLES = `
+:root { color-scheme: light dark; }
+body { margin: 0; padding: 0; }
+.site { display: grid; gap: 0 2rem; max-width: 84rem; margin: 0 auto; padding: 1.5rem; box-sizing: border-box; }
+.site > main { min-width: 0; }
+.site > main > * { max-width: 100%; }
+.site nav { font: 14px/1.5 var(--sans-serif, system-ui, sans-serif); }
+.site nav ul { list-style: none; margin: 0; padding: 0; }
+.site nav ul ul { padding-left: .75rem; margin-bottom: .5rem; }
+.site nav a { display: block; padding: .25rem 0; color: inherit; overflow-wrap: anywhere; }
+.site nav a[aria-current] { font-weight: 600; color: var(--theme-foreground-focus, LinkText); }
+.site nav li > span { display: block; padding-top: .75rem; opacity: .7; }
+.site summary { cursor: pointer; font-weight: 600; padding: .25rem 0; }
+.site .menu { margin-bottom: 1rem; }
+.site .outline { display: none; }
+.site .outline .deeper { padding-left: .75rem; }
+.site pre { overflow-x: auto; max-width: 100%; box-sizing: border-box; margin-inline: 0; }
+.cell { margin: 1rem 0; overflow-x: auto; }
+.cell:empty { display: none; }
+.cell-error, .observablehq--error { color: var(--theme-error, #b91c1c); }
+.cell-error { font: 13px/1.5 var(--monospace, monospace); white-space: pre-wrap; }
+@media (min-width: 48rem) {
+  .with-menu { grid-template-columns: 13rem minmax(0, 1fr); }
+  .site nav { position: sticky; top: 1.5rem; align-self: start; max-height: calc(100vh - 3rem); overflow-y: auto; }
+}
+@media (min-width: 72rem) {
+  .with-outline { grid-template-columns: minmax(0, 1fr) 13rem; }
+  .with-menu.with-outline { grid-template-columns: 13rem minmax(0, 1fr) 13rem; }
+  .site .outline { display: block; }
+}
+@media print { .site nav { display: none; } }
+`;
+
+// the menu is open where there is room for it beside the text
+const OPEN_MENU = `const menu = document.querySelector(".menu details"), wide = matchMedia("(min-width: 48rem)");
+if (menu) { const set = () => { menu.open = wide.matches; }; set(); wide.addEventListener("change", set); }`;
+
+export interface PageParts {
+  /** The page's path in the site. */
+  page: string;
+  title: string;
+  site: Site;
+  outline?: readonly Heading[];
+  /** The text, as HTML. */
+  main: string;
+  /** The module that runs its cells. */
+  script?: string;
+}
+
+/** A page of the site. */
+export function pageHtml(parts: PageParts, urls: Pick<PageUrls, "cdn" | "styles">): string {
+  const { page, title, site, outline = [], main, script } = parts;
+  const menu = count(site.menu) > 1;
+  const classes = [
+    "site",
+    ...(menu ? ["with-menu"] : []),
+    ...(outline.length ? ["with-outline"] : []),
+  ];
+  const headings = outline.map(
+    ({ id, level, title }) =>
+      `<li${level > 2 ? ' class="deeper"' : ""}><a href="#${escapeHtml(encodeURIComponent(id))}">${title}</a></li>`,
+  );
+  return [
+    "<!doctype html>",
+    "<html>",
+    "<head>",
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${escapeHtml(title === site.title ? title : `${title} | ${site.title}`)}</title>`,
+    stylesHtml(urls),
+    `<style>${STYLES}</style>`,
+    "</head>",
+    "<body>",
+    `<div class="${classes.join(" ")}">`,
+    ...(menu
+      ? [
+          `<nav class="menu"><details><summary>${escapeHtml(site.title)}</summary>${menuHtml(site.menu, page)}</details></nav>`,
+          `<script>${OPEN_MENU}</script>`,
+        ]
+      : []),
+    `<main>\n${main}\n</main>`,
+    ...(outline.length ? [`<nav class="outline"><ul>${headings.join("")}</ul></nav>`] : []),
+    "</div>",
+    // the page's text can't close the element its code is in
+    ...(script
+      ? [`<script type="module">\n${script.replace(/<\/script/gi, "<\\/script")}\n</script>`]
+      : []),
+    "</body>",
+    "</html>",
+    "",
+  ].join("\n");
+}
+
+/** The first page of a site that has none of its own: the list of its notebooks. */
+export const indexHtml = (site: Site, urls: Pick<PageUrls, "cdn" | "styles">): string =>
+  pageHtml(
+    {
+      page: "index.html",
+      title: site.title,
+      site: { ...site, menu: [] },
+      main: `<h1>${escapeHtml(site.title)}</h1>\n<nav>${menuHtml(site.menu, "index.html")}</nav>`,
+    },
+    urls,
+  );
