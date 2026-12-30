@@ -113,3 +113,20 @@ it("takes a text of several lines", () => {
   click("OK");
   expect(answer).toHaveBeenLastCalledWith("ok", { text: "one\ntwo" });
 });
+
+it("shows the changes a yes would make, each line with its sign", () => {
+  render(
+    <DialogView
+      dialog={{ title: "Allow?", changes: "a.docx\n\nPrices\n- three\n+ four" }}
+      answer={vi.fn()}
+    />,
+  );
+  const changes = screen.getByRole("region", { name: "Changes" });
+  expect([...changes.children].map((line) => line.textContent)).toEqual([
+    "a.docx",
+    "",
+    "Prices",
+    "- three",
+    "+ four",
+  ]);
+});

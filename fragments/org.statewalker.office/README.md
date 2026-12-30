@@ -1,6 +1,6 @@
 # @statewalker/fragment.office
 
-Opens office files in viewers drawn in the page: Word documents, Excel workbooks, CSV tables and PowerPoint presentations. Whoever may write a Word document edits it in its viewer; the other formats are only read. The engines are Extend's (`@extend-ai/react-docx`, `react-xlsx`, `react-pptx`, MIT): WebAssembly in the page, which sends the file nowhere. It also reads the content of Word, Excel, PowerPoint and OpenDocument files as documents, for the assistant and the other fragments. It has no server part.
+Opens office files in viewers drawn in the page: Word documents, Excel workbooks, CSV tables and PowerPoint presentations. Whoever may write a Word document edits it in its viewer, and an assistant changes one by command or makes one from Markdown; the other formats are only read. The engines are Extend's (`@extend-ai/react-docx`, `react-xlsx`, `react-pptx`, MIT): WebAssembly in the page, which sends the file nowhere. It also reads the content of Word, Excel, PowerPoint and OpenDocument files as documents, for the assistant and the other fragments. It has no server part.
 
 ## Provides
 
@@ -25,6 +25,7 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 | `org.statewalker.office/slides-viewer` | resource | application/vnd.openxmlformats-officedocument.presentationml.presentation, application/vnd.ms-powerpoint, ..pptx, ..ppt, ..odp, ..otp | `editor` |
 | `system.workbench/help-source` | workspace | any |  |
 | `system.files/markdown` | resource | ..docx, ..docm, ..dotx, ..dotm, ..xlsx, ..xlsm, ..xltx, ..xltm, ..pptx, ..pptm, ..ppsx, ..potx, ..odt, ..ott, ..ods, ..ots, ..odp, ..otp |  |
+| `system.files/document-editor` | resource | ..docx, ..docm, ..dotx, ..dotm |  |
 
 **Halves**
 
@@ -47,6 +48,9 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 - The toolbox's "…" menu lists what other fragments offer on the file (`FileActions` of `system.explorer`), such as its versions; without an offer there is no menu.
 - A file that is damaged, protected by a password or not supported is said to be so. A workbook over 100 MB is not opened, nor a CSV file of more than about 4 million values.
 - **The content of a file** (`src/content/`) is given by a `MarkdownAdapter` (system.files), on every host and without the engines: `read-document` answers with it. A Word or OpenDocument text has a section for each heading, with its lists, bold, italic, struck text, links, tables, and its footnotes at the end; deleted text, comments, headers and footers are left out. A workbook has a section for each sheet, of at most 100 rows, under the sheet's first row: values as they are shown (dates as `2026-01-31`), and a formula where the file holds no result. A presentation has a section for each slide, with its notes as quotes. Its place in the file (sheet and rows, slide) is in the section.
+- **Changing a Word document by command** (`src/word/`): the fragment gives a `DocumentEditor` (system.files) for `.docx`, `.docm`, `.dotx` and `.dotm`, on every host and without the engines, so `edit-document` replaces words, adds paragraphs, headings, lists and tables written in Markdown, takes out a paragraph or a table, and fills a table's cell. A place is named by a section of `read-document` and the words themselves. Only the text of the change is written: the rest of the document's part, and every other part, stays as it is, byte for byte. New text takes the look of the words it replaces, and new paragraphs the document's own styles and lists. A list written next to a list joins it.
+- What such a change refuses: words that are not there or are in several places; words that Word works out itself (a field's result, a control tied to data); a page or column break among the replaced words; words in a drawn shape or a locked control; a signed document; and, unless the edit says `lose`, taking out a paragraph, table or cell that holds more than words, with the list of what would be lost. A comment, a note or a picture among replaced words stays. The words of footnotes can be replaced; headers and footers can't be changed. The changes are not recorded as tracked changes, also where the document asks for them. `org.statewalker.doc-versions` keeps the document as it was first, where the application has it.
+- **A Word document made from Markdown** (`new-document`, `.docx`): headings, paragraphs, bold, italic, struck text, code, quotes, lists in lists, tables, links and pictures (PNG, JPEG, GIF), with Word's own styles, so its outline works. A picture that is not found is left out and named in the answer. A link to a file beside the document becomes plain text.
 - A file is not trusted: reading one stops at 100 MB, 32 MB unpacked, 2 seconds, 2 million characters or 200,000 paragraphs, runs and cells (empty ones between others too), and says it is too large. The older `.doc`, `.xls` and `.ppt` are not read this way; a file with a password says it is protected.
 - Each viewer is a module of its own, loaded the first time such a file is opened, with its engine (8 to 15 MB of WebAssembly, and the fonts the file needs). The page's build writes the engines' workers and WebAssembly beside its chunks (`@statewalker/devkit.app.node`).
 
@@ -54,7 +58,7 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 
 - `@statewalker/fragment.compare` (its `/archive` and `/xml`: a document's parts, read within bounds).
 - `@statewalker/fragment.doc-versions` (`SaveVersion`'s token only: the fragment itself is optional).
-- `@statewalker/system.files` (`FileContent`, the file's bytes; `MarkdownAdapter` and its library `/content`) and `@statewalker/system.l10n` (`L10n`, the viewers' texts).
+- `@statewalker/system.files` (`FileContent`, the file's bytes; `MarkdownAdapter` and its library `/content`; `DocumentEditor`) and `@statewalker/system.l10n` (`L10n`, the viewers' texts).
 - `@statewalker/core.sdk` (with `./a2ui`). The client half draws with `@statewalker/core.ui.view-shadcn` in `@statewalker/core.shell.browser`'s tree, React being the page's; `@tanstack/react-virtual` keeps a long strip of thumbnails light, and `fflate` writes a CSV's workbook.
 - `@statewalker/fragment.office/frame` is the viewers' frame (the toolbox controls and their entries of the View menu, the strip of thumbnails, reading the file) for another fragment's client half, as `org.statewalker.pdf`'s; that half gives it the page (`setPage`) and the texts.
 
@@ -80,6 +84,21 @@ await app.run(WriteFile, { uri: "resource://notes/people.csv", text: "id;name\n0
 await app.run(OpenResource, { uri: "resource://notes/people.csv" }); // { surfaceId } of its viewer
 ```
 
+With `EditDocument`, `NewDocument` and `ReadDocument` of `@statewalker/system.files/api`, a document is made, read and changed by command:
+
+```ts
+const uri = "resource://notes/offer.docx";
+await app.run(NewDocument, { uri, markdown: "# Offer\n\nThe tiles come in May.\n" });
+const { sections } = await app.run(ReadDocument, { uri }); // [{ key: "offer", title: "Offer", … }]
+await app.run(EditDocument, {
+  uri,
+  edits: [
+    { do: "replace", section: "offer", old: "in May", new: "in June" },
+    { do: "add", section: "offer", markdown: "- Kitchen\n- Hall" },
+  ],
+}); // { uri, size, changed: 2, version: "kept" } where the application keeps versions, else "none"
+```
+
 An application includes it by listing `org.statewalker.office` in its `Application.fragments`, and its `src` and `client` folders among its stylesheet's sources, as the files and chat applications do.
 
 ## Test
@@ -90,6 +109,8 @@ An application includes it by listing `org.statewalker.office` in its `Applicati
 - `tests/commands.test.ts`: who may edit; a version kept before a save, a file changed meanwhile, a version that cannot be kept, no versions at all.
 - `tests/word-file.test.ts` (jsdom): what a save keeps of the file, on documents and exports written by hand.
 - `tests/editing.test.tsx` (jsdom, the engine replaced by a stand-in): unsaved edits, saving, conflicts, failures, a document closed and opened again.
+- `tests/word-edit.test.ts`: each change made in a Word document and the rest of its text the same, byte for byte; what is refused, and why; a document made from Markdown read back.
+- `tests/edit-document.test.ts`: `edit-document` and `new-document` on the test application: the version kept first, changes sent at once, pictures beside the document, and what fails.
 - `tests/csv.test.ts`: CSV text into rows (quotes, separators, encodings), and rows into a workbook.
 - `tests/client.test.tsx` (jsdom, the engines replaced by stand-ins): the client half registers the declared components; a file is read through the content route, and again at a new revision; one that cannot be read says so; the page number and the zoom steps, in the toolbox; the "…" menu lists the actions offered on the file and runs the chosen one, and is absent without any.
 
