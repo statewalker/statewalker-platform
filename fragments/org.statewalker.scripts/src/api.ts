@@ -10,7 +10,7 @@ import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ScriptGrant } from "./grant.js";
 
 export const ID = "org.statewalker.scripts";
-const { command, adapter, change, viewObject } = declare(ID);
+const { key: keyOf, command, adapter, change, viewObject } = declare(ID);
 
 /** The limits of the runs, each a setting of the runtime. */
 export interface Limits {
@@ -1114,3 +1114,41 @@ export interface ScriptsApi {
   copy(from: string, to: string): Promise<void>;
 }
 export const Scripts = adapter<ScriptsApi>("scripts");
+
+// ---- the scripts of a release, for a fragment that deploys projects (statewalker-root#1164) -------
+
+/** The nature of a project whose scripts came built (`Releases`): they run as any project's, and no
+ * build makes them. */
+export const BUILT_NATURE = keyOf("built");
+
+/** Scripts as they were built, to run elsewhere. */
+export interface ScriptsBundle {
+  version: ScriptsVersion & { files: string[] };
+  code: string;
+  map: string;
+  /** What the build noted of each script. */
+  notes: string;
+  /** The scripts whose schedule was on. */
+  scheduled: string[];
+}
+
+/** The runtime's own work: who uses it checks what its caller may do. */
+export interface ReleasesApi {
+  /** The version in use of the project at `uri`; undefined for a project with none. */
+  take(uri: string): Promise<ScriptsBundle | undefined>;
+  /** Puts a bundle in use in the project at `uri`, of `BUILT_NATURE`: its data, variables, grant and
+   * runs stay. A schedule it had not is turned on, as `by`'s, where the bundle says so. */
+  put(uri: string, bundle: ScriptsBundle, by?: string): Promise<void>;
+  /** What the project at `uri` keeps. */
+  kept(uri: string): Promise<{
+    version?: string;
+    tables: number;
+    blobs: number;
+    variables: number;
+    sources: number;
+    schedules: number;
+  }>;
+  /** Erases all of it: data, variables, secrets, sources, grant, runs, versions, schedules. */
+  erase(uri: string, options?: { caller?: string }): Promise<void>;
+}
+export const Releases = adapter<ReleasesApi>("releases");

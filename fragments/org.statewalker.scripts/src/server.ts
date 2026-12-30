@@ -47,6 +47,7 @@ import {
   ScheduleRan,
   type ScriptRun,
   type ScriptRunDetails,
+  type ScriptsBundle,
   ScriptsChanged,
   type ScriptsState,
   type ScriptsVersion,
@@ -96,6 +97,8 @@ interface Version {
 interface Kept extends Schedule {
   /** Who turned it on. */
   by?: string;
+  /** Someone chose whether it is on, or a release did: another release leaves it so. */
+  chosen?: true;
   /** They were told that it fails. */
   told?: boolean;
 }
@@ -140,9 +143,10 @@ const ANNOUNCE = 300;
 
 // ---- the runs ------------------------------------------------------------------------------------
 
+/** By their state, which is another one once the instance was erased. */
 const withTables = new WeakSet<object>();
 function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unknown>[] {
-  if (!withTables.has(ctx.storage)) {
+  if (!withTables.has(ctx.state)) {
     ctx.storage.sql.exec(
       "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0, scheduled integer not null default 0, request text, agent text)",
     );
@@ -150,7 +154,7 @@ function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unkn
     ctx.storage.sql.exec(
       "create table if not exists log (run text not null, n integer not null, at integer not null, level text not null, text text not null, primary key (run, n))",
     );
-    withTables.add(ctx.storage);
+    withTables.add(ctx.state);
   }
   return ctx.storage.sql.exec(query, ...values).toArray();
 }
@@ -304,6 +308,10 @@ export interface BuildApi {
   toldWaiting(): Promise<void>;
   /** The scripts whose data file was not made, by the code in use. */
   notMade(): Promise<MadeProblem[]>;
+  /** The version in use, to run elsewhere; none for a project without one. */
+  take(): Promise<ScriptsBundle | null>;
+  /** Puts a bundle that was built elsewhere in use, for the project at `uri`. */
+  install(uri: string, bundle: ScriptsBundle, now: Followed, by?: string): Promise<void>;
   /** Starts the runs that wait for a secret, if the vault gives it now. */
   resumeNow(): Promise<{ runs: string[]; locked?: string }>;
 }
@@ -736,7 +744,7 @@ const itsRun = (ctx: Ctx, file: string) =>
     ([name, r]) => r.scheduled === file && name.startsWith(`${ctx.appRuntime}:${ctx.key}/`),
   )?.[1];
 
-const shownSchedule = ({ by: _, told: __, ...schedule }: Kept): Schedule => schedule;
+const shownSchedule = ({ by: _, told: __, chosen: ___, ...schedule }: Kept): Schedule => schedule;
 
 /** Runs what is due. The next times are kept before anything runs, so ending the host in the middle
  * of a run loses none; those missed while it was off run once. */
@@ -889,6 +897,16 @@ const methods = {
     }
   },
 
+  /** The main instance's: erases all that the project at `uri` keeps. */
+  eraseAll: async (ctx, uri: string): Promise<void> => {
+    const key = await keyOf(ctx, uri);
+    const { [uri]: _, ...moved } = ctx.state.get("moved");
+    ctx.state.put("moved", moved);
+    // its runs would write in what is erased
+    await instancesOf<typeof server>(ctx).get(key).stopAll();
+    await ctx.instances.delete(dataKey(key));
+    await ctx.instances.delete(key);
+  },
   /** The main instance's: erases a data instance. */
   eraseOf: async ({ instances }, key: string): Promise<void> => {
     if (isDataKey(key)) await instances.delete(key);
@@ -935,6 +953,51 @@ const methods = {
     if ("moved" in data) {
       if (ctx.key === undefined) ctx.state.put("moved", data.moved);
     } else if (isDataKey(ctx.key)) await imported(ctx, data, fromBase64);
+  },
+
+  stopAll: async (ctx): Promise<void> => {
+    plan(ctx, []);
+    const mine = `${ctx.appRuntime}:${ctx.key}/`;
+    const its = [...running].filter(([name]) => name.startsWith(mine)).map(([, r]) => r);
+    for (const run of its) run.its.stop();
+    await Promise.all(its.map((run) => run.ended));
+  },
+
+  take: async (ctx) => {
+    const version = inUse(ctx);
+    if (!version) return null;
+    const { id, files } = version;
+    const [code = "", map = "", notes = ""] = await Promise.all(
+      ["js", "js.map", "json"].map((kind) => textOf(ctx, `${id}.${kind}`)),
+    );
+    const scheduled = ctx.state.get("schedules").flatMap((s) => (s.on ? [s.file] : []));
+    return { version: { ...shownVersion(ctx, version), files }, code, map, notes, scheduled };
+  },
+  install: async (ctx, uri, { version, code, map, notes, scheduled }, now, by) => {
+    const { used: _, ...its } = version;
+    const { id } = its;
+    ctx.state.put("project", uri);
+    const storage = await ctx.files(VERSIONS);
+    await writeBytes(storage, `${id}.json`, notes);
+    await writeBytes(storage, `${id}.js`, code);
+    await writeBytes(storage, `${id}.js.map`, map);
+    ctx.state.put("built", id);
+    ctx.state.put("inUse", id);
+    await keep(ctx, [its, ...ctx.state.get("versions").filter((v) => v.id !== id)]);
+    methods.follow(ctx, uri, now);
+    plan(
+      ctx,
+      ctx.state
+        .get("schedules")
+        .map((s) =>
+          s.chosen
+            ? s
+            : scheduled.includes(s.file)
+              ? onward(ctx, { ...s, on: true, chosen: true, ...(by && { by }) })
+              : { ...s, chosen: true },
+        ),
+    );
+    announce(ctx, id);
   },
 
   build: async (ctx, uri, files, scripts, deploy) => {
@@ -994,7 +1057,8 @@ const methods = {
     if (!had) return failed("no-schedule", { file });
     const { by: _, next: __, failing: ___, told: ____, ...rest } = had;
     const by = ctx.envelope.principal;
-    const its = had.on === on ? had : onward(ctx, { ...rest, on, ...(on && by && { by }) });
+    const its =
+      had.on === on ? had : onward(ctx, { ...rest, on, chosen: true, ...(on && by && { by }) });
     plan(
       ctx,
       all.map((s) => (s === had ? its : s)),

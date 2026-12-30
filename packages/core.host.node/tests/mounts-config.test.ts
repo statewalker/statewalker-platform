@@ -6,6 +6,7 @@
 
 import {
   type Application,
+  type Ctx,
   command,
   commandToken,
   defineFragment,
@@ -205,4 +206,48 @@ test("a mount's storage is changed in place; one kept by the runtime does not be
   await expect(change("notes", { backend: "node", root: "/x" })).rejects.toThrow();
   const { mounts: after } = (await h.api("runtime", RT, "describe")) as { mounts: unknown[] };
   expect(after).toEqual(["notes", { name: "tmp", files: { backend: "memory", root: "b" } }]);
+});
+
+test("a mount whose files a fragment keeps is the runtime's own, on any backend, and no caller's to declare", async () => {
+  const release = {
+    name: "release",
+    ofRuntime: true as const,
+    files: { backend: "node", root: "/x" },
+  };
+  const Add = commandToken("org.example.none/add", {
+    title: "Add",
+    input: s.json<{ own: boolean }>({ type: "object" }),
+    output: s.json<null>({}),
+  });
+  let own: Ctx["runtime"] | undefined;
+  const keeper = defineFragment({
+    id: "org.example.none",
+    start: ({ runtime }) => {
+      own = runtime;
+    },
+    contributes: [
+      command(Add, async (ctx, input) => {
+        await (input.own ? own : ctx.runtime)?.addMount(release);
+        return null;
+      }),
+    ],
+  });
+  const h = localHost(newCatalog([app], [keeper]));
+  const mounts = ["notes"];
+  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id, mounts });
+  const add = (own: boolean) => h.api("runtime", RT, "run", Add.id, { own }, "alice");
+  await expect(add(false)).rejects.toThrow("Only the runtime itself");
+  await add(true);
+  // in its configuration, so in its export; not in the owner's profile, which other runtimes share
+  const exported = (await h.api("runtime", RT, "exportRuntime")) as { mounts: unknown[] };
+  expect(exported.mounts).toEqual(["notes", release]);
+  const second = "alice/second";
+  await h.api("runtime", second, "create", {
+    id: second,
+    owner: "alice",
+    application: app.id,
+    mounts,
+  });
+  const other = (await h.api("runtime", second, "describe")) as { mounts: unknown[] };
+  expect(other.mounts).toEqual(["notes"]);
 });

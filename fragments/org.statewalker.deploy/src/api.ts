@@ -1,0 +1,180 @@
+// The deployments' public contract (statewalker/statewalker-root#1164): a release of a project, its
+// built pages and its scripts, runs apart from the project it was made in, in a read-only folder of
+// its own (`resource://deployed/<name>`) with data, variables, a grant and schedules of its own.
+
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+
+export const ID = "org.statewalker.deploy";
+const { adapter, change, command, key } = declare(ID);
+
+/** The releases kept of a deployment, besides the one in use and the stable ones. */
+export const KEPT_RELEASES = 10;
+/** The most a release holds. */
+export const MAX_FILES = 10_000;
+export const MAX_BYTES = 200_000_000;
+
+const ReleaseSchema = s.object({
+  id: s.string({ description: "Its number: 1 for the first" }),
+  /** When it was made (ms). */
+  at: s.number(),
+  by: s.optional(s.string()),
+  /** The git commit whose files it was made from, when nothing else was changed. */
+  commit: s.optional(s.string()),
+  /** Made from committed sources to be kept: it is never cleaned up. */
+  stable: s.boolean(),
+  files: s.number(),
+  bytes: s.number(),
+});
+export type Release = Infer<typeof ReleaseSchema>;
+
+const DeploymentSchema = s.object({
+  name: s.string(),
+  /** Its folder: a project of its own for the scripts' commands and views, and for the preview. */
+  uri: s.string(),
+  /** The project it is deployed from. */
+  project: s.string(),
+  /** The release in use. */
+  release: s.string(),
+  /** The newest first. */
+  releases: s.array(ReleaseSchema),
+});
+export type Deployment = Infer<typeof DeploymentSchema>;
+
+const NAME = "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$";
+const deployment = s.string({
+  minLength: 1,
+  description: "A deployment's name or its folder's URI",
+});
+const noDeployment = s.object(
+  { deployment: s.string() },
+  { description: 'No deployment "{deployment}"' },
+);
+const surface = s.object({ surfaceId: s.string({ description: "The view's id" }) });
+
+/** Builds the project, then puts what it built in use as a new release. */
+export const Deploy = command("deploy", {
+  title: "Deploy Project",
+  description:
+    "Runs a project's pages and scripts apart from it, as a new release. Changing the project afterwards changes nothing there.",
+  categories: ["Deploy"],
+  input: {
+    project: s.optional(
+      s.string({ description: "Its name or folder's URI; by default the one you work in" }),
+    ),
+    name: s.optional(
+      s.string({
+        pattern: NAME,
+        description:
+          "The deployment's: small letters, digits and -; by default the project's own. One that is there gets a new release",
+      }),
+    ),
+    stable: s.optional(
+      s.boolean({ description: "Kept until removed; every source must be committed in git" }),
+    ),
+  },
+  output: s.object({
+    surfaceId: s.string({ description: "The Deployments view's id" }),
+    deployment: DeploymentSchema,
+  }),
+  errors: {
+    "not-found": s.object({ project: s.string() }, { description: 'No project "{project}"' }),
+    "not-built": s.object({}, { description: "The project's build failed: see Problems" }),
+    nothing: s.object({}, { description: "The project has no built page and no script" }),
+    uncommitted: s.object(
+      {},
+      { description: "A stable release needs every source committed in git" },
+    ),
+    "too-large": s.object({}, { description: "A release has at most 10,000 files and 200 MB" }),
+    taken: s.object(
+      { name: s.string(), project: s.string() },
+      { description: '"{name}" is deployed from another project, {project}: give another name' },
+    ),
+  },
+});
+
+export const ListDeployments = command("list", {
+  title: "List Deployments",
+  description: "Lists the deployed projects, with their releases and the one in use.",
+  categories: ["Deploy"],
+  tags: ["deploy.inspect"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {},
+  output: s.object({ deployments: s.array(DeploymentSchema) }),
+});
+
+/** Goes back to an earlier release, or forward again: the data, the variables and the grant stay. */
+export const UseRelease = command("use-release", {
+  title: "Put a Release in Use",
+  description: "Puts another release of a deployment in use; its data stays as it is.",
+  categories: ["Deploy"],
+  input: { deployment, release: s.string({ minLength: 1, description: "The release's number" }) },
+  output: DeploymentSchema,
+  errors: {
+    "no-deployment": noDeployment,
+    "no-release": s.object({ release: s.string() }, { description: 'No release "{release}"' }),
+  },
+});
+
+const kept = {
+  releases: s.number(),
+  tables: s.number(),
+  blobs: s.number(),
+  variables: s.number(),
+  sources: s.number(),
+  schedules: s.number(),
+};
+const ErasedSchema = s.object(kept, { description: "What it kept" });
+export type Erased = Infer<typeof ErasedSchema>;
+
+/** Ends a deployment and erases all it keeps, after a dialog that says what that is. */
+export const RemoveDeployment = command("remove", {
+  title: "Remove a Deployment",
+  description:
+    "Ends a deployment and erases its releases, its data, its variables and secrets, after asking.",
+  categories: ["Deploy"],
+  access: "admin",
+  input: {
+    deployment,
+    confirm: s.optional(s.boolean({ description: "false: without the dialog" })),
+  },
+  output: s.object({
+    removed: s.boolean(),
+    erased: ErasedSchema,
+  }),
+  errors: { "no-deployment": noDeployment },
+});
+
+export const OpenDeployment = command("open", {
+  title: "Open a Deployment",
+  access: "read",
+  input: { deployment },
+  output: surface,
+  errors: {
+    "no-deployment": noDeployment,
+    "no-preview": s.object({}, { description: "This application shows no pages" }),
+  },
+});
+
+export const DEPLOYMENTS_TYPE = key("deployments");
+export const DEPLOYMENTS_VIEW_PREFIX = "deployments-";
+/** A member's view of the deployments they see. */
+export const deploymentsView = (user: string) =>
+  `${DEPLOYMENTS_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
+export const ShowDeployments = command("show", {
+  title: "Deployments",
+  access: "read",
+  input: {},
+  output: surface,
+});
+
+/** A deployment was made, has another release in use, or is gone. */
+export const DeploymentsChanged = change<{ deployment: string }>("changed");
+/** An import brought the files of a deployment. */
+export const DeploymentImported = change<{ deployment: string }>("imported");
+
+/** The deployments of the workspace, as the runtime knows them. */
+export interface DeploymentsApi {
+  list(options?: { caller?: string }): Promise<Deployment[]>;
+}
+export const Deployments = adapter<DeploymentsApi>("deployments");

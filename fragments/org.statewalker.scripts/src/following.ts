@@ -62,6 +62,13 @@ async function now(ctx: Ctx, uri: string): Promise<Followed> {
   return { triggers: schedulesOf(own?.manifest), limits: await limits(ctx) };
 }
 
+/** The same, for who has the workspace alone: a runtime that started follows its projects. */
+export const nowOf = (workspace: Workspace, uri: string): Promise<Followed> => {
+  const ctx = asked.get(workspace.id);
+  if (!ctx) throw new Error("The scripts of this runtime have not started");
+  return now(ctx, uri);
+};
+
 /** Tells the project's instance its schedules. */
 export async function followSchedules(ctx: Ctx, uri: string): Promise<void> {
   await buildingOf(ctx.workspace).follow(uri, await now(ctx, uri));

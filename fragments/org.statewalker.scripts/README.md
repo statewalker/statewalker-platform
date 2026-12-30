@@ -63,6 +63,8 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `system.files/moves` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
+| `system.files/nature` | workspace | any |  |
+| `org.statewalker.scripts/releases` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
@@ -78,13 +80,13 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `export`, `import`, `stopAll`, `take`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**
 
-`org.statewalker.build/build` (command), `system.l10n/api` (adapter), `system.files/nature` (adapter), `system.files/project` (adapter), `system.files/manifests` (adapter), `runtime/projects` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
+`system.l10n/api` (adapter), `system.files/nature` (adapter), `system.files/project` (adapter), `system.files/manifests` (adapter), `runtime/projects` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
 - **"New Scripts Project…"** in the File menu, or `new-project`, makes a project that runs: a page that keeps notes, a script with a schedule (paused) that tells the new ones, and the table they share.
@@ -232,6 +234,8 @@ export default async (city: string, { sources }: ScriptContext) => {
 - Only an administrator connects or removes one, with the view "Variables and grant" or `set-source`, and never an agent. Members and agents see names, kinds and whether each is connected. What a run sends or writes through one is in its log and counts among its 1000 acts.
 - A locked vault holds a run as a secret does, for the sources that its files name. Whoever may change the scripts uses the sources.
 
+**Scripts that came built.** The adapter `Releases` takes the version in use of a project and puts it in use in another one, of the nature `org.statewalker.scripts/built`, which no build makes: [`org.statewalker.deploy`](../org.statewalker.deploy) deploys projects with it. Such a project runs its scripts where the application has no builders.
+
 **Agents.** The assistant's agents, and outside agents over MCP, have the commands people have: they list, run and stop scripts, read runs and their logs, query and change the data, set schedules, the page and the version in use.
 
 - `guide` tells how a script is written, built, run and corrected. The assistant names it in every session.
@@ -312,5 +316,5 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

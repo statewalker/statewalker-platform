@@ -78,6 +78,8 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "adapter",
     "adapter",
     "adapter",
+    "adapter",
+    "adapter",
     ...commands.map(() => "command"),
     "viewType",
     "viewType",
@@ -98,6 +100,8 @@ test("the runtime half stands alone; the package pairs it with its server part",
       ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "tablesOf"],
       // the main one's, over the others
       ...["eraseOf", "copyOf", "keyOf", "moved", "load", "notMade"],
+      // a release's
+      ...["eraseAll", "stopAll", "take", "install"],
       ...["export", "import"],
     ].sort(),
   );

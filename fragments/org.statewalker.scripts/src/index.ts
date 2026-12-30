@@ -13,7 +13,7 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { AgentPlugin } from "@statewalker/fragment.assistant/api";
-import { Build, Builder, ProblemSource } from "@statewalker/fragment.build/api";
+import { Builder, ProblemSource } from "@statewalker/fragment.build/api";
 import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
 import { PreviewSource } from "@statewalker/fragment.preview/api";
 import { FileMoves, Nature, ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
@@ -22,11 +22,13 @@ import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import { accessViews } from "./access-view.js";
 import {
   ACCESS_PANEL,
+  BUILT_NATURE,
   DATA_PANEL,
   DEFAULT_LIMITS,
   ID,
   type Limits,
   ReadGuide,
+  Releases,
   SCRIPTS_PANEL,
   Scripts,
   type ScriptsApi,
@@ -40,6 +42,7 @@ import { scriptsHelp } from "./help.js";
 import { followMoves } from "./moves.js";
 import { notMade, previewSource } from "./page.js";
 import { pipeline } from "./pipeline.js";
+import { releases } from "./releases.js";
 import { Building, type BuildingApi, dataKey, deployOf } from "./scripts.js";
 import type { server } from "./server.js";
 import { counting, views } from "./views.js";
@@ -48,6 +51,7 @@ import { counting, views } from "./views.js";
  * nothing created. */
 const BUILDER = { id: ID, title: "Scripts", version: "1" };
 const NATURE = { id: ID, title: "Scripts", fragments: ["org.statewalker.build", ID] };
+const BUILT = { id: BUILT_NATURE, title: "Scripts of a release", fragments: [ID] };
 
 /** The settings: one for each limit. */
 const LIMITS: { key: keyof Limits; title: string; choices: Record<string, string> }[] = [
@@ -79,7 +83,8 @@ const SETTINGS = Object.fromEntries(
 export default defineFragment({
   id: ID,
   title: "Scripts",
-  requires: [Build, L10n, Nature, ProjectFiles, ProjectManifests, Projects, Views, Workbench],
+  // (where builds are, its builder is one of them; a release needs none)
+  requires: [L10n, Nature, ProjectFiles, ProjectManifests, Projects, Views, Workbench],
   bindings: { loader: true },
   client: { source: "../client/client.tsx", components: [SCRIPTS_PANEL, DATA_PANEL, ACCESS_PANEL] },
   // the project's files, while its server part bundles them; its schedules, when one is
@@ -125,6 +130,30 @@ export default defineFragment({
         state: async (uri) => (await of(uri)).state(),
         resume: async (uri) => (await of(uri)).resumeNow(),
         toldWaiting: async (uri) => (await of(uri)).toldWaiting(),
+        take: async (uri) => (await (await of(uri)).take()) ?? undefined,
+        install: async (uri, bundle, now, by) => (await of(uri)).install(uri, bundle, now, by),
+        kept: async (uri) => {
+          const [its, data] = [await of(uri), runtime.instance(dataKey(await key(uri))).server];
+          const { version, schedules } = await its.state();
+          return {
+            ...(version && { version }),
+            tables: (await data.tables()).length,
+            blobs: (await data.blobs("")).length,
+            variables: (await its.variables()).length,
+            sources: Object.keys(await its.sources()).length,
+            schedules: schedules.filter((s) => s.on).length,
+          };
+        },
+        secrets: async (uri) => {
+          const its = await of(uri);
+          const variables = (await its.variables()).filter((v) => v.secret).map((v) => v.name);
+          const sources = Object.entries(await its.sources());
+          return [
+            ...variables,
+            ...sources.flatMap(([name, to]) => ("key" in to && to.key ? [name] : [])),
+          ];
+        },
+        erase: (uri) => runtime.server.eraseAll(uri),
         committed: async (uri, version, commit) => (await of(uri)).committed(version, commit),
       };
     }),
@@ -148,6 +177,8 @@ export default defineFragment({
     provide(FileMoves, { level: "workspace", create: () => followMoves }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => scriptsHelp }) }),
     provide(Nature, { level: "workspace", facts: NATURE, create: () => NATURE }),
+    provide(Nature, { level: "workspace", facts: BUILT, create: () => BUILT }),
+    provide(Releases, { level: "workspace", create: releases }),
     provide(ProblemSource, {
       level: "workspace",
       create: (workspace) => ({ problems: (uri) => notMade(workspace, uri) }),
