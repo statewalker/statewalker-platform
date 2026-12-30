@@ -3,6 +3,7 @@
 // workbench (settings, the vault's page).
 import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
+import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -23,4 +24,12 @@ export const toolsApp: Application = {
   id: "org.statewalker.test.agents-tools",
   title: "Agents with tools",
   fragments: [...agentsApp.fragments, PROBE],
+};
+
+/** The assistant with outside MCP servers (statewalker/statewalker-root#1191). */
+export const outsideApp: Application = {
+  ...agentsApp,
+  id: "org.statewalker.test.agents-outside",
+  title: "Agents with outside servers",
+  fragments: [...agentsApp.fragments, MCP_SERVERS],
 };

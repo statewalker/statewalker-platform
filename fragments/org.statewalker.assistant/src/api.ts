@@ -441,6 +441,14 @@ export interface AgentRunHook {
 }
 export const AgentRunHooks = adapter<AgentRunHook>("run-hook");
 
+/** Commands a fragment adds while the runtime runs (the tools of outside MCP servers), which may not
+ * be there yet when a runtime has just woken: `ready` ends once they are. Provided on the workspace;
+ * waited for before an agent is told its tools. */
+export interface AgentCommandsApi {
+  ready(): Promise<void>;
+}
+export const AgentCommands = adapter<AgentCommandsApi>("commands");
+
 /** The name an agent's calls carry in their token (core.sdk/access `asAgent`): path rules for agents
  * hold for them. */
 export const AGENT = "assistant";

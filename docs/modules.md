@@ -249,8 +249,9 @@ server part exports `./server` too, and a catalog pairs the two with `withServer
 | `org.statewalker.charts` | A chart of a CSV, TSV or JSON file, or of rows given with the call: one command, whose answer the page draws in a text, a chat or a tab. | — | `system.files`, `system.l10n`, `system.workbench` | `apps/chat`, `apps/notes` |
 | `org.statewalker.pdf` | PDF resources in a viewer on EmbedPDF, its client half. | — | `system.files`, `system.l10n`, `org.statewalker.office` (its viewers' frame), `org.statewalker.ocr` (the text of scanned pages), `core.shell.browser`, `core.ui.view-shadcn` | `apps/chat`, `apps/files`, `apps/notes` |
 | `org.statewalker.ocr` | The text of scanned PDF pages and of pictures, recognized by Tesseract in a Worker of its own, as a job, and kept by a file's content: pictures are documents to the search, the wikis and `read-document`. Its languages are files the application ships. | `TextRecognition` | `system.files`, `system.l10n`, `system.workbench`, `org.statewalker.build` (its chain reads the files again) | `org.statewalker.pdf`, `apps/chat`, `apps/notes` |
-| `org.statewalker.assistant` | Agent sessions on statewalker-ai's harness through `system.agents` (on plain Node, or before the owner chose a model, a turn says why), whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the `AgentRunHooks` (before an agent run's first tool call), the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `system.agents` (`./api`) | `.chat`, `.git`, `.planner`, `.todos`, `.wiki`; `apps/assistant`, `apps/chat`, `apps/code-studio` |
+| `org.statewalker.assistant` | Agent sessions on statewalker-ai's harness through `system.agents` (on plain Node, or before the owner chose a model, a turn says why), whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the `AgentRunHooks` (before an agent run's first tool call), the `AgentContext`, `AgentPlugin` and `AgentCommands` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentCommands`, `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `system.agents` (`./api`) | `.chat`, `.git`, `.mcp-servers`, `.planner`, `.todos`, `.wiki`; `apps/assistant`, `apps/chat`, `apps/code-studio` |
 | `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/assistant` |
+| `org.statewalker.mcp-servers` | Outside MCP servers whose tools the agents use: added by the owner for everyone (the key in their vault) or by a member for themselves, each tool a command while the application runs (a read when the server marks it so, else a write), its answers marked as outside text; private addresses refused; an MCP servers view per member. | `AddServer`, `ListServers`, `ShowServers` (`./api`) | `org.statewalker.assistant` (`AgentCommands`), `system.l10n`, `system.workbench`; `Vault`, `Views`; `@modelcontextprotocol/client`, `@statewalker/ai-environment` | `apps/assistant`, `apps/chat`, `apps/code-studio` |
 | `org.statewalker.todos` | The user's todo list in its instance; agents list and add; an `AgentContext`. | — | `org.statewalker.assistant/api`, `system.l10n` | `apps/assistant` |
 | `org.statewalker.tally` | A count its server part keeps, with +1 and Reset. | — | `system.l10n` | `apps/assistant` |
 | `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.shell.browser`, `core.ui.view-shadcn` | `apps/sandbox` |
@@ -308,7 +309,7 @@ configuration of fragments (`application.ts`, `catalog.ts`) with its hosts, its 
 (`serve`), `tests/`.
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`,
 `devkit.app.node`, `system.l10n`, `system.workbench`, `system.help` (with their sidecars),
-`system.agents`, `org.statewalker.assistant`, `.planner`, `.tally`, `.todos`.
+`system.agents`, `org.statewalker.assistant`, `.mcp-servers`, `.planner`, `.tally`, `.todos`.
 **Used by.** Nobody: an application.
 
 ### apps/chat
@@ -463,6 +464,7 @@ A sidecar for one more language (`<host id>.l10n-<locale>`) stays a package of i
 | `org.statewalker.notes` | `org.statewalker.notes.l10n` | `@statewalker/fragment.notes/l10n` | fr | `apps/notes`, `apps/sandbox` |
 | `org.statewalker.notes-export` | `org.statewalker.notes-export.l10n` | `@statewalker/fragment.notes-export/l10n` | de, fr, ru | `apps/notes` |
 | `org.statewalker.chat` | `org.statewalker.chat.l10n` | `@statewalker/fragment.chat/l10n` | de, fr, ru | `apps/chat`, `apps/code-studio` |
+| `org.statewalker.mcp-servers` | `org.statewalker.mcp-servers.l10n` | `@statewalker/fragment.mcp-servers/l10n` | de, fr, ru | `apps/assistant`, `apps/chat`, `apps/code-studio` |
 | `org.statewalker.file-sync` | `org.statewalker.file-sync.l10n` | `@statewalker/fragment.file-sync/l10n` | de, fr, ru | `apps/code-studio`, `apps/file-sync` |
 | `org.statewalker.folder-sync` | `org.statewalker.folder-sync.l10n` | `@statewalker/fragment.folder-sync/l10n` | de, fr, ru | `apps/code-studio`, `apps/files` |
 | `org.statewalker.git` | `org.statewalker.git.l10n` | `@statewalker/fragment.git/l10n` | de, fr, ru | `apps/code-studio`, `apps/file-sync` |

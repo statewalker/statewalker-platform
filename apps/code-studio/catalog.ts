@@ -62,6 +62,12 @@ import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import mcpServersRuntime from "@statewalker/fragment.mcp-servers";
+import mcpServersTexts from "@statewalker/fragment.mcp-servers/l10n";
+import mcpServersPackage from "@statewalker/fragment.mcp-servers/package.json" with {
+  type: "json",
+};
+import { server as mcpServersServer } from "@statewalker/fragment.mcp-servers/server";
 import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
@@ -162,6 +168,11 @@ const fragments = withServer(fragmentsRuntime, fragmentsServer, {
 // so are the help's
 const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
+// the outside MCP servers' tools, for the agents
+const mcpServers = withServer(mcpServersRuntime, mcpServersServer, {
+  version: mcpServersPackage.version,
+});
+
 export const catalog = newCatalog(
   [codeStudioApp],
   [
@@ -184,6 +195,7 @@ export const catalog = newCatalog(
     scripts,
     agents,
     assistant,
+    mcpServers,
     chat,
     git,
     compare,
@@ -209,6 +221,7 @@ export const catalog = newCatalog(
     previewTexts,
     scriptsTexts,
     chatTexts,
+    mcpServersTexts,
     fileSyncTexts,
     gitTexts,
     compareTexts,

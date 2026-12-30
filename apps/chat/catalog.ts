@@ -21,6 +21,12 @@ import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import mcpServersRuntime from "@statewalker/fragment.mcp-servers";
+import mcpServersTexts from "@statewalker/fragment.mcp-servers/l10n";
+import mcpServersPackage from "@statewalker/fragment.mcp-servers/package.json" with {
+  type: "json",
+};
+import { server as mcpServersServer } from "@statewalker/fragment.mcp-servers/server";
 import ocrRuntime from "@statewalker/fragment.ocr";
 import ocrTexts from "@statewalker/fragment.ocr/l10n";
 import ocrPackage from "@statewalker/fragment.ocr/package.json" with { type: "json" };
@@ -91,11 +97,17 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 // so are the help's
 const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
+// the outside MCP servers' tools, for the agents
+const mcpServers = withServer(mcpServersRuntime, mcpServersServer, {
+  version: mcpServersPackage.version,
+});
+
 export const catalog = newCatalog(
   [chatApp],
   [
     agents,
     assistant,
+    mcpServers,
     build,
     chat,
     image,
@@ -115,6 +127,7 @@ export const catalog = newCatalog(
     help,
     members,
     chatTexts,
+    mcpServersTexts,
     imageTexts,
     officeTexts,
     ocrTexts,

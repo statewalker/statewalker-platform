@@ -22,6 +22,8 @@ import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.a
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AGENT,
+  AgentCommands,
+  type AgentCommandsApi,
   AgentPlugin,
   type AgentPluginApi,
   type AgentRunHook,
@@ -56,12 +58,29 @@ const DEFAULTS: Settings = {
   [TOOLS]: "find",
 };
 
-/** The commands exposed to agents: the session's tools. */
-export function toolsOf({ workspace: { registry } }: Pick<CommandScope, "workspace">) {
-  return registry.commands().flatMap(({ id }) => {
+/** A workspace, and whose turn it is when it is a member's. */
+type Turn = Pick<CommandScope, "workspace"> & Partial<Pick<CommandScope, "runtime" | "caller">>;
+
+/** The commands exposed to agents: the session's tools. Those of the member's own (`Command.only`)
+ * are in their turns alone. */
+export function toolsOf({ workspace: { registry }, runtime, caller }: Turn) {
+  const user = caller ? runtime?.principal({ caller }).user : undefined;
+  return registry.commands(user).flatMap(({ id }) => {
     const c = registry.command(id);
     return c?.expose.includes("agent") ? [c] : [];
   });
+}
+
+/** Waits for the commands that fragments add while the runtime runs. A fragment that fails to add its
+ * own leaves the turn the others. */
+async function commandsReady({ workspace }: Turn): Promise<void> {
+  await Promise.all(
+    workspace.registry.match(workspace, AgentCommands.id).map((p) =>
+      (p.create(workspace) as AgentCommandsApi).ready().catch((e) => {
+        console.error(`${p.source}: its commands were not added:`, e);
+      }),
+    ),
+  );
 }
 
 /** The agent plugins the runtime's fragments carry (A6), with the fragment of each. */
@@ -180,7 +199,7 @@ const noCommand = (id: string) =>
 
 /** A turn's events, each tool's call with the command it runs: a call of `RUN` as a call of that
  * command. */
-export function withCommands(scope: Pick<CommandScope, "workspace">) {
+export function withCommands(scope: Turn) {
   const commands = new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   return (events: readonly AgentEvent[]): SessionEvent[] =>
     events.map((given) => {
@@ -250,6 +269,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     return all.flat();
   };
   const offered = async () => {
+    await commandsReady(scope);
     const choice = await use(scope, SettingsApi).get(`${ID}/${TOOLS}`);
     return turnTools(
       scope,
@@ -305,6 +325,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     },
     async gate(call) {
       if (call.kind === "host") {
+        await commandsReady(scope);
         // a call of `RUN` is decided as a call of the command it runs, and nobody is asked to allow
         // one that would fail on its arguments
         const inner = call.tool === RUN ? asked(commands(), call.args) : undefined;
