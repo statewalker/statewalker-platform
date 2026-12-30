@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { nodeSqliteOpener } from "@statewalker/cellb/node";
 import type { Catalog, HostBindings } from "@statewalker/core.sdk";
-import { cellHost } from "./cell-host.js";
+import { type CellHost, cellHost } from "./cell-host.js";
 import { shippedIn } from "./shipped.js";
 
 export type { Kind } from "./cell-host.js";
@@ -30,7 +30,7 @@ export function localHost(
     /** The folder of the application's shipped files (core.sdk shipped.ts). */
     shipped?: string;
   } = {},
-) {
+): CellHost {
   if (data) mkdirSync(data, { recursive: true });
   return cellHost(catalog, {
     ...options,

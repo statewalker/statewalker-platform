@@ -79,7 +79,7 @@ const isPlatformNamespace = (file: string, receiver: string) =>
 /** A local holding a namespace picked by kind, by file. */
 const BY_KIND: Record<string, string> = {
   // `disk(key)`: `runtime.env[BINDINGS[kind].binding]`, the object's SQL storage for tests
-  "packages/core.host.node/src/local-host.ts": "ns",
+  "packages/core.host.node/src/cell-host.ts": "ns",
 };
 
 /** The Durable Objects of a person's project (a Worker of its own, run by org.statewalker.workers in

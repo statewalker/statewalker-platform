@@ -144,6 +144,9 @@ export interface CellHostOptions {
   shipped?: ShippedFetcher;
 }
 
+/** What a host of the cells offers. */
+export type CellHost = ReturnType<typeof cellHost>;
+
 export function cellHost(
   catalog: Catalog,
   { debug = false, openSql, env: extra = {}, bindings = {}, shipped }: CellHostOptions,
