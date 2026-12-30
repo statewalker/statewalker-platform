@@ -6,6 +6,7 @@
 // message, and the turn followed to its end, its items read as they come.
 
 import {
+  Access,
   declare,
   isVaultRef,
   Settings,
@@ -13,6 +14,7 @@ import {
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -271,7 +273,12 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     const agent = asAgent(member.caller, AGENT);
     const files = new CompositeFilesApi(new MemFilesApi());
     const projects: string[] = [];
+    // an agent held to chosen files is not told of the projects that hold none of them
+    const access = agentOf(member.agent ?? "").within.length
+      ? workspace.require(Access).of({ caller: agent })
+      : undefined;
     for (const m of workspace.mounts()) {
+      if (access?.(m.root) === "hidden") continue;
       let own: FilesApi;
       try {
         // path rules for agents hold, folder copies, moves and removes too (system.files)

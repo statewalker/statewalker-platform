@@ -13,6 +13,7 @@
 //   and a value that is itself such a URI is gone.
 
 import { type Level, principalsOf, type Role, roleOf } from "./levels.js";
+import { heldTo } from "./scope.js";
 
 /** What a path rule allows under its pattern. */
 export type PathMode = "hidden" | "read" | "write";
@@ -187,6 +188,9 @@ export function covers(
  * Then, for a subject with a key, the owner's rules that still name them by their user name (a
  * project's declaration may) lower the result, and never lift another rule: a name may have passed
  * to another person, a rule that hides something from it must not stop hiding.
+ *
+ * And an agent held to chosen files (`withinFiles`, ./scope) reaches no other, whatever the rules
+ * give: the folders on the way to them it may only list.
  */
 export function pathAccess(
   rules: readonly PathRule[],
@@ -210,8 +214,11 @@ export function pathAccess(
   const ownAgent = compile(mine.filter((r) => r.agent));
   const fallback = defaults.filter(names).map((r) => ({ ...compiled(r), agent: !!r.agent }));
   const first = (list: Compiled[], uri: string) => list.find((r) => r.test(uri));
+  const held = heldTo(subject.agent);
   return (uri) => {
     const resource = resourceOf(uri);
+    const reach = held?.(resource) ?? "all";
+    if (reach === "none") return "hidden";
     const u = first(user, resource);
     let access: Access = u ? lower(subject.level, u.mode) : subject.level;
     if (agent) {
@@ -231,7 +238,8 @@ export function pathAccess(
       access = lower(access, d.mode);
     }
     const named = first(byName, resource);
-    return named ? lower(access, named.mode) : access;
+    if (named) access = lower(access, named.mode);
+    return reach === "list" ? lower(access, "read") : access;
   };
 }
 

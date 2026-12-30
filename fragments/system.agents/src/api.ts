@@ -65,8 +65,11 @@ export interface AgentsStatus {
 export interface AgentMember {
   user: string;
   level: CommandAccess;
-  /** The member's token: their files are read through it, narrowed for an agent. */
+  /** The member's token: their files are read through it, narrowed for an agent. One held to chosen
+   * files (`withinFiles`) holds the turn's agent to them. */
   caller: string;
+  /** The agent that token names already (the runtime's principal), if any. */
+  agent?: string;
 }
 
 /** A tool of the runtime's the member's agent may call beside the harness's own (statewalker/
