@@ -82,7 +82,8 @@
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:",
-    "acorn": "catalog:"
+    "acorn": "catalog:",
+    "croner": "catalog:"
   },
   "devDependencies": {
     "@sqlite.org/sqlite-wasm": "catalog:",

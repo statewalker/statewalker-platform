@@ -18,12 +18,14 @@ import {
   QueryData,
   ReadRun,
   RunScript,
+  type Schedule,
   type ScriptRun,
   type ScriptRunDetails,
   type ScriptsVersion,
+  SetSchedule,
   UseVersion,
 } from "@statewalker/fragment.scripts/api";
-import { WriteFile } from "@statewalker/system.files/api";
+import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { app } from "./build.ts";
 import { RT, scriptsApp } from "./catalog.ts";
 
@@ -182,21 +184,36 @@ await runOnHost(app, host, async (run) => {
   };
   assert.deepEqual(await keep(1), { rows: [[1, 1, 255]], blob: "n is 1", list: [["last", 6]] });
 
-  // a restart in the middle of a run, longer than a server waits for its requests to end
+  // a schedule outlives a restart, and the host's alarm runs it with nobody there; then a restart in
+  // the middle of that run, longer than a server waits for its requests to end
   await seconds("60");
-  void script("tick.ts").catch(() => {});
+  const { next } = await command<Schedule>(SetSchedule, { file: "tick.ts", every: "1 minute" });
+  assert.ok(next);
+  await run.restart();
+  // a tab's schedules run while its page is open, which has its runtime awake
+  if (host === "browser") await command(ReadFile, { uri: `${SITE}/tick.ts` });
+  await wait(next - Date.now() + 1500);
+  const ticks = async () =>
+    (await command<{ runs: ScriptRun[] }>(ListRuns, { file: "tick.ts" })).runs;
   let cut: ScriptRun | undefined;
   for (let i = 0; i < 100 && !cut; i++) {
+    // (a connection kept that long may be closed by the host)
+    cut = (await ticks().catch(() => [])).find((r) => r.state === "running");
     await wait(50);
-    const { runs } = await command<{ runs: ScriptRun[] }>(ListRuns, { file: "tick.ts" });
-    cut = runs.find((r) => r.state === "running");
   }
-  assert.ok(cut);
+  assert.ok(cut?.scheduled, "the schedule did not run");
+  assert.ok(cut.started - next < 5000, `it ran ${cut.started - next} ms late`);
+  say(`run by its schedule, ${cut.started - next} ms after it was due`);
   await wait(300);
   await run.restart();
   const after = await command<ScriptRunDetails>(ReadRun, { run: cut.id });
   assert.equal(after.state, "interrupted", JSON.stringify(after));
   assert.ok(after.log.length > 0);
+  // not tried again; the next time was kept before it ran
+  assert.equal((await ticks()).length, 1);
+  const { schedules } = await command<{ schedules: Schedule[] }>(ListScripts);
+  assert.equal(schedules[0]?.next, next + 60_000);
+  await command(SetSchedule, { file: "tick.ts", on: false });
   assert.equal((await command<ScriptRunDetails>(ReadRun, { run: first.id })).answer, first.answer);
   assert.equal((await script("wait.ts", "1h")).answer, "3600000");
   // the data outlives a restart and a new version of the scripts

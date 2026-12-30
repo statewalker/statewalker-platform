@@ -17,10 +17,12 @@ import {
   ListScripts,
   ListVersions,
   ReadRun,
+  RemoveSchedule,
   SCRIPTS_PANEL,
   SCRIPTS_TYPE,
   ScriptsChanged,
   SetDeploy,
+  SetSchedule,
   ShowData,
   StopRun,
   scriptsView,
@@ -62,10 +64,10 @@ async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> 
   const project = (projects.find((p) => p.uri === shown.project) ?? projects[0])?.uri;
   const none = {
     ...{ projects, project: "", scripts: [], runs: [], file: "", run: null, host: "on" },
-    ...{ versions: [], deploy: "save" },
+    ...{ versions: [], deploy: "save", schedules: [] },
   };
   if (!project) return none;
-  const { host, scripts } = await run(ListScripts, { project });
+  const { host, scripts, schedules } = await run(ListScripts, { project });
   const { versions, deploy } = await run(ListVersions, { project });
   const file = (scripts.find((s) => s.file === shown.file) ?? scripts[0])?.file;
   if (!file) return { ...none, project, host, versions, deploy };
@@ -77,6 +79,7 @@ async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> 
     host,
     versions,
     deploy,
+    schedules,
     scripts,
     file,
     runs,
@@ -151,6 +154,7 @@ export const views = (): Contribution[] => {
         "host",
         "versions",
         "deploy",
+        "schedules",
         "scripts",
         "file",
         "runs",
@@ -189,6 +193,24 @@ export const views = (): Contribution[] => {
           await ctx.runtime.run(SetDeploy, {
             project: shown.project,
             deploy: deploy === "hand" ? "hand" : "save",
+          });
+          return shown;
+        }),
+        /** Gives the script shown a schedule and turns it on, or turns the one it has on or off. */
+        schedule: acting(async (ctx, shown, { every, timeZone, on }) => {
+          await ctx.runtime.run(SetSchedule, {
+            project: shown.project,
+            file: shown.file ?? "",
+            ...(typeof every === "string" && { every }),
+            ...(typeof timeZone === "string" && { timeZone }),
+            on: on !== false,
+          });
+          return shown;
+        }),
+        unschedule: acting(async (ctx, shown) => {
+          await ctx.runtime.run(RemoveSchedule, {
+            project: shown.project,
+            file: shown.file ?? "",
           });
           return shown;
         }),

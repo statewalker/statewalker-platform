@@ -111,6 +111,39 @@ test("the versions: the one in use, a way back, and saving that waits", () => {
   expect(screen.getByText("Versions")).toBeTruthy();
 });
 
+test("a script's schedule: started in the person's time zone, paused, removed", () => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let run = draw(model);
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  expect(screen.getByText("It runs by hand alone.")).toBeTruthy();
+  const every = screen.getByLabelText("When it runs");
+  fireEvent.change(every, { target: { value: "15 minutes" } });
+  expect(screen.queryByLabelText("Time zone")).toBeNull();
+  fireEvent.change(every, { target: { value: "0 8 * * *" } });
+  expect((screen.getByLabelText("Time zone") as HTMLInputElement).value).toBe(zone);
+  fireEvent.click(screen.getByText("Start"));
+  expect(last()).toContain(
+    JSON.stringify({ every: "0 8 * * *", timeZone: zone, on: true }).slice(1),
+  );
+  document.body.innerHTML = "";
+
+  const schedule = { file: "a.ts", every: "1 hour", on: true, next: 9000, last: 1000 };
+  run = draw({ ...model, schedules: [{ ...schedule, failing: true }] });
+  expect(screen.getByText(/^Its last scheduled run failed/)).toBeTruthy();
+  // the page is not the application's own tab
+  expect(screen.queryByText(/runs in this tab/)).toBeNull();
+  fireEvent.click(screen.getByText("Pause"));
+  expect(last()).toContain('"on":false');
+  expect(last()).not.toContain("every");
+  fireEvent.click(screen.getByText("Remove"));
+  expect(last()).toContain('"unschedule"');
+  document.body.innerHTML = "";
+
+  history.replaceState(null, "", "?host=browser");
+  draw({ ...model, schedules: [schedule] });
+  expect(screen.getByText(/runs in this tab/)).toBeTruthy();
+});
+
 const kept = {
   labels: TEXTS,
   projects: model.projects,

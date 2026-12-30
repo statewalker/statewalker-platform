@@ -7,8 +7,9 @@ packages:
 
 catalog:
   # Scripts (fragments/org.statewalker.scripts): counting the steps of a script where the host can't end
-  # it, and the place in the source of an error thrown in a bundle.
+  # it, the place in the source of an error thrown in a bundle, and when a cron expression comes.
   acorn: ^8.19.2
+  croner: ^11.2.1
   "@jridgewell/trace-mapping": ^0.3.31
   "@changesets/cli": "^3.2.0"
   # The fragment declaration API (statewalker/statewalker-root#1004): contracts written in Valibot (or

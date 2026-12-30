@@ -86,8 +86,10 @@ const runFields = {
   /** When it started and ended (ms). */
   started: s.number(),
   ended: s.optional(s.number()),
-  /** Who ran it. */
+  /** Who ran it, or turned on the schedule that did. */
   by: s.optional(s.string()),
+  /** Whether a schedule ran it. */
+  scheduled: s.optional(s.boolean()),
   error: s.optional(ErrorSchema),
 };
 const RunSchema = s.object(runFields);
@@ -139,6 +141,23 @@ const run = s.string({ minLength: 1, maxLength: 100, description: "The run's id"
 const notFound = s.object({ project: s.string() }, { description: 'No project "{project}"' });
 const noRun = s.object({ run: s.string() }, { description: 'No run "{run}"' });
 
+const ScheduleSchema = s.object({
+  file: s.string(),
+  every: s.string(),
+  timeZone: s.optional(s.string()),
+  /** Whether it runs: never before someone turned it on here. */
+  on: s.boolean(),
+  /** When it runs next, and when it last ran (ms). */
+  next: s.optional(s.number()),
+  last: s.optional(s.number()),
+  /** Its last run failed, or could not start. */
+  failing: s.optional(s.boolean()),
+  /** Why it can't run as it is written. */
+  problem: s.optional(s.string()),
+});
+/** When a script runs by itself. */
+export type Schedule = Infer<typeof ScheduleSchema>;
+
 /** The scripts of a project, each with its last run, and whether they run on this host. */
 export const ListScripts = command("list", {
   title: "Scripts: List",
@@ -156,6 +175,7 @@ export const ListScripts = command("list", {
     /** When it was built (ms). */
     built: s.optional(s.number()),
     scripts: s.array(ScriptSchema),
+    schedules: s.array(ScheduleSchema),
   }),
   errors: { "not-found": notFound },
 });
@@ -307,6 +327,11 @@ export const UseVersion = command("use-version", {
   errors: { "not-found": notFound, "no-version": noVersion },
 });
 
+const badManifest = s.object(
+  {},
+  { description: "The project's manifest is damaged: it is to be put right by hand" },
+);
+
 /** Says in the project's manifest (`scripts.deploy`) how a new version gets into use; with `save`
  * the newest is in use from now on. */
 export const SetDeploy = command("set-deploy", {
@@ -320,11 +345,61 @@ export const SetDeploy = command("set-deploy", {
   output: s.object({ deploy: DeploySchema }),
   errors: {
     "not-found": notFound,
-    "bad-manifest": s.object(
-      {},
-      { description: "The project's manifest is damaged: it is to be put right by hand" },
-    ),
+    "bad-manifest": badManifest,
   },
+});
+
+// ---- the schedules -------------------------------------------------------------------------------
+
+const noSchedule = s.object({ file: s.string() }, { description: '"{file}" has no schedule' });
+
+/** Gives a script a schedule (in the project's manifest) and turns it on, or turns the one it has
+ * on or off. */
+export const SetSchedule = command("set-schedule", {
+  title: "Scripts: Set a Schedule",
+  description:
+    'Runs a script by itself every so often ("15 minutes") or by a cron expression in a time zone, or pauses its schedule.',
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: {
+    project,
+    file,
+    every: s.optional(
+      s.string({
+        minLength: 1,
+        maxLength: 200,
+        description: '"15 minutes", or a cron expression of five fields; by default as it is',
+      }),
+    ),
+    timeZone: s.optional(
+      s.string({
+        maxLength: 100,
+        description: 'Of the cron expression ("Europe/Paris"), else UTC',
+      }),
+    ),
+    on: s.optional(s.boolean({ description: "false: pauses it" })),
+  },
+  output: ScheduleSchema,
+  errors: {
+    "not-found": notFound,
+    "no-script": s.object({ file: s.string() }, { description: 'No script "{file}"' }),
+    "no-schedule": noSchedule,
+    "bad-schedule": s.object({ reason: s.string() }, { description: "{reason}" }),
+    "bad-manifest": badManifest,
+  },
+});
+
+/** Takes a script's schedule out of the manifest. */
+export const RemoveSchedule = command("remove-schedule", {
+  title: "Scripts: Remove a Schedule",
+  description: "Removes the schedule of a script: it runs by hand alone.",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: { project, file },
+  output: s.object({}),
+  errors: { "not-found": notFound, "no-schedule": noSchedule, "bad-manifest": badManifest },
 });
 
 /** Opens the caller's Scripts view, on a script when `file` is given. */
@@ -470,6 +545,7 @@ export interface ScriptsState {
   version?: string;
   built?: number;
   files: string[];
+  schedules: Schedule[];
   /** The last run of each file, by its path. */
   last: Record<string, ScriptRun>;
 }
@@ -494,6 +570,8 @@ export interface ProjectScripts {
   stop(run: string): Promise<ScriptRunDetails | null>;
   /** Its last versions, the newest first. */
   versions(): Promise<ScriptsVersion[]>;
+  /** Turns the schedule of `file` on, as the caller's, or off. */
+  turn(file: string, on: boolean): Promise<Schedule | Failed<"no-schedule", { file: string }>>;
   /** Puts a version in use, the newest by default. */
   use(version?: string): Promise<ScriptsVersion | Failed<"no-version", { version: string }>>;
 }
@@ -501,6 +579,17 @@ export interface ProjectScripts {
 /** Something moved in the scripts of `project`: a version came in use, a run started, wrote its log
  * or ended. */
 export const ScriptsChanged = change<{ project: string }>("scripts-changed");
+
+/** Scripts of `project` run by their schedules: the runtime waits for them, which keeps them awake. */
+export const ScheduleRan = change<{ project: string; runs: string[] }>("schedule-ran");
+/** A schedule that went well fails since `run` (none: it could not start), or goes well again. */
+export const ScheduleFailing = change<{
+  project: string;
+  file: string;
+  by?: string;
+  run?: string;
+  failing: boolean;
+}>("schedule-failing");
 
 /** The Scripts view: a member's (`params.user`), read as that member. */
 export const SCRIPTS_PANEL = "ScriptsPanel";

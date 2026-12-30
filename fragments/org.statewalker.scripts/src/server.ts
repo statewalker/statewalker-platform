@@ -9,6 +9,7 @@ import {
   failed,
   fromBase64,
   instancesOf,
+  isFailed,
   type ServerContext,
   type ServerOf,
   toBase64,
@@ -17,6 +18,7 @@ import { s } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
 import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragment.build/builder";
 import {
+  DEFAULT_SECONDS,
   type Deploy,
   ID,
   KEPT_DAYS,
@@ -27,6 +29,9 @@ import {
   type ProjectScripts,
   type RunError,
   type RunState,
+  type Schedule,
+  ScheduleFailing,
+  ScheduleRan,
   type ScriptRun,
   type ScriptRunDetails,
   ScriptsChanged,
@@ -44,14 +49,13 @@ import {
   imported,
   putBlob,
   query,
-  type Row,
-  type Statement,
   tables,
 } from "./data.js";
-import { type RunCalls, SCRIPTS_MODULE } from "./harness.js";
+import { type DataAsk, type RunCalls, SCRIPTS_MODULE } from "./harness.js";
 import { scriptsHost } from "./host.js";
 import { type RunningScript, runScript } from "./runner.js";
-import { dataKey, isDataKey } from "./scripts.js";
+import { nextRun, type Trigger } from "./schedules.js";
+import { dataKey, FOLLOWED, isDataKey } from "./scripts.js";
 import { traced } from "./trace.js";
 
 interface Version {
@@ -61,6 +65,14 @@ interface Version {
   files: string[];
   /** The git commit it was built from, once known. */
   commit?: string;
+}
+
+/** A schedule as it is kept: as the manifest has it, and where it stands. */
+interface Kept extends Schedule {
+  /** Who turned it on. */
+  by?: string;
+  /** They were told that it fails. */
+  told?: boolean;
 }
 
 /** What a project's instance keeps besides its runs. */
@@ -73,6 +85,9 @@ const state = {
   inUse: s.string({ default: "" }),
   /** What the last good build made: building the same again puts nothing in use. */
   built: s.string({ default: "" }),
+  schedules: s.json<Kept[]>({ type: "array" }, { default: [] }),
+  /** How long a scheduled run may take, as the runtime last said. */
+  seconds: s.number({ default: DEFAULT_SECONDS }),
   /** The versions of the packages it was built with. */
   pins: s.json<Pins>({ type: "object" }, { default: {} }),
 };
@@ -92,7 +107,7 @@ const withTables = new WeakSet<object>();
 function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unknown>[] {
   if (!withTables.has(ctx.state)) {
     ctx.storage.sql.exec(
-      "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0)",
+      "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0, scheduled integer not null default 0)",
     );
     ctx.storage.sql.exec("create index if not exists runs_started on runs (started)");
     ctx.storage.sql.exec(
@@ -103,7 +118,7 @@ function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unkn
   return ctx.storage.sql.exec(query, ...values).toArray();
 }
 
-const COLUMNS = "id, file, version, state, started, ended, by, error";
+const COLUMNS = "id, file, version, state, started, ended, by, error, scheduled";
 
 const runOf = (row: Record<string, unknown>): ScriptRun => ({
   id: row.id as string,
@@ -113,11 +128,17 @@ const runOf = (row: Record<string, unknown>): ScriptRun => ({
   started: Number(row.started),
   ...(row.ended != null && { ended: Number(row.ended) }),
   ...(row.by != null && { by: row.by as string }),
+  ...(Number(row.scheduled) && { scheduled: true }),
   ...(row.error != null && { error: JSON.parse(row.error as string) as RunError }),
 });
 
+type Log = RunCalls["log"];
+
 /** The runs of this process, by the instance's name and the run's id. */
-const running = new Map<string, { its: RunningScript; ended: Promise<void>; version: string }>();
+const running = new Map<
+  string,
+  { its: RunningScript; ended: Promise<void>; version: string; log: Log; scheduled?: string }
+>();
 const nameOf = (ctx: Ctx, run: string) => `${ctx.appRuntime}:${ctx.key}/${run}`;
 
 /** Ends the runs that another process, stopped since, left unfinished. */
@@ -188,7 +209,7 @@ const textOf = async (ctx: Ctx, path: string) => {
   return text;
 };
 
-const told = (ctx: Ctx, { id, at, commit }: Version): ScriptsVersion => ({
+const shownVersion = (ctx: Ctx, { id, at, commit }: Version): ScriptsVersion => ({
   id,
   at,
   ...(commit && { commit }),
@@ -222,24 +243,177 @@ export interface BuildApi {
   ): Promise<{ version?: string; problems: Problem[] }>;
   /** `version` was built from the files of `commit`. */
   committed(version: string, commit: string): Promise<void>;
+  /** The schedules of project `uri` as its manifest has them; a new one is off. */
+  follow(uri: string, now: Followed): Promise<void>;
+  /** Who turned on the schedule of `file` was told that it fails. */
+  told(file: string): Promise<void>;
 }
 
 /** What a script's run asks of its project's data instance. */
 export interface DataCalls {
-  batch(statements: Statement[]): Promise<Row[][]>;
-  putBlob(key: string, bytes: Uint8Array): Promise<void>;
+  asked(ask: DataAsk): Promise<{ value: unknown } | { refused: string }>;
+}
+const ASKED = { batch, blobs, getBlob, deleteBlob, putBlob } as unknown as Record<
+  string,
+  (ctx: Ctx, ...args: unknown[]) => unknown
+>;
+
+/** Starts a run; `schedule`: the one that asks for it. */
+function begin(
+  ctx: Ctx,
+  file: string,
+  input: string | undefined,
+  seconds: number,
+  schedule?: Kept,
+) {
+  const { loader, envelope } = ctx;
+  const host = scriptsHost(loader);
+  if (host !== "on" || !loader) return failed(host === "off" ? "off" : "none", {});
+  const version = inUse(ctx);
+  if (!version) return failed(ctx.state.get("built") ? "not-used" : "not-built", {});
+  if (!version.files.includes(file)) return failed("no-script", { file });
+  settle(ctx);
+  forget(ctx);
+  const id = crypto.randomUUID();
+  sql(
+    ctx,
+    "insert into runs (id, file, version, state, started, by, input, scheduled) values (?, ?, ?, 'running', ?, ?, ?, ?)",
+    id,
+    file,
+    version.id,
+    Date.now(),
+    (schedule ? schedule.by : envelope.principal) ?? null,
+    input ?? null,
+    schedule ? 1 : 0,
+  );
+  const log = logger(ctx, id);
+  const its = runScript({
+    loader,
+    bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
+    code: () => textOf(ctx, `${version.id}.js`),
+    file,
+    ...(input !== undefined && { input }),
+    time: seconds * 1000,
+    calls: {
+      log,
+      data: (ask) =>
+        instancesOf<typeof server>(ctx)
+          .get(dataKey(ctx.key ?? ""))
+          .asked(ask),
+    },
+  });
+  const name = nameOf(ctx, id);
+  const ended = its.done
+    .then(async ({ answer, error, stopped }) => {
+      const told =
+        error &&
+        traced(error, SCRIPTS_MODULE, await textOf(ctx, `${version.id}.js.map`).catch(() => "{}"));
+      sql(
+        ctx,
+        "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
+        stopped ? "stopped" : error ? "failed" : "ok",
+        Date.now(),
+        answer ?? null,
+        told ? JSON.stringify(told) : null,
+        id,
+      );
+    })
+    .catch((e) => console.error(`${ID}: a run's end was not kept:`, e))
+    .then(() => {
+      running.delete(name);
+      const state = details(ctx, id)?.state;
+      if (schedule && (state === "ok" || state === "failed")) went(ctx, file, state === "ok", id);
+      announce(ctx);
+    });
+  running.set(name, { its, ended, version: version.id, log, ...(schedule && { scheduled: file }) });
+  announce(ctx);
+  return details(ctx, id) as ScriptRunDetails;
 }
 
-/** A project's data, for a run of its scripts. */
-function dataOf(ctx: Ctx): Omit<RunCalls, "log"> {
-  const data = instancesOf<typeof server>(ctx).get(dataKey(ctx.key ?? ""));
-  return {
-    sql: (statements) => data.batch(statements),
-    blobs: (prefix) => data.blobs(prefix),
-    getBlob: (key) => data.getBlob(key),
-    putBlob: (key, bytes) => data.putBlob(key, bytes),
-    deleteBlob: (key) => data.deleteBlob(key),
-  };
+// ---- the schedules -------------------------------------------------------------------------------
+
+/** Keeps the schedules, and sets the alarm to the first that is due. */
+function plan(ctx: Ctx, schedules: Kept[]): void {
+  ctx.state.put("schedules", schedules);
+  const next = schedules.flatMap((s) => (s.on && s.next ? [s.next] : []));
+  if (next.length) ctx.alarm.set(Math.min(...next));
+  else ctx.alarm.delete();
+}
+
+/** `schedule` as it goes on from now: when it runs next, or why it can't. */
+function onward({ next: due, problem: _, ...schedule }: Kept): Kept {
+  try {
+    const next = nextRun(schedule, Date.now(), due);
+    return { ...schedule, ...(schedule.on && { next }) };
+  } catch (e) {
+    return { ...schedule, problem: (e as Error).message };
+  }
+}
+
+/** A scheduled run went well or not: who turned it on hears of the first that did not. */
+function went(ctx: Ctx, file: string, well: boolean, run?: string): void {
+  const schedules = ctx.state.get("schedules");
+  const its = schedules.find((s) => s.file === file);
+  if (!its || (well ? !its.failing : its.told)) return;
+  const { failing: _, told: __, ...rest } = its;
+  const now = well ? rest : { ...its, failing: true };
+  ctx.state.put(
+    "schedules",
+    schedules.map((s) => (s === its ? now : s)),
+  );
+  ctx.emit(
+    changed(ScheduleFailing, {
+      project: ctx.state.get("project"),
+      file,
+      ...(its.by && { by: its.by }),
+      ...(run && { run }),
+      failing: !well,
+    }),
+  );
+}
+
+const shownSchedule = ({ by: _, told: __, ...schedule }: Kept): Schedule => schedule;
+
+/** Runs what is due. The next times are kept before anything runs, so ending the host in the middle
+ * of a run loses none; those missed while it was off run once. */
+function ring(ctx: Ctx): void {
+  const now = Date.now();
+  const all = ctx.state.get("schedules");
+  const due = all.filter((s) => s.on && s.next && s.next <= now);
+  const its = (file: string) =>
+    [...running].find(
+      ([name, r]) => r.scheduled === file && name.startsWith(`${ctx.appRuntime}:${ctx.key}/`),
+    )?.[1];
+  const goes = new Set(due.filter(({ file }) => !its(file)).map((s) => s.file));
+  // also with nothing due: the alarm that came is over
+  plan(
+    ctx,
+    all.map((s) =>
+      due.includes(s) ? { ...onward(s), ...(goes.has(s.file) && { last: now }) } : s,
+    ),
+  );
+  const runs: string[] = [];
+  for (const schedule of due) {
+    const { file, last } = schedule;
+    const still = its(file);
+    if (still) {
+      const text = "Its schedule came again while it was still running: skipped";
+      void still.log([{ at: now, level: "warn", text }], 0);
+      continue;
+    }
+    const input = JSON.stringify({ lastRunAt: last ?? null });
+    const run = begin(ctx, file, input, ctx.state.get("seconds"), schedule);
+    if (isFailed(run)) went(ctx, file, false);
+    else runs.push(run.id);
+  }
+  if (runs.length) ctx.emit(changed(ScheduleRan, { project: ctx.state.get("project"), runs }));
+}
+
+/** What the runtime answers an alarm: the schedules as the manifest has them now, and how long a
+ * run may take. */
+export interface Followed {
+  triggers: Trigger[];
+  seconds: number;
 }
 
 const methods = {
@@ -256,8 +430,15 @@ const methods = {
   },
   getBlob: (ctx, key) => getBlob(ctx, key),
   deleteBlob: (ctx, key) => deleteBlob(ctx, key),
-  batch: (ctx, statements): Promise<Row[][]> => batch(ctx, statements),
-  putBlob: (ctx, key, bytes): Promise<void> => putBlob(ctx, key, bytes),
+  asked: async (ctx, [name, ...args]): Promise<{ value: unknown } | { refused: string }> => {
+    try {
+      return {
+        value: await (Object.hasOwn(ASKED, name) ? ASKED[name] : undefined)?.(ctx, ...args),
+      };
+    } catch (e) {
+      return { refused: String((e as Error)?.message ?? e) };
+    }
+  },
 
   /** The main instance's: erases a data instance. */
   eraseOf: async ({ instances }, key: string): Promise<void> => {
@@ -296,6 +477,54 @@ const methods = {
     return { version: id, problems };
   },
 
+  follow: (ctx, uri, { triggers, seconds }): void => {
+    ctx.state.put("project", uri);
+    ctx.state.put("seconds", seconds);
+    const all = ctx.state.get("schedules");
+    const now = triggers.map((t): Kept => {
+      const had = all.find((s) => s.file === t.file);
+      if (had?.every === t.every && had.timeZone === t.timeZone) return had;
+      const { next: _, timeZone: __, ...rest } = had ?? { on: false };
+      return onward({ ...rest, ...t });
+    });
+    if (JSON.stringify(now) === JSON.stringify(all)) return;
+    plan(ctx, now);
+    announce(ctx);
+  },
+
+  told: (ctx, file): void =>
+    ctx.state.put(
+      "schedules",
+      ctx.state.get("schedules").map((s) => (s.file === file ? { ...s, told: true } : s)),
+    ),
+
+  turn: (ctx, file, on) => {
+    const all = ctx.state.get("schedules");
+    const had = all.find((s) => s.file === file);
+    if (!had) return failed("no-schedule", { file });
+    const { by: _, next: __, failing: ___, told: ____, ...rest } = had;
+    const by = ctx.envelope.principal;
+    const its = had.on === on ? had : onward({ ...rest, on, ...(on && by && { by }) });
+    plan(
+      ctx,
+      all.map((s) => (s === had ? its : s)),
+    );
+    announce(ctx);
+    return shownSchedule(its);
+  },
+
+  /** A schedule is due: the host calls it, asleep or not. */
+  alarm: async (ctx): Promise<void> => {
+    const project = ctx.state.get("project");
+    try {
+      const now = (await ctx.ask(FOLLOWED, [ctx.appRuntime, project])) as Followed;
+      methods.follow(ctx, project, now);
+    } catch (e) {
+      console.error(`${ID}: the schedules of ${project} are those last known:`, e);
+    }
+    ring(ctx);
+  },
+
   committed: (ctx, version, commit): void => {
     const versions = ctx.state.get("versions");
     if (!versions.some((v) => v.id === version && !v.commit)) return;
@@ -306,7 +535,7 @@ const methods = {
     announce(ctx);
   },
 
-  versions: (ctx) => ctx.state.get("versions").map((v) => told(ctx, v)),
+  versions: (ctx) => ctx.state.get("versions").map((v) => shownVersion(ctx, v)),
 
   use: (ctx, version) => {
     const all = ctx.state.get("versions");
@@ -316,7 +545,7 @@ const methods = {
       ctx.state.put("inUse", wanted.id);
       announce(ctx);
     }
-    return told(ctx, wanted);
+    return shownVersion(ctx, wanted);
   },
 
   state: (ctx): ScriptsState => {
@@ -330,68 +559,12 @@ const methods = {
       host: scriptsHost(ctx.loader),
       ...(version && { version: version.id, built: version.at }),
       files: version?.files ?? [],
+      schedules: ctx.state.get("schedules").map(shownSchedule),
       last: Object.fromEntries(last.map((run) => [run.file, run])),
     };
   },
 
-  start: (ctx, file, input, seconds) => {
-    const { loader, envelope } = ctx;
-    const host = scriptsHost(loader);
-    if (host !== "on" || !loader) return failed(host === "off" ? "off" : "none", {});
-    const version = inUse(ctx);
-    if (!version) return failed(ctx.state.get("built") ? "not-used" : "not-built", {});
-    if (!version.files.includes(file)) return failed("no-script", { file });
-    settle(ctx);
-    forget(ctx);
-    const id = crypto.randomUUID();
-    sql(
-      ctx,
-      "insert into runs (id, file, version, state, started, by, input) values (?, ?, ?, 'running', ?, ?, ?)",
-      id,
-      file,
-      version.id,
-      Date.now(),
-      envelope.principal ?? null,
-      input ?? null,
-    );
-    const its = runScript({
-      loader,
-      bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
-      code: () => textOf(ctx, `${version.id}.js`),
-      file,
-      ...(input !== undefined && { input }),
-      time: seconds * 1000,
-      calls: { log: logger(ctx, id), ...dataOf(ctx) },
-    });
-    const name = nameOf(ctx, id);
-    const ended = its.done
-      .then(async ({ answer, error, stopped }) => {
-        const told =
-          error &&
-          traced(
-            error,
-            SCRIPTS_MODULE,
-            await textOf(ctx, `${version.id}.js.map`).catch(() => "{}"),
-          );
-        sql(
-          ctx,
-          "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
-          stopped ? "stopped" : error ? "failed" : "ok",
-          Date.now(),
-          answer ?? null,
-          told ? JSON.stringify(told) : null,
-          id,
-        );
-      })
-      .catch((e) => console.error(`${ID}: a run's end was not kept:`, e))
-      .then(() => {
-        running.delete(name);
-        announce(ctx);
-      });
-    running.set(name, { its, ended, version: version.id });
-    announce(ctx);
-    return details(ctx, id) as ScriptRunDetails;
-  },
+  start: (ctx, file, input, seconds) => begin(ctx, file, input, seconds),
 
   wait: async (ctx, run) => {
     await running.get(nameOf(ctx, run))?.ended;
