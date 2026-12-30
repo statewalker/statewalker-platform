@@ -46,14 +46,14 @@ It is a builder of `org.statewalker.build`. A project has it once it holds a fil
 | Option | Default | What it does |
 | --- | --- | --- |
 | `npm` | `true` | Takes packages that the project's `node_modules` lacks from the npm registry, at the ranges of its `package.json` |
-| `timeout` | `5000` | How long one test may take, in milliseconds. A whole file has 60 seconds |
+| `timeout` | `5000` | How long one test may take, in milliseconds. A whole file has 60 seconds, unless its code never yields on a host that runs loaded Workers in its own thread |
 
 What happens on each edit:
 
 1. The project's other builders run, and a preview takes what they built. A failing test never holds that back.
 2. If one of them failed, no test runs: its error is the one to read first.
 3. Otherwise the test files that import the edited file, directly or through others, run again. The others keep their last result.
-4. An edit that comes meanwhile ends the run after the file it is in. What is left runs over the newer sources.
+4. An edit that comes meanwhile ends the run after the file it is in. What is left runs over the newer sources. A run that was asked for (`RunTests`) answers once that is done; `running: true` in an answer says that some results are from before the last edit.
 
 Each test file runs in a Worker of its own, which the host's Worker Loader starts and ends. That Worker has no network, no binding and no storage, so a test reaches nothing of the people's files or of the platform, and leaves nothing for the next one.
 
@@ -91,7 +91,7 @@ test("adds", () => expect(sum(1, 2)).toBe(3));
 `);
 
 await app.run(RunTests, { project: "sums" });
-// { passed: 1, failed: 0, skipped: 0, files: [{ path: "tests/sum.test.ts", state: "pass", … }] }
+// { passed: 1, failed: 0, skipped: 0, running: false, files: [{ path: "tests/sum.test.ts", state: "pass", … }] }
 
 // after an edit the tests it reaches run by themselves
 await write("src/sum.ts", "export const sum = (a: number, b: number) => a - b;\n");
