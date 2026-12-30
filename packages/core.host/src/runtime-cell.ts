@@ -152,6 +152,7 @@ import {
 } from "@statewalker/core.sdk";
 import {
   AuthError,
+  agentOf,
   covers,
   hidesWithin,
   KEY_PREFIX,
@@ -3088,7 +3089,7 @@ export class RuntimeCell {
   }
 
   /** The subject's path rules, compiled once; undefined while no rule (the owner's or a
-   * fragment's default) exists anywhere here. */
+   * fragment's default) exists anywhere here, and no files hold the agent. */
   #accessOf(subject: Subject): ((uri: string) => ResourceAccess) | undefined {
     // a rule kept for a key the subject's name had before a recovery names them by that name again:
     // `pathAccess` then only narrows with it, so what it hides stays hidden from them
@@ -3103,7 +3104,8 @@ export class RuntimeCell {
     );
     const defaults = this.#defaults();
     const shown = this.#shown();
-    if (!rules.length && !defaults.length && !shown.length) return undefined;
+    const held = subject.agent !== undefined && agentOf(subject.agent).within.length > 0;
+    if (!rules.length && !defaults.length && !shown.length && !held) return undefined;
     const key = JSON.stringify([rules, defaults, subject, shown]);
     let compiled = this.#compiled.get(key);
     if (!compiled) {

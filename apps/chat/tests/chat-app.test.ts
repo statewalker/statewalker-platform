@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 import { chatApp } from "../application.ts";
 import { catalog } from "../catalog.ts";
 
-test("the chat application is the files app's fragments but the editors, plus the team, chat, the wiki, its search and the sites", () => {
+test("the chat application is the files app's fragments but the editors, plus the team, chat, collections, the wiki, its search and the sites", () => {
   expect(chatApp.id).toBe("org.statewalker.app.chat");
   expect(chatApp.fragments).toEqual([
     "system.files",
@@ -26,6 +26,7 @@ test("the chat application is the files app's fragments but the editors, plus th
     "org.statewalker.assistant",
     "org.statewalker.chat",
     "org.statewalker.search",
+    "org.statewalker.collections",
     "org.statewalker.wiki",
     "system.jobs",
     "org.statewalker.build",
@@ -35,6 +36,7 @@ test("the chat application is the files app's fragments but the editors, plus th
   for (const id of chatApp.fragments) expect(catalog.fragments.has(id), id).toBe(true);
   for (const sidecar of [
     "org.statewalker.chat.l10n",
+    "org.statewalker.collections.l10n",
     "org.statewalker.search.l10n",
     "org.statewalker.sites.l10n",
     "org.statewalker.wiki.l10n",

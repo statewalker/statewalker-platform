@@ -16,7 +16,16 @@ import {
 } from "./api.js";
 import { type ModelTarget, requestModel } from "./gateway.js";
 import { ASK, registry } from "./host.js";
-import { type Asked, add, begin, begun, follow, ledgerState, linesOf, refusal } from "./ledger.js";
+import {
+  type AskedInTurn,
+  add,
+  begin,
+  begun,
+  follow,
+  ledgerState,
+  linesOf,
+  refusal,
+} from "./ledger.js";
 import { harnessEnv } from "./vars.js";
 
 /** One harness request: a path under /v1, a member's token, a JSON body. */
@@ -61,12 +70,12 @@ export interface HarnessApi {
   /** Why the model may not be asked now, under the owner's monthly `limit`. */
   refusal(limit?: number): Promise<string | undefined>;
   /** Begins to count what a turn uses. */
-  begin(turn: string, asked: Asked): Promise<void>;
+  begin(turn: string, asked: AskedInTurn): Promise<void>;
   /** Counts what the turn used since it was last read, `total` being all of it; why it may not go
    * on, under `limit`. */
   count(turn: string, total: ModelUse, ended: boolean, limit?: number): Promise<string | undefined>;
   /** The member's turns that are still counted. */
-  begun(user: string): Promise<string[]>;
+  begun(user: string, own?: string): Promise<string[]>;
   /** What the model used in `month`. */
   used(month: string): Promise<UsageLine[]>;
 }

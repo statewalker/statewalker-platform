@@ -12,7 +12,9 @@
 //   share an isolate: nothing passes between them but these calls.
 // What the registry holds:
 // - one harness workspace per member of an app runtime (`workspaceOf`): their sessions are theirs
-//   alone, and their files are theirs as their agent may see them;
+//   alone, and their files are theirs as their agent may see them. A workspace's files are those of
+//   its latest turn, so a conversation held to chosen files (statewalker/statewalker-platform#388)
+//   has a workspace of its own: a turn of another one, running at once, never gives it more;
 // - callers: short-lived tokens the runtime side mints for a member's turn (`mint`), never the
 //   member's own token; each names its runtime, so the harness knows whom to ask;
 // - files: the runtime's projects, one first-level folder per mount, each as the member's agent may
@@ -85,9 +87,10 @@ export function registry(): Registry {
 export const sessionKey = (workspace: string, session: string): string =>
   JSON.stringify([workspace, session]);
 
-/** The harness workspace of `user` in app runtime `runtime`. */
-export const workspaceOf = (runtime: string, user: string): string =>
-  `${encodeURIComponent(runtime)}:${encodeURIComponent(user)}`;
+/** The harness workspace of `user` in app runtime `runtime`; with `own`, the one of that
+ * conversation alone. */
+export const workspaceOf = (runtime: string, user: string, own?: string): string =>
+  [runtime, user, ...(own === undefined ? [] : [own])].map(encodeURIComponent).join(":");
 
 /** The app runtime a harness workspace belongs to. */
 export const runtimeOfWorkspace = (workspace: string): string =>

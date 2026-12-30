@@ -6,6 +6,7 @@
 // view's `labels`, in the interface language. A panel reads its view again as its member when it
 // mounts (a page reloaded catches up) and whenever the runtime marks it stale (a job moved on).
 
+import { agentOf } from "@statewalker/core.sdk/access";
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
 import { PAGE, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
@@ -230,7 +231,9 @@ export function JobsList({ client, surfaceId }: ComponentProps) {
                             {job.title}
                             {job.agent ? (
                               <span className="ms-2 font-normal text-muted-foreground text-xs">
-                                {text(l, "jobs.agent", "by {agent}", { agent: job.agent })}
+                                {text(l, "jobs.agent", "by {agent}", {
+                                  agent: agentOf(job.agent).name,
+                                })}
                               </span>
                             ) : null}
                           </TableCell>
@@ -327,7 +330,9 @@ export function JobView({ client, surfaceId }: ComponentProps) {
               <JobProgress job={job} l={l} />
               <p className="text-muted-foreground text-xs">
                 {text(l, "jobs.starter", "Started by")} {job.starter || "—"}
-                {job.agent ? ` (${text(l, "jobs.agent", "by {agent}", { agent: job.agent })})` : ""}
+                {job.agent
+                  ? ` (${text(l, "jobs.agent", "by {agent}", { agent: agentOf(job.agent).name })})`
+                  : ""}
                 {" · "}
                 {when(job.created)}
                 {job.ended

@@ -12,7 +12,7 @@ import {
   newCatalog,
   type ResourceAccess,
 } from "@statewalker/core.sdk";
-import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 
@@ -102,4 +102,27 @@ test("an agent never administers: no rules, no shares, even for the owner", asyn
   expect((await call(agent, "setRules", [grant])).status).toBe(403);
   expect((await call(agent, "share", ["mallory", "owner"])).status).toBe(403);
   expect((await call(alice, "setRules", [[]])).status).toBe(200);
+});
+
+test("an agent held to files is held where no rule exists at all (statewalker/statewalker-platform#388)", async () => {
+  const { rules: _, ...open } = guarded;
+  const h = localHost(newCatalog([app], [open as typeof guarded]));
+  const alice = await h.login("alice");
+  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id });
+  const at = async (token: string, args: object) => {
+    const res = await h.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: RT, args: [At.id, args] }),
+      }),
+    );
+    return ((await res.json()) as { value?: { access: string } }).value?.access ?? res.status;
+  };
+  const held = asAgent(withinFiles(alice, ["notes/guide"]), "assistant");
+  expect(await at(alice, { at: "notes/other.md" })).toBe("admin");
+  expect(await at(held, { at: "notes/guide/a.md" })).toBe("admin");
+  expect(await at(held, { at: "notes/other.md" })).toBe("hidden");
+  // a call that names a file it may not reach finds none
+  expect(await at(held, { at: "x", uri: "resource://notes/other.md" })).toBe(404);
 });

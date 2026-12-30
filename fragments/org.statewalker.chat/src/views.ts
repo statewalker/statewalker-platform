@@ -17,6 +17,7 @@ import {
   TurnStreams,
   throttled,
 } from "@statewalker/fragment.assistant/api";
+import { ListCollections } from "@statewalker/fragment.collections/api";
 import { GetAgentsStatus, MODEL_SETTINGS } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
@@ -171,6 +172,9 @@ export const views = () => [
       "session",
       // the file of the page it is in ("": in none)
       "about",
+      // the documents it rests on (`Rests`; null: every one), and whether it may be chosen here
+      "rests",
+      "choosing",
       "events",
       "questions",
       "current",
@@ -204,10 +208,13 @@ export const views = () => [
         Object.assign(object.data, { status: "", stopped: false, unsent: [] });
       object.data.session = session?.id ?? "";
       object.data.about = about ?? "";
+      object.data.rests = session?.rests ?? null;
+      object.data.choosing = !!session && !!ctx.workspace.registry.command(ListCollections.id);
       // its tab says the session's title (the view type's, translated, until it has one)
       object.data.title = session?.title || (await ctx.t("session.untitled", "New chat"));
       object.data.events = session ? await chats.events(user, session.id) : [];
-      object.data.questions = about ? [] : (ctx.get(Suggested).of(user) ?? params?.questions ?? []);
+      object.data.questions =
+        about || session?.rests ? [] : (ctx.get(Suggested).of(user) ?? params?.questions ?? []);
       object.data.labels = {
         placeholder: about
           ? await ctx.t("session.placeholderPage", "Ask about this page")
@@ -231,6 +238,15 @@ export const views = () => [
         retry: await ctx.t("session.retry", "Retry"),
         remove: await ctx.t("session.remove", "Remove"),
         choose: await ctx.t("session.choose", "Choose a model"),
+        documents: await ctx.t("session.documents", "Documents this chat rests on"),
+        allDocuments: await ctx.t("session.allDocuments", "All documents"),
+        leftOut: await ctx.t("session.leftOut", "left out: {count}"),
+        noCollections: await ctx.t(
+          "session.noCollections",
+          "No collections yet: View › Collections makes one.",
+        ),
+        noDocuments: await ctx.t("session.noDocuments", "It takes no document that you may read."),
+        notRead: await ctx.t("session.notRead", "the search has not read it"),
       };
       object.data.silent = await silenceOf(ctx).catch(() => null);
       object.data.status ??= "";
