@@ -29,10 +29,10 @@ test("a collection made and read; a report needs a model; its page opens on thre
   await h.api("runtime", RT, "create", { id: RT, owner: "test", application: researchApp.id });
   const { layout } = (await h.api("runtime", RT, "describe")) as { layout: Application["layout"] };
   expect(layout?.map((view) => (view as { command: string }).command)).toEqual([
-    "org.statewalker.chat/sessions",
     "org.statewalker.collections/show",
-    "system.explorer/show",
+    "system.explorer/show-explorer",
     "org.statewalker.reports/show",
+    "org.statewalker.chat/sessions",
   ]);
   const tab = new Subscriber("tab", h.connect(RT));
   for (const { command } of layout as { command: string }[]) {

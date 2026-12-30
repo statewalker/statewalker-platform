@@ -52,6 +52,6 @@ export const offersModel = (): Promise<ServedModel> =>
     }
     // a chat's turn: its search, then what it found
     return last?.role === "tool"
-      ? "Offer B is the cheaper one: 7400 euros, done by July. Offer A costs 9200 euros and is done by May."
+      ? "Offer B is the cheaper one: 7900 euros, done by July. Offer A costs 9200 euros and is done by May."
       : undefined;
   });

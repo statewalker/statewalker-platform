@@ -62,9 +62,9 @@ export const researchApp: Application = {
   // its initial layout: the collections at the start with the files behind them, the chats in the
   // centre, where documents and reports open too, and what is made at the end
   layout: [
-    { command: ShowSessions.id, place: { zone: "main" } },
-    { command: ShowCollections.id, place: { zone: "side", width: 300 } },
+    { command: ShowCollections.id, place: { zone: "side", width: 340 } },
     { command: ShowExplorer.id, place: { beside: COLLECTIONS_TYPE, side: "tab" } },
     { command: ShowReports.id, place: { zone: "aside", width: 340 } },
+    { command: ShowSessions.id, place: { zone: "main" } },
   ],
 };

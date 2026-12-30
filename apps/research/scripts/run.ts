@@ -101,6 +101,9 @@ else if (command === "browser") {
     console.log("\nThe page opens on its three columns");
     await host.open(`runtime=${RT}`);
     for (const title of ["Collections", "Chats", "Reports"]) await tab(page, title).waitFor();
+    const side = await page.locator(".dv-groupview").first().boundingBox();
+    if (Math.abs((side?.width ?? 0) - 340) > 2)
+      throw new Error("The collections are not as wide as the layout says");
     await page.getByText("No collections yet", { exact: false }).waitFor();
     console.log("   the collections, the chats and the reports; an empty one says what to do");
 

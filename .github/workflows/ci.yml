@@ -66,6 +66,7 @@ jobs:
         include:
           - { app: assistant, host: browser }
           - { app: chat, host: browser }
+          - { app: research, host: browser }
           - { app: notes, host: node }
           - { app: notes, host: workerd }
           - { app: notes, host: cellb }
