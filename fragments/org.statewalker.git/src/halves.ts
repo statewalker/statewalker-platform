@@ -2,6 +2,7 @@
 // (statewalker/statewalker-root#1119), the runtime half decides what a caller may do and lends the
 // server part what an operation needs, for the time of one call: the project's files, the mesh.
 
+import type { bundling } from "./bundle-work.js";
 import type { checkpoints } from "./checkpoint-work.js";
 import type { serving } from "./serve-work.js";
 import type { making, operations } from "./work.js";
@@ -36,7 +37,11 @@ export type Failure =
 
 export type Outcome<T> = Done<T> | { failure: Failure; changed?: string[] };
 
-type Operations = typeof making & typeof operations & typeof checkpoints & typeof serving;
+type Operations = typeof making &
+  typeof operations &
+  typeof checkpoints &
+  typeof serving &
+  typeof bundling;
 /** The names of the operations, and what each takes and gives. */
 export type Operation = keyof Operations;
 export type Input<O extends Operation> = Parameters<Operations[O]>[1];

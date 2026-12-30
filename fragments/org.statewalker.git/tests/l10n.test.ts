@@ -7,13 +7,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
-import { CONFIRM, FILES, TEXTS, TOKEN } from "../src/texts.js";
+import { BUNDLES, CONFIRM, FILES, TEXTS, TOKEN } from "../src/texts.js";
 
 const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const KEYS = [
   ...Object.keys(TEXTS),
   ...Object.keys(FILES),
-  ...new Set([...Object.keys(TOKEN), ...Object.keys(CONFIRM)]),
+  ...new Set([...Object.keys(TOKEN), ...Object.keys(CONFIRM), ...Object.keys(BUNDLES)]),
   "menus.view.org.statewalker.git/show",
   "settingsGroups.git.title",
   "settings.checkpoints.title",

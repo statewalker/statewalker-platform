@@ -33,11 +33,13 @@ import {
   DeleteBranch,
   Diff,
   Discard,
+  ExportBundle,
   Fetch,
   GetStatus,
   GIT_PANEL,
   HISTORY_TYPE,
   historyView,
+  ImportBundle,
   Init,
   ListBranches,
   ListCheckpoints,
@@ -483,6 +485,13 @@ export const views = () => {
         ),
         pull: acting((ctx, project, { remote }) =>
           ctx.runtime.run(Pull, { project, ...(remote ? { remote: String(remote) } : {}) }),
+        ),
+        /** Its history to a file, or from one: the person says which. */
+        exportBundle: acting((ctx, project) =>
+          ctx.runtime.run(ExportBundle, { project, ask: true }),
+        ),
+        importBundle: acting((ctx, project) =>
+          ctx.runtime.run(ImportBundle, { project, ask: true }),
         ),
         addRemote: acting((ctx, project, { name, url }) =>
           ctx.runtime.run(AddRemote, {

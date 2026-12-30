@@ -208,6 +208,8 @@ test("the panel gives the page the repository's commands for its toolbox and its
   expect(run).toHaveBeenLastCalledWith(...ran("stage", { paths: ["a.txt", "new.txt"] }));
   await act(async () => tool("push")?.run());
   expect(run).toHaveBeenLastCalledWith(...ran("push", { remote: "origin" }));
+  await act(async () => tool("exportBundle")?.run());
+  expect(run).toHaveBeenLastCalledWith(...ran("exportBundle", {}));
   act(() => tool("branches")?.run());
   await screen.findByLabelText("Switch to topic");
 });
@@ -228,6 +230,8 @@ test("no repository: its commands make one or bring one", async () => {
   );
   await act(async () => tool("init")?.run());
   expect(run).toHaveBeenLastCalledWith(...ran("init", {}));
+  await act(async () => tool("importBundle")?.run());
+  expect(run).toHaveBeenLastCalledWith(...ran("importBundle", {}));
 });
 
 test("the state in a line; the branches at their commits; what the remote has more", async () => {

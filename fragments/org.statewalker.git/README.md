@@ -37,6 +37,8 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 | `fetch` | Git: Fetch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `needs-token` |
 | `sync` | Git: Synchronize | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unknown-remote`, `needs-token`, `detached`, `push-refused`, `not-merged` |
 | `clone` | Git: Clone Repository | write | agent, mcp | `unknown-project`, `refused`, `needs-token`, `not-empty` |
+| `bundle-export` | Git: Export as Bundle | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `nothing-to-export`, `file-exists` |
+| `bundle-import` | Git: Import from Bundle | write | agent, mcp | `unknown-project`, `refused`, `no-bundle`, `not-a-bundle`, `missing-base`, `holds-files` |
 | `checkpoints` | Git: Checkpoints | read |  | `unknown-project` |
 | `checkpoint` | Git: Take a Checkpoint | write |  | `unknown-project` |
 | `checkpoint-restore` | Git: Restore a Checkpoint | write |  | `unknown-project`, `unknown-checkpoint` |
@@ -144,6 +146,19 @@ await app.run(Commit, { project: "notes", message: "First" }); // { id: "1088c4c
 await app.run(Log, { project: "notes" }); // { commits: [{ message: "First\n", author: "test", … }] }
 ```
 
+A project's history also goes to one file, a git bundle, and back; the git CLI reads and writes the same files:
+
+```ts
+import { ExportBundle, ImportBundle } from "@statewalker/fragment.git/api";
+
+const file = "resource://notes/notes.bundle";
+await app.run(ExportBundle, { project: "notes", file }); // { file, size: 412 }
+await app.run(ExportBundle, { project: "notes", file: "resource://notes/new.bundle", since: "v1" }); // only what is new since the tag v1
+await app.run(ImportBundle, { project: "resource://notes/copy", file }); // { imported: { created: ["main"], updated: [], diverged: [], kept: [] } }
+```
+
+An import never loses a commit of the project's own: a branch only moves forward, and one with other commits on both sides stays, the bundle's beside it as `bundle/<branch>`, to be merged. A bundle is written and read a part at a time, never held whole: on workerd, one of 143 MB added about 50 MB to the process at the peak of its export and 90 MB at that of its import. Whether a deployed Durable Object keeps within its 128 MB with a repository of that size is not tested.
+
 An application includes it by listing `org.statewalker.git` in `Application.fragments`, beside `system.files`. Agents call `org_statewalker_git__status` once the owner grants them `.git`.
 
 ## Test
@@ -153,6 +168,8 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 - `tests/history.test.ts`: a repository made by the git CLI round-trips (status, diff and log read it; a commit, branches, switch and restore through the runtime are the CLI's history, `git fsck --strict` holds); a repository the fragment makes in a project the runtime stores; a project that is no repository says so; access (an agent's 404 until granted, a member's hidden paths, a viewer).
 - `tests/changes.test.ts`: staging, discarding, amending, ignoring, merging, resolving and aborting, and a commit's files, each checked by the git CLI.
 - `tests/remotes.test.ts`: push and pull over smart HTTP against the git CLI's own `http-backend` (`tests/http-backend.ts`); a token the server asks for; the counts against the remote, a synchronization, a published branch, a clone; a pull that conflicts; remotes the CLI sees; remotes on the host's files refused; a vault secret as a token is the owner's alone.
+- `tests/bundles.test.ts`: bundles exchanged with the git CLI both ways, whole and since a tag; branches moved forward, kept or set beside the project's own; a bundle that is cut short, lies or lacks its base leaves nothing; who may export; the dialogs.
+- `tests/lent-files.test.ts`: the way from the server part to the project's files, by the calls it takes: small files in one, a pack's windows from few blocks, folders asked for once.
 - `tests/mesh.test.ts`: push and pull over HTTPeers through a stand-in `GitMesh` to a peer serving webrun-vcs' `meshGitHandler`; a member's token may not push to main; no mesh, no reach; diverged branches merged; a first pull's files on the change stream.
 - `tests/checkpoints.test.ts`: checkpoints taken, listed and restored (files made since removed, ignored files kept, the restore undone), the project's `.git` untouched as the CLI sees it; an agent's run through the assistant preceded by a checkpoint whose restore undoes what the agent wrote, none with the setting off; an agent reaching neither `.git` nor the checkpoints, directly or through its tools.
 - `tests/projects.test.ts`: a project folder inside a Mount, by its URI (its own `.git`, commit and log, a checkpoint of the folder only); the git nature; the history view listing the folders and going stale when its project's files change.
@@ -163,7 +180,7 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 - `tests/serving.test.ts`: a repository served to a peer: a push and a pull larger than one part; a path the caller may not write, or a file saved meanwhile, refuses the push.
 - `tests/compare.test.ts`: the history view opens the comparison of a file with its last commit; a version of a hidden file, or of a hidden repository, answers 404; no comparison without the compare fragment; the text the editors compare with.
 - `tests/client.test.tsx` (jsdom): `GitPanel` (the tab is the view type's); the changes, conflicts, remote counts and labels drawn; its buttons and its tools run the view's actions.
-- `tests/workerd.test.ts`: the test application bundled as a Worker under `workerd serve`, Durable Objects on disk: a repository in a project the runtime stores, its history and branches, checkpoints, a push through workerd's fetch to the git CLI's server, an agent's 404.
+- `tests/workerd.test.ts`: the test application bundled as a Worker under `workerd serve`, Durable Objects on disk: a repository in a project the runtime stores, its history and branches, checkpoints, a push through workerd's fetch to the git CLI's server, a bundle exported and imported, an agent's 404.
 - `tests/browser.test.ts`: the repository code in a headless Chromium page over an in-memory FilesApi, with a checkpoints repository beside it; the git CLI reads the page's `.git` (`fsck --strict`). Chromium: `$CHROME`, else Chrome, else Playwright's own.
 - `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment and its api, its default rules, `./project`.
 
