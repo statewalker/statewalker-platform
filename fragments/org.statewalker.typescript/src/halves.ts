@@ -34,14 +34,18 @@ export interface Question {
   text?: string;
 }
 
-/** The answer; or the program is not at the change's revision (the server part slept, or keeps it
- * no more): every file is sent again. */
-export type Reply = { answer?: unknown } | { behind: true };
+/** The answer, with the packages the program imports and has no types of (`missing`), and those it was
+ * given from the registry (`given`); or the program is not at the change's revision (the server part
+ * slept, or keeps it no more): every file is sent again. */
+export type Reply = { answer?: unknown; missing?: string[]; given?: string[] } | { behind: true };
 
 export interface TypeScriptWorkApi {
   /** Changes the files of the program `id`, then answers the question; none while more of its
    * files follow. */
   work(id: string, change: Change, question?: Question): Promise<Reply | Failed<"no-libs", object>>;
+  /** Gets the types of `packages`, some of those the program `id` was missing, from the npm
+   * registry: the questions asked after are answered with them. */
+  types(id: string, packages: string[]): Promise<void>;
 }
 
 /** The most characters of files in one call: calls between a host's parts carry 32 MB at most. */
