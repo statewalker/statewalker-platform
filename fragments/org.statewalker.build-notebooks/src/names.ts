@@ -1,6 +1,8 @@
 // What a source of a site of notebooks is, by its name, and where what it makes goes. No compiler
 // here: the runtime half reads it.
 
+import type { Cdn } from "./api.js";
+
 /** Whether a source is a Markdown file, and so a notebook. */
 export const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
 
@@ -61,15 +63,42 @@ export function sourcesOf(path: string): string[] {
   return base ? [path, ...["ts", "tsx", "mts", "jsx"].map((e) => `${base[1]}.${e}`)] : [path];
 }
 
+/** Where the packages of a site are in it. */
+export const PACKAGES = "_npm";
+
+/** The path in the site of the CDN's file `url`: by its address, so that a page names it before it
+ * is fetched. What has no ending is a module. */
+export function packagePath(url: string): string {
+  const { host, pathname, search } = new URL(url);
+  const [, name = pathname, ending = ".js"] =
+    /^(.*)(\.(?:js|css|wasm|json|csv|woff2|png|svg|gif))$/i.exec(pathname) ?? [];
+  const clean = (text: string) => decodeURIComponent(text).replace(/[^\w@./-]/g, "_");
+  return `${PACKAGES}/${clean(host)}${clean(name + search)}${ending}`;
+}
+
+/** The address of the package that an import names; undefined for a file of the project. */
+export function addressOf(specifier: string, cdn: string): string | undefined {
+  if (isLocal(specifier)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(specifier) && !specifier.startsWith("npm:")) return specifier;
+  return `${cdn}${specifier.replace(/^npm:/, "")}`;
+}
+
+/** Whether the site has the file at `url` itself. */
+export const isCarried = (url: string, { origin }: Pick<Cdn, "origin">) =>
+  !!origin && url.startsWith(`${origin}/`);
+
+/** How a file at `from` of the site names the one at `url`. */
+export const placed = (from: string, url: string, at: Pick<Cdn, "origin">): string =>
+  isCarried(url, at) ? relativeTo(from, packagePath(url)) : url;
+
 /** How a built page or module at `from` imports what its source imports as `specifier`. */
-export function builtSpecifier(from: string, specifier: string, cdn: string): string {
+export function builtSpecifier(from: string, specifier: string, at: Cdn): string {
   if (isLocal(specifier)) {
     const path = localPath(from, specifier);
     if (path === undefined) return specifier;
     return relativeTo(from, isCode(path) ? modulePath(path) : path);
   }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(specifier) && !specifier.startsWith("npm:")) return specifier;
-  return `${cdn}${specifier.replace(/^npm:/, "")}`;
+  return placed(from, addressOf(specifier, at.cdn) ?? specifier, at);
 }
 
 /** The files of the project that `code` imports, as its text says it: for code that does not
