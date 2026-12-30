@@ -24,6 +24,16 @@ export function useTypeScriptLibs(loader: LibLoader | undefined): void {
 /** The loader a host gave, if any. */
 export const typeScriptLibs = (): LibLoader | undefined => current;
 
+let registry = "https://registry.npmjs.org";
+
+/** Where the types of npm packages come from: the npm registry, or a mirror of it a host names
+ * in its entry. */
+export function useTypesRegistry(url: string): void {
+  registry = url;
+}
+
+export const typesRegistry = (): string => registry;
+
 /** A loader fetching `<base><name>`: the files a build copied beside the page. */
 export const fetchLibs =
   (base: string | URL): LibLoader =>

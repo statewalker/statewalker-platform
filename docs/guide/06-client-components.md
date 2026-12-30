@@ -241,10 +241,12 @@ whose utilities it uses. From `apps/template/web/styles.css`:
 So a client half imports `react`, `@statewalker/core.ui.view-shadcn` and
 `@statewalker/core.shell.browser` (`useModel`, `runOn`) and bundles none of them.
 
-**Status: planned.** Today an application's build bundles the client halves of all its fragments.
-An import map for the shared modules and prebuilt CSS per fragment would let a client half be built
-and installed on its own. Write client halves that import only the shared modules and use only
-Tailwind utilities over the shared tokens: they work either way.
+**Status: today.** An application's build bundles the client halves of its fragments. One installed
+while the application runs is built on its own, with the same shared modules and the styles it uses
+(`client.css`), which the page applies in its views
+([loading fragments at run time](../reference/run-time-loading.md#styles)). Write client halves that
+import only the shared modules and use only Tailwind utilities over the shared tokens: they work
+either way.
 
 ## Right-to-left and branding
 
@@ -255,6 +257,11 @@ Tailwind utilities over the shared tokens: they work either way.
   client halves. The page sets `dir` from the locale; panel contents follow it.
 - **Icons by name.** Use `Icon` from core.ui.view-shadcn: directional icons mirror there, in one place.
   ArrowLeft and ArrowRight swap in trees and lists.
+- **No frames in a panel.** The panel is the frame. Draw its parts as `Section`s (a small title with
+  its actions, the content, a thin line from the part before) and its items as rows, with no `Card`,
+  border or shadow around them, as VS Code and the JetBrains IDEs do. Borders are for what a person
+  types in, for buttons, and for what floats: dialogs, menus, info boxes. A view that has a toolbar of
+  its own reaches the panel's edges with the class `sw-flush`.
 - **No colours of your own.** Use the shadcn tokens (`bg-muted`, `text-muted-foreground`,
   `border`): an application's brand sets them as CSS variables. A fragment cannot contribute a
   brand.
@@ -264,7 +271,7 @@ Tailwind utilities over the shared tokens: they work either way.
 ## Examples
 
 - **fsm-process** (`fragments/org.statewalker.fsm-process/client/client.tsx`): many React panels,
-  each drawing one view object's whole data model with shadcn tables, cards and dialogs, and
+  each drawing one view object's whole data model with shadcn tables, sections and dialogs, and
   surfaces matched by id prefix, placed in zones and groups:
 
   ```tsx
@@ -320,4 +327,4 @@ builds the application's web code.
 | `useViewState`, `useInstanceState` | what a view keeps when it is drawn again | `packages/core.shell.browser/src/shell/view-states.ts` | today |
 | `pageRegistry` | the page's component registry | `packages/core.shell.browser/src/shell/components.tsx` | today |
 | Tab title and icon from `viewType` | no client half for A2UI-only fragments | `packages/core.host/src/runtime-views.ts` | today |
-| Shared modules by import map, CSS per fragment | client halves built and installed apart | not built | planned |
+| Shared modules, CSS per fragment | client halves built and installed apart | `packages/devkit.app.node/src/page-modules.ts`, `packages/core.sdk/src/styles.ts` | today |

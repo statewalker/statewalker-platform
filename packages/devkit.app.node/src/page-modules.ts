@@ -8,10 +8,17 @@
 // them (core.shell.browser's connection/client-half.ts).
 
 import { createRequire } from "node:module";
-import { PAGE_SPECIFIERS } from "@statewalker/core.sdk/archive";
+import { PAGE_SPECIFIERS as SPECIFIERS } from "@statewalker/core.sdk/archive";
 import type { Plugin } from "rolldown";
 
 export { isPageSpecifier, PAGE_SPECIFIERS } from "@statewalker/core.sdk/archive";
+
+/** The page's modules, and those that archives built before 2027 also left to it. */
+const PAGE_SPECIFIERS = [
+  ...SPECIFIERS,
+  "@statewalker/webrun-views",
+  "@statewalker/webrun-views-react",
+];
 
 /** React's packages are CommonJS: a module that re-exports one names its exports itself. */
 const COMMONJS = /^react(-dom)?(\/|$)/;

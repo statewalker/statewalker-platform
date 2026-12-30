@@ -79,14 +79,15 @@ export const views = () => [
       ...act("add", bind("/labels/add"), "add", {}, "primary"),
       text("empty", bind("/empty"), "caption"),
       { id: "list", component: "Column", children: { componentId: "item", path: "/connections" } },
-      { id: "item", component: "Card", child: "item.body" },
-      column("item.body", [
+      column("item", [
+        "item.line",
         "item.title",
         "item.where",
         "item.status",
         "item.detail",
         "item.buttons",
       ]),
+      { id: "item.line", component: "Divider" },
       text("item.title", bind("title"), "h5"),
       text("item.where", bind("where"), "caption"),
       text("item.status", bind("status")),

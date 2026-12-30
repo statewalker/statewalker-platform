@@ -84,7 +84,8 @@
       "types": "./dist/files/index.d.ts",
       "import": "./dist/files/index.js",
       "default": "./dist/files/index.js"
-    }
+    },
+    "./fragment.schema.json": "./src/fragment.schema.json"
   },
   "files": [
     "dist",

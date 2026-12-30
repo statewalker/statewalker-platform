@@ -127,6 +127,13 @@ export {
   ScrollBar,
 } from "../internal/components/scroll-area.js";
 export {
+  Section,
+  SectionContent,
+  SectionDescription,
+  SectionHeader,
+  SectionTitle,
+} from "../internal/components/section.js";
+export {
   Select,
   SelectContent,
   SelectGroup,
@@ -190,3 +197,9 @@ export {
   isRtl,
   useDirection,
 } from "../internal/direction.js";
+export {
+  FragmentScope,
+  PageScope,
+  SameScope,
+  useFragmentScope,
+} from "../internal/fragment-scope.js";

@@ -28,7 +28,7 @@ function joined(storage = {}, late?: number) {
   const symbols = async (key: string, files: Record<string, string>, path = "a.ts") =>
     (
       await ask(workspace, key, new Map(Object.entries(files)), { name: "symbols", args: [path] })
-    ).map((s) => s.name);
+    ).answer.map((s) => s.name);
   /** The files of each call since the last look. */
   const sent = () =>
     changes.splice(0).map(({ put, removed }) => [put.map(([path]) => path), removed]);
@@ -70,7 +70,7 @@ test("an unsaved text is for its question only", async () => {
     args: ["a.ts"],
     text: "const edited = 1;",
   });
-  expect(edited.map((s) => s.name)).toEqual(["edited"]);
+  expect(edited.answer.map((s) => s.name)).toEqual(["edited"]);
   expect(await symbols("alice", files)).toEqual(["a"]);
 }, 60_000);
 

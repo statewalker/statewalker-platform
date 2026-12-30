@@ -399,8 +399,8 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       </div>
     );
   return (
-    <div className="sw-fill flex flex-col overflow-hidden">
-      <div className="flex items-center gap-1 border-b pb-1">
+    <div className="sw-fill sw-flush flex flex-col overflow-hidden">
+      <div className="flex items-center gap-1 border-b p-1">
         <Select value={project} onValueChange={(project) => act("project", { project })}>
           <SelectTrigger
             className="h-8 min-w-0 max-w-32 px-2"

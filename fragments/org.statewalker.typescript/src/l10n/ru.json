@@ -7,5 +7,7 @@
   "error.not-a-name": "«{name}» не является именем",
   "error.no-rename": "Это нельзя переименовать",
   "error.changed": "{file} тем временем изменился, и ничего не переименовано: попробуйте ещё раз",
-  "editor.newName": "Новое имя"
+  "editor.newName": "Новое имя",
+  "settings.package-types.title": "Получать типы пакетов npm",
+  "settings.package-types.description": "Берёт типы пакетов, которые проект импортирует и не содержит, из реестра npm, который так узнаёт их имена"
 }

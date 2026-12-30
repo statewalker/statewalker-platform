@@ -2,7 +2,7 @@
 // each drawn as in a panel of its own, in the order they came. The runtime says what is in what
 // (`/surface/in` of each), so a view is never drawn inside itself.
 
-import { Button, Icon } from "@statewalker/core.ui.view-shadcn";
+import { Button, Icon, PageScope, SameScope } from "@statewalker/core.ui.view-shadcn";
 import { DIALOGS_VIEW_PREFIX } from "@statewalker/system.workbench/api";
 import type { ClientStub } from "@statewalker/webrun-views";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
@@ -67,23 +67,25 @@ export function Slot(p: Pick<ComponentProps, "client" | "surfaceId" | "props">) 
   const filled = useFilled(p, name);
   if (!mirror || !(ids.length || filled.length)) return null;
   return (
-    <div className="flex w-full min-w-0 flex-col gap-4" data-view-slot={name}>
-      {ids.map((id) => (
-        <section key={id} className="min-w-0" data-in-slot={id}>
-          {/* its outline and tools are its own, not the document's it is in */}
-          <TabId.Provider value={tab}>
-            <PanelId.Provider value={id}>
-              <ViewsSurface mirror={mirror} surfaceId={id} />
-            </PanelId.Provider>
-          </TabId.Provider>
-        </section>
-      ))}
-      {filled.map((f) => (
-        <div key={f.name} className="px-4">
-          <Embed {...p} name={f.name} title={f.title} />
-        </div>
-      ))}
-    </div>
+    <PageScope>
+      <div className="flex w-full min-w-0 flex-col gap-4" data-view-slot={name}>
+        {ids.map((id) => (
+          <section key={id} className="min-w-0" data-in-slot={id}>
+            {/* its outline and tools are its own, not the document's it is in */}
+            <TabId.Provider value={tab}>
+              <PanelId.Provider value={id}>
+                <ViewsSurface mirror={mirror} surfaceId={id} />
+              </PanelId.Provider>
+            </TabId.Provider>
+          </section>
+        ))}
+        {filled.map((f) => (
+          <div key={f.name} className="px-4">
+            <Embed {...p} name={f.name} title={f.title} />
+          </div>
+        ))}
+      </div>
+    </PageScope>
   );
 }
 
@@ -155,11 +157,20 @@ export function Embed({
   }, [client, surfaceId, name, empty]);
   const again = t("embed.refresh", "Refresh");
   return (
-    <div ref={place} className="group/embed relative min-h-px w-full min-w-0" data-embed={name}>
+    <div
+      ref={place}
+      data-fragment=""
+      className="group/embed relative min-h-px w-full min-w-0"
+      data-embed={name}
+    >
       {title && !empty && !quiet ? (
         <h2 className="pb-1 font-medium text-muted-foreground text-xs">{title}</h2>
       ) : null}
-      {empty ? late && children : quiet ? null : <Slot {...p} props={{ name }} />}
+      {empty ? (
+        late && <SameScope>{children}</SameScope>
+      ) : quiet ? null : (
+        <Slot {...p} props={{ name }} />
+      )}
       {empty || asks || quiet ? null : (
         <Button
           type="button"

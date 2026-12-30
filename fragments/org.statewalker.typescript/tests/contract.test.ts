@@ -59,6 +59,8 @@ test("the fragment's code is host-free: only ./node reads Node's files", () => {
     "service.ts",
     "views.ts",
     "libs.ts",
+    "packages.ts",
+    "specifiers.ts",
   ])
     expect(readFileSync(join(src, file), "utf8"), file).not.toMatch(/from "node:/);
 });

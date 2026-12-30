@@ -533,6 +533,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
+      ajv:
+        specifier: 'catalog:'
+        version: 8.20.0
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
@@ -1976,6 +1979,9 @@ importers:
       esbuild-wasm:
         specifier: 'catalog:'
         version: 0.28.2
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -1986,9 +1992,30 @@ importers:
       '@statewalker/devkit.app.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app.node
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
+      '@statewalker/system.explorer':
+        specifier: workspace:^
+        version: link:../system.explorer
+      '@statewalker/system.help':
+        specifier: workspace:^
+        version: link:../system.help
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../system.jobs
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.members':
+        specifier: workspace:^
+        version: link:../system.members
+      '@statewalker/system.peers':
+        specifier: workspace:^
+        version: link:../system.peers
+      '@statewalker/system.s3':
+        specifier: workspace:^
+        version: link:../system.s3
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
@@ -4331,6 +4358,9 @@ importers:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
+      '@statewalker/webrun-modules':
+        specifier: 'catalog:'
+        version: 0.5.2
       typescript-js:
         specifier: 'catalog:'
         version: typescript@6.0.3
@@ -5538,6 +5568,9 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../core.sdk
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../core.ui.view-shadcn
       '@statewalker/db-sqlite-do':
         specifier: 'catalog:'
         version: 0.1.4
@@ -5553,6 +5586,9 @@ importers:
       rolldown:
         specifier: 'catalog:'
         version: 1.5.0
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'

@@ -14,14 +14,14 @@ import {
   AlertTitle,
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Icon,
   Input,
   Label,
+  Section,
+  SectionContent,
+  SectionDescription,
+  SectionHeader,
+  SectionTitle,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -118,7 +118,7 @@ function Status({ text }: { text: string }) {
   ) : null;
 }
 
-function Section({
+function Part({
   title,
   description,
   action,
@@ -130,16 +130,16 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
+    <Section>
+      <SectionHeader>
         <div className="flex flex-col gap-1">
-          <CardTitle className="text-base">{title}</CardTitle>
-          {description ? <CardDescription>{description}</CardDescription> : null}
+          <SectionTitle>{title}</SectionTitle>
+          {description ? <SectionDescription>{description}</SectionDescription> : null}
         </div>
         {action}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">{children}</CardContent>
-    </Card>
+      </SectionHeader>
+      <SectionContent className="gap-3">{children}</SectionContent>
+    </Section>
   );
 }
 
@@ -284,7 +284,7 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
       : undefined;
   return (
     <div className="flex flex-col gap-4 p-2" data-testid="peershare-sharer">
-      <Section
+      <Part
         title={say(labels, "sharer.title")}
         description={say(labels, "sharer.tab")}
         action={
@@ -336,9 +336,9 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
         <p className="text-xs text-muted-foreground">{say(labels, "sharer.name.hint")}</p>
         <Status text={state.error} />
         <Status text={String(model.status ?? "")} />
-      </Section>
+      </Part>
 
-      <Section
+      <Part
         title={say(labels, "services.title")}
         action={
           <Button
@@ -377,9 +377,9 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
             ))}
           </ul>
         )}
-      </Section>
+      </Part>
 
-      <Section
+      <Part
         title={say(labels, "guests.title")}
         description={say(labels, "guests.revoke.hint")}
         action={
@@ -396,9 +396,9 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
           canRevoke={sharing}
           onRevoke={(peerId) => page.revoke(peerId)}
         />
-      </Section>
+      </Part>
 
-      <Section title={say(labels, "proxy.title")} description={say(labels, "proxy.hint")}>
+      <Part title={say(labels, "proxy.title")} description={say(labels, "proxy.hint")}>
         {proxySupported(navigator.userAgent) ? null : (
           <p className="text-sm text-muted-foreground">{say(labels, "proxy.unsupported")}</p>
         )}
@@ -443,7 +443,7 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
           label={say(labels, "proxy.title")}
           words={copyWords(labels)}
         />
-      </Section>
+      </Part>
       {inviting && sharing ? (
         <InviteDialog
           labels={labels}
@@ -487,12 +487,7 @@ const started = new Set<string>();
 /** One shared Service, in its session origin's frame. */
 function ServiceFrame({ url, title }: { url?: string; title: string }) {
   return url ? (
-    <iframe
-      src={url}
-      title={title}
-      className="h-[70vh] w-full rounded-md border"
-      data-testid="service-frame"
-    />
+    <iframe src={url} title={title} className="h-[70vh] w-full" data-testid="service-frame" />
   ) : null;
 }
 
@@ -584,7 +579,7 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
         <GuestEnd labels={labels} sharerName={who} stage={guest.stage} />
       ) : null}
       {inside || entry ? null : (
-        <Section title={say(labels, "guest.title")} description={say(labels, "guest.no-link")}>
+        <Part title={say(labels, "guest.title")} description={say(labels, "guest.no-link")}>
           {guest.connecting ? (
             <p role="status" className="text-sm text-muted-foreground">
               {say(labels, `guest.connecting.${guest.connecting}`)}
@@ -609,7 +604,7 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
               {state.busy ? say(labels, "guest.joining") : say(labels, "guest.join")}
             </Button>
           </form>
-        </Section>
+        </Part>
       )}
       <Confirm
         open={confirm}

@@ -20,17 +20,17 @@ import {
 import {
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
   Icon,
   Input,
   ScrollArea,
+  Section,
+  SectionContent,
+  SectionDescription,
+  SectionHeader,
+  SectionTitle,
   Select,
   SelectContent,
   SelectItem,
@@ -144,7 +144,11 @@ function Sources({ citations, labels, run }: { citations: Citation[]; labels: La
       <h5 className="text-xs font-medium uppercase text-muted-foreground">{labels.sources}</h5>
       <ol className="flex flex-col gap-2">
         {citations.map((c, i) => (
-          <li key={c.cite} data-part={`source-${i}`} className="rounded-md border p-2 text-sm">
+          <li
+            key={c.cite}
+            data-part={`source-${i}`}
+            className="border-t pt-2 text-sm first:border-t-0 first:pt-0"
+          >
             <div className="flex items-center gap-2">
               <Badge variant="outline">{i + 1}</Badge>
               <span className="font-medium">{c.title}</span>
@@ -196,14 +200,14 @@ function AnswerCard({
 }) {
   const reader = useContext(Reader);
   return (
-    <Card data-part="answer">
-      <CardHeader>
-        <CardTitle className="text-base">{answer.question}</CardTitle>
+    <Section data-part="answer">
+      <SectionHeader className="flex-col gap-1">
+        <SectionTitle>{answer.question}</SectionTitle>
         {answer.mode === "extractive" && answer.citations.length > 0 && (
-          <CardDescription>{labels.quoted}</CardDescription>
+          <SectionDescription>{labels.quoted}</SectionDescription>
         )}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      </SectionHeader>
+      <SectionContent className="gap-3">
         <AnswerBody answer={answer} labels={labels} run={run} />
         {onSave && !reader && answer.citations.length > 0 && (
           <Button size="sm" variant="outline" className="self-start" onClick={onSave}>
@@ -211,8 +215,8 @@ function AnswerCard({
             {labels.save}
           </Button>
         )}
-      </CardContent>
-    </Card>
+      </SectionContent>
+    </Section>
   );
 }
 
@@ -276,23 +280,23 @@ function NotRead({ wikis, labels }: { wikis: Wiki[]; labels: Labels }) {
 function SourceCard({ source, labels }: { source: Citation & { text: string }; labels: Labels }) {
   const reader = useContext(Reader);
   return (
-    <Card data-part="shown">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+    <Section data-part="shown">
+      <SectionHeader className="flex-col gap-1">
+        <SectionTitle className="flex items-center gap-2">
           <Icon name="quote" plain />
           {source.title}
-        </CardTitle>
-        <CardDescription>{whereOf(source, labels)}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2">
+        </SectionTitle>
+        <SectionDescription>{whereOf(source, labels)}</SectionDescription>
+      </SectionHeader>
+      <SectionContent>
         <p className="max-h-80 overflow-auto whitespace-pre-wrap text-sm">{source.text}</p>
         {!reader && (
           <Button size="sm" variant="outline" className="self-start" onClick={openAt(source)}>
             {labels.open}
           </Button>
         )}
-      </CardContent>
-    </Card>
+      </SectionContent>
+    </Section>
   );
 }
 

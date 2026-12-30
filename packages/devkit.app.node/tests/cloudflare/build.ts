@@ -2,18 +2,19 @@
 // Worker in cloudflare/<name>/.
 //   node tests/cloudflare/build.ts <Worker name>
 
-import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { StoredArchive } from "@statewalker/core.host";
+import type { BuiltArchive } from "@statewalker/core.host";
 import { FACET_SPECIFIER } from "@statewalker/core.host.workerd";
 import {
   appBuilder,
   buildFragmentArchive,
   buildSharedModules,
   RELEASE_SPECIFIERS,
+  readArchive,
 } from "@statewalker/devkit.app.node";
 import type { HostApp } from "@statewalker/devkit.app.node/hosts";
+import { changed } from "../archives.ts";
 import { catalog } from "./catalog.ts";
 
 export const root = new URL("./", import.meta.url).pathname;
@@ -51,34 +52,21 @@ export const app: HostApp = {
   },
 };
 
-const hash16 = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
-
-/** `archive` as the fragment `id`: another code, with every half's hash anew. */
-export function renamed(archive: StoredArchive, id: string): StoredArchive {
-  const { manifest } = archive;
-  const files: StoredArchive["files"] = {};
-  const halves = Object.fromEntries(
-    Object.entries(manifest.halves).map(([name, half]) => {
-      // the server half holds no id: a mark makes it a code of its own
-      const code = `${String(archive.files[half.file]).replaceAll(manifest.id, id)}\n// ${id}\n`;
-      const hash = hash16(code);
-      const file = `${name}.${hash}.js`;
-      files[file] = code;
-      return [name, { ...half, file, hash }];
-    }),
-  ) as StoredArchive["manifest"]["halves"];
-  return { manifest: { ...manifest, id, halves }, files };
-}
+/** `archive` as the fragment `id`: another code, with every file's hash anew. */
+export const renamed = (archive: BuiltArchive, id: string): Promise<BuiltArchive> =>
+  // the server half holds no id: a mark makes it a code of its own
+  changed(archive, id, (code) => `${code.replaceAll(archive.manifest.id, id)}\n// ${id}\n`);
 
 /** The probe with its runtime half alone, as the fragment `id`. */
-export function runtimeOnly(archive: StoredArchive, id: string): StoredArchive {
-  const { server: _, ...halves } = archive.manifest.halves;
-  const { bindings: __, ...manifest } = archive.manifest;
-  return renamed({ manifest: { ...manifest, halves }, files: archive.files }, id);
+export async function runtimeOnly(archive: BuiltArchive, id: string): Promise<BuiltArchive> {
+  const { manifest } = archive;
+  const permissions = { enforced: { bindings: [] } };
+  const files = manifest.files.filter((f) => f.role === "runtime");
+  return renamed({ manifest: { ...manifest, permissions, files }, files: archive.files }, id);
 }
 
 /** The probe built alone as `version`. */
-export async function buildProbe(version: "v1" | "v2"): Promise<StoredArchive> {
+export async function buildProbe(version: "v1" | "v2"): Promise<BuiltArchive> {
   const dir = join(root, "workerd", `probe-${version}`);
   rmSync(dir, { recursive: true, force: true });
   cpSync(join(root, "probe"), dir, { recursive: true });
@@ -95,11 +83,8 @@ export async function buildProbe(version: "v1" | "v2"): Promise<StoredArchive> {
       `const VERSION = "${version}"`,
     ),
   );
-  const { manifest, dir: out } = await buildFragmentArchive(dir, { shared: RELEASE_SPECIFIERS });
-  const files: StoredArchive["files"] = {};
-  for (const half of Object.values(manifest.halves))
-    files[half.file] = readFileSync(join(out, half.file), "utf8");
-  return { manifest, files };
+  const { dir: out } = await buildFragmentArchive(dir, { shared: RELEASE_SPECIFIERS });
+  return readArchive(out);
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
