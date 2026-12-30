@@ -79,6 +79,10 @@ import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
 import { server as filesServer } from "@statewalker/system.files/server";
+import fragmentsRuntime from "@statewalker/system.fragments";
+import fragmentsTexts from "@statewalker/system.fragments/l10n";
+import fragmentsPackage from "@statewalker/system.fragments/package.json" with { type: "json" };
+import { server as fragmentsServer } from "@statewalker/system.fragments/server";
 import helpRuntime from "@statewalker/system.help";
 import helpTexts from "@statewalker/system.help/l10n";
 import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
@@ -137,6 +141,10 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 
 // system.peers' halves are built apart: its runtime half, its server part, its version
 const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
+// and those of the fragments view, which reads the repositories
+const fragments = withServer(fragmentsRuntime, fragmentsServer, {
+  version: fragmentsPackage.version,
+});
 // so are the help's
 const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
@@ -148,6 +156,7 @@ export const catalog = newCatalog(
     workbench,
     help,
     explorer,
+    fragments,
     folderSync,
     typescript,
     markdown,
@@ -171,6 +180,7 @@ export const catalog = newCatalog(
     workbenchTexts,
     helpTexts,
     explorerTexts,
+    fragmentsTexts,
     folderSyncTexts,
     typescriptTexts,
     markdownTexts,

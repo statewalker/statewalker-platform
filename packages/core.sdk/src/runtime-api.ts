@@ -1,7 +1,9 @@
 // PROTOTYPE: what every app runtime provides to every fragment, as tokens (cells/runtime-cell.ts
 // registers the providers). Fragments import these, never the runtime itself.
 
+import type { UploadedArchive } from "./archive.js";
 import type { CommandScope } from "./fragment.js";
+import type { FragmentManifest } from "./manifest.js";
 import type { FilesSpec, ProjectData } from "./storage.js";
 import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
 import type { SlotTarget, View, ViewRef, ViewState, ViewTarget } from "./views.js";
@@ -365,6 +367,89 @@ export interface MembersApi {
 }
 
 export const Members = adapterToken<MembersApi>("runtime/members");
+
+/** Where an installed release was read: its repository, the commit its tag named, and the SHA-256
+ * of its `fragment.json`. */
+export interface ReleaseOrigin {
+  repository: string;
+  commit: string;
+  manifest: string;
+  /** A development build. The owner who installs one runs each new build of that repository, as it
+   * is made, until they install a release or remove the fragment. */
+  development?: boolean;
+}
+
+/** A release as this runtime has it: its archive in the host's store. */
+export interface InstalledArchive {
+  version: string;
+  archive: string;
+  /** Absent for one its owner uploaded. */
+  origin?: ReleaseOrigin;
+  /** Absent for an archive built before manifests had a version. */
+  manifest?: FragmentManifest;
+  /** It came along with one that needs it: it leaves with the last that does. */
+  brought?: boolean;
+}
+
+/** A fragment this runtime runs, or could: one of the host's own, or an installed one. */
+export interface HostFragment {
+  id: string;
+  title: string;
+  /** Unknown for one of the host's own that says none. */
+  version?: string;
+  /** Whether the runtime has it now. */
+  present: boolean;
+  /** Its release, when it is not one of the host's own. */
+  installed?: InstalledArchive & {
+    /** What it was before its last update: what a rollback goes back to. */
+    previous?: InstalledArchive;
+  };
+}
+
+/** A release to install: its archive, or one the runtime has (`HostFragment.installed.previous`). */
+export interface ReleaseToInstall {
+  archive: UploadedArchive | { id: string; hash: string };
+  origin?: ReleaseOrigin;
+  /** Nobody asked for it: another of the releases needs it. For one that is here already, what it
+   * was stays. */
+  brought?: boolean;
+}
+
+/** The fragments of this runtime, for the commands that show and change them (system.fragments).
+ * A change needs the token of the runtime's owner: the owning person, or somebody of the owning
+ * team; never an agent's. */
+export interface FragmentsApi {
+  /** The platform's version. */
+  readonly platform: string;
+  /** Whether this host runs fragments that it was not built with. */
+  readonly installs: boolean;
+  /** Throws unless the caller is the owner, with their own token: who may make the changes below,
+   * and set what they depend on (where fragments come from). */
+  checkOwner(options?: CallerOptions): void;
+  /** The host's own fragments and the installed ones, by id. */
+  list(options?: CallerOptions): Promise<HostFragment[]>;
+  /** Why the last change did not apply, until the next one: a view's action that asks for a change
+   * is over when its code starts. */
+  failed(options?: CallerOptions): string | undefined;
+  /** The ids the owner blocked. */
+  blocked(options?: CallerOptions): string[];
+  /** Installs, updates or takes back exactly these releases, as one change: all of them or none.
+   * Refused for a fragment of the host's own, a blocked one, and code that cannot read the data a
+   * later version wrote. The code of the new set runs once the call that asked returns, which fails
+   * when that code does not fit (`failed` in a view's action, whose page connects again). */
+  /** Without a caller: a new development build in place of one from the same repository, which gets
+   * nothing more from the host than that has. */
+  install(releases: ReleaseToInstall[], options?: CallerOptions): Promise<string[]>;
+  /** What `remove` takes away: `id`, and what came along with it that no other fragment needs. */
+  leaving(id: string, options?: CallerOptions): Promise<string[]>;
+  /** Removes `leaving(id)`. Refused while another fragment requires `id`. The data stays unless
+   * `deleteData`. */
+  remove(id: string, options: CallerOptions & { deleteData?: boolean }): Promise<string[]>;
+  /** A blocked fragment is removed, and refused from then on. */
+  block(id: string, blocked: boolean, options: CallerOptions): Promise<void>;
+}
+
+export const Fragments = adapterToken<FragmentsApi>("runtime/fragments");
 
 /** What an agent's call of a command passes before it runs (ADR agent-and-ui-protocols 9,
  * commands-exposures-and-agents 6): the runtime runs it for every MCP tool call, the agents'

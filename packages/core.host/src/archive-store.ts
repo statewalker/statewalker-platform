@@ -24,6 +24,7 @@ import {
   archiveOf,
   checkCodeSize,
   checkFiles,
+  compareReleases,
   HALF_NAMES,
   hash16,
   type StoredArchive,
@@ -39,6 +40,7 @@ export {
   archiveHash,
   type BuiltArchive,
   checkCodeSize,
+  compareReleases as compareArchiveVersions,
   type FragmentManifest,
   hash16,
   RUNTIME_CODE_LIMIT,
@@ -89,45 +91,6 @@ const PART = 250_000;
 
 const ID = /^[a-z0-9][a-z0-9.-]*$/;
 const HASH = /^[0-9a-f]{16}$/;
-
-/** Compares two versions by semver precedence: the dotted numbers part by part ("1.10.0" after
- * "1.9.0"), a prerelease before its release ("1.0.0-beta.1" before "1.0.0"), build metadata
- * ("+build") ignored. */
-export function compareArchiveVersions(a: string, b: string): number {
-  const split = (v: string) => {
-    const core = v.split("+")[0] ?? "";
-    const dash = core.indexOf("-");
-    return dash < 0 ? [core, ""] : [core.slice(0, dash), core.slice(dash + 1)];
-  };
-  const parts = (x: string, y: string) => {
-    const px = x.split(".");
-    const py = y.split(".");
-    for (let i = 0; i < Math.max(px.length, py.length); i++) {
-      const s = px[i];
-      const t = py[i];
-      if (s === undefined) return -1;
-      if (t === undefined) return 1;
-      const numeric = /^\d+$/.test(s) && /^\d+$/.test(t);
-      const d = numeric
-        ? Number(s) - Number(t)
-        : /^\d+$/.test(s)
-          ? -1
-          : /^\d+$/.test(t)
-            ? 1
-            : s.localeCompare(t);
-      if (d) return d;
-    }
-    return 0;
-  };
-  const [ca, pa] = split(a);
-  const [cb, pb] = split(b);
-  const core = parts(ca as string, cb as string);
-  if (core) return core;
-  if (pa === pb) return 0;
-  if (!pa) return 1;
-  if (!pb) return -1;
-  return parts(pa, pb as string);
-}
 
 /** An owner names a scope of the store: no "/" (runtime ids are `owner/name`). */
 function checkOwner(owner: string) {
@@ -201,9 +164,7 @@ export class ArchiveStoreCell {
         runtimes: this.#users(owner, manifest.id, hash),
       });
     }
-    return out.sort(
-      (a, b) => a.id.localeCompare(b.id) || compareArchiveVersions(a.version, b.version),
-    );
+    return out.sort((a, b) => a.id.localeCompare(b.id) || compareReleases(a.version, b.version));
   }
 
   /** The archive `id`@`hash` that `owner` uploaded, or undefined; with `halves`, the modules of

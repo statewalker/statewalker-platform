@@ -36,7 +36,8 @@ const DELETED: Record<string, string> = {
   // agents core fragment on statewalker-ai, statewalker/statewalker-root#940.)
   "fragments/system.appearance": "@statewalker/system.appearance",
   "fragments/system.commands": "@statewalker/system.commands",
-  "fragments/system.fragments": "@statewalker/system.fragments",
+  // ("fragments/system.fragments" was one too, private and never published: its name is reused by the
+  // fragment that installs others from git repositories, statewalker/statewalker-root#966.)
   "fragments/system.host": "@statewalker/system.host",
   "fragments/system.profile": "@statewalker/system.profile",
   "fragments/system.security": "@statewalker/system.security",

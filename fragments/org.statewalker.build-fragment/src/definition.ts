@@ -26,15 +26,30 @@ export default {
 /** How long a definition may take to run. */
 const TIME = 10_000;
 
+/** The definitions that run now, by their code: two builds of the same one share its Worker. */
+const running = new Map<string, Promise<FragmentFacts>>();
+
 /** What the definition in the built runtime half `code` says of itself. Throws when it does not
  * run. */
-export async function runDefinition(loader: Loader, code: string): Promise<FragmentFacts> {
+export function runDefinition(loader: Loader, code: string): Promise<FragmentFacts> {
+  let facts = running.get(code);
+  if (!facts) {
+    facts = run(loader, code).finally(() => running.delete(code));
+    running.set(code, facts);
+  }
+  return facts;
+}
+
+/** Runs it in a Worker that ends with it, where the host can end one (CellB). workerd can't, nor
+ * stop a loop: there, a definition that never yields blocks the process. */
+async function run(loader: Loader, code: string): Promise<FragmentFacts> {
   const worker = loader.get(`definition@${await hash16(code)}`, () => ({
     compatibilityDate: "2026-02-24",
     compatibilityFlags: ["nodejs_compat"],
     mainModule: "main.js",
     modules: { ...platform.modules, "runtime.js": code, "main.js": MAIN },
     globalOutbound: null,
+    limits: { cpuMs: TIME },
   }));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -50,5 +65,6 @@ export async function runDefinition(loader: Loader, code: string): Promise<Fragm
     return facts;
   } finally {
     clearTimeout(timer);
+    worker.dispose?.();
   }
 }

@@ -248,7 +248,8 @@ export interface FragmentAuthoring {
   /** Raised when older code cannot read the data this version writes: 1 at first. */
   dataVersion?: number;
   /** The range of a fragment it requires, by the fragment's id, where no dependency of the package
-   * says it. */
+   * says it. One whose tokens the definition does not require comes along all the same: an
+   * application lists its fragments here. */
   requires?: Record<string, string>;
 }
 
@@ -311,6 +312,9 @@ export function fragmentManifest(o: {
     const range = author.requires?.[fragment] ?? rangeOf(pkg, packageOf(fragment), versions);
     return { kind, token, fragment, range };
   });
+  for (const [fragment, range] of Object.entries(author.requires ?? {}))
+    if (requires && !requires.some((r) => r.fragment === fragment))
+      requires.push({ kind: "fragment", token: fragment, fragment, range });
   const ids = (commands: ManifestCommand[]) => commands.map((c) => c.id);
   return {
     manifestVersion: MANIFEST_VERSION,
