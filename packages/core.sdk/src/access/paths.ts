@@ -168,6 +168,22 @@ export function covers(
   return true;
 }
 
+/** Whether a rule hides `uri` from someone without hiding all of `folder`, which holds it: what is
+ * shown to whoever sees the folder is then not to come from there. */
+export function hidesWithin(
+  rules: readonly PathRule[],
+  defaults: readonly PathRule[],
+  uri: string,
+  folder: string,
+): boolean {
+  const source = resourceOf(uri);
+  const target = resourceOf(folder).replace(/\/+$/, "");
+  return [...rules, ...defaults].some((rule) => {
+    const c = compiled(rule);
+    return rule.mode === "hidden" && c.test(source) && !c.test(target);
+  });
+}
+
 /**
  * The rules compiled for one subject: what it may do at a URI (a view URI is its resource's).
  *

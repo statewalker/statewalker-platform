@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.scripts`: TypeScript files of a project that run on the platform: built as they change, run by hand in a Worker of their own with a time and memory limit, each run kept with its log, its answer and the place of its error; the scripts share a SQLite database and blobs. Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.scripts`: TypeScript files of a project that run on the platform: built as they change, run by hand in a Worker of their own with a time and memory limit, each run kept with its log, its answer and the place of its error; the scripts share a SQLite database and blobs, read the project's files, and write a folder or run commands that an administrator granted. Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

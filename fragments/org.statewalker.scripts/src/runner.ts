@@ -10,6 +10,7 @@
 
 import type { WorkerCode, WorkerLoader } from "@statewalker/core.sdk";
 import {
+  type Given,
   HARNESS_MODULE,
   type Harness,
   harness,
@@ -52,6 +53,8 @@ export interface RunOf {
   /** How long it may take (ms). */
   time: number;
   calls: RunCalls;
+  /** The project's variables. */
+  given: Given;
 }
 
 export interface RunningScript {
@@ -148,7 +151,7 @@ export function runScript(run: RunOf): RunningScript {
   const its = (async (): Promise<Outcome & { well?: true }> => {
     const entrypoint = worker.getEntrypoint() as unknown as Harness;
     try {
-      const told = await entrypoint.run(run.file, run.input, calls, run.request);
+      const told = await entrypoint.run(run.file, run.input, calls, run.given, run.request);
       const { answer, error, response } = told;
       letGo(told);
       return {

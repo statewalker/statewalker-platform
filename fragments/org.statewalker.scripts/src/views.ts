@@ -25,6 +25,7 @@ import {
   SetDeploy,
   SetPage,
   SetSchedule,
+  ShowAccess,
   ShowData,
   StopRun,
   scriptsView,
@@ -233,6 +234,12 @@ export const views = (): Contribution[] => {
         /** Opens the project's page in the preview. */
         open: acting(async (ctx, shown) => {
           const { surfaceId } = await ctx.runtime.run(ShowPreview, { project: shown.project });
+          ctx.get(Workbench).focus(surfaceId, { user: whose(ctx) });
+          return shown;
+        }),
+        /** Opens the variables and the grant of the project shown. */
+        access: acting(async (ctx, shown) => {
+          const { surfaceId } = await ctx.runtime.run(ShowAccess, { project: shown.project });
           ctx.get(Workbench).focus(surfaceId, { user: whose(ctx) });
           return shown;
         }),
