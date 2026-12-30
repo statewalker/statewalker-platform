@@ -18,7 +18,7 @@ import {
   isValidRefName,
   SMALL_HOST_MEMORY_PROFILE,
 } from "@statewalker/vcs-core";
-import { connectivityErrors, createRepositoryFacade } from "@statewalker/vcs-transport";
+import { connectivityErrors, createRepositoryFacade, ReceivedPack } from "@statewalker/vcs-transport";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
 import { ExportBundle, ImportBundle, type Imported } from "./api.js";
 import type { Ask } from "./halves.js";
@@ -41,6 +41,9 @@ export const BUNDLE_PART = 1024 * 1024;
 /** Where the branches of a bundle go that have other commits than the project's own: as the
  * branches of a remote named so ("bundle/main"), to be merged. */
 const THEIRS = "bundle";
+
+/** The bytes of an object's name: only SHA-1 bundles are read. */
+const SHA1_BYTES = 20;
 
 const HEADS = "refs/heads/";
 const TAGS = "refs/tags/";
@@ -105,13 +108,21 @@ async function storeObjects(
 ) {
   const history = historyWithoutLazyFetch(git.workingCopy.history);
   const facade = createRepositoryFacade({ history, memory: SMALL_HOST_MEMORY_PROFILE });
-  const { quarantine } = await facade.importPack(pack, { keepPack: true, quarantine: true });
+  const shallow = new Set((await history.refs.getShallow?.()) ?? []);
+  // what each object refers to is noted as the pack is stored, so the check does not read it again
+  const received = new ReceivedPack({ rawLength: SHA1_BYTES, shallow });
+  const { quarantine } = await facade.importPack(pack, {
+    keepPack: true,
+    quarantine: true,
+    onObject: received.onObject,
+    onContent: received.onContent,
+  });
   const tips = header.references.map((r) => r.id);
   try {
-    const shallow = new Set((await history.refs.getShallow?.()) ?? []);
     const missing = await connectivityErrors(quarantine?.repository ?? facade, tips, {
       known,
       shallow,
+      received,
     });
     if (missing) throw new Error(`The bundle is not whole: ${missing.join(" ")}`);
     await quarantine?.commit();
