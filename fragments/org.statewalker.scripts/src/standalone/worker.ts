@@ -56,7 +56,9 @@ function asset(env: Env, path: string, request?: Request): Promise<Response> {
   );
 }
 
-const theApp = (env: Env) => env[OBJECT].get(env[OBJECT].idFromName("app"));
+/** The one object there is. */
+const ONLY = "app";
+const theApp = (env: Env) => env[OBJECT].get(env[OBJECT].idFromName(ONLY));
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {

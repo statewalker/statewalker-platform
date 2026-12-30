@@ -5,6 +5,7 @@ import { Access, type Ctx, Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, type Component, column, list, text } from "@statewalker/core.sdk/a2ui";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { ScriptsChanged, ShowScripts } from "@statewalker/fragment.scripts/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   DEPLOYMENTS_TYPE,
   Deploy,
@@ -178,6 +179,9 @@ export const deploymentsType = viewType({
       };
       const r = await run();
       object.data.status = "value" in r ? "" : r.error.message;
+      // what it opened comes to the front: on a phone it is behind this view
+      const shown = "value" in r && r.value && "surfaceId" in r.value && r.value.surfaceId;
+      if (shown) ctx.get(Workbench).focus(String(shown), { user: whose(ctx) });
     },
   },
 });

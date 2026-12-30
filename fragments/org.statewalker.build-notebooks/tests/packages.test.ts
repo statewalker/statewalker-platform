@@ -24,6 +24,7 @@ const FILES: Record<string, string | [string]> = {
   [`${KIT}/es2022/dist/src/runtime/stdlib/tex.mjs`]: `import k from"${CDN}/katex";const l=document.createElement("link");l.href="${CDN}/katex/dist/katex.min.css";export const tex=k;`,
   [`${KIT}/dist/src/styles/index.css`]: '@import url("./global.css");',
   [`${KIT}/dist/src/styles/global.css`]: "p{color:red}",
+  [`${KIT}/dist/src/runtime/stdlib/inputs.css`]: "form{margin:0}",
   [`${KIT}/dist/src/styles/theme-air.css`]: "",
   [`${KIT}/dist/src/styles/theme-near-midnight.css`]: "",
   "/base@^1.0.0?target=es2022": "export const base=1;",
@@ -140,6 +141,7 @@ test("a site has the packages its pages need, and no other: nothing names the CD
   const kit = `${NOTEBOOK_KIT}`;
   expect(await packages()).toEqual(
     [
+      `${kit}/dist/src/runtime/stdlib/inputs.css`,
       `${kit}/dist/src/styles/global.css`,
       `${kit}/dist/src/styles/index.css`,
       `${kit}/dist/src/styles/theme-air.css`,
