@@ -198,3 +198,6 @@ export const catalog = newCatalog(
     peershareTexts,
   ],
 );
+
+// the host release's catalog (scripts/build.ts `runtimeRelease`)
+export default catalog;

@@ -9,5 +9,5 @@ import { fetchLibs, useTypeScriptLibs } from "@statewalker/fragment.typescript/l
 useEsbuild(esbuildFrom({ wasmURL: new URL("./esbuild.wasm", self.location.href) }));
 useTypeScriptLibs(fetchLibs(new URL("./typescript/", self.location.href)));
 
-export * from "./entry-workerd.ts";
-export { default } from "./entry-workerd.ts";
+export * from "./entry-worker.ts";
+export { default } from "./entry-worker.ts";

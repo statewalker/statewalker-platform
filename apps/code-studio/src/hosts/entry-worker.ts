@@ -1,10 +1,9 @@
-// The code studio's Worker on a host that installs fragments while it runs
-// (tests/installs.test.ts, statewalker/statewalker-root#1102): its app runtime under the supervisor,
-// its server parts in facets, the archive store, and esbuild for its builders.
+// The Worker, whatever host runs it: this application's catalog on @statewalker/core.host.workerd's
+// runtime Worker. It installs fragments and applications while it runs
+// (statewalker/statewalker-root#966): the app runtime's code is loaded per set of installed
+// fragments (`runtimeSupervisor`), their server parts run in facets on the `shared` modules, and
+// their builds are kept in `ArchiveStoreDO`. scripts/build.ts writes both files of workerd/.
 import { runtimeSupervisor, runtimeWorker } from "@statewalker/core.host.workerd/worker";
-import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
-// @ts-expect-error: a WASM module of the Worker
-import wasmModule from "esbuild-wasm/esbuild.wasm";
 import { catalog } from "../../catalog.ts";
 // biome-ignore lint/suspicious/noTsIgnore: the build writes both files, not there before
 // @ts-ignore
@@ -13,11 +12,12 @@ import release from "../../workerd/runtime-release.json";
 // @ts-ignore
 import shared from "../../workerd/shared-modules.json";
 
-useEsbuild(esbuildFrom({ wasmModule: wasmModule as WebAssembly.Module }));
-
 const worker = runtimeWorker(catalog, { shared });
+// `workflows`: the fragments' Workflows' classes, which the build exports by name: its builds run
+// as jobs (statewalker/statewalker-root#882); `FragmentWorkflow`: those of installed fragments
 export const {
   FragmentDO,
+  FragmentWorkflow,
   ProfileDO,
   ArchiveStoreDO,
   RuntimeEntrypoint,

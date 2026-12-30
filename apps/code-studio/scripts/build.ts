@@ -5,9 +5,10 @@
 // Cloudflare deployment in cloudflare/.
 
 import { existsSync } from "node:fs";
-import { appBuilder } from "@statewalker/devkit.app.node";
+import { appBuilder, RELEASE_SPECIFIERS } from "@statewalker/devkit.app.node";
 import type { HostApp } from "@statewalker/devkit.app.node/hosts";
 import { catalog } from "../catalog.ts";
+import pkg from "../package.json" with { type: "json" };
 
 export const root = new URL("..", import.meta.url).pathname;
 
@@ -22,10 +23,21 @@ export const fragmentFolder = (id: string): string => {
     : own;
 };
 
+/** What an installed fragment may import of the fragments here: their `/api`; and that of
+ * "@statewalker/system.jobs", which is not here, for a fragment that shows its jobs where it is. */
+const APIS = Object.keys(pkg.dependencies)
+  .filter((name) => /^@statewalker\/(system|fragment)\./.test(name))
+  .map((name) => `${name}/api`);
+/** The platform's modules that installed fragments are given. */
+export const SHARED = [...RELEASE_SPECIFIERS, ...APIS];
+
 export const { buildWorkerd, buildWeb, buildCloudflare, catalogFragments } = appBuilder({
   root,
   catalog,
   fragmentFolder,
+  // it installs fragments while it runs, with their server parts and their own views
+  runtimeRelease: { catalog: `${root}catalog.ts`, specifiers: APIS, servers: true },
+  installedClients: true,
   vendor: [
     // SQLite for CellB in a tab
     { from: "@sqlite.org/sqlite-wasm", files: /^sqlite3\.wasm$/, to: "." },

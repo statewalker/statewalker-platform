@@ -258,6 +258,14 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
   // a port of its own: packages' tests run at once, each may start workerd (#545)
   const port = await freePort();
   await app.buildWorkerd({ devLogin: true });
+  // the scenario inspects the Durable Objects through the debug routes
+  const { command, args } = workerdServer(app, port, data, { DEBUG_API: "1", ...authVars() });
+  await runServer(scenario, "workerd", port, command, args);
+}
+
+/** The command that serves the application's Worker as built with workerd on 127.0.0.1:`port`, its
+ * objects in `data`, with `vars` beside its wrangler.jsonc's. */
+function workerdServer(app: HostApp, port: number, data: string, vars: Record<string, string>) {
   mkdirSync(`${app.root}workerd`, { recursive: true });
   const { capnp, args, disks } = workerdConfig({
     name: app.name,
@@ -273,9 +281,8 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
     data,
     // the S3 endpoint of the tests is on this machine: the default "internet" allows public only
     network: ["public", "private", "local"],
-    // the scenario inspects the Durable Objects through the debug routes
-    // and the variables its wrangler.jsonc gives, as CellB and Cloudflare give them
-    vars: { ...wranglerConfig(app.root).vars, DEBUG_API: "1", ...authVars() },
+    // the variables its wrangler.jsonc gives, as CellB and Cloudflare give them
+    vars: { ...wranglerConfig(app.root).vars, ...vars },
     // the fragments' Workflows, on workerd's engine (statewalker/statewalker-root#879)
     // and those its wrangler.jsonc declares (the loaded fragments' one: statewalker-root#983)
     workflows: [
@@ -299,7 +306,54 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
   writeFileSync(`${app.root}workerd/config.capnp`, capnp);
   // workerd is the application's dependency: resolved from its package.json
   const bin = createRequire(`${app.root}package.json`).resolve("workerd/bin/workerd");
-  await runServer(scenario, "workerd", port, bin, args(`${app.root}workerd/config.capnp`));
+  return { command: bin, args: args(`${app.root}workerd/config.capnp`) };
+}
+
+/** The application's Worker on workerd, in a process of its own over `data`, for `servePage`:
+ * stopped with this process. */
+async function workerdHost(
+  app: HostApp,
+  data: string,
+  vars: Record<string, string>,
+): Promise<{ fetch: Fetcher; connect: Connect; close(): void }> {
+  mkdirSync(data, { recursive: true });
+  const port = await freePort();
+  const { command, args } = workerdServer(app, port, data, vars);
+  // its own process group, stopped whole: `command` may be a wrapper of the server (`runServer`)
+  const server = spawn(command, args, { stdio: ["ignore", "inherit", "inherit"], detached: true });
+  const close = () => {
+    try {
+      process.kill(-(server.pid as number), "SIGTERM");
+    } catch {
+      // it is gone
+    }
+  };
+  process.once("exit", close);
+  for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => process.exit());
+  const base = `http://127.0.0.1:${port}`;
+  const answers = () =>
+    fetch(base).then(
+      () => true,
+      () => false,
+    );
+  for (let i = 0; !(await answers()); i++) {
+    if (server.exitCode !== null || i > 600) throw new Error("workerd did not start");
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return {
+    fetch: (request) => {
+      const { pathname, search } = new URL(request.url);
+      return fetch(new Request(`${base}${pathname}${search}`, request));
+    },
+    connect: (name, kind, token) =>
+      new Promise((resolve, reject) => {
+        const path = connectionPath(kind as ConnectionKind, name);
+        const ws = new WebSocket(`${base.replace("http", "ws")}${path}?token=${token}`);
+        ws.onopen = () => resolve({ port: socketPort(ws), close: () => ws.close() });
+        ws.onerror = () => reject(new Error("no WebSocket to workerd"));
+      }),
+    close,
+  };
 }
 
 /** The ports a server gets: above 10080, the last one a browser refuses to open
@@ -765,8 +819,8 @@ async function runBrowser(app: HostApp, scenario: Scenario) {
 /**
  * The application's page for a person: `kind` node (the app runtime in this process,
  * core.host.node, its objects kept in data/serve-node: a restart keeps them), cellb (CellB on Node
- * over the Worker, data/serve-cellb) or browser (only the files: the tab runs CellB,
- * `?host=browser`).
+ * over the Worker, data/serve-cellb), workerd (the Worker on workerd, data/serve-workerd) or
+ * browser (only the files: the tab runs CellB, `?host=browser`).
  */
 export async function serve(app: HostApp, kind = "node", port = 8080): Promise<Server> {
   await app.buildWeb();
@@ -798,8 +852,12 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     await app.buildWorkerd({ devLogin: !invited });
     const data = `${app.root}data/serve-cellb`;
     ({ fetch: handler, connect } = await cellbHost(app, `${data}-project`, data, auth));
+  } else if (kind === "workerd") {
+    await app.buildWorkerd({ devLogin: !invited });
+    const data = `${app.root}data/serve-workerd`;
+    ({ fetch: handler, connect } = await workerdHost(app, data, auth ?? authVars()));
   } else if (kind !== "browser")
-    throw new Error(`Unknown page host "${kind}": node, cellb or browser`);
+    throw new Error(`Unknown page host "${kind}": node, workerd, cellb or browser`);
   const server = await servePage(app, port, handler, connect);
   console.log(`http://127.0.0.1:${port}/${kind === "browser" ? "?host=browser" : ""}`);
   if (invited && auth && kind !== "browser") {

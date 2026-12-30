@@ -37,7 +37,7 @@ import { createRequire, isBuiltin as isNodeBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AnyFragment } from "@statewalker/core.sdk";
+import { type AnyFragment, type ServerMethods, serverWorkflowsOf } from "@statewalker/core.sdk";
 import {
   archiveFile,
   archiveFiles,
@@ -64,7 +64,7 @@ import {
   unsharedImports,
   unversionedDependencies,
 } from "@statewalker/core.sdk/archive";
-import { rolldown } from "rolldown";
+import { type Plugin, rolldown } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
 import { esmExternalRequirePlugin } from "rolldown/plugins";
 import { isPageSpecifier, PAGE_SPECIFIERS } from "./page-modules.js";
@@ -392,6 +392,7 @@ export async function buildSharedModules(
     from: string | ((specifier: string) => string);
     /** More modules of the map, by their names: each one's file (a release's catalog). */
     entries?: Record<string, string>;
+    plugins?: Plugin[];
   },
 ): Promise<SharedModules> {
   const list = [...new Set(specifiers)].sort();
@@ -409,6 +410,7 @@ export async function buildSharedModules(
     logLevel: "silent",
     external: isBuiltin,
     resolve: { conditionNames: CONDITIONS, mainFields: ["module", "main"] },
+    plugins: options.plugins,
   });
   const modules: SharedModules["modules"] = {};
   const imports: SharedModules["imports"] = {};
@@ -555,6 +557,45 @@ export const RELEASE_SPECIFIERS = [
 /** The name of a release's compiled-in catalog in its map. */
 const RELEASE_CATALOG = "@statewalker/_release/catalog";
 
+/** The mark of a module that stands for a server part (`serverNames`). */
+const NAMES = "\0server-names:";
+
+/**
+ * The server parts `catalog` imports (`…/server`), each as the names of its methods and Workflows:
+ * the app runtime asks no more of a server part, which runs in an object of its own, from the
+ * Worker itself. A server part that this process cannot load (it names what only a Worker has) is
+ * left whole.
+ */
+function serverNames(catalog: string): Plugin {
+  return {
+    name: "server-names",
+    async resolveId(source, importer) {
+      if (importer !== catalog || !/\/server(\.[jt]s)?$/.test(source)) return null;
+      const resolved = await this.resolve(source, importer, { skipSelf: true });
+      return resolved && !resolved.external ? NAMES + resolved.id : null;
+    },
+    async load(id) {
+      if (!id.startsWith(NAMES)) return null;
+      const file = id.slice(NAMES.length);
+      const module = await import(pathToFileURL(file).href).catch(() => undefined);
+      const { server } = (module ?? {}) as { server?: ServerMethods };
+      if (!server) return `export * from ${JSON.stringify(file)};`;
+      const names = Object.keys(server).filter((n) => typeof server[n] === "function");
+      const workflows = serverWorkflowsOf(server).map((w) => w.name);
+      const sdk = await this.resolve("@statewalker/core.sdk", catalog);
+      return [
+        `import { defineServer } from ${JSON.stringify(sdk?.id)};`,
+        `const elsewhere = () => { throw new Error("A server part runs in its own object"); };`,
+        `export const server = defineServer({`,
+        ...names.map((n) => `  ${JSON.stringify(n)}: elsewhere,`),
+        `}, { workflows: {`,
+        ...workflows.map((n) => `  ${JSON.stringify(n)}: class {},`),
+        `} });`,
+      ].join("\n");
+    },
+  };
+}
+
 /**
  * The host release's runtime modules (core.host.workerd `RuntimeRelease`, statewalker/statewalker-root#982):
  * the map an app runtime's supervisor gives the runtime's code, one per repository version. It
@@ -573,6 +614,7 @@ export async function buildRuntimeRelease(options: {
   const shared = await buildSharedModules(specifiers, {
     from: options.from,
     entries: { [RELEASE_CATALOG]: resolve(options.catalog) },
+    plugins: [serverNames(resolve(options.catalog))],
   });
   return { modules: shared.modules, catalog: RELEASE_CATALOG, hash: shared.hash };
 }

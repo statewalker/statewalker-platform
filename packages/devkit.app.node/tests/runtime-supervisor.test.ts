@@ -14,7 +14,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { join } from "node:path";
 import type { BuiltArchive } from "@statewalker/core.host";
 import { afterAll, expect, test } from "vitest";
-import { type HostApp, runOnHost, type Scenario } from "../src/hosts/index.js";
+import { cellbHost, type HostApp, runOnHost, type Scenario } from "../src/hosts/index.js";
+import { devLogin, viaFetch } from "../src/hosts/kit.js";
 import { appBuilder, buildFragmentArchive, RELEASE_SPECIFIERS, readArchive } from "../src/index.js";
 import { changed } from "./archives.js";
 import { BUILTIN, catalog, supervisedApp } from "./fixtures/supervised-app/catalog.js";
@@ -283,3 +284,42 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
       repository: "",
     });
   }, 300_000);
+
+test("a runtime made before its application had a supervisor keeps what it stored", async () => {
+  const plainRoot = new URL("./fixtures/unsupervised-app/", import.meta.url).pathname;
+  const plain: HostApp = {
+    ...app,
+    root: plainRoot,
+    ...appBuilder({ root: plainRoot, catalog, fragmentFolder: () => root }),
+  };
+  const data = join(tmp, "moved");
+  /** `ask` on the application's Worker over the same data. */
+  const on = async (
+    its: HostApp,
+    ask: (api: (...call: unknown[]) => Promise<unknown>) => unknown,
+  ) => {
+    await its.buildWorkerd({ devLogin: true });
+    const host = await cellbHost(its, join(tmp, "moved-project"), data, { DEBUG_API: "1" });
+    const call = viaFetch(host.fetch, devLogin(host.fetch));
+    try {
+      return await ask((method, ...args) => call("runtime", RT, String(method), ...args));
+    } finally {
+      await host.close();
+    }
+  };
+  const stored = await on(plain, async (api) => {
+    await api("create", { id: RT, owner: "alice", application: supervisedApp.id });
+    await api("share", "bob", "viewer");
+    return api("dump");
+  });
+  expect(stored).toMatchObject({ config: { owner: "alice" } });
+  const known = ({ _wakes, ...rest }: Record<string, unknown>) => rest;
+  for (const start of ["the first", "a later"])
+    await on(app, async (api) => {
+      expect(await api("supervision"), start).toMatchObject({ supervised: true });
+      expect(await api("run", `${BUILTIN}/ping`, {})).toBe("built in");
+      expect(known((await api("dump")) as Record<string, unknown>)).toEqual(
+        known(stored as Record<string, unknown>),
+      );
+    });
+}, 120_000);
