@@ -6,6 +6,7 @@
 import {
   adapter,
   defineFragment,
+  Projects,
   provide,
   setting,
   settingsGroup,
@@ -13,14 +14,15 @@ import {
 } from "@statewalker/core.sdk";
 import { Build, Builder } from "@statewalker/fragment.build/api";
 import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
-import { Nature, ProjectFiles } from "@statewalker/system.files/api";
+import { Nature, ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { DATA_PANEL, DEFAULT_SECONDS, ID, SCRIPTS_PANEL, Scripts, type ScriptsApi } from "./api.js";
 import { commands } from "./commands.js";
+import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
 import { pipeline } from "./pipeline.js";
-import { Building, type BuildingApi, dataKey, projectKey } from "./scripts.js";
+import { Building, type BuildingApi, dataKey, deployOf, projectKey } from "./scripts.js";
 import type { server } from "./server.js";
 import { counting, views } from "./views.js";
 
@@ -38,13 +40,18 @@ const TIMES = [
 export default defineFragment({
   id: ID,
   title: "Scripts",
-  requires: [Build, L10n, Nature, ProjectFiles, Views, Workbench],
+  requires: [Build, L10n, Nature, ProjectFiles, ProjectManifests, Projects, Views, Workbench],
   bindings: { loader: true },
   client: { source: "../client/client.tsx", components: [SCRIPTS_PANEL, DATA_PANEL] },
   // the project's files, while its server part bundles them
   answer: answerLent,
   settings: { seconds: String(DEFAULT_SECONDS) },
-  start: ({ workspace }, f) => counting(workspace, (hear) => f.on(hear)),
+  start: (scope, f) => {
+    const stops = [counting(scope.workspace, (hear) => f.on(hear)), followCommits(scope)];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  },
   contributes: [
     adapter<ScriptsApi, typeof server>(Scripts, (f) => ({
       of: async (uri) => f.instance(await projectKey(uri)).server,
@@ -56,10 +63,14 @@ export default defineFragment({
       const runtime = f.asRuntime();
       return {
         storage: instanceStorage(runtime),
-        build: (uri) => async (files, scripts) => {
+        build: (uri, deploy) => async (files, scripts) => {
           const { server } = runtime.instance(await projectKey(uri));
-          return lend(files, (token) => server.build(uri, token, scripts));
+          const how = await deploy();
+          return lend(files, (token) => server.build(uri, token, scripts, how));
         },
+        versions: async (uri) => runtime.instance(await projectKey(uri)).server.versions(),
+        committed: async (uri, version, commit) =>
+          runtime.instance(await projectKey(uri)).server.committed(version, commit),
       };
     }),
     provide(Builder, {
@@ -70,7 +81,12 @@ export default defineFragment({
         return {
           ...BUILDER,
           storage,
-          pipeline: (target) => pipeline(target, build(target.project.uri)),
+          pipeline: (target) => {
+            const { uri } = target.project;
+            const deploy = async () =>
+              deployOf((await workspace.requireFor(Projects, undefined).of(uri))?.manifest);
+            return pipeline(target, build(uri, deploy));
+          },
         };
       },
     }),

@@ -10,6 +10,7 @@ import {
   Alert,
   AlertDescription,
   Button,
+  Checkbox,
   cn,
   Icon,
   NativeSelect,
@@ -21,6 +22,7 @@ import { useEffect, useId } from "react";
 import {
   DATA_PANEL,
   DATA_VIEW_PREFIX,
+  type Deploy,
   type RunState,
   SCRIPTS_PANEL,
   SCRIPTS_VIEW_PREFIX,
@@ -28,6 +30,7 @@ import {
   type ScriptRun,
   type ScriptRunDetails,
   type ScriptsHost,
+  type ScriptsVersion,
 } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
 import { DataPanel, usePage } from "./data.js";
@@ -38,6 +41,8 @@ interface Model {
   projects?: { uri: string; name: string }[] | null;
   project?: string | null;
   host?: ScriptsHost | null;
+  versions?: ScriptsVersion[] | null;
+  deploy?: Deploy | null;
   scripts?: Script[] | null;
   file?: string;
   runs?: ScriptRun[] | null;
@@ -151,6 +156,56 @@ function Run({ run, project, say }: { run: ScriptRunDetails; project: string; sa
   );
 }
 
+/** The versions: which runs, a way to another, and whether each save is put in use. */
+function Versions(props: {
+  versions: ScriptsVersion[];
+  deploy: Deploy;
+  say: Say;
+  act: (action: string, input: Record<string, unknown>) => void;
+}) {
+  const { versions, deploy, say, act } = props;
+  const save = useId();
+  return (
+    <>
+      <label htmlFor={save} className="flex items-center gap-2 px-2 pb-1">
+        <Checkbox
+          id={save}
+          checked={deploy === "save"}
+          onCheckedChange={(on) => act("deploy", { deploy: on === true ? "save" : "hand" })}
+        />
+        {say("versions.save")}
+      </label>
+      <ul
+        aria-label={say("versions.title")}
+        className="max-h-40 shrink-0 overflow-auto border-b pb-1"
+      >
+        {versions.map(({ id, at, commit, used }) => (
+          <li key={id} className="flex h-7 items-center gap-2 px-2" title={id}>
+            <span>{timeOf(at)}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
+              {commit ? (
+                <span title={say("versions.commit", { commit })}>{commit.slice(0, 7)}</span>
+              ) : null}
+            </span>
+            {used ? (
+              <span className="text-muted-foreground">{say("versions.used")}</span>
+            ) : (
+              <Button
+                size="xs"
+                variant="outline"
+                aria-label={`${say("versions.use")}: ${timeOf(at)}`}
+                onClick={() => act("use", { version: id })}
+              >
+                {say("versions.use")}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   const m = useModel(client, surfaceId) as Model;
   const say: Say = (key, params = {}) =>
@@ -164,6 +219,10 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   const projects = m.projects ?? [];
   const scripts = m.scripts ?? [];
   const runs = m.runs ?? [];
+  const versions = m.versions ?? [];
+  const deploy = m.deploy ?? "save";
+  const newest = versions[0];
+  const [open, setOpen] = useViewState<boolean>(surfaceId, "versions", false);
   const [inputs, setInputs] = useViewState<Record<string, string>>(surfaceId, "inputs", {});
   const key = `${project}/${file}`;
   const input = inputs[key] ?? "";
@@ -189,6 +248,14 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
           {say(`host.${host}`)}
         </p>
       )}
+      {newest && !newest.used && deploy === "hand" ? (
+        <div role="status" className="flex items-center gap-2 border-b px-2 py-1.5">
+          <span className="flex-1">{say("versions.newer")}</span>
+          <Button size="xs" onClick={() => act("use", { version: newest.id })}>
+            {say("versions.usenewest")}
+          </Button>
+        </div>
+      ) : null}
       {projects.length > 1 ? (
         <NativeSelect
           size="sm"
@@ -205,13 +272,25 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
         </NativeSelect>
       ) : null}
       {project ? (
-        <div className="px-2 py-1">
+        <div className="flex gap-1 px-2 py-1">
           <Button size="xs" variant="outline" onClick={() => act("data")}>
             <Icon name="database" plain />
             {say("view.data")}
           </Button>
+          {newest ? (
+            <Button
+              size="xs"
+              variant={open ? "secondary" : "outline"}
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              <Icon name="history" plain />
+              {say("versions.title")}
+            </Button>
+          ) : null}
         </div>
       ) : null}
+      {newest && open ? <Versions versions={versions} deploy={deploy} say={say} act={act} /> : null}
       {scripts.length ? (
         <ul aria-label={say("view.title")}>
           {scripts.map(({ file: name, uri, last }) => (

@@ -2,19 +2,41 @@
 // "Scripts" in the mount "w". esbuild runs as a WASM module where the tests run inside workerd.
 
 import { fragmentPackage, testApplication, testHost } from "@statewalker/core.host.node/testing";
-import { commandsOf, withServer } from "@statewalker/core.sdk";
+import { command, commandsOf, defineFragment, withServer } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import build from "@statewalker/fragment.build";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
+import git from "@statewalker/fragment.git";
+import { server as gitServer } from "@statewalker/fragment.git/server";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import * as api from "../src/api.js";
+import { Building } from "../src/scripts.js";
 
 export const SITE = "resource://w/tools";
+
+const TESTS = `${api.ID}.tests`;
+/** The commits of the project's versions as its instance keeps them, "" where none is known. */
+export const KeptCommits = declare(TESTS).command("kept-commits", {
+  title: "Kept Commits",
+  access: "read",
+  input: {},
+  output: s.object({ commits: s.array(s.string()) }),
+});
+const probe = defineFragment({
+  id: TESTS,
+  contributes: [
+    command(KeptCommits, async (ctx) => {
+      const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);
+      return { commits: versions.map((v) => v.commit ?? "") };
+    }),
+  ],
+});
 
 if (testHost !== "node") {
   const { default: wasmModule } = await import("esbuild-wasm/esbuild.wasm?module");
@@ -27,7 +49,15 @@ export async function start(
 ) {
   const scripts = await fragmentPackage(new URL("..", import.meta.url));
   const app = await testApplication(
-    [l10n, workbench, withServer(files, filesServer), withServer(build, buildServer), scripts],
+    [
+      l10n,
+      workbench,
+      withServer(files, filesServer),
+      withServer(build, buildServer),
+      withServer(git, gitServer),
+      scripts,
+      probe,
+    ],
     // created here, with a mount
     { owner: "alice", again: true, settings },
   );

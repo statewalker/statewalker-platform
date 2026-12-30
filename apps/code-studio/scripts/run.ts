@@ -303,7 +303,9 @@ export default ({ names }: Input) => {
   await greet(["Alice", "Bob"]);
   await greet([]);
   await run("org.statewalker.scripts/show", { project: "tools", file: "greet.ts" });
-  await page.locator('[data-panel^="scripts"]').getByText("Nobody to greet").first().waitFor();
+  const panel = page.locator('[data-panel^="scripts"]');
+  await panel.getByText("Nobody to greet").first().waitFor();
+  await panel.getByRole("button", { name: "Versions", exact: true }).click();
   await page.waitForTimeout(1000);
 };
 /** What a project's scripts keep: opened from their view, a table read by a click, a blob taken. */
