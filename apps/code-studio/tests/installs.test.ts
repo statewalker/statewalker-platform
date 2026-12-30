@@ -2,8 +2,8 @@
 // with no tool outside it: the sources of org.statewalker.hello are a project; the fragment builder
 // commits what it makes of them to a git repository of its own; the workspace's owner agrees, once,
 // to run its builds here, and its command answers; an edit builds again, and the new build answers
-// in its place, the data kept, with nobody asked. In a tab, a second fragment draws its own React
-// view. On workerd, CellB, Cloudflare (`wrangler dev`) and CellB in a browser tab, under the runtime's supervisor.
+// in its place, the data kept, with nobody asked. In a tab, a second fragment has a React view of its
+// own, which the page does not run. On workerd, CellB, Cloudflare (`wrangler dev`) and CellB in a browser tab, under the runtime's supervisor.
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { runOnHost } from "@statewalker/devkit.app.node/hosts";
@@ -76,7 +76,7 @@ test.each(["workerd", "cellb", "cloudflare", "browser"] as const)(
       expect((await here()).previous).toBeUndefined();
       expect(await api("archives")).toHaveLength(1);
 
-      // a view of its own, drawn by React in a page built without it, once the owner agreed to it
+      // a React view of its own is code that would run in the page: the page says why it is not shown
       if (!run.page) return;
       const shown = await fragmentProject(call, "shown", SHOWN);
       await shown.build();
@@ -87,9 +87,12 @@ test.each(["workerd", "cellb", "cloudflare", "browser"] as const)(
         .toContainEqual(expect.objectContaining({ id: "org.example.shown", development: true }));
       await open(`runtime=${RT}`);
       await api("run", "org.example.shown/show", {});
-      await page.getByText("shown v1, from the runtime half").waitFor();
-      await page.getByRole("button", { name: "Clicked 0" }).click();
-      await page.getByRole("button", { name: "Clicked 1" }).waitFor();
+      await page
+        .getByText(
+          "This application doesn't run the views of installed fragments (org.example.shown).",
+        )
+        .waitFor();
+      expect(await page.getByRole("button", { name: "Clicked 0" }).count()).toBe(0);
     });
   },
 );

@@ -35,9 +35,9 @@ export const { buildWorkerd, buildWeb, buildCloudflare, catalogFragments } = app
   root,
   catalog,
   fragmentFolder,
-  // it installs fragments while it runs, with their server parts and their own views
+  // it installs fragments while it runs, with their server parts. Their own React views would run in
+  // the page as the person signed in, so they stay off: `installedClients: true` turns them on
   runtimeRelease: { catalog: `${root}catalog.ts`, specifiers: APIS, servers: true },
-  installedClients: true,
   vendor: [
     // SQLite for CellB in a tab
     { from: "@sqlite.org/sqlite-wasm", files: /^sqlite3\.wasm$/, to: "." },

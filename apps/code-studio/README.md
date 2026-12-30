@@ -32,7 +32,7 @@ pick its builders: `index.html` at its root is a web page (client modules), and 
 
 ### Fragments installed while it runs
 
-The Fragments view (View, Fragments) lists what the workspace runs and installs more: fragments and applications from [git repositories](../../docs/reference/fragment-repositories.md), or built here from a project. An installed fragment can have a server part, workflows and React views of its own, and may import the `/api` of every fragment listed above.
+The Fragments view (View, Fragments) lists what the workspace runs and installs more: fragments and applications from [git repositories](../../docs/reference/fragment-repositories.md), or built here from a project. An installed fragment can have a server part, workflows and views made of the standard components, and may import the `/api` of every fragment listed above.
 
 | How it runs | Installing |
 | --- | --- |
@@ -41,7 +41,7 @@ The Fragments view (View, Fragments) lists what the workspace runs and installs 
 | On CellB on Node or Bun (`pnpm serve cellb`) | Only when the server is started with `STATEWALKER_INSTALLS=on`: installed code there [can read the server's files](../../docs/reference/run-time-loading.md#servers-where-installing-is-off) |
 | In a Node process (`pnpm serve`) | No: that host loads no code |
 
-**Install only what you trust.** An installed fragment reads and changes everything in its workspace. One with views of its own also runs in your page as you, so it reaches your other workspaces too. The view says so before you agree.
+**Install only what you trust.** An installed fragment reads and changes everything in its workspace. React views of its own are not run: that code would act in the page as you, in your other workspaces too. The page says so in their place, and the rest of the fragment works. `installedClients: true` in `scripts/build.ts` [turns them on](../../docs/reference/run-time-loading.md#views-of-installed-fragments).
 
 ### Its page
 
@@ -119,7 +119,7 @@ To make a fragment and run it here:
   8. In the browser only: the editor's tab, and the preview's frame showing "Hi, Alice and Bob!", the edit rebuilt. Then an edit typed in the editor runs in the preview by itself, one that does not build is said over the page, and its problem opens at its line. The icon of the synchronized folder opens its box.
 - `tests/code-studio.test.ts`: its fragments, its catalog with their translations, its layout, and the scenario on the Node host.
 - `tests/agents.test.ts`, on CellB on Node and on Bun, workerd, Cloudflare (`wrangler dev`) and CellB in a page (CellB on Node and workerd as it is, the others in CI's `apps` matrix; `AGENTS_HOSTS` names the hosts): the agent's turn on statewalker-ai's harness, with the owner's model and key; it writes `src/greet.ts` through `system.files/write` after the checkpoint "Before an agent run".
-- `tests/installs.test.ts`, on workerd, CellB on Node, Cloudflare (`wrangler dev`) and CellB in a page: `org.statewalker.hello` is built from a project here, runs once the owner agreed, and an edit replaces it. In the page, a second fragment draws a React view of its own.
+- `tests/installs.test.ts`, on workerd, CellB on Node, Cloudflare (`wrangler dev`) and CellB in a page: `org.statewalker.hello` is built from a project here, runs once the owner agreed, and an edit replaces it. In the page, the React view of a second fragment is not run.
 - `tests/repositories.test.ts`, on workerd, CellB on Node and CellB in a page: a fragment and what it needs come from two repositories, are updated, go back and leave; then an application of them.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page, with `esbuild.wasm` and TypeScript's libraries beside it.
 

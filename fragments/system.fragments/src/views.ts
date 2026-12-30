@@ -67,7 +67,7 @@ async function lineOf(ctx: Ctx, r: PlannedRelease) {
     page: page
       ? await ctx.t(
           "plan.page",
-          "Its own views run in your page as you: that code reaches all your workspaces, not only this one.",
+          "Where the application allows it, its own views run in your page as you: that code reaches all your workspaces, not only this one.",
         )
       : "",
     claims: network
