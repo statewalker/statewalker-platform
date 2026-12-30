@@ -151,7 +151,7 @@ await app.run(ExportBundle, { project: "notes", file: "resource://notes/new.bund
 await app.run(ImportBundle, { project: "resource://notes/copy", file }); // { imported: { created: ["main"], updated: [], diverged: [], kept: [] } }
 ```
 
-An import never loses a commit of the project's own: a branch only moves forward, and one with other commits on both sides stays, the bundle's beside it as `bundle/<branch>`, to be merged. A bundle is written and read a part at a time, never held whole. An import needs little memory whatever the bundle's size; an export of a large project needs more (about 110 MB above the process's own for a bundle of 145 MB), so export one on a host with more memory than a Durable Object's 128 MB.
+An import never loses a commit of the project's own: a branch only moves forward, and one with other commits on both sides stays, the bundle's beside it as `bundle/<branch>`, to be merged. A bundle is written and read a part at a time, never held whole: on workerd, one of 143 MB added about 50 MB to the process at the peak of its export and 90 MB at that of its import. Whether a deployed Durable Object keeps within its 128 MB with a repository of that size is not tested.
 
 An application includes it by listing `org.statewalker.git` in `Application.fragments`, beside `system.files`. Agents call `org_statewalker_git__status` once the owner grants them `.git`.
 

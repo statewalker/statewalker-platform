@@ -1,9 +1,8 @@
 // A project's history as one file, a git bundle, written and read by the server part
 // (statewalker/statewalker-platform#814). A bundle may be larger than the memory of its host (a
 // Durable Object has 128 MB), so none is ever held whole: its bytes go to the runtime half, and
-// come from it, a part at a time (./bundles.ts). A pack is imported within the limits for small
-// hosts; an exported one is written with the library's usual caches, whose limits its bundle command
-// does not take yet (statewalker/webrun-vcs#998).
+// come from it, a part at a time (./bundles.ts), and its pack is read and written within the limits
+// for small hosts.
 
 import { fail } from "@statewalker/core.sdk";
 import {
