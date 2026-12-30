@@ -3,7 +3,8 @@
 // files this half serves from the repository's objects, through the server part: nothing is copied
 // or checked out, and nobody may write in it. The mount says which folder it `shows` and that it
 // is read from its `.git`, so the runtime gives nobody more in it than they have there. It goes
-// when it is closed, when its repository is unmounted or moved, or after a day nobody read it.
+// when it is closed, when its repository is unmounted or moved, or, unread for a day, when the runtime
+// wakes or another version is opened.
 
 import {
   Access,
@@ -318,16 +319,12 @@ async function closeUnused(ctx: Ctx, kept?: string) {
       await runtime.run(Unmount, { name: mount.name, confirm: false });
 }
 
-/** As the runtime's own work, when it wakes and each hour it is awake. */
-export function closingUnused(ctx: Ctx): () => void {
-  const close = () =>
-    void closeUnused(ctx).catch((e) =>
-      console.error(`${ID}: the unused versions were not closed:`, e),
-    );
-  close();
-  const timer = setInterval(close, NOTED);
-  (timer as { unref?: () => void }).unref?.();
-  return () => clearInterval(timer);
+/** As the runtime's own work, when it wakes (and `open-version` does it too). No timer: one would
+ * keep the runtime awake, and a host that ends its process from ending. */
+export function closingUnused(ctx: Ctx): undefined {
+  void closeUnused(ctx).catch((e) =>
+    console.error(`${ID}: the unused versions were not closed:`, e),
+  );
 }
 
 const selectionOf = (ctx: Ctx) => ctx.workspace.getFor(FileSelection, ctx.caller);
