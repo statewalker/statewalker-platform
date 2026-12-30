@@ -2,6 +2,7 @@
 // the model of model.ts: a report of each shape, what is left out, what is told when documents
 // change, and a page a person has changed.
 
+import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { commandsOf, withServer } from "@statewalker/core.sdk";
 import buildRuntime from "@statewalker/fragment.build";
@@ -208,6 +209,19 @@ test("when its documents change it is outdated; made again it is replaced, one a
   await ended(third.job);
   expect(await read(uri)).toContain("My own words.");
   expect((await app.run(StatFile, { uri: third.uri })).exists).toBe(true);
+}, 60_000);
+
+test("an open view asks again when a file changes, and when a report is made", async () => {
+  const { app, c, write, make } = await start();
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await c.showReports({});
+  await tab.until(() => tab.model(surfaceId)?.rev);
+  const { rev } = tab.model(surfaceId);
+  await write("papers/bank.txt", "Anna paid 400 euros on 2026-05-02.\n");
+  await tab.until(() => tab.model(surfaceId).rev !== rev);
+  const { rev: read } = tab.model(surfaceId);
+  await make("table");
+  await tab.until(() => tab.model(surfaceId).rev !== read);
 }, 60_000);
 
 test("a project's own recipe; one stopped; what is refused", async () => {

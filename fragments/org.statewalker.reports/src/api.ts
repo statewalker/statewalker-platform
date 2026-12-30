@@ -5,7 +5,10 @@
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.reports";
-const { adapter, command, key } = declare(ID);
+const { adapter, change, command, key } = declare(ID);
+
+/** A file a report may rest on changed, or a report's job began or ended. */
+export const ReportsChanged = change("reports-changed");
 
 /** How the name of a recipe's file ends: a project adds its own. */
 export const RECIPE_SUFFIX = ".recipe.md";
