@@ -13,6 +13,7 @@ import {
   type ChatsApi,
   ChatsChanged,
   type FoundSession,
+  type Rests,
   type SessionEvent,
 } from "./api.js";
 import { passageOf } from "./find.js";
@@ -26,6 +27,9 @@ const Session = s.object({
   created: s.number(),
   updated: s.number(),
   about: s.optional(s.string()),
+  rests: s.optional(
+    s.object({ collection: s.string(), title: s.string(), without: s.array(s.string()) }),
+  ),
   own: s.optional(s.literal(true)),
 });
 
@@ -84,6 +88,14 @@ const methods = {
     sessionsOf(ctx, user).find((s) => s.id === id) ?? null,
   rename: (ctx, user: string, id: string, title: string, now: number): ChatSession => {
     const session = { ...found(ctx, user, id), title, updated: now };
+    save(ctx, user, session);
+    ctx.emit(changed(ChatsChanged, { user, id }));
+    return session;
+  },
+  /** What it rests on; null: every document. It is no message: its place in the list stays. */
+  rest: (ctx, user: string, id: string, rests: Rests | null): ChatSession => {
+    const { rests: _, ...bare } = found(ctx, user, id);
+    const session = rests ? { ...bare, rests } : bare;
     save(ctx, user, session);
     ctx.emit(changed(ChatsChanged, { user, id }));
     return session;

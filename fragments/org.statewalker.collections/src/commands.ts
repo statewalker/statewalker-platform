@@ -1,0 +1,135 @@
+// The commands of the collections. Each reads and writes as its caller, through the files
+// fragment's commands: who may not read a collection's file has no such collection, and a document
+// they may not read is not named to them.
+
+import { type Ctx, childUri, command, fail, isFail, Views } from "@statewalker/core.sdk";
+import { FindFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  ChangeCollection,
+  COLLECTIONS_TYPE,
+  type Collection,
+  collectionsView,
+  FOLDER,
+  GetCollection,
+  ListCollections,
+  ListDocuments,
+  MAX_FILES,
+  MakeCollection,
+  ShowCollections,
+  SUFFIX,
+} from "./api.js";
+import { fileName, type Held, parsed, pathOf, written } from "./collection.js";
+import { documentsOf, withStates } from "./documents.js";
+
+/** The collection whose file is `uri`; "not-found" or "not-a-collection" when it is none. */
+async function readOne(
+  ctx: Ctx,
+  uri: string,
+): Promise<Collection | "not-found" | "not-a-collection"> {
+  let text: string | undefined;
+  try {
+    // none there, or none that they may read
+    if (!(await ctx.runtime.run(StatFile, { uri })).exists) return "not-found";
+    ({ text } = await ctx.runtime.run(ReadFile, { uri }));
+  } catch (e) {
+    if (isFail(e, StatFile, "bad-uri")) return "not-found";
+    if (isFail(e, ReadFile, "not-a-file")) return "not-a-collection";
+    throw e;
+  }
+  const held = uri.endsWith(SUFFIX) ? parsed(text ?? "") : undefined;
+  return held ? { uri, ...held } : "not-a-collection";
+}
+
+const theOne = async (
+  ctx: Ctx,
+  token: typeof GetCollection | typeof ListDocuments | typeof ChangeCollection,
+  collection: string,
+): Promise<Collection> => {
+  const one = await readOne(ctx, collection);
+  return typeof one === "string" ? fail(token, one, { collection }) : one;
+};
+
+/** The paths as they are kept, each once; `refuse` one that names no project. */
+const paths = (files: string[], refuse: (file: string) => never) => [
+  ...new Set(files.map((file) => pathOf(file) ?? refuse(file))),
+];
+
+const write = (ctx: Ctx, uri: string, held: Held) =>
+  ctx.runtime.run(WriteFile, { uri, text: written(held) });
+
+/** The address of what `path` names, up to its first mask. */
+function addressOf(path: string): string {
+  const parts = path.replace(/^!/, "").split("/");
+  const mask = parts.findIndex((part) => /[*?]/.test(part));
+  const [root = "", ...rest] = mask < 0 ? parts : parts.slice(0, mask);
+  return childUri(`resource://${root}`, rest.join("/"));
+}
+
+export const commands = () => [
+  command(MakeCollection, async (ctx, { title, files, folder }) => {
+    const notMade = (file: string) => fail(MakeCollection, "not-a-path", { file });
+    const held = { title: title.trim(), files: paths(files, notMade) };
+    const first = held.files.find((file) => !file.startsWith("!"));
+    if (!folder && !first) return notMade(files[0] ?? "");
+    let into = folder?.replace(/\/+$/, "");
+    if (!into) {
+      const at = addressOf(first as string);
+      try {
+        const { mount } = ctx.workspace.resource(at);
+        into = childUri(ctx.workspace.projectOf(at)?.root ?? mount.root, FOLDER);
+      } catch {
+        return notMade(first as string);
+      }
+    }
+    const uri = childUri(into, fileName(held.title));
+    if ((await ctx.runtime.run(StatFile, { uri })).exists)
+      return fail(MakeCollection, "exists", { uri });
+    await write(ctx, uri, held);
+    return { uri, ...held };
+  }),
+
+  command(ListCollections, async (ctx) => {
+    const { projects } = await ctx.runtime.run(FindFiles, {});
+    const files = projects.flatMap(({ uri, paths }) =>
+      paths.filter((path) => path.endsWith(SUFFIX)).map((path) => childUri(uri, path)),
+    );
+    const all = await Promise.all(files.map((uri) => readOne(ctx, uri).catch(() => "not-found")));
+    return {
+      collections: all
+        .filter((one): one is Collection => typeof one !== "string")
+        .sort((a, b) => a.title.localeCompare(b.title) || a.uri.localeCompare(b.uri)),
+    };
+  }),
+
+  command(GetCollection, (ctx, { collection }) => theOne(ctx, GetCollection, collection)),
+
+  command(ListDocuments, async (ctx, { collection: uri }) => {
+    const collection = await theOne(ctx, ListDocuments, uri);
+    const { found, partial } = await documentsOf(ctx, collection.files);
+    return { collection, documents: await withStates(ctx, found), partial };
+  }),
+
+  command(ChangeCollection, async (ctx, { collection: uri, title, add = [], remove = [] }) => {
+    const { uri: _, ...now } = await theOne(ctx, ChangeCollection, uri);
+    const refuse = (file: string) => fail(ChangeCollection, "not-a-path", { file });
+    const gone = new Set(paths(remove, refuse));
+    const files = [...new Set([...now.files.filter((f) => !gone.has(f)), ...paths(add, refuse)])];
+    if (files.length > MAX_FILES) return fail(ChangeCollection, "too-many", { most: MAX_FILES });
+    const next = { title: title?.trim() ?? now.title, files };
+    await write(ctx, uri, next);
+    return { uri, ...next };
+  }),
+
+  command(
+    ShowCollections,
+    async (ctx) => {
+      const user = ctx.caller ? (ctx.runtime.principal().user ?? "") : "";
+      return {
+        surfaceId: await ctx
+          .get(Views)
+          .open({ id: collectionsView(user), type: COLLECTIONS_TYPE, params: { user } }),
+      };
+    },
+    { menu: { menu: "view", group: "assistant", order: 2, icon: "library" } },
+  ),
+];

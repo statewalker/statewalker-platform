@@ -9,11 +9,12 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `new` | New Chat | write |  |  |
+| `new` | New Chat | write |  | `no-collection`, `too-many` |
+| `rest-on` | Choose the Documents of the Chat | write |  | `not-found`, `no-collection`, `too-many` |
 | `last` | Last Chat | read |  |  |
 | `list` | Chats | read |  |  |
 | `find` | Find in Chats | read |  |  |
-| `send` | Send to the Chat | write |  | `not-found`, `empty`, `unavailable` |
+| `send` | Send to the Chat | write |  | `not-found`, `empty`, `no-collection`, `too-many`, `unavailable` |
 | `stop` | Stop the Chat | write |  | `not-found` |
 | `find-files` | Find a File to Name | read |  |  |
 | `history` | Chat History | read |  | `not-found` |
@@ -40,6 +41,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | `org.statewalker.chat/chats` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
+| `org.statewalker.assistant/plugin` | workspace | any |  |
 
 **Settings**
 
@@ -49,7 +51,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 **Halves**
 
-- Server part (its fragment instance): `list`, `search`, `create`, `get`, `find`, `rename`, `remove`, `events`, `adopt`, `append`.
+- Server part (its fragment instance): `list`, `search`, `create`, `get`, `find`, `rename`, `rest`, `remove`, `events`, `adopt`, `append`.
 - Client half (`../client/client.tsx`): the components `ChatSession`, `ChatSessions`.
 
 **Requires**
@@ -67,6 +69,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 - A tool's call is one folded line: the command's title and what it was asked. Unfolded, it shows what the command answered, drawn by that command's result view (`resultView`: the search's hits, a wiki's answer with its sources) or as a plain table, in a slot of the session's view (`ShowAnswer`, `{ view, call }`). The answer is the one the agent got; the command does not run again. A call that failed shows why. Folding it closes the view. Calls stored before their data was kept show their text.
 - An empty session offers the assistant's `FirstQuestions` as buttons; one that is clicked is sent as if typed. They are asked when the session is opened, as its member.
 - A turn streams into its session's view while it runs: `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events. Its Stop button runs the command `StopSession` (`{ id }`), which ends that session's turn alone (the assistant's `StopTurn` with the session's thread) and keeps what the turn added so far; it is no action of the view, whose actions run one at a time and would wait for `send`.
+- A chat may rest on a collection of documents (`org.statewalker.collections`, where the application has it): `NewSession` takes a `collection` (its file's URI), and `RestOn` (`{ id, collection?, without? }`) chooses it later, leaves out some of its documents (`<project>/<path>`), or goes back to every document. Over the composer the session's view says which, and lists the collections and the documents of the chosen one, each to check or uncheck. It holds from the next message on. The collection is read again at each turn, as the member, and the turn is given its files (`RunTurn`'s `within`): the agent's search, file tools, shell and commands find no other document, by its rights and not by an instruction. The files a message can name (`FindFiles` with the session's `id`) are held to it too. No collection's file is among them, so the agent can't choose what its next turn is held to. When a chat is held to less than before (it read freely, or another collection), it starts anew for the agent: what it read before is not carried over, though it stays in the view. When the collection is gone, or can no longer be read, `SendMessage` fails `no-collection` and nothing is sent; 200 paths or more, those left out included, fail `too-many`.
 - `PageChat` (`page`, `{ about? }`) opens the caller's own conversation about a file, to show in its page: a `view` block of a Markdown text names it (without `about`, the file is the page it stands in), and the setting `under-pages` (off) shows one under every file, in the slot `BELOW_FILE` of its editor. The view is there before the session is: its first message makes one (`about` in `ListSessions`), listed like the others; deleting it starts the conversation over. The agent is told which file the page is and reads it with its own tools, as the member. A member who only reads the workspace sees the box but can't send. A page that is renamed gets another conversation; the old one stays in the list.
 - The server part (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's sessions and each one's last 500 events across the runtime's sleep; its methods are checked against `ChatsApi` (`ServerOf<ChatsApi>`), and the `Chats` adapter forwards to them (`forward(...)`).
 - `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.sdk/schema`), its schemas core.sdk's builders; `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
@@ -74,7 +77,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 ## Requires
 
-- `@statewalker/fragment.assistant` (`RunTurn`, `StopTurn`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`. The assistant in turn needs `system.agents` and `system.workbench`. `@statewalker/system.files` (`ProjectFiles`) when the application has it: without it no file can be named.
+- `@statewalker/fragment.assistant` (`RunTurn`, `StopTurn`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`. The assistant in turn needs `system.agents` and `system.workbench`. `@statewalker/system.files` (`ProjectFiles`) when the application has it: without it no file can be named. `@statewalker/fragment.collections` (its commands) when the application has it: without it a chat rests on every document.
 - `@statewalker/core.sdk`; for the client half `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react`.
 
 ## Use
@@ -113,9 +116,9 @@ Its tests pair its halves by its package's entries and take its version from `pa
 
 ## Test
 
-- `tests/app.test.ts`, on its own test application on plain Node (the fragment, the assistant, `system.agents`, `system.l10n` and `system.workbench`), through its commands: sessions created, kept apart and kept across a sleep, a turn saying why no agents run; renamed and deleted, and not agents' tools; the Sessions view and a session's view showing that reason; a session's view brought to the front; each member's own sessions. Turns on the harness (each session its thread, compaction, the wiki's tools) are in `apps/chat/tests/agents.test.ts`, on CellB.
+- `tests/app.test.ts`, on its own test application on plain Node (the fragment, the assistant, `system.agents`, `system.l10n` and `system.workbench`), through its commands: sessions created, kept apart and kept across a sleep, a turn saying why no agents run; renamed and deleted, and not agents' tools; the Sessions view and a session's view showing that reason; a session's view brought to the front; each member's own sessions; a chat held to a collection, without the documents left out, and refused when it is gone. Turns on the harness (each session its thread, compaction, the wiki's tools) are in `apps/chat/tests/agents.test.ts`, on CellB.
 - `tests/contract.test.ts`: the fragment and its api, no agent exposure, the assistant's turn required, a session named by its first message; its tokens byte for byte those of the API before `declare(ID)` (`tests/fixtures/api-before.json`); the runtime half alone has no server part and no version, and its package pairs it with both.
-- `tests/client.test.tsx`: the client half in jsdom.
+- `tests/client.test.tsx`: the client half in jsdom; `tests/rests.test.tsx`: the choice of the documents a chat rests on.
 
 Its language, with its sidecar, runs in `apps/chat/tests/chat.test.ts`. All on Node: `pnpm test`.
 
@@ -124,6 +127,6 @@ Its language, with its sidecar, runs in `apps/chat/tests/chat.test.ts`. All on N
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.markdown`](../org.statewalker.markdown), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.markdown`](../org.statewalker.markdown), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

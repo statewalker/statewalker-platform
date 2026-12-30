@@ -23,11 +23,24 @@ export interface Asked {
   model: string;
 }
 
+/** A turn's: also the conversation whose harness workspace it runs in, when it has its own. */
+export interface AskedInTurn extends Asked {
+  own?: string;
+}
+
 export const ledgerState = {
   /** `<day>/<user>/<fragment>/<model>`, each URI-encoded. */
   spent: s.map(s.object(use)),
   /** The turns followed now, by id: whose they are, and what is counted of them. */
-  counting: s.map(s.object({ user: s.string(), for: s.string(), model: s.string(), ...use })),
+  counting: s.map(
+    s.object({
+      user: s.string(),
+      for: s.string(),
+      model: s.string(),
+      own: s.optional(s.string()),
+      ...use,
+    }),
+  ),
 };
 type Ctx = Pick<ServerContext<typeof ledgerState>, "state" | "emit">;
 
@@ -56,7 +69,7 @@ export function add({ state }: Pick<Ctx, "state">, asked: Asked, more: ModelUse)
 }
 
 /** Begins to count a turn: nothing of it is counted yet. */
-export function begin({ state }: Ctx, turn: string, asked: Asked): void {
+export function begin({ state }: Ctx, turn: string, asked: AskedInTurn): void {
   const counting = state.map("counting");
   if (!counting.get(turn)) counting.put(turn, { ...asked, ...NONE });
 }
@@ -67,7 +80,7 @@ export function follow(ctx: Ctx, turn: string, total: ModelUse, ended: boolean):
   const counting = ctx.state.map("counting");
   const kept = counting.get(turn);
   if (!kept) return false;
-  const { user, for: by, model, ...before } = kept;
+  const { user, for: by, model, own, ...before } = kept;
   const asked = { user, for: by, model };
   const added = add(
     ctx,
@@ -75,16 +88,18 @@ export function follow(ctx: Ctx, turn: string, total: ModelUse, ended: boolean):
     combine(total, before, (a, b) => Math.max(0, a - b)),
   );
   if (ended) counting.delete(turn);
-  else if (added) counting.put(turn, { ...asked, ...combine(total, before, Math.max) });
+  else if (added)
+    counting.put(turn, { ...asked, ...(own ? { own } : {}), ...combine(total, before, Math.max) });
   return added;
 }
 
-/** The turns of `user` still counted: also those nobody follows any more. */
-export const begun = ({ state }: Ctx, user: string): string[] =>
+/** The turns of `user` still counted, in the harness workspace of `own`: also those nobody follows
+ * any more. */
+export const begun = ({ state }: Ctx, user: string, own?: string): string[] =>
   state
     .map("counting")
     .list()
-    .flatMap(([turn, t]) => (t.user === user ? [turn] : []));
+    .flatMap(([turn, t]) => (t.user === user && t.own === own ? [turn] : []));
 
 /** The lines of `month`, oldest first. */
 export const linesOf = ({ state }: Pick<Ctx, "state">, month: string): UsageLine[] =>

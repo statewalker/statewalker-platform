@@ -23,6 +23,17 @@ export interface Unsent {
 export const ID = "org.statewalker.chat";
 const { command, adapter, change, key } = declare(ID);
 
+const RestsSchema = s.object({
+  collection: s.string({ description: "The collection: its file's URI" }),
+  title: s.string({ description: "The collection's title when it was chosen" }),
+  without: s.array(s.string(), {
+    description: "Its documents that this chat leaves out: <project>/<path>",
+  }),
+});
+/** The documents a session rests on: the agent finds and reads no others, by its rights
+ * (statewalker/statewalker-root#1195). */
+export type Rests = Infer<typeof RestsSchema>;
+
 const SessionSchema = s.object({
   id: s.string({ description: "The session's id" }),
   title: s.string({ description: "Its title (empty until its first message)" }),
@@ -31,6 +42,7 @@ const SessionSchema = s.object({
   about: s.optional(
     s.string({ description: "The file it is about, whose page it is shown in: its resource URI" }),
   ),
+  rests: s.optional(RestsSchema),
   own: s.optional(
     s.literal(true, { description: "The conversation the assistant had before there were chats" }),
   ),
@@ -45,6 +57,19 @@ const Id = s.string({ description: "The session's id (from list)" });
 const Surface = s.object({ surfaceId: s.string({ description: "The view's surface" }) });
 /** No session of the caller's with that id (another member's is not theirs). */
 const NotFound = s.object({ id: s.string() }, { description: 'No session "{id}"' });
+/** The collection is gone, or its member may no longer read it: nothing is asked of all the
+ * documents instead. */
+const NoCollection = s.object(
+  { collection: s.string() },
+  {
+    description:
+      "The collection of this chat can't be read: {collection}. Choose another, or all documents",
+  },
+);
+const TooMany = s.object(
+  {},
+  { description: "Too many documents are left out one by one: change the collection instead" },
+);
 
 // a record of schemas is a strict object: `{ id: Id }` takes `id` and nothing else
 
@@ -53,11 +78,35 @@ export const NewSession = command("new", {
   title: "New Chat",
   input: {
     title: s.optional(s.string({ description: "Its title; none: its first message's" })),
+    collection: s.optional(
+      s.string({
+        description: "The collection it rests on (its file's URI); none: every document",
+      }),
+    ),
   },
   output: s.object({
     id: s.string({ description: "The new session's id" }),
     surfaceId: s.string({ description: "Its view's surface" }),
   }),
+  errors: { "no-collection": NoCollection, "too-many": TooMany },
+});
+/** Chooses what a session rests on from its next message on: a collection, without some of its
+ * documents, or every document the caller's agent may read. */
+export const RestOn = command("rest-on", {
+  title: "Choose the Documents of the Chat",
+  input: {
+    id: Id,
+    collection: s.optional(
+      s.string({ description: "The collection (its file's URI); every document when absent" }),
+    ),
+    without: s.optional(
+      s.array(s.string(), {
+        description: "Its documents to leave out: <project>/<path>, as its list names them",
+      }),
+    ),
+  },
+  output: SessionSchema,
+  errors: { "not-found": NotFound, "no-collection": NoCollection, "too-many": TooMany },
 });
 /** The sessions, the last changed first. */
 export const ListSessions = command("list", {
@@ -99,6 +148,8 @@ export const SendMessage = command("send", {
   errors: {
     "not-found": NotFound,
     empty: s.object({}, { description: "Nothing to send" }),
+    "no-collection": NoCollection,
+    "too-many": TooMany,
     // the assistant's turn, where no agents run (plain Node, no model chosen): why
     unavailable: s.object({ reason: s.string() }, { description: "{reason}" }),
   },
@@ -116,7 +167,10 @@ export const StopSession = command("stop", {
 export const FindFiles = command("find-files", {
   title: "Find a File to Name",
   access: "read",
-  input: { query: s.string({ description: "A part of the name; empty, the topmost" }) },
+  input: {
+    query: s.string({ description: "A part of the name; empty, the topmost" }),
+    id: s.optional(s.string({ description: "The session: only of the documents it rests on" })),
+  },
   output: s.object({
     files: s.array(
       s.object({
@@ -222,6 +276,8 @@ export interface ChatsApi {
   /** A member's session; null for none of theirs with that id. */
   find(user: string, id: string): Promise<ChatSession | null>;
   rename(user: string, id: string, title: string, now: number): Promise<ChatSession>;
+  /** What a member's session rests on; null: every document. */
+  rest(user: string, id: string, rests: Rests | null): Promise<ChatSession>;
   remove(user: string, id: string): Promise<void>;
   events(user: string, id: string): Promise<SessionEvent[]>;
   /** Adds `events` to the member's `own` session, made when there is none; those it holds already

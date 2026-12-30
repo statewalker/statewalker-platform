@@ -12,6 +12,7 @@ import {
   Settings,
   Views,
 } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -188,7 +189,7 @@ export default defineFragment({
         ...(range ? { range } : {}),
         ...(build ? { build } : {}),
         reason: reason.trim(),
-        by: who ? [who.user, who.agent].filter(Boolean).join(" · ") : "",
+        by: who ? [who.user, who.agent && agentOf(who.agent).name].filter(Boolean).join(" · ") : "",
         at: Date.now(),
       });
       tell(ctx);

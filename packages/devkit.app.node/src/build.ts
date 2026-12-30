@@ -43,6 +43,7 @@
 
 import { execFileSync } from "node:child_process";
 import {
+  appendFileSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -160,7 +161,18 @@ async function bundle(
   });
   await build.write({ file, format: "esm", codeSplitting: false });
   await build.close();
+  appendFileSync(file, `${NO_MAP}\n`);
 }
+
+/** The bundle's own source map, an empty one, on its last line. A Worker may hold code that writes
+ * such a line (a TypeScript compiler, a bundler), and `wrangler dev` takes the file's last one for
+ * the file's map: it ended, on the first error thrown in the Worker, for it could not read it. */
+const NO_MAP = [
+  // in two parts: this file holds no such line either
+  "//# source",
+  "MappingURL=data:application/json;base64,",
+  btoa(JSON.stringify({ version: 3, sources: [], names: [], mappings: "" })),
+].join("");
 
 /** The files a fragment declares, copied; a declared file missing, or a file not declared,
  * fails the build (the runtime knows only the declared ones). */
