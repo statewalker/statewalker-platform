@@ -11,17 +11,24 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ListRuns,
   ListScripts,
+  ListVersions,
   ReadRun,
+  RemoveSchedule,
   SCRIPTS_PANEL,
   SCRIPTS_TYPE,
   ScriptsChanged,
+  SetDeploy,
+  SetSchedule,
+  ShowData,
   StopRun,
   scriptsView,
+  UseVersion,
 } from "./api.js";
-import { scriptProjects, startAlone } from "./commands.js";
+import { scriptProjects, startAlone, whose } from "./commands.js";
 import { TEXTS } from "./texts.js";
 
 /** How often the scripts moved since the runtime woke, by workspace: the open views are read again
@@ -32,6 +39,9 @@ const moves = new WeakMap<Workspace, number>();
 export const counting = (workspace: Workspace, on: (hear: () => void) => () => void) =>
   on(() => moves.set(workspace, (moves.get(workspace) ?? 0) + 1));
 
+/** How often they moved so far. */
+export const movesOf = (workspace: Workspace): number => moves.get(workspace) ?? 0;
+
 /** What the view shows: a project, one of its scripts, one of that script's runs. */
 interface Shown {
   project?: string;
@@ -39,7 +49,7 @@ interface Shown {
   run?: string;
 }
 
-async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
+export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
   return Object.fromEntries(
     await Promise.all(
       Object.entries(TEXTS).map(async ([k, english]) => [k, await ctx.t(k, english)] as const),
@@ -52,17 +62,24 @@ async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> 
   const run = ctx.runtime.run.bind(ctx.runtime);
   const projects = (await scriptProjects(ctx)).map(({ uri, name }) => ({ uri, name }));
   const project = (projects.find((p) => p.uri === shown.project) ?? projects[0])?.uri;
-  const none = { projects, project: "", scripts: [], runs: [], file: "", run: null, host: "on" };
+  const none = {
+    ...{ projects, project: "", scripts: [], runs: [], file: "", run: null, host: "on" },
+    ...{ versions: [], deploy: "save", schedules: [] },
+  };
   if (!project) return none;
-  const { host, scripts } = await run(ListScripts, { project });
+  const { host, scripts, schedules } = await run(ListScripts, { project });
+  const { versions, deploy } = await run(ListVersions, { project });
   const file = (scripts.find((s) => s.file === shown.file) ?? scripts[0])?.file;
-  if (!file) return { ...none, project, host };
+  if (!file) return { ...none, project, host, versions, deploy };
   const { runs } = await run(ListRuns, { project, file, limit: 20 });
   const id = (runs.find((r) => r.id === shown.run) ?? runs[0])?.id;
   return {
     projects,
     project,
     host,
+    versions,
+    deploy,
+    schedules,
     scripts,
     file,
     runs,
@@ -84,9 +101,11 @@ export async function showScripts(
   return surfaceId;
 }
 
-type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
+export type ActionContext = Parameters<
+  NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]
+>[0];
 
-const word = (value: unknown): string | undefined =>
+export const word = (value: unknown): string | undefined =>
   typeof value === "string" && value ? value : undefined;
 
 /** What a person typed: JSON, else the text as it is; nothing for nothing. */
@@ -133,6 +152,9 @@ export const views = (): Contribution[] => {
         "projects",
         "project",
         "host",
+        "versions",
+        "deploy",
+        "schedules",
         "scripts",
         "file",
         "runs",
@@ -144,7 +166,7 @@ export const views = (): Contribution[] => {
         const labels = await labelsOf(ctx);
         object.data.labels = labels;
         object.data.title = labels["view.title"];
-        object.data.stale = moves.get(ctx.workspace) ?? 0;
+        object.data.stale = movesOf(ctx.workspace);
       },
       components: () => [{ id: "root", component: SCRIPTS_PANEL }],
       actions: {
@@ -161,6 +183,41 @@ export const views = (): Contribution[] => {
         }),
         stop: acting(async (ctx, shown) => {
           await ctx.runtime.run(StopRun, { project: shown.project, run: shown.run ?? "" });
+          return shown;
+        }),
+        use: acting(async (ctx, shown, { version }) => {
+          await ctx.runtime.run(UseVersion, { project: shown.project, version: String(version) });
+          return shown;
+        }),
+        deploy: acting(async (ctx, shown, { deploy }) => {
+          await ctx.runtime.run(SetDeploy, {
+            project: shown.project,
+            deploy: deploy === "hand" ? "hand" : "save",
+          });
+          return shown;
+        }),
+        /** Gives the script shown a schedule and turns it on, or turns the one it has on or off. */
+        schedule: acting(async (ctx, shown, { every, timeZone, on }) => {
+          await ctx.runtime.run(SetSchedule, {
+            project: shown.project,
+            file: shown.file ?? "",
+            ...(typeof every === "string" && { every }),
+            ...(typeof timeZone === "string" && { timeZone }),
+            on: on !== false,
+          });
+          return shown;
+        }),
+        unschedule: acting(async (ctx, shown) => {
+          await ctx.runtime.run(RemoveSchedule, {
+            project: shown.project,
+            file: shown.file ?? "",
+          });
+          return shown;
+        }),
+        /** Opens the Data view of the project shown. */
+        data: acting(async (ctx, shown) => {
+          const { surfaceId } = await ctx.runtime.run(ShowData, { project: shown.project });
+          ctx.get(Workbench).focus(surfaceId, { user: whose(ctx) });
           return shown;
         }),
       },

@@ -89,6 +89,25 @@ export interface AgentTool {
   ): Promise<{ output: string; isError?: boolean }>;
 }
 
+/** One run of a command of the shell's. */
+export interface AgentShellRun {
+  /** The words after its name. */
+  args: string[];
+  /** What is piped into it. */
+  stdin?: string;
+  /** The shell's folder: `/<project>/…`. */
+  cwd: string;
+}
+
+/** A command of the agent's `bash` tool that the runtime runs (statewalker/statewalker-root#1190):
+ * its output pipes into the shell's others. It runs in the runtime's realm and decides itself
+ * whether it may: the gate sees the `bash` call alone. */
+export interface AgentShellCommand {
+  /** Letters, digits, `.`, `_` and `-`; a name the shell has already is left out. */
+  name: string;
+  run(run: AgentShellRun): Promise<{ stdout?: string; stderr?: string; exitCode?: number }>;
+}
+
 /** The rule for one tool call: nothing (or allow) leaves it to the harness. */
 export type AgentRule =
   | { decision: "allow" }
@@ -116,6 +135,8 @@ export interface AgentApproval {
  * its tools, its rules, its run hooks and its instructions, and who answers its approvals. */
 export interface AgentTurnHost {
   tools?(): Promise<AgentTool[]>;
+  /** The runtime's commands of the agent's shell. */
+  commands?(): Promise<AgentShellCommand[]>;
   gate?(call: AgentCall): Promise<AgentRule | undefined>;
   /** Once before the turn's first tool call; a throw refuses that call with its message. */
   beforeTools?(): Promise<void>;

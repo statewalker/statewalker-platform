@@ -11,27 +11,46 @@ import {
   fail,
   isFailed,
   type ProjectData,
+  type ProjectManifest,
   Projects,
   pathIn,
+  toBase64,
   Views,
 } from "@statewalker/core.sdk";
+import { ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
-  DEFAULT_SECONDS,
+  ChangeData,
+  DeleteBlob,
+  EraseData,
   ID,
+  ListData,
   ListRuns,
   ListScripts,
+  ListVersions,
+  QueryData,
+  ReadBlob,
   ReadRun,
+  RemoveSchedule,
   RunFile,
   RunScript,
   type ScriptRunDetails,
   Scripts,
+  SetDeploy,
+  SetSchedule,
+  ShowData,
   ShowScripts,
   StopRun,
+  UseVersion,
 } from "./api.js";
+import { lookForCommit } from "./commits.js";
+import { showData } from "./data-view.js";
+import { followSchedules, seconds } from "./following.js";
+import { nextRun, withSchedule } from "./schedules.js";
+import { deployOf } from "./scripts.js";
 import { showScripts } from "./views.js";
 
-const whose = (ctx: Ctx) =>
+export const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
 const as = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
@@ -51,10 +70,7 @@ export async function chosen(ctx: Ctx, name?: string): Promise<ProjectData | und
     const wanted = name.replace(/\/+$/, "");
     return all.find((p) => p.uri === wanted) ?? all.find((p) => p.name === wanted);
   }
-  const { registry } = ctx.workspace;
-  const at = registry.has(Workbench.id)
-    ? ctx.workspace.require(Workbench).projectOf(whose(ctx))
-    : undefined;
+  const at = ctx.get(Workbench).projectOf(whose(ctx));
   return all.find((p) => p.uri === at) ?? all[0];
 }
 
@@ -63,7 +79,12 @@ type Named =
   | typeof RunScript
   | typeof ListRuns
   | typeof ReadRun
-  | typeof StopRun;
+  | typeof StopRun
+  | typeof ListVersions
+  | typeof UseVersion
+  | typeof SetDeploy
+  | typeof SetSchedule
+  | typeof RemoveSchedule;
 
 /** What a command works on: the project, its scripts, and which of its files the caller sees. */
 export async function scriptsOf(ctx: Ctx, token: Named, name?: string) {
@@ -74,15 +95,25 @@ export async function scriptsOf(ctx: Ctx, token: Named, name?: string) {
   return { project, scripts: await ctx.get(Scripts).of(project.uri), sees };
 }
 
+type OnData =
+  | typeof ListData
+  | typeof QueryData
+  | typeof ChangeData
+  | typeof ReadBlob
+  | typeof DeleteBlob
+  | typeof EraseData;
+
+/** The data a command works on: whoever sees the project reads what its scripts keep. */
+async function dataOf(ctx: Ctx, token: OnData, name?: string) {
+  const project = await chosen(ctx, name);
+  if (!project) return fail(token, "not-found", { project: name ?? "" });
+  if (token.access === "write") mayWrite(ctx, project.uri);
+  return { project, data: await ctx.get(Scripts).data(project.uri) };
+}
+
 const mayWrite = (ctx: Ctx, uri: string) => {
   if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
 };
-
-/** How long a run may take, as the setting says. */
-async function seconds(ctx: Ctx): Promise<number> {
-  const set = Number(await ctx.setting("seconds"));
-  return set > 0 ? set : DEFAULT_SECONDS;
-}
 
 /** Starts a script, as the caller, who may write its project. */
 export async function start(ctx: Ctx, name: string | undefined, file: string, input: unknown) {
@@ -93,7 +124,8 @@ export async function start(ctx: Ctx, name: string | undefined, file: string, in
   const started = await scripts.start(file, json, await seconds(ctx));
   if (!isFailed(started)) return { project, scripts, run: started };
   const { code } = started["~failed"];
-  if (code === "not-built") return fail(RunScript, code, { project: project.name });
+  if (code === "not-built" || code === "not-used")
+    return fail(RunScript, code, { project: project.name });
   if (code === "no-script") return fail(RunScript, code, { file });
   return fail(RunScript, code, {});
 }
@@ -119,8 +151,8 @@ async function seen(
 /** The file in front of the caller, and the project with scripts that holds it. */
 async function inFront(ctx: Ctx, uri?: string) {
   let at = uri;
-  if (at === undefined && ctx.workspace.registry.has(Workbench.id)) {
-    const { active } = ctx.workspace.require(Workbench);
+  if (at === undefined) {
+    const { active } = ctx.get(Workbench);
     const params = active && (await ctx.get(Views).get(active))?.params;
     at = (params as { uri?: string } | undefined)?.uri;
   }
@@ -130,10 +162,19 @@ async function inFront(ctx: Ctx, uri?: string) {
   return project && file ? { project, file } : undefined;
 }
 
+/** Changes the project's manifest as the caller. */
+const changeManifest = (
+  ctx: Ctx,
+  uri: string,
+  change: (manifest: ProjectManifest) => ProjectManifest,
+) => ctx.get(ProjectManifests).update(uri, change, ctx.caller ? { caller: ctx.caller } : {});
+
 export const commands = (): Contribution[] => [
   command(ListScripts, async (ctx, { project: name }) => {
     const { project, scripts, sees } = await scriptsOf(ctx, ListScripts, name);
-    const { host, version, built, files, last } = await scripts.state();
+    // a manifest changed while the runtime did not hear it
+    await followSchedules(ctx, project.uri);
+    const { host, version, built, files, last, schedules } = await scripts.state();
     return {
       project: project.uri,
       name: project.name,
@@ -146,6 +187,7 @@ export const commands = (): Contribution[] => [
           uri: childUri(project.uri, file),
           ...(last[file] && { last: last[file] }),
         })),
+      schedules: schedules.filter(sees),
     };
   }),
   command(RunScript, async (ctx, { project, file, input }) => {
@@ -179,6 +221,71 @@ export const commands = (): Contribution[] => [
     await seen(StopRun, run, sees, scripts.run(run));
     return seen(StopRun, run, sees, scripts.stop(run));
   }),
+  command(ListVersions, async (ctx, { project: name }) => {
+    const { project, scripts } = await scriptsOf(ctx, ListVersions, name);
+    const versions = await scripts.versions();
+    // a commit made while the runtime did not hear it
+    if (versions[0] && !versions[0].commit) lookForCommit(ctx, project.uri);
+    const own = await ctx.workspace.requireFor(Projects, undefined).of(project.uri);
+    return { deploy: deployOf(own?.manifest), versions };
+  }),
+  command(UseVersion, async (ctx, { project: name, version }) => {
+    const { project, scripts } = await scriptsOf(ctx, UseVersion, name);
+    mayWrite(ctx, project.uri);
+    const used = await scripts.use(version);
+    return isFailed(used) ? fail(UseVersion, "no-version", used["~failed"].data) : used;
+  }),
+  command(SetDeploy, async (ctx, { project: name, deploy }) => {
+    const { project, scripts } = await scriptsOf(ctx, SetDeploy, name);
+    mayWrite(ctx, project.uri);
+    const refused = await changeManifest(ctx, project.uri, (manifest) => ({
+      ...manifest,
+      scripts: { ...(manifest.scripts as object | undefined), deploy },
+    }));
+    if (refused === "not-a-project") return fail(SetDeploy, "not-found", { project: project.name });
+    if (refused) return fail(SetDeploy, refused, {});
+    if (deploy === "save" && (await scripts.versions()).length) await scripts.use();
+    return { deploy };
+  }),
+  command(SetSchedule, async (ctx, { project: name, file, every, timeZone, on = true }) => {
+    const { project, scripts, sees } = await scriptsOf(ctx, SetSchedule, name);
+    mayWrite(ctx, project.uri);
+    const { files, schedules } = await scripts.state();
+    if (!sees({ file }) || (on && !files.includes(file)))
+      return fail(SetSchedule, "no-script", { file });
+    const had = schedules.find((s) => s.file === file);
+    if (every === undefined && !had) return fail(SetSchedule, "no-schedule", { file });
+    const zone = timeZone ?? (every === undefined ? had?.timeZone : undefined);
+    const trigger = { file, every: every ?? had?.every ?? "", ...(zone && { timeZone: zone }) };
+    if (on)
+      try {
+        nextRun(trigger, Date.now());
+      } catch (e) {
+        return fail(SetSchedule, "bad-schedule", { reason: (e as Error).message });
+      }
+    if (every !== undefined || timeZone !== undefined) {
+      const refused = await changeManifest(ctx, project.uri, (m) => withSchedule(m, file, trigger));
+      if (refused === "not-a-project")
+        return fail(SetSchedule, "not-found", { project: project.name });
+      if (refused) return fail(SetSchedule, refused, {});
+    }
+    await followSchedules(ctx, project.uri);
+    const turned = await scripts.turn(file, on);
+    return isFailed(turned) ? fail(SetSchedule, "no-schedule", { file }) : turned;
+  }),
+  command(RemoveSchedule, async (ctx, { project: name, file }) => {
+    const { project, scripts, sees } = await scriptsOf(ctx, RemoveSchedule, name);
+    mayWrite(ctx, project.uri);
+    const { schedules } = await scripts.state();
+    if (!sees({ file }) || !schedules.some((s) => s.file === file))
+      return fail(RemoveSchedule, "no-schedule", { file });
+    const refused = await changeManifest(ctx, project.uri, (m) => withSchedule(m, file, undefined));
+    if (refused === "not-a-project")
+      return fail(RemoveSchedule, "not-found", { project: project.name });
+    if (refused) return fail(RemoveSchedule, refused, {});
+    await followSchedules(ctx, project.uri);
+    return {};
+  }),
   command(
     ShowScripts,
     async (ctx, { project: name, file }) => {
@@ -186,5 +293,49 @@ export const commands = (): Contribution[] => [
       return { surfaceId: await showScripts(ctx, whose(ctx), { project, file }) };
     },
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
+  ),
+  command(ListData, async (ctx, { project }) => {
+    const { data } = await dataOf(ctx, ListData, project);
+    return { tables: await data.tables(), blobs: await data.blobs() };
+  }),
+  command(QueryData, async (ctx, { project, sql, values }) => {
+    const { data } = await dataOf(ctx, QueryData, project);
+    const rows = await data.query(sql, values ?? [], false);
+    if (!isFailed(rows)) return rows;
+    const refused = rows["~failed"];
+    return refused.code === "writes"
+      ? fail(QueryData, refused.code, {})
+      : fail(QueryData, refused.code, refused.data);
+  }),
+  command(ChangeData, async (ctx, { project, sql, values }) => {
+    const { data } = await dataOf(ctx, ChangeData, project);
+    const rows = await data.query(sql, values ?? [], true);
+    if (!isFailed(rows)) return rows;
+    const refused = rows["~failed"];
+    return fail(ChangeData, "bad-sql", refused.code === "writes" ? { reason: "" } : refused.data);
+  }),
+  command(ReadBlob, async (ctx, { project, key }) => {
+    const { data } = await dataOf(ctx, ReadBlob, project);
+    const bytes = await data.getBlob(key);
+    if (!bytes) return fail(ReadBlob, "no-blob", { key });
+    return { name: key.split("/").at(-1) || key, base64: toBase64(bytes) };
+  }),
+  command(DeleteBlob, async (ctx, { project, key }) => {
+    const { data } = await dataOf(ctx, DeleteBlob, project);
+    if (!(await data.deleteBlob(key))) return fail(DeleteBlob, "no-blob", { key });
+    return {};
+  }),
+  command(EraseData, async (ctx, { project: name }) => {
+    const { project } = await dataOf(ctx, EraseData, name);
+    await ctx.get(Scripts).erase(project.uri);
+    return {};
+  }),
+  command(
+    ShowData,
+    async (ctx, { project: name }) => {
+      const project = await chosen(ctx, name);
+      return { surfaceId: await showData(ctx, whose(ctx), project?.uri) };
+    },
+    { menu: [{ menu: "view", group: "development", order: 4, icon: "database" }] },
   ),
 ];

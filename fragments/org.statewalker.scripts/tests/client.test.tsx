@@ -8,7 +8,8 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, ScriptsPanel } from "../client/client.js";
-import { SCRIPTS_PANEL } from "../src/api.js";
+import { DataPanel } from "../client/data.js";
+import { DATA_PANEL, SCRIPTS_PANEL } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
 
 vi.mock("@statewalker/core.shell.browser", async (original) => ({
@@ -46,13 +47,13 @@ const model = {
   error: "",
 };
 
-function draw(data: object) {
+function draw(data: object, Panel: typeof ScriptsPanel = ScriptsPanel) {
   const client = new ClientStub("test");
   vi.spyOn(client, "model").mockImplementation(((s: string) =>
     s === ID ? data : undefined) as never);
   const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
   const props = { client, surfaceId: ID, props: {}, node: {} } as unknown as ComponentProps;
-  render(<ScriptsPanel {...props} />);
+  render(<Panel {...props} />);
   return run;
 }
 
@@ -61,7 +62,9 @@ test("activate registers the panel and its tab", () => {
   const surface = vi.fn();
   activate({ component, surface } as never);
   expect(component).toHaveBeenCalledWith(SCRIPTS_PANEL, ScriptsPanel);
-  expect(surface.mock.calls[0]?.[0].match(ID)).toBe(true);
+  expect(component).toHaveBeenCalledWith(DATA_PANEL, DataPanel);
+  for (const id of [ID, "scripts-data-alice"])
+    expect(surface.mock.calls.some(([s]) => s.match(id))).toBe(true);
 });
 
 test("a failed run shows its error, a way to its place, and its log", () => {
@@ -86,4 +89,92 @@ test("where scripts are off, Run is disabled and the reason is told; a stale vie
   expect(screen.getByRole("note").textContent).toContain("STATEWALKER_SCRIPTS=on");
   expect((screen.getByLabelText("Exécuter: a.ts") as HTMLButtonElement).disabled).toBe(true);
   expect(JSON.stringify(run.mock.calls)).toContain('"show"');
+});
+
+test("the versions: the one in use, a way back, and saving that waits", () => {
+  const versions = [
+    { id: "v2", at: 2000, used: false },
+    { id: "v1", at: 1000, used: true, commit: "0123456789" },
+  ];
+  const run = draw({ ...model, versions, deploy: "hand" });
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  fireEvent.click(screen.getByText("Versions"));
+  expect(screen.getByText("0123456")).toBeTruthy();
+  fireEvent.click(screen.getByText("Use it"));
+  expect(last()).toContain('"version":"v2"');
+  fireEvent.click(screen.getByLabelText(/^Put each save/));
+  expect(last()).toContain('"deploy":"save"');
+  document.body.innerHTML = "";
+  // gone back while each save is put in use: no newer version is told to wait
+  draw({ ...model, versions, deploy: "save" });
+  expect(screen.queryByText("Use it")).toBeNull();
+  expect(screen.getByText("Versions")).toBeTruthy();
+});
+
+test("a script's schedule: started in the person's time zone, paused, removed", () => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let run = draw(model);
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  expect(screen.getByText("It runs by hand alone.")).toBeTruthy();
+  const every = screen.getByLabelText("When it runs");
+  fireEvent.change(every, { target: { value: "15 minutes" } });
+  expect(screen.queryByLabelText("Time zone")).toBeNull();
+  fireEvent.change(every, { target: { value: "0 8 * * *" } });
+  expect((screen.getByLabelText("Time zone") as HTMLInputElement).value).toBe(zone);
+  fireEvent.click(screen.getByText("Start"));
+  expect(last()).toContain(
+    JSON.stringify({ every: "0 8 * * *", timeZone: zone, on: true }).slice(1),
+  );
+  document.body.innerHTML = "";
+
+  const schedule = { file: "a.ts", every: "1 hour", on: true, next: 9000, last: 1000 };
+  run = draw({ ...model, schedules: [{ ...schedule, failing: true }] });
+  expect(screen.getByText(/^Its last scheduled run failed/)).toBeTruthy();
+  // the page is not the application's own tab
+  expect(screen.queryByText(/runs in this tab/)).toBeNull();
+  fireEvent.click(screen.getByText("Pause"));
+  expect(last()).toContain('"on":false');
+  expect(last()).not.toContain("every");
+  fireEvent.click(screen.getByText("Remove"));
+  expect(last()).toContain('"unschedule"');
+  document.body.innerHTML = "";
+
+  history.replaceState(null, "", "?host=browser");
+  draw({ ...model, schedules: [schedule] });
+  expect(screen.getByText(/runs in this tab/)).toBeTruthy();
+});
+
+const kept = {
+  labels: TEXTS,
+  projects: model.projects,
+  project: SITE,
+  tables: [{ name: "notes", columns: ["id", "text"], rows: 2 }],
+  blobs: [{ key: "a/one.txt", size: 1500, at: 1 }],
+  answer: { columns: ["id", "text"], rows: [{ id: 1, text: null }], more: 3 },
+  error: "",
+};
+
+test("the data: a table is read by a click, a query run, a blob deleted", () => {
+  const run = draw(kept, DataPanel);
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  expect(screen.getByText("NULL")).toBeTruthy();
+  expect(screen.getByText("Rows not shown: 3")).toBeTruthy();
+  expect(screen.getByText("1.5 kB")).toBeTruthy();
+  fireEvent.click(screen.getByText("notes"));
+  expect(last()).toContain('select * from \\"notes\\" limit 100');
+  fireEvent.change(screen.getByLabelText("SQL"), { target: { value: "delete from notes" } });
+  fireEvent.click(screen.getByText("Change the data"));
+  expect(last()).toContain('"change"');
+  expect(last()).toContain("delete from notes");
+  fireEvent.click(screen.getByLabelText("Delete: a/one.txt"));
+  expect(last()).toContain('"key":"a/one.txt"');
+});
+
+test("a Data view with nothing yet, and one opened before its data came", () => {
+  draw({ ...kept, tables: null, blobs: null, answer: null }, DataPanel);
+  expect(screen.getByText(/^No tables/)).toBeTruthy();
+  expect(screen.queryByText("Erase all data…")).toBeNull();
+  document.body.innerHTML = "";
+  draw(Object.fromEntries(Object.keys(kept).map((key) => [key, null])), DataPanel);
+  expect(screen.getByText(/^No project with scripts/)).toBeTruthy();
 });
