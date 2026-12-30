@@ -2,9 +2,21 @@
 // URI. Each goes through `FileContent` / `ProjectFiles` (so writes mark the resource changed and
 // open views follow); none knows a backend.
 
-import { Access, childUri, command, fail, fromBase64, toBase64 } from "@statewalker/core.sdk";
+import {
+  Access,
+  type ArgsOf,
+  type CommandScope,
+  childUri,
+  command,
+  fail,
+  fromBase64,
+  provide,
+  toBase64,
+} from "@statewalker/core.sdk";
+import { CallPreview } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
+  EditFile,
   type Entry,
   FileContent,
   FindFiles,
@@ -20,8 +32,43 @@ import {
   WriteFile,
 } from "./api.js";
 import { unreadableReason } from "./content/document.js";
-import { refusing, resourceAt } from "./failures.js";
+import { asCall, changeLines } from "./documents.js";
+import { Refusal, refusing, resourceAt } from "./failures.js";
 import { locate as located } from "./ops.js";
+
+/** A text file as `edits` would leave it, for whoever may write it, and what changes in it. */
+async function replaced(
+  by: Pick<CommandScope, "workspace" | "caller">,
+  uri: string,
+  edits: ArgsOf<typeof EditFile>["edits"],
+) {
+  // the runtime's own work, which has no caller, may
+  if (by.caller) by.workspace.require(Access).assert(uri, "write", { caller: by.caller });
+  const { resource, files, path } = located(by, uri);
+  if ((await files.stats(path))?.kind !== "file") throw new Refusal("not-a-file", { uri }, "{uri}");
+  const content = resource.require(FileContent);
+  let text: string;
+  try {
+    // with its byte order mark, if it has one: what is not replaced stays as it is
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      (await content.bytes()) ?? new Uint8Array(),
+    );
+  } catch {
+    throw new Refusal("not-text", { uri }, "{uri}");
+  }
+  const places = edits.map(({ old, new: next, all }, i) => {
+    const parts = text.split(old);
+    const count = parts.length - 1;
+    const edit = i + 1;
+    if (!count) throw new Refusal("not-there", { uri, edit }, "{uri}");
+    if (count > 1 && !all) throw new Refusal("several-there", { uri, edit, count }, "{uri}");
+    const line = String(parts[0]).split("\n").length;
+    text = parts.join(next);
+    const where = `Line ${line}${count > 1 ? `, and wherever else it is (${count} places)` : ""}`;
+    return { edit, where, before: old, after: next, count };
+  });
+  return { content, text, places };
+}
 
 /** How many files of a project are found at most. */
 const FIND_LIMIT = 10_000;
@@ -129,6 +176,28 @@ export const commands = () => [
       return { uri, size: bytes.length };
     }),
   ),
+
+  command(
+    EditFile,
+    refusing(EditFile, async (ctx, { uri, edits }) => {
+      const { content, text, places } = await replaced(ctx, uri, edits);
+      const bytes = new TextEncoder().encode(text);
+      await content.write(bytes);
+      return { uri, size: bytes.length, replaced: places.reduce((n, p) => n + p.count, 0) };
+    }),
+  ),
+  // what an approval shows of its call: the lines before and after
+  provide(CallPreview, {
+    level: "workspace",
+    create: (workspace) => ({
+      command: EditFile.id,
+      changes: (args, { caller }) =>
+        asCall(EditFile, async () => {
+          const { uri, edits } = args as ArgsOf<typeof EditFile>;
+          return changeLines(uri, (await replaced({ workspace, caller }, uri, edits)).places);
+        }),
+    }),
+  }),
 
   command(
     StatFile,

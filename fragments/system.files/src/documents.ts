@@ -19,6 +19,7 @@ import {
   type DocumentEdit,
   DocumentEditor,
   EditDocument,
+  type EditFile,
   FileContent,
   NewDocument,
   type Pictures,
@@ -200,8 +201,8 @@ export function changeLines(uri: string, places: readonly ChangedPlace[]): strin
 }
 
 /** `make`, its refusals the errors of the command it is for. */
-async function asCall<T>(
-  token: typeof EditDocument | typeof NewDocument,
+export async function asCall<T>(
+  token: typeof EditDocument | typeof EditFile | typeof NewDocument,
   make: () => Promise<T>,
 ): Promise<T> {
   try {

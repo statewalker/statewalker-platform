@@ -2,6 +2,8 @@
 // statewalker-root#1143, points 16 and 17): write in one folder of the project, and run the commands
 // named. Nothing until an administrator grants it. A path that a script names is checked here.
 
+import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
+
 /** What the owner lets the scripts of a project do. */
 export interface ScriptGrant {
   /** The folder of the project where they write and delete files: "/" for all of it. */
@@ -36,21 +38,24 @@ export function mayWrite({ folder }: ScriptGrant, names: readonly string[]): boo
 }
 
 /** Whether scripts may ever be granted a command: one that agents may run, and no system
- * fragment's, no administrator's, none of the scripts' or the sandbox's own, which would widen what
- * they may do. */
+ * fragment's, no administrator's, none that asks a person first (nobody is there when a script runs),
+ * none of the scripts' or the sandbox's own, which would widen what they may do. */
 export function isGrantable({
   id,
   access,
   expose,
+  tags,
 }: {
   id: string;
   access?: string;
   expose: readonly string[];
+  tags?: readonly string[];
 }): boolean {
   const [fragment = ""] = id.split("/");
   return (
     expose.includes("agent") &&
     access !== "admin" &&
+    !tags?.includes(ASK_FIRST) &&
     fragment !== "system" &&
     !fragment.startsWith("system.") &&
     fragment !== "org.statewalker.scripts" &&
