@@ -78,8 +78,9 @@ export async function siteAt(ws: Workspace, uri: string): Promise<SitePlace | un
     // a text read before its whole folder went is still remembered
     const page = ws.resource(addressOf(`${folder}/${CONTENTS}`)).requireFor(FileContent, undefined);
     if (!(await page.exists())) continue;
-    const project = await projectOf(ws, folder);
-    if (!project || project === folder) continue;
+    // a site may be a project itself (notebooks.ts): its files are those of the one around it
+    const project = await projectOf(ws, folder.slice(0, folder.lastIndexOf("/")));
+    if (!project) continue;
     return {
       uri: folder,
       name: folder.slice(folder.lastIndexOf("/") + 1),
@@ -90,16 +91,30 @@ export async function siteAt(ws: Workspace, uri: string): Promise<SitePlace | un
   return undefined;
 }
 
-/** The sites of a project, by the contents pages among the files the chain read. */
+/** The folders of the projects right inside the one at `project`, whose files the chain reads apart. */
+async function within(ws: Workspace, project: string): Promise<string[]> {
+  if (!ws.registry.has(Projects.id)) return [];
+  const uris = (await ws.require(Projects).list({})).map((p) =>
+    plainUri(p.uri).replace(/\/+$/, ""),
+  );
+  return uris.flatMap((uri) =>
+    uri !== project && under(uri, project) ? [uri.slice(project.length + 1)] : [],
+  );
+}
+
+/** The sites of a project, by the contents pages among the files the chain read, and those that are
+ * projects in it. */
 export async function sitesIn(ws: Workspace, project: string): Promise<SitePlace[]> {
   const rows = await ws.requireFor(Products, undefined).rows<ContentRow>(project, CONTENT);
   const folders = rows.flatMap(({ path }) =>
     path.endsWith(`/${CONTENTS}`) ? [path.slice(0, -CONTENTS.length - 1)] : [],
   );
+  const all = [...new Set([...folders, ...(await within(ws, project))])];
   const found = await Promise.all(
-    folders.map((f) => siteAt(ws, addressOf(`${project}/${f}`)).catch(() => undefined)),
+    all.map((f) => siteAt(ws, addressOf(`${project}/${f}`)).catch(() => undefined)),
   );
-  return found.flatMap((site) => site ?? []);
+  // of a project inside this one, its own sites
+  return found.flatMap((site) => (site?.project === project ? [site] : []));
 }
 
 /** What was read of each project's files, while the runtime is awake. */

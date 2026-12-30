@@ -69,7 +69,8 @@ export const escaped = (text: string) =>
     .join("");
 
 const escapedPart = (text: string, first: boolean) => {
-  const marks = text.replace(/[\\`*_[\]<>|~]/g, "\\$&").replace(/&(?=#?\w+;)/g, "\\&");
+  // `${` begins code in a page of notebooks
+  const marks = text.replace(/[\\`*_[\]<>|~]|\$(?=\{)/g, "\\$&").replace(/&(?=#?\w+;)/g, "\\&");
   return first
     ? marks.replace(/^([#+-]|\d+[.)])(?=\s|$)/, (m) => `\\${m}`.replace(/^\\(\d+)/, "$1\\"))
     : marks;
@@ -111,7 +112,7 @@ export function linkTo(folder: string, path: string): string {
 /** A link's title: the words a number shows, where nothing is drawn as code. A reader of Markdown
  * may end it too early (after a backslash, say): what follows is then text, no image. */
 const titleText = (fact: Fact) =>
-  oneLine(short(quoteOf(fact)).replace(/`/g, "")).replace(/[\\"[\]<>]/g, "\\$&");
+  oneLine(short(quoteOf(fact)).replace(/`/g, "")).replace(/[\\"[\]<>]|\$(?=\{)/g, "\\$&");
 const QUOTE_SHOWN = 300;
 const short = (text: string) =>
   text.length > QUOTE_SHOWN ? `${text.slice(0, QUOTE_SHOWN).trimEnd()}…` : text;

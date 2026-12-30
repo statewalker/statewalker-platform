@@ -155,6 +155,34 @@ export const AddFacts = command("add-facts", {
   },
 });
 
+/** Makes the site a project of notebooks, or follows its contents, and builds it. */
+export const BuildSite = command("build", {
+  title: "Build as a Notebook Site",
+  description:
+    "Builds a site as a project of notebooks of its own: pages with a menu and a search, to preview and deploy. From then on it is built as its pages change.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "notebook", "publish", "deploy", "preview"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: Site,
+    show: s.optional(s.boolean({ description: "Open it in the preview" })),
+  }),
+  output: s.object({
+    project: s.string({ description: "The project's folder, by which others name it" }),
+    ok: s.boolean({ description: "Whether it was built with no error" }),
+  }),
+  errors: {
+    "no-site": NoSite,
+    "read-only": ReadOnly,
+    "no-builder": s.object({}, { description: "Nothing here builds notebooks" }),
+    "bad-manifest": s.object(
+      { uri: s.string() },
+      { description: "{uri} is damaged: it is to be put right by hand" },
+    ),
+  },
+});
+
 /** A site's pages, and where each stands. */
 export const SiteStatus = command("status", {
   title: "Site Status",

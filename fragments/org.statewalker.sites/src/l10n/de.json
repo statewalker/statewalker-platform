@@ -1,6 +1,7 @@
 {
   "action.contents": "Inhaltsverzeichnis bearbeiten",
   "action.facts": "Fehlende Fakten hinzufügen",
+  "action.build": "Als Notebook-Website erstellen",
   "action.measure": "Messen, was sie aus ihren Dateien nutzt…",
   "action.new": "Website aus diesem Ordner schreiben…",
   "action.page": "Diese Seite neu schreiben",

@@ -36,6 +36,7 @@ import {
 } from "./corpus.js";
 import { chosen } from "./masks.js";
 import { Measuring, type SiteNow } from "./measuring.js";
+import { asNotebooks, isNotebooks } from "./notebooks.js";
 import type { PageTexts } from "./page.js";
 import { renderReport } from "./report.js";
 import { newRun, Writer } from "./run.js";
@@ -451,6 +452,10 @@ export class Sites {
         }),
       );
     }
+    if (params.mode === "write" && (await isNotebooks(ws, site)))
+      await asNotebooks(ws, site, contents, Object.keys(state.pages)).catch((e) =>
+        console.error(`${ID}: the menu of ${site.uri} was not brought up to date:`, e),
+      );
     await this.measuring.refresh(await this.now(site));
     const count = run.written.length;
     const text = params.error

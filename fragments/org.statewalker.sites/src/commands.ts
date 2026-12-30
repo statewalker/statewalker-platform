@@ -11,11 +11,13 @@ import {
   plainUri,
   Views,
 } from "@statewalker/core.sdk";
-import { Products } from "@statewalker/fragment.build/api";
+import { Build, Products } from "@statewalker/fragment.build/api";
+import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { FileContent, OpenResource, ProjectFiles } from "@statewalker/system.files/api";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import {
   AddFacts,
+  BuildSite,
   CONTENTS_TYPE,
   contentsView,
   EditContents,
@@ -46,6 +48,7 @@ import {
   textAt,
 } from "./corpus.js";
 import { type Edit, edit, itemsOf, rowsOf } from "./edit.js";
+import { asNotebooks, buildsNotebooks } from "./notebooks.js";
 import { overview } from "./overview.js";
 import { propose } from "./prompts.js";
 import { sayIn, sitesOf } from "./sites.js";
@@ -347,6 +350,24 @@ export const commands = () => [
       ctx.get(SiteJobs),
     );
     return "job" in started ? started : fail(AddFacts, "busy", { job: started.busy });
+  }),
+  command(BuildSite, async (ctx, { uri, show }) => {
+    const { workspace } = ctx;
+    const site = await siteFor(ctx, uri);
+    if (!site) return fail(BuildSite, "no-site", { uri });
+    const manifest = addressOf(`${site.uri}/.project/manifest.json`);
+    if (!mayWrite(ctx, site.uri) || !mayWrite(ctx, plainUri(manifest)))
+      return fail(BuildSite, "read-only", { uri });
+    if (!buildsNotebooks(workspace)) return fail(BuildSite, "no-builder", {});
+    const sites = sitesOf(workspace);
+    const [contents, { pages }] = await Promise.all([sites.contents(site), sites.state(site.uri)]);
+    if (await asNotebooks(workspace, site, contents, Object.keys(pages), ctx.caller))
+      return fail(BuildSite, "bad-manifest", { uri: manifest });
+    const project = (await ctx.get(Projects).of(addressOf(site.uri)))?.uri ?? addressOf(site.uri);
+    const { builds } = await ctx.command(Build)({ project });
+    if (show && workspace.registry.command(ShowPreview.id))
+      await ctx.command(ShowPreview)({ project });
+    return { project, ok: builds.every((b) => b.state === "ok") };
   }),
   command(ListSites, async (ctx) => {
     const level = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).level;

@@ -101,6 +101,8 @@ export interface NotebooksConfig {
   title?: string;
   /** The site's menu (default: its notebooks by their folders). */
   pages?: SiteEntry[];
+  /** The files that never go to the site, as `.gitignore` names them. */
+  exclude?: string[];
 }
 
 /** An entry of the menu: a notebook by its path, with another name for it, or a named group. */

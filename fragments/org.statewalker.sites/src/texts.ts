@@ -7,6 +7,7 @@ export const TEXTS = {
   "action.page": "Write This Page Again",
   "action.rewrite": "Rewrite with a Remark…",
   "action.stop": "Stop Writing",
+  "action.build": "Build as a Notebook Site",
   "action.measure": "Measure What It Uses of Its Files…",
   "action.stop.measure": "Stop Measuring",
   "action.facts": "Add the Facts Left Out",

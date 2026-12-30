@@ -221,10 +221,15 @@ test("the manifest's title and menu", async () => {
         ...CDN,
         title: "My lab",
         pages: [{ name: "First", path: "sub/kit" }, { name: "All", pages: ["hello.md"] }, "none"],
+        exclude: ["/data/", "secret.md"],
       },
     ],
   });
+  await app.write(app.alice, `${NB}/data/kept.csv`, "a\n1\n");
+  await app.write(app.alice, `${NB}/secret.md`, "# Secret\n");
   await app.ok(app.alice, Build, { project: "nb" });
+  for (const left of ["data/kept.csv", "secret.html", "secret.md"])
+    expect(await exists(app, `${NB}/build/${left}`), left).toBe(false);
   const page = await text(app, `${NB}/build/hello.html`);
   expect(page).toContain("<title>Hello | My lab</title>");
   expect(page).toContain("<span>All</span>");

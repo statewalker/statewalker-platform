@@ -4559,12 +4559,18 @@ importers:
       '@statewalker/fragment.build':
         specifier: workspace:^
         version: link:../org.statewalker.build
+      '@statewalker/fragment.build-notebooks':
+        specifier: workspace:^
+        version: link:../org.statewalker.build-notebooks
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../org.statewalker.markdown
       '@statewalker/fragment.peershare':
         specifier: workspace:^
         version: link:../org.statewalker.peershare
+      '@statewalker/fragment.preview':
+        specifier: workspace:^
+        version: link:../org.statewalker.preview
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents

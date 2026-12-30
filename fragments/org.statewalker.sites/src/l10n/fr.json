@@ -1,6 +1,7 @@
 {
   "action.contents": "Modifier le sommaire",
   "action.facts": "Ajouter les faits manquants",
+  "action.build": "Construire comme site de notebooks",
   "action.measure": "Mesurer ce qu’il utilise de ses fichiers…",
   "action.new": "Écrire un site à partir de ce dossier…",
   "action.page": "Réécrire cette page",
