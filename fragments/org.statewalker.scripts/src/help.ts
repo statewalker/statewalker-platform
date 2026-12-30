@@ -60,6 +60,18 @@ The members of this workspace open the page, and nobody else: it has no public a
       commands: [ShowScripts.id],
     },
     {
+      id: "made",
+      group: "scripts",
+      order: 35,
+      title: "A script as a data file",
+      text: `A script named after a data file makes that file: \`data/weather.json.ts\` makes \`data/weather.json\`. A notebook reads it as any other file, with \`FileAttachment("data/weather.json")\`.
+
+What the function returns is the file: a text, bytes or a \`Response\` as they are, anything else as JSON. It runs when a page asks for data that is not there or that older code made, when you run it, and by its schedule. When it fails, pages keep the last good data and Problems tells why.`,
+      keywords: ["data loader", "notebook", "json", "csv", "FileAttachment", "refresh"],
+      views: [SCRIPTS_TYPE],
+      commands: [ShowScripts.id],
+    },
+    {
       id: "data",
       group: "scripts",
       order: 40,

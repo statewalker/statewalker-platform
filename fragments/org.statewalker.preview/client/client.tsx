@@ -143,6 +143,18 @@ interface Open {
 }
 const sessions = new Map<string, Open>();
 
+/** The file that answers a request, where the output has none. */
+function answering({ file, files }: PreviewPage, { url, method }: Request): string | undefined {
+  if (method !== "GET" && method !== "HEAD") return file;
+  let path = "";
+  try {
+    path = decodeURIComponent(new URL(url).pathname).slice(1);
+  } catch {
+    // no name of a file
+  }
+  return files && Object.hasOwn(files, path) ? files[path] : file;
+}
+
 const isHtml = (r: Response) => /^text\/html\b/i.test(r.headers.get("content-type") ?? "");
 
 function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
@@ -162,9 +174,10 @@ function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
     const answer = async (r: Request) => {
       const { project, page: own, output, built } = at;
       const asks = r.method !== "GET" && r.method !== "HEAD";
-      if (!own || (built && !asks)) {
+      const by = own && answering(own, r);
+      if (!by || (built && !asks)) {
         const file = await serveOutput(read, output, r, isolated, live);
-        if (!own || file.status !== 404) {
+        if (!by || file.status !== 404) {
           if (isHtml(file)) its.sent = false;
           return file;
         }
@@ -174,7 +187,7 @@ function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
           if (!page?.request) throw new Error("This page reaches no fragment");
           return page.request(own.fragment, path, init);
         },
-        { project, file: own.file },
+        { project, file: by },
         r,
         isolated,
         live.script,
@@ -264,12 +277,16 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
 
   const opened = useRef<Session>(undefined);
   const { project = "", output = "", session: name, only = "" } = m;
-  const { file = "", fragment = "", version: used = "" } = m.page ?? {};
+  const { file, fragment = "", version: used = "" } = m.page ?? {};
+  const files = JSON.stringify(m.page?.files ?? {});
   const built = m.built !== false;
   // the same page in each model that says so
   const own = useMemo(
-    () => (file ? { file, fragment, version: used } : undefined),
-    [file, fragment, used],
+    () =>
+      file || files !== "{}"
+        ? { ...(file && { file }), files: JSON.parse(files), fragment, version: used }
+        : undefined,
+    [file, files, fragment, used],
   );
   useEffect(() => {
     if (!name || !output) return;
@@ -428,7 +445,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
   const failures = lines.filter((x) => x.level === "error").length;
   /** Whether there is something to show. */
-  const shows = !!m.page || built;
+  const shows = !!m.page?.file || built;
   let body: ReactNode = null;
   if (!m.projects?.length)
     body = (

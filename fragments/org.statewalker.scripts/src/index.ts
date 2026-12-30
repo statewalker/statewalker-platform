@@ -13,7 +13,7 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { AgentPlugin } from "@statewalker/fragment.assistant/api";
-import { Build, Builder } from "@statewalker/fragment.build/api";
+import { Build, Builder, ProblemSource } from "@statewalker/fragment.build/api";
 import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
 import { PreviewSource } from "@statewalker/fragment.preview/api";
 import { FileMoves, Nature, ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
@@ -38,7 +38,7 @@ import { ASKED, answerAsked, following } from "./following.js";
 import { INSTRUCTIONS } from "./guide.js";
 import { scriptsHelp } from "./help.js";
 import { followMoves } from "./moves.js";
-import { previewSource } from "./page.js";
+import { notMade, previewSource } from "./page.js";
 import { pipeline } from "./pipeline.js";
 import { Building, type BuildingApi, dataKey, deployOf } from "./scripts.js";
 import type { server } from "./server.js";
@@ -117,6 +117,7 @@ export default defineFragment({
           const how = await deploy();
           return lend(files, (token) => server.build(uri, token, scripts, how));
         },
+        notMade: async (uri) => (await of(uri)).notMade(),
         versions: async (uri) => (await of(uri)).versions(),
         follow: async (uri, now) => (await of(uri)).follow(uri, now),
         told: async (uri, file) => (await of(uri)).told(file),
@@ -147,6 +148,10 @@ export default defineFragment({
     provide(FileMoves, { level: "workspace", create: () => followMoves }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => scriptsHelp }) }),
     provide(Nature, { level: "workspace", facts: NATURE, create: () => NATURE }),
+    provide(ProblemSource, {
+      level: "workspace",
+      create: (workspace) => ({ problems: (uri) => notMade(workspace, uri) }),
+    }),
     provide(PreviewSource, {
       level: "workspace",
       create: (workspace) => previewSource({ workspace }),

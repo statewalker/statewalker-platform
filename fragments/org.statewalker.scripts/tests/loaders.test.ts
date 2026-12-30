@@ -1,0 +1,207 @@
+// The data files that scripts make, inside workerd (statewalker/statewalker-root#1162): asked as a
+// page of the preview asks, through the edge.
+
+import { Subscriber } from "@statewalker/core.host/testing";
+import { testHost } from "@statewalker/core.host.node/testing";
+import { childUri, instanceName } from "@statewalker/core.sdk";
+import { ListProblems } from "@statewalker/fragment.build/api";
+import { ShowPreview } from "@statewalker/fragment.preview/api";
+import { askPage } from "@statewalker/fragment.preview/pages";
+import { afterEach, expect, test, vi } from "vitest";
+import { ID } from "../src/api.js";
+import { clashes, madeBy } from "../src/loaders.js";
+import { projectKey } from "../src/scripts.js";
+import { SITE, start } from "./app.js";
+
+const inWorkerd = test.runIf(testHost === "workerd");
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("which scripts make a data file, by their names", () => {
+  expect(madeBy("data/weather.json.ts")).toBe("data/weather.json");
+  expect(madeBy("map.png.js")).toBe("map.png");
+  expect(madeBy("a.b/c d.csv.mts")).toBe("a.b/c d.csv");
+  for (const other of [
+    "main.ts",
+    "app.module.ts",
+    "json.ts",
+    "data/.json.ts",
+    "a.json",
+    "x.constructor.ts",
+  ])
+    expect(madeBy(other)).toBeUndefined();
+});
+
+test("one file made twice, and one that is there", async () => {
+  const there = async (path: string) => path === "b.csv";
+  expect(await clashes(["a.json.js", "a.json.ts", "b.csv.ts", "c.ts"], there)).toEqual([
+    { path: "a.json.ts", message: expect.stringContaining("a.json.js makes a.json too") },
+    { path: "b.csv.ts", message: expect.stringContaining("b.csv is a file of the project") },
+  ]);
+});
+
+/** A project of `sources`, and what a page of it is answered. */
+async function site(sources: Record<string, string>) {
+  const its = await start(sources);
+  const problems = await its.make();
+  const { app, on } = its;
+  const asking = async (user = "alice") => {
+    const token = await app.host.login(user);
+    return async (path: string, init?: RequestInit) => {
+      const answer = await askPage(
+        (to, { method, headers, body }) =>
+          app.host.fetch(
+            new Request(`http://local/runtimes/${app.runtime}/fragments/${ID}/${to}`, {
+              method,
+              headers: { ...headers, authorization: `Bearer ${token}` },
+              body: body as BodyInit,
+            }),
+          ),
+        { project: SITE, file: childUri(SITE, `${path}.ts`) },
+        new Request(`http://ps-x.localhost/${path}`, init),
+      );
+      return {
+        status: answer.status,
+        text: await answer.text(),
+        type: answer.headers.get("content-type"),
+        state: answer.headers.get("x-data"),
+        at: answer.headers.get("last-modified"),
+      };
+    };
+  };
+  const failing = async () =>
+    (await app.run(ListProblems, { project: "tools" })).problems.map(
+      (p: { path: string; message: string }) => [p.path, p.message],
+    );
+  return {
+    ...its,
+    problems,
+    asking,
+    read: await asking(),
+    failing,
+    runs: async () => (await on.listRuns({})).runs,
+  };
+}
+
+const COUNTS = `export default async ({ lastRunAt }, { sql }) => {
+  await sql("create table if not exists n (n)");
+  await sql("insert into n values (1)");
+  const [{ n }] = await sql("select count(*) as n from n");
+  return { n, first: lastRunAt === null };
+};
+`;
+
+inWorkerd("the data is made when it is asked for the first time, then kept", async () => {
+  const { read, runs, on, problems } = await site({ "data/weather.json.ts": COUNTS });
+  expect(problems).toEqual([]);
+  expect(await runs()).toEqual([]);
+  // asked twice at once, made once
+  const [a, b] = await Promise.all([read("data/weather.json"), read("data/weather.json")]);
+  expect(a).toEqual({ ...b, status: 200, type: "application/json", state: "ok" });
+  expect(JSON.parse(a?.text ?? "")).toEqual({ n: 1, first: true });
+  expect(Date.now() - Date.parse(a?.at ?? "")).toBeLessThan(60_000);
+  expect(await read("data/weather.json")).toEqual(a);
+  expect(await runs()).toMatchObject([{ file: "data/weather.json.ts", state: "ok", by: "alice" }]);
+  // on demand
+  await on.runScript({ file: "data/weather.json.ts" });
+  expect(JSON.parse((await read("data/weather.json")).text)).toEqual({ n: 2, first: false });
+  expect((await on.listScripts({})).scripts).toMatchObject([
+    { makes: { path: "data/weather.json", bytes: 21, failed: false } },
+  ]);
+  // other scripts read it as a blob
+  expect((await on.listData({})).blobs).toMatchObject([{ key: "made/data/weather.json" }]);
+  expect((await read("data/weather.json", { method: "POST", body: "x" })).status).toBe(405);
+});
+
+inWorkerd("texts, bytes and answers of the network are the file as they are", async () => {
+  const { read } = await site({
+    "a.csv.ts": `export default () => "a,b\\n1,é\\n";`,
+    "b.png.ts": "export default () => new Uint8Array([137, 80]);",
+    "c.svg.ts": `export default () => new Response("<svg/>", { headers: { "content-type": "text/plain" } });`,
+    "long.txt.ts": `export default () => "x".repeat(1_000_000);`,
+    "none.json.ts": "export default () => undefined;",
+    "gone.json.ts": "export default () => new Response('no', { status: 503 });",
+  });
+  expect(await read("a.csv")).toMatchObject({
+    text: "a,b\n1,é\n",
+    type: "text/csv; charset=utf-8",
+  });
+  expect(await read("b.png")).toMatchObject({ status: 200, type: "image/png" });
+  expect(await read("c.svg")).toMatchObject({ text: "<svg/>", type: "image/svg+xml" });
+  expect((await read("long.txt")).text.length).toBe(1_000_000);
+  expect(await read("none.json")).toMatchObject({
+    status: 500,
+    text: expect.stringContaining("answered nothing"),
+  });
+  expect((await read("gone.json")).text).toContain("status 503");
+});
+
+inWorkerd("a failure keeps the last good data and is a problem; new code runs again", async () => {
+  const its = await site({
+    "w.json.ts": "export default () => 1;\n",
+    "b.ts": "export default 1;\n",
+  });
+  const { read, write, make, failing, runs } = its;
+  const good = await read("w.json");
+  expect(good.text).toBe("1");
+  // the code of another script is no reason
+  await write("b.ts", "export default 2;\n");
+  await make();
+  await read("w.json");
+  expect(await runs()).toHaveLength(1);
+  await write("w.json.ts", "export default () => {\n  throw new Error('no wind');\n};\n");
+  await make();
+  expect(await read("w.json")).toEqual({ ...good, state: "failed" });
+  expect(await failing()).toEqual([["w.json.ts", "w.json was not made: no wind"]]);
+  // not tried again at each request
+  await read("w.json");
+  expect(await runs()).toHaveLength(2);
+  await write("w.json.ts", "export default () => 3;\n");
+  await make();
+  expect(await failing()).toEqual([]);
+  expect(await read("w.json")).toMatchObject({ text: "3", state: "ok" });
+});
+
+inWorkerd(
+  "a schedule makes the data anew with no page open, and nothing in the project",
+  async () => {
+    const { app, asking, on, read, runs } = await site({ "w.json.ts": COUNTS });
+    await read("w.json");
+    let now = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    await on.setSchedule({ file: "w.json.ts", every: "1 hour" });
+    now += 60 * 60_000;
+    vi.setSystemTime(now);
+    const key = await projectKey(SITE);
+    await app.host.api(
+      ...(["fragment", instanceName(app.runtime, ID, key), "invoke", app.runtime] as const),
+      ...([ID, "alarm", [], undefined, key] as const),
+    );
+    for (let i = 0; i < 200 && (await runs()).some((r) => r.state === "running"); i++)
+      await new Promise((r) => setTimeout(r, 25));
+    expect(await runs()).toHaveLength(2);
+    // a new token: an hour passed
+    const { text, at } = await (await asking())("w.json");
+    expect(JSON.parse(text).n).toBe(2);
+    expect(Math.abs(Date.parse(at ?? "") - now)).toBeLessThan(2000);
+    expect(await runs()).toHaveLength(2);
+  },
+);
+
+inWorkerd("who may not read the script gets none; the preview knows where to ask", async () => {
+  const { app, asking } = await site({ "w.json.ts": "export default () => 1;\n", "w.json.js": "" });
+  await app.call("share", "carol", "viewer");
+  const carol = await asking("carol");
+  expect((await carol("w.json")).status).toBe(200);
+  await app.call("setRules", [{ path: `${SITE}/w.json.ts`, mode: "hidden", user: "carol" }]);
+  expect((await carol("w.json")).status).toBe(404);
+  expect((await (await asking("dave"))("w.json")).status).toBeGreaterThanOrEqual(403);
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await app.run(ShowPreview, { project: "tools" });
+  await tab.until(() => !!tab.model(surfaceId)?.page);
+  const { page } = tab.model(surfaceId);
+  expect(page).toMatchObject({ fragment: ID, files: { "w.json": `${SITE}/w.json.ts` } });
+  expect(page.file).toBeUndefined();
+});

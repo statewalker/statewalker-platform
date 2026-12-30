@@ -46,6 +46,7 @@ import {
   RunScript,
   type ScriptRunDetails,
   Scripts,
+  type ScriptsState,
   SetDeploy,
   SetGrant,
   SetPage,
@@ -62,6 +63,7 @@ import { showData } from "./data-view.js";
 import { followSchedules, limits } from "./following.js";
 import { folderOf, type ScriptGrant } from "./grant.js";
 import { GUIDE } from "./guide.js";
+import { madeBy } from "./loaders.js";
 import { newProject } from "./new-project.js";
 import { pageOf, withPage } from "./page.js";
 import { offeredCommands, secretKey } from "./platform.js";
@@ -210,12 +212,18 @@ const changeManifest = (
 const pageIn = async (ctx: Ctx, uri: string) =>
   pageOf((await ctx.workspace.requireFor(Projects, undefined).of(uri))?.manifest);
 
+/** The data file that a script makes, as a list shows it. */
+const makesOf = (file: string, made: ScriptsState["made"][string] = { failed: false }) => {
+  const path = madeBy(file);
+  return path ? { makes: { path, ...made } } : {};
+};
+
 export const commands = (): Contribution[] => [
   command(ListScripts, async (ctx, { project: name }) => {
     const { project, scripts, sees } = await scriptsOf(ctx, ListScripts, name);
     // a manifest changed while the runtime did not hear it
     await followSchedules(ctx, project.uri);
-    const { host, version, built, files, last, schedules } = await scripts.state();
+    const { host, version, built, files, last, made, schedules } = await scripts.state();
     const page = await pageIn(ctx, project.uri);
     return {
       project: project.uri,
@@ -228,6 +236,7 @@ export const commands = (): Contribution[] => [
           file,
           uri: childUri(project.uri, file),
           ...(last[file] && { last: last[file] }),
+          ...makesOf(file, made[file]),
         })),
       schedules: schedules.filter(sees),
       ...(page && sees({ file: page }) && { page }),

@@ -354,6 +354,18 @@ export const BuildJobs = adapter<BuildJobsApi>("jobs");
  * views reload, and their panels read them again as their members. `version` counts the changes. */
 export const BuildsChanged = change<{ version: number }>("builds-changed");
 
+/** Contributed by a fragment that knows of problems the builds do not find: a script that makes a
+ * project's data and fails when it runs. Asked as the runtime; a caller reads of them those of the
+ * files they see. */
+export interface ProblemSourceSpec {
+  /** Those of the project whose folder is `uri`. */
+  problems(uri: string): Promise<Problem[]>;
+}
+export const ProblemSource = adapter<ProblemSourceSpec>("problem-source");
+
+/** What a `ProblemSource` answers for a project changed: the open Problems views read again. */
+export const ProblemsChanged = change<{ project: string }>("problems-changed");
+
 // ---- the Problems view: a member's (`params.user`), filled as that member by the Show command
 // and by each of its actions.
 

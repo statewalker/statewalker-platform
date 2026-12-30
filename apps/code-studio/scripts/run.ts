@@ -269,6 +269,16 @@ async function pageAndScript(page: Page) {
     "server/guests.ts",
     (GUESTS["server/guests.ts"] ?? "").replace("select name", "select upper(name) as name"),
   );
+  const data = () =>
+    heading("Guests").evaluate(async () => {
+      const answer = await fetch("/data/now.json");
+      return `${answer.headers.get("x-data")} ${await answer.text()}`;
+    });
+  if ((await data()) !== 'ok {"city":"Paris","high":12}')
+    throw new Error(`the data file: ${await data()}`);
+  if (await run("system.files/stat", { uri: `${LAB}/data/now.json` }).then((s) => s.exists))
+    throw new Error("the data file was written among the sources");
+  console.log("   data/now.json.ts makes data/now.json when the page asks for it");
   const until = Date.now() + 30_000;
   while (!(await rows().catch(() => "")).includes("ALICE")) {
     if (Date.now() > until) throw new Error("the saved script does not answer");
@@ -605,6 +615,7 @@ else if (command === "browser" || command === "node") {
         await site.getByPlaceholder("Your name").fill("Alice");
         await site.getByRole("button", { name: "Sign" }).click();
         await site.getByText("1 signed: Alice.").waitFor({ timeout: 60_000 });
+        await site.getByText("It is 12 °C in Paris.").waitFor({ timeout: 60_000 });
         await page.waitForTimeout(2000);
       },
     },

@@ -233,6 +233,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   const deploy = m.deploy ?? "save";
   const newest = versions[0];
   const [open, setOpen] = useViewState<boolean>(surfaceId, "versions", false);
+  const makes = scripts.find((s) => s.file === file)?.makes;
   const next = (of: string) => schedules.find((s) => s.file === of)?.next;
   const [inputs, setInputs] = useViewState<Record<string, string>>(surfaceId, "inputs", {});
   const key = `${project}/${file}`;
@@ -403,22 +404,41 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
             say={say}
             act={act}
           />
-          <h3 className={TITLE}>{say("page.title")}</h3>
-          <div className="flex items-center gap-2 px-2 pb-1">
-            <label htmlFor={answers} className="flex min-w-0 flex-1 items-center gap-2">
-              <Checkbox
-                id={answers}
-                checked={m.page === file}
-                onCheckedChange={(on) => act("page", { on: on === true })}
-              />
-              {say("page.answers")}
-            </label>
-            {m.page === file && m.opens ? (
-              <Button size="xs" variant="outline" onClick={() => act("open")}>
-                {say("page.open")}
-              </Button>
-            ) : null}
-          </div>
+          {makes ? (
+            <>
+              <h3 className={TITLE}>{say("made.title")}</h3>
+              <p className="px-2 pb-1">
+                {say("made.file", { file: makes.path })}{" "}
+                <span className="text-muted-foreground">
+                  {makes.at === undefined
+                    ? say("made.none")
+                    : say("made.at", { at: timeOf(makes.at), bytes: makes.bytes ?? 0 })}
+                </span>
+              </p>
+              {makes.failed ? (
+                <p className="px-2 pb-1 text-destructive">{say("made.failed")}</p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <h3 className={TITLE}>{say("page.title")}</h3>
+              <div className="flex items-center gap-2 px-2 pb-1">
+                <label htmlFor={answers} className="flex min-w-0 flex-1 items-center gap-2">
+                  <Checkbox
+                    id={answers}
+                    checked={m.page === file}
+                    onCheckedChange={(on) => act("page", { on: on === true })}
+                  />
+                  {say("page.answers")}
+                </label>
+                {m.page === file && m.opens ? (
+                  <Button size="xs" variant="outline" onClick={() => act("open")}>
+                    {say("page.open")}
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          )}
           <h3 className={TITLE}>{say("runs.title")}</h3>
           {runs.length ? (
             <ul aria-label={say("runs.title")} className="max-h-40 shrink-0 overflow-auto border-b">
