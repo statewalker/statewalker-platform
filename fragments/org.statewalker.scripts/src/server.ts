@@ -56,6 +56,7 @@ import { scriptsHost } from "./host.js";
 import { type RunningScript, runScript } from "./runner.js";
 import { nextRun, type Trigger } from "./schedules.js";
 import { dataKey, FOLLOWED, isDataKey } from "./scripts.js";
+import { makeTables } from "./tables.js";
 import { traced } from "./trace.js";
 
 interface Version {
@@ -106,13 +107,7 @@ const ANNOUNCE = 300;
 const withTables = new WeakSet<object>();
 function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unknown>[] {
   if (!withTables.has(ctx.state)) {
-    ctx.storage.sql.exec(
-      "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0, scheduled integer not null default 0)",
-    );
-    ctx.storage.sql.exec("create index if not exists runs_started on runs (started)");
-    ctx.storage.sql.exec(
-      "create table if not exists log (run text not null, n integer not null, at integer not null, level text not null, text text not null, primary key (run, n))",
-    );
+    makeTables(ctx.storage.sql);
     withTables.add(ctx.state);
   }
   return ctx.storage.sql.exec(query, ...values).toArray();

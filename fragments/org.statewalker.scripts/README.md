@@ -115,7 +115,7 @@ export default async (text: string, { sql, blobs }: ScriptContext) => {
 - `blobs` has `get`, `put` (a text, bytes, a `Blob` or a `Response`, at most 10 MB), `delete` and `list(prefix?)`.
 - The names `kv`, `_job`, `_jobs`, `_job_log` and those that begin with `_cf_` or `fs_blobs_` are the platform's: a statement that has one is refused, also as a text. Give such a text as a value.
 - **Where it is.** In an instance of the server part that holds nothing else, so no SQL of a script reaches the runs or their logs. A restart and a new version of the scripts leave it as it is. A runtime's export and import carry it, when the export is asked with its data.
-- **By hand.** The Data view lists the tables and blobs, runs a query, and downloads or deletes a blob. `query-data` reads (it refuses a statement that writes) and needs read access to the project; `change-data`, `delete-blob` and `erase-data` need write access. A query shows at most 500 rows.
+- **By hand.** The Data view lists the tables and blobs, runs a query, and downloads or deletes a blob. `query-data` reads (it refuses a statement that writes, and a recursive one, which may have no end) and needs read access to the project; `change-data`, `delete-blob` and `erase-data` need write access. A query shows at most 500 rows.
 - **Erasing it.** "Erase all data…" in the view, or `erase-data`, erases every table and blob for good; the runs stay. Removing the runtime erases it too. Deleting the project's folder does not: erase the data first. The data goes by the project's address: a folder that is renamed or moved starts with none, and finds its data again under its old address.
 
 **What a run can reach.** The script's Worker has no binding, no variable and no key of the host, and none of the project's files; of the platform it has the data above. Its network is the host's: the public internet, and no private address on workerd, Cloudflare and CellB unless the application opens them. In a browser tab it is the browser's `fetch`, with its rules for other origins.
@@ -176,7 +176,7 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/sleep.test.ts` (inside workerd): the runs and their logs are there after the instance slept.
 - `tests/views.test.ts` (inside workerd): the views show a member the runs and the data, and what changed.
 - `tests/node.test.ts`: on the in-process Node host, scripts are listed and refused.
-- `tests/steps.test.ts`, `tests/parts.test.ts`: the counted steps, what is a script, on which host they run, an error traced to its source.
+- `tests/steps.test.ts`, `tests/parts.test.ts`, `tests/tables.test.ts`: the counted steps, the tables of an earlier version, what is a script, on which host they run, an error traced to its source.
 - `tests/client.test.tsx` (jsdom), `tests/contract.test.ts`, `tests/l10n.test.ts`: the panel, the contract, the translations.
 - `node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`: the same on each host, with the memory limit, the private addresses, a restart in the middle of a run, and the data after it and after a new version, and a schedule that the host's alarm runs after a restart.
 

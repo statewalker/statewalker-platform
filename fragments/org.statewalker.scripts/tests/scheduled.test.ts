@@ -202,3 +202,22 @@ inWorkerd(
     expect((await schedule())?.failing).toBeUndefined();
   },
 );
+
+inWorkerd("a manifest damaged for a while turns no schedule off", async () => {
+  const { app, on, write, pass, ring, runs, ended, schedule } = await scheduled({ "a.ts": TOLD });
+  await on.setSchedule({ file: "a.ts", every: "15 minutes" });
+  const uri = `${SITE}/.project/manifest.json`;
+  const { text } = (await app.run(ReadFile, { uri })) as { text: string };
+  await write(".project/manifest.json", text.replace(/}\s*$/, ",}"));
+  pass(15 * MINUTE);
+  await ring();
+  await write(".project/manifest.json", text);
+  await ended();
+  expect(await runs()).toHaveLength(1);
+  expect(await schedule()).toMatchObject({ on: true });
+  // no project of scripts any more
+  await write(".project/manifest.json", JSON.stringify({ ...JSON.parse(text), natures: [] }));
+  await ring();
+  await write(".project/manifest.json", text);
+  await until(async () => (await schedule())?.on === false);
+});

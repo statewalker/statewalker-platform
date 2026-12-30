@@ -112,8 +112,45 @@ function split(sql: string): Statement[] {
   return statements;
 }
 
+/** Where the parenthesis opened at `at` closes. */
+function closing(pieces: Piece[], at: number): number {
+  let depth = 0;
+  for (let i = at; i < pieces.length; i++) {
+    const { kind, text } = pieces[i] as Piece;
+    if (kind !== "sign") continue;
+    if (text === "(") depth++;
+    if (text === ")" && !--depth) return i;
+  }
+  return pieces.length;
+}
+
+/** Whether a table that a WITH names, `name (columns) as (query)`, is read by its own query. SQLite
+ * takes that as recursive, also without the word. */
+function namesItself(pieces: Piece[]): boolean {
+  const is = (i: number, word: string) => pieces[i]?.text.toLowerCase() === word;
+  return pieces.some(({ kind, text }, at) => {
+    if (kind !== "word" && kind !== "name") return false;
+    let i = at + 1;
+    if (is(i, "(")) i = closing(pieces, i) + 1;
+    if (!is(i++, "as")) return false;
+    if (is(i, "not")) i++;
+    if (is(i, "materialized")) i++;
+    if (!is(i, "(")) return false;
+    return pieces
+      .slice(i, closing(pieces, i))
+      .some((p) => p.kind !== "sign" && p.text.toLowerCase() === text.toLowerCase());
+  });
+}
+
 /** Refuses what no statement here may be; gives them one by one, and whether they only read. */
-export function checked(sql: string): { statements: string[]; reads: boolean } {
+export function checked(sql: string): {
+  statements: string[];
+  reads: boolean;
+  /** Whether it is a query, which another can select from. */
+  selects: boolean;
+  /** Whether one may be a recursive query. */
+  recursive: boolean;
+} {
   if (typeof sql !== "string") throw new Error("SQL is a text");
   const statements = split(sql);
   for (const { pieces } of statements) {
@@ -139,5 +176,10 @@ export function checked(sql: string): { statements: string[]; reads: boolean } {
           kind === "word" && WRITING.has(text.toLowerCase()) && pieces[i + 1]?.text !== "(",
       ),
   );
-  return { statements: statements.map((s) => s.sql), reads };
+  const recursive = statements.some(({ pieces }) => namesItself(pieces));
+  const selects =
+    reads &&
+    statements.length === 1 &&
+    /^(select|with|values)$/i.test(statements[0]?.pieces[0]?.text ?? "");
+  return { statements: statements.map((s) => s.sql), reads, selects, recursive };
 }

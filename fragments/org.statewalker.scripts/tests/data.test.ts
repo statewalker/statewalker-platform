@@ -84,6 +84,45 @@ inWorkerd("statements given together are applied whole or not at all", async () 
   expect((await on.listData({})).tables[0]?.rows).toBe(2);
 });
 
+inWorkerd("a query reads no more than it shows and counts, and none without end", async () => {
+  const { app, on } = await start({ "a.ts": "export default () => 1;\n" });
+  await on.changeData({
+    sql: "create table t (n); insert into t with c(x) as (select 1 union all select x + 1 from c where x < 600) select x from c",
+  });
+  const some = await on.queryData({ sql: "select n from t" });
+  expect(some).toMatchObject({ rows: { length: 500 }, more: 100 });
+  // 216 million rows
+  expect((await on.queryData({ sql: "select 1 from t a, t b, t c" })).more).toBe(100_000);
+  expect(
+    await on.queryData({ sql: "/* two */ with a as (select 2 as n) select n from a -- a;b" }),
+  ).toEqual({ columns: ["n"], rows: [{ n: 2 }], more: 0 });
+  expect(await on.queryData({ sql: "pragma table_info(t)" })).toMatchObject({
+    rows: [{ name: "n" }],
+  });
+  await app.call("share", "carol", "viewer");
+  await expect(
+    app.runAs("carol", `${ID}/query-data`, {
+      sql: "with c(x) as (select 1 union all select x + 1 from c) select count(*) from c",
+    }),
+  ).rejects.toMatchObject({ code: "bad-sql", message: expect.stringMatching(/recursive/) });
+});
+
+inWorkerd("tables that refer to each other are erased too", async () => {
+  const { on } = await start({ "a.ts": "export default () => 1;\n" });
+  await on.changeData({
+    sql: `create table p (id integer primary key); create table c (p integer references p (id));
+insert into p values (1); insert into c values (1);
+create table x (id integer primary key, y integer references y (id)); create table y (id integer primary key, x integer references x (id));
+insert into x values (1, null); insert into y values (1, 1); update x set y = 1;
+create table gone (id); create trigger t after delete on x begin insert into gone values (old.id); end`,
+  });
+  expect((await on.listData({})).tables).toHaveLength(5);
+  await on.eraseData({});
+  expect(await on.listData({})).toEqual({ tables: [], blobs: [] });
+  await on.changeData({ sql: "create table p (id)" });
+  expect((await on.listData({})).tables).toEqual([{ name: "p", columns: ["id"], rows: 0 }]);
+});
+
 inWorkerd("a script reaches neither the runs nor the platform's own tables", async () => {
   const { make, on } = await start({
     "peek.ts": `export default async (name: string, { sql }: any) => {

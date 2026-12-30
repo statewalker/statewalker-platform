@@ -24,6 +24,8 @@ export const KEPT_VERSIONS = 20;
 export const MAX_RUNS = 200;
 /** The most rows a query of a person or an agent answers. */
 export const MAX_ROWS = 500;
+/** How many of the others are counted, at most. */
+export const MAX_COUNTED = 100_000;
 /** The largest blob, in bytes. */
 export const MAX_BLOB = 10_000_000;
 
@@ -424,7 +426,7 @@ const RowsSchema = s.object({
   columns: s.array(s.string()),
   /** Bytes are told by their length. */
   rows: s.array(s.record(s.unknown())),
-  /** How many rows there were beyond those answered. */
+  /** How many rows there were beyond those answered, `MAX_COUNTED` at most. */
   more: Count,
 });
 export type Rows = Infer<typeof RowsSchema>;

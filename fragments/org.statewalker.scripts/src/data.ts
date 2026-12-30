@@ -5,7 +5,7 @@
 import type { ServerContext } from "@statewalker/core.sdk";
 import { writeBytes } from "@statewalker/fragment.build/builder";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
-import { type BlobInfo, MAX_BLOB, MAX_ROWS, type Rows, type Table } from "./api.js";
+import { type BlobInfo, MAX_BLOB, MAX_COUNTED, MAX_ROWS, type Rows, type Table } from "./api.js";
 import { BLOB_TABLES, checked, isTaken } from "./statements.js";
 
 type Ctx = Pick<ServerContext, "storage" | "files">;
@@ -57,21 +57,36 @@ export async function batch(ctx: Ctx, texts: Statement[]): Promise<Row[][]> {
   );
 }
 
+/** The rows of a statement up to `MAX_ROWS`, and how many more it has, `MAX_COUNTED` at most: a host
+ * may read every row of what it is given, so the limit is in the statement. */
+function some(ctx: Ctx, sql: string, values: unknown[]) {
+  // an EXPLAIN or a PRAGMA is no table to select from, and is short
+  if (!checked(sql).selects) {
+    const rows = exec(ctx, sql, values);
+    return { rows: rows.slice(0, MAX_ROWS), more: Math.max(0, rows.length - MAX_ROWS) };
+  }
+  const of = (columns: string, most: number) => `select ${columns} from (\n${sql}\n) limit ${most}`;
+  const rows = exec(ctx, of("*", MAX_ROWS), values);
+  if (rows.length < MAX_ROWS) return { rows, more: 0 };
+  const counted = `select count(*) as n from (${of("1", MAX_ROWS + MAX_COUNTED)})`;
+  return { rows, more: Number(exec(ctx, counted, values)[0]?.n) - MAX_ROWS };
+}
+
 /** What a transaction that must leave nothing is ended with. */
 class Undone extends Error {}
 
 /** One statement that only reads; whatever it did is undone, so that it is sure. */
-async function reading(ctx: Ctx, sql: string, values: unknown[]): Promise<Row[]> {
-  let rows: Row[] = [];
+async function reading(ctx: Ctx, sql: string, values: unknown[]) {
+  let read: ReturnType<typeof some> = { rows: [], more: 0 };
   await ctx.storage
     .transaction(async () => {
-      rows = exec(ctx, sql, values);
+      read = some(ctx, sql, values);
       throw new Undone();
     })
     .catch((e) => {
       if (!(e instanceof Undone)) throw e;
     });
-  return rows;
+  return read;
 }
 
 /** A row as a person or an agent reads it: bytes by their length. */
@@ -87,16 +102,24 @@ export async function query(
   values: unknown[],
   writes: boolean,
 ): Promise<Rows | "writes"> {
-  const { statements, reads } = checked(sql);
+  const { statements, reads, recursive } = checked(sql);
   if (!writes && !reads) return "writes";
   if (statements.length !== 1 && !writes) throw new Error("One statement at a time");
-  const rows = writes
-    ? ((await batch(ctx, [[sql, ...values]]))[0] ?? [])
-    : await reading(ctx, sql, values);
+  // nothing ends a statement, and the whole server waits for it
+  if (recursive && !writes)
+    throw new Error(
+      "A recursive query may have no end: run it with the command that changes the data",
+    );
+  let read: ReturnType<typeof some>;
+  if (writes) {
+    const rows = (await batch(ctx, [[sql, ...values]]))[0] ?? [];
+    read = { rows: rows.slice(0, MAX_ROWS), more: Math.max(0, rows.length - MAX_ROWS) };
+  } else read = await reading(ctx, statements[0] as string, values);
+  const { rows, more } = read;
   return {
     columns: Object.keys(rows[0] ?? {}),
-    rows: rows.slice(0, MAX_ROWS).map(shown),
-    more: Math.max(0, rows.length - MAX_ROWS),
+    rows: rows.map(shown),
+    more,
   };
 }
 

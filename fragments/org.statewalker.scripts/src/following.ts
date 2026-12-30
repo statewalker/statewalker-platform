@@ -28,10 +28,14 @@ export async function seconds(ctx: Ctx): Promise<number> {
   return set > 0 ? set : DEFAULT_SECONDS;
 }
 
-/** What the project at `uri` has now; no schedule when it is gone, or is no project of scripts. */
+/** What the project at `uri` has now; no schedule when it is gone, or is no project of scripts.
+ * Rejects where that can't be told now: its storage does not answer, or its manifest is damaged. */
 async function now(ctx: Ctx, uri: string): Promise<Followed> {
-  const project = (await scriptProjects(ctx)).find((p) => p.uri === uri);
-  const own = project && (await ctx.workspace.requireFor(Projects, undefined).of(uri));
+  const { workspace } = ctx;
+  const there = workspace.mounts().some(({ root }) => uri === root || uri.startsWith(`${root}/`));
+  const project = there ? await workspace.requireFor(Projects, undefined).of(uri) : undefined;
+  if (project?.damaged) throw new Error(`The manifest of ${uri} is damaged`);
+  const own = project?.uri === uri && project.natures.includes(ID) ? project : undefined;
   return { triggers: schedulesOf(own?.manifest), seconds: await seconds(ctx) };
 }
 
