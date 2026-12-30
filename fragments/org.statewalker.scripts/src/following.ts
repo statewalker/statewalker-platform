@@ -11,12 +11,21 @@ import {
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { PageChanged } from "@statewalker/fragment.preview/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { DEFAULT_SECONDS, ID, ScheduleFailing, ScheduleRan, ShowScripts } from "./api.js";
+import {
+  DEFAULT_SECONDS,
+  ID,
+  ScheduleFailing,
+  ScheduleRan,
+  ScriptsChanged,
+  ShowScripts,
+} from "./api.js";
 import { scriptProjects } from "./commands.js";
+import { answering } from "./page.js";
 import { schedulesOf } from "./schedules.js";
-import { Building, FOLLOWED } from "./scripts.js";
+import { ANSWERING, Building, FOLLOWED } from "./scripts.js";
 import type { Followed } from "./server.js";
 import { TEXTS } from "./texts.js";
 
@@ -47,12 +56,12 @@ export async function followSchedules(ctx: Ctx, uri: string): Promise<void> {
 /** The runtimes assembled here, by id: an instance's question names only that. */
 const asked = new Map<string, Ctx>();
 
-/** The runtime's answer to an instance whose alarm came. */
-export async function answerSchedules(op: string, args: unknown[]): Promise<unknown> {
+/** The runtime's answer to an instance whose alarm came, or a request for a page. */
+export async function answerAsked(op: string, args: unknown[]): Promise<unknown> {
   const [runtime, uri] = args as [string, string];
-  const ctx = op === FOLLOWED ? asked.get(runtime) : undefined;
+  const ctx = op === FOLLOWED || op === ANSWERING ? asked.get(runtime) : undefined;
   if (!ctx) throw new Error(`Nothing answers "${op}" here`);
-  return now(ctx, uri);
+  return op === ANSWERING ? answering(ctx, uri) : now(ctx, uri);
 }
 
 type Failing = typeof ScheduleFailing extends ChangeToken<infer T> ? T : never;
@@ -86,13 +95,20 @@ export function following(
   const { workspace } = ctx;
   const failed = (what: string) => (e: unknown) => console.error(`${ID}: ${what}:`, e);
   asked.set(workspace.id, ctx);
+  const pageChanged = (project: string) => workspace.publish(PageChanged, { project });
   const stops = [
     workspace.onChange((uri) => {
       const project = /^(.*)\/\.project\/manifest\.json$/.exec(uri)?.[1];
-      if (project) followSchedules(ctx, project).catch(failed("schedules were not read"));
+      if (!project) return;
+      followSchedules(ctx, project).catch(failed("schedules were not read"));
+      pageChanged(project);
     }),
     on((event) => {
       if (!isChangeEvent(event)) return;
+      if (event.change === ScriptsChanged.id) {
+        const { project, version } = event.payload as { project: string; version?: string };
+        if (version) pageChanged(project);
+      }
       if (event.change === ScheduleRan.id) {
         const { project, runs } = event.payload as { project: string; runs: string[] };
         for (const run of runs)

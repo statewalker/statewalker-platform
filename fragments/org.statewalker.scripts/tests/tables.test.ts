@@ -23,11 +23,11 @@ test("runs kept before there were schedules are still there", () => {
   );
   for (let i = 0; i < 2; i++) {
     makeTables(sql);
-    expect(sql.exec("select id, scheduled from runs").toArray()).toMatchObject([
-      { id: "a", scheduled: 0 },
+    expect(sql.exec("select id, scheduled, request from runs").toArray()).toMatchObject([
+      { id: "a", scheduled: 0, request: null },
     ]);
   }
   const fresh = database();
   makeTables(fresh);
-  expect(fresh.exec("select scheduled from runs").toArray()).toEqual([]);
+  expect(fresh.exec("select scheduled, request from runs").toArray()).toEqual([]);
 });

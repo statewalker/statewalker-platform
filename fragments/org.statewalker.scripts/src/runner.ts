@@ -17,6 +17,7 @@ import {
   type Outcome,
   type RunCalls,
   SCRIPTS_MODULE,
+  type ScriptRequest,
 } from "./harness.js";
 import { countSteps, STEPS_MODULE, stepsModule } from "./steps.js";
 
@@ -46,6 +47,8 @@ export interface RunOf {
   file: string;
   /** What the script is given, as JSON. */
   input?: string;
+  /** Or the request it answers. */
+  request?: ScriptRequest;
   /** How long it may take (ms). */
   time: number;
   calls: RunCalls;
@@ -145,10 +148,15 @@ export function runScript(run: RunOf): RunningScript {
   const its = (async (): Promise<Outcome & { well?: true }> => {
     const entrypoint = worker.getEntrypoint() as unknown as Harness;
     try {
-      const told = await entrypoint.run(run.file, run.input, calls);
-      const { answer, error } = told;
+      const told = await entrypoint.run(run.file, run.input, calls, run.request);
+      const { answer, error, response } = told;
       letGo(told);
-      return { ...(answer !== undefined && { answer }), ...(error && { error }), well: true };
+      return {
+        ...(answer !== undefined && { answer }),
+        ...(error && { error }),
+        ...(response && { response }),
+        well: true,
+      };
     } catch (e) {
       return { error: { message: messageOf(e) } };
     } finally {

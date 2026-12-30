@@ -45,6 +45,12 @@ export const TEXTS = {
   "schedule.notice": "The scheduled script “{file}” fails",
   "schedule.show": "Show",
   "run.scheduled": "Schedule",
+  "page.title": "Page",
+  "page.answers": "It answers the project's requests: Request in, Response out",
+  "page.open": "Open the page",
+  "page.notbuilt": "The scripts are not built yet: see Problems.",
+  "page.noscript":
+    "“{file}” is no script of the version in use: a script is a file with a default export.",
   "versions.title": "Versions",
   "versions.newer": "A newer version waits to be put in use.",
   "versions.usenewest": "Use it",

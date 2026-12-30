@@ -46,6 +46,9 @@ interface Model {
   versions?: ScriptsVersion[] | null;
   deploy?: Deploy | null;
   schedules?: Schedule[] | null;
+  /** The script that answers the project's requests; whether there is a preview to open it in. */
+  page?: string | null;
+  opens?: boolean | null;
   scripts?: Script[] | null;
   file?: string;
   runs?: ScriptRun[] | null;
@@ -230,6 +233,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   const key = `${project}/${file}`;
   const input = inputs[key] ?? "";
   const inputTitle = useId();
+  const answers = useId();
 
   // something moved (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
@@ -380,6 +384,22 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
             say={say}
             act={act}
           />
+          <h3 className={TITLE}>{say("page.title")}</h3>
+          <div className="flex items-center gap-2 px-2 pb-1">
+            <label htmlFor={answers} className="flex min-w-0 flex-1 items-center gap-2">
+              <Checkbox
+                id={answers}
+                checked={m.page === file}
+                onCheckedChange={(on) => act("page", { on: on === true })}
+              />
+              {say("page.answers")}
+            </label>
+            {m.page === file && m.opens ? (
+              <Button size="xs" variant="outline" onClick={() => act("open")}>
+                {say("page.open")}
+              </Button>
+            ) : null}
+          </div>
           <h3 className={TITLE}>{say("runs.title")}</h3>
           {runs.length ? (
             <ul aria-label={say("runs.title")} className="max-h-40 shrink-0 overflow-auto border-b">
@@ -395,7 +415,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                     <span>{timeOf(r.started)}</span>
                     <span className="text-muted-foreground">{lasted(r)}</span>
                     <span className="ms-auto truncate text-muted-foreground">
-                      {r.scheduled ? say("run.scheduled") : r.by}
+                      {r.request ?? (r.scheduled ? say("run.scheduled") : r.by)}
                     </span>
                   </button>
                 </li>
