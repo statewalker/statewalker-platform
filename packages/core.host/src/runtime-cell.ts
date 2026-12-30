@@ -787,6 +787,7 @@ const OWN_BACKENDS: unknown[] = ["sqlite", "memory"];
 const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
   typeof p !== "string" &&
   !p.shows &&
+  !p.ofRuntime &&
   !!p.files &&
   !OWN_BACKENDS.includes((p.files as { backend?: string }).backend);
 
@@ -2676,6 +2677,8 @@ export class RuntimeCell {
   async addMount(declaration: string | MountDeclaration, caller?: string) {
     await this.#ready();
     this.#mountChange(caller, declaration);
+    if (caller && typeof declaration === "object" && declaration.ofRuntime)
+      throw new AuthError(403, "Only the runtime itself mounts what its fragments keep");
     const name = nameOf(declaration);
     if (isUserMount(declaration)) {
       this.#profileWrite(caller);
@@ -2702,7 +2705,8 @@ export class RuntimeCell {
     // a mount declared here may be on an outside storage too: its new place is the owner's word
     const outside = isUserMount(this.#ws.mount(name).options);
     if (mine || (outside && patch.files)) this.#profileWrite(caller);
-    if (patch.files && isUserMount({ name, files: patch.files }) !== outside)
+    const { ofRuntime } = this.#ws.mount(name).options;
+    if (patch.files && isUserMount({ name, ofRuntime, files: patch.files }) !== outside)
       throw new Error(
         `The files of "${name}" stay ${outside ? "outside" : "in"} this runtime: mount it anew`,
       );

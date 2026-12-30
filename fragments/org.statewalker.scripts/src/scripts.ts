@@ -3,7 +3,15 @@
 
 import { adapterToken, type ProjectManifest } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { type Deploy, ID, type Limits, type ScriptsState, type ScriptsVersion } from "./api.js";
+import {
+  type Deploy,
+  ID,
+  type Limits,
+  type ReleasesApi,
+  type ScriptsBundle,
+  type ScriptsState,
+  type ScriptsVersion,
+} from "./api.js";
 import type { MadeProblem } from "./loaders.js";
 import type { BuildScripts } from "./pipeline.js";
 import type { Trigger } from "./schedules.js";
@@ -63,6 +71,18 @@ export interface BuildingApi {
   resume(uri: string): Promise<unknown>;
   /** The owner was told that runs wait. */
   toldWaiting(uri: string): Promise<void>;
+  /** The version in use, to run elsewhere, and what a project keeps (`Releases`). */
+  take(uri: string): Promise<ScriptsBundle | undefined>;
+  install(
+    uri: string,
+    bundle: ScriptsBundle,
+    now: { triggers: Trigger[]; limits: Limits },
+    by?: string,
+  ): Promise<void>;
+  kept: ReleasesApi["kept"];
+  /** The names of what is in the vault. */
+  secrets(uri: string): Promise<string[]>;
+  erase(uri: string): Promise<void>;
   committed(uri: string, version: string, commit: string): Promise<void>;
 }
 export const Building = adapterToken<BuildingApi>(`${ID}/building`);

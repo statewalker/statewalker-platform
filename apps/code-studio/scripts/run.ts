@@ -430,7 +430,28 @@ const html = (body: string) =>
   await site.getByRole("heading", { name: "Guest book" }).waitFor();
   await page.waitForTimeout(1000);
 };
-/** What a project's scripts keep: opened from their view, a table read by a click, a blob taken. */
+// ---- the shot of a site of notebooks with a form, a script and a data file
+const notebooksShot = async (page: Page) => {
+  const run = commandOn(page);
+  const files = { ...NOTEBOOKS, ...GUESTS };
+  files[".project/manifest.json"] = withGuests(files[".project/manifest.json"] ?? "{}");
+  for (const [path, text] of Object.entries(files))
+    await run("system.files/write", { uri: `${LAB}/${path}`, text });
+  await run("org.statewalker.build/build", { project: "lab" });
+  await run("org.statewalker.preview/show", { project: "lab" });
+  await run("system.files/open", { uri: `${LAB}/index.md` });
+  const frame = page.locator('[data-embed="note.page"]').frameLocator("iframe");
+  await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
+  // a page with a form, and a cell that reads what its script keeps
+  const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  await toGuests(site);
+  await site.getByPlaceholder("Your name").fill("Alice");
+  await site.getByRole("button", { name: "Sign" }).click();
+  await site.getByText("1 signed: Alice.").waitFor({ timeout: 60_000 });
+  await site.getByText("It is 12 °C in Paris.").waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(2000);
+};
+
 // ---- the shot of the scripts' variables and grant: a secret set on the page, in a vault made there
 const scriptsAccess = async (page: Page) => {
   const run = (id: string, args: object): Promise<Json> =>
@@ -488,6 +509,7 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
     throw new Error(`Its log is ${JSON.stringify(told)}`);
 };
 
+/** What a project's scripts keep: opened from their view, a table read by a click, a blob taken. */
 const scriptsData = async (page: Page) => {
   const run = (id: string, args: object): Promise<Json> =>
     page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
@@ -607,27 +629,38 @@ else if (command === "browser" || command === "node") {
     },
     // a site of notebooks: its text in the Markdown editor, its page with the cells run (they load
     // notebook-kit's runtime from its CDN)
+    { name: "7-notebooks", act: notebooksShot },
+    // the same site deployed twice: the release in use, and the one to go back to
     {
-      name: "7-notebooks",
+      name: "13-deployments",
       act: async (page) => {
+        await notebooksShot(page);
         const run = commandOn(page);
-        const files = { ...NOTEBOOKS, ...GUESTS };
-        files[".project/manifest.json"] = withGuests(files[".project/manifest.json"] ?? "{}");
-        for (const [path, text] of Object.entries(files))
-          await run("system.files/write", { uri: `${LAB}/${path}`, text });
-        await run("org.statewalker.build/build", { project: "lab" });
-        await run("org.statewalker.preview/show", { project: "lab" });
-        await run("system.files/open", { uri: `${LAB}/index.md` });
-        const frame = page.locator('[data-embed="note.page"]').frameLocator("iframe");
-        await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
-        // a page with a form, and a cell that reads what its script keeps
-        const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
-        await toGuests(site);
-        await site.getByPlaceholder("Your name").fill("Alice");
-        await site.getByRole("button", { name: "Sign" }).click();
-        await site.getByText("1 signed: Alice.").waitFor({ timeout: 60_000 });
-        await site.getByText("It is 12 °C in Paris.").waitFor({ timeout: 60_000 });
-        await page.waitForTimeout(2000);
+        await run("org.statewalker.deploy/deploy", { project: "lab" });
+        await run("system.files/write", {
+          uri: `${LAB}/index.md`,
+          text: (NOTEBOOKS["index.md"] ?? "").replace(/^# .*/m, "# Temperatures, released"),
+        });
+        await run("org.statewalker.deploy/deploy", { project: "lab" });
+        await run("system.files/write", {
+          uri: `${LAB}/index.md`,
+          text: (NOTEBOOKS["index.md"] ?? "").replace(/^# .*/m, "# Temperatures, in work"),
+        });
+        await run("org.statewalker.deploy/open", { deployment: "lab" });
+        await page
+          .locator('[data-panel^="preview-"]')
+          .frameLocator("iframe:visible")
+          .getByRole("heading", { name: "Temperatures, released" })
+          .waitFor({ timeout: 60_000 });
+        // the project itself goes on, beside its editor
+        await page
+          .locator('[data-embed="note.page"]')
+          .frameLocator("iframe")
+          .getByRole("heading", { name: "Temperatures, in work" })
+          .waitFor({ timeout: 60_000 });
+        await run("org.statewalker.deploy/show", {});
+        await page.getByText("Release 1 ·").waitFor();
+        await page.waitForTimeout(1000);
       },
     },
     // the project's folder kept the same in another storage: the icon on both, and its box
