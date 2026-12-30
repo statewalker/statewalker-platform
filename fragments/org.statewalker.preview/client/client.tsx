@@ -33,7 +33,7 @@ import {
 } from "@statewalker/fragment.peershare/session";
 import { breakpoints, onBreakpoints } from "@statewalker/system.files/breakpoints";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PREVIEW_PANEL, PREVIEW_VIEW_PREFIX } from "../src/api.js";
 import { type FrameRequest, frameScript, type LogLevel, MESSAGE, told } from "./frame.js";
 import { type SourcePlace, sourcePlaces } from "./places.js";
@@ -266,9 +266,9 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     if (!ask({ do: "go", path: at })) setShown(({ n }) => ({ n: n + 1, path: at }));
   };
 
-  // what the page tells
+  // what the page tells; heard from the moment its frame is there, or its start could be missed
   const count = useRef(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!session) return;
     let sourceOf = sourcePlaces(readText, project, output);
     const add = (line: Omit<Line, "id" | "times">) => {
