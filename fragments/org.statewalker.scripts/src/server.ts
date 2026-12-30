@@ -49,7 +49,7 @@ import {
   type ScriptsState,
   type ScriptsVersion,
 } from "./api.js";
-import { bundleScripts, type Pins, type Words } from "./bundling.js";
+import { bundleScripts, type Pins } from "./bundling.js";
 import {
   batch,
   blobs,
@@ -62,7 +62,7 @@ import {
   query,
   tables,
 } from "./data.js";
-import { EMPTY_GRANT, type ScriptGrant } from "./grant.js";
+import { EMPTY_GRANT, namedIn, type ScriptGrant } from "./grant.js";
 import {
   type Answered,
   type DataAsk,
@@ -315,8 +315,9 @@ async function givenTo(
   const secrets = variables.flatMap((v) => ("value" in v ? [] : [v.name]));
   if (!secrets.length) return { values, secrets, withheld: [] };
   const version = inUse(ctx);
-  const words = version && (JSON.parse(await textOf(ctx, `${version.id}.json`)) as Words)[file];
-  const needed = secrets.filter((name) => words?.includes(name));
+  const kept = version && (await readText(await ctx.files(VERSIONS), `${version.id}.json`));
+  const words = namedIn(kept || undefined, file);
+  const needed = secrets.filter((name) => words.includes(name));
   const withheld = secrets.filter((name) => !needed.includes(name));
   if (!needed.length) return { values, secrets: [], withheld };
   const answer = (await ctx.ask(SECRETS, [
@@ -440,9 +441,15 @@ function begin(
 
 /** Keeps the schedules, and sets the alarm to the first that is due. */
 function plan(ctx: Ctx, schedules: Kept[]): void {
-  ctx.state.put("schedules", schedules);
-  for (const { id, file } of waiting(ctx))
-    if (!schedules.some((s) => s.on && s.file === file)) dropWaiting(ctx, id);
+  const left = waiting(ctx).filter(({ file }) => !schedules.some((s) => s.on && s.file === file));
+  for (const { id } of left) dropWaiting(ctx, id);
+  // the run that waited never was: the last one is still the one before it
+  const kept = schedules.map(({ last, ...s }) => {
+    const run = left.find(({ file }) => file === s.file);
+    const its = run ? (JSON.parse(run.input).lastRunAt ?? undefined) : last;
+    return { ...s, ...(its !== undefined && { last: its }) };
+  });
+  ctx.state.put("schedules", kept);
   settleWaiting(ctx);
   const next = schedules.flatMap((s) => (s.on && s.next ? [s.next] : []));
   if (next.length) ctx.alarm.set(Math.min(...next));
@@ -529,8 +536,12 @@ async function go(ctx: Ctx, schedule: Kept, input: string): Promise<string | und
   // what was asked before now may have changed it: paused, or gone on already
   const its = ctx.state.get("schedules").find((s) => s.file === file && s.on);
   if (!its || itsRun(ctx, file)) return undefined;
-  for (const run of waiting(ctx)) if (run.file === file) dropWaiting(ctx, run.id);
-  const run = begin(ctx, file, input, ctx.state.get("seconds"), given, { schedule: its });
+  // it goes on for the one that waited, with what that one was given: the time of the last that ran
+  const waited = waiting(ctx).find((run) => run.file === file);
+  if (waited) dropWaiting(ctx, waited.id);
+  const run = begin(ctx, file, waited?.input ?? input, ctx.state.get("seconds"), given, {
+    schedule: its,
+  });
   if (!isFailed(run)) return run.id;
   went(ctx, file, false);
   return undefined;
@@ -593,7 +604,12 @@ async function ring(ctx: Ctx): Promise<void> {
       continue;
     }
     const input = JSON.stringify({ lastRunAt: last ?? null });
-    started.push(go(ctx, schedule, input));
+    // one that can't start stops no other
+    const failed = (e: unknown) => {
+      console.error(`${ID}: a scheduled run did not start:`, e);
+      return void went(ctx, file, false);
+    };
+    started.push(go(ctx, schedule, input).catch(failed));
   }
   if (started.length) gone(ctx, await Promise.all(started));
 }

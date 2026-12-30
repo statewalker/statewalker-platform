@@ -90,17 +90,41 @@ inWorkerd("a scheduled run waits for a locked secret; its owner is told once", a
   await went(2);
   open.close();
 
-  // paused while it waits, it waits no more
+  // what goes on for one that waited is told when the last one ran, not when that one waited
+  const lastRan = async () => {
+    const ok = (await on.listRuns({})).runs.find((r) => r.state === "ok");
+    return {
+      at: ok?.started,
+      given: JSON.parse((await on.readRun({ run: ok?.id ?? "" })).input ?? "null"),
+    };
+  };
+  const { at: second } = await lastRan();
+  await app.sleep();
+  await again();
+  expect(await states()).toContain("waiting");
+  const reopened = await vaultPage(app);
+  // the vault is unlocked by somebody's question, not for the run that waits
+  await on.setVariable({ name: "OTHER", value: "x", secret: true });
+  await again();
+  await went(3);
+  expect((second ?? 0) - (await lastRan()).given.lastRunAt).toBeLessThan(1000);
+  expect(await states()).toHaveLength(3);
+  reopened.close();
+
+  // paused while it waits, it waits no more, and the last run is the one before it
+  const { at: third } = await lastRan();
   await app.sleep();
   await again();
   expect(await states()).toContain("waiting");
   await on.setSchedule({ file: "tells.ts", on: false });
-  expect(await states()).toEqual(["ok", "ok"]);
+  expect(await states()).toEqual(["ok", "ok", "ok"]);
+  const paused = (await on.listScripts({})).schedules.find((x) => x.file === "tells.ts");
+  expect((third ?? 0) - (paused?.last ?? 0)).toBeLessThan(1000);
   await on.setSchedule({ file: "tells.ts" });
   // the person unlocks the vault after the run gave up asking: it goes on by itself
   await vaultPage(app, 7000);
   await again();
   expect(await states()).toContain("waiting");
-  await went(3);
-  expect(await states()).toHaveLength(3);
+  await went(4);
+  expect(await states()).toHaveLength(4);
 });

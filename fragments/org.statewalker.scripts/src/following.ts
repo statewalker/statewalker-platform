@@ -117,9 +117,17 @@ async function tellOwner(ctx: Ctx, project: string, waiting: boolean) {
   untold.set(workspace, waits);
   if (waiting) waits.add(project);
   else waits.delete(project);
+  // only the runtime's owner has the vault, not another administrator; a team owns it by its members
+  const owner = workspace.registry.has(Members.id)
+    ? workspace
+        .require(Members)
+        .list()
+        .find((m) => m.owner)?.name
+    : undefined;
   const owners = (workspace.require(Views).members?.() ?? []).filter(({ user }) => {
     try {
-      return runtime.member(user).level === "admin";
+      const { level, teams = [] } = runtime.member(user);
+      return owner === undefined ? level === "admin" : [user, ...teams].includes(owner);
     } catch {
       return false;
     }

@@ -79,6 +79,25 @@ inWorkerd("without a grant: it reads the project's files, and does nothing else"
   expect(await app.run(ReadFile, { uri: `${SITE}/docs/a.md` })).toMatchObject({ text: "# A" });
 });
 
+inWorkerd("a file closed to scripts is not bundled into one either", async () => {
+  const { make, write } = await start({
+    ".cfg/s.json": '{"dot":1}',
+    "a.ts": 'import m from "./.project/manifest.json";\nexport default () => m;\n',
+    "b.ts": "export default () => 1;\n",
+  });
+  const refused = (path: string, file: string) =>
+    expect.objectContaining({
+      path: file,
+      message: `"${path}" is closed to scripts, as is every name that begins with a dot`,
+    });
+  expect(await make()).toEqual([refused(".project/manifest.json", "a.ts")]);
+  await write("a.ts", 'export default () => import("./lib/c.ts");\n');
+  await write("lib/c.ts", 'export { default } from "../.cfg/s.json";\n');
+  expect(await make()).toEqual([refused(".cfg/s.json", "lib/c.ts")]);
+  await write("lib/c.ts", "export default 1;\n");
+  expect(await make()).toEqual([]);
+});
+
 inWorkerd("with one: the folder and the commands it names; the run tells what it did", async () => {
   const { app, on, did, run } = await doing({ "docs/a.md": "# A" });
   const { offered } = await on.readGrant({});
@@ -146,7 +165,7 @@ inWorkerd("only an administrator changes the grant, and never an agent", async (
   expect((await on.readGrant({})).grant).toEqual({ commands: [] });
   for (const id of [WriteFile.id, `${ID}/run`, "org.statewalker.sandbox/set-grant", "none/none"])
     await expect(on.setGrant({ commands: [id] })).rejects.toMatchObject({ code: "not-offered" });
-  for (const folder of ["../w2", ".git", "docs/.."])
+  for (const folder of ["../w2", ".git", "docs/..", "", "."])
     await expect(on.setGrant({ folder })).rejects.toMatchObject({ code: "bad-folder" });
   // what is hidden from a member of the project is not shown through a script
   await app.call("setRules", [{ path: `${SITE}/docs/b.md`, mode: "hidden", user: "bob" }]);
