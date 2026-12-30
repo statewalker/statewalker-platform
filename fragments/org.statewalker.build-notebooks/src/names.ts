@@ -36,6 +36,9 @@ export function relativeTo(from: string, to: string): string {
   return `${up || "./"}${at.slice(same).join("/")}`;
 }
 
+/** A path as an address: what would end it, or escape, is escaped ("C#.html"). */
+export const hrefOf = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+
 /** Whether an import names a file of the project, not a package or an address. */
 export const isLocal = (specifier: string) => /^\.{0,2}\//.test(specifier);
 

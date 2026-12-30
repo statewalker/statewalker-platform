@@ -176,7 +176,7 @@ test("the live cells are drawn by who runs them, in places that stay while the t
   expect(dispose).toHaveBeenCalledTimes(1);
 });
 
-test("the editor of a note a build makes a page of: the page in place of the preview, breakpoints", () => {
+test("the editor of a note a build makes a page of: the page in place of the preview, breakpoints", async () => {
   const made = new Map<string, ComponentRender<never>>();
   activate({ define: (name: string, render: never) => made.set(name, render) } as never);
   const stop = vi.fn();
@@ -204,6 +204,14 @@ test("the editor of a note a build makes a page of: the page in place of the pre
     .find((t) => t.id === "breakpoint")
     ?.run();
   expect(breakpointsOf(HERE)).toEqual([1]);
+  // a reader who is refused the page has the preview, whatever the layout
+  const place = embed.mock.calls.find(([, slot]) => slot === PAGE_SLOT)?.[0] as HTMLElement;
+  place.innerHTML = '<div data-closed="running"></div>';
+  await Promise.resolve();
+  expect([place.hidden, own(paged.element)?.hidden]).toEqual([false, true]);
+  (place.firstElementChild as HTMLElement).dataset.closed = "failed";
+  await Promise.resolve();
+  expect([place.hidden, own(paged.element)?.hidden]).toEqual([true, false]);
   paged.dispose?.();
   expect(stop).toHaveBeenCalled();
 

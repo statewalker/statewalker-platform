@@ -138,3 +138,8 @@ test("an html cell holds templates in its expressions, and a mark in its text", 
   expect(script?.code).toContain("html`<li>${d}</li>`");
   expect(script?.code).toContain("a \\` mark");
 });
+
+test("a notebook whose name would end an address: its cells and its links hold", () => {
+  const { page = "" } = make(block("js", "1"), "C# 50%?.md");
+  expect(page).toContain('src="./C%23%2050%25%3F.html.js"');
+});

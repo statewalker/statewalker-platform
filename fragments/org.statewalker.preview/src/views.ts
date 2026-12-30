@@ -216,7 +216,11 @@ export async function showPage(ctx: Ctx, user: string, uri: string): Promise<str
     params: { ...(user ? { user } : {}), file: uri },
   });
   // it stays on the project of its file
-  await views.update(surfaceId, { ...data, only: `/${found.page}`, pinned: project.uri });
+  await views.update(surfaceId, {
+    ...data,
+    only: `/${found.page.split("/").map(encodeURIComponent).join("/")}`,
+    pinned: project.uri,
+  });
   watch(ctx.workspace, surfaceId, String(data.output));
   return surfaceId;
 }

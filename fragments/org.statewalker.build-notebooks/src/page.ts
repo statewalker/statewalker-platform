@@ -12,7 +12,15 @@ import MarkdownIt from "markdown-it";
 import { ID, type PageUrls, type Rendered } from "./api.js";
 import { type CodeCell, readNotebook } from "./document.js";
 import { PLACEHOLDER } from "./expressions.js";
-import { builtSpecifier, isLocal, isMarkdown, pagePath, scriptPath, scriptsOf } from "./names.js";
+import {
+  builtSpecifier,
+  hrefOf,
+  isLocal,
+  isMarkdown,
+  pagePath,
+  scriptPath,
+  scriptsOf,
+} from "./names.js";
 import { escapeHtml, type Heading, pageHtml, type Site } from "./site.js";
 import { newScript } from "./source-map.js";
 
@@ -208,7 +216,7 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
         site,
         outline,
         main: main.join("\n"),
-        ...(runs && { script: `./${scriptPath(page).split("/").pop()}` }),
+        ...(runs && { script: hrefOf(`./${scriptPath(page).split("/").pop()}`) }),
       },
       urls,
     );
