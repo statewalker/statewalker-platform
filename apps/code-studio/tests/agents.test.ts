@@ -13,6 +13,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { servePageFiles } from "@statewalker/core.host/page";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import {
@@ -22,7 +23,14 @@ import {
   Send,
 } from "@statewalker/fragment.assistant/api";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
-import { ListCheckpoints } from "@statewalker/fragment.git/api";
+import {
+  ID as NOTEBOOKS,
+  ReadGuide as ReadNotebooksGuide,
+} from "@statewalker/fragment.build-notebooks/api";
+import { Deploy, ListDeployments } from "@statewalker/fragment.deploy/api";
+import { Check } from "@statewalker/fragment.developer/api";
+import { Commit, Init, ListCheckpoints, Log } from "@statewalker/fragment.git/api";
+import { previewView, ShowPreview } from "@statewalker/fragment.preview/api";
 import {
   EraseData,
   ListRuns,
@@ -37,8 +45,8 @@ import {
 } from "@statewalker/fragment.scripts/api";
 import { FindCommands } from "@statewalker/fragment.search/api";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
-import { ReadFile, WriteFile } from "@statewalker/system.files/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { EditFile, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { codeStudioApp } from "../application.ts";
 import { app } from "../scripts/build.ts";
@@ -286,6 +294,104 @@ test.each(HOSTS)(
       // what is for people alone
       for (const { id } of [SetVariable, SetGrant, EraseData])
         expect(await said(runs(id, { project: "tools" })), id).toContain("There is no command");
+    });
+  },
+  600_000,
+);
+
+const NOTEBOOK = `# Rain
+
+\`\`\`js
+const days = await FileAttachment("rain.csv").csv({ typed: true );
+\`\`\`
+
+\${d3.sum(days, (d) => d.rain)} mm in all.
+`;
+
+test.each(HOSTS)(
+  "%s: an agent writes a notebook, checks it, corrects it, commits it; deploying it asks first",
+  async (host) => {
+    await runOnHost(app, host, async (h: HostRun) => {
+      const run = await studio(h);
+      const said = async (text: string) => {
+        const { events } = await run(Send, { text });
+        return (events as Json[]).map((e) => `${e.role}: ${e.text}`).join("\n");
+      };
+      const RAIN = "resource://notes/rain";
+      const project = "rain";
+
+      // told in every session how to work, with the check and the notebooks' guide among its tools
+      expect(await said(call(ReadNotebooksGuide.id))).toContain("Its blocks of code are cells");
+      const tools = model.requests.at(-1)?.tools;
+      expect(tools).toEqual(expect.arrayContaining([tool(Check.id), tool(ReadNotebooksGuide.id)]));
+      expect(model.requests.at(-1)?.system).toContain(`Run ${Check.id} after each change`);
+
+      // as the guide says; the packages stay on the CDN, since nothing here opens the page
+      const builders = [{ id: NOTEBOOKS, packages: "cdn" }];
+      for (const [path, text] of Object.entries({
+        ".project/manifest.json": JSON.stringify({ name: project, builders }),
+        "AGENTS.md": "Rain is in millimetres.",
+        "rain.csv": "day,rain\n1,4\n2,12\n",
+        "index.md": NOTEBOOK,
+      }))
+        await said(runs(WriteFile.id, { uri: `${RAIN}/${path}`, text }));
+      // the cell that does not compile, where it is
+      const wrong = await said(call(Check.id, { project }));
+      expect(wrong).toContain('"ok":false');
+      expect(wrong).toMatch(new RegExp(`"uri":"${RAIN}/index.md","line":4`));
+      expect(wrong).toContain("it shows once the build works");
+
+      // its user's page answers for the notebook that builds: here a subscriber in its place
+      const page = new Subscriber("page", await h.connect(RT));
+      const view = previewView("alice");
+      await run(ShowPreview, { project });
+      let shown: Json = { errors: 1, console: [{ level: "error", text: "days is not defined" }] };
+      page.stub.onChange(() => {
+        const { asked, version } = page.model(view) ?? {};
+        if (asked && shown.id !== asked.id) {
+          shown.id = asked.id;
+          void page.act(view, "told", {
+            path: "/",
+            title: "Rain",
+            text: "Rain 16 mm in all.",
+            ...shown,
+            version,
+          });
+        }
+      });
+      await said(
+        runs(EditFile.id, {
+          uri: `${RAIN}/index.md`,
+          edits: [{ old: "typed: true )", new: "typed: true })" }],
+        }),
+      );
+      const ran = await said(call(Check.id, { project }));
+      expect(ran).toContain('"from":"Page","message":"days is not defined"');
+      shown = { errors: 0, console: [] };
+      const right = await said(call(Check.id, { project }));
+      expect(right).toContain('"ok":true');
+      expect(right).toContain("16 mm in all");
+      // the project in front of its user, and its rules
+      expect(model.requests.at(-1)?.system).toContain("Rain is in millimetres.");
+
+      // git is not an agent's until the owner says so, with a rule for agents
+      expect(await said(runs(Init.id, { project: RAIN }))).toContain("failed: No ");
+      await h.api("runtime", RT, "setRules", [
+        { path: `${RAIN}/.git`, mode: "write", agent: true },
+      ]);
+      await said(runs(Init.id, { project: RAIN }));
+      await said(runs(Commit.id, { project: RAIN, message: "The rain" }));
+      expect(JSON.stringify(await run(Log, { project: RAIN }))).toContain("The rain");
+
+      // a deployment asks, though writes run unasked: nothing runs before the answer
+      const sent = said(runs(Deploy.id, { project }));
+      const dialogs = dialogsView("alice");
+      const asked = () => page.model(dialogs)?.dialog;
+      await page.until(() => asked()?.message?.includes(Deploy.id), 30_000);
+      expect((await run(ListDeployments)).deployments).toEqual([]);
+      await page.act(dialogs, "answer", { id: asked().id, choice: "allow" });
+      expect(await sent).toContain("resource://deployed/rain");
+      expect((await run(ListDeployments)).deployments).toMatchObject([{ name: project }]);
     });
   },
   600_000,

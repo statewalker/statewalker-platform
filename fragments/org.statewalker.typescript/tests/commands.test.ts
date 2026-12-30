@@ -13,6 +13,7 @@ import {
   DefinitionAt,
   Diagnostics,
   FormatText,
+  LanguageServerRequest,
   QuickInfoAt,
   ReferencesAt,
   RenameSymbol,
@@ -144,6 +145,11 @@ test("a member a file is hidden from: not in their project, never named, its own
   }
   // nor does an unsaved text of it reach anything
   expect((await run(bob, Diagnostics, { uri: SECRET, text: "x" })).status).toBe(404);
+  // nor does the language server protocol
+  const hover = { method: "textDocument/hover", params: { position: { line: 0, character: 0 } } };
+  expect((await run(bob, LanguageServerRequest, { uri: SECRET, ...hover })).status).toBe(404);
+  const problems = { uri: MAIN, method: "textDocument/diagnostic" };
+  expect((await ok(bob, LanguageServerRequest, problems)).result.items).toHaveLength(1);
 }, 60_000);
 
 test("an agent never exceeds its user: path rules for agents hold", async () => {
@@ -158,6 +164,8 @@ test("an agent never exceeds its user: path rules for agents hold", async () => 
   expect(diagnostics.map((d: Json) => d.code)).toEqual([2307]);
   // completions are an editor's, not an agent's tool
   expect((await run(agent, Completions, { uri: MAIN, offset: 0 })).status).toBe(403);
+  const hover = { uri: MAIN, method: "textDocument/hover" };
+  expect((await run(agent, LanguageServerRequest, hover)).status).toBe(403);
 }, 60_000);
 
 test("a stranger is refused; a file that is not code has no symbols", async () => {
@@ -310,4 +318,75 @@ test("a text laid out: indented as it is, spaces where they go", async () => {
   const text = "function a( ){\n    return   {b:1}\n}\n";
   const { edits } = await ok(alice, FormatText, { uri: MAIN, text });
   expect(edited(text, edits)).toBe("function a() {\n    return { b: 1 }\n}\n");
+}, 60_000);
+
+test("the language server protocol: each method about the text it is given, as the caller sees it", async () => {
+  const { ok, run, alice } = await project();
+  const lsp = async (who: typeof alice, method: string, text: string, position?: object) =>
+    (
+      await ok(who, LanguageServerRequest, {
+        uri: MAIN,
+        text,
+        method: `textDocument/${method}`,
+        params: { textDocument: { uri: MAIN }, position },
+      })
+    ).result;
+  const call = 'greet("Alice")';
+  const where = { line: 3, character: main.split("\n")[3]?.indexOf(call) ?? 0 };
+
+  const broken = main.replace(call, "greet(42)");
+  expect((await lsp(alice, "diagnostic", broken)).items).toEqual([
+    expect.objectContaining({
+      range: { start: { line: 3, character: 23 }, end: { line: 3, character: 25 } },
+      severity: 1,
+      code: 2345,
+    }),
+  ]);
+  const hover = await lsp(alice, "hover", main, where);
+  expect(hover.contents.value).toMatch(
+    /^```typescript\n.*greet\(name: string\)[\s\S]*A greeting\.$/,
+  );
+  expect(hover.range.start).toEqual(where);
+  expect(await lsp(alice, "definition", main, where)).toEqual([
+    { uri: GREET, range: { start: { line: 1, character: 16 }, end: { line: 1, character: 16 } } },
+  ]);
+  const used = await lsp(alice, "references", main, where);
+  expect(used).toContainEqual(
+    expect.objectContaining({ uri: MAIN, text: 'document.title = greet("Alice") + key;' }),
+  );
+  // a comment is text: what looks like a tag in it is none; its code stays as it is
+  const generic =
+    "/** Gives `Set<T>` or Promise<T>. */\nfunction made(a: number) {}\nmade(1);\nconst b = 12;\n";
+  const said = await lsp(alice, "hover", generic, { line: 2, character: 1 });
+  expect(said.contents.value).toMatch(/Gives `Set<T>` or Promise&lt;T>\.$/);
+  const shown = await lsp(alice, "signatureHelp", generic, { line: 2, character: 5 });
+  expect(shown.signatures[0].documentation.value).toBe("Gives `Set<T>` or Promise&lt;T>.");
+  // a number is no name to complete
+  expect((await lsp(alice, "completion", generic, { line: 3, character: 12 })).items).toEqual([]);
+
+  const help = await lsp(alice, "signatureHelp", main, {
+    line: 3,
+    character: where.character + "greet(".length,
+  });
+  expect(help).toMatchObject({ activeParameter: 0, activeSignature: 0 });
+  const [{ label, parameters }] = help.signatures;
+  expect(label).toBe("greet(name: string): string");
+  expect(label.slice(...parameters[0].label)).toBe("name: string");
+  // Windows line ends: the same places
+  const typed = `${main}document.tit`.replaceAll("\n", "\r\n");
+  const list = await lsp(alice, "completion", typed, { line: 4, character: 12 });
+  const item = list.items.find((i: Json) => i.label === "title");
+  expect(item.textEdit).toEqual({
+    range: { start: { line: 4, character: 9 }, end: { line: 4, character: 12 } },
+    newText: "title",
+  });
+  expect(await lsp(alice, "formatting", "const  a=1;\n")).not.toEqual([]);
+
+  // nothing is there: the protocol's null
+  expect(await lsp(alice, "hover", main, { line: 99, character: 0 })).toBeUndefined();
+  const unknown = { uri: MAIN, method: "textDocument/toString" };
+  expect((await run(alice, LanguageServerRequest, unknown)).status).toBe(422);
+  expect((await run(alice, LanguageServerRequest, { uri: MAIN, method: "toString" })).status).toBe(
+    422,
+  );
 }, 60_000);

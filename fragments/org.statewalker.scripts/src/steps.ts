@@ -1,7 +1,7 @@
 // A count of a script's steps (statewalker/statewalker-root#1143, point 21), for a host that can't end
 // a Worker that never yields (a self-run workerd: a loop without end would stop the whole server,
-// statewalker/statewalker-platform#736). Every turn of a loop and every call of a function with a
-// body counts one, and past the limit each throws. It guards against mistakes, not against ill will:
+// statewalker/statewalker-platform#736). Every turn of a loop and every call of a function counts
+// one, and past the limit each throws; a run given up is past it at once. It guards against mistakes, not against ill will:
 // a built-in that takes forever (a regular expression) is not counted.
 //
 // Nothing is added on a line of its own, so the bundle's source map still gives the right lines.
@@ -12,9 +12,11 @@ import { type Node, parse } from "acorn";
 export const STEPS_MODULE = "steps.js";
 const STEP = "__statewalkerStep";
 
-/** The counter's module: `reset` starts a run's count. */
+/** The counter's module: `reset` starts a run's count, `end` puts it past the limit for good. */
 export const stepsModule = (limit: number): string => `let steps = 0;
-export const reset = () => { steps = 0; };
+let start = 0;
+export const reset = () => { steps = start; };
+export const end = () => { steps = start = Infinity; };
 export const step = () => {
   if (++steps > ${limit}) throw new Error("The script was ended: it ran for too long without a pause");
 };
@@ -57,8 +59,10 @@ export function countSteps(code: string): string {
     if (LOOPS.has(type) && block) {
       if (block.type === "BlockStatement") added.push([block.start + 1, call]);
       else added.push([block.start, `{${call}`], [block.end, "}"]);
-    } else if (FUNCTIONS.has(type) && block?.type === "BlockStatement")
-      added.push([startOf(block), `;${call}`]);
+    } else if (FUNCTIONS.has(type) && block) {
+      if (block.type === "BlockStatement") added.push([startOf(block), `;${call}`]);
+      else added.push([block.start, `(${STEP}(),`], [block.end, ")"]);
+    }
     for (const value of Object.values(node))
       if (value && typeof value === "object" && !(value instanceof RegExp)) stack.push(value);
   }

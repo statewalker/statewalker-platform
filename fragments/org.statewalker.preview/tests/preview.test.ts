@@ -425,8 +425,26 @@ test("the page one file becomes, to show beside its text: of a build that makes 
   expect(tab.model(surfaceId)).toMatchObject({ project: WEB, only: "/notes/a.html" });
   // an origin of its own beside the project's preview
   expect((tab.model(surfaceId) as Json).session).not.toBe(sessionName("bob", WEB));
-  // no page: another kind of file, what a build wrote, a file of no project
-  for (const uri of [`${WEB}/src/main.ts`, `${WEB}/build/x.md`, "resource://w/x.md"])
+  // its address holds, whatever its name
+  const sharp = `${WEB}/notes/C%23 50%25.md`;
+  await app.write(app.alice, sharp, "# C\n");
+  const named = (await page(app.bob, sharp)).value ?? { surfaceId: "" };
+  await tab.until(() => !!(tab.model(named.surfaceId) as Json)?.only);
+  expect((tab.model(named.surfaceId) as Json).only).toBe("/notes/C%23%2050%25.html");
+  // no page: another kind of file, what a build wrote or leaves out, a file of no project
+  await app.write(app.alice, `${WEB}/.projectignore`, "drafts\n");
+  await app.write(app.alice, `${WEB}/drafts/b.md`, "# B\n");
+  await app.write(app.alice, `${WEB}/private/c.md`, "# C\n");
+  await app.h.api("runtime", RT, "setRules", [
+    { path: `${WEB}/private`, mode: "hidden", user: "carol" },
+  ]);
+  for (const uri of [
+    `${WEB}/src/main.ts`,
+    `${WEB}/build/x.md`,
+    `${WEB}/drafts/b.md`,
+    `${WEB}/private/c.md`,
+    "resource://w/x.md",
+  ])
     expect(await page(app.bob, uri)).toMatchObject({ status: 422, error: expect.any(String) });
   // what a member may not read, they do not see as a page either
   await app.h.api("runtime", RT, "setRules", [

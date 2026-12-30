@@ -7,6 +7,7 @@ export const TEXTS = {
   "action.page": "Write This Page Again",
   "action.rewrite": "Rewrite with a Remark…",
   "action.stop": "Stop Writing",
+  "action.build": "Build as a Notebook Site",
   "action.measure": "Measure What It Uses of Its Files…",
   "action.stop.measure": "Stop Measuring",
   "action.facts": "Add the Facts Left Out",
@@ -63,6 +64,13 @@ export const TEXTS = {
   // a page's own words
   "page.sources": "Sources",
   "page.nothing": "Nothing found in the sources.",
+  "page.add": "Add as a Page of a Site",
+  "page.add.message":
+    "The page keeps this text, with the words of the files it cites. It is yours: writing the site leaves it as it is.",
+  "page.add.to": "Add to {site}",
+  "page.data": "Data: {file}",
+  "chart.title": "{y} by {x}",
+  "chart.title.by": "{y} by {x} and {by}",
   "place.lines": "lines {from}–{to}",
   "place.page": "page {page}",
   "place.sheet": "{sheet}, rows {from}–{to}",

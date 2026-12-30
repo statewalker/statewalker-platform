@@ -21,6 +21,7 @@
   "page.embed.refresh": "تحديث",
   "page.dialog.ok": "موافق",
   "page.dialog.cancel": "إلغاء",
+  "page.dialog.changes": "التغييرات",
   "page.notifications": "الإشعارات",
   "page.notifications.dismiss": "إغلاق",
   "page.notices.new": "{count} جديدة",

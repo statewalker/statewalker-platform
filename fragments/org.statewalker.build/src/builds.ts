@@ -398,16 +398,24 @@ export class Builds {
     const path = inner && pathIn(inner.uri, uri);
     if (!inner || !path) return undefined;
     const out = outputUriOf(inner);
-    if (
-      (out && uri.startsWith(`${out}/`)) ||
-      path.split("/").some((s) => /^\.|^node_modules$/.test(s))
-    )
-      return undefined; // no source
+    if (!out) return undefined;
     for (const spec of this.specs()) {
       const page = this.applies(spec, inner) && spec.pageOf?.(path);
-      if (page) return { project: inner.uri, page };
+      if (page)
+        return (await this.#isSource(inner, path, out)) ? { project: inner.uri, page } : undefined;
     }
     return undefined;
+  }
+
+  /** Whether the builds take the project's file `path`: not what the project ignores, nor what is
+   * hidden from someone who reads the output (`#opened`). */
+  async #isSource(project: ProjectData, path: string, outputUri: string): Promise<boolean> {
+    const ws = this.#ws;
+    const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+    if (access?.covers && !access.covers(childUri(project.uri, path), outputUri)) return false;
+    const at = this.#filesOf(project);
+    const files = at.path ? new CompositeFilesApi(at.files, `/${at.path}`) : at.files;
+    return !(await ignoreOf(files, outputOf(project)))(path);
   }
 
   /** Whether `spec` builds `project`, and with which config. */

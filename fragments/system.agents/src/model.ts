@@ -1,6 +1,6 @@
 // One-shot requests of the owner's model (statewalker/statewalker-root#944): the `Model` adapter a
 // fragment running its own loop steps (the wiki's ask, fsm-process's agent states). The runtime half
-// reads the owner's provider, endpoint and model from their own settings and their key from their
+// reads the owner's provider, endpoint and models from their own settings and their key from their
 // vault, and gives them to the fragment's server part for the one request (gateway.ts). No harness
 // session and none of its tools: the fragment's tools go to the model as tool definitions, and the
 // fragment runs what the model calls.
@@ -22,9 +22,14 @@ export function model(workspace: Workspace, server: Pick<HarnessApi, "step">): M
       if (!chosen) throw new Error("The owner has not chosen a model provider");
       const key = await ownerKey(workspace);
       if (!key) throw new Error("The owner has not set the model provider's key");
-      const { api, endpoint, host, model } = chosen;
+      const { api, endpoint, host } = chosen;
+      const model = options?.use === "fast" ? chosen.fast : chosen.model;
+      const { maxTokens } = options ?? {};
       const user = options?.caller ?? "";
-      return server.step({ api, endpoint, host, model, key, user }, step);
+      return server.step(
+        { api, endpoint, host, model, key, user, ...(maxTokens ? { maxTokens } : {}) },
+        step,
+      );
     },
   };
 }

@@ -3,7 +3,8 @@
 // variable and no token of the host, and whose network is the host's. A run ends with its answer or
 // its error, or by the time limit or a stop: its Worker is then given up, ended at once where the
 // host can (CellB). Where it can't (workerd, Cloudflare), the code counts its steps (steps.ts), so
-// that a loop without end fails instead of stopping the server.
+// that a loop without end fails instead of stopping the server, and a run given up ends at its next
+// step.
 //
 // It knows no fragment: what it logs and how its runs are kept is its caller's.
 
@@ -93,6 +94,19 @@ function laneOf({ loader, bundle, code }: RunOf): Lane & { worker: Loaded } {
   return { id, worker };
 }
 
+/** Ends what a Worker given up still does, where the host ends no Worker: its steps, all past the
+ * limit from now on. */
+async function endOf(worker: Loaded): Promise<void> {
+  const entrypoint = worker.getEntrypoint() as unknown as Harness;
+  try {
+    await entrypoint.end();
+  } catch {
+    // it is gone already
+  } finally {
+    letGo(entrypoint);
+  }
+}
+
 function release(bundle: string, lane: Lane): void {
   const lanes = free.get(bundle) ?? [];
   free.set(bundle, lanes);
@@ -168,7 +182,8 @@ export function runScript(run: RunOf): RunningScript {
     const { well, ...rest } = outcome as Outcome & { stopped?: boolean; well?: true };
     // one given up may still be in the middle of something: no other run gets it
     if (well) release(run.bundle, lane);
-    else worker.dispose?.();
+    else if (worker.dispose) worker.dispose();
+    else void endOf(worker);
     return rest;
   });
   return { done, stop: () => end({ stopped: true }) };

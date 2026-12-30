@@ -104,13 +104,11 @@ export function check(n: number): void {
   expect(run.error?.stack).toMatch(/at check \(lib\/check\.ts:3:\d+\)\nat .*fails\.ts:7:\d+/);
 });
 
-inWorkerd("a run over its time fails, one without end by its steps, and others go on", async () => {
+inWorkerd("a run over its time fails", async () => {
   const { make, on } = await start(
     {
       "slow.ts":
         "export default async () => { while (true) await new Promise((r) => setTimeout(r, 20)); };\n",
-      "loop.ts": "export default () => { while (true) {} };\n",
-      "ok.ts": "export default () => 'ok';\n",
     },
     { settings: { [`${ID}/seconds`]: "2" } },
   );
@@ -119,6 +117,14 @@ inWorkerd("a run over its time fails, one without end by its steps, and others g
     state: "failed",
     error: { message: "It took more than 2 s, the most a run may take" },
   });
+});
+
+inWorkerd("a loop without end fails by its steps, and others go on", async () => {
+  const { make, on } = await start({
+    "loop.ts": "export default () => { while (true) {} };\n",
+    "ok.ts": "export default () => 'ok';\n",
+  });
+  await make();
   const loop = await on.runScript({ file: "loop.ts" });
   expect(loop).toMatchObject({ state: "failed", error: { path: "loop.ts", line: 1 } });
   expect(loop.error?.message).toMatch(/too long without a pause/);
@@ -170,6 +176,58 @@ inWorkerd("the log keeps its first lines and counts the others", async () => {
   const run = await on.runScript({ file: "chat.ts" });
   expect(run).toMatchObject({ state: "ok", dropped: 200 });
   expect(run.log).toHaveLength(1000);
+});
+
+inWorkerd("more than a message holds is written at once, and the run ends", async () => {
+  const { make, on } = await start({
+    "flood.ts": `const row = "x".repeat(5000);
+export default () => { for (let i = 0; i < 20_000; i++) console.log(row); return "done"; };
+`,
+  });
+  await make();
+  const run = await on.runScript({ file: "flood.ts" });
+  expect(run).toMatchObject({ state: "ok", answer: '"done"', dropped: 19_000 });
+  expect(run.log).toHaveLength(1000);
+});
+
+inWorkerd("the longest log fits in a message, whatever its lines hold", async () => {
+  const { make, on } = await start(
+    {
+      "wide.ts": `const row = "\u4e16".repeat(4000);
+export default () => { for (let i = 0; i < 5000; i++) console.log(row); };
+`,
+    },
+    { settings: { [`${ID}/lines`]: "5000" } },
+  );
+  await make();
+  const run = await on.runScript({ file: "wide.ts" });
+  expect(run).toMatchObject({ state: "ok", dropped: 3750 });
+  expect(run.log).toHaveLength(1250);
+});
+
+inWorkerd("an error too long is kept short, with its place", async () => {
+  const { make, on } = await start({
+    "body.ts": `export default () => {
+  throw new Error("<html>" + "x".repeat(5_000_000));
+};
+`,
+  });
+  await make();
+  const { error } = await on.runScript({ file: "body.ts" });
+  expect(error).toMatchObject({ path: "body.ts", line: 2 });
+  expect(error?.message).toMatch(/^<html>x+…$/);
+  expect(error?.message.length).toBeLessThan(5000);
+});
+
+inWorkerd("removed with its data and added again, it runs", async () => {
+  const { app, make, on } = await start({ "a.ts": "export default () => 1;\n" });
+  await make();
+  await on.runScript({ file: "a.ts" });
+  await app.call("remove", ID, { deleteData: true });
+  await app.call("install", ID);
+  expect((await on.listRuns({})).runs).toEqual([]);
+  await make();
+  expect(await on.runScript({ file: "a.ts" })).toMatchObject({ state: "ok", answer: "1" });
 });
 
 inWorkerd("the length of a log and how long runs are kept are settings", async () => {

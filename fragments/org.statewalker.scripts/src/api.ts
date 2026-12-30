@@ -27,6 +27,9 @@ export const DEFAULT_LIMITS: Limits = { seconds: 60, lines: 1000, days: 10, minu
 /** The longest line of a log and the longest answer that are kept, in characters. */
 export const MAX_LINE = 4000;
 export const MAX_ANSWER = 200_000;
+/** The most lines a log may keep, whatever its setting, and the most characters. */
+export const MOST_LINES = 5000;
+export const MAX_LOG = 5_000_000;
 /** How many versions of a project's scripts are kept. */
 export const KEPT_VERSIONS = 20;
 /** The most runs `ListRuns` answers. */

@@ -6,7 +6,7 @@ import { Commit, Init, Stage } from "@statewalker/fragment.git/api";
 import { ReadFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { KEPT_VERSIONS } from "../src/api.js";
-import { SITE, start } from "./app.js";
+import { KeptCommits, SITE, start } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 
@@ -67,12 +67,14 @@ inWorkerd("deployed by hand, saving does not change what runs", async () => {
 
 inWorkerd("a run in progress finishes on its version", async () => {
   const { write, make, on } = await start({
+    // it ends once "go.ts" ran
     "a.ts": `import { n } from "./lib/n.ts";
-export default async () => {
-  await new Promise((r) => setTimeout(r, 1500));
+export default async (_, { blobs }) => {
+  while (!(await blobs.get("go"))) await new Promise((r) => setTimeout(r, 50));
   return n;
 };
 `,
+    "go.ts": 'export default (_, { blobs }) => blobs.put("go", "yes");\n',
     "lib/n.ts": "export const n = 10;\n",
   });
   await make();
@@ -81,6 +83,7 @@ export default async () => {
   await write("lib/n.ts", "export const n = 20;\n");
   await make();
   expect((await on.listRuns({})).runs[0]?.state).toBe("running");
+  await on.runScript({ file: "go.ts" });
   expect(await on.runScript({ file: "a.ts" })).toMatchObject({ answer: "20" });
   expect(await run).toMatchObject({ answer: "10" });
 });
@@ -118,8 +121,8 @@ inWorkerd("a version has the git commit of its files once nothing else is change
   await make();
   expect((await newest())?.commit).toBeUndefined();
   const next = await commit();
-  // heard from git alone, before anyone lists them
-  await new Promise((r) => setTimeout(r, 2000));
-  const { versions } = await on.listVersions({});
-  expect(versions.map((v) => v.commit)).toEqual([next, id]);
+  // heard from git alone: no one lists them, which would look for the commit
+  const kept = async () => (await app.run(KeptCommits, {})).commits;
+  await until(async () => (await kept())[0]);
+  expect(await kept()).toEqual([next, id]);
 });

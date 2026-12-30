@@ -264,6 +264,9 @@ function note(props: MarkdownNoteProps, context: InstanceContext): ClientElement
   return { element, update: draw, dispose: shown.dispose };
 }
 
+/** Why a slot shows none of what was asked for, for good. */
+const NOT_SHOWN = new Set(["empty", "unknown", "refused", "failed"]);
+
 export function activate(renderer: ClientRenderer): void {
   renderer.define(MARKDOWN_NOTE, note, ["text", "uri", "title"]);
   renderer.define(
@@ -303,8 +306,22 @@ export function activate(renderer: ClientRenderer): void {
       const stopPage = paged ? context.embed?.(page, PAGE_SLOT) : undefined;
       if (paged) panes.append(page);
       /** What stands beside the text. */
-      const beside = paged ? page : shown.element;
+      let beside = paged ? page : shown.element;
       if (paged) shown.element.hidden = true;
+      // a reader who is refused the page (its output is hidden from them) has the preview
+      const closed = new MutationObserver(() => {
+        const why = page.querySelector<HTMLElement>("[data-closed]")?.dataset.closed;
+        beside = why && NOT_SHOWN.has(why) ? shown.element : page;
+        (beside === page ? shown.element : page).hidden = true;
+        show(layout);
+      });
+      if (paged)
+        closed.observe(page, {
+          attributes: true,
+          attributeFilter: ["data-closed"],
+          subtree: true,
+          childList: true,
+        });
       const breakpoint: EditorTool[] = paged
         ? [
             {
@@ -432,6 +449,7 @@ export function activate(renderer: ClientRenderer): void {
           draft.flush();
           draft.dispose();
           shown.dispose();
+          closed.disconnect();
           stopPage?.();
           editor.dispose();
         },

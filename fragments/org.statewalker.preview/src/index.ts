@@ -17,7 +17,8 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import { Pages } from "@statewalker/fragment.build/api";
 import { BuiltPage, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID, PREVIEW_PANEL, ShowPage, ShowPreview } from "./api.js";
+import { ID, PREVIEW_PANEL, ReadPage, ShowPage, ShowPreview } from "./api.js";
+import { readPage } from "./reading.js";
 import { showPage, showPreview, views } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
@@ -52,6 +53,8 @@ export default defineFragment({
       const surfaceId = await showPage(ctx, whose(ctx), uri);
       return surfaceId ? { surfaceId } : fail(ShowPage, "no-page", { uri });
     }),
+    // for agents, which have no page: their user's tells
+    command(ReadPage, (ctx, given) => readPage(ctx, whose(ctx), given)),
     // an editor shows the page beside the text it is made of
     provide(BuiltPage, {
       level: "workspace",

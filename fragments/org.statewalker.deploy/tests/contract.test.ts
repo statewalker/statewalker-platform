@@ -3,13 +3,14 @@
 
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
+import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
 
 const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
-test("the fragment is its api's ID; every command is under it; agents only list", () => {
+test("the fragment is its api's ID; every command is under it; agents list, and deploy after a question", () => {
   expect(fragment.id).toBe(api.ID);
   const commands = Object.values(api).filter(
     (v) => typeof v === "object" && (v as { kind?: unknown }).kind === "command",
@@ -18,7 +19,8 @@ test("the fragment is its api's ID; every command is under it; agents only list"
   const exposed = Object.values(api).filter(
     (v) => typeof v === "object" && "expose" in v && v.expose,
   );
-  expect(exposed).toEqual([api.ListDeployments]);
+  expect(exposed).toEqual([api.Deploy, api.ListDeployments, api.UseRelease]);
+  for (const c of [api.Deploy, api.UseRelease]) expect(c.tags).toContain(ASK_FIRST);
   // it erases
   expect(api.RemoveDeployment.access).toBe("admin");
   // it opens a door to people with no account

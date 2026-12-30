@@ -3,7 +3,7 @@
 // its module loads), sends what the script writes to the console to the host as it comes, and turns
 // the answer and a thrown error into plain text.
 
-import { MAX_ANSWER, MAX_BLOB, MAX_BODY, MAX_LINE } from "./api.js";
+import { MAX_ANSWER, MAX_BLOB, MAX_BODY, MAX_LINE, MAX_LOG, MOST_LINES } from "./api.js";
 import type { SourceAsk } from "./sources.js";
 import { STEPS_MODULE } from "./steps.js";
 
@@ -48,7 +48,8 @@ export interface ScriptResponse {
 
 /** What a run may call of its host. */
 export interface RunCalls {
-  log(lines: { at: number; level: string; text: string }[]): Promise<void>;
+  /** What it wrote, and how many lines past the most a log may keep it left out. */
+  log(lines: { at: number; level: string; text: string }[], dropped: number): Promise<void>;
   /** The project's data: its answer, or why it was refused. As values: an error thrown over RPC is
    * logged by the hosts it passes. */
   data(ask: DataAsk): Promise<Answered>;
@@ -80,7 +81,7 @@ export type DataAsk =
   | ["getBlob" | "deleteBlob", key: string]
   | ["putBlob", key: string, bytes: Uint8Array];
 
-/** The entrypoint's one method. */
+/** The entrypoint's methods. */
 export interface Harness {
   /** Calls the script with `input` (JSON), or with `request`, which it answers with a `Response`.
    * `makes`: what it answers is a data file. */
@@ -92,7 +93,13 @@ export interface Harness {
     request?: ScriptRequest,
     makes?: boolean,
   ): Promise<Outcome>;
+  /** Ends a run given up, where its steps are counted: its next step throws, and so does each
+   * after it. */
+  end(): Promise<void>;
 }
+
+/** The most of an error's stack that is kept, in characters. */
+export const MAX_STACK = 20_000;
 
 /** What a script is given and how what it answers is read, as source: the same in a loaded Worker and
  * in the application that runs without the platform (standalone/worker.ts). */
@@ -193,7 +200,7 @@ export const contextModule = (): string => `${CONTEXT}export { contextOf, madeOf
 export const harness = (
   counted: boolean,
 ): string => `import { WorkerEntrypoint } from "cloudflare:workers";
-${counted ? `import { reset } from "./${STEPS_MODULE}";` : "const reset = () => {};"}
+${counted ? `import { end, reset } from "./${STEPS_MODULE}";` : "const reset = () => {}, end = reset;"}
 const short = (text, max) => (text.length > max ? text.slice(0, max) + "…" : text);
 const plain = (key, value) =>
   typeof value === "bigint" ? String(value)
@@ -240,19 +247,53 @@ const answerOf = async (value) => {
     throw new Error("The answer is too long: " + answer.length + " characters, at most ${MAX_ANSWER}");
   return { answer };
 };
+/** An error as plain text: its message, and the frames of its stack without it. */
+const errorOf = (e, placed) => {
+  const { name, message, stack } = e instanceof Error ? e : { message: text(e) };
+  const said = String(message);
+  const frames = String(stack ?? "");
+  const at = said ? frames.indexOf(said) : -1;
+  return {
+    ...(name !== undefined && { name: short(hide(String(name)), 200) }),
+    message: short(hide(said), ${MAX_LINE}),
+    ...(frames && { stack: short(hide(at < 0 ? frames : frames.slice(at + said.length)), ${MAX_STACK}) }),
+    placed,
+  };
+};
 ${CONTEXT}export default class extends WorkerEntrypoint {
+  end() {
+    end();
+  }
   async run(file, input, calls, given, request, makes) {
     reset();
     hide = hiding(given);
     const lines = [];
+    let written = 0;
+    let size = 0;
+    let dropped = 0;
     let sending;
+    // what the host did not take is lost, and the run goes on
+    const tell = async (some, more) => {
+      try {
+        await calls.log(some, more);
+      } catch {}
+    };
     const send = async () => {
-      while (lines.length) await calls.log(lines.splice(0));
+      while (lines.length || dropped) {
+        const more = dropped;
+        dropped = 0;
+        // by parts that a message holds
+        await tell(lines.splice(0, 500), more);
+      }
       sending = undefined;
     };
     write = (level, line) => {
-      lines.push({ at: Date.now(), level, text: short(hide(line), ${MAX_LINE}) });
-      sending ??= send().catch(() => {});
+      const text = written++ < ${MOST_LINES} && size < ${MAX_LOG} && short(hide(line), ${MAX_LINE});
+      if (typeof text === "string") {
+        size += text.length;
+        lines.push({ at: Date.now(), level, text });
+      } else dropped++;
+      sending ??= send();
     };
     let outcome;
     let placed;
@@ -269,8 +310,7 @@ ${CONTEXT}export default class extends WorkerEntrypoint {
         outcome = await (makes ? madeOf(answer, file) : answerOf(answer));
       }
     } catch (e) {
-      const thrown = e instanceof Error ? e : { message: text(e) };
-      outcome = { error: { name: thrown.name, message: hide(String(thrown.message)), stack: thrown.stack && hide(String(thrown.stack)), placed } };
+      outcome = { error: errorOf(e, placed) };
     }
     // the log is whole before the run ends
     while (sending) await sending;

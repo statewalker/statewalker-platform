@@ -215,6 +215,10 @@ test("what a fragment loads is isolated; the platform's own loaded code is not",
     "runtime@",
     "runtime@0123456789abcdef",
     "alice/alice/desk/runtime@0123456789abcdef",
+    // the name of a runtime is a person's own words
+    "alice/alice/my@desk/runtime@0123456789abcdef",
+    // an id without a dot is one too
+    "notes@0123456789abcdef",
     fragment,
     `${fragment}+loader`,
   ]) {
@@ -223,7 +227,7 @@ test("what a fragment loads is isolated; the platform's own loaded code is not",
   }
   for (const loaded of [
     "pdf",
-    "control@0123456789abcdef",
+    "definition:0123456789abcdef",
     `${fragment}+loader/stuck`,
     `${fragment}+loader/x/runtime@0123456789abcdef`,
   ])

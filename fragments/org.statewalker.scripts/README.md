@@ -95,7 +95,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 - **Packages** come in the version that `package.json` asks for. The first version found for a range is kept for the project, so a script does not change by itself. A package that `package.json` does not name stays at the version of its first build.
 - **`run`** answers when the run ends. **`run-file`** runs the script in front of you with no input and shows it in the view. Both need write access to the project; the lists, the runs and their logs need read access.
 - **The view** has the scripts, an input as JSON or text, the last runs, one run with its input, answer, log and error, and the versions. The error's place opens the file at its line. Each member has their own.
-- **A run is kept** for 10 days (a setting), with the 20 last versions of a project's scripts: its log up to 1000 lines (a setting) of 4000 characters (the others are counted), its answer up to 200 000 characters. When the host stops in the middle of a run, the run is `interrupted` and keeps the log it had.
+- **A run is kept** for 10 days (a setting), with the 20 last versions of a project's scripts: its log up to 1000 lines (a setting) of 4000 characters and 5 million characters in all (the others are counted), its answer up to 200 000 characters, an error up to 4000. When the host stops in the middle of a run, the run is `interrupted` and keeps the log it had.
 
 **Versions.** Each good build whose code changed is a version, with its time and, once its files are committed and nothing else is changed, its git commit. The last 20 are kept, and the one in use whatever its age.
 
@@ -205,7 +205,7 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
 ```
 
 - **Without a grant** a script reads the files of its project and nothing more. No name that begins with a dot is open to it, so neither the manifest, `.git` nor `.env`; nor is a file that a path rule hides from some member or agent of the project, since whoever reads the project reads what its scripts log.
-- **The grant** lets the scripts of a project write and delete files in one folder of it, and run the commands it names. An administrator sets it, in the view "Variables and grant" or with `set-grant`; never an agent. The commands offered are those agents may run, without the administrators', the system fragments', the sandbox's and the scripts' own. Taking it back holds at once, also for a run in progress.
+- **The grant** lets the scripts of a project write and delete files in one folder of it, and run the commands it names. An administrator sets it, in the view "Variables and grant" or with `set-grant`; never an agent. The commands offered are those agents may run, without the administrators', the system fragments', the sandbox's, the scripts' own, and those that ask an agent's user first (a deployment). Taking it back holds at once, also for a run in progress.
 - **Whose act it is.** A run acts under the grant, not as the person who pressed Run. A command it runs is the runtime's own work: it names no person, and path rules do not narrow it, so grant one only where all it can reach may be reached. A command that needs a person refuses. The run's log keeps each file written or deleted and each command run or refused, also beyond its 1000 lines; a run has at most 1000 of them.
 - **Variables** are set in the same view or with `set-variable`, and read as `vars.NAME`. They are kept beside the scripts, not in the project, so a copied project has none.
 - **A secret** is a variable whose value is in the owner's vault: only the owner sets one, on their page. Its value is not in the project, the instance, the log, the answer or the error, where it shows as `•••`. It is given only to a script that writes its name in its own files. What a script writes in its data, in a file or in a page's answer is its own doing.
@@ -248,7 +248,7 @@ platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`)
 
 **What a run can reach.** The script's Worker has no binding, no variable and no key of the host; of the platform it has what is above, asked for call by call. Its network is the host's: the public internet, and no private address on workerd, Cloudflare and CellB unless the application opens them. In a browser tab it is the browser's `fetch`, with its rules for other origins.
 
-**The limits** are settings, under Scripts: the longest run (10 seconds, 1 minute, 5 minutes), the least time between two scheduled runs, the longest log and how long runs are kept. A run also ends by `stop`, and by the memory that the application gives a loaded Worker (`worker_loaders`, `memory_mb`).
+**The limits** are settings, under Scripts: the longest run (10 seconds, 1 minute, 5 minutes), the least time between two scheduled runs, the longest log and how long runs are kept. A run also ends by `stop`, and by the memory that the application gives a loaded Worker (`worker_loaders`, `memory_mb`). On workerd and Cloudflare, which end no Worker, a run that is stopped or over its time ends at its next step: the next turn of a loop or call of a function. A request already sent goes on.
 
 | Host | Scripts | A loop that never pauses | Memory |
 | --- | --- | --- | --- |
@@ -297,7 +297,8 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 
 ## Test
 
-- `tests/runs.test.ts` (inside workerd): a script with its input, answer and log; a package of the registry; an error at its line; the time limit, a stop, and a loop without end, after which the next script runs; no variable of the host in reach; the last good version stays in use.
+- `tests/runs.test.ts` (inside workerd): a script with its input, answer and log; a package of the registry; an error at its line; the time limit, a stop, and a loop without end, after which the next script runs; a log and an error too long; the fragment removed with its data and added again; no variable of the host in reach; the last good version stays in use.
+- `tests/runner.test.ts` (inside workerd): a run stopped or over its time does nothing more.
 - `tests/data.test.ts` (inside workerd): rows and blobs through scripts and commands; a batch applied whole or not at all; the platform's names refused; who may read and change; the export, the import and the erasure. `tests/statements.test.ts`: what a statement names and whether it only reads.
 - `tests/access.test.ts` (inside workerd): what is refused without a grant and with one, dot names, paths that leave the project, a hidden file; who changes the grant; a secret that is told nowhere. `tests/waiting.test.ts`: a scheduled run that waits for a locked secret, the one notice, and how it goes on.
 - `tests/sources.test.ts`: what each kind of data source is asked, and inside workerd, scripts that use the three by name; the key told nowhere; who connects one; a copied project.

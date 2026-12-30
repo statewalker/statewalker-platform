@@ -183,7 +183,7 @@ export const commands = () => [
     commands = commands.slice(0, MAX_READ);
     if (!commands.length) return { commands: [] };
     const { text = "" } = await model
-      .step(chooseStep(task.trim(), commands), { caller: whose(ctx) })
+      .step(chooseStep(task.trim(), commands), { caller: whose(ctx), use: "fast" })
       .catch((e: unknown) => no(String((e as Error)?.message ?? e)));
     return {
       commands: chosenOf(text, commands).map(({ command, why }) => ({

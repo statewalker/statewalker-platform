@@ -40,6 +40,7 @@ import {
   previewView,
   sessionName,
 } from "./api.js";
+import { heard } from "./reading.js";
 import { TEXTS } from "./texts.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
@@ -116,7 +117,7 @@ async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unkno
 
 /** The page a fragment answers itself for `project`, and that fragment, when the caller may read
  * the file that answers. */
-async function pageOf(
+export async function pageOf(
   ctx: Ctx,
   project: ProjectData | undefined,
 ): Promise<(PreviewPage & { fragment: string }) | null> {
@@ -144,7 +145,8 @@ export async function dataOf(
   file?: string,
 ): Promise<Record<string, unknown>> {
   const output = childUri(project.uri, outputFolder(project));
-  const page = await pageOf(ctx, project);
+  // a file's own page is the output's, whoever answers for the project
+  const page = file ? null : await pageOf(ctx, project);
   // the preview is the output folder's: a caller who may not read it is refused (404 where it is
   // hidden from them), whatever they see of the project
   if (ctx.caller && !page) ctx.get(Access).assert(output, "read", { caller: ctx.caller });
@@ -184,7 +186,7 @@ function movedBy(uris: string[], seq: number) {
  * as the runtime. */
 const open = new WeakMap<Workspace, Map<string, string>>();
 
-function watch(workspace: Workspace, id: string, output: string) {
+export function watch(workspace: Workspace, id: string, output: string) {
   let views = open.get(workspace);
   if (!views) {
     views = new Map();
@@ -257,7 +259,11 @@ export async function showPage(ctx: Ctx, user: string, uri: string): Promise<str
     params: { ...(user ? { user } : {}), file: uri },
   });
   // it stays on the project of its file
-  await views.update(surfaceId, { ...data, only: `/${found.page}`, pinned: project.uri });
+  await views.update(surfaceId, {
+    ...data,
+    only: `/${found.page.split("/").map(encodeURIComponent).join("/")}`,
+    pinned: project.uri,
+  });
   watch(ctx.workspace, surfaceId, String(data.output));
   return surfaceId;
 }
@@ -354,6 +360,7 @@ export const views = () => {
         "stale",
         "current",
         "error",
+        "asked",
       ],
       async load(object, ctx) {
         const moved = movesOf(ctx.workspace);
@@ -368,7 +375,7 @@ export const views = () => {
       },
       components: () => [{ id: "root", component: PREVIEW_PANEL }],
       // a viewer's preview follows them too
-      readerActions: ["refresh", "builds", "projects", "follow", "project", "pin"],
+      readerActions: ["refresh", "builds", "projects", "follow", "project", "pin", "told"],
       actions: {
         refresh: shows,
         /** Where the builds of the project shown stand, and its page. */
@@ -392,6 +399,10 @@ export const views = () => {
           const uri = String(object.data.project);
           if (object.fields.pinned) object.fields.pinned = uri;
           else workbench(ctx)?.workOn(uri, userOf(object));
+        },
+        /** What its page shows, for the agent that asked (`ReadPage`). */
+        told: async ({ object, input, ctx }: ActionContext) => {
+          if (heard(ctx.workspace, object.id, input, object.data.version)) object.data.asked = null;
         },
         /** Stays on the project shown (`on`), or follows its member again. */
         pin: async (action: ActionContext) => {

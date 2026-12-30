@@ -3,7 +3,8 @@
 
 import { servePageFiles } from "@statewalker/core.host/page";
 import { fragmentPackage, testApplication, testHost } from "@statewalker/core.host.node/testing";
-import { commandsOf, withServer } from "@statewalker/core.sdk";
+import { command, commandsOf, defineFragment, withServer } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import build from "@statewalker/fragment.build";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
@@ -18,8 +19,27 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import * as api from "../src/api.js";
+import { Building } from "../src/scripts.js";
 
 export const SITE = "resource://w/tools";
+
+const TESTS = `${api.ID}.tests`;
+/** The commits of the project's versions as its instance keeps them, "" where none is known. */
+export const KeptCommits = declare(TESTS).command("kept-commits", {
+  title: "Kept Commits",
+  access: "read",
+  input: {},
+  output: s.object({ commits: s.array(s.string()) }),
+});
+const probe = defineFragment({
+  id: TESTS,
+  contributes: [
+    command(KeptCommits, async (ctx) => {
+      const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);
+      return { commits: versions.map((v) => v.commit ?? "") };
+    }),
+  ],
+});
 
 if (testHost !== "node") {
   const { default: wasmModule } = await import("esbuild-wasm/esbuild.wasm?module");
@@ -40,6 +60,7 @@ export async function start(
       withServer(git, gitServer),
       preview,
       scripts,
+      probe,
     ],
     // created here, with a mount
     { owner: "alice", again: true, settings },

@@ -6,8 +6,8 @@
 //            preview's frame on its session origin seen in Chromium
 //   `node scripts/run.ts node`  the scenario on the Node host, through its edge
 //   `node scripts/run.ts serve [node|workerd|cellb|browser] [port]`  its page for a person
-//   `node scripts/run.ts screenshots [name]`  its views on the browser host, at deviceScaleFactor 2, into
-//            tests/screenshots/ (statewalker-platform#338)
+//   `node scripts/run.ts screenshots [name]`  its views on the browser host, or the named one, at
+//            deviceScaleFactor 2, into tests/screenshots/ (statewalker-platform#338)
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
@@ -456,6 +456,50 @@ const notebooksShot = async (page: Page) => {
   await page.waitForTimeout(2000);
 };
 
+/** What an agent does with a notebook, on the page that its user sees (statewalker/statewalker-root#1171):
+ * a check says a cell's error as it runs, then that the page works; a build that fails is handed to
+ * the assistant, in a chat whose message is written and not sent. */
+const fixShot = async (page: Page) => {
+  const run = commandOn(page);
+  const folder = "resource://notes/rain";
+  const write = (path: string, text: string) =>
+    run("system.files/write", { uri: `${folder}/${path}`, text });
+  const check = () => run("org.statewalker.developer/check", { project: "rain" });
+  // the example of the guide that agents read, out of the guide
+  const { guide } = await run("org.statewalker.build-notebooks/guide");
+  const [EXAMPLE = "", EXAMPLE_DATA = ""] = [...guide.matchAll(/~~~~\w+\n([\s\S]*?)~~~~/g)].map(
+    (m) => m[1],
+  );
+  const builders = [{ id: "org.statewalker.build-notebooks", packages: "cdn" }];
+  await write(".project/manifest.json", JSON.stringify({ name: "rain", builders }));
+  await write("rain.csv", EXAMPLE_DATA);
+  await write("index.md", EXAMPLE.replace("days.length} days", "dais.length} days"));
+  const wrong = await check();
+  if (wrong.ok || !wrong.errors.some((e: Json) => e.from === "Page" && /dais/.test(e.message)))
+    throw new Error(`the check of a cell that fails as it runs: ${JSON.stringify(wrong)}`);
+  console.log("   a check says what fails as the page runs:", wrong.errors[0].message);
+  await write("index.md", EXAMPLE);
+  const right = await check();
+  if (!right.ok || !right.page?.text.includes("3 days, 16 mm in all."))
+    throw new Error(`the check of the guide's example: ${JSON.stringify(right)}`);
+  console.log("   and that the guide's example works, with what its page shows");
+  await write("index.md", EXAMPLE.replace("typed: true });", "typed: true );"));
+  await run("org.statewalker.build/build", { project: "rain" });
+  await run("system.files/open", { uri: `${folder}/index.md` });
+  await run("org.statewalker.build/show", {});
+  // its notification covers the view
+  await page.getByRole("button", { name: "Close toast" }).first().click();
+  await page.getByLabel("Fix with the assistant").first().click();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("textarea")].some((t) =>
+        t.value.startsWith("Correct these errors in the project “rain”:"),
+      ),
+    undefined,
+    { timeout: 20_000 },
+  );
+};
+
 // ---- the shot of the scripts' variables and grant: a secret set on the page, in a vault made there
 const scriptsAccess = async (page: Page) => {
   const run = (id: string, args: object): Promise<Json> =>
@@ -694,6 +738,8 @@ else if (command === "browser" || command === "node") {
     // a site of notebooks: its text in the Markdown editor, its page with the cells run (they load
     // notebook-kit's runtime from its CDN)
     { name: "7-notebooks", act: notebooksShot },
+    // a build that fails, handed to the assistant: its chat with the message written
+    { name: "19-fix", act: fixShot },
     // the same site deployed twice: the release in use, and the one to go back to
     {
       name: "13-deployments",
@@ -794,8 +840,10 @@ else if (command === "browser" || command === "node") {
     },
     { name: "16-deployed-phone", viewport: PHONE, act: deployedOnPhone },
   ];
-  // all of them, or those whose name holds `kind`
-  await pageScreenshots(app, process.argv[3] ? shots.filter((s) => s.name.includes(kind)) : shots);
+  await pageScreenshots(
+    app,
+    shots.filter(({ name }) => !process.argv[3] || name === process.argv[3]),
+  );
 } else throw new Error(`Unknown command "${command}": browser, node, serve or screenshots`);
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window

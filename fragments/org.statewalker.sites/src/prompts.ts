@@ -2,12 +2,13 @@
 // tool call with a schema; nothing in it is taken for true: quotes, numbers and references are
 // checked by code (verify.ts), statements by another request that sees only them and their sources.
 
+import type { JsonSchema } from "@statewalker/core.sdk";
 import type { ModelApi } from "@statewalker/system.agents/api";
+import { askData } from "@statewalker/system.agents/data";
 import type { Proposed, Topic } from "./contents.js";
 import type { Computed, Fact, Statement, Written } from "./page.js";
 
-/** The model answered, but not in the form asked for. */
-export class Unanswered extends Error {}
+export { Unanswered } from "@statewalker/system.agents/data";
 
 interface Asked {
   /** The tool the answer comes in, what it is for, and its fields. */
@@ -20,9 +21,9 @@ interface Asked {
 
 const str = { type: "string" } as const;
 const int = { type: "integer" } as const;
-const list = (items: object) => ({ type: "array", items });
-const object = (properties: Record<string, object>, required = Object.keys(properties)) => ({
-  type: "object",
+const list = (items: JsonSchema) => ({ type: "array" as const, items });
+const object = (properties: Record<string, JsonSchema>, required = Object.keys(properties)) => ({
+  type: "object" as const,
   properties,
   required,
 });
@@ -41,41 +42,30 @@ async function inTime<T>(answer: Promise<T>): Promise<T> {
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
-/** One request; the arguments of the tool it answers with. */
-async function ask(
+/** One request; its answer. Only its first field is asked of it, the list: an answer cut off lacks it,
+ * and a row that cannot be used is left out by who reads it. */
+const ask = (
   model: ModelApi,
   caller: string,
-  asked: Asked,
-): Promise<Record<string, unknown>> {
-  const answer = await inTime(
-    model.step(
+  { tool, system, user, input }: Asked,
+): Promise<Record<string, unknown>> => {
+  const first = input.required[0] as string;
+  return inTime(
+    askData(
+      model,
       {
+        name: tool,
         messages: [
-          { role: "system", text: `${asked.system}\n\nAnswer with one call of "${asked.tool}".` },
-          { role: "user", text: asked.user },
+          { role: "system", text: system },
+          { role: "user", text: user },
         ],
-        tools: [{ name: asked.tool, input: asked.input }],
+        schema: input,
+        accepts: object({ [first]: { type: "array" } }),
       },
       { caller },
     ),
   );
-  let args = answer.toolCalls?.find((c) => c.name === asked.tool)?.args;
-  // some models write the call as text
-  if (args === undefined) {
-    const text = answer.text ?? "";
-    args = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  }
-  if (typeof args === "string")
-    try {
-      args = JSON.parse(args);
-    } catch {
-      args = undefined;
-    }
-  const read = args as Record<string, unknown> | undefined;
-  if (!Array.isArray(read?.[asked.input.required[0] as string]))
-    throw new Unanswered("The model's answer could not be read");
-  return read as Record<string, unknown>;
-}
+};
 
 type Row = Record<string, unknown>;
 const rows = (value: unknown): Row[] =>
@@ -406,6 +396,89 @@ export async function conflicts(
     const pair = Number(row.pair) - 1;
     return pairs[pair] ? [{ pair, reason: text(row.reason) }] : [];
   });
+}
+
+// ---- charts ------------------------------------------------------------------------------------
+
+/** A table as the model reads it: its columns, and its first rows. */
+export interface TableHead {
+  path: string;
+  rows: number;
+  head: string;
+}
+const tableText = ({ path, rows, head }: TableHead) =>
+  `<file path=${JSON.stringify(path)} rows=${JSON.stringify(String(rows))}>\n${head}\n</file>`;
+
+/** A chart as it was asked for: nothing of it is checked yet. */
+export interface ChartChoice {
+  /** The table and the topic, by their numbers from 0. */
+  table: number;
+  topic: number;
+  kind: string;
+  x: string;
+  y: string;
+  by?: string;
+  title: string;
+}
+
+/** The charts a page could have, of the tables that speak of its topics. */
+export async function charts(
+  model: ModelApi,
+  caller: string,
+  o: {
+    site: string;
+    page: string;
+    topics: readonly { title: string; sentences: readonly string[] }[];
+    tables: readonly TableHead[];
+    most: number;
+  },
+): Promise<ChartChoice[]> {
+  const answer = await ask(model, caller, {
+    tool: "charts",
+    system:
+      `You choose charts for one page of a document, ${o.most} at most, from the tables beside it. ` +
+      "Choose one only where it shows a reader more than the sentences do: how something goes on, or " +
+      "how things compare. An empty list is a good answer. For each give the numbers of the table and " +
+      'of the topic it goes under, and the names of its columns as they are written: "x" is what it ' +
+      'goes along, "y" one column of numbers, "by" the column that tells its series apart, if any. ' +
+      '"kind": "line" or "area" for what goes on over time, "bar" to compare a few things, "dot" for ' +
+      "how one number goes with another. Rows with the same x are added up, except as dots: choose " +
+      'none where their sum means nothing. "title" names what is drawn in a few words, in the ' +
+      `language of the page, and claims nothing of it. ${MATERIAL}`,
+    user: [
+      `Document: ${o.site}`,
+      `Page: ${o.page}`,
+      ...o.topics.map((t, i) => [`Topic ${i + 1}: ${t.title}`, ...t.sentences].join("\n")),
+      ...o.tables.map((t, i) => `Table ${i + 1}\n${tableText(t)}`),
+    ].join("\n\n"),
+    input: object({
+      charts: list(
+        object(
+          {
+            table: int,
+            topic: int,
+            kind: { enum: ["line", "area", "bar", "dot"] },
+            x: str,
+            y: str,
+            by: str,
+            title: str,
+          },
+          ["table", "topic", "kind", "x", "y", "title"],
+        ),
+      ),
+    }),
+  });
+  return rows(answer.charts)
+    .slice(0, 4 * o.most)
+    .map((row) => ({
+      table: Number(row.table) - 1,
+      topic: Number(row.topic) - 1,
+      kind: text(row.kind),
+      x: text(row.x),
+      y: text(row.y),
+      ...(text(row.by) && { by: text(row.by) }),
+      title: text(row.title),
+    }));
 }
 
 // ---- measuring -------------------------------------------------------------------------------

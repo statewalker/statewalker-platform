@@ -34,6 +34,7 @@ import {
   MAX_ACTS,
   MAX_BODY,
   MAX_LINE,
+  MAX_LOG,
   MAX_SOURCES,
   MAX_VARIABLES,
   MAX_WAITING,
@@ -153,7 +154,8 @@ const ANNOUNCE = 300;
 
 // ---- the runs ------------------------------------------------------------------------------------
 
-/** By their state, which is another one once the instance was erased. */
+/** The instances whose tables are there, by their state: a purge, which drops the tables, gives
+ * the instance a new one. */
 const withTables = new WeakSet<object>();
 function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unknown>[] {
   if (!withTables.has(ctx.state)) {
@@ -246,14 +248,21 @@ const announce = (ctx: Ctx, version?: string) =>
  * open views now and then. */
 function logger(ctx: Ctx, run: string, most: number) {
   let kept = 0;
+  let size = 0;
   let n = 0;
   let told = 0;
-  return async (lines: { at: number; level: string; text: string }[]) => {
+  return async (lines: { at: number; level: string; text: string }[], dropped: number) => {
+    let left = dropped;
     for (const { at, level, text } of lines) {
-      if (level === "act" || kept++ < most)
-        sql(ctx, "insert into log values (?, ?, ?, ?, ?)", run, n++, at, level, text);
-      else sql(ctx, "update runs set dropped = dropped + 1 where id = ?", run);
+      if (level !== "act" && (kept >= most || size >= MAX_LOG)) {
+        left++;
+        continue;
+      }
+      if (level !== "act") kept++;
+      size += text.length;
+      sql(ctx, "insert into log values (?, ?, ?, ?, ?)", run, n++, at, level, text);
     }
+    if (left) sql(ctx, "update runs set dropped = dropped + ? where id = ?", left, run);
     if (Date.now() - told < ANNOUNCE) return;
     told = Date.now();
     announce(ctx);
@@ -434,7 +443,7 @@ function platform(ctx: Ctx, log: Log, { values, secrets, keys }: GivenHere) {
     if (deed) {
       const text =
         "refused" in answer ? `Refused: ${answer.refused}` : `${DID[deed.does]} ${deed.to}`;
-      await log([{ at: Date.now(), level: "act", text: hide(text).slice(0, MAX_LINE) }]);
+      await log([{ at: Date.now(), level: "act", text: hide(text).slice(0, MAX_LINE) }], 0);
     }
     return answer;
   };
@@ -777,7 +786,7 @@ async function ring(ctx: Ctx): Promise<void> {
     const still = itsRun(ctx, file);
     if (still) {
       const text = "Its schedule came again while it was still running: skipped";
-      void still.log([{ at: now, level: "warn", text }]);
+      void still.log([{ at: now, level: "warn", text }], 0);
       continue;
     }
     const input = JSON.stringify({ lastRunAt: last ?? null });

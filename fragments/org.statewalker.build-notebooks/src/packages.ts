@@ -66,9 +66,6 @@ export function moduleRefs(code: string, base: string, origin: string): Ref[] {
     if (url && d > -1) refs.push({ url, start: s + 1, end: e - 1, as: "dynamic" });
     else if (url && d === -1) refs.push({ url, start: s, end: e, as: "import" });
   }
-  const taken = refs.map(({ start, end }) => [start, end] as const);
-  const free = (start: number, end: number) =>
-    taken.every(([from, to]) => from >= end || to <= start);
   for (const m of code.matchAll(
     /(\bnew URL\(\s*["'`])([^"'`\s\\$]+)["'`]\s*,\s*import\.meta\.url/g,
   )) {
@@ -77,6 +74,9 @@ export function moduleRefs(code: string, base: string, origin: string): Ref[] {
     const start = m.index + before.length;
     if (url) refs.push({ url, start, end: start + name.length, as: "beside" });
   }
+  const taken = refs.map(({ start, end }) => [start, end] as const);
+  const free = (start: number, end: number) =>
+    taken.every(([from, to]) => from >= end || to <= start);
   for (const m of code.matchAll(/(["'`])(https:\/\/[^"'`\s\\$<>]+)(\1|\$\{)/g)) {
     const [whole, , name = "", after] = m;
     const start = m.index;

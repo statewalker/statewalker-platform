@@ -40,10 +40,11 @@ export const as = ({ caller }: Pick<Ctx, "caller">) => (caller ? { caller } : {}
 export const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
-/** A deployment is for a person to make and change, never for an agent, whichever way it came. */
+/** What erases a deployment or writes it elsewhere is for a person, never for an agent, whichever way
+ * it came. An agent deploys and goes back once its person agreed (`ASK_FIRST`, api.ts). */
 export function asPerson(ctx: Ctx) {
   if (ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).agent !== undefined)
-    throw new AuthError(403, "Projects are deployed by people");
+    throw new AuthError(403, "This is for people, not for agents");
 }
 export const mayWrite = (ctx: Ctx, uri: string) => {
   if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });

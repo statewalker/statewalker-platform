@@ -81,7 +81,7 @@ const show = async () => {
   const found = all.map((one) => [scoreOf(one, asked), one]).filter(([score]) => score).sort(([a], [b]) => b - a).slice(0, 10);
   list.replaceChildren(...found.map(([, { page, title, id, heading, text }]) => {
     const link = document.createElement("a");
-    link.href = new URL(encodeURI(page) + (id ? "#" + encodeURIComponent(id) : ""), import.meta.url).href;
+    link.href = new URL(page.split("/").map(encodeURIComponent).join("/") + (id ? "#" + encodeURIComponent(id) : ""), import.meta.url).href;
     link.append(heading && heading !== title ? title + " › " + heading : title);
     const short = document.createElement("small");
     short.textContent = shortOf(text, asked);

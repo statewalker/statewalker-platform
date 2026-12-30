@@ -3,7 +3,7 @@
 // makes the index of a site that has none with it.
 
 import { NOTEBOOK_KIT, type NotebooksConfig, type PageUrls, type SiteEntry } from "./api.js";
-import { pagePath, placed, relativeTo } from "./names.js";
+import { hrefOf, pagePath, placed, relativeTo } from "./names.js";
 import { SEARCH_BOX, SEARCH_SCRIPT } from "./search.js";
 
 /** An entry of the menu: a page, or a group of them. */
@@ -94,7 +94,7 @@ function menuHtml(menu: readonly MenuItem[], here: string): string {
     if (items) return `<li><span>${escapeHtml(title)}</span>${menuHtml(items, here)}</li>`;
     const at = page ?? "";
     const current = at === here ? ' aria-current="page"' : "";
-    return `<li><a href="${escapeHtml(encodeURI(relativeTo(here, at)))}"${current}>${escapeHtml(title)}</a></li>`;
+    return `<li><a href="${escapeHtml(hrefOf(relativeTo(here, at)))}"${current}>${escapeHtml(title)}</a></li>`;
   });
   return `<ul>${items.join("")}</ul>`;
 }
@@ -150,6 +150,8 @@ body { margin: 0; padding: 0; }
 .site .outline { display: none; }
 .site .outline .deeper { padding-left: .75rem; }
 .site pre { overflow-x: auto; max-width: 100%; box-sizing: border-box; margin-inline: 0; }
+.site .cite { padding: 0 .3em; border-radius: .25rem; background: color-mix(in srgb, currentColor 10%, transparent); font-size: .7em; vertical-align: super; text-decoration: none; }
+.site li:target { background: color-mix(in srgb, currentColor 10%, transparent); }
 .cell { margin: 1rem 0; overflow-x: auto; }
 .cell:empty { display: none; }
 .cell-error, .observablehq--error { color: var(--theme-error, #b91c1c); }
@@ -217,7 +219,7 @@ export function pageHtml(parts: PageParts, urls: Styles): string {
     `<main>\n${main}\n</main>`,
     ...(outline.length ? [`<nav class="outline"><ul>${headings.join("")}</ul></nav>`] : []),
     "</div>",
-    ...(script ? [`<script type="module" src="${escapeHtml(encodeURI(script))}"></script>`] : []),
+    ...(script ? [`<script type="module" src="${escapeHtml(script)}"></script>`] : []),
     "</body>",
     "</html>",
     "",

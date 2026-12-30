@@ -38,6 +38,9 @@ export function relativeTo(from: string, to: string): string {
   return `${up || "./"}${at.slice(same).join("/")}`;
 }
 
+/** A path as an address: what would end it, or escape, is escaped ("C#.html"). */
+export const hrefOf = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+
 /** Whether an import names a file of the project, not a package or an address. */
 export const isLocal = (specifier: string) => /^\.{0,2}\//.test(specifier);
 
@@ -63,14 +66,37 @@ export function sourcesOf(path: string): string[] {
 /** Where the packages of a site are in it. */
 export const PACKAGES = "_npm";
 
+const ENDING = /\.(?:js|css|wasm|json|csv|woff2|png|svg|gif)$/i;
+/** A part of an address as a name of a file: what can't be in one is `~` and its code. */
+const named = (part: string) => {
+  let text = part;
+  try {
+    // some hosts escape "^", some do not
+    text = decodeURIComponent(part);
+  } catch {
+    // a "%" that escapes nothing
+  }
+  return text.replace(
+    /[^\w@.-]/gu,
+    (c) => `~${(c.codePointAt(0) as number).toString(16).padStart(2, "0")}`,
+  );
+};
+
 /** The path in the site of the CDN's file `url`: by its address, so that a page names it before it
- * is fetched. What has no ending is a module. */
+ * is fetched. Two addresses never have one path, and none is the folder of another ("sql.js" and
+ * "sql.js/dist/a.wasm"): a file ends as what it is (with no ending, a module), a folder does not. */
 export function packagePath(url: string): string {
   const { host, pathname, search } = new URL(url);
-  const [, name = pathname, ending = ".js"] =
-    /^(.*)(\.(?:js|css|wasm|json|csv|woff2|png|svg|gif))$/i.exec(pathname) ?? [];
-  const clean = (text: string) => decodeURIComponent(text).replace(/[^\w@./-]/g, "_");
-  return `${PACKAGES}/${clean(host)}${clean(name + search)}${ending}`;
+  const parts = pathname.split("/").slice(1);
+  const last = parts.pop() ?? "";
+  const [ending = ".js"] = ENDING.exec(last) ?? [];
+  const file = named(last) + named(search);
+  return [
+    PACKAGES,
+    ...[host, ...parts].map((part) => named(part) + (ENDING.test(part) ? "~" : "")),
+    // "a" is a.js, so "a.js" is not
+    search || /\.js$/i.test(ending) ? `${file}${ending}` : file,
+  ].join("/");
 }
 
 /** The address of the package that an import names; undefined for a file of the project. */
