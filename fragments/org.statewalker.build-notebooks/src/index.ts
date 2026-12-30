@@ -8,12 +8,13 @@ import { Build, Builder } from "@statewalker/fragment.build/api";
 import { instanceStorage } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
 import { ID, type NotebooksServerApi, State } from "./api.js";
+import { isMarkdown, pagePath } from "./names.js";
 import { pipeline } from "./notebooks.js";
 import type { server } from "./server.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
-const BUILDER = { id: ID, title: "Notebooks", version: "2" };
+const BUILDER = { id: ID, title: "Notebooks", version: "3" };
 const NATURE = { id: ID, title: "Notebooks", fragments: ["org.statewalker.build", ID] };
 
 export default defineFragment({
@@ -35,7 +36,12 @@ export default defineFragment({
       facts: BUILDER,
       create: (workspace) => {
         const { storage, page, module } = workspace.requireFor(State, undefined);
-        return { ...BUILDER, storage, pipeline: (target) => pipeline(target, page, module) };
+        return {
+          ...BUILDER,
+          storage,
+          pipeline: (target) => pipeline(target, page, module),
+          pageOf: (path) => (isMarkdown(path) ? pagePath(path) : undefined),
+        };
       },
     }),
     provide(Nature, {

@@ -25,6 +25,8 @@ let model: ScriptedModel;
 let endpoint: { server: Server; base: string };
 /** How long the endpoint waits before it answers (ms). */
 let wait = 0;
+/** The tokens the endpoint says it put in its cache. */
+let written = 0;
 /** Another endpoint an editor's settings point at: nothing may reach it. */
 let stolen: { server: Server; base: string; seen: number };
 
@@ -32,7 +34,14 @@ beforeAll(async () => {
   model = scriptedModel();
   endpoint = await serve(async (r) => {
     if (wait) await new Promise((done) => setTimeout(done, wait));
-    return model.fetch(r);
+    const answer = await model.fetch(r);
+    if (!written) return answer;
+    // the provider says how much it put in its cache, as Anthropic does
+    const text = (await answer.text()).replaceAll(
+      '"cached_tokens":4',
+      `"cached_tokens":4,"cache_write_tokens":${written}`,
+    );
+    return new Response(text, { status: answer.status, headers: answer.headers });
   });
   const s = { seen: 0 };
   stolen = Object.assign(
@@ -118,7 +127,9 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
     expect(said).not.toContain("HIDDEN-42");
 
     // members' sessions are their own
+    written = 7;
     const bobs = await run(bob, Send, { text: "from bob" });
+    written = 0;
     expect(texts(bobs.events)).toEqual(["user: from bob", "agent: OK"]);
     const alices = texts((await run(alice, History)).events).join("\n");
     expect(alices).toContain("Project rule");
