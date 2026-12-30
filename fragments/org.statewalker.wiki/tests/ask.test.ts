@@ -17,7 +17,7 @@ import { server as chatServer } from "@statewalker/fragment.chat/server";
 import searchRuntime from "@statewalker/fragment.search";
 import { server as searchServer } from "@statewalker/fragment.search/server";
 import agentsRuntime from "@statewalker/system.agents";
-import { SetProviderKey } from "@statewalker/system.agents/api";
+import { GetModelUsage, SetProviderKey } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import filesRuntime from "@statewalker/system.files";
@@ -32,6 +32,7 @@ import {
   Ask,
   DeleteSnapshot,
   GetSnapshot,
+  ID,
   ListSnapshots,
   RunReport,
   SaveAnswer,
@@ -210,6 +211,8 @@ test("with the owner's model, it answers from the sections; a citation found now
   expect(sent?.messages.map((m) => m.role)).toEqual(["system", "user"]);
   expect(sent?.messages.at(-1)?.text).toBe(question);
   expect(sent?.authorization).toBe(`Bearer ${KEY}`);
+  // the owner sees what it used under the wiki
+  expect((await run(GetModelUsage)).lines.map((l: Json) => l.for)).toEqual([ID]);
   // nothing found, and the model names no other words: it is not taken at its word
   const none = await run(Ask, { question: "kubernetes" });
   expect([none.mode, none.text]).toEqual(["extractive", expect.stringMatching(/nothing/i)]);

@@ -9,7 +9,7 @@
 
 import { type Ctx, fail } from "@statewalker/core.sdk";
 import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
-import { type Answer, Ask, type Citation, type SearchResult } from "./api.js";
+import { type Answer, Ask, type Citation, ID, type SearchResult } from "./api.js";
 import { find, wikisFor } from "./find.js";
 import { parseCitations } from "./index-core.js";
 import { statsOf } from "./indexer.js";
@@ -179,7 +179,7 @@ export async function ask(
           ],
           ...(last ? {} : { tools: [SEARCH_TOOL] }),
         },
-        { caller },
+        { caller, for: ID },
       )
       .catch((e) => fail(Ask, "unavailable", { reason: String(e?.message ?? e) }));
     const words = last ? [] : searchesOf(answer.toolCalls, made);
