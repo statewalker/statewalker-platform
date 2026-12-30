@@ -45,8 +45,9 @@ export const FILES: Record<string, string> = {
 /** A project of notebooks (statewalker/statewalker-root#1159): two pages, their data, and a module
  * their cells import. */
 export const LAB = "resource://notes/lab";
+const MANIFEST = ".project/manifest.json";
 export const NOTEBOOKS: Record<string, string> = {
-  ".project/manifest.json": JSON.stringify(
+  [MANIFEST]: JSON.stringify(
     { name: "lab", builders: [{ id: "org.statewalker.build-notebooks", title: "Weather lab" }] },
     null,
     2,
@@ -164,7 +165,13 @@ export async function codeStudioScenario(run: HostRun, remote: string, bare: () 
   ok(`the preview of "web": built from ${tab.model(preview.surfaceId).output}`);
 
   step("A project of notebooks becomes a site, with the modules its cells import");
-  for (const [path, text] of Object.entries(NOTEBOOKS))
+  // its packages stay on the CDN: these steps ask for nothing outside of the machine
+  const manifest = JSON.parse(NOTEBOOKS[MANIFEST] ?? "{}");
+  manifest.builders[0].packages = "cdn";
+  for (const [path, text] of Object.entries({
+    ...NOTEBOOKS,
+    [MANIFEST]: JSON.stringify(manifest, null, 2),
+  }))
     await call(WriteFile, { uri: `${LAB}/${path}`, text });
   const site = await call(Build, { project: "lab" });
   expect(

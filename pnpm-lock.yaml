@@ -384,6 +384,9 @@ catalogs:
     cmdk:
       specifier: ^1.1.1
       version: 1.1.1
+    croner:
+      specifier: ^11.2.1
+      version: 11.2.1
     d3:
       specifier: ^7.9.2
       version: 7.9.2
@@ -2185,6 +2188,9 @@ importers:
       '@statewalker/webrun-modules':
         specifier: 'catalog:'
         version: 0.5.2
+      es-module-lexer:
+        specifier: 'catalog:'
+        version: 2.3.2
       linkedom:
         specifier: 'catalog:'
         version: 0.18.15
@@ -4241,6 +4247,9 @@ importers:
       '@statewalker/fragment.build-bundle':
         specifier: workspace:^
         version: link:../org.statewalker.build-bundle
+      '@statewalker/fragment.git':
+        specifier: workspace:^
+        version: link:../org.statewalker.git
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -4268,6 +4277,9 @@ importers:
       acorn:
         specifier: 'catalog:'
         version: 8.19.2
+      croner:
+        specifier: 'catalog:'
+        version: 11.2.1
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -10440,6 +10452,10 @@ packages:
 
   crelt@1.0.7:
     resolution: {integrity: sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==}
+
+  croner@11.2.1:
+    resolution: {integrity: sha512-hjI6YpuuHXKEuNp6JvNqqtz0KUxgTFGBoqQQ9A77kN5kF+INZdQoqFI9J7nQF8H9LXK/vKMVBt27X2qSljrd5A==}
+    engines: {node: '>=18.0'}
 
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
@@ -18135,6 +18151,8 @@ snapshots:
   cookie@1.1.1: {}
 
   crelt@1.0.7: {}
+
+  croner@11.2.1: {}
 
   cross-spawn@7.1.2:
     dependencies:
