@@ -35,7 +35,7 @@ export async function runFragmentWorkflow(
   // an instance of a loaded fragment's is the host's one Workflow's (statewalker-root#983)
   if (!opened || opened.code)
     throw new Error(`Instance ${event.instanceId} is not a fragment's Workflow`);
-  const { fragment, workflow, appRuntime } = opened;
+  const { fragment, workflow } = opened;
   if (expected && (expected.fragment !== fragment || expected.name !== workflow))
     throw new Error(
       `Instance ${event.instanceId} is not one of ${expected.fragment}/${expected.name}`,
@@ -44,31 +44,28 @@ export async function runFragmentWorkflow(
     .get(fragment)
     ?.bindings?.workflows?.find((w) => w.name === workflow);
   if (!declared) throw new Error(`"${fragment}" declares no Workflow "${workflow}"`);
-  return runWorkflowClass(
-    declared.class,
-    ctx,
-    opened,
-    step,
-    workflowHost(fragments.getByName(`${appRuntime}/${fragment}`), opened),
-  );
+  return runWorkflowClass(declared.class, ctx, opened, step, workflowHost(fragments, opened));
 }
 
 /** A run as its event opened (core.sdk `openWorkflowEvent`). */
 type OpenedRun = NonNullable<Awaited<ReturnType<typeof openWorkflowEvent>>>;
 
-/** The host of `opened`'s run over its fragment's `instance`. */
+/** The host of `opened`'s run over its fragment's instance, one of `fragments`. */
 export function workflowHost(
-  instance: ReturnType<Env["FRAGMENT"]["getByName"]>,
+  fragments: Pick<Env["FRAGMENT"], "getByName">,
   opened: OpenedRun,
 ): WorkflowHost {
   const { appRuntime, fragment } = opened;
+  // reached anew by each call: a run may outlive the instance's object, and a stub of an object
+  // that was reset fails for good
+  const instance = () => fragments.getByName(`${appRuntime}/${fragment}`);
   const id = opened.event.instanceId;
   // a job's run acts as its starter (statewalker/statewalker-root#880): its calls carry the
   // envelope the call that started it had, so the instance checks their access, not the runtime's
   const envelope = opened.job && opened.caller ? { appRuntime, ...opened.caller } : undefined;
   return {
     server: (method, args) =>
-      instance.call("invoke", [
+      instance().call("invoke", [
         appRuntime,
         fragment,
         method,
@@ -77,13 +74,13 @@ export function workflowHost(
       ] as never) as Promise<unknown>,
     // started as a job (ctx.jobs, statewalker/statewalker-root#880): its progress, log and cancel
     report: (r) =>
-      instance.call("jobReport", [appRuntime, fragment, id, r] as never) as Promise<{
+      instance().call("jobReport", [appRuntime, fragment, id, r] as never) as Promise<{
         cancelled: boolean;
       }>,
     // its steps in the app runtime (the fragment's `steps`, statewalker/statewalker-root#882),
     // through its instance, which the host pins to this runtime and fragment
     runtime: (method, args) =>
-      instance.call("jobStep", [
+      instance().call("jobStep", [
         appRuntime,
         fragment,
         id,
