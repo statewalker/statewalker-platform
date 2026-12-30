@@ -37,7 +37,7 @@ import {
   newFilesRpcClient,
   newFilesRpcServer,
 } from "@statewalker/webrun-files-rpc";
-import { type AgentTurnHost, ID } from "./api.js";
+import { type AgentShellRun, type AgentTurnHost, ID } from "./api.js";
 
 /** The roles of the harness, by the platform's levels. */
 export type HarnessRole = "owner" | "editor" | "reader";
@@ -187,6 +187,15 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
       // the call's signal stays with the harness (statewalker-platform#490)
       return tool.run((c ?? {}) as Record<string, unknown>, new AbortController().signal);
     }
+    // the shell's commands, by name, and one run of one (statewalker/statewalker-root#1190)
+    case "commands":
+      return ((await grantOf(workspace).turn?.commands?.()) ?? []).map(({ name }) => name);
+    case "command": {
+      const commands = (await grantOf(workspace).turn?.commands?.()) ?? [];
+      const command = commands.find(({ name }) => name === String(b));
+      if (!command) return { stderr: `${String(b)}: not a command here\n`, exitCode: 127 };
+      return command.run(c as AgentShellRun);
+    }
     case "gate":
       return grantOf(workspace).turn?.gate?.(
         b as { tool: string; kind: string; args: Record<string, unknown> },
@@ -290,5 +299,18 @@ export const remoteHost: EmbeddingHost = {
       session.workspace,
       session.session,
     ])) as string | undefined;
+  },
+  async commands(session, env) {
+    const runtime = runtimeOfWorkspace(session.workspace);
+    const names = (await callRuntime(env, runtime, "commands", [session.workspace])) as string[];
+    return names.map((name) => ({
+      name,
+      run: async ({ args, stdin, cwd }) =>
+        (await callRuntime(env, runtime, "command", [
+          session.workspace,
+          name,
+          { args, cwd, ...(stdin === undefined ? {} : { stdin }) },
+        ])) as { stdout?: string; stderr?: string; exitCode?: number },
+    }));
   },
 };
