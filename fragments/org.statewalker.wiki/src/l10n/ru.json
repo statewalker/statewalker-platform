@@ -37,6 +37,7 @@
   "question.about": "Что у нас есть по теме {topic}?",
   "question.todo": "Что ещё не сделано в моём списке задач?",
   "question.folder": "О чём папка {title}?",
+  "viewer.keep": "Добавить в сайт…",
   "viewer.kind": "не содержит текста",
   "viewer.more": "и ещё {count}",
   "viewer.protected": "защищён паролем",

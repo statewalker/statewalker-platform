@@ -40,10 +40,11 @@ import {
 import { chosen } from "./masks.js";
 import { Measuring, type SiteNow } from "./measuring.js";
 import { asNotebooks, isNotebooks } from "./notebooks.js";
-import type { PageTexts } from "./page.js";
+import { blockHashes, type PageTexts } from "./page.js";
 import { renderReport } from "./report.js";
 import { newRun, Writer } from "./run.js";
 import {
+  emptyPage,
   emptyState,
   type PageRecord,
   readState,
@@ -83,7 +84,7 @@ export async function sayIn(ws: Workspace): Promise<Say> {
       : TEXTS[key].replace(/\{(\w+)\}/g, (whole, name) => String(vars[name] ?? whole));
 }
 
-const pageTexts = (say: Say): PageTexts => ({
+export const pageTexts = (say: Say): PageTexts => ({
   sources: say("page.sources"),
   nothing: say("page.nothing"),
   data: (file) => say("page.data", { file }),
@@ -312,6 +313,18 @@ export class Sites {
   ): Promise<Worked> => this.#inTurn(params.site, () => this.#work(job, params, caller, user));
   finish = (job: string, params: WriteParams & { error?: string }) =>
     this.#inTurn(params.site, () => this.#finish(job, params));
+
+  /** Remembers the text a page was added with. */
+  given = (site: string, file: string, text: string, sources: string): Promise<void> =>
+    this.#inTurn(site, async () => {
+      const state = await this.state(site);
+      state.pages[file] = {
+        ...emptyPage(),
+        given: { blocks: blockHashes(text, sources), sources },
+      };
+      await this.#keep(site, state);
+      this.#tell(site);
+    });
 
   async #begin(job: string, params: WriteParams): Promise<Begun> {
     if (!(await this.#owns(params.site, job))) return { ok: false };

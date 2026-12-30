@@ -264,6 +264,65 @@ export const EditContents = command("edit", {
   },
 });
 
+const NotCited = (why: string) => s.object({ uri: s.string() }, { description: why });
+/** Adds a page a person or an agent has the text of, an answer say, with what it rests on: exact
+ * words of files, checked before anything is written. It is a person's page from then on. What is
+ * not given is asked for in a dialog: which site, and the title. */
+export const AddPage = command("add-page", {
+  title: "Add a Page to a Site",
+  description:
+    "Keeps a text, an answer for example, as a page of a site (a wiki), with numbered citations of the exact words of the files it rests on.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "file an answer", "save", "keep", "cite"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: s.optional(Site),
+    title: s.string({ description: "The page's title; the site's contents list it" }),
+    text: s.string({
+      description:
+        "Paragraphs, lists, headings and bold words in Markdown. [1] after a sentence names the first of `sources` as what it rests on",
+    }),
+    sources: s.array(
+      s.strict({
+        uri: s.string({ description: "A file of the site's project" }),
+        section: s.optional(
+          s.string({ description: "The key of its section, as a search gave it" }),
+        ),
+        words: s.string({ description: "The words of the file, copied letter by letter" }),
+      }),
+      { description: "What the text rests on, in the order of its numbers; one at least" },
+    ),
+    confirm: s.optional(
+      s.boolean({ description: "Ask for the site and the title (default when `uri` is absent)" }),
+    ),
+  }),
+  output: s.union([
+    s.object({ uri: s.string({ description: "The page" }) }),
+    s.object({ cancelled: s.literal(true) }),
+  ]),
+  errors: {
+    "no-site": NoSite,
+    "no-sites": s.object(
+      {},
+      {
+        description: "There is no site to add it to: make one first, with Write a Site from Files",
+      },
+    ),
+    "read-only": ReadOnly,
+    title: s.object({}, { description: "Give the page a title" }),
+    many: s.object({}, { description: "The site has as many topics as it can" }),
+    "no-sources": s.object({}, { description: "Name one source at least" }),
+    "no-source": s.object(
+      { number: s.integer() },
+      { description: "The text names source {number}, which is not given" },
+    ),
+    "not-a-source": NotCited("{uri} is no file of the site's project"),
+    "not-held": NotCited("{uri} does not hold the words quoted"),
+    "not-for-all": NotCited("Not everyone who reads the site may read {uri}"),
+  },
+});
+
 /** Opens a site's contents to edit: the tree of its topics, and the files it reads. */
 export const ShowContents = command("contents", {
   title: "Contents of a Site",

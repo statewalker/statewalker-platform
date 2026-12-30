@@ -52,6 +52,9 @@ export interface PageRecord {
   unsupported: Change[];
   /** Its charts, in a site of notebooks; none: not chosen yet, or its tables changed under them. */
   charts?: PageCharts;
+  /** A page added with its text (`add-page`): its blocks as they were added, which the page gives
+   * up when it is asked to be written from the site's files. */
+  given?: { blocks: string[]; sources: string };
 }
 
 /** Two statements of the site that cannot both be true. */
@@ -188,6 +191,7 @@ const pageShape = has({
   checked: num,
   changes,
   unsupported: changes,
+  given: maybe(has({ blocks: each(str), sources: str })),
   charts: maybe(
     has({
       drawn: each(

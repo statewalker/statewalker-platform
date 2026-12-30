@@ -64,6 +64,10 @@ export const TEXTS = {
   // a page's own words
   "page.sources": "Sources",
   "page.nothing": "Nothing found in the sources.",
+  "page.add": "Add as a Page of a Site",
+  "page.add.message":
+    "The page keeps this text, with the words of the files it cites. It is yours: writing the site leaves it as it is.",
+  "page.add.to": "Add to {site}",
   "page.data": "Data: {file}",
   "chart.title": "{y} by {x}",
   "chart.title.by": "{y} by {x} and {by}",

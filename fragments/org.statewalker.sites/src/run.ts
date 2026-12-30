@@ -646,8 +646,8 @@ export class Writer {
   #kept(record: PageRecord, text: string | undefined): Kept[] {
     // a page as it was saved may hold a person's text too
     if (text === undefined) return [];
-    const { saved } = record;
-    return keptBlocks(text, saved?.blocks ?? [], saved?.sources ?? this.#o.texts.sources);
+    const own = record.saved ?? record.given;
+    return keptBlocks(text, own?.blocks ?? [], own?.sources ?? this.#o.texts.sources);
   }
 
   #render(
