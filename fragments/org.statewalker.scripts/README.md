@@ -80,7 +80,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `export`, `import`, `stopAll`, `take`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -234,7 +234,9 @@ export default async (city: string, { sources }: ScriptContext) => {
 - Only an administrator connects or removes one, with the view "Variables and grant" or `set-source`, and never an agent. Members and agents see names, kinds and whether each is connected. What a run sends or writes through one is in its log and counts among its 1000 acts.
 - A locked vault holds a run as a secret does, for the sources that its files name. Whoever may change the scripts uses the sources.
 
-**Scripts that came built.** The adapter `Releases` takes the version in use of a project and puts it in use in another one, of the nature `org.statewalker.scripts/built`, which no build makes: [`org.statewalker.deploy`](../org.statewalker.deploy) deploys projects with it. Such a project runs its scripts where the application has no builders.
+**Scripts that came built.** The adapter `Releases` takes the version in use of a project and puts it in use in another one, of the nature `org.statewalker.scripts/built`, which no build makes: [`org.statewalker.deploy`](../org.statewalker.deploy) deploys projects with it. Such a project runs its scripts where the application has no builders. `Releases.standalone`
+gives a project's scripts as the modules, configuration and data of a Worker that runs them with no
+platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`).
 
 **Agents.** The assistant's agents, and outside agents over MCP, have the commands people have: they list, run and stop scripts, read runs and their logs, query and change the data, set schedules, the page and the version in use.
 

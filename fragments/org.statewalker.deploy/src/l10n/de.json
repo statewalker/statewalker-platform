@@ -24,5 +24,14 @@
   "view.stable": "stabil",
   "view.release": "Version {id}",
   "view.from": "Aus {project}",
-  "view.none": "Nichts ist bereitgestellt. „Projekt bereitstellen“ im Menü „Ausführen“ macht eine Version des Projekts, in dem Sie arbeiten: Seine Seiten und Skripte laufen dann getrennt von ihm."
+  "view.none": "Nichts ist bereitgestellt. „Projekt bereitstellen“ im Menü „Ausführen“ macht eine Version des Projekts, in dem Sie arbeiten: Seine Seiten und Skripte laufen dann getrennt von ihm.",
+  "error.bad-folder": "In „{to}“ kann kein Ordner angelegt werden",
+  "error.not-empty": "„{to}“ ist nicht leer",
+  "export.title": "{name} exportieren",
+  "export.message": "Schreibt die verwendete Version als Ordner, der ohne diese Anwendung läuft, mit wrangler oder CellB: ihre Seiten, ihre Skripte und eine README. Geheimnisse sind nicht darin.",
+  "export.to": "Ordner",
+  "export.help": "Ein leerer oder noch nicht vorhandener",
+  "export.data": "Mit dem, was die Skripte speichern: Tabellen und Blobs",
+  "export.ok": "Exportieren",
+  "view.export": "Exportieren…"
 }

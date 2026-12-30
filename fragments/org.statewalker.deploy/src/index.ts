@@ -4,10 +4,12 @@
 
 import {
   adapter,
+  type Ctx,
   command,
   defineFragment,
   fail,
   isChangeEvent,
+  type Mount,
   Projects,
   Views,
 } from "@statewalker/core.sdk";
@@ -20,6 +22,7 @@ import {
   DeploymentImported,
   Deployments,
   type DeploymentsApi,
+  ExportDeployment,
   ID,
   ListDeployments,
   OpenDeployment,
@@ -38,6 +41,7 @@ import {
   isDeployed,
   keptOf,
   list,
+  mayWrite,
   nameFor,
   remove,
   restore,
@@ -46,10 +50,55 @@ import {
   useRelease,
   whose,
 } from "./deployments.js";
+import { exportTo, isTaken } from "./export.js";
 import { TooLarge } from "./release.js";
 import type { server } from "./server.js";
-import { deploymentStorage, Instances, type InstancesApi } from "./storage.js";
+import { deploymentStorage, Instances, type InstancesApi, specOf } from "./storage.js";
 import { deploymentsType, openView } from "./views.js";
+
+/** Asks where a deployment is exported to; undefined when the person cancels. */
+async function askWhere(ctx: Ctx, mount: Mount, data: boolean) {
+  const own = ctx.workspace.mounts().find((m) => !m.shows && !specOf(m));
+  const { choice, values } = await ctx.get(Workbench).ask({
+    title: await ctx.t("export.title", "Export {name}", { name: mount.title }),
+    message: await ctx.t(
+      "export.message",
+      "Writes the release in use as a folder that runs without this application, with wrangler or CellB: its pages, its scripts and a README. Secrets are not in it.",
+    ),
+    inputs: [
+      {
+        name: "to",
+        label: await ctx.t("export.to", "Folder"),
+        value: `${own?.root ?? "resource://"}/${mount.title}-export`,
+        help: await ctx.t("export.help", "One that is empty or not there yet"),
+        required: true,
+      },
+      {
+        name: "data",
+        label: await ctx.t("export.data", "With what its scripts keep: tables and blobs"),
+        type: "checkbox",
+        value: data,
+      },
+    ],
+    choices: [
+      { id: "export", label: await ctx.t("export.ok", "Export"), variant: "primary" },
+      { id: "cancel", label: await ctx.t("remove.cancel", "Cancel") },
+    ],
+  });
+  if (choice !== "export") return undefined;
+  return { to: String(values.to ?? ""), data: values.data === true };
+}
+
+/** The folder at `uri`; undefined where none can be. */
+function placeOf(ctx: Ctx, uri: string) {
+  try {
+    const { mount, path } = ctx.workspace.resource(uri);
+    if (specOf(mount)) return undefined;
+    return { files: mount.require(ProjectFiles).files, path };
+  } catch {
+    return undefined;
+  }
+}
 
 export default defineFragment({
   id: ID,
@@ -155,6 +204,22 @@ export default defineFragment({
       }
       await inTurn(ctx.workspace, mount.title, () => remove(ctx, mount));
       return { removed: true, erased };
+    }),
+    command(ExportDeployment, async (ctx, { deployment, to, data }) => {
+      asPerson(ctx);
+      const mount = find(ctx, deployment);
+      if (!mount) return fail(ExportDeployment, "no-deployment", { deployment });
+      const asked = to === undefined ? await askWhere(ctx, mount, data ?? false) : { to, data };
+      if (!asked) return { files: 0, secrets: [], without: [] };
+      const uri = asked.to.trim().replace(/\/+$/, "");
+      const at = placeOf(ctx, uri);
+      if (!at) return fail(ExportDeployment, "bad-folder", { to: uri });
+      mayWrite(ctx, uri);
+      if (await isTaken(at.files, at.path)) return fail(ExportDeployment, "not-empty", { to: uri });
+      const made = await inTurn(ctx.workspace, mount.title, () =>
+        exportTo(ctx, mount, at.files, at.path, asked.data ?? false),
+      );
+      return { uri, ...made };
     }),
     command(OpenDeployment, async (ctx, { deployment }) => {
       const mount = find(ctx, deployment);

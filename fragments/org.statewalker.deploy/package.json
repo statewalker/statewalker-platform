@@ -72,9 +72,11 @@
     "@statewalker/webrun-files-rpc": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/cellb": "catalog:platform",
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
     "@statewalker/fragment.build-bundle": "workspace:^",
     "@statewalker/fragment.build-notebooks": "workspace:^",
@@ -84,7 +86,8 @@
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "workerd": "catalog:"
+    "workerd": "catalog:",
+    "wrangler": "catalog:"
   },
   "sideEffects": false
 }

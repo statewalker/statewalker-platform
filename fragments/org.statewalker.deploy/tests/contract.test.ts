@@ -36,7 +36,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
   expect(runtimeHalf.server).toBeUndefined();
   expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
     ...["adapter", "adapter"],
-    ...["command", "command", "command", "command", "command", "command"],
+    ...["command", "command", "command", "command", "command", "command", "command"],
     ...["adapter", "viewType"],
   ]);
   expect(Object.keys(fragment.server ?? {})).toEqual([

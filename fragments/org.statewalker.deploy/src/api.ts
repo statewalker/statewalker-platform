@@ -156,6 +156,42 @@ export const OpenDeployment = command("open", {
   },
 });
 
+/** Writes a deployment as a folder that runs with no platform: a Worker, its Durable Object, its
+ * pages (statewalker-root#1167). */
+export const ExportDeployment = command("export", {
+  title: "Export a Deployment",
+  description:
+    "Writes the release in use as a folder that wrangler and CellB start: a Worker, its Durable Object and its pages.",
+  categories: ["Deploy"],
+  access: "admin",
+  input: {
+    deployment,
+    to: s.optional(
+      s.string({
+        minLength: 1,
+        description: "The URI of a folder that is empty or not there yet; asked for when absent",
+      }),
+    ),
+    data: s.optional(
+      s.boolean({ description: "With what its scripts keep: the tables and the blobs" }),
+    ),
+  },
+  output: s.object({
+    /** Absent when the person cancelled. */
+    uri: s.optional(s.string()),
+    files: s.number(),
+    /** The secrets to set for it, by name. */
+    secrets: s.array(s.string()),
+    /** What its scripts miss there: commands of the platform, sources that are its folders. */
+    without: s.array(s.string()),
+  }),
+  errors: {
+    "no-deployment": noDeployment,
+    "bad-folder": s.object({ to: s.string() }, { description: 'No folder can be made at "{to}"' }),
+    "not-empty": s.object({ to: s.string() }, { description: '"{to}" is not empty' }),
+  },
+});
+
 export const DEPLOYMENTS_TYPE = key("deployments");
 export const DEPLOYMENTS_VIEW_PREFIX = "deployments-";
 /** A member's view of the deployments they see. */

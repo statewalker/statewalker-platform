@@ -132,6 +132,11 @@ export default defineFragment({
         toldWaiting: async (uri) => (await of(uri)).toldWaiting(),
         take: async (uri) => (await (await of(uri)).take()) ?? undefined,
         install: async (uri, bundle, now, by) => (await of(uri)).install(uri, bundle, now, by),
+        portable: async (uri) => (await (await of(uri)).portable()) ?? undefined,
+        tables: async (uri) => runtime.instance(dataKey(await key(uri))).server.tablesOf(),
+        blobs: async (uri) =>
+          (await runtime.instance(dataKey(await key(uri))).server.blobs("")).map((b) => b.key),
+        blob: async (uri, blob) => runtime.instance(dataKey(await key(uri))).server.getBlob(blob),
         kept: async (uri) => {
           const [its, data] = [await of(uri), runtime.instance(dataKey(await key(uri))).server];
           const { version, schedules } = await its.state();

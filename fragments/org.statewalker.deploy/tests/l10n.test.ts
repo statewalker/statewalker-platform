@@ -18,7 +18,7 @@ const DERIVED = [
   "views.deployments",
   `storages.deployment.title`,
   ...["not-found", "not-built", "nothing", "uncommitted", "too-large", "taken"],
-  ...["no-deployment", "no-release", "no-preview"],
+  ...["no-deployment", "no-release", "no-preview", "bad-folder", "not-empty"],
 ].map((key) => (/[./]/.test(key) ? key : `error.${key}`));
 const KEYS = [...new Set([...asked, ...DERIVED])].sort();
 

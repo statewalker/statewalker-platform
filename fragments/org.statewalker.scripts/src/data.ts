@@ -3,9 +3,9 @@
 // the runs and their logs. What is given together is applied whole or not at all.
 
 import type { ServerContext } from "@statewalker/core.sdk";
-import { writeBytes } from "@statewalker/fragment.build/builder";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
-import { type BlobInfo, MAX_BLOB, MAX_ROWS, type Rows, type Table } from "./api.js";
+import type { BlobInfo, Rows, Table } from "./api.js";
+import { MAX_BLOB, MAX_ROWS } from "./limits.js";
 import { BLOB_TABLES, checked, isTaken } from "./statements.js";
 
 type Ctx = Pick<ServerContext, "storage" | "files">;
@@ -161,7 +161,7 @@ export async function putBlob(ctx: Ctx, key: string, bytes: Uint8Array): Promise
     throw new Error(
       `A blob has at most ${MAX_BLOB / 1_000_000} MB: this one has ${bytes.length} bytes`,
     );
-  await writeBytes(await blobFiles(ctx), path.slice(1), bytes);
+  await (await blobFiles(ctx)).write(path, [bytes]);
 }
 
 export async function deleteBlob(ctx: Ctx, key: string): Promise<boolean> {
@@ -247,6 +247,5 @@ export async function imported(
     for (const sql of data.others) exec(ctx, sql);
   });
   const files: FilesApi = await blobFiles(ctx);
-  for (const [key, base64] of data.blobs)
-    await writeBytes(files, pathOf(key).slice(1), bytesOf(base64));
+  for (const [key, base64] of data.blobs) await files.write(pathOf(key), [bytesOf(base64)]);
 }

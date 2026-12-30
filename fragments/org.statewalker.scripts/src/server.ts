@@ -82,7 +82,16 @@ import type { Answering } from "./page.js";
 import type { Asked, secretsOf } from "./platform.js";
 import { type RunningScript, runScript } from "./runner.js";
 import { nextRun, type Trigger } from "./schedules.js";
-import { ACTING, ANSWERING, dataKey, FOLLOWED, isDataKey, projectKey, SECRETS } from "./scripts.js";
+import {
+  ACTING,
+  ANSWERING,
+  dataKey,
+  FOLLOWED,
+  isDataKey,
+  type Portable,
+  projectKey,
+  SECRETS,
+} from "./scripts.js";
 import { traced } from "./trace.js";
 
 interface Version {
@@ -320,6 +329,8 @@ export interface BuildApi {
   /** The version in use, to run elsewhere; none for a project without one. */
   take(): Promise<ScriptsBundle | null>;
   /** Puts a bundle that was built elsewhere in use, for the project at `uri`. */
+  /** The same, with what is set for it. */
+  portable(): Promise<(ScriptsBundle & Portable) | null>;
   install(uri: string, bundle: ScriptsBundle, now: Followed, by?: string): Promise<void>;
   /** Starts the runs that wait for a secret, if the vault gives it now. */
   resumeNow(): Promise<{ runs: string[]; locked?: string }>;
@@ -848,6 +859,18 @@ interface MovedExport {
 const keyOf = async (ctx: Ctx, uri: string): Promise<string> =>
   ctx.state.get("moved")[uri] ?? (await projectKey(uri));
 
+/** The version in use, to run elsewhere. */
+async function bundleOf(ctx: Ctx): Promise<ScriptsBundle | null> {
+  const version = inUse(ctx);
+  if (!version) return null;
+  const { id, files } = version;
+  const [code = "", map = "", notes = ""] = await Promise.all(
+    ["js", "js.map", "json"].map((kind) => textOf(ctx, `${id}.${kind}`)),
+  );
+  const scheduled = ctx.state.get("schedules").flatMap((s) => (s.on ? [s.file] : []));
+  return { version: { ...shownVersion(ctx, version), files }, code, map, notes, scheduled };
+}
+
 const methods = {
   /** The main instance's: a request of the preview to the page of the project it names. The runtime
    * let through a caller who may read that project and the script. */
@@ -972,15 +995,21 @@ const methods = {
     await Promise.all(its.map((run) => run.ended));
   },
 
-  take: async (ctx) => {
-    const version = inUse(ctx);
-    if (!version) return null;
-    const { id, files } = version;
-    const [code = "", map = "", notes = ""] = await Promise.all(
-      ["js", "js.map", "json"].map((kind) => textOf(ctx, `${id}.${kind}`)),
-    );
-    const scheduled = ctx.state.get("schedules").flatMap((s) => (s.on ? [s.file] : []));
-    return { version: { ...shownVersion(ctx, version), files }, code, map, notes, scheduled };
+  take: (ctx) => bundleOf(ctx),
+  portable: async (ctx) => {
+    const bundle = await bundleOf(ctx);
+    if (!bundle) return null;
+    const variables = ctx.state.get("variables");
+    return {
+      ...bundle,
+      variables: Object.fromEntries(
+        variables.flatMap((v) => ("value" in v ? [[v.name, v.value]] : [])),
+      ),
+      secrets: variables.flatMap((v) => ("value" in v ? [] : [v.name])),
+      sources: ctx.state.get("sources"),
+      commands: ctx.state.get("grant").commands,
+      made: ctx.state.get("made"),
+    };
   },
   install: async (ctx, uri, { version, code, map, notes, scheduled }, now, by) => {
     const { used: _, ...its } = version;

@@ -1135,6 +1135,22 @@ export interface ScriptsBundle {
   scheduled: string[];
 }
 
+/** A project's scripts as a Worker of their own (statewalker-root#1167). */
+export interface StandaloneScripts {
+  /** Its modules, which stand side by side. */
+  modules: Record<string, string>;
+  main: string;
+  /** Its configuration, as wrangler's. */
+  config: Record<string, unknown>;
+  /** The secrets it needs, by name; their values stay in the vault. */
+  secrets: string[];
+  /** Where the project's files are, among the static files, and all else that only it reads. */
+  files: string;
+  data: AsyncIterable<{ path: string; bytes: Uint8Array }>;
+  /** What works on the platform alone: the commands granted, the sources that are folders. */
+  without: { commands: string[]; folders: string[] };
+}
+
 /** The runtime's own work: who uses it checks what its caller may do. */
 export interface ReleasesApi {
   /** The version in use of the project at `uri`; undefined for a project with none. */
@@ -1151,6 +1167,13 @@ export interface ReleasesApi {
     sources: number;
     schedules: number;
   }>;
+  /** The project at `uri` to run with no platform (a Worker and its Durable Object); undefined for
+   * one with no scripts. `files`: what its scripts read of it,
+   * of which those in the folder `output` are its pages. */
+  standalone(
+    uri: string,
+    options: { files: { path: string; size: number }[]; output: string; data: boolean },
+  ): Promise<StandaloneScripts | undefined>;
   /** Erases all of it: data, variables, secrets, sources, grant, runs, versions, schedules. */
   erase(uri: string, options?: { caller?: string }): Promise<void>;
 }
