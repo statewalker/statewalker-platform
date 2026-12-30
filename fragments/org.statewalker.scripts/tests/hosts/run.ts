@@ -23,8 +23,10 @@ import {
   type ScriptRun,
   type ScriptRunDetails,
   type ScriptsVersion,
+  SetGrant,
   SetPage,
   SetSchedule,
+  SetVariable,
   UseVersion,
 } from "@statewalker/fragment.scripts/api";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
@@ -90,6 +92,17 @@ export default async (urls: string[]) => ({
 `,
   "page.ts": `export default async (request: Request) =>
   new Response(request.method + ":" + (await request.text()), { status: 201 });
+`,
+  "act.ts": `export default async (_: unknown, { files, call, vars }: any) => {
+  const no = (e: Error) => "no: " + e.message;
+  return {
+    manifest: await files.read(".project/manifest.json").catch(no),
+    names: (await files.list("lib")).map((f: any) => f.path),
+    wrote: await files.write("out/a.txt", vars.WORD).then(() => true, no),
+    read: await (await files.read("out/a.txt"))?.text(),
+    problems: await call("org.statewalker.build/problems", { project: "tools" }).then((r: any) => r.problems, no),
+  };
+};
 `,
   "tick.ts": `export default async () => {
   for (let i = 0; ; i++) {
@@ -188,6 +201,25 @@ await runOnHost(app, host, async (run) => {
     return kept;
   };
   assert.deepEqual(await keep(1), { rows: [[1, 1, 255]], blob: "n is 1", list: [["last", 6]] });
+
+  // the project's files, and what the grant lets it do more
+  const act = async () => {
+    const { answer, ...rest } = await script("act.ts");
+    assert.ok(answer, JSON.stringify(rest));
+    const { manifest, names, ...did } = JSON.parse(answer);
+    assert.match(manifest, /^no: .*closed to scripts/);
+    assert.deepEqual(names, ["lib/throw.ts"]);
+    return did;
+  };
+  await command(SetVariable, { name: "WORD", value: "é" });
+  const refused = await act();
+  assert.match(refused.wrote, /^no: /);
+  assert.match(refused.problems, /^no: /);
+  await command(SetGrant, { folder: "out", commands: [ListProblems.id] });
+  assert.deepEqual(await act(), { wrote: true, read: "é", problems: [] });
+  await command(SetGrant);
+  assert.match((await act()).wrote, /^no: /);
+  say("files written and a command run under the grant alone");
 
   // a tab's edge is behind its page: Code studio's screenshots show it there
   if (run.edge) {

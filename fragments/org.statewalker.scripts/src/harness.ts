@@ -49,7 +49,25 @@ export interface RunCalls {
   log(lines: { at: number; level: string; text: string }[], dropped: number): Promise<void>;
   /** The project's data: its answer, or why it was refused. As values: an error thrown over RPC is
    * logged by the hosts it passes. */
-  data(ask: DataAsk): Promise<{ value: unknown } | { refused: string }>;
+  data(ask: DataAsk): Promise<Answered>;
+  /** The platform beyond it: the project's files and the commands granted. */
+  platform(ask: PlatformAsk): Promise<Answered>;
+}
+export type Answered = { value: unknown } | { refused: string };
+
+/** What a script asks of the platform (platform.ts): a path in the project, or a command's id. */
+export type PlatformAsk =
+  | ["read" | "delete" | "list", path: string]
+  | ["write", path: string, bytes: Uint8Array]
+  | ["run", command: string, input?: unknown];
+
+/** The project's variables as a run gets them. */
+export interface Given {
+  values: Record<string, string>;
+  /** Those of `values` that are secrets: they are taken out of the log, the answer and the error. */
+  secrets: string[];
+  /** The secrets that are not given, for the script's files do not write their names. */
+  withheld: string[];
 }
 
 /** What a script asks of the project's data (data.ts), by the function's name there. */
@@ -66,6 +84,7 @@ export interface Harness {
     file: string,
     input: string | undefined,
     calls: RunCalls,
+    given: Given,
     request?: ScriptRequest,
   ): Promise<Outcome>;
   /** Ends a run given up, where its steps are counted: its next step throws, and so does each
@@ -100,13 +119,28 @@ const text = (value) => {
 };
 /** The run the console writes to: a Worker has one at a time. */
 let write = () => {};
+/** Takes the run's secrets out of a text. */
+let hide = (text) => text;
+const hiding = ({ values, secrets }) => {
+  const forms = secrets.flatMap((name) => [values[name], JSON.stringify(values[name]).slice(1, -1)]);
+  forms.sort((a, b) => b.length - a.length);
+  return (text) => forms.reduce((t, form) => t.replaceAll(form, "•••"), text);
+};
+const shown = (key, value) => {
+  const it = plain(key, value);
+  if (typeof it !== "string" && typeof it !== "number") return it;
+  const told = hide(String(it));
+  return told === String(it) ? it : told;
+};
 for (const [method, level] of Object.entries({ log: "info", info: "info", debug: "debug", trace: "debug", dir: "info", warn: "warn", error: "error" }))
   console[method] = (...values) => write(level, values.map(text).join(" "));
 const answerOf = async (value) => {
   if (value === undefined) return {};
   if (value instanceof Response)
     value = { status: value.status, headers: Object.fromEntries(value.headers), body: await value.text() };
-  const answer = JSON.stringify(value, plain);
+  const json = JSON.stringify(value, shown);
+  // a secret that is the name of a field
+  const answer = json === undefined || hide(json) === json ? json : JSON.stringify(hide(json));
   if (answer === undefined) return { answer: JSON.stringify(String(value)) };
   if (answer.length > ${MAX_ANSWER})
     throw new Error("The answer is too long: " + answer.length + " characters, at most ${MAX_ANSWER}");
@@ -119,9 +153,9 @@ const errorOf = (e, placed) => {
   const frames = String(stack ?? "");
   const at = said ? frames.indexOf(said) : -1;
   return {
-    ...(name !== undefined && { name: short(String(name), 200) }),
-    message: short(said, ${MAX_LINE}),
-    ...(frames && { stack: short(at < 0 ? frames : frames.slice(at + said.length), ${MAX_STACK}) }),
+    ...(name !== undefined && { name: short(hide(String(name)), 200) }),
+    message: short(hide(said), ${MAX_LINE}),
+    ...(frames && { stack: short(hide(at < 0 ? frames : frames.slice(at + said.length)), ${MAX_STACK}) }),
     placed,
   };
 };
@@ -138,12 +172,14 @@ const responseOf = async (value, file) => {
   };
 };
 /** What a script is given beside its input. A refusal is thrown anew here, at the script's place. */
-const contextOf = (calls) => {
-  const ask = async (...what) => {
-    const { value, refused } = await calls.data(what);
+const contextOf = (calls, { values, withheld }) => {
+  const asking = (to) => async (...what) => {
+    const { value, refused } = await calls[to](what);
     if (refused !== undefined) throw new Error(refused);
     return value;
   };
+  const ask = asking("data");
+  const act = asking("platform");
   const sql = async (statement, ...values) => {
     const text = typeof statement === "string" ? statement : statement.join("?");
     return (await ask("batch", [[text, ...values]]))[0];
@@ -152,7 +188,7 @@ const contextOf = (calls) => {
     await ask("batch", statements.map((s) => (typeof s === "string" ? [s] : s)));
   const bytesOf = async (value) => {
     const known = typeof value === "string" || value instanceof ArrayBuffer || ArrayBuffer.isView(value) || value instanceof Blob || value instanceof Response;
-    if (!known) throw new Error("A blob is a text, bytes, a Blob or a Response: use JSON.stringify for anything else");
+    if (!known) throw new Error("A blob or a file is a text, bytes, a Blob or a Response: use JSON.stringify for anything else");
     return new Uint8Array(await (value instanceof Response ? value : new Response(value)).arrayBuffer());
   };
   const blobs = {
@@ -164,14 +200,32 @@ const contextOf = (calls) => {
     delete: async (key) => await ask("deleteBlob", key),
     list: async (prefix) => await ask("blobs", prefix),
   };
-  return { sql, blobs };
+  const files = {
+    read: async (path) => {
+      const bytes = await act("read", path);
+      return bytes ? new Response(bytes) : undefined;
+    },
+    write: async (path, value) => void (await act("write", path, await bytesOf(value))),
+    delete: async (path) => await act("delete", path),
+    list: async (folder = "") => await act("list", folder),
+  };
+  const call = async (command, input) => await act("run", command, input);
+  const vars = { ...values };
+  for (const name of withheld)
+    Object.defineProperty(vars, name, {
+      get() {
+        throw new Error("The secret " + name + " is given only to a script whose files write its name");
+      },
+    });
+  return { sql, blobs, files, call, vars: Object.freeze(vars) };
 };
 export default class extends WorkerEntrypoint {
   end() {
     end();
   }
-  async run(file, input, calls, request) {
+  async run(file, input, calls, given, request) {
     reset();
+    hide = hiding(given);
     const lines = [];
     let written = 0;
     let dropped = 0;
@@ -191,7 +245,7 @@ export default class extends WorkerEntrypoint {
       sending = undefined;
     };
     write = (level, line) => {
-      if (written++ < ${MAX_LINES}) lines.push({ at: Date.now(), level, text: short(line, ${MAX_LINE}) });
+      if (written++ < ${MAX_LINES}) lines.push({ at: Date.now(), level, text: short(hide(line), ${MAX_LINE}) });
       else dropped++;
       sending ??= send();
     };
@@ -204,8 +258,8 @@ export default class extends WorkerEntrypoint {
       if (typeof script !== "function") throw new Error("The default export of " + file + " is not a function");
       if (request) {
         const { url, ...init } = request;
-        outcome = await responseOf(await script(new Request(url, init), contextOf(calls)), file);
-      } else outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input), contextOf(calls)));
+        outcome = await responseOf(await script(new Request(url, init), contextOf(calls, given)), file);
+      } else outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input), contextOf(calls, given)));
     } catch (e) {
       outcome = { error: errorOf(e, placed) };
     }

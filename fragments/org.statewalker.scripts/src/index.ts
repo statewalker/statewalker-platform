@@ -18,22 +18,23 @@ import { PreviewSource } from "@statewalker/fragment.preview/api";
 import { Nature, ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { DATA_PANEL, DEFAULT_SECONDS, ID, SCRIPTS_PANEL, Scripts, type ScriptsApi } from "./api.js";
+import { accessViews } from "./access-view.js";
+import {
+  ACCESS_PANEL,
+  DATA_PANEL,
+  DEFAULT_SECONDS,
+  ID,
+  SCRIPTS_PANEL,
+  Scripts,
+  type ScriptsApi,
+} from "./api.js";
 import { commands } from "./commands.js";
 import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
-import { answerAsked, following } from "./following.js";
+import { ASKED, answerAsked, following } from "./following.js";
 import { previewSource } from "./page.js";
 import { pipeline } from "./pipeline.js";
-import {
-  ANSWERING,
-  Building,
-  type BuildingApi,
-  dataKey,
-  deployOf,
-  FOLLOWED,
-  projectKey,
-} from "./scripts.js";
+import { Building, type BuildingApi, dataKey, deployOf, projectKey } from "./scripts.js";
 import type { server } from "./server.js";
 import { counting, views } from "./views.js";
 
@@ -53,11 +54,10 @@ export default defineFragment({
   title: "Scripts",
   requires: [Build, L10n, Nature, ProjectFiles, ProjectManifests, Projects, Views, Workbench],
   bindings: { loader: true },
-  client: { source: "../client/client.tsx", components: [SCRIPTS_PANEL, DATA_PANEL] },
+  client: { source: "../client/client.tsx", components: [SCRIPTS_PANEL, DATA_PANEL, ACCESS_PANEL] },
   // the project's files, while its server part bundles them; its schedules, when one is
-  // due; its page, when someone asks for it
-  answer: (op, args) =>
-    op === FOLLOWED || op === ANSWERING ? answerAsked(op, args) : answerLent(op, args),
+  // due; its page, when someone asks for it; what a run asks of the platform
+  answer: (op, args) => (ASKED.includes(op) ? answerAsked(op, args) : answerLent(op, args)),
   settings: { seconds: String(DEFAULT_SECONDS) },
   start: (scope, f) => {
     const stops = [
@@ -90,6 +90,8 @@ export default defineFragment({
         told: async (uri, file) => runtime.instance(await projectKey(uri)).server.told(file),
         wait: async (uri, run) => runtime.instance(await projectKey(uri)).server.wait(run),
         state: async (uri) => runtime.instance(await projectKey(uri)).server.state(),
+        resume: async (uri) => runtime.instance(await projectKey(uri)).server.resumeNow(),
+        toldWaiting: async (uri) => runtime.instance(await projectKey(uri)).server.toldWaiting(),
         committed: async (uri, version, commit) =>
           runtime.instance(await projectKey(uri)).server.committed(version, commit),
       };
@@ -119,6 +121,7 @@ export default defineFragment({
     ...commands(),
     ...views(),
     ...dataViews(),
+    ...accessViews(),
     settingsGroup({ id: "scripts", title: "Scripts", icon: "square-terminal", order: 52 }),
     setting({
       key: "seconds",

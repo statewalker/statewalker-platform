@@ -1,6 +1,6 @@
 # @statewalker/fragment.scripts
 
-Runs a project's TypeScript files on the platform. A file with a default export is a script: running it calls that function with the input you give, in a Worker of its own, and shows its answer, its log, or its error at the line it comes from. Scripts are built as their files change, so saving a file is enough to run the new version; an earlier version is one click away. A script also runs by itself, every so often or at a time of day, or answers requests as a small page that the project's members open in the Preview. A project's scripts keep rows in a SQLite database and files as blobs, with nothing to set up, and the Data view shows both.
+Runs a project's TypeScript files on the platform. A file with a default export is a script: running it calls that function with the input you give, in a Worker of its own, and shows its answer, its log, or its error at the line it comes from. Scripts are built as their files change, so saving a file is enough to run the new version; an earlier version is one click away. A script also runs by itself, every so often or at a time of day, or answers requests as a small page that the project's members open in the Preview. A project's scripts keep rows in a SQLite database and files as blobs, with nothing to set up, and the Data view shows both. They read the project's files, and do more only as far as an administrator lets them.
 
 ## Provides
 
@@ -10,7 +10,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `list` | Scripts: List | read |  | `not-found` |
-| `run` | Scripts: Run | write |  | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none` |
+| `run` | Scripts: Run | write |  | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked` |
 | `run-file` | Run Script | write |  | `no-script` |
 | `runs` | Scripts: Runs | read |  | `not-found` |
 | `read-run` | Scripts: Read a Run | read |  | `not-found`, `no-run` |
@@ -22,6 +22,13 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `remove-schedule` | Scripts: Remove a Schedule | write |  | `not-found`, `no-schedule`, `bad-manifest` |
 | `set-page` | Scripts: Set the Page | write |  | `not-found`, `no-script`, `bad-manifest` |
 | `show` | Scripts | read |  |  |
+| `list-variables` | Scripts: List Variables | read |  | `not-found` |
+| `set-variable` | Scripts: Set a Variable | write |  | `not-found`, `still-locked`, `too-many` |
+| `remove-variable` | Scripts: Remove a Variable | write |  | `not-found`, `no-variable` |
+| `read-grant` | Scripts: Read the Grant | read |  | `not-found` |
+| `set-grant` | Scripts: Set the Grant | admin |  | `not-found`, `bad-folder`, `not-offered` |
+| `resume` | Scripts: Run What Waits for a Secret | write |  | `not-found`, `still-locked` |
+| `show-access` | Scripts' Variables and Grant | read |  |  |
 | `list-data` | Scripts: List Data | read |  | `not-found` |
 | `query-data` | Scripts: Query Data | read |  | `not-found`, `bad-sql`, `writes` |
 | `change-data` | Scripts: Change Data | write |  | `not-found`, `bad-sql` |
@@ -32,12 +39,12 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **View types**
 
-`org.statewalker.scripts/scripts`, `org.statewalker.scripts/data`
+`org.statewalker.scripts/scripts`, `org.statewalker.scripts/data`, `org.statewalker.scripts/access`
 
 **Menu items and keys**
 
 - `run`: Run Script (`run-file`, key `Ctrl+Alt+R`)
-- View: Scripts (`show`); Scripts' Data (`show-data`)
+- View: Scripts (`show`); Scripts' Variables and Grant (`show-access`); Scripts' Data (`show-data`)
 
 **Adapters and resource views**
 
@@ -57,8 +64,8 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
-- Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**
@@ -96,6 +103,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 - The next time is kept before the script starts. When the host was off, what was missed runs once. A run cut off by a restart is `interrupted`, and is not tried again before its next time.
 - A script still running when its schedule comes again is not started twice: its log says so.
 - Who turned the schedule on is told when it starts to fail, once, on their open page; again only after it went well. The view shows it as long as it fails.
+- A schedule is the project's: it goes on when who turned it on is no longer a member.
 - In a browser tab, schedules run while the tab is open.
 
 **The page.** One script of a project can answer requests, a function from the standard `Request` to a `Response`:
@@ -143,7 +151,29 @@ export default async (text: string, { sql, blobs }: ScriptContext) => {
 - **By hand.** The Data view lists the tables and blobs, runs a query, and downloads or deletes a blob. `query-data` reads (it refuses a statement that writes) and needs read access to the project; `change-data`, `delete-blob` and `erase-data` need write access. A query shows at most 500 rows.
 - **Erasing it.** "Erase all data…" in the view, or `erase-data`, erases every table and blob for good; the runs stay. Removing the runtime erases it too. Deleting the project's folder does not: erase the data first. The data goes by the project's address: a folder that is renamed or moved starts with none, and finds its data again under its old address.
 
-**What a run can reach.** The script's Worker has no binding, no variable and no key of the host, and none of the project's files; of the platform it has the data above. Its network is the host's: the public internet, and no private address on workerd, Cloudflare and CellB unless the application opens them. In a browser tab it is the browser's `fetch`, with its rules for other origins.
+**What scripts may do: files, commands, variables.** The second argument has these too:
+
+```ts
+import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (_: unknown, { files, call, vars }: ScriptContext) => {
+  const notes = await files.list("notes"); // [{ name, path, folder, size }, …]
+  const today = await files.read("notes/today.md"); // a Response, undefined for none
+  const problems = await call("org.statewalker.build/problems", { project: "tools" });
+  await files.write("out/digest.md", `${notes.length} notes\n${await today?.text()}`);
+  return fetch("https://api.example.org/send", { headers: { authorization: `Bearer ${vars.API_KEY}` } });
+};
+```
+
+- **Without a grant** a script reads the files of its project and nothing more. No name that begins with a dot is open to it, so neither the manifest, `.git` nor `.env`; nor is a file that a path rule hides from some member or agent of the project, since whoever reads the project reads what its scripts log.
+- **The grant** lets the scripts of a project write and delete files in one folder of it, and run the commands it names. An administrator sets it, in the view "Variables and grant" or with `set-grant`; never an agent. The commands offered are those agents may run, without the administrators', the system fragments', the sandbox's and the scripts' own. Taking it back holds at once, also for a run in progress.
+- **Whose act it is.** A run acts under the grant, not as the person who pressed Run. A command it runs is the runtime's own work: it names no person, and path rules do not narrow it, so grant one only where all it can reach may be reached. A command that needs a person refuses. The run's log keeps each file written or deleted and each command run or refused, also beyond its 1000 lines; a run has at most 1000 of them.
+- **Variables** are set in the same view or with `set-variable`, and read as `vars.NAME`. They are kept beside the scripts, not in the project, so a copied project has none.
+- **A secret** is a variable whose value is in the owner's vault: only the owner sets one, on their page. Its value is not in the project, the instance, the log, the answer or the error, where it shows as `•••`. It is given only to a script that writes its name in its own files. What a script writes in its data, in a file or in a page's answer is its own doing.
+- **A locked secret.** The vault opens on the owner's page alone. A run by hand is then refused, with the reason. A scheduled run waits (`waiting`): the owner is told once, on their open page, with a button that unlocks the vault and runs what waits. It also goes on at its next time once the vault is open.
+- **Whoever may change a project's scripts uses its grant and its variables, secrets included.** Give them to a project whose writers you trust with them.
+
+**What a run can reach.** The script's Worker has no binding, no variable and no key of the host; of the platform it has what is above, asked for call by call. Its network is the host's: the public internet, and no private address on workerd, Cloudflare and CellB unless the application opens them. In a browser tab it is the browser's `fetch`, with its rules for other origins.
 
 **What ends a run.** The time limit (the setting "Longest run of a script": 10 seconds, 1 minute or 5 minutes), `stop`, or the memory that the application gives a loaded Worker. On workerd and Cloudflare, which end no Worker, a run that is stopped or over its time ends at its next step: the next turn of a loop or call of a function. A request already sent goes on.
 
@@ -197,6 +227,7 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/runs.test.ts` (inside workerd): a script with its input, answer and log; a package of the registry; an error at its line; the time limit, a stop, and a loop without end, after which the next script runs; a log and an error too long; the fragment removed with its data and added again; no variable of the host in reach; the last good version stays in use.
 - `tests/runner.test.ts` (inside workerd): a run stopped or over its time does nothing more.
 - `tests/data.test.ts` (inside workerd): rows and blobs through scripts and commands; a batch applied whole or not at all; the platform's names refused; who may read and change; the export, the import and the erasure. `tests/statements.test.ts`: what a statement names and whether it only reads.
+- `tests/access.test.ts` (inside workerd): what is refused without a grant and with one, dot names, paths that leave the project, a hidden file; who changes the grant; a secret that is told nowhere. `tests/waiting.test.ts`: a scheduled run that waits for a locked secret, the one notice, and how it goes on.
 - `tests/versions.test.ts` (inside workerd): going back, deploying by hand, a run that finishes on its version, how many are kept, the git commit.
 - `tests/scheduled.test.ts` (inside workerd, on a clock the test sets): a schedule due, missed, still running, failing, paused and removed. `tests/schedules.test.ts`: when it comes next, in summer and winter time.
 - `tests/page.test.ts` (inside workerd): a form that posts, what the script gets of a request, who is answered, an error, many requests at once, and the Preview that follows the version in use.
@@ -205,7 +236,7 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/node.test.ts`: on the in-process Node host, scripts are listed and refused.
 - `tests/steps.test.ts`, `tests/parts.test.ts`: the counted steps, what is a script, on which host they run, an error traced to its source.
 - `tests/client.test.tsx` (jsdom), `tests/contract.test.ts`, `tests/l10n.test.ts`: the panel, the contract, the translations.
-- `node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`: the same on each host, with the memory limit, the private addresses, a restart in the middle of a run, and the data after it and after a new version, a request to a page (except in the tab), and a schedule that the host's alarm runs after a restart.
+- `node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`: the same on each host, with the memory limit, the private addresses, a restart in the middle of a run, and the data after it and after a new version, a grant given and taken back, a request to a page (except in the tab), and a schedule that the host's alarm runs after a restart.
 
 ## Layer
 
