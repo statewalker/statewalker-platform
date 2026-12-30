@@ -5,7 +5,7 @@
 //            the scenario (scripts/code-studio.ts) through the page, with the editor's tab and the
 //            preview's frame on its session origin seen in Chromium
 //   `node scripts/run.ts node`  the scenario on the Node host, through its edge
-//   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
+//   `node scripts/run.ts serve [node|workerd|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots [name]`  its views on the browser host, or the named one, at
 //            deviceScaleFactor 2, into tests/screenshots/ (statewalker-platform#338)
 

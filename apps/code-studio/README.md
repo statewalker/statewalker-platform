@@ -2,7 +2,7 @@
 
 A code studio in the browser: open a project, edit its TypeScript with a language service, build
 it, preview the built page, keep it in git, and let an agent change it with a checkpoint taken
-first. Projects can also be shared and kept in sync with peers over HTTPeers.
+first. It also builds fragments of the platform and installs them into itself while it runs. Projects can also be shared and kept in sync with peers over HTTPeers.
 
 ## Provides
 
@@ -29,6 +29,21 @@ Its fragments, by what a person does with them:
 A Project is a folder with `.project/manifest.json` (or a declared one) in any Mount. Its natures
 pick its builders: `index.html` at its root is a web page (client modules), a
 `notebooks` folder is a site of notebooks, and a `wrangler.json(c)` is a Worker (a server bundle).
+
+### Fragments installed while it runs
+
+The Fragments view (View, Fragments) lists what the workspace runs and installs more: fragments and applications from [git repositories](../../docs/reference/fragment-repositories.md), or built here from a project. An installed fragment can have a server part, workflows and React views of its own, and may import the `/api` of every fragment listed above.
+
+| How it runs | Installing |
+| --- | --- |
+| In a browser tab (`pnpm serve browser`) | Yes |
+| On workerd (`pnpm serve workerd`) and Cloudflare | Yes |
+| On CellB on Node or Bun (`pnpm serve cellb`) | Only when the server is started with `STATEWALKER_INSTALLS=on`: installed code there [can read the server's files](../../docs/reference/run-time-loading.md#servers-where-installing-is-off) |
+| In a Node process (`pnpm serve`) | No: that host loads no code |
+
+**Install only what you trust.** An installed fragment reads and changes everything in its workspace. One with views of its own also runs in your page as you, so it reaches your other workspaces too. The view says so before you agree.
+
+### Its page
 
 Its page is laid out as development environments are:
 
@@ -84,7 +99,14 @@ pnpm browser          # its layout and the scenario on the browser host, in Chro
 pnpm screenshots      # its views into tests/screenshots/
 ```
 
-`pnpm serve [node|cellb|browser] [port]` serves its page for a person, on port 8080 unless given.
+`pnpm serve [node|workerd|cellb|browser] [port]` serves its page for a person, on port 8080 unless given.
+
+To make a fragment and run it here:
+
+1. `pnpm serve browser`, and open the address it prints.
+2. Make a project with the sources of a fragment, such as [`org.statewalker.hello`](../../fragments/org.statewalker.hello), and name the builder `org.statewalker.build-fragment` in its `.project/manifest.json`.
+3. Choose Run Here in the project's menu, then agree in the Fragments view.
+4. Edit a source: the new build replaces the one that runs.
 
 ## Test
 
@@ -99,6 +121,8 @@ pnpm screenshots      # its views into tests/screenshots/
   8. In the browser only: the editor's tab, and the preview's frame showing "Hi, Alice and Bob!", the edit rebuilt. Then an edit typed in the editor runs in the preview by itself, one that does not build is said over the page, and its problem opens at its line. The icon of the synchronized folder opens its box.
 - `tests/code-studio.test.ts`: its fragments, its catalog with their translations, its layout, and the scenario on the Node host.
 - `tests/agents.test.ts`, on CellB on Node and on Bun, workerd, Cloudflare (`wrangler dev`) and CellB in a page (CellB on Node and workerd as it is, the others in CI's `apps` matrix; `AGENTS_HOSTS` names the hosts): the agent's turn on statewalker-ai's harness, with the owner's model and key; it writes `src/greet.ts` through `system.files/write` after the checkpoint "Before an agent run".
+- `tests/installs.test.ts`, on workerd, CellB on Node, Cloudflare (`wrangler dev`) and CellB in a page: `org.statewalker.hello` is built from a project here, runs once the owner agreed, and an edit replaces it. In the page, a second fragment draws a React view of its own.
+- `tests/repositories.test.ts`, on workerd, CellB on Node and CellB in a page: a fragment and what it needs come from two repositories, are updated, go back and leave; then an application of them.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page, with `esbuild.wasm` and TypeScript's libraries beside it.
 
 The `tests/` files run on Node in the `ci` job. The CI jobs `code-studio (node)` and
@@ -109,7 +133,7 @@ The `tests/` files run on Node in the `ci` job. The CI jobs `code-studio (node)`
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.build-bundle`](../../fragments/org.statewalker.build-bundle), [`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment), [`org.statewalker.build-modules`](../../fragments/org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../../fragments/org.statewalker.build-notebooks), [`org.statewalker.build-tests`](../../fragments/org.statewalker.build-tests), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync), [`org.statewalker.folder-sync`](../../fragments/org.statewalker.folder-sync), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.typescript`](../../fragments/org.statewalker.typescript), [`system.agents`](../../fragments/system.agents), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.fragments`](../../fragments/system.fragments), [`system.help`](../../fragments/system.help), [`system.l10n`](../../fragments/system.l10n), [`system.peers`](../../fragments/system.peers), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.build-bundle`](../../fragments/org.statewalker.build-bundle), [`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment), [`org.statewalker.build-modules`](../../fragments/org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../../fragments/org.statewalker.build-notebooks), [`org.statewalker.build-tests`](../../fragments/org.statewalker.build-tests), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync), [`org.statewalker.folder-sync`](../../fragments/org.statewalker.folder-sync), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.typescript`](../../fragments/org.statewalker.typescript), [`system.agents`](../../fragments/system.agents), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.fragments`](../../fragments/system.fragments), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.peers`](../../fragments/system.peers), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 
@@ -118,9 +142,11 @@ The `tests/` files run on Node in the `ci` job. The CI jobs `code-studio (node)`
 ```
 application.ts          codeStudioApp: its fragments, brand and layout
 catalog.ts              what its hosts can run, with every fragment's translations
-src/hosts/entry-*.ts    the Worker per host: workerd (and Cloudflare), CellB on Node, CellB in a tab
-                        (which sets up esbuild's WASM and TypeScript's libraries from beside it)
-wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrangler read them
+src/hosts/entry-worker.ts  the Worker, for every host: the runtime under its supervisor, the archive store
+src/hosts/entry-*.ts    what each host adds: workerd (and Cloudflare) and CellB on Node, esbuild's WASM;
+                        CellB in a tab, that and TypeScript's libraries from beside it
+wrangler.jsonc          the Worker's Durable Objects, its Worker Loader and the installed fragments'
+                        Workflow, as CellB on Node and wrangler read them
 web/                    the page: index.html, main.tsx, styles.css, cellb-host.ts
 scripts/build.ts        workerd/ and web/build/ (with esbuild.wasm, TypeScript's libraries in
                         typescript/, and PeerShare's session shell for the preview's origins)
@@ -138,4 +164,5 @@ tests/                  the application and its scenario on the Node host; tests
   - The worker fetches `esbuild.wasm` and TypeScript's libraries from beside it in the build.
   - It pushes to the loopback remote, which answers CORS. GitHub's smart HTTP does not, so a browser host can't push to GitHub.
   - The preview's frame shows the built page on its session origin.
-- **workerd, CellB and Cloudflare** are not in the scenario's matrix; `tests/agents.test.ts` runs the agent's turn on them. Their Worker entries give the builders no esbuild and the language service no libraries, so those commands say so. The Worker bundle is about 18 MB unminified, and the TypeScript fragment's own workerd test shows a minified Worker with TypeScript at 1.1 MB gzipped. Setting them up, as the fragments' workerd tests do, is a follow-up.
+- **workerd, CellB and Cloudflare** are not in the scenario's matrix; `tests/agents.test.ts` and `tests/installs.test.ts` run on them. They build (esbuild's WASM is a module of the Worker), but give the language service no libraries, so the TypeScript commands say so there. On Cloudflare it is one Worker, of about 39 MB uncompressed with esbuild's WASM; Cloudflare takes 64 MB.
+- A workspace made by an earlier version keeps its files, settings and people. A Cloudflare deployment made as one Worker per fragment cannot be updated in place, because its fragments keep their data in Workers of their own. Deploying deletes none of them. Build under another name (`buildCloudflare("<name>")`), keep the old deployment running, and copy each workspace with `exportRuntime({ data: true })` and `importRuntime`. An export holds no people, passwords or keys, and only the data of fragments that can export theirs.

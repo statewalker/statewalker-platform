@@ -2,7 +2,7 @@
 // run installed code: a stable version made here is published to a folder of the workspace, and one that
 // needs it is served by a git server; the owner adds both repositories, reviews the install in the
 // Fragments view and confirms it, and both run; an update, the way back and a removal follow. On
-// workerd and CellB, under the runtime's supervisor.
+// workerd, CellB and CellB in a browser tab, under the runtime's supervisor.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,11 +14,11 @@ import { Release } from "@statewalker/fragment.build-fragment/api";
 import { Commit, Init } from "@statewalker/fragment.git/api";
 import * as fragments from "@statewalker/system.fragments/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { serveGit } from "../../../fragments/system.fragments/tests/http-backend.ts";
 import { release } from "../../../fragments/system.fragments/tests/releases.ts";
 import { codeStudioApp } from "../application.ts";
+import { app } from "../scripts/build.ts";
+import { serveGit } from "../scripts/git-server.ts";
 import { helloProject } from "./hello-project.ts";
-import { installsApp, prepareInstalls } from "./installs-app.ts";
 
 const RT = "alice/studio";
 const HELLO = "org.statewalker.hello";
@@ -63,12 +63,11 @@ afterAll(async () => {
   rmSync(served, { recursive: true });
 });
 
-test.each(["workerd", "cellb"] as const)(
+test.each(["workerd", "cellb", "browser"] as const)(
   "on %s, a fragment and what it needs come from two repositories, are updated, go back and leave",
   { timeout: 240_000 },
   async (host) => {
-    await prepareInstalls();
-    await runOnHost(installsApp, host, (run) => scenario(run));
+    await runOnHost(app, host, (run) => scenario(run));
   },
 );
 

@@ -57,8 +57,9 @@ export const ListFragments = command("list", {
   input: {},
   output: s.object({
     platform: s.string({ description: "The platform's version" }),
-    installs: s.boolean({
-      description: "Whether this host can run fragments it was not built with",
+    installs: s.enum(["on", "off", "none"], {
+      description:
+        "Whether this host runs fragments it was not built with: off until its operator allows it, none where it cannot",
     }),
     fragments: s.array(PresentSchema),
     blocked: s.array(s.string(), { description: "The ids that may not be installed" }),
@@ -162,6 +163,9 @@ const Wanted = s.array(
 const Texts = s.array(s.string());
 const PermissionsSchema = s.object({
   bindings: s.array(s.string(), { description: "What the host holds it to" }),
+  page: s.boolean({
+    description: "Whether it has code for its views, which runs in the owner's page as the owner",
+  }),
   network: s.optional(Texts),
   adminCommands: s.optional(Texts),
   agentCommands: s.optional(Texts),

@@ -126,7 +126,7 @@ test("the first repository in the user's order gives a fragment, and what it nee
         network: ["api.example.org"],
       }),
     ),
-    permissions: { network: ["api.example.org"], fragments: [B, "system.l10n"] },
+    permissions: { page: false, network: ["api.example.org"], fragments: [B, "system.l10n"] },
     signed: false,
   });
 
@@ -253,7 +253,7 @@ test("a host of its own fragments alone says so, and its view offers nothing to 
   const { app, m } = await setUp();
   await m.addRepository({ uri: server.url("b/.git") });
   const { installs, fragments } = await m.listFragments({});
-  expect(installs).toBe(false);
+  expect(installs).toBe("none");
   expect(fragments.map((f) => [f.id, f.own])).toContainEqual([api.ID, true]);
   const plan = await m.planInstall({ wanted: [{ id: B }] });
   await expect(

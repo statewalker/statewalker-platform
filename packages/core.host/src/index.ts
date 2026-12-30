@@ -4,6 +4,7 @@ export * from "./env.js";
 import "./files-backends.js";
 
 export * from "./fragment-cell.js";
+export * from "./installs-switch.js";
 export * from "./kv.js";
 export * from "./page-files.js";
 export * from "./profile-cell.js";
@@ -12,4 +13,5 @@ export * from "./rpc.js";
 export * from "./runtime-cell.js";
 export * from "./runtime-views.js";
 export * from "./server-facet.js";
+export * from "./tables.js";
 export * from "./workflows.js";

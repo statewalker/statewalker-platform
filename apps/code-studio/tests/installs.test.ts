@@ -2,8 +2,8 @@
 // with no tool outside it: the sources of org.statewalker.hello are a project; the fragment builder
 // commits what it makes of them to a git repository of its own; the workspace's owner agrees, once,
 // to run its builds here, and its command answers; an edit builds again, and the new build answers
-// in its place, the data kept, with nobody asked. On workerd and CellB, under the runtime's
-// supervisor.
+// in its place, the data kept, with nobody asked. In a tab, a second fragment draws its own React
+// view. On workerd, CellB, Cloudflare (`wrangler dev`) and CellB in a browser tab, under the runtime's supervisor.
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { runOnHost } from "@statewalker/devkit.app.node/hosts";
@@ -11,21 +11,25 @@ import { RunHere } from "@statewalker/fragment.build-fragment/api";
 import { ListFragments, ShowFragments } from "@statewalker/system.fragments/api";
 import { expect, test } from "vitest";
 import { codeStudioApp } from "../application.ts";
-import { helloProject } from "./hello-project.ts";
-import { installsApp, prepareInstalls } from "./installs-app.ts";
+import { app } from "../scripts/build.ts";
+import { fragmentProject, helloProject } from "./hello-project.ts";
 
 const RT = "alice/studio";
 const ID = "org.statewalker.hello";
+/** A fragment with a React view (packages/core.shell.browser's test of installed views). */
+const SHOWN = new URL(
+  "../../../packages/core.shell.browser/tests/installed/app/fragments/shown",
+  import.meta.url,
+).pathname;
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
 
-test.each(["workerd", "cellb"] as const)(
+test.each(["workerd", "cellb", "cloudflare", "browser"] as const)(
   "on %s, hello runs as it is built in the code studio, and an edit replaces what runs",
   { timeout: 240_000 },
   async (host) => {
-    await prepareInstalls();
-    await runOnHost(installsApp, host, async (run) => {
+    await runOnHost(app, host, async (run) => {
       const api = (method: string, ...args: unknown[]) =>
         run.api("runtime", RT, method, ...args) as Promise<Json>;
       const call = (command: { id: string }, args: object = {}) => api("run", command.id, args);
@@ -37,17 +41,23 @@ test.each(["workerd", "cellb"] as const)(
       const hello = await helloProject(call);
       await hello.build();
 
-      // asked for from the project, agreed to in the Fragments view
-      await call(RunHere, { project: "hello" });
-      const tab = new Subscriber("alice", await run.connect(RT));
-      const { surfaceId } = await call(ShowFragments);
-      const model = () => tab.model(surfaceId) as Json;
-      await tab.until(() => model()?.proposed?.length);
-      await tab.act(surfaceId, "accept", model().proposed[0].may[0]);
-      await tab.until(() => model().plan.length || model().status);
-      expect(model().status).toBe("");
-      expect(model().plan[0].development).toMatch(/each new build replaces it without asking/);
-      await tab.act(surfaceId, "install");
+      // asked for from the project, agreed to in the Fragments view; what the owner agreed to
+      const agree = async (project: string) => {
+        await call(RunHere, { project });
+        const tab = new Subscriber("alice", await run.connect(RT));
+        const { surfaceId } = await call(ShowFragments);
+        const model = () => tab.model(surfaceId) as Json;
+        await tab.until(() => model()?.proposed?.length);
+        await tab.act(surfaceId, "accept", model().proposed[0].may[0]);
+        await tab.until(() => model().plan.length || model().status);
+        expect(model().status).toBe("");
+        const [plan] = model().plan;
+        await tab.act(surfaceId, "install");
+        return plan;
+      };
+      const plan = await agree("hello");
+      expect(plan.development).toMatch(/each new build replaces it without asking/);
+      expect(plan.releases[0].page).toBe("");
       await expect.poll(here, { timeout: 30_000 }).toMatchObject({
         repository: hello.builds,
         development: true,
@@ -65,6 +75,21 @@ test.each(["workerd", "cellb"] as const)(
       // the build before it is gone from the host too
       expect((await here()).previous).toBeUndefined();
       expect(await api("archives")).toHaveLength(1);
+
+      // a view of its own, drawn by React in a page built without it, once the owner agreed to it
+      if (!run.page) return;
+      const shown = await fragmentProject(call, "shown", SHOWN);
+      await shown.build();
+      expect((await agree("shown")).releases[0].page).toMatch(/run in your page as you/);
+      const { page, open } = run.page;
+      await expect
+        .poll(async () => (await call(ListFragments)).fragments, { timeout: 30_000 })
+        .toContainEqual(expect.objectContaining({ id: "org.example.shown", development: true }));
+      await open(`runtime=${RT}`);
+      await api("run", "org.example.shown/show", {});
+      await page.getByText("shown v1, from the runtime half").waitFor();
+      await page.getByRole("button", { name: "Clicked 0" }).click();
+      await page.getByRole("button", { name: "Clicked 1" }).waitFor();
     });
   },
 );

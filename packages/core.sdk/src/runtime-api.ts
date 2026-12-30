@@ -418,11 +418,14 @@ export interface ReleaseToInstall {
 /** The fragments of this runtime, for the commands that show and change them (system.fragments).
  * A change needs the token of the runtime's owner: the owning person, or somebody of the owning
  * team; never an agent's. */
+/** Whether a host runs fragments that it was not built with: `off` until the operator of the server
+ * turns it on, `none` where it can load no code. */
+export type InstallsHere = "on" | "off" | "none";
+
 export interface FragmentsApi {
   /** The platform's version. */
   readonly platform: string;
-  /** Whether this host runs fragments that it was not built with. */
-  readonly installs: boolean;
+  readonly installs: InstallsHere;
   /** Throws unless the caller is the owner, with their own token: who may make the changes below,
    * and set what they depend on (where fragments come from). */
   checkOwner(options?: CallerOptions): void;

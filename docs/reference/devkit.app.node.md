@@ -14,12 +14,12 @@ The detail behind [`@statewalker/devkit.app.node`](../../packages/devkit.app.nod
 | `catalog` | Its catalog |
 | `fragmentFolder(id)` | The folder with that fragment's `index.ts` |
 | `vendor` | Files of installed packages that the page loads at run time: `{ from, files, to }` |
-| `runtimeRelease` | `{ catalog, specifiers? }`, for an application that [installs fragments at run time](run-time-loading.md) |
+| `runtimeRelease` | `{ catalog, specifiers?, servers? }`, for an application that [installs fragments at run time](run-time-loading.md). `servers: true`: fragments with a server part too |
 | `installedClients` | `true` lets the page run the [views of installed fragments](run-time-loading.md#views-of-installed-fragments), for the runtime's owner. Off by default |
 
 | Build | Writes |
 | --- | --- |
-| `buildWorkerd()` | `workerd/worker.js` for workerd and `workerd/worker-node.js` for CellB; with `runtimeRelease`, `workerd/runtime-release.json` |
+| `buildWorkerd()` | `workerd/worker.js` for workerd and `workerd/worker-node.js` for CellB; with `runtimeRelease`, `workerd/runtime-release.json`, and with its `servers`, `workerd/shared-modules.json` |
 | `buildWeb()` | `web/build/`: the page, its styles, the fragments' client halves and assets, the application's `web/assets/`, and the Worker for a browser tab |
 | `buildCloudflare(prefix)` | `cloudflare/`: the runtime's Worker and one per fragment with a server part, each with its `wrangler.json`. With `runtimeRelease`, one Worker |
 
@@ -70,7 +70,7 @@ A `HostApp` describes the application:
 
 `wrangler dev` does not continue a workflow after a restart, though Cloudflare does. A scenario on the `cloudflare` host should not restart in the middle of one.
 
-`serve(app, host, port)` serves the page for a person on `node`, `cellb` or `browser`. Its data is kept in the application's `data/` folder.
+`serve(app, host, port)` serves the page for a person on `node`, `workerd`, `cellb` or `browser`. Its data is kept in the application's `data/` folder.
 
 `serverCommand(app, args)` installs the application on a server, on CellB on Node over its deployment build: `init`, `start`, `invite`, `backup` and `restore`, each on one folder that holds the installation's settings and data. [The Chat's guide](../../apps/chat/server/README.md) uses it. `startServer(app, folder)` is its `start` in this process.
 

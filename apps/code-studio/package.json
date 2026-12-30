@@ -48,6 +48,7 @@
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.fragments": "workspace:^",
     "@statewalker/system.help": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.peers": "workspace:^",
     "@statewalker/system.workbench": "workspace:^"
@@ -66,6 +67,7 @@
     "typescript": "catalog:",
     "typescript-js": "catalog:",
     "vitest": "catalog:",
+    "workerd": "catalog:",
     "wrangler": "catalog:"
   }
 }
