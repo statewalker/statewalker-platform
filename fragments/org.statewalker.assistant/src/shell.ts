@@ -60,10 +60,13 @@ export function shellNames(commands: readonly Command[]): Map<string, Command> {
 /** A mistake in how a command was called. */
 class Usage extends Error {}
 
-/** Whether `word` names a file: its description says so, or its name does and the word is a path. */
-const isUri = (name: string, schema: Schema | undefined, word: string) =>
-  /resource:\/\/|resource URI/i.test(schema?.description ?? "") ||
-  (/^(uris?|from|to|under|folders?|files?)$/.test(name) && /^\.{0,2}\//.test(word));
+/** The arguments that are always files or folders, by their names: any word is a path. */
+const FILES = /^(uris?|under|folders?|left|right|a|b)$/;
+/** Those that take a file or something else (a project's name, a version): a
+ * word is a path where it looks like one (`/notes`, `./a.md`). No other argument is changed. */
+const FILE_OR_NAME = /^(from|to|file|base|build|project)$/;
+const isPath = (name: string, word: string) =>
+  FILES.test(name) || (FILE_OR_NAME.test(name) && /^(\.{0,2}\/|\.{1,2}$)/.test(word));
 
 /** A path of the shell's files (`/notes/a.md`) as the resource URI commands take. */
 export function uriOfPath(mounts: ReturnType<ShellHost["mounts"]>, path: string): string {
@@ -87,7 +90,7 @@ const absolute = (cwd: string, path: string) => {
 /** A word of the command line as the property `name` takes it. */
 function wordAs(name: string, schema: Schema | undefined, word: string, uri: Uris): unknown {
   const types = [schema?.type ?? []].flat();
-  if (types.includes("string") || schema?.enum) return isUri(name, schema, word) ? uri(word) : word;
+  if (types.includes("string") || schema?.enum) return isPath(name, word) ? uri(word) : word;
   if (types.includes("integer") || types.includes("number")) {
     const n = Number(word);
     if (!word.trim() || Number.isNaN(n)) throw new Usage(`--${name} takes a number, not "${word}"`);
@@ -132,10 +135,7 @@ export function argsFrom(
   const set = (name: string, word: string) => {
     const schema = properties[name];
     if (schema?.type === "array" && !word.trimStart().startsWith("["))
-      out[name] = [
-        ...((out[name] as unknown[]) ?? []),
-        wordAs(name, { ...schema.items, description: schema.description }, word, uri),
-      ];
+      out[name] = [...((out[name] as unknown[]) ?? []), wordAs(name, schema.items, word, uri)];
     else out[name] = wordAs(name, schema, word, uri);
   };
   for (let i = 0; i < words.length; i++) {
@@ -186,7 +186,7 @@ export function usageOf(name: string, c: Command): string {
       (options.length ? " [options]" : ""),
     `${c.title ?? c.id}${c.description ? `. ${c.description}` : ""} (${c.id}, a ${c.access ?? "write"})`,
     ...options,
-    `Or one JSON object of them, as an argument or piped into "${name} -". It answers JSON.`,
+    `Or one JSON object of them, as an argument or piped into "${name} -". A file is /project/file, ./file or its URI. It answers JSON.`,
     "",
   ].join("\n");
 }
@@ -297,7 +297,7 @@ export function shellInstructions(commands: readonly Command[]): string | undefi
   const doc = has(READ_DOCUMENT);
   return [
     "Shell: the application's commands run in `bash` too, by the end of their id (`system.files/move` is `files-move`), and answer JSON. Use it when an answer needs several of them, or a part of a long answer: one line of the shell costs one step, and only what it prints is read.",
-    "- `<command> --help` tells its arguments: `<command> <required> --option value`, or one JSON object. Files are paths (`/project/file`) or resource:// URIs.",
+    "- `<command> --help` tells its arguments: `<command> <required> --option value`, or one JSON object. Files are paths (`/project/file`, `./file`) or resource:// URIs.",
     ...(doc
       ? [
           `- \`${DOC_TEXT} <file>...\` writes PDF, Word, Excel and other documents as Markdown. Split its tables with \`awk -F'[|]'\`: a bare \`|\` is read wrongly here.`,
