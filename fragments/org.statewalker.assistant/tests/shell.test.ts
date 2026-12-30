@@ -108,6 +108,35 @@ test("files are paths of the shell or resource URIs, their names escaped", async
   ]);
 });
 
+test("only an argument that is a file is made a URI: no text, and no project's name", async () => {
+  const create = command("system.files/new-document", {
+    properties: {
+      uri: text("A resource URI"),
+      markdown: text("What it says. A picture is named by its path, or by its resource URI"),
+    },
+    required: ["uri", "markdown"],
+  });
+  const build = command("org.statewalker.build/status", {
+    properties: { project: text("A project's name or its folder's URI (resource://…)") },
+  });
+  const compare = command("org.statewalker.compare/folders", {
+    properties: { left: text("The first folder, by its URI"), right: text("The second folder") },
+    required: ["left", "right"],
+  });
+  const { ran, run } = shell({ commands: [create, build, compare] });
+  const markdown = "# Title\n\n![a](../a%20b.png) 50% // done";
+  await run("files-new-document", ["r.docx", markdown]);
+  await run("build-status", ["--project", "notes"]);
+  await run("build-status", ["--project", "/notes"]);
+  await run("compare-folders", ["a", "/notes/b"]);
+  expect(ran.map(([, args]) => args)).toEqual([
+    { uri: "resource://my/notes/docs/r.docx", markdown },
+    { project: "notes" },
+    { project: "resource://my/notes" },
+    { left: "resource://my/notes/docs/a", right: "resource://my/notes/b" },
+  ]);
+});
+
 test("doc-text reads the files it is given or piped, and goes on after one it cannot", async () => {
   const { run } = shell();
   expect(await run("doc-text", ["a.docx"])).toEqual({
