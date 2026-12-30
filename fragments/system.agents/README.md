@@ -27,6 +27,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 | `system.agents/provider` | `""` | Provider (choice, group `system.agents/model`) |
 | `system.agents/endpoint` | `""` | Endpoint (string, group `system.agents/model`) |
 | `system.agents/model` | `""` | Model (string, group `system.agents/model`) |
+| `system.agents/fast-model` | `""` | Fast model (string, group `system.agents/model`) |
 
 **Halves**
 
@@ -47,10 +48,10 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
   - the owner's model as the harness's catalog, and the key as a deployment secret that may go only to the model gateway and the endpoint's host;
   - the turn's host (`AgentTurnHost`, given by the assistant): its tools (the commands exposed to agents), its gate (the owner's policy), its run hooks before the first tool call, and its instructions (the agent plugins').
 - **`Agents`** (workspace adapter, declared with `adapter(Agents, …)`; its turns and scratch projects are the runtime's, shared by every caller's adapter): `status()`, `send(member, text, progress, host)`, `approvals(member)`, `answer(member, id, allow, progress, host)`, `stop(member)`, `history(member)`, `clear(user)`; `send`, `stop`, `history` and `clear` take a `thread` too, another of the member's sessions kept apart from their current one (a chat session's); `hasThread(user, thread)` says whether one has a harness session yet. `send` puts the member's grant in the registry, sets the mode `host.mode` names, starts their session if they have none, posts the message and follows the turn to its end, reading its items as they come: `progress` gets the events so far each time they grow. A turn that waits on an approval asks `host.approve`; answered, the turn goes on. Left unanswered (no page to ask), the approval waits in the harness, even while the runtime sleeps, until `answer` takes it. `stop` cancels the turn that runs in the session asked for (their own with no `thread`), found by the harness's own record of their session when this runtime does not follow it.
-- **`Model`** (workspace adapter, reached with `ctx.get(Model)`, or `workspace.requireFor(Model, undefined)` for the runtime's own work): one-shot requests of the owner's model for a fragment that runs its own loop (the wiki's ask, fsm-process's agent states). `ready()` says whether the owner chose a model and set its key; `step({ messages, tools }, { caller })` sends one request through the harness's model gateway (statewalker-ai's `ModelGateway`) with the key bound to the gateway and the endpoint's host, and answers `{ text, toolCalls }`, with the key cut out of them and of any error, even when the provider echoes it. There is no harness session and none of the harness's tools: the fragment's tools go to the model as definitions and the fragment runs what it calls. A tool's result reaches the model as the user's text (`Tool result: …`). The runtime half reads the owner's choice and key, and gives them to the fragment's own instance for that one request: the model clients live there, and the instance keeps neither. It works on every host, plain Node too.
+- **`Model`** (workspace adapter, reached with `ctx.get(Model)`, or `workspace.requireFor(Model, undefined)` for the runtime's own work): one-shot requests of the owner's model for a fragment that runs its own loop (the wiki's ask, fsm-process's agent states). `ready()` says whether the owner chose a model and set its key; `step({ messages, tools }, { caller, use, maxTokens })` sends one request through the harness's model gateway (statewalker-ai's `ModelGateway`) with the key bound to the gateway and the endpoint's host, and answers `{ text, toolCalls, cut }`, with the key cut out of them and of any error, even when the provider echoes it. `use: "fast"` sends it to the owner's fast model (the strong one where they chose none); `maxTokens` is how long the answer may be (4,096 tokens when absent, 32,000 at most), and `cut` says that it ended there. `askData(model, { name, messages, schema }, options)`, from the package's `/data`, asks for data: an object that fits the schema, or `Unanswered` thrown. There is no harness session and none of the harness's tools: the fragment's tools go to the model as definitions and the fragment runs what it calls. A tool's result reaches the model as the user's text (`Tool result: …`). The runtime half reads the owner's choice and key, and gives them to the fragment's own instance for that one request: the model clients live there, and the instance keeps neither. It works on every host, plain Node too.
 - **`GetAgentsStatus`** answers whether the host runs the harness (`available`) and whether the owner has chosen a model (`configured`), with the reason when an agent cannot answer.
 - **`SetProviderKey`** and **`ClearProviderKey`** keep the provider's key in the owner's vault. Only the owner runs them (admin).
-- **Settings** (group "Agents' model"): `provider` (`anthropic` or `openai`), `endpoint` (the provider's base URL) and `model`. They are read from the owner's own settings (the user scope) only, so an editor of the runtime never chooses where the owner's key goes.
+- **Settings** (group "Agents' model"): `provider` (`anthropic` or `openai`), `endpoint` (the provider's base URL), `model` and `fast-model` (a smaller one of the same provider, for many small requests; chats use `model`). They are read from the owner's own settings (the user scope) only, so an editor of the runtime never chooses where the owner's key goes.
 
 ## Requires
 
@@ -76,6 +77,19 @@ const events = await ctx
   .send({ user, level, caller: ctx.caller }, "What does AGENTS.md say?", (so) => show(so));
 ```
 
+```ts
+// data from the model, in another fragment: many small requests on the fast model
+const { topics } = await askData<{ topics: string[] }>(
+  ctx.get(Model),
+  {
+    name: "topics",
+    messages: [{ role: "user", text: `List the topics of this text:\n${text}` }],
+    schema: s.object({ topics: s.array(s.string()) }),
+  },
+  { use: "fast" },
+);
+```
+
 An application includes it by listing `system.agents` in `Application.fragments`, with `system.files` for the projects' files. The assistant (`org.statewalker.assistant`) uses it when it is installed.
 
 ## Test
@@ -92,7 +106,7 @@ An application includes it by listing `system.agents` in `Application.fragments`
   - a new session starts the history again.
 - `tests/agents.test.ts`, on plain Node: the status says "unavailable", and so does a turn.
 - `tests/contract.test.ts`: every command with its title, its output and descriptions; an empty or overlong key refused as `invalid-input` before the vault is reached.
-- `tests/model.test.ts`, on plain Node with a probe fragment: `Model` is not ready, and says why, until the owner chooses a model and sets its key. A step then reaches the scripted model with her key and no harness tools, and answers its text (`SAY`) and its tool calls (`CALL`). A call and its result are sent as conversation text. A provider that echoes the key gives it back cut out, in its text and in a call's arguments. A provider's refusal is the step's error, and the key is never in it.
+- `tests/model.test.ts`, on plain Node with a probe fragment: `Model` is not ready, and says why, until the owner chooses a model and sets its key. A step then reaches the scripted model with her key and no harness tools, and answers its text (`SAY`) and its tool calls (`CALL`). A call and its result are sent as conversation text. A provider that echoes the key gives it back cut out, in its text and in a call's arguments. A provider's refusal is the step's error, and the key is never in it. The fast model takes the steps that ask for it, once the owner chose one. A step's length reaches the provider, and an answer cut off says so. `askData` gives data of its schema, or throws.
 - `tests/tools.test.ts`, on CellB on Node and workerd, and on CellB on Bun in CI's `apps` matrix (`AGENTS_HOSTS` names the hosts), with the probe fragment (`tests/app/probe`: commands at each level, a run hook, an agent plugin, a view's context):
   - a read command runs as the member's agent, after the run hook, and the agent answers with its result; a turn without a tool call runs no hook;
   - the probe plugin's instructions reach the model (and not in the application without the probe);
