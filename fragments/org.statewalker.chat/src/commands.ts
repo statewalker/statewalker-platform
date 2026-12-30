@@ -227,7 +227,7 @@ export const commands = () => [
     // as the member's agent, whose tools read them: what is hidden from it is not offered
     const agent = asAgent(ctx.caller, AGENTS);
     const found = await Promise.all(
-      ctx.workspace.mounts().map(async (project) => {
+      ctx.workspace.storages().map(async (project) => {
         const files = project.get(ProjectFiles);
         return files ? entriesOf(project.name, files.as(agent)).catch(() => []) : [];
       }),

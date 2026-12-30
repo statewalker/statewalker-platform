@@ -16,9 +16,17 @@ import {
   REOPEN_STORAGE,
   Vault,
 } from "@statewalker/core.sdk";
-import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
+import { type FilesApi, tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
-import { FileContent, type FilesSpec, ID, MarkdownAdapter, ProjectFiles } from "./api.js";
+import {
+  FileContent,
+  type FilesSpec,
+  ID,
+  MarkdownAdapter,
+  ProjectFiles,
+  type StorageType,
+  StorageTypes,
+} from "./api.js";
 import { decodeText, neverText, readBytes, Unreadable } from "./content/document.js";
 import { textDocument } from "./content/text.js";
 import { Refusal } from "./failures.js";
@@ -48,11 +56,24 @@ export interface StorageApi {
 }
 export const Storage = adapterToken<StorageApi>(`${ID}/storage`);
 
+/** What serves a mount's files in this runtime, when its kind of storage does (`StorageType.open`);
+ * undefined for one of a host's backend or of a page. */
+export function servedHere(mount: Mount): (() => FilesApi) | undefined {
+  const { workspace } = mount;
+  const { backend } = storageOf(mount);
+  for (const p of workspace.registry.match(workspace, StorageTypes.id)) {
+    const type = p.create(workspace) as StorageType | undefined;
+    if (type?.open && type.backend === backend) return () => type.open?.(mount.name) as FilesApi;
+  }
+  return undefined;
+}
+
 /** Connects a mount's storage again: the instance that holds it opens it anew, or the page that
  * keeps it does. Fails with the storage's reason. */
 export async function reopenStorage(mount: Mount): Promise<void> {
   const { workspace } = mount;
   const spec = storageOf(mount);
+  if (servedHere(mount)) return; // nothing of it is kept apart from the mount
   if (isPageBackend(spec.backend))
     await workspace.require(PageFiles).call(spec, REOPEN_STORAGE, []);
   else {
@@ -108,7 +129,7 @@ export const adapters = () => [
             });
           },
       });
-      const files = newFilesRpcClient({ rpc });
+      const files = servedHere(project)?.() ?? newFilesRpcClient({ rpc });
       return {
         files,
         spec,

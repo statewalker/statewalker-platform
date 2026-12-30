@@ -23,7 +23,7 @@ const viewId = ({ user = "", before, after }: Params) =>
     .map(encodeURIComponent)
     .join("~")}`;
 
-const userOf = (ctx: Ctx) =>
+export const userOf = (ctx: Ctx) =>
   ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
 
 export const views = () => [

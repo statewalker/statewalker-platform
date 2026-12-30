@@ -173,6 +173,8 @@ provide(StorageTypes, {
 });
 ```
 
+A storage the fragment serves itself, with no backend on the hosts, has `open(mount)`, which returns the `FilesApi` of the mount of that name. One that shows folders the runtime already has declares them in its mount (`shows`, `ShownFolders` of `@statewalker/core.sdk`): it is read-only, its readers are those of the folders, and it is unmounted with them. The versions of `org.statewalker.git` are such folders.
+
 A fragment tells what it knows about files by providing a source:
 
 ```ts

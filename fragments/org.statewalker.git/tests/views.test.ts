@@ -182,6 +182,25 @@ test("changes are staged and committed from the view, a commit's files and a fil
   expect(m().path).toBe("a.txt");
 });
 
+test("a version is opened as a folder from the history, and closed there", async () => {
+  const dir = project();
+  const { h, alice, ok } = await start([onDisk(dir)]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "p" });
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => filled(m()));
+  expect(m().versions).toEqual([]);
+  const { id } = m().commits[0];
+  await tab.act(surfaceId, "openVersion", { version: id });
+  await tab.until(() => m().versions.length === 1);
+  const [version] = m().versions;
+  expect(version).toMatchObject({ id, name: `p-${id.slice(0, 7)}` });
+  expect(git(dir, "status", "--short")).not.toContain(version.name);
+  await tab.act(surfaceId, "closeVersion", { uri: version.uri });
+  await tab.until(() => m().versions.length === 0);
+  expect(m().error).toBeFalsy();
+});
+
 test("what is lost is asked for first, a branch with commits of its own too", async () => {
   const dir = project();
   const { h, alice, ok } = await start([onDisk(dir)]);
