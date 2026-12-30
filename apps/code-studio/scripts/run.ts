@@ -419,6 +419,45 @@ export default async (names: string[], { sql, blobs }: ScriptContext) => {
   await page.waitForTimeout(1000);
 };
 
+/** On a phone, all by touch: a project from the template, one of its scripts run, a schedule started,
+ * its page used, then the view named `last`. */
+const onPhone = (last: "Scripts" | "Data" | "Variables and grant") => async (page: Page) => {
+  const run = (id: string, args: object = {}): Promise<Json> =>
+    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+      RT,
+      id,
+      args,
+    ] as const);
+  await run("org.statewalker.scripts/show");
+  const panel = page.locator('[data-panel^="scripts-"]').first();
+  await panel.getByRole("button", { name: "New Scripts project…" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("notes");
+  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+  await panel.getByRole("button", { name: "Open the page" }).click();
+  const site = page.frameLocator('[data-panel^="preview"] iframe');
+  for (const text of ["Buy tea", "Call Bob"]) {
+    await site.getByLabel("A note").fill(text);
+    await site.getByRole("button", { name: "Add" }).click();
+    await site.getByRole("listitem").filter({ hasText: text }).waitFor();
+  }
+  await page.getByRole("button", { name: "Scripts", exact: true }).click();
+  await panel.getByRole("button", { name: /^digest\.ts/ }).click();
+  await panel.getByRole("button", { name: "Run", exact: true }).click();
+  await panel.getByText("New notes: 2").waitFor();
+  await panel.getByRole("button", { name: "Start" }).click();
+  await panel.getByRole("button", { name: "Pause" }).waitFor();
+  if (last !== "Scripts") await panel.getByRole("button", { name: last, exact: true }).click();
+  if (last === "Data") {
+    const data = page.locator('[data-panel^="scripts-data"]');
+    await data.getByRole("button", { name: /^notes/ }).click();
+    await data.getByRole("cell", { name: "Buy tea" }).waitFor();
+  }
+  await page.waitForTimeout(1000);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (wide > 0) throw new Error(`The page is ${wide} px wider than the phone`);
+};
+const PHONE = { width: 390, height: 800 };
+
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if (command === "serve") await serve(app, kind, Number(port));
 else if (command === "browser" || command === "node") {
@@ -488,7 +527,7 @@ else if (command === "browser" || command === "node") {
       },
     },
     // at phone width: one view at a time
-    { name: "4-phone", viewport: { width: 390, height: 800 } },
+    { name: "4-phone", viewport: PHONE },
     // a project of scripts: one run with its log and its answer, then one that failed at a line
     { name: "6-scripts", act: scripts },
     // what the scripts of a project keep
@@ -497,6 +536,10 @@ else if (command === "browser" || command === "node") {
     { name: "8-page-of-scripts", act: scriptsPage },
     // what the scripts of a project are given and may do
     { name: "9-access-of-scripts", act: scriptsAccess },
+    // the same views on a phone, on a project of the template
+    { name: "10-scripts-phone", viewport: PHONE, act: onPhone("Scripts") },
+    { name: "11-data-phone", viewport: PHONE, act: onPhone("Data") },
+    { name: "12-access-phone", viewport: PHONE, act: onPhone("Variables and grant") },
   ];
   // all of them, or those whose name holds `kind`
   await pageScreenshots(app, process.argv[3] ? shots.filter((s) => s.name.includes(kind)) : shots);

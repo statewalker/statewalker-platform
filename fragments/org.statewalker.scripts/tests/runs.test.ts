@@ -2,7 +2,8 @@
 // Worker Loader is the host's own (statewalker/statewalker-root#1147).
 
 import { testHost } from "@statewalker/core.host.node/testing";
-import { expect, test } from "vitest";
+import { SetSetting } from "@statewalker/system.workbench/api";
+import { expect, test, vi } from "vitest";
 import { ID } from "../src/api.js";
 import { SITE, start } from "./app.js";
 
@@ -169,6 +170,29 @@ inWorkerd("the log keeps its first lines and counts the others", async () => {
   const run = await on.runScript({ file: "chat.ts" });
   expect(run).toMatchObject({ state: "ok", dropped: 200 });
   expect(run.log).toHaveLength(1000);
+});
+
+inWorkerd("the length of a log and how long runs are kept are settings", async () => {
+  const { app, make, on } = await start(
+    { "log.ts": "export default () => { for (let i = 0; i < 300; i++) console.log(i); };\n" },
+    { settings: { [`${ID}/lines`]: "200", [`${ID}/days`]: "3" } },
+  );
+  await make();
+  const run = await on.runScript({ file: "log.ts" });
+  expect(run).toMatchObject({ state: "ok", dropped: 100 });
+  expect(run.log).toHaveLength(200);
+  const DAY = 24 * 60 * 60 * 1000;
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 4 * DAY });
+  try {
+    await app.run(SetSetting, { key: `${ID}/days`, value: "10", scope: "workspace" });
+    await on.runScript({ file: "log.ts" });
+    expect((await on.listRuns({})).runs).toHaveLength(2);
+    await app.run(SetSetting, { key: `${ID}/days`, value: "3", scope: "workspace" });
+    await on.runScript({ file: "log.ts" });
+    expect((await on.listRuns({})).runs).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 inWorkerd("who may run, and what is refused", async () => {

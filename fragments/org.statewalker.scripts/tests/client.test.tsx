@@ -260,3 +260,17 @@ test("who is no administrator sees the grant, and changes variables alone", () =
   draw(Object.fromEntries(Object.keys(access).map((key) => [key, null])), AccessPanel);
   expect(screen.getByText(/^No project with scripts/)).toBeTruthy();
 });
+
+test("data that is empty is taken from another project, the one picked", () => {
+  const projects = ["tools", "a", "b"].map((name) => ({ uri: `resource://w/${name}`, name }));
+  const run = draw({ ...kept, projects, tables: [], blobs: [], answer: null }, DataPanel);
+  fireEvent.change(screen.getByLabelText("Copy from"), { target: { value: "resource://w/b" } });
+  fireEvent.click(screen.getByText("Copy the data"));
+  expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"from":"resource://w/b"');
+});
+
+test("with no project, one is made from here", () => {
+  const run = draw({ ...model, project: "", projects: [], scripts: [], run: null, runs: [] });
+  fireEvent.click(screen.getByText("New Scripts project…"));
+  expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"create"');
+});
