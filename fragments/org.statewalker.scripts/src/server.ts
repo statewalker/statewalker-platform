@@ -125,6 +125,9 @@ const state = {
   /** The main instance's: the addresses asked of `keyOf`, so where projects are, or were. A folder
    * that is moved takes those in it along, also where it is no project for a while. */
   known: s.json<string[]>({ type: "array" }, { default: [] }),
+  /** The main instance's: the keys no address leads to any more, as another project was moved where
+   * theirs was. What they hold is not erased. */
+  displaced: s.json<{ uri: string; key: string; at: number }[]>({ type: "array" }, { default: [] }),
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -702,10 +705,11 @@ interface Move {
 const keyOf = async (ctx: Ctx, uri: string): Promise<string> =>
   ctx.state.get("moved")[uri] ?? (await projectKey(uri));
 
-/** Whether the project of instance `key` keeps what somebody gave it, or a script wrote. */
+/** Whether the project of instance `key` has anything: a version, a run, what somebody gave it, what
+ * a script wrote. */
 async function holds(ctx: Ctx, key: string): Promise<boolean> {
   const all = instancesOf<typeof server>(ctx);
-  if (await all.get(key).given()) return true;
+  if (await all.get(key).used()) return true;
   const data = all.get(dataKey(key));
   return (await data.tables()).length > 0 || (await data.blobs("")).length > 0;
 }
@@ -789,8 +793,10 @@ const methods = {
         const to = folder.to + from.slice(folder.from.length);
         const key = await keyOf(ctx, from);
         const there = await keyOf(ctx, to);
-        // what was moved by git, say, and comes back by a command: all it has is still kept there
-        const stays = !(await holds(ctx, key)) && (await holds(ctx, there));
+        // one with nothing at all takes what is kept there, as one made there does: it was moved
+        // by git, say, and comes back by a command
+        const taken = await holds(ctx, there);
+        const stays = taken && !(await holds(ctx, key));
         const own = await projectKey(to);
         const { [to]: _, ...moved } = ctx.state.get("moved");
         const its = stays ? there : key;
@@ -800,6 +806,11 @@ const methods = {
           // a project made there later has nothing of this one
           [from]: `project-${crypto.randomUUID().replaceAll("-", "")}`,
         });
+        if (taken && !stays)
+          ctx.state.put("displaced", [
+            ...ctx.state.get("displaced"),
+            { uri: to, key: there, at: Date.now() },
+          ]);
         ctx.state.put("known", [
           ...ctx.state.get("known").filter((uri) => uri !== from && uri !== to),
           to,
@@ -807,11 +818,17 @@ const methods = {
       }
     }
   },
-  /** Whether it has a variable, a grant or a schedule that is on. */
-  given: (ctx): boolean => {
+  /** Whether it has a version, a run, a variable, a grant or a schedule that is on. */
+  used: (ctx): boolean => {
     const { folder, commands } = ctx.state.get("grant");
-    const on = ctx.state.get("schedules").some((s) => s.on);
-    return on || folder !== undefined || !!commands.length || !!ctx.state.get("variables").length;
+    return (
+      ctx.state.get("versions").length > 0 ||
+      ctx.state.get("variables").length > 0 ||
+      ctx.state.get("schedules").some((s) => s.on) ||
+      folder !== undefined ||
+      commands.length > 0 ||
+      sql(ctx, "select 1 from runs limit 1").length > 0
+    );
   },
 
   // the runtime's export and import: the data, and where it belongs; versions are built anew, runs
