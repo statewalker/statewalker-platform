@@ -4,24 +4,11 @@
     "id": "org.statewalker.search/block",
     "title": "Block",
     "description": "Reads the whole text of one section of a document that a search found, by the document's address and the section's key.",
-    "categories": [
-      "Search"
-    ],
-    "tags": [
-      "search.files"
-    ],
-    "keywords": [
-      "read",
-      "section",
-      "page",
-      "passage",
-      "text"
-    ],
+    "categories": ["Search"],
+    "tags": ["search.files"],
+    "keywords": ["read", "section", "page", "passage", "text"],
     "access": "read",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -34,9 +21,7 @@
           "description": "The block's key; its first when absent"
         }
       },
-      "required": [
-        "uri"
-      ],
+      "required": ["uri"],
       "additionalProperties": false
     },
     "output": {
@@ -91,14 +76,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "key",
-            "title",
-            "uri",
-            "project",
-            "path",
-            "text"
-          ]
+          "required": ["key", "title", "uri", "project", "path", "text"]
         }
       },
       "required": []
@@ -109,24 +87,11 @@
     "id": "org.statewalker.search/reindex",
     "title": "Index Again",
     "description": "Brings the indexes up to date with the files of all projects, or of one folder, and tells what was added, updated and removed. Changed files are indexed by themselves: use it when a search misses one. For a large project, don't wait: ask for the status later.",
-    "categories": [
-      "Indexes"
-    ],
-    "tags": [
-      "indexes.refresh"
-    ],
-    "keywords": [
-      "refresh",
-      "update",
-      "rebuild",
-      "sync",
-      "index"
-    ],
+    "categories": ["Indexes"],
+    "tags": ["indexes.refresh"],
+    "keywords": ["refresh", "update", "rebuild", "sync", "index"],
     "access": "read",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -174,13 +139,7 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "project",
-              "documents",
-              "added",
-              "updated",
-              "removed"
-            ]
+            "required": ["project", "documents", "added", "updated", "removed"]
           },
           "description": "What was done, for each index"
         },
@@ -192,9 +151,7 @@
           "description": "The projects whose indexes are being brought up to date, with `wait: false`"
         }
       },
-      "required": [
-        "indexes"
-      ]
+      "required": ["indexes"]
     },
     "errors": {
       "nothing-there": {
@@ -210,25 +167,12 @@
     "id": "org.statewalker.search/search",
     "title": "Search",
     "description": "Searches the text of the files of all projects, or of one folder, by words and by meaning. It tells the file and the place of each result.",
-    "categories": [
-      "Search"
-    ],
-    "tags": [
-      "search.files"
-    ],
-    "keywords": [
-      "find",
-      "look",
-      "documents",
-      "content",
-      "full-text"
-    ],
+    "categories": ["Search"],
+    "tags": ["search.files"],
+    "keywords": ["find", "look", "documents", "content", "full-text"],
     "access": "read",
     "embed": "at-once",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -264,11 +208,7 @@
         "by": {
           "type": "array",
           "items": {
-            "enum": [
-              "words",
-              "meaning",
-              "parts"
-            ],
+            "enum": ["words", "meaning", "parts"],
             "type": "string"
           },
           "minItems": 1,
@@ -285,9 +225,7 @@
           "description": "With the blocks' texts, at most about this many characters together (500 to 100000): short ones whole, long ones cut around what was found"
         }
       },
-      "required": [
-        "query"
-      ],
+      "required": ["query"],
       "additionalProperties": false
     },
     "output": {
@@ -346,11 +284,7 @@
               "by": {
                 "type": "array",
                 "items": {
-                  "enum": [
-                    "words",
-                    "parts",
-                    "meaning"
-                  ],
+                  "enum": ["words", "parts", "meaning"],
                   "type": "string"
                 }
               },
@@ -361,22 +295,11 @@
                 "type": "string"
               }
             },
-            "required": [
-              "key",
-              "title",
-              "uri",
-              "project",
-              "path",
-              "score",
-              "by",
-              "snippet"
-            ]
+            "required": ["key", "title", "uri", "project", "path", "score", "by", "snippet"]
           }
         }
       },
-      "required": [
-        "results"
-      ]
+      "required": ["results"]
     },
     "errors": {
       "nothing-there": {
@@ -405,9 +328,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "surfaceId"
-      ]
+      "required": ["surfaceId"]
     }
   },
   "Status": {
@@ -415,22 +336,11 @@
     "id": "org.statewalker.search/status",
     "title": "Search Indexes",
     "description": "Tells how the index of each project stands: whether it is on, its kinds, how many files it holds, whether it is being updated, and how many files failed.",
-    "categories": [
-      "Indexes"
-    ],
-    "tags": [
-      "indexes.inspect"
-    ],
-    "keywords": [
-      "index",
-      "documents",
-      "count"
-    ],
+    "categories": ["Indexes"],
+    "tags": ["indexes.inspect"],
+    "keywords": ["index", "documents", "count"],
     "access": "read",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -470,11 +380,7 @@
               "kinds": {
                 "type": "array",
                 "items": {
-                  "enum": [
-                    "words",
-                    "meaning",
-                    "parts"
-                  ],
+                  "enum": ["words", "meaning", "parts"],
                   "type": "string"
                 }
               },
@@ -527,20 +433,11 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "on",
-              "kinds",
-              "project",
-              "documents",
-              "blocks",
-              "working"
-            ]
+            "required": ["on", "kinds", "project", "documents", "blocks", "working"]
           }
         }
       },
-      "required": [
-        "indexes"
-      ]
+      "required": ["indexes"]
     },
     "errors": {
       "nothing-there": {
@@ -556,24 +453,11 @@
     "id": "org.statewalker.search/unread",
     "title": "Files Not Read",
     "description": "Lists the files that the search can't find because their text could not be read, with the reason for each: scanned, protected, too large, damaged, a kind without text, or an index step that failed.",
-    "categories": [
-      "Indexes"
-    ],
-    "tags": [
-      "indexes.inspect"
-    ],
-    "keywords": [
-      "missing",
-      "failed",
-      "skipped",
-      "scanned",
-      "index"
-    ],
+    "categories": ["Indexes"],
+    "tags": ["indexes.inspect"],
+    "keywords": ["missing", "failed", "skipped", "scanned", "index"],
     "access": "read",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -637,10 +521,7 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "path",
-                    "reason"
-                  ]
+                  "required": ["path", "reason"]
                 }
               },
               "total": {
@@ -651,18 +532,11 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "project",
-              "files",
-              "total",
-              "partial"
-            ]
+            "required": ["project", "files", "total", "partial"]
           }
         }
       },
-      "required": [
-        "indexes"
-      ]
+      "required": ["indexes"]
     },
     "errors": {
       "nothing-there": {
@@ -678,22 +552,11 @@
     "id": "org.statewalker.search/show-indexes",
     "title": "Indexes",
     "description": "Opens the panel of the search indexes for the person: how each stands, what it is made of, and buttons to change it.",
-    "categories": [
-      "Indexes"
-    ],
-    "tags": [
-      "indexes.inspect"
-    ],
-    "keywords": [
-      "panel",
-      "open",
-      "manage",
-      "progress"
-    ],
+    "categories": ["Indexes"],
+    "tags": ["indexes.inspect"],
+    "keywords": ["panel", "open", "manage", "progress"],
     "access": "read",
-    "expose": [
-      "agent"
-    ],
+    "expose": ["agent"],
     "input": {
       "type": "object",
       "properties": {},
@@ -707,9 +570,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "surfaceId"
-      ]
+      "required": ["surfaceId"]
     }
   }
 }

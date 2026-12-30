@@ -4,25 +4,12 @@
     "id": "org.statewalker.wiki/ask",
     "title": "Ask the Wikis",
     "description": "Answers a question from the documents of the wikis, with citations.",
-    "categories": [
-      "Wikis"
-    ],
-    "tags": [
-      "wikis.ask"
-    ],
-    "keywords": [
-      "question",
-      "documents",
-      "knowledge",
-      "answer",
-      "source"
-    ],
+    "categories": ["Wikis"],
+    "tags": ["wikis.ask"],
+    "keywords": ["question", "documents", "knowledge", "answer", "source"],
     "access": "read",
     "embed": "once-asked",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -39,9 +26,7 @@
           "description": "Of the wiki viewer: where its steps are told"
         }
       },
-      "required": [
-        "question"
-      ],
+      "required": ["question"],
       "additionalProperties": false
     },
     "output": {
@@ -101,22 +86,11 @@
                 "type": "string"
               }
             },
-            "required": [
-              "wiki",
-              "uri",
-              "path",
-              "section",
-              "title",
-              "snippet",
-              "cite"
-            ]
+            "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite"]
           }
         },
         "mode": {
-          "enum": [
-            "model",
-            "extractive"
-          ],
+          "enum": ["model", "extractive"],
           "type": "string"
         },
         "wiki": {
@@ -130,13 +104,7 @@
           "type": "number"
         }
       },
-      "required": [
-        "question",
-        "text",
-        "citations",
-        "mode",
-        "at"
-      ]
+      "required": ["question", "text", "citations", "mode", "at"]
     },
     "errors": {
       "no-wiki": {
@@ -146,9 +114,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "wiki"
-        ],
+        "required": ["wiki"],
         "description": "No wiki \"{wiki}\""
       },
       "no-question": {
@@ -164,9 +130,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "reason"
-        ],
+        "required": ["reason"],
         "description": "{reason}"
       }
     }
@@ -183,9 +147,7 @@
           "description": "A saved answer's or report's id"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
     "output": {
       "type": "object",
@@ -194,9 +156,7 @@
           "const": true
         }
       },
-      "required": [
-        "ok"
-      ]
+      "required": ["ok"]
     },
     "errors": {
       "no-snapshot": {
@@ -206,9 +166,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "description": "No snapshot \"{id}\""
       }
     }
@@ -227,9 +185,7 @@
           "description": "A saved answer's or report's id"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
     "output": {
       "type": "object",
@@ -238,10 +194,7 @@
           "type": "string"
         },
         "kind": {
-          "enum": [
-            "answer",
-            "report"
-          ],
+          "enum": ["answer", "report"],
           "type": "string"
         },
         "title": {
@@ -266,21 +219,11 @@
                 "items": {}
               }
             },
-            "required": [
-              "question",
-              "text",
-              "citations"
-            ]
+            "required": ["question", "text", "citations"]
           }
         }
       },
-      "required": [
-        "id",
-        "kind",
-        "title",
-        "at",
-        "answers"
-      ]
+      "required": ["id", "kind", "title", "at", "answers"]
     },
     "errors": {
       "no-snapshot": {
@@ -290,9 +233,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "description": "No snapshot \"{id}\""
       }
     }
@@ -320,10 +261,7 @@
                 "type": "string"
               },
               "kind": {
-                "enum": [
-                  "answer",
-                  "report"
-                ],
+                "enum": ["answer", "report"],
                 "type": "string"
               },
               "title": {
@@ -337,19 +275,11 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "id",
-              "kind",
-              "title",
-              "at",
-              "count"
-            ]
+            "required": ["id", "kind", "title", "at", "count"]
           }
         }
       },
-      "required": [
-        "snapshots"
-      ]
+      "required": ["snapshots"]
     }
   },
   "ListWikis": {
@@ -357,22 +287,12 @@
     "id": "org.statewalker.wiki/wikis",
     "title": "Wikis",
     "description": "Lists the wikis: the folders of documents that can be asked and searched.",
-    "categories": [
-      "Wikis"
-    ],
-    "tags": [
-      "wikis.inspect"
-    ],
-    "keywords": [
-      "documents",
-      "knowledge base"
-    ],
+    "categories": ["Wikis"],
+    "tags": ["wikis.inspect"],
+    "keywords": ["documents", "knowledge base"],
     "access": "read",
     "embed": "at-once",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {},
@@ -412,20 +332,11 @@
                 "type": "number"
               }
             },
-            "required": [
-              "id",
-              "uri",
-              "title",
-              "documents",
-              "sections",
-              "unread"
-            ]
+            "required": ["id", "uri", "title", "documents", "sections", "unread"]
           }
         }
       },
-      "required": [
-        "wikis"
-      ]
+      "required": ["wikis"]
     }
   },
   "Reindex": {
@@ -475,19 +386,11 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "id",
-              "documents",
-              "added",
-              "updated",
-              "removed"
-            ]
+            "required": ["id", "documents", "added", "updated", "removed"]
           }
         }
       },
-      "required": [
-        "wikis"
-      ]
+      "required": ["wikis"]
     },
     "errors": {
       "no-wiki": {
@@ -497,9 +400,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "wiki"
-        ],
+        "required": ["wiki"],
         "description": "No wiki \"{wiki}\""
       }
     }
@@ -527,9 +428,7 @@
           "description": "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent"
         }
       },
-      "required": [
-        "questions"
-      ]
+      "required": ["questions"]
     },
     "output": {
       "type": "object",
@@ -539,9 +438,7 @@
           "description": "The snapshot's id"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
     "errors": {
       "no-wiki": {
@@ -551,9 +448,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "wiki"
-        ],
+        "required": ["wiki"],
         "description": "No wiki \"{wiki}\""
       },
       "no-questions": {
@@ -569,9 +464,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "reason"
-        ],
+        "required": ["reason"],
         "description": "{reason}"
       }
     }
@@ -590,9 +483,7 @@
           "description": "An answer, as org.statewalker.wiki/ask gave it"
         }
       },
-      "required": [
-        "answer"
-      ]
+      "required": ["answer"]
     },
     "output": {
       "type": "object",
@@ -602,9 +493,7 @@
           "description": "The snapshot's id"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     },
     "errors": {
       "not-an-answer": {
@@ -620,25 +509,12 @@
     "id": "org.statewalker.wiki/search",
     "title": "Search the Wikis",
     "description": "Finds the sections of the wikis that match some words best, each with its citation.",
-    "categories": [
-      "Wikis"
-    ],
-    "tags": [
-      "wikis.ask"
-    ],
-    "keywords": [
-      "find",
-      "documents",
-      "knowledge",
-      "cite",
-      "source"
-    ],
+    "categories": ["Wikis"],
+    "tags": ["wikis.ask"],
+    "keywords": ["find", "documents", "knowledge", "cite", "source"],
     "access": "read",
     "embed": "at-once",
-    "expose": [
-      "agent",
-      "mcp"
-    ],
+    "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
       "properties": {
@@ -661,9 +537,7 @@
           "description": "With the sections' texts, at most about this many characters together (500 to 100000): short ones whole, long ones cut around what was found"
         }
       },
-      "required": [
-        "query"
-      ],
+      "required": ["query"],
       "additionalProperties": false
     },
     "output": {
@@ -723,22 +597,11 @@
                 "type": "string"
               }
             },
-            "required": [
-              "wiki",
-              "uri",
-              "path",
-              "section",
-              "title",
-              "snippet",
-              "cite",
-              "score"
-            ]
+            "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite", "score"]
           }
         }
       },
-      "required": [
-        "results"
-      ]
+      "required": ["results"]
     },
     "errors": {
       "no-wiki": {
@@ -748,9 +611,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "wiki"
-        ],
+        "required": ["wiki"],
         "description": "No wiki \"{wiki}\""
       },
       "no-query": {
@@ -778,9 +639,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "surfaceId"
-      ]
+      "required": ["surfaceId"]
     }
   },
   "SnapshotsChanged": {
