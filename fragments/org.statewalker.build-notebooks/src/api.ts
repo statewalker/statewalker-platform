@@ -8,26 +8,51 @@
 import { declare } from "@statewalker/core.sdk";
 import type { Problem } from "@statewalker/fragment.build/api";
 import type { FilesApi } from "@statewalker/webrun-files";
+import type { FetchedPackage } from "./packages.js";
 import type { Site } from "./site.js";
 import type { Mapped } from "./source-map.js";
 
 export const ID = "org.statewalker.build-notebooks";
 const { adapter } = declare(ID);
 
-/** What a page imports and links. */
-export interface PageUrls {
+/** Where packages come from. */
+export interface Cdn {
   /** Where an `npm:` import goes. */
   cdn: string;
+  /** The server whose files the site has itself; none: pages read them there. */
+  origin?: string;
+}
+
+/** What a page imports and links. */
+export interface PageUrls extends Cdn {
   /** notebook-kit's runtime module. */
   runtime: string;
   /** The one stylesheet pages link, in place of notebook-kit's. */
   styles?: string;
 }
 
+/** What a page or a module needs of the CDN: files by their addresses, and names of notebook-kit's
+ * library (`libraryOf`). */
+export type Needs = {
+  urls: string[];
+  library: string[];
+};
+
+/** A part of a page: its text up to the next heading. */
+export type Section = {
+  /** Its heading's; none before the first. */
+  id?: string;
+  title?: string;
+  text: string;
+};
+
 /** A notebook's page, none when the notebook can't be read, the project's files it imports (as it
  * names them), and its problems. */
 export interface Rendered {
   page?: string;
+  needs?: Needs;
+  /** What its text says, by its sections: what a search finds. */
+  sections?: Section[];
   /** The module that runs its cells (`scriptPath`) and its source map; none without cells. */
   script?: Mapped;
   imports: string[];
@@ -44,9 +69,12 @@ export interface Module {
   /** Its source map. */
   map?: string;
   imports: string[];
+  needs?: Needs;
   problem?: Problem;
 }
-export type Compile = (path: string, source: string, cdn: string) => Promise<Module>;
+export type Compile = (path: string, source: string, cdn: Cdn) => Promise<Module>;
+/** Fetches a file of the CDN at `origin`. */
+export type Fetch = (url: string, origin: string) => Promise<FetchedPackage>;
 
 /** The fragment's own gateway to its server part (ADR fragment-declaration-api), reached as the
  * runtime (a build is the runtime's own work): the storage its builder's engines keep their state
@@ -55,12 +83,16 @@ export interface NotebooksServerApi {
   storage: FilesApi;
   page: Render;
   module: Compile;
+  fetched: Fetch;
 }
 export const State = adapter<NotebooksServerApi>("state");
 
 export interface NotebooksConfig {
   /** Where an `npm:` import goes (`npm:d3` → `<cdn>d3`; default `https://esm.sh/`). */
   cdn?: string;
+  /** "cdn": pages read their packages on the CDN; by default the site has them itself, fetched as
+   * it is built. */
+  packages?: "site" | "cdn";
   /** notebook-kit's runtime module, which every page imports (default: its build on the CDN). */
   runtime?: string;
   /** A stylesheet every page links, in place of notebook-kit's own on the CDN. */

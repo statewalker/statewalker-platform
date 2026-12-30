@@ -7,11 +7,13 @@ import { defineServer, type ServerOf } from "@statewalker/core.sdk";
 import { stateServer } from "@statewalker/fragment.build/builder";
 import type { NotebooksServerApi } from "./api.js";
 import { moduleOf } from "./modules.js";
+import { fetchPackage } from "./packages.js";
 import { pageOf } from "./page.js";
 
 const methods = {
   page: async (_, path, text, urls, site) => pageOf(path, text, urls, site),
   module: (_, path, source, cdn) => moduleOf(path, source, cdn),
-} satisfies ServerOf<Pick<NotebooksServerApi, "page" | "module">>;
+  fetched: (_, url, origin) => fetchPackage(url, origin),
+} satisfies ServerOf<Pick<NotebooksServerApi, "page" | "module" | "fetched">>;
 
 export const server = { ...stateServer, ...defineServer(methods) };

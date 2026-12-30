@@ -103,6 +103,71 @@ function definitionsOf(text: string, references: Record<string, Reference>): str
     .join("");
 }
 
+type Token = ReturnType<typeof parser.parse>[number];
+
+/** The lines `from` to `end` as one text, the paragraphs of a list's item one paragraph with a line
+ * end between them: the library writes them with nothing in between. */
+function itemsWhole(
+  lines: readonly string[],
+  tokens: readonly Token[],
+  { from, end, properties }: { from: number; end: number; properties: number },
+): string {
+  const body = lines.slice(from, end);
+  const open: string[] = [];
+  tokens.forEach((token, i) => {
+    if (token.nesting < 0) open.pop();
+    const before = tokens[i - 3];
+    if (
+      token.type === "paragraph_open" &&
+      open.at(-1) === "list_item_open" &&
+      tokens[i - 1]?.type === "paragraph_close" &&
+      before?.map &&
+      token.map
+    ) {
+      const [last, first] = [properties + before.map[1] - 1, properties + token.map[0]].map(
+        (line) => line - from,
+      ) as [number, number];
+      const between = body.slice(last + 1, first);
+      // under a line of "=" the one before it would be a heading
+      if (between.every((line) => !line?.trim()) && !/^\s*=+\s*$/.test(body[first] ?? "")) {
+        body[last] = `${(body[last] ?? "").trimEnd()}\\`;
+        for (let k = last + 1; k < first; k++) delete body[k];
+      }
+    }
+    if (token.nesting > 0) open.push(token.type);
+  });
+  // `filter` skips the lines deleted
+  return body.filter(() => true).join("\n");
+}
+
+/** `blocks` with the number of each item that something else than an item comes before, as
+ * `start`: a list goes on after a paragraph or a piece of code. */
+function numbered(blocks: ContentBlock[], tokens: readonly Token[]): ContentBlock[] {
+  const numbers: (number | undefined)[] = [];
+  const lists: { next: number | undefined }[] = [];
+  for (const token of tokens) {
+    if (token.type === "ordered_list_open")
+      lists.push({ next: Number(token.attrGet("start") ?? 1) });
+    else if (token.type === "bullet_list_open") lists.push({ next: undefined });
+    else if (/_list_close$/.test(token.type)) lists.pop();
+    else if (token.type === "list_item_open") {
+      const list = lists.at(-1);
+      numbers.push(list?.next);
+      if (list?.next !== undefined) list.next++;
+    }
+  }
+  const isItem = (block: ContentBlock | undefined) => typeof block?.listItem === "string";
+  // an item that begins with something else than words is no item among the blocks
+  if (blocks.filter(isItem).length !== numbers.length) return blocks;
+  let n = 0;
+  return blocks.map((block, i) => {
+    const number = isItem(block) ? numbers[n++] : undefined;
+    return number !== undefined && number !== 1 && !isItem(blocks[i - 1])
+      ? { ...block, start: number }
+      : block;
+  });
+}
+
 /** The document of a Markdown text, its lines ending with "\n". Its sections are its source, letter
  * for letter; the properties at its top are in no block. */
 export function markdownDocument(name: string, text: string): ContentDocument {
@@ -128,16 +193,18 @@ export function markdownDocument(name: string, text: string): ContentDocument {
       place: { startLine: first + 1, endLine: end },
       markdown: () => source.join("\n").trimEnd(),
       blocks: (keyGenerator) => {
-        const body = lines.slice(Math.max(first, properties), end).join("\n");
+        const from = Math.max(first, properties);
+        const body = itemsWhole(lines, tokens.slice(token, next), { from, end, properties });
         const definitions = definitionsOf(body, env.references ?? {});
         given += definitions.length;
         cost += SECTION_COST;
         for (const { type, content } of tokens.slice(token, next))
           if (type === "inline") cost += costOf(content);
         if (given > MAX_ADDRESSES || cost > MAX_COST) throw new Unreadable("too-large");
-        return markdownToPortableText(definitions ? `${definitions}\n${body}` : body, {
+        const blocks = markdownToPortableText(definitions ? `${definitions}\n${body}` : body, {
           keyGenerator,
         }) as unknown as ContentBlock[];
+        return numbered(blocks, tokens.slice(token, next));
       },
     });
   };
