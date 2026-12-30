@@ -40,6 +40,7 @@ import {
   previewView,
   sessionName,
 } from "./api.js";
+import { heard } from "./reading.js";
 import { TEXTS } from "./texts.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
@@ -116,7 +117,7 @@ async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unkno
 
 /** The page a fragment answers itself for `project`, and that fragment, when the caller may read
  * the file that answers. */
-async function pageOf(
+export async function pageOf(
   ctx: Ctx,
   project: ProjectData | undefined,
 ): Promise<(PreviewPage & { fragment: string }) | null> {
@@ -185,7 +186,7 @@ function movedBy(uris: string[], seq: number) {
  * as the runtime. */
 const open = new WeakMap<Workspace, Map<string, string>>();
 
-function watch(workspace: Workspace, id: string, output: string) {
+export function watch(workspace: Workspace, id: string, output: string) {
   let views = open.get(workspace);
   if (!views) {
     views = new Map();
@@ -359,6 +360,7 @@ export const views = () => {
         "stale",
         "current",
         "error",
+        "asked",
       ],
       async load(object, ctx) {
         const moved = movesOf(ctx.workspace);
@@ -373,7 +375,7 @@ export const views = () => {
       },
       components: () => [{ id: "root", component: PREVIEW_PANEL }],
       // a viewer's preview follows them too
-      readerActions: ["refresh", "builds", "projects", "follow", "project", "pin"],
+      readerActions: ["refresh", "builds", "projects", "follow", "project", "pin", "told"],
       actions: {
         refresh: shows,
         /** Where the builds of the project shown stand, and its page. */
@@ -397,6 +399,10 @@ export const views = () => {
           const uri = String(object.data.project);
           if (object.fields.pinned) object.fields.pinned = uri;
           else workbench(ctx)?.workOn(uri, userOf(object));
+        },
+        /** What its page shows, for the agent that asked (`ReadPage`). */
+        told: async ({ object, input, ctx }: ActionContext) => {
+          if (heard(ctx.workspace, object.id, input, object.data.version)) object.data.asked = null;
         },
         /** Stays on the project shown (`on`), or follows its member again. */
         pin: async (action: ActionContext) => {

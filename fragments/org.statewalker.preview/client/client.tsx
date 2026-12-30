@@ -43,8 +43,22 @@ import {
   useRef,
   useState,
 } from "react";
-import { type PreviewPage as PageOf, PREVIEW_PANEL, PREVIEW_VIEW_PREFIX } from "../src/api.js";
-import { type FrameRequest, frameScript, type LogLevel, MESSAGE, told } from "./frame.js";
+import {
+  MAX_PAGE_LINE,
+  MAX_PAGE_LINES,
+  type PageLine,
+  type PreviewPage as PageOf,
+  PREVIEW_PANEL,
+  PREVIEW_VIEW_PREFIX,
+} from "../src/api.js";
+import {
+  type FrameMessage,
+  type FrameRequest,
+  frameScript,
+  type LogLevel,
+  MESSAGE,
+  told,
+} from "./frame.js";
 import { type SourcePlace, sourcePlaces } from "./places.js";
 import { serveOutput, servePage } from "./serve.js";
 import { withBreakpoints } from "./stops.js";
@@ -87,7 +101,41 @@ interface Model {
   /** The project it stays on instead. */
   pinned?: string;
   error?: string;
+  /** An agent of the member's asks what the page shows (`ReadPage`). */
+  asked?: Asked | null;
 }
+
+/** What `ReadPage` asks for: a project, and a page of it (none: the one shown). */
+interface Asked {
+  id: string;
+  project: string;
+  path?: string;
+}
+
+/** Whether two addresses are of one page: "/", "/index" and "/index.html" are. */
+const samePage = (a: string, b: string) => {
+  const plain = (path: string) =>
+    (/^[^?#]*/.exec(path)?.[0] ?? "").replace(/(\.html|\/)$/, "").replace(/(^|\/)index$/, "") ||
+    "/";
+  return plain(a).replace(/\/$/, "") === plain(b).replace(/\/$/, "");
+};
+
+/** The console's lines as `ReadPage` answers them. */
+const linesTold = (lines: readonly Line[]): PageLine[] =>
+  lines
+    .flatMap(({ level, text, place, times }) =>
+      level === "reached"
+        ? []
+        : [
+            {
+              level,
+              text: text.slice(0, MAX_PAGE_LINE),
+              ...(place ? { uri: place.uri, line: place.line } : {}),
+              ...(times > 1 ? { times } : {}),
+            },
+          ],
+    )
+    .slice(-MAX_PAGE_LINES);
 
 /** The page's context (its content route, as its member), once the page shows its runtime. */
 let page: ClientContext | undefined;
@@ -274,6 +322,10 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const [consoleOpen, setConsoleOpen] = useState(false);
   /** Whether our script runs in the frame's page: it told so since it was last asked to load. */
   const answers = useRef(false);
+  /** Moves on as the frame's page starts. */
+  const [starts, setStarts] = useState(0);
+  /** What the page showed, for `ReadPage`: told once its console's places are known. */
+  const [pageRead, setPageRead] = useState<Extract<FrameMessage, { kind: "page" }>>();
 
   const opened = useRef<Session>(undefined);
   const { project = "", output = "", session: name, only = "" } = m;
@@ -363,11 +415,13 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       if (!message) return;
       if (message.kind === "start") {
         answers.current = true;
+        setStarts((n) => n + 1);
         setLines([]);
         // it may be another build's
         sourceOf = sourcePlaces(readText, project, output);
       }
       if (message.kind === "start" || message.kind === "path") setPath(message.path);
+      if (message.kind === "page" && answers.current) setPageRead(message);
       if (message.kind === "reached") {
         const at = /^(.+):(\d+)$/.exec(message.at);
         if (!at?.[1]) return;
@@ -406,6 +460,51 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     }, QUIET);
     return () => clearTimeout(timer);
   }, [version, styles, own, session, ask, reload]);
+
+  // an agent of the member's asks what the page shows: the project it asks for, then the page of it,
+  // each once; then what the page of the last build says, asked again as another starts
+  const { asked } = m;
+  const went = useRef({ id: "", project: false, page: false });
+  useEffect(() => {
+    if (!asked) return;
+    if (went.current.id !== asked.id) went.current = { id: asked.id, project: false, page: false };
+    const done = went.current;
+    if (project !== asked.project) {
+      if (!done.project) act("project", { project: asked.project });
+      done.project = true;
+      return;
+    }
+    // what a build wrote is not loaded yet: the page starts once more
+    if (!session || last.current.version !== version || last.current.own !== own) return;
+    if (asked.path && !done.page && !samePage(asked.path, pathNow.current)) {
+      done.page = true;
+      go(asked.path);
+      return;
+    }
+    ask({ do: "read", id: asked.id });
+  }, [asked?.id, project, session, version, own, starts, ask]);
+  // the lines' places are read from the source maps meanwhile
+  const linesNow = useRef(lines);
+  linesNow.current = lines;
+  const versionNow = useRef(version);
+  versionNow.current = version;
+  useEffect(() => {
+    if (!pageRead || pageRead.id !== asked?.id) return;
+    const { kind: _, ...shows } = pageRead;
+    const timer = setTimeout(() => {
+      // it loads again: the page that starts then tells
+      if (!answers.current || last.current.version !== versionNow.current) return;
+      const all = linesNow.current;
+      act("told", {
+        ...shows,
+        path: pathNow.current,
+        version: versionNow.current,
+        errors: all.filter((x) => x.level === "error").length,
+        console: linesTold(all),
+      });
+    }, QUIET);
+    return () => clearTimeout(timer);
+  }, [pageRead]);
 
   // a breakpoint set or taken away: what runs has it from its next load. One that only moves with
   // the text being typed waits for that text's build, which loads the page anyway
