@@ -421,8 +421,8 @@ test("the page one file becomes, to show beside its text: of a build that makes 
     app.run<{ surfaceId: string }>(token, ShowPage, { uri });
   const tab = new Subscriber("bob", await app.h.connectWith(app.bob, RT));
   const { surfaceId } = (await page(app.bob, note)).value ?? { surfaceId: "" };
-  await tab.until(() => !!(tab.model(surfaceId) as Json)?.page);
-  expect(tab.model(surfaceId)).toMatchObject({ project: WEB, page: "/notes/a.html" });
+  await tab.until(() => !!(tab.model(surfaceId) as Json)?.only);
+  expect(tab.model(surfaceId)).toMatchObject({ project: WEB, only: "/notes/a.html" });
   // an origin of its own beside the project's preview
   expect((tab.model(surfaceId) as Json).session).not.toBe(sessionName("bob", WEB));
   // no page: another kind of file, what a build wrote, a file of no project
