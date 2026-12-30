@@ -126,7 +126,7 @@ The files of every application: reading and writing the storage behind each Moun
   - `commandTransport(capabilities, ask)` makes one of a fragment's command that answers one request about one text. The texts being edited stay in the page, so nothing is lost when the runtime sleeps, and each answer is by the caller's rights. `org.statewalker.typescript` works so.
   - A server that keeps the open files itself, behind a WebSocket or a worker's port, is a `Transport` of its own. After a lost connection the editor has no help until the file is opened again.
   - Not there: quick fixes, documentation fetched for the chosen completion (a server gives it with the list), and a new name in files other than the one edited, unless the fragment gives `rename`.
-  - What a server says in Markdown is cleaned: no links, pictures or scripts.
+  - What a server says in Markdown is cleaned: no links, pictures, scripts, or classes of the page.
 - `./breakpoints`: the lines marked in the code files, kept in this browser per runtime (`breakpointsOf`, `setBreakpoints`, `toggleBreakpoint`, `onBreakpoints`), and `./breakpoint-gutter`, the CodeMirror gutter that shows and sets them; the marks follow their lines as the text is edited.
 
 ## Requires

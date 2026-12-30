@@ -93,11 +93,35 @@ export interface LanguageServer {
 const TIMEOUT = 15_000;
 /** How long typing stops before help with a call is asked for again, in ms. */
 const PAUSE = 200;
+/** How long typing stops before `commandTransport` asks for the problems of a text, in ms: a server
+ * that answers one question at a time then has the completions first. */
+const CHECK_AFTER = 600;
+
+/** The classes of code in its colours: the language, and what CodeMirror's highlighter makes. */
+const CODE_CLASS = /^(?:ͼ\w+|language-[\w-]+)$/;
+
+let purify: typeof DOMPurify | undefined;
+/** DOMPurify, in an instance of its own, which keeps no class but those: by the page's others a text
+ * could cover the page. */
+const purifier = () => {
+  if (purify) return purify;
+  const made = DOMPurify(window);
+  made.addHook("uponSanitizeAttribute", (_node, data) => {
+    if (data.attrName !== "class") return;
+    data.attrValue = data.attrValue
+      .split(/\s+/)
+      .filter((name) => CODE_CLASS.test(name))
+      .join(" ");
+    data.keepAttr = data.attrValue !== "";
+  });
+  purify = made;
+  return made;
+};
 
 /** What a server says is Markdown, HTML in it included, and may quote a package's comments: text and
- * its looks are kept, nothing that loads, links or runs. */
+ * its looks are kept, nothing that loads, links or runs, nor a class of the page. */
 export const cleanHTML = (html: string): string =>
-  DOMPurify.sanitize(html, {
+  purifier().sanitize(html, {
     ALLOWED_TAGS: [
       ..."p br hr pre code span em strong del ul ol li blockquote h1 h2 h3 h4 h5 h6".split(" "),
       ..."table thead tbody tr th td".split(" "),
@@ -437,7 +461,7 @@ export interface ServerRequest {
 
 /** A server made of `ask`, which answers one request about one text and keeps nothing between two:
  * a command of a fragment. It is asked for a text's problems (`textDocument/diagnostic`) when it
- * is opened and as it changes. What `ask` fails on is answered with nothing. */
+ * is opened and when its typing stops. What `ask` fails on is answered with nothing. */
 export function commandTransport(
   capabilities: ServerCapabilities,
   ask: (request: ServerRequest) => Promise<unknown>,
@@ -446,6 +470,20 @@ export function commandTransport(
   const docs = new Map<string, { text: string; version: number }>();
   /** The files whose problems are being asked for, one question at a time. */
   const checking = new Set<string>();
+  /** The files whose problems are asked for once typing stops. */
+  const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+  const forget = (uri: string) => {
+    clearTimeout(waiting.get(uri));
+    waiting.delete(uri);
+  };
+  const checkSoon = (uri: string) => {
+    forget(uri);
+    const timer = setTimeout(() => {
+      waiting.delete(uri);
+      void check(uri);
+    }, CHECK_AFTER);
+    waiting.set(uri, timer);
+  };
   const send = (message: object) => {
     const text = JSON.stringify({ jsonrpc: "2.0", ...message });
     for (const handler of [...handlers]) handler(text);
@@ -458,22 +496,17 @@ export function commandTransport(
     }
   };
   const check = async (uri: string) => {
-    if (checking.has(uri)) return;
+    const doc = docs.get(uri);
+    // (one that is being asked for sees by itself that the text has moved on)
+    if (!doc || checking.has(uri) || !handlers.size) return;
     checking.add(uri);
-    try {
-      for (let told: number | undefined; ; ) {
-        const doc = docs.get(uri);
-        if (!doc || doc.version === told || !handlers.size) return;
-        told = doc.version;
-        const method = "textDocument/diagnostic";
-        const report = await answer(uri, method, { textDocument: { uri } });
-        const { items: diagnostics = [] } = (report ?? {}) as { items?: lsp.Diagnostic[] };
-        const params = { uri, version: told, diagnostics };
-        send({ method: "textDocument/publishDiagnostics", params });
-      }
-    } finally {
-      checking.delete(uri);
-    }
+    const { version } = doc;
+    const report = await answer(uri, "textDocument/diagnostic", { textDocument: { uri } });
+    checking.delete(uri);
+    const { items: diagnostics = [] } = (report ?? {}) as { items?: lsp.Diagnostic[] };
+    send({ method: "textDocument/publishDiagnostics", params: { uri, version, diagnostics } });
+    const now = docs.get(uri);
+    if (now && now.version !== version && !waiting.has(uri)) checkSoon(uri);
   };
   const notified: Record<string, (params: never) => void> = {
     "textDocument/didOpen": ({ textDocument: { uri, text, version } }: DidOpen) => {
@@ -482,9 +515,12 @@ export function commandTransport(
     },
     "textDocument/didChange": ({ textDocument: { uri, version }, contentChanges }: DidChange) => {
       docs.set(uri, { text: contentChanges.at(-1)?.text ?? "", version });
-      void check(uri);
+      checkSoon(uri);
     },
-    "textDocument/didClose": ({ textDocument: { uri } }: DidClose) => void docs.delete(uri),
+    "textDocument/didClose": ({ textDocument: { uri } }: DidClose) => {
+      forget(uri);
+      docs.delete(uri);
+    },
   };
   return {
     send(message) {
@@ -501,7 +537,10 @@ export function commandTransport(
         );
     },
     subscribe: (handler) => void handlers.add(handler),
-    unsubscribe: (handler) => void handlers.delete(handler),
+    unsubscribe(handler) {
+      handlers.delete(handler);
+      if (!handlers.size) for (const uri of [...waiting.keys()]) forget(uri);
+    },
   };
 }
 

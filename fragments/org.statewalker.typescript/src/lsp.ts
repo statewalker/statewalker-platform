@@ -9,7 +9,8 @@ import type { ProjectFile } from "./projects.js";
 
 /** What the server can do, as it says to a client. */
 export const CAPABILITIES = {
-  completionProvider: { triggerCharacters: ["."] },
+  // a letter asks by itself; in a name, a digit and a "$" do too
+  completionProvider: { triggerCharacters: [".", "$", ..."0123456789"] },
   hoverProvider: true,
   signatureHelpProvider: { triggerCharacters: ["(", ",", "<"], retriggerCharacters: [")"] },
   definitionProvider: true,
@@ -77,6 +78,13 @@ const pointOf = ({ line, column }: { line: number; column: number }): lsp.Range 
   return { start: at, end: at };
 };
 
+/** A comment as Markdown: TypeScript gives it as text, where `Promise<T>` is no tag. */
+const asMarkdown = (documentation: string) =>
+  documentation.replace(
+    /(```[\s\S]*?(?:```|$)|`[^`\n]*`)|</g,
+    (_, code: string | undefined) => code ?? "&lt;",
+  );
+
 const markdown = (value: string): lsp.MarkupContent => ({ kind: "markdown", value });
 
 type Answer = (file: ProjectFile, params: { position?: lsp.Position }) => Promise<unknown>;
@@ -99,6 +107,9 @@ const at =
 /** What answers each method; nothing for the protocol's null. */
 export const METHODS: Record<string, Answer> = {
   "textDocument/completion": at(async (file, offset, lines) => {
+    // a number is no name: the service would list everything there is
+    if (/(?:^|[^\w$])\d[\w$]*$/.test((file.text ?? "").slice(Math.max(0, offset - 100), offset)))
+      return { isIncomplete: false, items: [] } satisfies lsp.CompletionList;
     const { from, entries } = await file.ask("completions", offset);
     const range = lines.range(from, offset);
     return {
@@ -121,7 +132,7 @@ export const METHODS: Record<string, Answer> = {
     const { text, documentation, from, to } = info;
     return {
       contents: markdown(
-        `\`\`\`typescript\n${text}\n\`\`\`${documentation ? `\n\n${documentation}` : ""}`,
+        `\`\`\`typescript\n${text}\n\`\`\`${documentation ? `\n\n${asMarkdown(documentation)}` : ""}`,
       ),
       range: lines.range(from, to),
     } satisfies lsp.Hover;
@@ -130,7 +141,7 @@ export const METHODS: Record<string, Answer> = {
     const help = await file.ask("signatures", offset);
     if (!help) return undefined;
     const said = ({ documentation }: { documentation?: string }) =>
-      documentation ? { documentation: markdown(documentation) } : {};
+      documentation ? { documentation: markdown(asMarkdown(documentation)) } : {};
     return {
       signatures: help.signatures.map((s) => ({
         label: s.label,

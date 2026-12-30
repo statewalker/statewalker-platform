@@ -354,6 +354,16 @@ test("the language server protocol: each method about the text it is given, as t
   expect(used).toContainEqual(
     expect.objectContaining({ uri: MAIN, text: 'document.title = greet("Alice") + key;' }),
   );
+  // a comment is text: what looks like a tag in it is none; its code stays as it is
+  const generic =
+    "/** Gives `Set<T>` or Promise<T>. */\nfunction made(a: number) {}\nmade(1);\nconst b = 12;\n";
+  const said = await lsp(alice, "hover", generic, { line: 2, character: 1 });
+  expect(said.contents.value).toMatch(/Gives `Set<T>` or Promise&lt;T>\.$/);
+  const shown = await lsp(alice, "signatureHelp", generic, { line: 2, character: 5 });
+  expect(shown.signatures[0].documentation.value).toBe("Gives `Set<T>` or Promise&lt;T>.");
+  // a number is no name to complete
+  expect((await lsp(alice, "completion", generic, { line: 3, character: 12 })).items).toEqual([]);
+
   const help = await lsp(alice, "signatureHelp", main, {
     line: 3,
     character: where.character + "greet(".length,

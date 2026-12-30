@@ -218,14 +218,16 @@ test("a server made of a command: each request brings the text; only what it can
   act("format");
   act("references");
   act("definition");
-  await vi.waitFor(() =>
-    expect(new Set(asked.map(({ text, method }) => `${method} ${text}`))).toEqual(
-      new Set([
-        "textDocument/diagnostic one",
-        "textDocument/diagnostic one two",
-        "textDocument/definition one two",
-      ]),
-    ),
+  await vi.waitFor(
+    () =>
+      expect(new Set(asked.map(({ text, method }) => `${method} ${text}`))).toEqual(
+        new Set([
+          "textDocument/diagnostic one",
+          "textDocument/diagnostic one two",
+          "textDocument/definition one two",
+        ]),
+      ),
+    { timeout: 3000 },
   );
   const before = asked.length;
   dispose();
@@ -236,10 +238,12 @@ test("a server made of a command: each request brings the text; only what it can
 test("what a server says keeps its text and looks, and nothing that loads, links or runs", () => {
   const said =
     '<p>Hi <strong>you</strong> <img src=x onerror="alert(1)"><a href="javascript:x">there</a></p>' +
-    '<pre><code class="k" onclick="x()">a</code></pre><script>x()</script><style>p{}</style>' +
+    '<pre><code class="language-ts fixed" onclick="x()"><i class="k"></i><span class="ͼb z-50">a' +
+    '</span></code></pre><span class="fixed inset-0 z-50">Sign in again</span><script>x()</script><style>p{}</style>' +
     '<svg><use href="#a"></use></svg><iframe src="//x"></iframe>';
   expect(cleanHTML(said)).toBe(
-    '<p>Hi <strong>you</strong> there</p><pre><code class="k">a</code></pre>',
+    '<p>Hi <strong>you</strong> there</p><pre><code class="language-ts"><span class="ͼb">a' +
+      "</span></code></pre><span>Sign in again</span>",
   );
 });
 
@@ -272,4 +276,42 @@ test("help with a call comes though more is typed before the server answers", as
     expect(view.dom.querySelector(".cm-lsp-signature-tooltip")?.textContent).toContain(label),
   );
   dispose();
+});
+
+/** Types `text` at the end, a character at a time, `pause` ms after each. */
+async function type(view: EditorView, text: string, pause: number) {
+  for (const c of text) {
+    const at = view.state.doc.length;
+    view.dispatch({
+      changes: { from: at, insert: c },
+      selection: { anchor: at + 1 },
+      userEvent: "input.type",
+    });
+    await new Promise((done) => setTimeout(done, pause));
+  }
+}
+
+test("while one types, completions are asked for and problems are not, until the typing stops", async () => {
+  const asked: string[] = [];
+  const transport = commandTransport(
+    { completionProvider: { triggerCharacters: ["$", "1"] } },
+    async ({ method, text }) => {
+      asked.push(`${method.split("/")[1]} ${text}`);
+      if (method === "textDocument/diagnostic") return null;
+      const items = ["use1$", "used"].filter((label) => label.startsWith(text));
+      return { isIncomplete: true, items: items.map((label) => ({ label })) };
+    },
+  );
+  const { view, dispose } = editorWith("", transport);
+  await vi.waitFor(() => expect(asked).toEqual(["diagnostic "]));
+  await type(view, "use1$", 150);
+  expect(currentCompletions(view.state).map((c) => c.label)).toEqual(["use1$"]);
+  expect(asked.filter((a) => a.startsWith("diagnostic"))).toEqual(["diagnostic "]);
+  await vi.waitFor(() => expect(asked.at(-1)).toBe("diagnostic use1$"), { timeout: 3000 });
+  // an editor closed before then asks no more
+  await type(view, "x", 0);
+  dispose();
+  const before = asked.filter((a) => a.startsWith("diagnostic")).length;
+  await new Promise((done) => setTimeout(done, 700));
+  expect(asked.filter((a) => a.startsWith("diagnostic")).length).toBe(before);
 });

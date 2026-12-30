@@ -74,7 +74,9 @@ test("problems are the runtime's, of the unsaved text, and counted", async () =>
     expect.objectContaining({ uri: URI, text: "const a: string = 1;" }),
   ]);
   view.dispatch({ changes: { from: 0, insert: "// " } });
-  await vi.waitFor(() => expect(calls.at(-1)?.[1].text).toBe("// const a: string = 1;"));
+  await vi.waitFor(() => expect(calls.at(-1)?.[1].text).toBe("// const a: string = 1;"), {
+    timeout: 3000,
+  });
   dispose();
 });
 
