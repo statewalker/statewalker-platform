@@ -76,7 +76,7 @@ import {
   type ScriptRequest,
 } from "./harness.js";
 import { scriptsHost } from "./host.js";
-import { type Made, type MadeProblem, madeBy, madeKey, typeOf } from "./loaders.js";
+import { type Made, type MadeProblem, madeBy, madeKey, typeOf, usedFirst } from "./loaders.js";
 import type { Answering } from "./page.js";
 import type { Asked, secretsOf } from "./platform.js";
 import { type RunningScript, runScript } from "./runner.js";
@@ -343,8 +343,16 @@ const ASKED = { batch, blobs, getBlob, deleteBlob, putBlob } as unknown as Recor
 
 /** What a run is given, and the keys of the sources it names, which stay on this side. */
 interface GivenHere extends Given {
-  keys: Record<string, string>;
+  keys: Record<string, KeptKey>;
 }
+
+/** A source's key as a run keeps it, and where it is sent: another address has another key. */
+interface KeptKey {
+  key: string;
+  where: string;
+}
+const whereOf = (to: Connection | undefined) =>
+  JSON.stringify([to?.kind, to && "url" in to && to.url, to && "header" in to && to.header]);
 
 const hasKey = (to: Connection | undefined) => !!to && "key" in to && to.key;
 
@@ -377,7 +385,15 @@ async function givenTo(
   if ("locked" in answer) return { names: wanted.join(", "), reason: answer.locked };
   const of = (names: string[]) =>
     Object.fromEntries(names.map((name) => [name, answer.values[name] as string]));
-  return { values: { ...values, ...of(needed) }, secrets: needed, withheld, keys: of(sources) };
+  const now = ctx.state.get("sources");
+  const keys = Object.fromEntries(
+    keyed.flatMap(([name, to]) => {
+      const [key, where] = [answer.values[name], whereOf(to)];
+      // one that was connected anew meanwhile is asked for when the run needs it
+      return key !== undefined && whereOf(now[name]) === where ? [[name, { key, where }]] : [];
+    }),
+  );
+  return { values: { ...values, ...of(needed) }, secrets: needed, withheld, keys };
 }
 
 const DID = { write: "Wrote", delete: "Deleted", run: "Ran" } as const;
@@ -394,17 +410,20 @@ function deedOf(ask: PlatformAsk): { does: keyof typeof DID; to: string } | unde
 }
 
 /** The source `name` and its key: one that the script's files do not write is asked of the vault. */
-async function sourceFor(ctx: Ctx, name: string, keys: Record<string, string>): Promise<Asked> {
+async function sourceFor(ctx: Ctx, name: string, keys: GivenHere["keys"]): Promise<Asked> {
   const to = ctx.state.get("sources")[name];
   if (!to || !hasKey(to)) return { ...(to && { to }) };
-  if (keys[name] === undefined) {
+  const where = whereOf(to);
+  if (keys[name]?.where !== where) {
     const { appRuntime, state } = ctx;
     const asked = [appRuntime, state.get("project"), [name], true];
     const answer = (await ctx.ask(SECRETS, asked)) as Awaited<ReturnType<typeof secretsOf>>;
     if ("locked" in answer) throw new Error(`The source "${name}": ${answer.locked}`);
-    Object.assign(keys, answer.values);
+    // connected anew while the vault was asked: the key may be the one of the other address
+    if (whereOf(ctx.state.get("sources")[name]) !== where) return sourceFor(ctx, name, keys);
+    keys[name] = { key: answer.values[name] as string, where };
   }
-  return { to, key: keys[name] };
+  return { to, key: keys[name]?.key };
 }
 
 /** What a run asks of the platform: the runtime does it, under the grant as it stands now. Each
@@ -531,15 +550,39 @@ const RETRY = 30_000;
 
 const dataOf = (ctx: Ctx) => instancesOf<typeof server>(ctx).get(dataKey(ctx.key ?? ""));
 
+/** The last of the data being kept, by the instance and the data file. */
+const keeping = new Map<string, Promise<unknown>>();
+
+/** `keepNow`, one at a time for a data file: two runs that end together would mix the bytes of one
+ * with what is noted of the other. */
+async function keepMade(...args: Parameters<typeof keepNow>): Promise<RunError | undefined> {
+  const [ctx, { makes }] = args;
+  const name = nameOf(ctx, makes);
+  const now = (keeping.get(name) ?? Promise.resolve()).then(() => keepNow(...args));
+  const settled = now.catch(() => {});
+  keeping.set(name, settled);
+  try {
+    return await now;
+  } finally {
+    if (keeping.get(name) === settled) keeping.delete(name);
+  }
+}
+
+/** The script that makes the data file `makes`: the first by name of those in use. */
+const makerOf = (ctx: Ctx, makes: string) => inUse(ctx)?.files.find((f) => madeBy(f) === makes);
+
 /** Keeps what a run made of its data file, or that it failed: the data before it stays. Answers why
- * it failed. A run that started before the one whose data is kept changes nothing. */
-async function keepMade(
+ * it failed. A run that started before the one whose data is kept changes nothing, nor does one of a
+ * script whose data file another one makes. */
+async function keepNow(
   ctx: Ctx,
   run: { file: string; makes: string; at: number; version: string },
   bytes: Uint8Array | undefined,
   failure: RunError | undefined,
 ): Promise<RunError | undefined> {
   const { file, makes, at } = run;
+  const first = makerOf(ctx, makes);
+  if (first && first !== file) return failure ?? { message: usedFirst(first, makes) };
   const code = await codeOf(ctx, run.version, file);
   const before = () => ctx.state.get("made")[file];
   let error = failure;
@@ -553,13 +596,18 @@ async function keepMade(
   const now: Made = error
     ? { ...had, failed: { at, code, message, ...(path && { path }), ...(line && { line }) } }
     : { at, bytes: bytes?.length ?? 0, code };
-  ctx.state.put("made", { ...ctx.state.get("made"), [file]: now });
+  // the bytes of another script that made it before are gone
+  const others = Object.entries(ctx.state.get("made")).filter(
+    ([other]) => error || madeBy(other) !== makes,
+  );
+  ctx.state.put("made", { ...Object.fromEntries(others), [file]: now });
   if (error || had?.failed)
     ctx.emit(changed(MadeMoved, { project: ctx.state.get("project"), file }));
   return error;
 }
 
-/** The runs that a request of a data file started or waits for, by the instance and the script. */
+/** The runs that a request of a data file started or waits for, by the instance, the script and its
+ * code: one asked for after a save does not wait for the code before it. */
 const making = new Map<string, Promise<PageAnswer | undefined>>();
 
 /** Runs the script of a data file; answers why it could not start. */
@@ -575,19 +623,19 @@ async function make(ctx: Ctx, file: string, limits: Limits): Promise<PageAnswer 
 /** The data file that the script `file` makes: as it was made last by the code in use, else made
  * now. When that fails, the data before it, which says so (`x-data: failed`). */
 async function load(ctx: Ctx, file: string, by: Answering): Promise<PageAnswer> {
+  // one that goes on already, by its schedule or by hand
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  for (const [run, r] of running) if (r.makes === file && run.startsWith(mine)) await r.ended;
   const version = inUse(ctx);
   const makes = madeBy(file);
-  if (!makes || !version?.files.includes(file)) return { status: 404, headers: [] };
+  if (!makes || !version || makerOf(ctx, makes) !== file) return { status: 404, headers: [] };
   const code = await codeOf(ctx, version.id, file);
-  const name = nameOf(ctx, file);
+  const name = `${nameOf(ctx, file)}@${code}`;
   const kept = async () => {
     const its = ctx.state.get("made")[file];
     const bytes = its?.at === undefined ? null : await dataOf(ctx).getBlob(madeKey(makes));
     return { its, bytes };
   };
-  // one that goes on already, by its schedule or by hand
-  const mine = `${ctx.appRuntime}:${ctx.key}/`;
-  for (const [run, r] of running) if (r.makes === file && run.startsWith(mine)) await r.ended;
   let { its, bytes } = await kept();
   const failedNow = its?.failed?.code === code && Date.now() - (its?.failed?.at ?? 0) < RETRY;
   let refused: PageAnswer | undefined;
