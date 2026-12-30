@@ -180,10 +180,11 @@ import {
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import {
+  type ArchivedClient,
   type ArchiveEntry,
   repositoryVersion,
   STORE_OBJECT,
-  type StoredArchive,
+  type UploadedArchive,
 } from "./archive-store.js";
 import {
   AnswerAwaited,
@@ -1863,7 +1864,7 @@ export class RuntimeCell {
   }
 
   /** Uploads an archive to the host's store (its modules checked against their hashes). */
-  async uploadArchive(archive: StoredArchive) {
+  async uploadArchive(archive: UploadedArchive) {
     const store = this.#store();
     if (!store) throw new Error("This host has no archive store");
     return store.call("put", [this.config.owner, archive]);
@@ -3723,21 +3724,28 @@ export class RuntimeCell {
       fragments.map(async (fragment) => {
         const { id, client } = fragment as AnyFragment;
         const components = client?.components ?? [];
-        const hash = await this.#clientHash(id);
+        const { hash, styles } = await this.#clientHashes(id);
         return hash
-          ? { id, module: `archives/${id}/${hash}.js`, hash, components }
+          ? {
+              id,
+              module: `archives/${id}/${hash}.js`,
+              hash,
+              ...(styles ? { styles } : {}),
+              components,
+            }
           : { id, module: `fragments/${id}.js`, components };
       }),
     );
   }
 
-  /** The code of installed fragment `id`'s client half, whose hash is `hash`: only of an archive
-   * this runtime has installed now. */
+  /** The code of installed fragment `id`'s client half, or its styles, whose hash is `hash`: only
+   * of an archive this runtime has installed now. */
   async clientHalf(id: string, hash: string): Promise<string> {
     const half = await this.#archivedClient(id);
-    if (!half || half.hash !== hash)
+    const found = [half, half?.styles].find((file) => file?.hash === hash);
+    if (!found)
       throw new BadRequest(`No client half ${id}@${hash} is installed in ${this.config.id}`);
-    return half.code;
+    return found.code;
   }
 
   /** The client half of the archive installed as `id`, on a host that runs archives' code. */
@@ -3746,21 +3754,23 @@ export class RuntimeCell {
     const archive = Object.hasOwn(resolved ?? {}, id) ? resolved?.[id]?.archive : undefined;
     if (!this.#repository || !archive) return undefined;
     return (await this.#store()?.call("client", [owner, id, archive])) as
-      | { hash: string; code: string }
+      | ArchivedClient
       | undefined;
   }
 
-  /** The hashes of installed client halves ("" for none), by archive: an archive never changes. */
-  #clientHashes = new Map<string, string>();
+  /** The hashes of installed client halves and of their styles (none of an archive without), by
+   * archive: an archive never changes. */
+  #knownHashes = new Map<string, { hash?: string; styles?: string }>();
 
-  async #clientHash(id: string): Promise<string> {
+  async #clientHashes(id: string): Promise<{ hash?: string; styles?: string }> {
     const archive = this.config.resolved?.[id]?.archive;
-    if (!this.#repository || !archive) return "";
-    const known = this.#clientHashes.get(archive);
-    if (known !== undefined) return known;
-    const hash = (await this.#archivedClient(id))?.hash ?? "";
-    this.#clientHashes.set(archive, hash);
-    return hash;
+    if (!this.#repository || !archive) return {};
+    const known = this.#knownHashes.get(archive);
+    if (known) return known;
+    const half = await this.#archivedClient(id);
+    const hashes = { hash: half?.hash, styles: half?.styles?.hash };
+    this.#knownHashes.set(archive, hashes);
+    return hashes;
   }
 
   async adapters(uri: string) {

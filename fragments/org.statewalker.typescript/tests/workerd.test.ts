@@ -21,12 +21,14 @@ import { rolldown } from "rolldown";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { DefinitionAt, Diagnostics, Symbols } from "../src/api.js";
 import { nodeLibs } from "../src/node.js";
+import { testRegistry } from "./registry.js";
 
 const RT = "alice/ts";
 const require = createRequire(import.meta.url);
 let proc: ChildProcess | undefined;
 let base = "";
 let libs: Server | undefined;
+let registry: Awaited<ReturnType<typeof testRegistry>> | undefined;
 let bundle = { raw: 0, gzip: 0 };
 
 const freePort = () =>
@@ -47,12 +49,20 @@ beforeAll(async () => {
   });
   const libsPort = await freePort();
   await new Promise<void>((r) => libs?.listen(libsPort, "127.0.0.1", r));
+  registry = await testRegistry({
+    "@acme/sdk": { "1.0.0": { files: { "index.d.ts": "export declare const id: number;\n" } } },
+  });
   const build = await rolldown({
     input: join(import.meta.dirname, "hosts", "entry-workerd.ts"),
     platform: "browser",
     external: ["cloudflare:workers"],
     resolve: { conditionNames: ["source", "browser", "import", "module", "default"] },
-    transform: { define: { __TS_LIBS__: JSON.stringify(`http://127.0.0.1:${libsPort}/`) } },
+    transform: {
+      define: {
+        __TS_LIBS__: JSON.stringify(`http://127.0.0.1:${libsPort}/`),
+        __TYPES_REGISTRY__: JSON.stringify(registry.url),
+      },
+    },
     logLevel: "silent",
   });
   await build.write({
@@ -109,6 +119,7 @@ const app :Workerd.Worker = (
 
 afterAll(async () => {
   libs?.close();
+  void registry?.close();
   if (proc?.pid)
     try {
       process.kill(-proc.pid, "SIGTERM");
@@ -173,6 +184,14 @@ test("on workerd: symbols, diagnostics and definitions of a project the runtime 
   const { symbols } = await ok(alice, Symbols, { uri: "resource://p/greet.ts" });
   expect(symbols.map((s: { name: string }) => s.name)).toEqual(["greet"]);
   expect((await ok(alice, Diagnostics, { uri: "resource://p/main.ts" })).diagnostics).toEqual([]);
+  // a package's types, from the registry
+  await write(
+    "resource://p/id.ts",
+    'import { id } from "@acme/sdk";\nexport const s: string = id;\n',
+  );
+  const { diagnostics } = await ok(alice, Diagnostics, { uri: "resource://p/id.ts" });
+  expect(diagnostics.map((d: { code: number }) => d.code)).toEqual([2322]);
+  expect(registry?.asked()).toEqual(["@acme/sdk@1.0.0"]);
   const { definitions } = await ok(alice, DefinitionAt, {
     uri: "resource://p/main.ts",
     line: 3,

@@ -13,14 +13,14 @@ import {
   AlertDescription,
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   cn,
   Progress,
   ScrollArea,
+  Section,
+  SectionContent,
+  SectionDescription,
+  SectionHeader,
+  SectionTitle,
   Table,
   TableBody,
   TableCell,
@@ -176,23 +176,25 @@ export function JobsList({ client, surfaceId }: ComponentProps) {
   useFresh(client, surfaceId, m.stale);
   const jobs = m.jobs ?? [];
   return (
-    <div className="flex h-full flex-col gap-3 p-3">
+    <div className="flex h-full flex-col gap-3">
       {m.error ? (
         <Alert variant="destructive">
           <AlertDescription>{m.error}</AlertDescription>
         </Alert>
       ) : null}
-      <Card className="min-h-0 flex-1">
-        <CardHeader className="flex flex-row items-center justify-between">
+      <Section className="min-h-0 flex-1">
+        <SectionHeader className="items-center">
           <div>
-            <CardTitle>{text(l, "view.title", "Jobs")}</CardTitle>
-            {jobs.length ? <CardDescription>{summary(jobs, m.member, l)}</CardDescription> : null}
+            <SectionTitle>{text(l, "view.title", "Jobs")}</SectionTitle>
+            {jobs.length ? (
+              <SectionDescription>{summary(jobs, m.member, l)}</SectionDescription>
+            ) : null}
           </div>
           <Button variant="outline" size="sm" onClick={() => act("refresh")}>
             {text(l, "view.refresh", "Refresh")}
           </Button>
-        </CardHeader>
-        <CardContent className="@container min-h-0">
+        </SectionHeader>
+        <SectionContent className="@container min-h-0 flex-1">
           {jobs.length ? (
             <ScrollArea className="h-full">
               <Table className={STACK.table}>
@@ -280,8 +282,8 @@ export function JobsList({ client, surfaceId }: ComponentProps) {
           ) : (
             <p className="text-muted-foreground text-sm">{text(l, "view.empty", "No jobs yet.")}</p>
           )}
-        </CardContent>
-      </Card>
+        </SectionContent>
+      </Section>
     </div>
   );
 }
@@ -300,7 +302,7 @@ export function JobView({ client, surfaceId }: ComponentProps) {
   useFresh(client, surfaceId, m.stale);
   const job = m.job;
   return (
-    <div className="flex h-full flex-col gap-3 p-3">
+    <div className="flex h-full flex-col gap-3">
       {m.error ? (
         <Alert variant="destructive">
           <AlertDescription>{m.error}</AlertDescription>
@@ -308,9 +310,9 @@ export function JobView({ client, surfaceId }: ComponentProps) {
       ) : null}
       {job ? (
         <>
-          <Card>
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle className={WRAP}>{job.title}</CardTitle>
+          <Section>
+            <SectionHeader className="flex-wrap items-center">
+              <SectionTitle className={WRAP}>{job.title}</SectionTitle>
               <div className="flex items-center gap-2">
                 <StatusBadge job={job} l={l} />
                 <WaitsBadge job={job} l={l} />
@@ -320,8 +322,8 @@ export function JobView({ client, surfaceId }: ComponentProps) {
                   </Button>
                 ) : null}
               </div>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+            </SectionHeader>
+            <SectionContent>
               <JobProgress job={job} l={l} />
               <p className="text-muted-foreground text-xs">
                 {text(l, "jobs.starter", "Started by")} {job.starter || "—"}
@@ -349,13 +351,13 @@ export function JobView({ client, surfaceId }: ComponentProps) {
                   </pre>
                 </div>
               ) : null}
-            </CardContent>
-          </Card>
-          <Card className="min-h-0 flex-1">
-            <CardHeader>
-              <CardTitle>{text(l, "job.log", "Log")}</CardTitle>
-            </CardHeader>
-            <CardContent className="min-h-0">
+            </SectionContent>
+          </Section>
+          <Section className="min-h-0 flex-1">
+            <SectionHeader>
+              <SectionTitle>{text(l, "job.log", "Log")}</SectionTitle>
+            </SectionHeader>
+            <SectionContent className="min-h-0 flex-1">
               {job.log.length ? (
                 <ScrollArea className="h-full">
                   <ol className="font-mono text-xs">
@@ -374,8 +376,8 @@ export function JobView({ client, surfaceId }: ComponentProps) {
                   {text(l, "job.nolog", "Nothing logged yet.")}
                 </p>
               )}
-            </CardContent>
-          </Card>
+            </SectionContent>
+          </Section>
         </>
       ) : null}
     </div>

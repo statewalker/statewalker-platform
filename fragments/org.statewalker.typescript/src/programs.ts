@@ -19,7 +19,10 @@ const Work = declare(ID).adapter<TypeScriptWorkApi>("work");
 export const typeScriptWork = () =>
   adapter<TypeScriptWorkApi, ServerOf<TypeScriptWorkApi>>(Work, (f) => {
     const { server } = f.asRuntime();
-    return { work: (id, change, question) => server.work(id, change, question) };
+    return {
+      work: (id, change, question) => server.work(id, change, question),
+      types: (id, packages) => server.types(id, packages),
+    };
   });
 
 /** The programs whose files are remembered as sent; the server part keeps as many. */
@@ -60,13 +63,20 @@ export function changesOf(
   return parts;
 }
 
+/** What a program answers, the packages it imports and has no types of, and those it was given. */
+export interface Answered<T> {
+  answer: T;
+  missing: string[];
+  given: string[];
+}
+
 /** Asks the program `key`, whose files are `files`. */
 export function ask<N extends keyof Answers>(
   workspace: Workspace,
   key: string,
   files: ReadonlyMap<string, string>,
   question: Question & { name: N },
-): Promise<ReturnType<Answers[N]>> {
+): Promise<Answered<ReturnType<Answers[N]>>> {
   const programs = sentBy.get(workspace) ?? new Map<string, Sent>();
   sentBy.set(workspace, programs);
   const sent = programs.get(key) ?? { ...nothing(), last: Promise.resolve() };
@@ -101,7 +111,8 @@ export function ask<N extends keyof Answers>(
       const { reply } = done;
       // every command declares it: the runtime tells it in the caller's language
       if (isFailed(reply)) return fail(Symbols, "no-libs", {});
-      return (reply as { answer?: unknown }).answer as ReturnType<Answers[N]>;
+      const { answer, missing = [], given = [] } = reply as Partial<Answered<unknown>>;
+      return { answer: answer as ReturnType<Answers[N]>, missing, given };
     } catch (e) {
       // what the server part has is not known
       forget();
@@ -112,4 +123,10 @@ export function ask<N extends keyof Answers>(
   sent.last = answered;
   answered.catch(() => undefined);
   return answered;
+}
+
+/** Gets the types of `packages`, which the program `key` was missing, from the npm registry. */
+export async function getTypes(workspace: Workspace, key: string, packages: string[]) {
+  const sent = sentBy.get(workspace)?.get(key);
+  if (sent) await workspace.requireFor(Work, undefined).types(sent.id, packages);
 }

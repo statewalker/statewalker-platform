@@ -9,7 +9,7 @@
 
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { StoredArchive } from "@statewalker/core.host";
+import type { BuiltArchive } from "@statewalker/core.host";
 import { FACET_SPECIFIER } from "@statewalker/core.host.workerd";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { type HostApp, type HostRun, runOnHost } from "../src/hosts/index.js";
@@ -18,6 +18,7 @@ import {
   buildFragmentArchive,
   buildSharedModules,
   RELEASE_SPECIFIERS,
+  readArchive,
 } from "../src/index.js";
 import { catalog, workflowsApp } from "./fixtures/workflows-app/catalog.js";
 import { runOnWorkerTab } from "./worker-tab.js";
@@ -45,7 +46,7 @@ const tmp = mkdtempSync(join(root, ".fragments-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** The fragment built alone as `version`, its steps marked with it. */
-async function archiveOf(version: "v1" | "v2"): Promise<StoredArchive> {
+async function built(version: "v1" | "v2"): Promise<BuiltArchive> {
   const dir = join(tmp, version);
   cpSync(join(root, "flowing"), dir, { recursive: true });
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -61,17 +62,14 @@ async function archiveOf(version: "v1" | "v2"): Promise<StoredArchive> {
       `const VERSION = "${version}"`,
     ),
   );
-  const { manifest, dir: out } = await buildFragmentArchive(dir, { shared: RELEASE_SPECIFIERS });
-  const files: Record<string, string> = {};
-  for (const half of Object.values(manifest.halves))
-    files[half.file] = readFileSync(join(out, half.file), "utf8");
-  return { manifest, files };
+  const { dir: out } = await buildFragmentArchive(dir, { shared: RELEASE_SPECIFIERS });
+  return readArchive(out);
 }
 
-let v1: StoredArchive;
-let v2: StoredArchive;
+let v1: BuiltArchive;
+let v2: BuiltArchive;
 beforeAll(async () => {
-  [v1, v2] = await Promise.all([archiveOf("v1"), archiveOf("v2")]);
+  [v1, v2] = await Promise.all([built("v1"), built("v2")]);
   // the host release's modules for the facets, where the Worker's entry imports them
   const shared = await buildSharedModules(
     [FACET_SPECIFIER, "@statewalker/core.sdk", "@statewalker/core.sdk/schema"],

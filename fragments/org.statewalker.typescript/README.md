@@ -29,9 +29,15 @@ TypeScript's language service for the files of a Project: symbols, problems, com
 | `org.statewalker.typescript/work` | workspace | any |  |
 | `org.statewalker.typescript/editor` | resource | ..ts, ..tsx, ..mts, ..cts, ..js, ..jsx, ..mjs, ..cjs | `editor` |
 
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.typescript/package-types` | `true` | Get the types of npm packages (boolean, group `org.statewalker.typescript`) |
+
 **Halves**
 
-- Server part (its fragment instance): `work`.
+- Server part (its fragment instance): `work`, `types`.
 - Client half (`../client/client.ts`): the components `TypeScriptEditor`.
 
 **Requires**
@@ -45,7 +51,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - `symbols`: a file's declarations, nested and in file order (its outline). For agents and MCP.
   - `diagnostics`: syntax and type errors against the project. For agents and MCP.
   - `quick-info`: the type and documentation of the symbol at a position. For agents and MCP.
-  - `definition`: where the symbol at a position is declared, as the file's `uri` or TypeScript's library (`lib`). For agents and MCP.
+  - `definition`: where the symbol at a position is declared, as the file's `uri`, or by its name in TypeScript's libraries or a package (`lib`). For agents and MCP.
   - `references`: where the symbol at a position is used, with each line's text. For agents and MCP.
   - `rename`: gives the symbol at a position another name in every file that uses it: all of them or none, and refused when one of them may not be written by the caller.
   - `format`: a text formatted, with the file's own indentation. It writes nothing.
@@ -55,7 +61,16 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - It runs in the server part, the fragment's own instance. The runtime half reads the project, keeps the files the caller sees and sends them there: all of them once, then only what changed. Nothing of them is stored; after a sleep they are sent again.
   - TypeScript is loaded on the first request, never when the instance starts. While it evaluates, it is told it is not on Node (`src/not-node.ts`): a Worker's bundle otherwise makes it build Node's `sys` and call modules the Worker lacks. The service never uses `sys`.
   - The project's code and its `tsconfig.json` are held in memory. The options a project's `tsconfig.json` sets win over the defaults: ES2022 with the DOM, bundler resolution, JSX, strict.
-  - A package's module (`import "preact"`) is not resolved, because the project's `node_modules` is not read, so it is not reported as an error. A missing file of the project is reported.
+- **Types of npm packages** (`src/packages.ts`, `src/specifiers.ts`). An import of a package has its completions, types and errors, though nothing is installed.
+  - They come from the project's own `node_modules` when the package is there, as the caller sees it; else from the npm registry, in one archive per package, of which only the declarations and the `package.json` are kept.
+  - An import names a package as Node does (`preact/hooks`), with `npm:` (`npm:preact@10`) or at `https://esm.sh/`. The version is the import's, else the one a `package.json` above the file asks for, else the latest. TypeScript resolves the import by its own rules, `exports` included, and the packages those types import are taken too.
+  - A package without types has those of `@types/<name>`, at its major version. An import of a Node module (`node:fs`) brings `@types/node`; a file with JSX, those of its runtime (`react`, or the `jsxImportSource` of `tsconfig.json`); and the `types` of `tsconfig.json` their packages, `@cloudflare/workers-types` for one.
+  - Completions, symbols and formatting never wait for them. The other questions wait up to 6 seconds, and are then answered with what there is.
+  - An import is an error when the registry has no such package and no `package.json` lists it, or when the package has no such file. One whose types are missing (no types, a workspace's package, a registry not reached) is not.
+  - Limits: 10 MB per archive, 6 million characters of declarations per package and 16 million per project; an archive may unpack to 150 MB, and is read as it comes, keeping only what is needed, two at once. An import of a package over them says so, as a notice.
+  - A package is there at one version: the one the project's files or its `package.json` ask for, followed when they ask for another. One installed in `node_modules` later takes the place of the registry's.
+  - They are kept in the server part's memory, for all its projects, and taken again after a sleep.
+  - The setting `package-types` (on by default) turns the registry off: it learns the names of the packages a project imports. `useTypesRegistry(url)` of `./libs`, in a host's entry, names a mirror.
 - What a build wrote (the manifest's output folder) is no source of the project: its JavaScript declares nothing twice.
 - **Per caller:** a file's project is the folder holding `.project/manifest.json` above it (or a declared one), else its mount's root.
   - Its code files are re-read only when the change stream says the project changed, and then only the files whose size or time moved.
@@ -83,7 +98,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
 - `@statewalker/system.files`: `FileContent`, `ProjectChanges` and `ProjectFiles`, plus `OpenResource` and `./code-editor` in the client.
 - `@statewalker/system.l10n`: `L10n`.
 - `@statewalker/core.sdk` (`Access`, `Projects`, with `./a2ui` and `./client`), `@statewalker/core.sdk/access` (`AuthError`).
-- `typescript-js` (`npm:typescript@6.0.3`), `@codemirror/autocomplete`, `@codemirror/lint`, `@codemirror/view`, `@codemirror/state`.
+- `@statewalker/webrun-modules` (the npm registry's archives), `typescript-js` (`npm:typescript@6.0.3`), `@codemirror/autocomplete`, `@codemirror/lint`, `@codemirror/view`, `@codemirror/state`.
 
 ## Use
 
@@ -124,8 +139,9 @@ An application includes it by listing `org.statewalker.typescript` in its `Appli
 
 ## Test
 
-- `tests/service.test.ts`: the service on its own, covering symbols, diagnostics (types, syntax, a package's module against a missing file), completions, quick info, definitions (a project file and a library), changed and removed files, `tsconfig.json`, JSX, and a file it does not have.
+- `tests/service.test.ts`: the service on its own, covering symbols, diagnostics (types, syntax, a package without types against a missing file), completions, quick info, definitions (a project file and a library), changed and removed files, `tsconfig.json`, JSX, and a file it does not have.
 - `tests/programs.test.ts`: what goes to the server part: the files once, then what changed, all again after a sleep; each caller's questions answered from their own files; many files in several calls.
+- `tests/packages.test.ts`: types of packages, from a registry on the loopback (`tests/registry.ts`) and from the project's `node_modules`: versions, a package's own imports, `@types`, Node's modules, JSX, `npm:` and esm.sh imports, missing and too large packages, files without types, a version changed (also while one is loading), a package installed later, archives that unpack to too much or lie about their files, a package hidden from a member, the setting off, completions that do not wait, a registry that is not reached.
 - `tests/commands.test.ts`: the commands on the fragment's test application (`tests/app.ts`). It covers:
   - the owner's answers, and an unsaved text answered but not written;
   - a write followed, and completions;
@@ -137,7 +153,7 @@ An application includes it by listing `org.statewalker.typescript` in its `Appli
   - a `tsconfig.json` with a target and no `lib` (that target's libraries), and with a `lib`.
 - `tests/editor.test.ts`: the editor on a test application (`core.host.node/testing`'s `testApplication`). A TypeScript file opens in it and saves; JavaScript and JSX open in it while JSON keeps the text editor; a member who may only read cannot save.
 - `tests/client.test.ts` (jsdom): completions, problems, hover and definitions through a fake runtime; failures as nothing; the component's draft and Mod-S.
-- `tests/workerd.test.ts`: the test application bundled as a Worker (Rolldown, minified), its gzipped size within Cloudflare's limit, and under `workerd serve` with the libraries fetched from the loopback. It covers symbols, diagnostics and definitions, a member's hidden file, and an agent.
+- `tests/workerd.test.ts`: the test application bundled as a Worker (Rolldown, minified), its gzipped size within Cloudflare's limit, and under `workerd serve` with the libraries fetched from the loopback. It covers symbols, diagnostics and definitions, a package's types, a member's hidden file, and an agent.
 - `tests/contract.test.ts`: its id; every command is a read and `completions` is not an agent's; its client half ships in the package; its code is host-free, only `./node` reading Node's files; the runtime half does not import TypeScript. `tests/l10n.test.ts`: the sidecar's texts.
 
 ## Layer

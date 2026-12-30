@@ -10,14 +10,14 @@ import { runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Checkbox,
   Input,
   Label,
+  Section,
+  SectionContent,
+  SectionDescription,
+  SectionHeader,
+  SectionTitle,
   Textarea,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -171,7 +171,7 @@ export function SandboxGrant({ client, surfaceId }: ComponentProps) {
     !same(words(network), grant.network);
   const none = (list: readonly string[]) => (list.length ? list.join(", ") : "none");
   return (
-    <section className="flex flex-col gap-3 rounded-md border p-3" aria-label="Grant">
+    <section className="flex flex-col gap-3" aria-label="Grant">
       <h5 className="font-medium text-sm">Grant</h5>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Folder</dt>
@@ -293,7 +293,7 @@ export function SandboxScript({ client, surfaceId }: ComponentProps) {
     }
   };
   return (
-    <section className="flex flex-col gap-3 rounded-md border p-3" aria-label="Script">
+    <section className="flex flex-col gap-3 border-t pt-3" aria-label="Script">
       <div className="flex items-center gap-2">
         <h5 className="font-medium text-sm">Script</h5>
         {origin ? (
@@ -326,17 +326,17 @@ export function SandboxScript({ client, surfaceId }: ComponentProps) {
 /** What the sandbox is, how to use it, and the examples that fill the forms. */
 function SandboxGuide() {
   return (
-    <Card className="gap-4 py-4" aria-label="How it works">
-      <CardHeader className="px-4">
-        <CardTitle className="text-sm">How it works</CardTitle>
-        <CardDescription>
+    <Section aria-label="How it works">
+      <SectionHeader className="flex-col gap-1">
+        <SectionTitle>How it works</SectionTitle>
+        <SectionDescription>
           The sandbox runs untrusted code (a plugin, a script an agent wrote) in an iframe on a
           random origin, with a runtime of its own. The code reaches your notes, files and the
           network only through a broker, and only what the grant allows. Everything is off by
           default.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 px-4 text-sm">
+        </SectionDescription>
+      </SectionHeader>
+      <SectionContent className="gap-3 text-sm">
         <ol className="list-decimal space-y-1 ps-4">
           <li>Pick an example: it fills the grant and the script.</li>
           <li>
@@ -361,8 +361,8 @@ function SandboxGuide() {
             </Button>
           ))}
         </div>
-      </CardContent>
-    </Card>
+      </SectionContent>
+    </Section>
   );
 }
 
