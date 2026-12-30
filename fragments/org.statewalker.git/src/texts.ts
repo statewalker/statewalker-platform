@@ -26,6 +26,8 @@ export const TEXTS = {
   "sync.apart": "{ahead} to push, {behind} to pull",
   "sync.busy": "Working…",
   "sync.synchronize": "Synchronize",
+  "bundle.exportOpen": "Export as Bundle…",
+  "bundle.importOpen": "Import from Bundle…",
   // the state in a line
   "summary.clean": "Nothing to commit",
   "summary.changes": "{count} changed",
@@ -162,6 +164,8 @@ export const FILES = {
   "action.history": "History",
   "action.ignore": "Add to .gitignore",
   "action.init": "Make a Git Repository",
+  "action.export": "Export as Bundle…",
+  "action.import": "Import from Bundle…",
   // a version open as a folder
   "version.title": "Git: version {commit}, read-only",
   "version.commit": "Commit",
@@ -180,6 +184,34 @@ export const TOKEN = {
     "An access token made in your account there (GitHub: Settings, Developer settings). It is kept only until the application restarts.",
   "token.problem": "The remote refused this token.",
   "token.ok": "Sign in",
+  "dialog.cancel": "Cancel",
+};
+
+/** The dialogs that ask where a bundle goes or comes from, and what is told after (bundles.ts). */
+export const BUNDLES = {
+  "bundle.export.title": "Export {project} as a git bundle",
+  "bundle.export.message":
+    "One file with the branches, the tags and their history. Git reads it as a repository.",
+  "bundle.export.file": "File",
+  "bundle.export.since": "Only what is new since",
+  "bundle.export.sinceHelp": "A tag, a branch or a commit. Empty: the whole history.",
+  "bundle.export.overwrite": "Replace the file if there is one",
+  "bundle.export.ok": "Export",
+  "bundle.exported": "Exported to {file}",
+  "bundle.import.title": "Import from a git bundle",
+  "bundle.import.message":
+    "An empty folder becomes the repository. A repository gets the branches, tags and commits it has not; its own commits stay.",
+  "bundle.import.file": "Bundle",
+  "bundle.import.into": "Into the folder",
+  "bundle.import.ok": "Import",
+  "bundle.imported": "Imported into {project}: {names}",
+  "bundle.imported.none": "{project} already has all of this bundle",
+  "bundle.imported.kept": "Left out, the project has its own: {names}",
+  "bundle.merge.title": "Merge {name} into {branch}?",
+  "bundle.merge.message":
+    "The bundle and the project both have new commits on {branch}. Those of the bundle are here as {name}.",
+  "bundle.merge.ok": "Merge",
+  "bundle.merge.later": "Not now",
   "dialog.cancel": "Cancel",
 };
 

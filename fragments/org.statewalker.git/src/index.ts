@@ -9,6 +9,7 @@ import { defineFragment, provide, setting, settingsGroup, Views } from "@statewa
 import { Nature, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { CHECKPOINTS, GIT_PANEL, ID } from "./api.js";
+import { bundleCommands } from "./bundles.js";
 import { checkpointCommands } from "./checkpoints.js";
 import { commands } from "./commands.js";
 import { fileStatus } from "./file-status.js";
@@ -43,6 +44,8 @@ export default defineFragment({
     ...commands(),
     ...views(),
     ...remoteCommands(),
+    // its history as one file, and back
+    ...bundleCommands(),
     ...checkpointCommands(),
     // what the explorer shows of a repository and its files, and offers to do with them (#1075)
     ...fileStatus(),

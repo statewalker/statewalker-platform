@@ -640,6 +640,93 @@ export const Pull = command("pull", {
   },
 });
 
+// ---- a project's history as one file, a git bundle: what `git bundle` writes and `git clone` or
+// `git fetch` read
+
+const file = s.string({
+  minLength: 1,
+  description: "The bundle's URI (resource://notes/site.bundle)",
+});
+const ImportedSchema = s.object({
+  /** Branches and tags the project had not. */
+  created: s.array(s.string()),
+  /** Branches that moved forward to the bundle's commits. */
+  updated: s.array(s.string()),
+  /** Branches with commits of their own on both sides, by the name the bundle's have here
+   * ("bundle/main"): to be merged (`Merge`). The project's stay as they are. */
+  diverged: s.array(s.string()),
+  /** Branches and tags of the bundle left out, since the project has others in their place. */
+  kept: s.array(s.string()),
+});
+/** What a bundle brought. */
+export type Imported = Infer<typeof ImportedSchema>;
+
+/** Writes a project's branches and tags, with their history, as a git bundle. */
+export const ExportBundle = command("bundle-export", {
+  title: "Git: Export as Bundle",
+  description:
+    "Writes a project's history, whole or since a commit, as one file: a git bundle, to keep or to take elsewhere.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["backup", "archive", "save", "download", "version control"],
+  ...tools,
+  input: {
+    project,
+    file: s.optional(file),
+    since: s.optional(
+      described("A commit, tag or branch: only what is new since it (the whole history if none)"),
+    ),
+    branch: s.optional(branch),
+    overwrite: flag("Replace the file if there is one"),
+    ask: flag("Ask the person first, on their page, where to write it and what"),
+  },
+  /** `file`: absent when the person asked chose to write none; `size` in bytes. */
+  output: s.object({ file: s.optional(s.string()), size: s.optional(s.number()) }),
+  errors: {
+    ...onRepo,
+    "nothing-to-export": s.object(
+      { project: s.string() },
+      { description: "{project} has no commit to export" },
+    ),
+    "file-exists": s.object({ file: s.string() }, { description: "{file} exists already" }),
+  },
+});
+/** Brings the history of a git bundle to a project: an empty folder becomes the repository it was
+ * made from, a repository gets the branches, tags and commits it has not. */
+export const ImportBundle = command("bundle-import", {
+  title: "Git: Import from Bundle",
+  description:
+    "Brings the branches, tags and commits of a git bundle to a project, or makes an empty project of it.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["restore", "backup", "archive", "clone", "version control"],
+  ...tools,
+  input: {
+    project: s.optional(project),
+    file: s.optional(file),
+    ask: flag("Ask the person first, on their page, for what is not given"),
+  },
+  /** Nothing when the person asked chose not to. */
+  output: s.object({ imported: s.optional(ImportedSchema) }),
+  errors: {
+    "unknown-project": unknownProject,
+    refused,
+    "no-bundle": s.object({ file: s.string() }, { description: 'No file "{file}"' }),
+    "not-a-bundle": s.object({ file: s.string() }, { description: "{file} is not a git bundle" }),
+    "missing-base": s.object(
+      { project: s.string(), commits: s.string() },
+      {
+        description:
+          "{project} lacks the commits this bundle continues ({commits}): import the earlier bundle first",
+      },
+    ),
+    "holds-files": s.object(
+      { project: s.string() },
+      { description: "{project} holds files and is no repository: import into an empty folder" },
+    ),
+  },
+});
+
 /** A mesh the runtime belongs to, for `httpeers://<peer>/<repo>` remotes: whatever joins the
  * runtime to an HTTPeers mesh provides it on the workspace. `fetch` reaches a peer at
  * `peerUrl(peer)`; `token` is this member's membership token, unless `fetch` adds it itself. */

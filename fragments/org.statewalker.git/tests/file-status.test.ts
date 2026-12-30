@@ -338,6 +338,6 @@ test("the menu of a file offers what git can do with it, that of a folder in no 
   const plain = folder();
   put(plain, "docs/x.md", "x\n");
   const none = await opened(plain);
-  expect(await menuOf(none, none.alice, "docs")).toEqual(["init"]);
+  expect(await menuOf(none, none.alice, "docs")).toEqual(["init", "bundle-import"]);
   expect(await menuOf(none, none.alice, "docs/x.md")).toEqual([]);
 });
