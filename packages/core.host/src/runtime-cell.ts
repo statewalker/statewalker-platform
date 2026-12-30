@@ -1976,13 +1976,24 @@ export class RuntimeCell {
       );
       if (refused.length)
         throw new AuthError(403, `"${refused.join('", "')}" is blocked in ${this.config.id}`);
-      this.#commit(from ? changedNow(from, to, this.config) : to);
+      // (none where the release before this one stored it: only its fragments then)
+      this.#commit(changedNow(from ?? this.config, to, this.config));
     } catch (e) {
       await this.#releaseAll(pending.config.owner, pending.revert);
       await this.#reload();
       throw this.#failed(e);
     }
     await this.#releaseAll(pending.config.owner, pending.release);
+    // a fragment removed while the change waited stays out: the runtime's own code is another one
+    const { resolved = {} } = this.config;
+    if (runs && runs !== (await repositoryVersion(resolved))) {
+      const unused = pending.revert.filter(
+        ({ id, archive }) =>
+          ![resolved[id], resolved[id]?.previous].some((r) => r?.archive === archive),
+      );
+      this.kv.put("leaving", [...(this.kv.get<UsedArchive[]>("leaving") ?? []), ...unused]);
+      await this.#reload();
+    }
     return this.fragmentIds();
   }
 

@@ -238,6 +238,9 @@ async function setUp({ supervised = true } = {}) {
     installed,
     stored,
     share: (...a: [string, never]) => cell.share(...a),
+    /** Drops `key` of the change that waits. */
+    forget: (key: string) =>
+      cell.kv.put("pending", { ...cell.kv.get<object>("pending"), [key]: undefined }),
   };
 }
 
@@ -462,7 +465,7 @@ test("a build that does not load, made after others that wait, leaves what ran",
 });
 
 test("what the owner changes while an install waits for its code stays changed", async () => {
-  const { run, during, started, installed, describe, share } = await setUp();
+  const { during, started, installed, describe, forget, share } = await setUp();
   const id = "org.example.b";
   await share("bob", "write" as never);
   await during(alice, "install", [await release(id, "1.0.0")]);
@@ -471,7 +474,36 @@ test("what the owner changes while an install waits for its code stays changed",
   await started();
   expect((await installed())[id]).toMatchObject({ version: "1.0.0" });
   expect((await describe()).access).toEqual({ carol: "read" });
-  expect((await run(bob, "list")).status ?? 403).toBe(403);
+
+  // also over a change that the release before this one stored, without what it was made from
+  await during(alice, "install", [await release(id, "1.1.0")]);
+  forget("from");
+  await share("carol", null as never);
+  await started();
+  expect((await installed())[id]).toMatchObject({ version: "1.1.0" });
+  expect((await describe()).access ?? {}).toEqual({});
+});
+
+test("a fragment removed while its update waits stays out, and can come back", async () => {
+  const { run, during, started, crash, installed, stored } = await setUp();
+  const id = "org.example.b";
+  await run(alice, "install", [await release(id, "0.9.0")]);
+  await run(alice, "install", [await build("1")]);
+  await during(alice, "follow", [await build("2")]);
+  await during(alice, "remove", id);
+  // a build that was under way arrives before the code without it starts
+  await during(alice, "follow", [await build("3")]);
+  await started();
+  expect(await installed()).toEqual({});
+  expect(stored()).toEqual([]);
+  expect(await run(alice, "install", [await release(id, "2.0.0")])).not.toHaveProperty("error");
+
+  // the host stops before either started
+  await during(alice, "install", [await release(id, "2.1.0")]);
+  await crash(alice, "remove", id);
+  await run(alice, "list");
+  expect(await installed()).toEqual({});
+  expect(stored()).toEqual([]);
 });
 
 test("an application is installed with what it needs, and takes it away again", async () => {
