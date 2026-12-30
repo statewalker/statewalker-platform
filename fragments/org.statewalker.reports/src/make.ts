@@ -64,9 +64,10 @@ export function rightsOf({ workspace: ws, caller }: Pick<Scope, "workspace" | "c
   const reads = (uri: string) => !may || may(uri) !== "hidden";
   return {
     reads,
-    /** Whether they, and all who may read `page`, may read `uri`: who reads the page reads the
-     * words it quotes. */
-    forPage: (uri: string, page: string) => reads(uri) && (access?.covers?.(uri, page) ?? true),
+    /** Whether they, and all who may read `page` or the table beside it, may read `uri`: who reads
+     * one of them reads words of it. A path rule may tell the two files apart. */
+    forPage: (uri: string, page: string) =>
+      reads(uri) && [page, tableOf(page)].every((at) => access?.covers?.(uri, at) ?? true),
     /** Throws what a command of theirs would. */
     assert(uri: string, need: "read" | "write") {
       if (caller) access?.assert(uri, need, { caller });
