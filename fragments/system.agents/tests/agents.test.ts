@@ -12,7 +12,7 @@ import { ClearSession, History, Send } from "@statewalker/fragment.assistant/api
 import { WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { GetAgentsStatus } from "../src/api.ts";
+import { GetAgentsStatus, GetModelUsage, ID } from "../src/api.ts";
 import { agentsApp } from "./app/application.ts";
 import { app } from "./app/build.ts";
 import { PLUGIN_RULE } from "./app/probe/index.ts";
@@ -23,12 +23,17 @@ const as = (h: Parameters<typeof asIn>[0], user: string) => asIn(h, RT, user);
 
 let model: ScriptedModel;
 let endpoint: { server: Server; base: string };
+/** How long the endpoint waits before it answers (ms). */
+let wait = 0;
 /** Another endpoint an editor's settings point at: nothing may reach it. */
 let stolen: { server: Server; base: string; seen: number };
 
 beforeAll(async () => {
   model = scriptedModel();
-  endpoint = await serve((r) => model.fetch(r));
+  endpoint = await serve(async (r) => {
+    if (wait) await new Promise((done) => setTimeout(done, wait));
+    return model.fetch(r);
+  });
   const s = { seen: 0 };
   stolen = Object.assign(
     s,
@@ -121,6 +126,33 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
     const bobsHistory = texts((await run(bob, History)).events).join("\n");
     expect(bobsHistory).toContain("from bob");
     expect(bobsHistory).not.toContain("Project rule");
+
+    // what each of them used is recorded, as the chats' (statewalker/statewalker-root#1187)
+    const usage = await run(alice, GetModelUsage);
+    const line = (user: string) => usage.lines.find((l: { user: string }) => l.user === user);
+    expect(line("bob")).toMatchObject({ for: ID, model: "scripted-model", cached: 4 });
+    expect(line("bob")).toMatchObject({ input: 12, output: 3, requests: 1 });
+    // two reads of a file, two requests each, and the held turn
+    expect(line("alice")).toMatchObject({ input: 60, output: 15, requests: 5 });
+    await expect(run(bob, GetModelUsage)).rejects.toThrow();
+
+    // a turn that reaches the owner's monthly limit is stopped there, what it did kept
+    const limit = (value: string) =>
+      run(alice, SetSetting, { key: SETTING("monthly-tokens"), value, scope: "user" });
+    await limit(String(usage.tokens + 1));
+    wait = 1500;
+    const stopped = texts(
+      (await run(bob, Send, { text: 'CALL read {"path":"/notes/AGENTS.md"}' })).events,
+    );
+    wait = 0;
+    expect(stopped[0]).toBe('user: CALL read {"path":"/notes/AGENTS.md"}');
+    expect(stopped.at(-1)).toMatch(/^agent: The monthly limit of the owner's model is reached/);
+    expect(stopped.join("\n")).not.toContain("RESULT:");
+    // and no turn starts after it
+    const asked = model.requests.length;
+    await expect(run(alice, Send, { text: "more" })).rejects.toThrow(/monthly limit/);
+    expect(model.requests.length).toBe(asked);
+    await limit("");
 
     // a new session: the history starts again
     await run(alice, ClearSession);
