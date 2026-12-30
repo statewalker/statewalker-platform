@@ -16,6 +16,8 @@ It works on workerd, CellB on Node, CellB in a browser tab, and on Cloudflare as
 4. The supervisor loads the runtime again with the new fragment. Its data stays.
 5. The fragment's commands answer.
 
+People do this in the Fragments view, which finds fragments and what they need in [git repositories](fragment-repositories.md).
+
 ## Archives
 
 An archive is a folder with `fragment.json` and the files it lists. Their names never change, so a git repository that keeps releases stores only what changed between two of them:
@@ -61,6 +63,8 @@ Most of it is read from the definition and from `package.json`: a range is the o
 }
 ```
 
+`requires` also takes a fragment that the definition requires no token of: it comes along at an install. [An application](fragment-repositories.md#applications) lists its fragments that way.
+
 ### Styles
 
 `client.css` holds the Tailwind classes that the client half uses, so its views look the same in a page that was built without it. The page applies them inside that fragment's views alone, and in the menus and dialogs those open. They use the page's theme, so its brand and its dark theme apply.
@@ -94,7 +98,7 @@ Each half that a Worker loads has its own limit, minified and not compressed. Th
 
 ### Built inside the platform
 
-[`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment/README.md) makes the same archive from a project of a running application, with no Node tooling, on every host. Both follow one recipe, `@statewalker/core.sdk/archive`, and the same source gives the same `fragment.json` but for `source` and the hashes and sizes of the files. They differ in two ways:
+[`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment/README.md) makes the same archive from a project of a running application, with no Node tooling, on every host. It commits it to [a git repository of the project](fragment-repositories.md#builds-of-a-project) instead of writing a folder. Both follow one recipe, `@statewalker/core.sdk/archive`, and the same source gives the same `fragment.json` but for `source` and the hashes and sizes of the files. They differ in two ways:
 
 - **The bundler.** Node's tooling uses Rolldown, the builder esbuild-wasm. Its modules are 1 to 6% larger, so an archive built by one and then the other is an upgrade.
 - **Running the definition.** What a fragment's commands are is known only when its definition runs. Node's tooling imports it. The builder never runs it with the host's authority: it loads the built runtime half in a Worker of its own, with no bindings and no network, and asks what it declares. On a host with no Worker Loader it leaves out `commands`, `requires` and `permissions.declared`, and warns. The id and the client half's `source` are read from the text of `src/index.ts` and `src/api.ts`, where each has to be a plain string or a constant set to one.

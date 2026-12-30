@@ -4,6 +4,7 @@
 // archive, its error at its file and line; what the host does not share refused; none of the
 // project's code run but its definition, apart (statewalker/statewalker-root#1138).
 
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,9 +16,11 @@ import {
   ListProblems,
   type ProjectProblem,
 } from "@statewalker/fragment.build/api";
-import { ListFiles, ReadFile } from "@statewalker/system.files/api";
+import { Commit, Init } from "@statewalker/fragment.git/api";
+import { ListFiles } from "@statewalker/system.files/api";
+import { BUILDS_FOLDER, ListProposals } from "@statewalker/system.fragments/api";
 import { afterAll, expect, test } from "vitest";
-import { ID } from "../src/api.js";
+import { ID, Release, RunHere } from "../src/api.js";
 import { start } from "./app.js";
 import { threads } from "./loader.js";
 
@@ -41,14 +44,18 @@ async function project(
   config: object = {},
   loader: ReturnType<typeof threads>["loader"] | null = threads().loader,
 ) {
-  const app = await start(["w"], [], loader ?? undefined);
+  // on this machine's disk, where git's own command line reads what is built
+  const root = mkdtempSync(join(tmpdir(), "fragment-project-"));
+  roots.push(root);
+  const app = await start(
+    [{ name: "w", files: { backend: "node", root } }],
+    [],
+    loader ?? undefined,
+  );
+  const builds = join(root, "hello", BUILDS_FOLDER);
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: builds, encoding: "utf8" });
   const write = (path: string, text: string) => app.write(app.alice, `${PROJECT}/${path}`, text);
-  const read = async (path: string) =>
-    (
-      await app.ok<{ text: string }>(app.alice, ReadFile, {
-        uri: `${PROJECT}/build/archive/${path}`,
-      })
-    ).text;
+  const read = async (path: string) => git("show", `HEAD:${path}`);
   await write(
     ".project/manifest.json",
     JSON.stringify({ name: "hello", builders: [{ id: ID, npm: false, ...config }] }),
@@ -64,19 +71,17 @@ async function project(
       (await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, { project: "hello" }))
         .problems,
     manifest: async () => JSON.parse(await read("fragment.json")) as FragmentManifest,
-    files: async () =>
-      (
-        await app.ok<{ entries: { name: string }[] }>(app.alice, ListFiles, {
-          uri: `${PROJECT}/build/archive`,
-        })
-      ).entries
-        .map((e) => e.name)
-        .sort(),
+    files: async () => git("ls-tree", "--name-only", "HEAD").trim().split("\n"),
+    git,
+    builds,
   };
 }
 
+const roots: string[] = [];
 const out = mkdtempSync(join(tmpdir(), "hello-archive-"));
-afterAll(() => rmSync(out, { recursive: true, force: true }));
+afterAll(() => {
+  for (const dir of [out, ...roots]) rmSync(dir, { recursive: true, force: true });
+});
 
 const fileOf = ({ files }: FragmentManifest, role: FileRole) => files.find((f) => f.role === role);
 
@@ -298,4 +303,69 @@ export default defineFragment({ id: ID, contributes: [command(Ping, async () => 
   expect((await p.build())?.state).toBe("ok");
   expect(await p.manifest()).toMatchObject({ id: "org.example.ping", version: "1.0.0" });
   expect(await p.files()).toEqual(["fragment.json", "runtime.js"]);
+});
+
+test("each build is a commit in a repository of its own, and only the newest stays", async () => {
+  const p = await project(SMALL);
+  await p.build();
+  const first = p.git("rev-parse", "HEAD").trim();
+  expect(p.git("log", "--format=%s", "--all").trim()).toBe(
+    "org.example.small 2.0.0, a development build",
+  );
+  // the same again is no new build
+  await p.ok(p.alice, Build, { project: "hello", full: true });
+  expect(p.git("rev-parse", "HEAD").trim()).toBe(first);
+
+  await p.write("client/client.tsx", "export const Small = () => <i>two</i>;\n");
+  await p.build();
+  expect(p.git("branch", "--format=%(refname:short)").trim()).toBe("builds/2");
+  expect(() => p.git("cat-file", "-e", first)).toThrow();
+  p.git("fsck", "--strict");
+  // no folder holds what is built, and an agent does not see the repository
+  const names = async (token: string) =>
+    (await p.ok<{ entries: { name: string }[] }>(token, ListFiles, { uri: PROJECT })).entries.map(
+      (e) => e.name,
+    );
+  expect(await names(p.alice)).not.toContain("build");
+  expect(await names(p.alice)).toContain(BUILDS_FOLDER);
+  expect(await names(p.agent)).not.toContain(BUILDS_FOLDER);
+});
+
+test("a stable version is made of committed sources, is tagged and names their commit", async () => {
+  const p = await project({
+    ...SMALL,
+    "package.json": JSON.stringify({
+      name: "@example/small",
+      version: "2.0.0",
+      dependencies: { "@statewalker/core.sdk": "^0.1.0" },
+    }),
+  });
+  const release = (token = p.alice) =>
+    p.run<{ source: string }>(token, Release, { project: "hello" });
+  expect((await release()).error).toMatch(/hello is no git repository.*only development builds/);
+  await p.ok(p.alice, Init, { project: PROJECT });
+  expect((await release()).error).toMatch(/^Commit the sources first: /);
+  const { id } = await p.ok<{ id: string }>(p.alice, Commit, { project: PROJECT, message: "One" });
+
+  const made = await release();
+  expect(made).toMatchObject({ value: { id: "org.example.small", version: "2.0.0", source: id } });
+  const tag = "org.example.small@2.0.0";
+  const stable = JSON.parse(p.git("show", `${tag}:fragment.json`)) as FragmentManifest;
+  expect(stable.source).toEqual({ repository: PROJECT, commit: id });
+  expect(p.git("show", `${tag}:runtime.js`)).toBe(await p.read("runtime.js"));
+  expect((await release()).error).toMatch(/there already/);
+  expect((await release(p.carol)).status).toBe(403);
+
+  // it stays, whatever is built after it
+  await p.write("client/client.tsx", "export const Small = () => <i>two</i>;\n");
+  await p.build();
+  expect((await release()).error).toMatch(/^Commit the sources first: client\/client.tsx/);
+  expect(JSON.parse(p.git("show", `${tag}:fragment.json`))).toEqual(stable);
+  p.git("fsck", "--strict");
+});
+
+test("a host that loads no code says so when a build is to run there", async () => {
+  const p = await project(SMALL);
+  expect((await p.run(p.bob, RunHere, { project: "hello" })).error).toMatch(/built with/);
+  expect(await p.ok(p.alice, ListProposals, {})).toEqual({ proposals: [] });
 });

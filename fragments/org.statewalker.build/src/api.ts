@@ -123,6 +123,10 @@ export interface BuildTarget {
   output: FilesApi;
   /** The output folder, relative to the project ("build"). */
   outputPath: string;
+  /** Another folder of the project, by its path in it, for a builder that writes something of its own
+   * there (a repository of builds): written, as the output is, where the build's starter may write.
+   * Not a source, so a hidden folder (`.name`). */
+  place(path: string): FilesApi;
 }
 
 /**

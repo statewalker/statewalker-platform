@@ -1,1 +1,6 @@
-{ "builder.title": "Fragment" }
+{
+  "builder.title": "Fragment",
+  "menus.run.org.statewalker.build-fragment/release": "Créer une version stable",
+  "menus.run.org.statewalker.build-fragment/run-here": "Exécuter dans cet espace de travail",
+  "run.reason": "Construit depuis le projet {project}"
+}
