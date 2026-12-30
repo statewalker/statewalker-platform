@@ -124,6 +124,7 @@ import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import {
   addBeside,
+  centreHasView,
   chosenFor,
   columnsTo,
   followMoves,
@@ -810,6 +811,7 @@ function Dock({
       else if (beside) spot.position = { referencePanel: beside.id, direction: "within" };
       revealAt(api, spot, dir);
       const half = halfOf(api, surfaceId, spot);
+      const first = !centreHasView(api);
       const added = addBeside(
         api,
         () =>
@@ -836,7 +838,8 @@ function Dock({
       const homePanel = homeId ? api.getPanel(homeId) : undefined;
       if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
         homePanel?.group.api.setSize({ width: homeWidth });
-      if (!spot.editor && zoneOf(added) === "main") columnsTo(api, dir);
+      // later, the columns are as wide as the person made them
+      if (first && !spot.editor && zoneOf(added) === "main") columnsTo(api, dir);
     }
     for (const panel of api.panels)
       if (!ids.includes(panel.id)) {

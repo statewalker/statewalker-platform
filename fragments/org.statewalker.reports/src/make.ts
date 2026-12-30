@@ -1,5 +1,5 @@
-// The work of a report's job, step by step (workflow.ts), each as the one who asked for it: what
-// they may not read is not there. Its documents are read through the build fragment's chain, as
+// The work of a report's job, step by step (workflow.ts), each with the rights of the one who asked
+// for it as they are then (`rightsOf`). Its documents are read through the build fragment's chain, as
 // the search and the sites read them; the facts are gathered with their exact words, which code
 // compares; the report is written from the facts alone, and each thing it says is judged by a
 // request that sees only the words it rests on.
@@ -55,42 +55,90 @@ async function isOurs(scope: Scope, uri: string): Promise<boolean> {
   return !!(await reportAt(scope, uri.replace(/\.csv$/, ".md")));
 }
 
-/** The documents of a collection as they are now, for a page at `to`: their fingerprint, and those
- * that can be read. */
-export async function documentsFor(scope: Scope, collection: string, to: string) {
-  const { workspace: ws, runtime } = scope;
-  const {
-    documents,
-    collection: found,
-    partial,
-  } = await runtime.run(ListDocuments, { collection });
+/** What the one a step or a command works for may do. A step's commands run as the runtime, for it
+ * holds no token of the job's starter (`StepScope.caller`): so every address it reads or writes is
+ * looked up here first. */
+export function rightsOf({ workspace: ws, caller }: Pick<Scope, "workspace" | "caller">) {
   const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+  const may = caller && access ? access.of({ caller }) : undefined;
+  const reads = (uri: string) => !may || may(uri) !== "hidden";
+  return {
+    reads,
+    /** Whether they, and all who may read `page`, may read `uri`: who reads the page reads the
+     * words it quotes. */
+    forPage: (uri: string, page: string) => reads(uri) && (access?.covers?.(uri, page) ?? true),
+    /** Throws what a command of theirs would. */
+    assert(uri: string, need: "read" | "write") {
+      if (caller) access?.assert(uri, need, { caller });
+    },
+  };
+}
+
+/** What was looked up already, for many collections or reports at once. */
+export interface Seen {
+  ours: Map<string, Promise<boolean>>;
+  hashes: Map<string, Promise<Map<string, string>>>;
+}
+export const nothingSeen = (): Seen => ({ ours: new Map(), hashes: new Map() });
+
+function once<T>(kept: Map<string, Promise<T>>, key: string, get: () => Promise<T>): Promise<T> {
+  let value = kept.get(key);
+  if (!value) {
+    value = get();
+    kept.set(key, value);
+  }
+  return value;
+}
+
+/** The documents of a collection as they are now, each with its text's fingerprint when it has any
+ * that can be read. */
+export async function documentsOf(scope: Scope, collection: string, seen = nothingSeen()) {
+  const { workspace: ws, runtime } = scope;
+  const rights = rightsOf(scope);
+  rights.assert(collection, "read");
+  const found = await runtime.run(ListDocuments, { collection });
   const products = ws.requireFor(Products, undefined);
-  const hashes = new Map<string, Map<string, string>>();
-  const taken: { uri: string; path: string }[] = [];
-  const marks: string[][] = [];
-  const left = { unread: 0, notForAll: 0, more: partial ? documents.length : 0 };
-  for (const { uri, path } of documents) {
-    if (await isOurs(scope, uri)) continue;
-    // whoever reads the page reads the words it quotes
-    if (access?.covers && !access.covers(uri, to)) {
-      left.notForAll++;
-      continue;
-    }
+  const all: { uri: string; path: string; hash?: string }[] = [];
+  for (const { uri, path } of found.documents) {
+    if (!rights.reads(uri) || (await once(seen.ours, uri, () => isOurs(scope, uri)))) continue;
     const at = placeOf(ws, uri);
-    let own = hashes.get(at.project);
-    if (!own) {
+    const own = await once(seen.hashes, at.project, async () => {
       await products.ready(at.project, [SPLIT]);
       const rows = await products.rows<PiecesRow>(at.project, PIECES);
-      own = new Map(rows.map((r) => [r.path, r.value.hash]));
-      hashes.set(at.project, own);
-    }
+      return new Map(rows.map((r) => [r.path, r.value.hash]));
+    });
     const hash = own.get(at.path);
-    marks.push([path, hash ?? ""]);
-    if (hash) taken.push({ uri, path });
-    else left.unread++;
+    all.push({ uri, path, ...(hash && { hash }) });
   }
-  return { title: found.title, documents: taken, sources: hashOf(JSON.stringify(marks)), left };
+  const { title } = found.collection;
+  return { title, all, more: found.partial ? found.documents.length : 0 };
+}
+
+/** Of a collection's documents, those a page at `to` may be made from: their fingerprint, and the
+ * ones that can be read. */
+export function documentsFor(
+  scope: Scope,
+  { all, more }: Pick<Awaited<ReturnType<typeof documentsOf>>, "all" | "more">,
+  to: string,
+) {
+  const rights = rightsOf(scope);
+  const known = all.filter(({ uri }) => rights.forPage(uri, to));
+  const documents = known.flatMap(({ uri, path, hash }) => (hash ? [{ uri, path }] : []));
+  return {
+    documents,
+    sources: hashOf(JSON.stringify(known.map(({ path, hash }) => [path, hash ?? ""]))),
+    left: {
+      unread: known.length - documents.length,
+      notForAll: all.length - known.length,
+      more,
+    },
+  };
+}
+
+/** The recipe of a job, when its starter may read it still. */
+async function recipeFor(scope: Scope, id: string) {
+  if (id.endsWith(RECIPE_SUFFIX)) rightsOf(scope).assert(id, "read");
+  return recipeWith(scope, id);
 }
 
 const piecesOf = async (ws: Workspace, uri: string): Promise<DocumentPiece[]> => {
@@ -161,7 +209,8 @@ const wanted = (title: string, instructions: string, about: string | undefined) 
 
 export const steps = {
   async begin(scope: StepScope, params: MakeParams): Promise<Begun> {
-    const { documents, sources, left } = await documentsFor(scope, params.collection, params.uri);
+    const found = await documentsOf(scope, params.collection);
+    const { documents, sources, left } = documentsFor(scope, found, params.uri);
     const sizes: number[][] = [];
     for (const { uri } of documents)
       sizes.push((await piecesOf(scope.workspace, uri)).map((p) => p.text.length));
@@ -177,11 +226,14 @@ export const steps = {
     { documents, batch, batches }: { documents: Begun["documents"]; batch: Batch; batches: number },
   ): Promise<Fact[]> {
     const { workspace: ws } = scope;
-    const recipe = await recipeWith(scope, params.recipe);
+    const recipe = await recipeFor(scope, params.recipe);
     const model = await modelOf(ws);
     const passages: { path: string; piece: DocumentPiece }[] = [];
+    const rights = rightsOf(scope);
     for (const { document, from, to } of batch) {
       const { uri, path } = documents[document] as Begun["documents"][number];
+      // the rules may have changed since the job began
+      if (!rights.forPage(uri, params.uri)) continue;
       for (const piece of (await piecesOf(ws, uri)).slice(from, to)) passages.push({ path, piece });
     }
     if (!passages.length) return [];
@@ -250,7 +302,7 @@ export const steps = {
 
   /** The report, from the facts alone. */
   async write(scope: StepScope, params: MakeParams, facts: Fact[]): Promise<Draft> {
-    const recipe = await recipeWith(scope, params.recipe);
+    const recipe = await recipeFor(scope, params.recipe);
     if (!facts.length) throw new Error("The documents say nothing for it");
     const { schema, how } = SCHEMAS[recipe.shape];
     const first = schema.required[0] as string;
@@ -327,7 +379,9 @@ export const steps = {
   ): Promise<Saved> {
     const { workspace: ws, runtime } = scope;
     const say = await sayIn(ws);
-    const recipe = await recipeWith(scope, params.recipe);
+    const recipe = await recipeFor(scope, params.recipe);
+    const rights = rightsOf(scope);
+    rights.assert(params.collection, "read");
     const { title } = await runtime
       .run(ListDocuments, { collection: params.collection })
       .then((r) => r.collection);
@@ -361,33 +415,53 @@ export const steps = {
       say,
     });
     if (!page) throw new Error("Nothing of what was written could be confirmed by the documents");
-    // a person may have written there since the job began
-    const uri = await freeFor(scope, params);
+    // a person may have written there since the job began, and the rules may have changed
+    const uri = await freeFor(scope, params, page.csv);
+    const addresses = new Map(begun.documents.map((d) => [d.path, d.uri]));
+    if (facts.some((f) => !rights.forPage(addresses.get(f.path) ?? "", uri)))
+      throw new Error("Not everyone who can read the page may read its documents any more");
+    rights.assert(uri, "write");
+    // the table first: the page tells of it, and a step that runs again finds both as its own
+    if (page.csv !== undefined) {
+      rights.assert(tableOf(uri), "write");
+      await runtime.run(WriteFile, { uri: tableOf(uri), text: page.csv });
+    }
     await runtime.run(WriteFile, { uri, text: page.text });
-    if (page.csv !== undefined)
-      await runtime.run(WriteFile, { uri: uri.replace(/\.md$/, ".csv"), text: page.csv });
     return { uri, statements: draft.units.length - out.size, leftOut: out.size };
   },
 };
 
+/** The CSV file beside a report's page. */
+export const tableOf = (uri: string) => uri.replace(/\.md$/, ".csv");
+
 /** Where a report of `params` can be written: its page, when nothing is there or the same report as
- * it was made; else the next free name beside it. */
+ * it was made; else the next free name beside it. `csv`: a table goes with it, whose file is not to
+ * be a person's either; its text, when it is known. */
 export async function freeFor(
   { runtime }: Pick<Scope, "runtime">,
   { uri, recipe, collection, about }: MakeParams,
+  csv?: string | true,
 ): Promise<string> {
+  const read = async (at: string) =>
+    (await runtime.run(StatFile, { uri: at })).exists
+      ? ((await runtime.run(ReadFile, { uri: at })).text ?? "")
+      : undefined;
   for (let n = 1; ; n++) {
     const at = n === 1 ? uri : uri.replace(/\.md$/, `-${n}.md`);
-    if (!(await runtime.run(StatFile, { uri: at })).exists) return at;
-    const { text } = await runtime.run(ReadFile, { uri: at });
-    const made = madeOf(text ?? "");
+    const page = await read(at);
+    const made = page === undefined ? undefined : madeOf(page);
     if (
-      made &&
-      !made.edited &&
-      made.recipe === recipe &&
-      made.collection === collection &&
-      made.about === about
+      page !== undefined &&
+      !(
+        made &&
+        !made.edited &&
+        made.recipe === recipe &&
+        made.collection === collection &&
+        made.about === about
+      )
     )
-      return at;
+      continue;
+    const table = csv === undefined ? undefined : await read(tableOf(at));
+    if (table === undefined || table === csv || hashOf(table) === made?.csv) return at;
   }
 }

@@ -77,8 +77,20 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
   const making = !!listed?.making.length;
   useEffect(() => {
     if (!making) return;
-    const timer = setInterval(() => void reload(), MAKING_MS);
-    return () => clearInterval(timer);
+    // the next question waits for the last answer
+    let timer: ReturnType<typeof setTimeout>;
+    let over = false;
+    const next = () => {
+      timer = setTimeout(async () => {
+        await reload();
+        if (!over) next();
+      }, MAKING_MS);
+    };
+    next();
+    return () => {
+      over = true;
+      clearTimeout(timer);
+    };
   }, [making, reload]);
 
   const start = async (command: { id: string }, input: object) => {

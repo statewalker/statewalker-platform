@@ -16,6 +16,8 @@ export interface Made {
   /** The fingerprints of its documents, and of its own text as it was written. */
   sources: string;
   text: string;
+  /** The fingerprint of its table's file, when it has one. */
+  csv?: string;
 }
 
 /** The line at the page's end that holds them: a definition no link uses, which every reader of
@@ -35,7 +37,7 @@ export function madeOf(text: string): (Made & { edited: boolean }) | undefined {
   } catch {
     return undefined;
   }
-  const { title, recipe, collection, about, made: when, sources, text: hash } = made;
+  const { title, recipe, collection, about, made: when, sources, text: hash, csv } = made;
   if (
     typeof title !== "string" ||
     typeof recipe !== "string" ||
@@ -53,6 +55,7 @@ export function madeOf(text: string): (Made & { edited: boolean }) | undefined {
     made: when,
     sources,
     text: hash,
+    ...(typeof csv === "string" && { csv }),
     edited: hashOf(page.replace(line, "").trim()) !== hash,
   };
 }
@@ -78,7 +81,7 @@ const shown = (fact: Fact) => {
 /** The page as it is saved. `at`: its project's address and its folder in it; a document of another
  * project is linked by its whole address. */
 export function pageOf(o: {
-  made: Omit<Made, "text">;
+  made: Omit<Made, "text" | "csv">;
   draft: Draft;
   failed: ReadonlySet<number>;
   facts: readonly Fact[];
@@ -130,8 +133,9 @@ export function pageOf(o: {
     sources.join("\n"),
     ...o.notes.map((note) => `*${escaped(note)}*`),
   ].join("\n\n");
+  const table = csv === undefined ? {} : { csv: hashOf(csv) };
   return {
-    text: `${text}\n\n${lineOf({ ...o.made, text: hashOf(text.trim()) })}\n`,
+    text: `${text}\n\n${lineOf({ ...o.made, text: hashOf(text.trim()), ...table })}\n`,
     ...(csv !== undefined && { csv }),
   };
 }
