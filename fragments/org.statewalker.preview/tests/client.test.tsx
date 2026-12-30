@@ -317,20 +317,6 @@ test("a failed build says so over the last good one, with its errors", async () 
   );
 });
 
-test("a file's own page starts there, without the preview's bar", async () => {
-  setOpener(async (name) => ({
-    name,
-    origin: `http://ps-${name}.localhost`,
-    url: (p = "/") => `http://ps-${name}.localhost${p}`,
-    close: async () => {},
-  }));
-  const { props } = clientWith("preview-page", { ...model("pv-9"), only: "/notes/a.html" });
-  render(<PreviewPanel {...props} />);
-  const frame = (await screen.findByTitle("web")) as HTMLIFrameElement;
-  expect(frame.src).toBe("http://ps-pv-9.localhost/notes/a.html");
-  expect(screen.getByLabelText("Reload").closest(".hidden")).toBeTruthy();
-});
-
 test("a page that a fragment answers: asked as this member, loaded again with each version", async () => {
   const { frame, asked, tell, move, origin, handler } = await previewed("page", {
     built: false,
@@ -367,4 +353,74 @@ test("a page that a fragment answers: asked as this member, loaded again with ea
   await move({ page: { fragment: "org.x", file: "f", version: "", problem: "Not built" } });
   expect(screen.getByText("Not built")).toBeTruthy();
   expect(screen.queryByTitle("web")).toBeNull();
+});
+
+test("a built page asks the fragment that answers for the project for what the output has not", async () => {
+  const { frame, asked, tell, move, origin, handler } = await previewed(
+    "both",
+    { page: { fragment: "org.x", file: `${WEB}/api.ts`, version: "a" } },
+    { [`${WEB}/build/index.html`]: "<p>built</p>" },
+  );
+  const request = vi.fn(async (_fragment: string, path: string, init: object) => {
+    const query = Object.fromEntries(new URLSearchParams(path.split("?")[1]));
+    const got = pageRequest({ path: "page", query, ...init } as never);
+    const body = new TextEncoder().encode(`${got?.method} ${got?.url}`);
+    return new Response(pageAnswer({ status: 200, headers: [], body }).body as BodyInit);
+  });
+  start({
+    request,
+    content: {
+      read: async (uri: string) =>
+        uri === `${WEB}/build/index.html` ? new TextEncoder().encode("<p>built</p>") : undefined,
+    },
+  } as never);
+  const says = async (path: string, init?: RequestInit) =>
+    (await handler()(new Request(`${origin}${path}`, init))).text();
+  expect(await says("/")).toContain("<p>built</p>");
+  expect(request).not.toHaveBeenCalled();
+  expect(await says("/api/rows?n=1")).toBe(`GET ${origin}/api/rows?n=1`);
+  // what sends something is the fragment's, at any address
+  expect(await says("/", { method: "POST", body: "x" })).toBe(`POST ${origin}/`);
+  // another version of either loads the page again
+  for (const next of [
+    { version: 2 },
+    { page: { fragment: "org.x", file: `${WEB}/api.ts`, version: "b" } },
+  ]) {
+    await tell({ kind: "start", path: "/" });
+    await move(next);
+  }
+  expect(asked.mock.calls).toEqual(Array(2).fill([{ [MESSAGE]: { do: "reload" } }, origin]));
+  // while it can't answer, the output still shows
+  await move({ page: { fragment: "org.x", file: "f", version: "", problem: "Not built" } });
+  expect(screen.queryByText("Not built")).toBeNull();
+  expect(frame()).toBeTruthy();
+  // an address with a file of its own is asked of that file
+  await move({
+    page: {
+      fragment: "org.x",
+      file: `${WEB}/api.ts`,
+      files: { "d/a b.json": `${WEB}/d/a b.json.ts` },
+      version: "a",
+    },
+  });
+  const askedFor = () =>
+    new URLSearchParams(String(request.mock.calls.at(-1)?.[1]).split("?")[1]).get("file");
+  await says("/d/a%20b.json");
+  expect(askedFor()).toBe(`${WEB}/d/a b.json.ts`);
+  await says("/d/other.json");
+  expect(askedFor()).toBe(`${WEB}/api.ts`);
+});
+
+test("a file's own page starts there, without the preview's bar", async () => {
+  setOpener(async (name) => ({
+    name,
+    origin: `http://ps-${name}.localhost`,
+    url: (p = "/") => `http://ps-${name}.localhost${p}`,
+    close: async () => {},
+  }));
+  const { props } = clientWith("preview-page", { ...model("pv-9"), only: "/notes/a.html" });
+  render(<PreviewPanel {...props} />);
+  const frame = (await screen.findByTitle("web")) as HTMLIFrameElement;
+  expect(frame.src).toBe("http://ps-pv-9.localhost/notes/a.html");
+  expect(screen.getByLabelText("Reload").closest(".hidden")).toBeTruthy();
 });

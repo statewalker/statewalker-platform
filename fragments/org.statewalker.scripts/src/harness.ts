@@ -3,7 +3,8 @@
 // its module loads), sends what the script writes to the console to the host as it comes, and turns
 // the answer and a thrown error into plain text.
 
-import { MAX_ANSWER, MAX_BODY, MAX_LINE, MAX_LINES } from "./api.js";
+import { MAX_ANSWER, MAX_BLOB, MAX_BODY, MAX_LINE, MAX_LOG, MOST_LINES } from "./api.js";
+import type { SourceAsk } from "./sources.js";
 import { STEPS_MODULE } from "./steps.js";
 
 export const HARNESS_MODULE = "harness.js";
@@ -20,6 +21,8 @@ export const located = (code: string): string =>
 export interface Outcome {
   /** What a page answered; `answer` then tells of it. */
   response?: ScriptResponse;
+  /** The data file it made; `answer` then tells of it. */
+  made?: Uint8Array;
   /** The answer as JSON; absent for none. */
   answer?: string;
   error?: {
@@ -45,7 +48,7 @@ export interface ScriptResponse {
 
 /** What a run may call of its host. */
 export interface RunCalls {
-  /** What it wrote, and how many lines past `MAX_LINES` it left out. */
+  /** What it wrote, and how many lines past the most a log may keep it left out. */
   log(lines: { at: number; level: string; text: string }[], dropped: number): Promise<void>;
   /** The project's data: its answer, or why it was refused. As values: an error thrown over RPC is
    * logged by the hosts it passes. */
@@ -59,7 +62,8 @@ export type Answered = { value: unknown } | { refused: string };
 export type PlatformAsk =
   | ["read" | "delete" | "list", path: string]
   | ["write", path: string, bytes: Uint8Array]
-  | ["run", command: string, input?: unknown];
+  | ["run", command: string, input?: unknown]
+  | ["source", name: string, ask: SourceAsk];
 
 /** The project's variables as a run gets them. */
 export interface Given {
@@ -79,13 +83,15 @@ export type DataAsk =
 
 /** The entrypoint's methods. */
 export interface Harness {
-  /** Calls the script with `input` (JSON), or with `request`, which it answers with a `Response`. */
+  /** Calls the script with `input` (JSON), or with `request`, which it answers with a `Response`.
+   * `makes`: what it answers is a data file. */
   run(
     file: string,
     input: string | undefined,
     calls: RunCalls,
     given: Given,
     request?: ScriptRequest,
+    makes?: boolean,
   ): Promise<Outcome>;
   /** Ends a run given up, where its steps are counted: its next step throws, and so does each
    * after it. */
@@ -171,6 +177,15 @@ const responseOf = async (value, file) => {
     answer: JSON.stringify({ status, type: value.headers.get("content-type") ?? undefined, bytes: body.length }),
   };
 };
+const isBytes = (value) => typeof value === "string" || value instanceof ArrayBuffer || ArrayBuffer.isView(value) || value instanceof Blob || value instanceof Response;
+const madeOf = async (value, file) => {
+  if (value === undefined) throw new Error(file + " answered nothing: what it answers is the data");
+  if (value instanceof Response && !value.ok) throw new Error(file + " answered a Response of status " + value.status);
+  const whole = value instanceof Response ? value : new Response(isBytes(value) ? value : JSON.stringify(value));
+  const made = new Uint8Array(await whole.arrayBuffer());
+  if (made.length > ${MAX_BLOB}) throw new Error("The data is too long: " + made.length + " bytes, at most ${MAX_BLOB}");
+  return { made, answer: JSON.stringify({ bytes: made.length }) };
+};
 /** What a script is given beside its input. A refusal is thrown anew here, at the script's place. */
 const contextOf = (calls, { values, withheld }) => {
   const asking = (to) => async (...what) => {
@@ -187,8 +202,7 @@ const contextOf = (calls, { values, withheld }) => {
   sql.batch = async (statements) =>
     await ask("batch", statements.map((s) => (typeof s === "string" ? [s] : s)));
   const bytesOf = async (value) => {
-    const known = typeof value === "string" || value instanceof ArrayBuffer || ArrayBuffer.isView(value) || value instanceof Blob || value instanceof Response;
-    if (!known) throw new Error("A blob or a file is a text, bytes, a Blob or a Response: use JSON.stringify for anything else");
+    if (!isBytes(value)) throw new Error("A blob or a file is a text, bytes, a Blob or a Response: use JSON.stringify for anything else");
     return new Uint8Array(await (value instanceof Response ? value : new Response(value)).arrayBuffer());
   };
   const blobs = {
@@ -200,7 +214,7 @@ const contextOf = (calls, { values, withheld }) => {
     delete: async (key) => await ask("deleteBlob", key),
     list: async (prefix) => await ask("blobs", prefix),
   };
-  const files = {
+  const filesBy = (act) => ({
     read: async (path) => {
       const bytes = await act("read", path);
       return bytes ? new Response(bytes) : undefined;
@@ -208,7 +222,27 @@ const contextOf = (calls, { values, withheld }) => {
     write: async (path, value) => void (await act("write", path, await bytesOf(value))),
     delete: async (path) => await act("delete", path),
     list: async (folder = "") => await act("list", folder),
+  });
+  const files = filesBy(act);
+  const sourceOf = (name) => {
+    const on = (...what) => act("source", name, what);
+    return {
+      ...filesBy(on),
+      // each part is a value, marked as the database marks one
+      sql: async (statement, ...values) =>
+        await on("sql", typeof statement === "string" ? statement : [...statement], values),
+      fetch: async (path = "", init = {}) => {
+        const { method, headers, body } = new Request("http://source/", init);
+        const { status, headers: told, body: bytes } = await on("fetch", {
+          url: String(path), method, headers: [...headers],
+          ...(body && { body: new Uint8Array(await new Response(body).arrayBuffer()) }),
+        });
+        const none = method === "HEAD" || [101, 204, 205, 304].includes(status);
+        return new Response(none ? null : bytes, { status, headers: told });
+      },
+    };
   };
+  const sources = new Proxy({}, { get: (_, name) => (typeof name === "string" ? sourceOf(name) : undefined) });
   const call = async (command, input) => await act("run", command, input);
   const vars = { ...values };
   for (const name of withheld)
@@ -217,17 +251,18 @@ const contextOf = (calls, { values, withheld }) => {
         throw new Error("The secret " + name + " is given only to a script whose files write its name");
       },
     });
-  return { sql, blobs, files, call, vars: Object.freeze(vars) };
+  return { sql, blobs, files, call, vars: Object.freeze(vars), sources };
 };
 export default class extends WorkerEntrypoint {
   end() {
     end();
   }
-  async run(file, input, calls, given, request) {
+  async run(file, input, calls, given, request, makes) {
     reset();
     hide = hiding(given);
     const lines = [];
     let written = 0;
+    let size = 0;
     let dropped = 0;
     let sending;
     // what the host did not take is lost, and the run goes on
@@ -240,13 +275,17 @@ export default class extends WorkerEntrypoint {
       while (lines.length || dropped) {
         const more = dropped;
         dropped = 0;
-        await tell(lines.splice(0), more);
+        // by parts that a message holds
+        await tell(lines.splice(0, 500), more);
       }
       sending = undefined;
     };
     write = (level, line) => {
-      if (written++ < ${MAX_LINES}) lines.push({ at: Date.now(), level, text: short(hide(line), ${MAX_LINE}) });
-      else dropped++;
+      const text = written++ < ${MOST_LINES} && size < ${MAX_LOG} && short(hide(line), ${MAX_LINE});
+      if (typeof text === "string") {
+        size += text.length;
+        lines.push({ at: Date.now(), level, text });
+      } else dropped++;
       sending ??= send();
     };
     let outcome;
@@ -259,7 +298,10 @@ export default class extends WorkerEntrypoint {
       if (request) {
         const { url, ...init } = request;
         outcome = await responseOf(await script(new Request(url, init), contextOf(calls, given)), file);
-      } else outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input), contextOf(calls, given)));
+      } else {
+        const answer = await script(input === undefined ? undefined : JSON.parse(input), contextOf(calls, given));
+        outcome = await (makes ? madeOf(answer, file) : answerOf(answer));
+      }
     } catch (e) {
       outcome = { error: errorOf(e, placed) };
     }

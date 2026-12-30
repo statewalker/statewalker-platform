@@ -197,6 +197,31 @@ test("an agent held to a collection finds and reads its documents alone", async 
   expect((await run(ReadFile, { uri: `${N}/plan.md` })).value?.text || "").toBe("");
 }, 60_000);
 
+test("an agent held to a whole project can't choose there what it is held to", async () => {
+  const { app, c } = await start();
+  const { uri, files } = await c.makeCollection({ title: "My Papers", files: ["notes"] });
+  const token = withinFiles(asAgent(await app.host.login("alice"), "assistant"), [
+    ...files,
+    `!**/*${api.SUFFIX}`,
+  ]);
+  const run = async (command: { id: string }, args: object) => {
+    const res = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: app.runtime, args: [command.id, args] }),
+      }),
+    );
+    return res.ok;
+  };
+  const wider = JSON.stringify({ title: "My Papers", files: ["notes", "work"] });
+  expect(await run(WriteFile, { uri: `${N}/new.md`, text: "x" })).toBe(true);
+  expect(await run(api.ChangeCollection, { collection: uri, add: ["work"] })).toBe(false);
+  expect(await run(WriteFile, { uri, text: wider })).toBe(false);
+  expect(await run(Delete, { uri })).toBe(false);
+  expect((await c.getCollection({ collection: uri })).files).toEqual(["notes"]);
+}, 60_000);
+
 test("its file opens as its documents, and a change of it reaches the view", async () => {
   const { app, c } = await start();
   await c.makeCollection({ title: "My Papers", files: ["notes/papers"] });

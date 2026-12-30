@@ -32,6 +32,28 @@ test("a schema keeps what describes values, not patterns nor what is unknown", (
   expect(cleanSchema(undefined)).toEqual({ type: "object" });
 });
 
+test("nothing that a model's provider refuses, which would end every turn", () => {
+  const properties = { id: { type: "string" }, list: { type: "array", items: [{}, {}] } };
+  const either = [{ required: ["id"] }, { required: ["list"] }];
+  expect(cleanSchema({ type: "object", properties, oneOf: either, enum: [{}] })).toEqual({
+    type: "object",
+    properties: { id: { type: "string" }, list: { type: "array", items: {} } },
+  });
+  expect(
+    cleanSchema({
+      type: "object",
+      description: "A query.",
+      properties: { $filter: { type: "string" }, top: { type: "integer" } },
+      required: ["$filter"],
+      additionalProperties: false,
+    }),
+  ).toEqual({
+    type: "object",
+    description: "A query. Properties: $filter, top",
+    additionalProperties: true,
+  });
+});
+
 test("references: a local one in its place, one to itself or to elsewhere any value", () => {
   const cleaned = cleanSchema({
     type: "object",

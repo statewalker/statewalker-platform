@@ -20,6 +20,8 @@
 @source "../../../fragments/org.statewalker.office/client";
 @source "../../../fragments/org.statewalker.pdf/src";
 @source "../../../fragments/org.statewalker.pdf/client";
+@source "../../../fragments/org.statewalker.reports/src";
+@source "../../../fragments/org.statewalker.reports/client";
 @source "../../../fragments/org.statewalker.search/src";
 @source "../../../fragments/org.statewalker.search/client";
 @source "../../../fragments/org.statewalker.sites/src";

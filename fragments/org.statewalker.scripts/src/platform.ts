@@ -14,10 +14,11 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
-import { MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./api.js";
+import { type Connection, MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./api.js";
 import { isGrantable, mayWrite, namesOf, type ScriptGrant } from "./grant.js";
 import type { Answered, PlatformAsk } from "./harness.js";
-import { Building, projectKey } from "./scripts.js";
+import { Building } from "./scripts.js";
+import { askSource, notOf, type SourceAsk } from "./sources.js";
 
 /** The commands that scripts may be granted here. */
 export function offeredCommands({ registry }: Workspace): OfferedCommand[] {
@@ -39,20 +40,56 @@ function shownTo({ workspace }: Ctx, project: string, names: string[]) {
   return workspace.resource(uri);
 }
 
+type Entry = { name: string; path: string; folder: boolean; size?: number };
+
+/** What a source's name stands for, and its key. */
+export interface Asked {
+  to?: Connection;
+  key?: string;
+}
+
+/** What a script does in a folder that is a source of the project: an administrator chose it, so no
+ * path rule narrows it further. */
+async function inFolder(
+  { workspace }: Ctx,
+  name: string,
+  { uri, writes }: Extract<Connection, { kind: "folder" }>,
+  ask: SourceAsk,
+) {
+  const [what, path] = ask;
+  if (what === "fetch" || what === "sql") throw notOf(name, "folder", what);
+  const names = namesOf(path);
+  const target = workspace.resource(names.length ? childUri(uri, names.join("/")) : uri);
+  if (what === "list") return entriesOf(target, names, () => true);
+  if (!names.length) throw new Error("This is the source's folder, not a file");
+  if (what !== "read" && !writes)
+    throw new Error(`The source "${name}" is only read: an administrator lets scripts write in it`);
+  return onFile(target.require(FileContent), path as string, what, ask[2]);
+}
+
 async function list(ctx: Ctx, project: string, names: string[]) {
-  const folder = shownTo(ctx, project, names);
+  const shown = (path: string) =>
+    !ctx.workspace.require(Access).hides?.(childUri(project, path), project);
+  return entriesOf(shownTo(ctx, project, names), names, shown);
+}
+
+async function entriesOf(
+  folder: ReturnType<Workspace["resource"]>,
+  names: string[],
+  shown: (path: string) => boolean,
+): Promise<Entry[]> {
   const { files } = folder.mount.require(ProjectFiles);
-  const found: { name: string; path: string; folder: boolean; size?: number }[] = [];
+  const found: Entry[] = [];
   for await (const entry of files.list(`/${folder.path}`)) {
     const { name, kind } = entry;
     const size = entry.kind === "file" ? entry.size : undefined;
     if (name.startsWith(".")) continue;
-    const path = [...names, name];
-    if (ctx.workspace.require(Access).hides?.(childUri(project, path.join("/")), project)) continue;
+    const path = [...names, name].join("/");
+    if (!shown(path)) continue;
     const isFolder = kind === "directory";
     found.push({
       name,
-      path: path.join("/"),
+      path,
       folder: isFolder,
       ...(!isFolder && size !== undefined && { size }),
     });
@@ -61,7 +98,21 @@ async function list(ctx: Ctx, project: string, names: string[]) {
   return found.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-async function perform(ctx: Ctx, project: string, grant: ScriptGrant, ask: PlatformAsk) {
+async function perform(
+  ctx: Ctx,
+  project: string,
+  grant: ScriptGrant,
+  ask: PlatformAsk,
+  { to, key }: Asked = {},
+) {
+  if (ask[0] === "source") {
+    const [, name, its] = ask;
+    if (!to)
+      throw new Error(
+        `The source "${name}" is not connected: an administrator connects it, in the view of the variables and the grant`,
+      );
+    return to.kind === "folder" ? inFolder(ctx, name, to, its) : askSource(name, to, key, its);
+  }
   const [what, target] = ask;
   if (what === "run") {
     const command = ctx.workspace.registry.command(target);
@@ -87,10 +138,21 @@ async function perform(ctx: Ctx, project: string, grant: ScriptGrant, ask: Platf
         : `"${target}" can't be written: the scripts of this project write in "${grant.folder}" alone`,
     );
   const content = shownTo(ctx, project, names).require(FileContent);
+  return onFile(content, target, what, ask[2]);
+}
+
+/** Reads, writes or deletes one file, for a script that may. */
+async function onFile(
+  content: FileContent,
+  target: string,
+  what: "read" | "write" | "delete",
+  bytes: unknown,
+) {
   if (what === "write") {
-    if (ask[2].length > MAX_BLOB)
+    if (!(bytes instanceof Uint8Array)) throw new Error("A file is written as bytes");
+    if (bytes.length > MAX_BLOB)
       throw new Error(`A file that a script writes has at most ${MAX_BLOB / 1_000_000} MB`);
-    return content.write(ask[2]);
+    return content.write(bytes);
   }
   if (what === "delete") return content.remove();
   const stats = await content.files.stats(content.path);
@@ -106,17 +168,21 @@ export async function act(
   uri: string,
   grant: ScriptGrant,
   ask: PlatformAsk,
+  source?: Asked,
 ): Promise<Answered> {
   try {
-    return { value: await perform(ctx, uri, grant, ask) };
+    return { value: await perform(ctx, uri, grant, ask, source) };
   } catch (e) {
     return { refused: String((e as Error)?.message ?? e) };
   }
 }
 
 /** Where the owner's vault keeps the secret `name` of the project at `uri`. */
-export const secretKey = async (uri: string, name: string): Promise<string> =>
-  `scripts/${await projectKey(uri)}/${name}`;
+export const secretKey = async (
+  { workspace }: Pick<Ctx, "workspace">,
+  uri: string,
+  name: string,
+): Promise<string> => `scripts/${await workspace.requireFor(Building, undefined).key(uri)}/${name}`;
 
 /** How long a run that nobody waits for lets the owner's page ask for the vault's password. */
 const PATIENCE = 5000;
@@ -130,7 +196,7 @@ export async function secretsOf(
   quick: boolean,
 ): Promise<{ values: Record<string, string> } | { locked: string }> {
   const keys = await Promise.all(
-    names.map(async (name) => [name, vaultRef(await secretKey(uri, name))] as const),
+    names.map(async (name) => [name, vaultRef(await secretKey(ctx, uri, name))] as const),
   );
   const filled = ctx.workspace.require(Vault).fill(Object.fromEntries(keys));
   let timer: ReturnType<typeof setTimeout> | undefined;

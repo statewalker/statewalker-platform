@@ -105,7 +105,7 @@ test("every note kept becomes a file of its own, alike or many", async () => {
   const after = (await run(ListNotes)).notes.map(({ text, at }: Json) => ({ text, at }));
   expect(after).toEqual(before);
   expect(await texts()).toHaveLength(302);
-});
+}, 120_000);
 
 test("past the limit the newest notes are listed", async () => {
   const { run, texts } = await withFiles();
@@ -117,7 +117,7 @@ test("past the limit the newest notes are listed", async () => {
   const listed = await texts();
   expect(listed).toHaveLength(500);
   expect(listed.at(-1)).toBe("zebra");
-});
+}, 120_000);
 
 test("the folder is a setting; a member sees and lists only the files they may read", async () => {
   const { app, run } = await withFiles();

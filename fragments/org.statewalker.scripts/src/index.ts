@@ -12,18 +12,21 @@ import {
   settingsGroup,
   Views,
 } from "@statewalker/core.sdk";
-import { Build, Builder } from "@statewalker/fragment.build/api";
+import { AgentPlugin } from "@statewalker/fragment.assistant/api";
+import { Build, Builder, ProblemSource } from "@statewalker/fragment.build/api";
 import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
 import { PreviewSource } from "@statewalker/fragment.preview/api";
-import { Nature, ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
+import { FileMoves, Nature, ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import { accessViews } from "./access-view.js";
 import {
   ACCESS_PANEL,
   DATA_PANEL,
-  DEFAULT_SECONDS,
+  DEFAULT_LIMITS,
   ID,
+  type Limits,
+  ReadGuide,
   SCRIPTS_PANEL,
   Scripts,
   type ScriptsApi,
@@ -32,9 +35,12 @@ import { commands } from "./commands.js";
 import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
 import { ASKED, answerAsked, following } from "./following.js";
-import { previewSource } from "./page.js";
+import { INSTRUCTIONS } from "./guide.js";
+import { scriptsHelp } from "./help.js";
+import { followMoves } from "./moves.js";
+import { notMade, previewSource } from "./page.js";
 import { pipeline } from "./pipeline.js";
-import { Building, type BuildingApi, dataKey, deployOf, projectKey } from "./scripts.js";
+import { Building, type BuildingApi, dataKey, deployOf } from "./scripts.js";
 import type { server } from "./server.js";
 import { counting, views } from "./views.js";
 
@@ -43,11 +49,32 @@ import { counting, views } from "./views.js";
 const BUILDER = { id: ID, title: "Scripts", version: "1" };
 const NATURE = { id: ID, title: "Scripts", fragments: ["org.statewalker.build", ID] };
 
-const TIMES = [
-  { value: "10", label: "10 s" },
-  { value: String(DEFAULT_SECONDS), label: "1 min" },
-  { value: "300", label: "5 min" },
+/** The settings: one for each limit. */
+const LIMITS: { key: keyof Limits; title: string; choices: Record<string, string> }[] = [
+  {
+    key: "seconds",
+    title: "Longest run of a script",
+    choices: { 10: "10 s", 60: "1 min", 300: "5 min" },
+  },
+  {
+    key: "minutes",
+    title: "Least time between two scheduled runs of a script",
+    choices: { 1: "1 min", 5: "5 min", 15: "15 min", 60: "1 h" },
+  },
+  {
+    key: "lines",
+    title: "Longest log of a run",
+    choices: { 200: "200 lines", 1000: "1000 lines", 5000: "5000 lines" },
+  },
+  {
+    key: "days",
+    title: "Runs are kept for",
+    choices: { 3: "3 days", 10: "10 days", 30: "30 days" },
+  },
 ];
+const SETTINGS = Object.fromEntries(
+  Object.entries(DEFAULT_LIMITS).map(([key, value]) => [key, String(value)]),
+);
 
 export default defineFragment({
   id: ID,
@@ -58,7 +85,7 @@ export default defineFragment({
   // the project's files, while its server part bundles them; its schedules, when one is
   // due; its page, when someone asks for it; what a run asks of the platform
   answer: (op, args) => (ASKED.includes(op) ? answerAsked(op, args) : answerLent(op, args)),
-  settings: { seconds: String(DEFAULT_SECONDS) },
+  settings: SETTINGS,
   start: (scope, f) => {
     const stops = [
       counting(scope.workspace, (hear) => f.on(hear)),
@@ -71,29 +98,34 @@ export default defineFragment({
   },
   contributes: [
     adapter<ScriptsApi, typeof server>(Scripts, (f) => ({
-      of: async (uri) => f.instance(await projectKey(uri)).server,
-      data: async (uri) => f.instance(dataKey(await projectKey(uri))).server,
-      erase: async (uri) => f.server.eraseOf(dataKey(await projectKey(uri))),
+      of: async (uri) => f.instance(await f.server.keyOf(uri)).server,
+      data: async (uri) => f.instance(dataKey(await f.server.keyOf(uri))).server,
+      erase: async (uri) => f.server.eraseOf(dataKey(await f.server.keyOf(uri))),
+      copy: (from, to) => f.server.copyOf(from, to),
     })),
     // a build is the runtime's own work
     adapter<BuildingApi, typeof server>(Building, (f) => {
       const runtime = f.asRuntime();
+      const key = (uri: string) => runtime.server.keyOf(uri);
+      const of = async (uri: string) => runtime.instance(await key(uri)).server;
       return {
         storage: instanceStorage(runtime),
+        key,
+        moved: (folders, projects) => runtime.server.moved(folders, projects),
         build: (uri, deploy) => async (files, scripts) => {
-          const { server } = runtime.instance(await projectKey(uri));
+          const server = await of(uri);
           const how = await deploy();
           return lend(files, (token) => server.build(uri, token, scripts, how));
         },
-        versions: async (uri) => runtime.instance(await projectKey(uri)).server.versions(),
-        follow: async (uri, now) => runtime.instance(await projectKey(uri)).server.follow(uri, now),
-        told: async (uri, file) => runtime.instance(await projectKey(uri)).server.told(file),
-        wait: async (uri, run) => runtime.instance(await projectKey(uri)).server.wait(run),
-        state: async (uri) => runtime.instance(await projectKey(uri)).server.state(),
-        resume: async (uri) => runtime.instance(await projectKey(uri)).server.resumeNow(),
-        toldWaiting: async (uri) => runtime.instance(await projectKey(uri)).server.toldWaiting(),
-        committed: async (uri, version, commit) =>
-          runtime.instance(await projectKey(uri)).server.committed(version, commit),
+        notMade: async (uri) => (await of(uri)).notMade(),
+        versions: async (uri) => (await of(uri)).versions(),
+        follow: async (uri, now) => (await of(uri)).follow(uri, now),
+        told: async (uri, file) => (await of(uri)).told(file),
+        wait: async (uri, run) => (await of(uri)).wait(run),
+        state: async (uri) => (await of(uri)).state(),
+        resume: async (uri) => (await of(uri)).resumeNow(),
+        toldWaiting: async (uri) => (await of(uri)).toldWaiting(),
+        committed: async (uri, version, commit) => (await of(uri)).committed(version, commit),
       };
     }),
     provide(Builder, {
@@ -113,22 +145,35 @@ export default defineFragment({
         };
       },
     }),
+    provide(FileMoves, { level: "workspace", create: () => followMoves }),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => scriptsHelp }) }),
     provide(Nature, { level: "workspace", facts: NATURE, create: () => NATURE }),
+    provide(ProblemSource, {
+      level: "workspace",
+      create: (workspace) => ({ problems: (uri) => notMade(workspace, uri) }),
+    }),
     provide(PreviewSource, {
       level: "workspace",
       create: (workspace) => previewSource({ workspace }),
+    }),
+    // where agents work: how they come to write scripts
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: () => ({ name: "scripts", instructions: INSTRUCTIONS, tools: [ReadGuide.id] }),
     }),
     ...commands(),
     ...views(),
     ...dataViews(),
     ...accessViews(),
     settingsGroup({ id: "scripts", title: "Scripts", icon: "square-terminal", order: 52 }),
-    setting({
-      key: "seconds",
-      group: "scripts",
-      title: "Longest run of a script",
-      type: "choice",
-      choices: TIMES,
-    }),
+    ...LIMITS.map(({ key, title, choices }) =>
+      setting({
+        key,
+        group: "scripts",
+        title,
+        type: "choice",
+        choices: Object.entries(choices).map(([value, label]) => ({ value, label })),
+      }),
+    ),
   ],
 });

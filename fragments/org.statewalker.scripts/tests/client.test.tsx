@@ -176,6 +176,21 @@ test("the project's page: a script made it, opened, and taken away; a request na
   expect(last()).toContain('"on":false');
 });
 
+test("a script that makes a data file says which, how old it is, and that it failed since", () => {
+  const its = (makes: object) => ({
+    ...model,
+    scripts: [{ file: "a.ts", uri: `${SITE}/a.ts`, makes: { path: "d/a.json", ...makes } }],
+  });
+  draw(its({ failed: false }));
+  expect(screen.getByText(/What it returns is d\/a\.json/)).toBeTruthy();
+  expect(screen.getByText(/^Not made yet/)).toBeTruthy();
+  expect(screen.queryByText("Page")).toBeNull();
+  document.body.innerHTML = "";
+  draw(its({ at: 1000, bytes: 12, failed: true }));
+  expect(screen.getByText(/, 12 bytes\./)).toBeTruthy();
+  expect(screen.getByText(/^Its last run failed/)).toBeTruthy();
+});
+
 const kept = {
   labels: TEXTS,
   projects: model.projects,
@@ -246,7 +261,7 @@ test("the variables and the grant: a secret is typed unseen, set, and forgotten 
 
   const save = screen.getByText("Save the grant") as HTMLButtonElement;
   expect(save.disabled).toBe(true);
-  fireEvent.click(screen.getByLabelText(/^Add/));
+  fireEvent.click(screen.getByLabelText(/^Add ?a\.b/));
   fireEvent.click(save);
   expect(last()).toContain('"folder":"out","commands":["a.b/list","a.b/add"]');
 });
@@ -259,4 +274,55 @@ test("who is no administrator sees the grant, and changes variables alone", () =
   document.body.innerHTML = "";
   draw(Object.fromEntries(Object.keys(access).map((key) => [key, null])), AccessPanel);
   expect(screen.getByText(/^No project with scripts/)).toBeTruthy();
+});
+
+test("data that is empty is taken from another project, the one picked", () => {
+  const projects = ["tools", "a", "b"].map((name) => ({ uri: `resource://w/${name}`, name }));
+  const run = draw({ ...kept, projects, tables: [], blobs: [], answer: null }, DataPanel);
+  fireEvent.change(screen.getByLabelText("Copy from"), { target: { value: "resource://w/b" } });
+  fireEvent.click(screen.getByText("Copy the data"));
+  expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"from":"resource://w/b"');
+});
+
+test("with no project, one is made from here", () => {
+  const run = draw({ ...model, project: "", projects: [], scripts: [], run: null, runs: [] });
+  fireEvent.click(screen.getByText("New Scripts project…"));
+  expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"create"');
+});
+
+test("the data sources: an administrator connects one, its key unseen; others see the names", () => {
+  const sources = [
+    {
+      name: "media",
+      kind: "folder",
+      connected: true,
+      to: { kind: "folder", uri: "resource://m", writes: false },
+    },
+    { name: "shop", kind: "database", connected: false },
+  ];
+  const run = draw({ ...access, sources }, AccessPanel);
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  expect(screen.getByText("resource://m")).toBeTruthy();
+  expect(screen.getByText("Not connected here")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Remove: shop"));
+  expect(last()).toContain('"disconnect"');
+  type("Name of the source", "weather");
+  type("Address", "https://api.example.org");
+  const key = () => screen.getByLabelText("Key, kept in the owner's vault") as HTMLInputElement;
+  expect(key().type).toBe("password");
+  type("Key, kept in the owner's vault", "k3y");
+  fireEvent.click(screen.getByText("Connect"));
+  expect(last()).toContain('"connect"');
+  expect(last()).toContain('"key":"k3y"');
+  expect(key().value).toBe("");
+  // Postgres has its address in its connection string
+  type("Kind", "database");
+  type("Protocol", "postgres");
+  expect(screen.queryByLabelText("Address")).toBeNull();
+  document.body.innerHTML = "";
+  draw({ ...access, sources, grants: false }, AccessPanel);
+  expect(screen.queryByText("Connect")).toBeNull();
+  expect(screen.getByText("media")).toBeTruthy();
 });

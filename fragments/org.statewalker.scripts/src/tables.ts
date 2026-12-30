@@ -8,6 +8,7 @@ interface Sql {
 const LATER = [
   ["scheduled", "integer not null default 0"],
   ["request", "text"],
+  ["agent", "text"],
 ];
 
 /** Makes them where they are not there yet, and brings those of an earlier version up to date. */

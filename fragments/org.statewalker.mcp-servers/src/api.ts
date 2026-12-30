@@ -1,6 +1,6 @@
 // The MCP servers fragment's public contract: outside MCP servers whose tools the application's
 // agents use. The owner adds one for everyone, a member one for themselves alone. Each tool of a
-// server is a command of this fragment while the application runs (`<id>/<server>-<tool>`): agents
+// server is a command of this fragment while the application runs (`<id>/<server>--<tool>`): agents
 // find it and call it as any command, under the user's Allow, Ask, Block. None of the commands
 // below is an agent's: which servers there are is people's to say.
 

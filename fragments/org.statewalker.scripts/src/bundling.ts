@@ -17,6 +17,7 @@ import {
 } from "@statewalker/webrun-bundler";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { ID } from "./api.js";
+import { namesOf } from "./grant.js";
 import { SCRIPTS_MODULE } from "./harness.js";
 
 /** The version of each package chosen, by `<name>@<range asked>`. */
@@ -88,42 +89,79 @@ const pinned = (store: PackageStore, pins: Pins, used: Pins): PackageStore => ({
   },
 });
 
-/** The names in capitals that each script's own files write, by script: the variables it may use. */
+/** The names that each script's own files write, by script: the variables it may use, in capitals,
+ * and with data sources the names of those. */
 export type Words = Record<string, string[]>;
 
 type Imports = Record<string, { imports: { path: string }[] }>;
 const OWN = "webrun:~/";
 
-/** The words of `scripts`, whose files and imports are `inputs` (esbuild's metafile). */
-async function wordsOf(
+/** Whether a file of esbuild's metafile is the project's own, not a package's. */
+const isOwn = (path: string) => path.startsWith(OWN) && !path.includes("/node_modules/");
+
+/** The imports of files closed to scripts, as they are when a script reads them (`namesOf`): what is
+ * bundled, a script answers as it likes. */
+function closedOf(inputs: Imports): Problem[] {
+  return Object.entries(inputs).flatMap(([from, { imports }]) => {
+    if (!isOwn(from) || from === `${OWN}${ENTRY.slice(1)}`) return [];
+    return imports.flatMap(({ path }) => {
+      if (!isOwn(path)) return [];
+      try {
+        namesOf(path.slice(OWN.length));
+        return [];
+      } catch (e) {
+        const message = (e as Error).message;
+        return [{ builder: ID, path: from.slice(OWN.length), severity: "error" as const, message }];
+      }
+    });
+  });
+}
+
+/** What each script's own files are now, by script: another text, another code. */
+export type Codes = Record<string, string>;
+
+export const hashOf = async (text: string): Promise<string> =>
+  [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+    .slice(0, 6)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+/** The words and the codes of `scripts`, whose files and imports are `inputs` (esbuild's metafile). */
+async function readScripts(
   files: FilesApi,
   scripts: readonly string[],
   inputs: Imports,
-): Promise<Words> {
-  const own = (path: string) => path.startsWith(OWN) && !path.includes("/node_modules/");
-  const texts = new Map<string, Promise<string[]>>();
-  const inFile = (path: string) => {
+  pins: Pins,
+): Promise<{ words: Words; codes: Codes }> {
+  const texts = new Map<string, Promise<string>>();
+  const textOf = (path: string) => {
     const known =
-      texts.get(path) ??
-      readText(files, `/${path.slice(OWN.length)}`).then(
-        (t) => t?.match(/\b[A-Z][A-Z0-9_]*\b/g) ?? [],
-      );
+      texts.get(path) ?? readText(files, `/${path.slice(OWN.length)}`).then((t) => t ?? "");
     texts.set(path, known);
     return known;
   };
   const words: Words = {};
+  const codes: Codes = {};
   for (const script of scripts) {
     const reached = new Set([`${OWN}${script}`]);
     for (const path of reached)
-      for (const { path: next } of inputs[path]?.imports ?? []) if (own(next)) reached.add(next);
-    words[script] = [...new Set((await Promise.all([...reached].map(inFile))).flat())];
+      for (const { path: next } of inputs[path]?.imports ?? []) if (isOwn(next)) reached.add(next);
+    const its = await Promise.all(
+      [...reached].sort().map(async (path) => [path, await textOf(path)] as const),
+    );
+    // where its files say "sources", every name may be one's
+    const names = its.some(([, t]) => /\bsources\b/.test(t))
+      ? /\b[A-Za-z]\w*\b/g
+      : /\b[A-Z][A-Z0-9_]*\b/g;
+    words[script] = [...new Set(its.flatMap(([, t]) => t.match(names) ?? []))];
+    codes[script] = await hashOf(JSON.stringify([its, Object.entries(pins).sort()]));
   }
-  return words;
+  return { words, codes };
 }
 
 export interface Bundled {
   /** The module and its source map (JSON); absent when it failed. */
-  built?: { code: string; map: string; pins: Pins; words: Words };
+  built?: { code: string; map: string; pins: Pins; words: Words; codes: Codes };
   problems: Problem[];
 }
 
@@ -167,12 +205,14 @@ export async function bundleScripts(
         ],
       },
     });
+    const closed = closedOf(inputs);
+    if (closed.length) return { problems: closed };
     return {
       built: {
         code,
         map: JSON.stringify(map),
         pins: used,
-        words: await wordsOf(files, scripts, inputs),
+        ...(await readScripts(files, scripts, inputs, used)),
       },
       problems: (warnings as EsbuildMessage[]).map((w) => problemOf(w, "warning")),
     };

@@ -37,6 +37,7 @@
     "@statewalker/fragment.ocr": "workspace:^",
     "@statewalker/fragment.office": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
+    "@statewalker/fragment.reports": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.sites": "workspace:^",
     "@statewalker/fragment.web-pages": "workspace:^",

@@ -68,7 +68,7 @@ Working in it:
 - [in use](tests/screenshots/2-in-use.png): the web app written, built, committed and previewed, with `src/main.ts` open in the TypeScript editor;
 - [a build that fails](tests/screenshots/3-problem.png): its problem in the editor, in the Problems view and over the last page that was built;
 - [a test that fails after an edit](tests/screenshots/6-tests.png): its failure in the Tests view, open at its line, and the page with the edit;
-- [a site of notebooks](tests/screenshots/7-notebooks.png): its text in the Markdown editor, its page with the cells run;
+- [a site of notebooks](tests/screenshots/7-notebooks.png): its text in the Markdown editor, its page with the cells run, and in the Preview a page whose form and cell use the script behind it;
 - [a folder kept the same in another storage](tests/screenshots/5-folder-sync.png): the icon on both folders, and its box;
 - [a project of scripts](tests/screenshots/6-scripts.png): the Scripts view on a script with a schedule and a run that failed, with its place in the source;
 - [what its scripts keep](tests/screenshots/7-data-of-scripts.png): the Data view with a table's rows and a blob;
@@ -125,7 +125,7 @@ To make a fragment and run it here:
   7. Its folder is kept the same in another storage: an edit is copied there, and the project's row names the copy.
   8. In the browser only: the editor's tab, and the preview's frame showing "Hi, Alice and Bob!", the edit rebuilt. Then an edit typed in the editor runs in the preview by itself, one that does not build is said over the page, and its problem opens at its line. The icon of the synchronized folder opens its box.
 - `tests/code-studio.test.ts`: its fragments, its catalog with their translations, its layout, and the scenario on the Node host.
-- `tests/agents.test.ts`, on CellB on Node and on Bun, workerd, Cloudflare (`wrangler dev`) and CellB in a page (CellB on Node and workerd as it is, the others in CI's `apps` matrix; `AGENTS_HOSTS` names the hosts): the agent's turn on statewalker-ai's harness, with the owner's model and key; it writes `src/greet.ts` through `system.files/write` after the checkpoint "Before an agent run".
+- `tests/agents.test.ts`, on CellB on Node and on Bun, workerd, Cloudflare (`wrangler dev`) and CellB in a page (CellB on Node and workerd as it is, the others in CI's `apps` matrix; `AGENTS_HOSTS` names the hosts): the agent's turn on statewalker-ai's harness, with the owner's model and key; it writes `src/greet.ts` through `system.files/write` after the checkpoint "Before an agent run"; in a second test it writes a script, runs it, reads its error and corrects it, and asks before it sets its schedule.
 - `tests/installs.test.ts`, on workerd, CellB on Node, Cloudflare (`wrangler dev`) and CellB in a page: `org.statewalker.hello` is built from a project here, runs once the owner agreed, and an edit replaces it. In the page, a second fragment draws a React view of its own.
 - `tests/repositories.test.ts`, on workerd, CellB on Node and CellB in a page: a fragment and what it needs come from two repositories, are updated, go back and leave; then an application of them.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page, with `esbuild.wasm` and TypeScript's libraries beside it.

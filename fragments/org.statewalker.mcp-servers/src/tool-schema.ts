@@ -59,6 +59,12 @@ export function unique(name: string, taken: ReadonlySet<string>): string {
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 
+/** The names of arguments every model provider takes. One that does not fit has the provider refuse
+ * the whole turn, whichever tool it is about. */
+const NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+/** What they do not take at the top of a tool's arguments. */
+const NOT_AT_ROOT = ["anyOf", "oneOf", "allOf", "enum", "const", "not"];
+
 const TYPES = ["string", "number", "integer", "boolean", "object", "array", "null"];
 const COUNTS = ["minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"];
 const NUMBERS = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"];
@@ -99,23 +105,32 @@ export function cleanSchema(schema: unknown): JsonSchema {
     const types = type.filter((t) => TYPES.includes(t as string));
     if (types.length) out.type = types.length === 1 ? types[0] : types;
     if (typeof given.description === "string") out.description = line(given.description, 500);
-    if (isObject(given.properties)) {
-      const names = Object.keys(given.properties).filter(
-        (n) => n.length <= 200 && n !== "__proto__",
+    const odd = isObject(given.properties)
+      ? Object.keys(given.properties).filter((n) => !NAME.test(n) || n === "__proto__")
+      : [];
+    // names that providers refuse: any object, its names told in words
+    if (odd.length)
+      out.description = line(
+        `${out.description ?? ""} Properties: ${Object.keys(given.properties as object).join(", ")}`,
+        500,
       );
+    else if (isObject(given.properties)) {
+      const names = Object.keys(given.properties);
       out.properties = Object.fromEntries(
         names.map((n) => [n, sub((given.properties as Record<string, unknown>)[n])]),
       );
     }
-    if (Array.isArray(given.required)) {
+    if (Array.isArray(given.required) && !odd.length) {
       const names = given.required.filter((n) => typeof n === "string" && n.length <= 200);
       out.required = [...new Set(names)];
     }
-    if (typeof given.additionalProperties === "boolean")
+    if (odd.length) out.additionalProperties = true;
+    else if (typeof given.additionalProperties === "boolean")
       out.additionalProperties = given.additionalProperties;
     else if (isObject(given.additionalProperties))
       out.additionalProperties = sub(given.additionalProperties);
     if (isObject(given.items)) out.items = sub(given.items);
+    else if (types.includes("array")) out.items = {};
     for (const k of ["prefixItems", "anyOf", "oneOf", "allOf"])
       if (Array.isArray(given[k]) && given[k].length) out[k] = given[k].map(sub);
     for (const k of COUNTS)
@@ -130,7 +145,8 @@ export function cleanSchema(schema: unknown): JsonSchema {
   const cleaned = clean(schema, 0, []);
   // a tool's arguments are an object; past the limits, any object: the server checks them itself
   if (nodes > MAX_NODES || JSON.stringify(cleaned).length > MAX_SCHEMA) return { type: "object" };
-  return { ...cleaned, type: "object" };
+  const root = Object.entries(cleaned).filter(([k]) => !NOT_AT_ROOT.includes(k));
+  return { ...Object.fromEntries(root), type: "object" };
 }
 
 /** The tools a server listed, as they are kept, and how many were left out. */

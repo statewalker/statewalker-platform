@@ -38,7 +38,7 @@ const nameMatches = (mask: string, name: string) =>
     (p) => mask[p] === "*",
   );
 
-/** The longest mask that is read, in letters. */
+/** The longest mask that is read, in letters; a path without a mask may be longer. */
 const MAX_MASK = 500;
 
 const partsOf = (path: string) =>
@@ -54,9 +54,17 @@ function maskOf(mask: string): string[] {
   return parts;
 }
 
-function maskMatches(mask: string, path: readonly string[]): boolean {
-  if (mask.length > MAX_MASK) return false;
-  const parts = maskOf(mask);
+const tooLong = (mask: string) => mask.length > MAX_MASK && /[*?]/.test(mask);
+
+const maskMatches = (mask: string, path: readonly string[]) =>
+  !tooLong(mask) && partsMatch(maskOf(mask), path);
+
+/** Whether `mask` leaves the path out: it takes the path or a folder it is in. One too long to be
+ * read leaves everything out, since what it should have left out is not known. */
+const leavesOut = (mask: string, path: readonly string[]) =>
+  tooLong(mask) || (!!partsOf(mask).length && partsMatch([...maskOf(mask), "**"], path));
+
+function partsMatch(parts: readonly string[], path: readonly string[]): boolean {
   if (!parts.length) return false;
   return matches(
     parts.length,
@@ -69,10 +77,9 @@ function maskMatches(mask: string, path: readonly string[]): boolean {
 /** Whether `path` is one of the sources: a mask takes it, and none leaves it out. */
 export function chosen(sources: readonly string[], path: string): boolean {
   const parts = partsOf(path);
-  const takes = (masks: string[]) => masks.some((m) => maskMatches(m, parts));
   return (
-    takes(sources.filter((s) => !s.startsWith("!"))) &&
-    !takes(sources.filter((s) => s.startsWith("!")).map((s) => s.slice(1)))
+    sources.some((s) => !s.startsWith("!") && maskMatches(s, parts)) &&
+    !sources.some((s) => s.startsWith("!") && leavesOut(s.slice(1), parts))
   );
 }
 
@@ -80,10 +87,9 @@ export function chosen(sources: readonly string[], path: string): boolean {
  * secret, and it is listed on the way there. A folder that is left out holds none. */
 export function mayHold(sources: readonly string[], path: string): boolean {
   const folder = partsOf(path);
-  const out = sources.filter((s) => s.startsWith("!")).map((s) => s.slice(1));
-  if (out.some((m) => maskMatches(m, folder))) return false;
+  if (sources.some((s) => s.startsWith("!") && leavesOut(s.slice(1), folder))) return false;
   return sources.some((source) => {
-    if (source.startsWith("!") || source.length > MAX_MASK) return false;
+    if (source.startsWith("!") || tooLong(source)) return false;
     const parts = maskOf(source);
     const any = parts.indexOf("**");
     // the names before the first "**" stand each for one folder

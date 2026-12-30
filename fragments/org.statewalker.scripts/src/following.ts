@@ -12,12 +12,15 @@ import {
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { ProblemsChanged } from "@statewalker/fragment.build/api";
 import { PageChanged } from "@statewalker/fragment.preview/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
-  DEFAULT_SECONDS,
+  DEFAULT_LIMITS,
   ID,
+  type Limits,
+  MadeMoved,
   ResumeRuns,
   RunsWait,
   ScheduleFailing,
@@ -29,7 +32,7 @@ import { scriptProjects } from "./commands.js";
 import type { ScriptGrant } from "./grant.js";
 import type { PlatformAsk } from "./harness.js";
 import { answering } from "./page.js";
-import { act, secretsOf } from "./platform.js";
+import { type Asked, act, secretsOf } from "./platform.js";
 import { schedulesOf } from "./schedules.js";
 import { ACTING, ANSWERING, Building, FOLLOWED, SECRETS } from "./scripts.js";
 import type { Followed } from "./server.js";
@@ -37,10 +40,19 @@ import { TEXTS } from "./texts.js";
 
 const buildingOf = (workspace: Workspace) => workspace.requireFor(Building, undefined);
 
-/** How long a run may take, as the setting says. */
-export async function seconds(ctx: Ctx): Promise<number> {
-  const set = Number(await ctx.setting("seconds"));
-  return set > 0 ? set : DEFAULT_SECONDS;
+/** The limits of the runs, as the settings say. */
+export async function limits(ctx: Ctx): Promise<Limits> {
+  const of = async (key: keyof Limits) => {
+    const set = Number(await ctx.setting(key));
+    return set > 0 ? set : DEFAULT_LIMITS[key];
+  };
+  const [seconds, lines, days, minutes] = await Promise.all([
+    of("seconds"),
+    of("lines"),
+    of("days"),
+    of("minutes"),
+  ]);
+  return { seconds, lines, days, minutes };
 }
 
 /** What the project at `uri` has now; no schedule when it is gone, or is no project of scripts.
@@ -51,7 +63,7 @@ async function now(ctx: Ctx, uri: string): Promise<Followed> {
   const project = there ? await workspace.requireFor(Projects, undefined).of(uri) : undefined;
   if (project?.damaged) throw new Error(`The manifest of ${uri} is damaged`);
   const own = project?.uri === uri && project.natures.includes(ID) ? project : undefined;
-  return { triggers: schedulesOf(own?.manifest), seconds: await seconds(ctx) };
+  return { triggers: schedulesOf(own?.manifest), limits: await limits(ctx) };
 }
 
 /** Tells the project's instance its schedules. */
@@ -71,14 +83,17 @@ export async function answerAsked(op: string, args: unknown[]): Promise<unknown>
   const ctx = ASKED.includes(op) ? asked.get(runtime) : undefined;
   if (!ctx) throw new Error(`Nothing answers "${op}" here`);
   if (op === ACTING) {
-    const [, , grant, ask] = args as [string, string, ScriptGrant, PlatformAsk];
-    return act(ctx, uri, grant, ask);
+    const [, , grant, ask, source] = args as [string, string, ScriptGrant, PlatformAsk, Asked?];
+    return act(ctx, uri, grant, ask, source);
   }
   if (op === SECRETS) {
     const [, , names, quick] = args as [string, string, string[], boolean];
     return secretsOf(ctx, uri, names, quick);
   }
-  return op === ANSWERING ? answering(ctx, uri) : now(ctx, uri);
+  if (op === ANSWERING) return answering(ctx, uri, String(args[2]));
+  // an instance left behind by a project that is gone has no schedule of the one there now
+  const its = (await buildingOf(ctx.workspace).key(uri)) === args[2];
+  return its ? now(ctx, uri) : { triggers: [], limits: await limits(ctx) };
 }
 
 type Failing = typeof ScheduleFailing extends ChangeToken<infer T> ? T : never;
@@ -117,9 +132,17 @@ async function tellOwner(ctx: Ctx, project: string, waiting: boolean) {
   untold.set(workspace, waits);
   if (waiting) waits.add(project);
   else waits.delete(project);
+  // only the runtime's owner has the vault, not another administrator; a team owns it by its members
+  const owner = workspace.registry.has(Members.id)
+    ? workspace
+        .require(Members)
+        .list()
+        .find((m) => m.owner)?.name
+    : undefined;
   const owners = (workspace.require(Views).members?.() ?? []).filter(({ user }) => {
     try {
-      return runtime.member(user).level === "admin";
+      const { level, teams = [] } = runtime.member(user);
+      return owner === undefined ? level === "admin" : [user, ...teams].includes(owner);
     } catch {
       return false;
     }
@@ -178,6 +201,8 @@ export function following(
         const { project, version } = event.payload as { project: string; version?: string };
         if (version) pageChanged(project);
       }
+      if (event.change === MadeMoved.id)
+        workspace.publish(ProblemsChanged, event.payload as { project: string });
       if (event.change === ScheduleRan.id) {
         const { project, runs } = event.payload as { project: string; runs: string[] };
         for (const run of runs)

@@ -14,7 +14,7 @@ import {
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { agentOf } from "@statewalker/core.sdk/access";
+import { agentOf, type HeldAgent } from "@statewalker/core.sdk/access";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -216,10 +216,30 @@ interface AgentsState {
 }
 /** Where a member's turn is kept: as its thread's, or as their own session's with none. */
 const turnKey = (user: string, thread?: string) => JSON.stringify(thread ? [user, thread] : [user]);
-/** Where the session of a conversation held to chosen files is kept: apart from the one it had when
- * it was held to none, whose agent remembers what it read. */
+/** Where a conversation held to chosen files is kept (`Held`): apart from the session it had when it
+ * was held to none. */
 const heldThread = (thread = "") => `held:${thread}`;
-const isHeld = (member: AgentMember) => agentOf(member.agent ?? "").within.length > 0;
+/** A conversation once held to chosen files. In a harness workspace, what one session read or was
+ * told to remember is found by the others: so it has one of its own (`own`), and another one each
+ * time it is held to less. */
+interface Held {
+  own: string;
+  session: string;
+  /** What its agent was held to at its last turn; no turn before in `own` reached more. */
+  within: HeldAgent["within"];
+}
+/** Whether an agent held to `now` reaches every file it reached when it was held to `before`, as far
+ * as the two say it themselves: it may then keep what it remembers. */
+export function reachesAsMuch(before: HeldAgent["within"], now: HeldAgent["within"]): boolean {
+  if (!now.length || JSON.stringify(before) === JSON.stringify(now)) return true;
+  const [was, is] = [before[0], now[0]];
+  if (before.length !== 1 || now.length !== 1 || !was || !is) return false;
+  const out = (file: string) => file.startsWith("!");
+  return (
+    was.every((file) => out(file) || is.includes(file)) &&
+    is.every((file) => !out(file) || was.includes(file))
+  );
+}
 /** Forgets `value` under `key`, unless a later turn took its place. */
 const forget = <T>(kept: Map<string, T>, key: string, value: T) => {
   if (kept.get(key) === value) kept.delete(key);
@@ -259,12 +279,19 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
   };
 
   /** The conversation of `thread` in the harness: once held to chosen files it has a workspace of its
-   * own (`own`), where it stays also when it is held to none again. */
-  async function placeOf(user: string, thread?: string, held = false) {
-    const own = heldThread(thread);
-    const session = await server.session(user, own);
-    if (session || held) return { own, kept: own, session };
-    return { kept: thread, session: await server.session(user, thread) };
+   * own (`own`), where it stays also when it is held to none again. For a turn held to `within`, and
+   * to less than the last one, that is a new one, without a session yet. */
+  async function placeOf(
+    user: string,
+    thread?: string,
+    within?: HeldAgent["within"],
+  ): Promise<{ own?: string; session?: string }> {
+    const kept = await server.session(user, heldThread(thread));
+    const held = kept ? (JSON.parse(kept) as Held) : undefined;
+    if (held && (!within || reachesAsMuch(held.within, within)))
+      return { own: held.own, session: held.session };
+    if (within?.length) return { own: `${heldThread(thread)}:${crypto.randomUUID()}` };
+    return { session: await server.session(user, thread) };
   }
 
   /** Puts the member's grant in the registry: their projects as their agent may reach them and
@@ -331,14 +358,13 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     return { token: mint(member.user, ws), project: projects[0] as string, ws };
   }
 
-  async function startSession(user: string, token: string, project: string, thread?: string) {
+  async function startSession(token: string, project: string) {
     const session = await ok<{ id: string }>({
       method: "POST",
       path: "/v1/sessions",
       token,
       body: { project },
     });
-    await server.setSession(user, session.id, thread);
     return session.id;
   }
 
@@ -542,7 +568,8 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     },
 
     async send(member, text, progress, host, thread) {
-      const place = await placeOf(member.user, thread, isHeld(member));
+      const { within } = agentOf(member.agent ?? "");
+      const place = await placeOf(member.user, thread, within);
       const by = await ready(member, host, place.own);
       const { token, project, ws } = by;
       const at = Date.now();
@@ -552,7 +579,11 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       // the session this turn is in, by which the harness asks for its instructions
       const own = registry().turns;
       let inSession = "";
-      const post = (id: string) => {
+      const post = async (id: string) => {
+        if (place.own) {
+          const held: Held = { own: place.own, session: id, within };
+          await server.setSession(member.user, JSON.stringify(held), heldThread(thread));
+        } else await server.setSession(member.user, id, thread);
         inSession = sessionKey(ws, id);
         if (host) own.set(inSession, host);
         return call({
@@ -571,7 +602,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         try {
           accepted = session ? await post(session) : undefined;
           if (!session || (accepted && accepted.status === 404)) {
-            session = await startSession(member.user, token, project, place.kept);
+            session = await startSession(token, project);
             accepted = await post(session);
           }
         } finally {

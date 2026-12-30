@@ -2,6 +2,7 @@
 // an error.
 
 import { expect, test } from "vitest";
+import { notesIn } from "../src/grant.js";
 import { located } from "../src/harness.js";
 import { scriptsHost } from "../src/host.js";
 import { hasDefault, maybeScript } from "../src/pipeline.js";
@@ -56,4 +57,14 @@ test("the lines a host puts before the bundle are not counted", () => {
     line: 1,
     column: 1,
   });
+});
+
+test("what is noted of a version: by the builds of before too", () => {
+  const words = { "a.ts": ["API_KEY"] };
+  const notes = { words, codes: { "a.ts": "0a1b" } };
+  expect(notesIn(JSON.stringify(notes))).toEqual(notes);
+  // its words alone
+  expect(notesIn(JSON.stringify(words))).toEqual({ words, codes: {} });
+  // nothing
+  expect(notesIn(undefined)).toEqual({ words: {}, codes: {} });
 });

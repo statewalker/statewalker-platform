@@ -2,6 +2,18 @@
 // statewalker-root#1143, points 16 and 17): write in one folder of the project, and run the commands
 // named. Nothing until an administrator grants it. A path that a script names is checked here.
 
+/** What the build noted of a version's scripts, by script: the names in capitals that its files
+ * write, and what its files were. `kept` is the version's (JSON). A version built before they were
+ * noted has none, and one before the codes has its words alone: it runs, and gets the secrets that
+ * are noted. */
+export function notesIn(kept: string | undefined): {
+  words: Record<string, string[]>;
+  codes: Record<string, string>;
+} {
+  const notes = kept ? JSON.parse(kept) : {};
+  return notes.codes ? notes : { words: notes, codes: {} };
+}
+
 /** What the owner lets the scripts of a project do. */
 export interface ScriptGrant {
   /** The folder of the project where they write and delete files: "/" for all of it. */
@@ -25,8 +37,13 @@ export function namesOf(path: unknown): string[] {
   return names;
 }
 
-/** A folder as a grant has it. */
-export const folderOf = (path: string): string => namesOf(path).join("/") || "/";
+/** A folder as a grant has it. All of the project is said as "/": never by leaving the name empty. */
+export function folderOf(path: string): string {
+  const names = namesOf(path);
+  if (!names.length && !/^\/+$/.test(path))
+    throw new Error(`"${path}" names no folder; "/" is all of the project`);
+  return names.join("/") || "/";
+}
 
 /** Whether `grant` lets the scripts write the file of these names. */
 export function mayWrite({ folder }: ScriptGrant, names: readonly string[]): boolean {

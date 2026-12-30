@@ -1,0 +1,166 @@
+// The public contract of the reports (statewalker/statewalker-root#1197): a report is a Markdown
+// page made from the documents of a collection by a recipe (a title, instructions, the shape of its
+// result). Every statement in it rests on exact words of a document, which code has compared.
+
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+
+export const ID = "org.statewalker.reports";
+const { adapter, change, command, key } = declare(ID);
+
+/** A file a report may rest on changed, or a report's job began or ended. */
+export const ReportsChanged = change("reports-changed");
+
+/** How the name of a recipe's file ends: a project adds its own. */
+export const RECIPE_SUFFIX = ".recipe.md";
+/** The folder of a project where reports are kept. */
+export const FOLDER = "reports";
+
+/** What a report is made of. `text`: sections of paragraphs; `questions`: with their answers;
+ * `timeline`: what happened when; `table`: rows and columns, a CSV file too; `quiz`: questions with
+ * choices, the answers at the end; `map`: a mind map. */
+export const SHAPES = ["text", "questions", "timeline", "table", "quiz", "map"] as const;
+export type Shape = (typeof SHAPES)[number];
+
+const RecipeSchema = s.object({
+  id: s.string({ description: "Its name here, or the URI of its file" }),
+  title: s.string(),
+  shape: s.enum(SHAPES),
+  description: s.optional(s.string()),
+});
+export type Recipe = Infer<typeof RecipeSchema>;
+
+const ReportSchema = s.object({
+  uri: s.string({ description: "Its page" }),
+  title: s.string(),
+  recipe: s.string(),
+  collection: s.string(),
+  made: s.string({ description: "When, as an ISO date" }),
+  state: s.enum(["current", "outdated", "unknown"], {
+    description:
+      "outdated: its documents have changed since; unknown: its collection can't be read now",
+  }),
+});
+export type Report = Infer<typeof ReportSchema>;
+
+const MakingSchema = s.object({ job: s.string(), title: s.string(), uri: s.string() });
+
+const Collection = s.string({ description: "The collection: its file's URI" });
+const NotFound = s.object(
+  { collection: s.string() },
+  { description: "No collection {collection}, or it can't be read" },
+);
+const NoModel = s.object({}, { description: "No model is chosen: the owner does it in Settings" });
+const Busy = s.object({ job: s.string() }, { description: "It is being made already" });
+const Nothing = s.object({}, { description: "No document of the collection holds text to read" });
+const Started = s.object({
+  job: s.string({ description: "The job that makes it" }),
+  uri: s.string({ description: "The page it will be" }),
+});
+
+/** What can be made: the recipes shipped, then those of the projects. */
+export const ListRecipes = command("recipes", {
+  title: "Report Recipes",
+  description:
+    "Lists what can be made from a collection of documents: a summary, questions and answers, a timeline, a table, a quiz, a mind map, and the recipes of the projects.",
+  categories: ["Reports"],
+  tags: ["reports.inspect"],
+  keywords: ["study guide", "faq", "summary", "quiz", "mind map", "timeline"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {},
+  output: s.object({ recipes: s.array(RecipeSchema) }),
+});
+
+/** Makes a report, as a job of the caller. */
+export const MakeReport = command("make", {
+  title: "Make a Report",
+  description:
+    "Makes a page from the documents of a collection by a recipe, as a job: every statement cites exact words of a document, checked by code. It asks the model several times.",
+  categories: ["Reports"],
+  tags: ["reports.manage"],
+  keywords: ["study guide", "faq", "summary", "quiz", "mind map", "timeline", "table"],
+  expose: ["agent", "mcp"],
+  input: {
+    collection: Collection,
+    recipe: s.string({ description: "The recipe: its `id` in recipes" }),
+    about: s.optional(
+      s.string({
+        maxLength: 1000,
+        description: "What it should be about, or how, in words: all of the documents when absent",
+      }),
+    ),
+  },
+  output: Started,
+  errors: {
+    "not-found": NotFound,
+    "no-recipe": s.object({ recipe: s.string() }, { description: "No recipe {recipe}" }),
+    "no-model": NoModel,
+    nothing: Nothing,
+    busy: Busy,
+  },
+});
+
+/** Makes a report again, from its documents as they are now. A page a person has changed since is
+ * left as it is: the new one is written beside it. */
+export const RemakeReport = command("again", {
+  title: "Make a Report Again",
+  description:
+    "Makes a report again from its documents as they are now, as a job. A page a person has changed is kept, and the new one written beside it.",
+  categories: ["Reports"],
+  tags: ["reports.manage"],
+  keywords: ["update", "refresh", "outdated"],
+  expose: ["agent", "mcp"],
+  input: { report: s.string({ description: "The report: its page's URI" }) },
+  output: Started,
+  errors: {
+    "not-a-report": s.object({ report: s.string() }, { description: "{report} is no report" }),
+    "not-found": NotFound,
+    "no-recipe": s.object({ recipe: s.string() }, { description: "No recipe {recipe}" }),
+    "no-model": NoModel,
+    nothing: Nothing,
+    busy: Busy,
+  },
+});
+
+/** The reports the caller may read, and those being made. */
+export const ListReports = command("list", {
+  title: "Reports",
+  description:
+    "Lists the reports made from collections, and whether the documents of each have changed since.",
+  categories: ["Reports"],
+  tags: ["reports.inspect"],
+  keywords: ["outdated", "summary", "quiz", "mind map"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { collection: s.optional(s.string({ description: "Only those of this collection" })) },
+  output: s.object({ reports: s.array(ReportSchema), making: s.array(MakingSchema) }),
+});
+
+/** Opens the Reports view. */
+export const ShowReports = command("show", {
+  title: "Reports",
+  access: "read",
+  output: s.object({ surfaceId: s.string() }),
+});
+
+/** The view, one per member. */
+export const REPORTS_TYPE = key("reports");
+export const reportsView = (user: string) =>
+  `reports-${user.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}`;
+/** The client half's component. */
+export const REPORTS_PANEL = "ReportsPanel";
+
+/** What a job makes: kept with it, so it goes on after a restart. */
+export interface MakeParams {
+  collection: string;
+  recipe: string;
+  about?: string;
+  /** The page it is written to. */
+  uri: string;
+}
+
+/** The jobs, started by the fragment's server part. */
+export interface ReportJobsApi {
+  start(title: string, params: MakeParams): Promise<string>;
+}
+export const ReportJobs = adapter<ReportJobsApi>("jobs");

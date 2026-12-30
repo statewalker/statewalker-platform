@@ -29,7 +29,7 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { CallPreview, SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { AskUser } from "../src/api.js";
+import { ASK_FIRST, AskUser } from "../src/api.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const assistant = await fragmentPackage(new URL("..", import.meta.url));
@@ -72,6 +72,14 @@ const Rename = commandToken(`${NB}/rename`, {
   input: s.json<{ to: string }>({ type: "object", properties: { to: { type: "string" } } }),
   output: s.json<{ to: string }>({ type: "object" }),
 });
+/** What goes on by itself afterwards: never unasked. */
+const Repeat = commandToken(`${NB}/repeat`, {
+  title: "Repeat",
+  tags: [ASK_FIRST],
+  expose: ["agent", "mcp"],
+  input: s.json<Record<string, never>>({ type: "object", additionalProperties: false }),
+  output: s.json<{ items: string[] }>({ type: "object" }),
+});
 /** The notebook's stored state: its items. */
 const notesState = { items: s.array(s.string(), { default: [] }) };
 type NotesCtx = ServerContext<typeof notesState>;
@@ -108,6 +116,7 @@ const notebook = defineFragment({
         },
       }),
     }),
+    command(Repeat, async (ctx) => ({ items: await ctx.get(Notebook).add("again") })),
     command(AddNote, async (ctx, { text }) => ({ items: await ctx.get(Notebook).add(text) })),
   ],
 });
@@ -300,6 +309,25 @@ test("a choice for one command wins over its level; the workspace's can only be 
   await set(key, "level", "user");
   expect((await add("x")).content[0].text).toMatch(/blocked/i);
   expect(await app.run(ListNotes)).toEqual({ items: ["bread", "milk"] });
+  app.sleep();
+});
+
+test("a command that asks first asks where writes are allowed, unless the owner chose for it", async () => {
+  const { app, rpc } = await setUp();
+  const set = (key: string, value: string, scope: "user" | "workspace") =>
+    app.run(SetSetting, { key: `org.statewalker.assistant/${key}`, value, scope });
+  const repeat = () => rpc("tools/call", { name: toolName(Repeat.id), arguments: {} });
+  await set("policy-write", "allow", "user");
+  expect((await rpc("tools/call", { name: ADD, arguments: { text: "a" } })).isError).toBeFalsy();
+  expect((await repeat()).resultType).toBe("input_required");
+  const key = `policy-command-${NB}:repeat`;
+  await set(key, "allow", "workspace");
+  expect((await repeat()).resultType).toBe("input_required");
+  await set(key, "allow", "user");
+  expect((await repeat()).structuredContent).toEqual({ items: ["a", "again"] });
+  await set("policy-write", "block", "user");
+  await set(key, "level", "user");
+  expect((await repeat()).content[0].text).toMatch(/blocked/i);
   app.sleep();
 });
 

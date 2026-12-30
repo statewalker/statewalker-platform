@@ -5,6 +5,10 @@ export const TEXTS = {
   "view.title": "Scripts",
   "view.noproject":
     "No project with scripts. Turn on the kind “Scripts” of a project: each of its TypeScript files with a default export is then a script.",
+  "new.title": "New Scripts Project",
+  "new.name": "Name",
+  "new.ok": "Create",
+  "view.new": "New Scripts project…",
   "view.empty": "No scripts yet: a script is a file with a default export.",
   "view.project": "Project",
   "host.off":
@@ -54,6 +58,11 @@ export const TEXTS = {
   "page.notbuilt": "The scripts are not built yet: see Problems.",
   "page.noscript":
     "“{file}” is no script of the version in use: a script is a file with a default export.",
+  "made.title": "Data file",
+  "made.file": "What it returns is {file}, for the project's pages.",
+  "made.at": "Made {at}, {bytes} bytes.",
+  "made.none": "Not made yet: a page that reads it, or a run, makes it.",
+  "made.failed": "Its last run failed: pages have the data made before it, if any.",
   "versions.title": "Versions",
   "versions.newer": "A newer version waits to be put in use.",
   "versions.usenewest": "Use it",
@@ -72,6 +81,22 @@ export const TEXTS = {
   "access.issecret": "Secret",
   "access.set": "Set",
   "access.remove": "Remove",
+  "access.sources": "Data sources",
+  "access.nosources":
+    "No data source: a script reads one as sources.weather, by the name given here.",
+  "access.source": "Name of the source",
+  "access.kind": "Kind",
+  "access.kind.service": "Web service",
+  "access.kind.database": "SQL database",
+  "access.kind.folder": "Folder of a storage",
+  "access.protocol": "Protocol",
+  "access.address": "Address",
+  "access.key": "Key, kept in the owner's vault",
+  "access.connection": "Connection string, kept in the owner's vault",
+  "access.header": "Header of the key",
+  "access.writes": "Scripts may also send and write there",
+  "access.connect": "Connect",
+  "access.unconnected": "Not connected here",
   "access.grant": "What the scripts may do",
   "access.reads":
     "They read the project's files, without names that begin with a dot. An administrator lets them do more:",
@@ -81,7 +106,7 @@ export const TEXTS = {
   "access.nocommands": "No command here can be granted to scripts.",
   "access.save": "Save the grant",
   "access.writers":
-    "Whoever may change the project's scripts uses this grant and these variables, secrets included.",
+    "Whoever may change the project's scripts uses this grant, these variables and data sources, secrets included.",
   "data.title": "Scripts' data",
   "data.tables": "Tables",
   "data.notables": "No tables: a script makes them with sql.",
@@ -97,6 +122,8 @@ export const TEXTS = {
   "data.download": "Download",
   "data.delete": "Delete",
   "data.erase": "Erase all data…",
+  "data.from": "Copy from",
+  "data.copy": "Copy the data",
   "erase.title": "Erase the data of the scripts of “{name}”?",
   "erase.message":
     "Every table and every blob is erased, for good. The scripts and their runs stay.",

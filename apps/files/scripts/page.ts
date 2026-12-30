@@ -245,18 +245,18 @@ export async function filesPageChecks(
   console.log("   the Delete key asked (the agent saw the dialog too); deleted, its tab closed");
   await row("welcome.md").click();
   await page.locator("body").press("Control+c");
-  await page
+  const copied = page
     .locator("[data-sonner-toast]")
     .filter({ hasText: "Copied resource://notes/welcome.md" })
-    .waitFor();
+    .first();
+  await copied.waitFor();
   console.log("   Ctrl+C: a notification");
   // what a person reads on top while a dialog is open; nothing outside it takes the pointer then
   await page.locator("body").press("Delete");
   await dialog.getByText("Delete welcome.md?").waitFor();
-  const above = await page
-    .locator("[data-sonner-toast]")
-    .last()
-    .evaluate((toast) => {
+  // this notification, which is in front: an older one still shown stands behind it
+  const isAbove = () =>
+    copied.evaluate((toast) => {
       const all = document.createElement("style");
       all.textContent = "* { pointer-events: auto !important }";
       document.head.append(all);
@@ -265,7 +265,7 @@ export async function filesPageChecks(
       all.remove();
       return toast.contains(there);
     });
-  if (!above) throw new Error("an open dialog covers the notification");
+  if (!(await isAbove())) throw new Error("an open dialog covers the notification");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   console.log("   the notification stays above an open dialog");

@@ -419,6 +419,10 @@ export const FirstQuestions = command("first-questions", {
   }),
 });
 
+/** The tag of a command that an agent never runs unasked, though the policy lets it write: what goes
+ * on by itself afterwards, a schedule say. The owner's own choice for that command wins. */
+export const ASK_FIRST = "agents.ask-first";
+
 /** An agent plugin a fragment carries (A6): instructions every session gets (as a function, those
  * for the turns of `thread`, `RunTurn`'s: none for the others), the ids of the commands those tell it
  * to call (each a tool of its own, even where the agent finds the others: tools.ts), the skills it

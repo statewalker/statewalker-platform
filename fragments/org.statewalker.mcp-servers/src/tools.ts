@@ -21,8 +21,9 @@ import type { OutsideTool } from "./tool-schema.js";
 /** Where a server's key is in the owner's vault. */
 export const keyOf = (id: string) => `${ID}/${id}.key`;
 
+/** Two hyphens, which neither part holds: no two servers' tools make one id. */
 export const commandId = (server: KeptServer, tool: OutsideTool) =>
-  `${ID}/${server.slug}-${tool.key}`;
+  `${ID}/${server.slug}--${tool.key}`;
 
 /** A server's key, for one call. Throws the vault's reason (locked: no page to open it). */
 export const secretOf = async (ctx: Ctx, server: KeptServer): Promise<{ key?: string }> =>
