@@ -203,6 +203,7 @@ import {
   RUNTIME_MESSAGES,
   RUNTIME_TEXTS,
 } from "./command-checks.js";
+import { changed as changedNow } from "./config-change.js";
 import type { Env } from "./env.js";
 import { INSTALLS_OFF } from "./installs-switch.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
@@ -348,6 +349,8 @@ export interface RepositoryPort {
  * configuration, the archives to release once it applies, and those to release if it doesn't. */
 interface PendingChange {
   config: RuntimeConfig;
+  /** The configuration it was made from: what else changes while it waits stays (config-change.ts). */
+  from?: RuntimeConfig;
   /** Released once the change applies (an upgrade's previous archive). */
   release: UsedArchive[];
   /** Released if it doesn't (the archive an install or an upgrade marked used). */
@@ -1817,6 +1820,7 @@ export class RuntimeCell {
     revert.push(...used);
     await this.#pend({
       config,
+      from: waits ? waits.from : this.config,
       release: release.filter((a) => !isIn(config, a)),
       revert: revert.filter((a) => !isIn(this.config, a)),
       ...(waits ? { over: [...(waits.over ?? []).slice(-3), waits.config.resolved ?? {}] } : {}),
@@ -1942,12 +1946,14 @@ export class RuntimeCell {
     if (!pending) return undefined;
     const runs = running && (await repositoryVersion(running.resolved));
     const over = await Promise.all((pending.over ?? []).map(repositoryVersion));
-    // the code of the change it took the place of, which was starting already: its own is next
+    // the code of the change it took the place of, which was starting already: its own is next, and
+    // asked for once, as it may not load
     if (
       runs &&
       runs !== (await repositoryVersion(pending.config.resolved ?? {})) &&
       over.includes(runs)
     ) {
+      this.kv.put("pending", { ...pending, over: undefined });
       await this.#askFor(pending.config);
       return undefined;
     }
@@ -1956,12 +1962,21 @@ export class RuntimeCell {
     // supervisor went back): the change is dropped
     if (runs && runs !== (await repositoryVersion(pending.config.resolved ?? {}))) {
       await this.#releaseAll(pending.config.owner, pending.revert);
+      // the code it went back to may be that of a change this one replaced; and the supervisor would
+      // try the code that did not load again
+      await this.#reload();
       throw this.#failed(
         new Error(`${this.config.id}: its new code did not load; the change is not applied`),
       );
     }
     try {
-      this.#commit(pending.config);
+      const { from, config: to } = pending;
+      const refused = Object.keys(to.resolved ?? {}).filter(
+        (id) => this.config.consent?.[id] === "block" && !this.config.resolved?.[id],
+      );
+      if (refused.length)
+        throw new AuthError(403, `"${refused.join('", "')}" is blocked in ${this.config.id}`);
+      this.#commit(from ? changedNow(from, to, this.config) : to);
     } catch (e) {
       await this.#releaseAll(pending.config.owner, pending.revert);
       await this.#reload();
@@ -2033,6 +2048,7 @@ export class RuntimeCell {
       }
       await this.#pend({
         config,
+        from: this.config,
         release: [{ id, archive: current.archive }],
         revert: [{ id, archive: target.hash }],
       });

@@ -192,6 +192,32 @@ async function setUp({ supervised = true } = {}) {
       ? { error: reply.value.message, status: reply.value.status }
       : (reply as Json);
   };
+  /** Settles as the supervisor does (core.host.workerd runtime-supervisor.ts `#settle`), from the code
+   * of `now`: a commit in `broken` does not load; `first`: a start that was under way. Which commits'
+   * code it tried, and what went wrong. */
+  const supervise = async (id: string, now: Repository, broken: string[], first?: Repository) => {
+    wanted = first ?? wanted;
+    const tried: (string | undefined)[] = [];
+    let error: unknown;
+    let repository = now;
+    for (let i = 0; wanted && i < 4; i++) {
+      const previous = repository;
+      repository = wanted;
+      wanted = undefined;
+      const commit = repository.resolved[id]?.origin?.commit;
+      tried.push(commit);
+      try {
+        if (commit && broken.includes(commit)) throw new Error(`${commit} does not load`);
+        running = Object.keys(repository.resolved);
+        cell = start(running);
+        await cell.settle(repository);
+      } catch (e) {
+        error ??= e;
+        wanted ??= previous;
+      }
+    }
+    return { tried, error: (error as Error | undefined)?.message, waits: !!wanted, repository };
+  };
   await cell.create({ id: RT, owner: "alice", application: app.id });
   const installed = async () =>
     Object.fromEntries(
@@ -206,6 +232,7 @@ async function setUp({ supervised = true } = {}) {
     run,
     during,
     started,
+    supervise,
     crash,
     describe,
     installed,
@@ -396,6 +423,55 @@ test("a build made while the one before it waits for its start takes its place",
   await started({}, five);
   expect(await now()).toMatchObject({ origin: { commit: "6" }, previous: { version: "0.9.0" } });
   expect(stored()).toEqual([`${id}@0.9.0`, `${id}@1.0.0`]);
+});
+
+test("a build that does not load, made after others that wait, leaves what ran", async () => {
+  const { run, during, started, supervise, installed, stored } = await setUp();
+  const id = "org.example.b";
+  const now = async () => (await installed())[id]?.installed;
+  await run(alice, "install", [await release(id, "0.9.0")]);
+  const { resolved = {} } = (await during(alice, "install", [await build("1")])) as Repository;
+  const one = { owner: "alice", resolved };
+  await started();
+
+  // the code of 2 was starting when 3 took its place
+  const two = (await during(alice, "follow", [await build("2")])) as Repository;
+  await during(alice, "follow", [await build("3")]);
+  expect(await supervise(id, one, ["3"], two)).toMatchObject({
+    tried: ["2", "3", "2", "1"],
+    error: "3 does not load",
+    waits: false,
+  });
+  expect(await now()).toMatchObject({ origin: { commit: "1" }, previous: { version: "0.9.0" } });
+
+  // an edit, and back, and one that does not load: what runs is among those it took the place of
+  await during(alice, "follow", [await build("2")]);
+  await during(alice, "follow", [await build("1")]);
+  await during(alice, "follow", [await build("3")]);
+  const { tried, repository } = await supervise(id, one, ["3"]);
+  expect(tried).toEqual(["3", "1", "3", "1"]);
+  // the next call has nothing left to fail with
+  expect(await supervise(id, repository, ["3"])).toMatchObject({
+    tried: ["1"],
+    error: undefined,
+    waits: false,
+  });
+  expect(await during(alice, "list")).toBeUndefined();
+  expect(await now()).toMatchObject({ origin: { commit: "1" }, previous: { version: "0.9.0" } });
+  expect(stored()).toEqual([`${id}@0.9.0`, `${id}@1.0.0`]);
+});
+
+test("what the owner changes while an install waits for its code stays changed", async () => {
+  const { run, during, started, installed, describe, share } = await setUp();
+  const id = "org.example.b";
+  await share("bob", "write" as never);
+  await during(alice, "install", [await release(id, "1.0.0")]);
+  await share("bob", null as never);
+  await share("carol", "read" as never);
+  await started();
+  expect((await installed())[id]).toMatchObject({ version: "1.0.0" });
+  expect((await describe()).access).toEqual({ carol: "read" });
+  expect((await run(bob, "list")).status ?? 403).toBe(403);
 });
 
 test("an application is installed with what it needs, and takes it away again", async () => {
