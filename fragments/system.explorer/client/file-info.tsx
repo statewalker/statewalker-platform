@@ -9,7 +9,7 @@
 //   FileInfoPanel  the same with the file's size, dates and place, over the files (File Info)
 
 import type { ResultOf } from "@statewalker/core.sdk";
-import { runOn, useModel, useT } from "@statewalker/core.shell.browser";
+import { runCommand, useAllowed, useModel, useT } from "@statewalker/core.shell.browser";
 import { run, runPageItem } from "@statewalker/core.shell.browser/connection";
 import {
   Button,
@@ -293,7 +293,6 @@ function MarkButton({
         onClick={own}
         onDoubleClick={own}
         onContextMenu={own}
-        onPointerDown={own}
         onKeyDown={own}
       >
         <p className="text-sm font-medium break-words">{mark.title}</p>
@@ -465,7 +464,7 @@ type Run = Omit<NonNullable<FileStatusEntry["run"]>, "title">;
 
 /** Runs a status's command through the view, as a menu item's. */
 const runStatus = (p: Pick<ComponentProps, "client" | "surfaceId">, { command, args = {} }: Run) =>
-  runOn(p.client, p.surfaceId, "run", { command, args });
+  runCommand(p.client, p.surfaceId, { command, args });
 
 function RunButton({ run, onRun }: { run: Run & { title: string }; onRun(run: Run): void }) {
   return (
@@ -658,6 +657,8 @@ export function useFileInfoPanel(p: Pick<ComponentProps, "client" | "surfaceId">
   };
 }
 
+const WRITES = [{ access: "write" as const }];
+
 function FileInfoPanel({
   p,
   uri,
@@ -694,6 +695,8 @@ function FileInfoPanel({
   // the panel is drawn at the page's end but is the list's in React: its keys and clicks are its own
   const own = (e: { stopPropagation(): void }) => e.stopPropagation();
   const name = about?.name ?? uri.split("/").pop() ?? uri;
+  // a member who only reads is offered neither, as in the context menu: both commands ask for more
+  const buttons = useAllowed(p.client, WRITES).length > 0;
   if (!about && !problem) return null;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -704,7 +707,6 @@ function FileInfoPanel({
         onClick={own}
         onDoubleClick={own}
         onContextMenu={own}
-        onPointerDown={own}
         onKeyDown={own}
         onFocus={own}
       >
@@ -730,7 +732,7 @@ function FileInfoPanel({
           </dl>
         ) : null}
         <Details uri={uri} stamp={stamp} name={name} run={act} />
-        {about ? (
+        {about && buttons ? (
           <DialogFooter className="flex-row justify-end gap-2">
             <Button
               type="button"

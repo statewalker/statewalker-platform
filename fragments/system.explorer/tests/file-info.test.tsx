@@ -3,6 +3,7 @@
 // about the rows it shows, again when the model's `info` changes and at most four times a second;
 // a row shows its heaviest status and the work under way, File Properties everything.
 
+import { DIALOGS_VIEW_PREFIX } from "@statewalker/system.workbench/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentType } from "react";
@@ -75,12 +76,18 @@ afterEach(() => {
 
 const settle = (ms = 60) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-function shown(Component: ComponentType<ComponentProps>, model: Record<string, unknown>) {
+/** `level`: what the page's member may do, as their own view says it. */
+function shown(
+  Component: ComponentType<ComponentProps>,
+  model: Record<string, unknown>,
+  level?: string,
+) {
+  const mine = `${DIALOGS_VIEW_PREFIX}bob`;
   const listeners = new Set<() => void>();
   const sent = vi.fn(async (_surface: string, _action: unknown) => undefined);
   const client = {
-    model: () => model,
-    surfaceIds: () => ["view"],
+    model: (id: string) => (id === mine ? { level } : model),
+    surfaceIds: () => ["view", ...(level ? [mine] : [])],
     run: sent,
     onChange: (l: () => void) => {
       listeners.add(l);
@@ -104,7 +111,8 @@ function shown(Component: ComponentType<ComponentProps>, model: Record<string, u
       const { page: _, ...rest } = context;
       return { name, ...rest };
     });
-  return { update, ran, acted };
+  const where = () => sent.mock.calls.map(([surface]) => surface);
+  return { update, ran, acted, where };
 }
 
 const row = (uri: string, index = 0) => ({
@@ -273,7 +281,8 @@ it("leaves out of the rows what is told in the details alone", async () => {
   expect(screen.getByText("On main")).toBeTruthy();
 });
 
-it("shows all there is to know of a file over the list, from its context menu", async () => {
+/** File Info of `a.md`, opened from the panel's context menu by a member of `level`. */
+async function fileInfo(level?: string) {
   const about = {
     uri: A,
     name: "a.md",
@@ -289,19 +298,28 @@ it("shows all there is to know of a file over the list, from its context menu", 
         ? { files: known }
         : { actions },
   );
-  const { ran } = shown(FilePanel, {
-    folder: "resource://notes",
-    rows: [row(A)],
-    selection: [A],
-    info: "1",
-    menu: [{ command: "system.explorer/file-info", title: "File Info", icon: "info" }],
-  });
+  const view = shown(
+    FilePanel,
+    {
+      folder: "resource://notes",
+      rows: [row(A)],
+      selection: [A],
+      info: "1",
+      menu: [{ command: "system.explorer/file-info", title: "File Info", icon: "info" }],
+    },
+    level,
+  );
   await settle();
   fireEvent.contextMenu(screen.getByText("a.md"));
   await settle();
   fireEvent.click(screen.getByRole("menuitem", { name: "File Info" }));
   await settle(); // the file's own lines, then what others know of it
   await settle(300);
+  return view;
+}
+
+it("shows all there is to know of a file over the list, from its context menu", async () => {
+  const { ran } = await fileInfo();
   const dialog = screen.getByRole("dialog", { name: "a.md" });
   expect(dialog.textContent).toContain("Size7 B");
   expect(dialog.textContent).toContain("Two versions of it differ.");
@@ -310,6 +328,25 @@ it("shows all there is to know of a file over the list, from its context menu", 
   expect(ran()).toEqual([{ command: "system.files/open", args: { uri: A } }]);
   await settle();
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("closes File Info by a press outside it, also after one inside", async () => {
+  await fileInfo();
+  fireEvent.pointerDown(screen.getByText("7 B"));
+  const overlay = document.querySelector("[data-state=open]:not([role=dialog])") as HTMLElement;
+  fireEvent.pointerDown(overlay);
+  fireEvent.click(overlay);
+  await settle();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("offers in File Info only what its member may run, by their own view", async () => {
+  const { ran, where } = await fileInfo("read");
+  expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Copy Path" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+  expect(ran()).toEqual([{ command: "t/resolve", args: { uri: A } }]);
+  expect(where()).toEqual([`${DIALOGS_VIEW_PREFIX}bob`]);
 });
 
 it("tells everything in File Properties", async () => {
