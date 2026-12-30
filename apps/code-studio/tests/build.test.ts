@@ -30,8 +30,8 @@ test("builds the Worker for each host and the page", { timeout: 240_000 }, async
     expect(worker).toContain(name);
   // the app runtime's code, which it loads by itself, holds no server part: TypeScript is one's
   expect(statSync(join(root, "workerd/runtime-release.json")).size).toBeLessThan(8_000_000);
-  // the page runs no code of an installed fragment
-  expect(existsSync(join(root, "web/build/shared.json"))).toBe(false);
+  // what an installed fragment's own views import of the page
+  expect(existsSync(join(root, "web/build/shared.json"))).toBe(true);
   // the page's styles carry the shadcn tokens the renderer draws with
   expect(readFileSync(join(root, "web/build/app.css"), "utf8")).toContain("--background");
 });
