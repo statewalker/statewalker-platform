@@ -44,15 +44,27 @@ async function shipped(): Promise<boolean> {
   return name === MODEL.name && revision === MODEL.revision;
 }
 
+/** The file at `url`; asked again, a few times, of a server that is busy (it limits how often one
+ * address asks, and a CI's machines share theirs). */
+async function download(url: string, tries = 5): Promise<Uint8Array> {
+  const res = await fetch(url);
+  if (res.ok) return new Uint8Array(await res.arrayBuffer());
+  if (tries <= 1 || (res.status !== 429 && res.status < 500))
+    throw new Error(`${url}: ${res.status} ${res.statusText}`);
+  const asked = Number(res.headers.get("retry-after")) || 0;
+  const seconds = Math.min(60, Math.max(asked, 5 * 2 ** (5 - tries)));
+  console.log(`${url}: ${res.status}, asked again in ${seconds} s`);
+  await new Promise((r) => setTimeout(r, seconds * 1000));
+  return download(url, tries - 1);
+}
+
 async function read(file: keyof typeof MODEL.files): Promise<Uint8Array> {
   let bytes: Uint8Array;
   if (process.env.MODEL_DIR) bytes = await readFile(join(process.env.MODEL_DIR, file));
-  else {
-    const url = `https://huggingface.co/${MODEL.name}/resolve/${MODEL.revision}/${file}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
-    bytes = new Uint8Array(await res.arrayBuffer());
-  }
+  else
+    bytes = await download(
+      `https://huggingface.co/${MODEL.name}/resolve/${MODEL.revision}/${file}`,
+    );
   const sum = createHash("sha256").update(bytes).digest("hex");
   if (sum !== MODEL.files[file].sha256)
     throw new Error(`${file} is not the model's: sha256 ${sum}`);
