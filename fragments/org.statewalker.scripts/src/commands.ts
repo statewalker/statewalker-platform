@@ -35,6 +35,7 @@ import {
   QueryData,
   ReadBlob,
   ReadGrant,
+  ReadGuide,
   ReadRun,
   RemoveSchedule,
   RemoveVariable,
@@ -58,6 +59,7 @@ import { lookForCommit } from "./commits.js";
 import { showData } from "./data-view.js";
 import { followSchedules, seconds } from "./following.js";
 import { folderOf, type ScriptGrant } from "./grant.js";
+import { GUIDE } from "./guide.js";
 import { pageOf, withPage } from "./page.js";
 import { offeredCommands, secretKey } from "./platform.js";
 import { nextRun, withSchedule } from "./schedules.js";
@@ -346,6 +348,7 @@ export const commands = (): Contribution[] => [
     },
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
   ),
+  command(ReadGuide, async () => ({ guide: GUIDE })),
   command(ListVariables, async (ctx, { project }) => {
     const { scripts } = await scriptsOf(ctx, ListVariables, project);
     return { variables: await scripts.variables() };

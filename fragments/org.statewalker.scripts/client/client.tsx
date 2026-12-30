@@ -424,7 +424,10 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                     <span>{timeOf(r.started)}</span>
                     <span className="text-muted-foreground">{lasted(r)}</span>
                     <span className="ms-auto truncate text-muted-foreground">
-                      {r.request ?? (r.scheduled ? say("run.scheduled") : r.by)}
+                      {r.request ??
+                        (r.scheduled
+                          ? say("run.scheduled")
+                          : [r.by, r.agent].filter(Boolean).join(", "))}
                     </span>
                   </button>
                 </li>

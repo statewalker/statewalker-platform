@@ -30,6 +30,7 @@ import {
   type AgentPluginApi,
   type AgentRunHook,
   AgentRunHooks,
+  ASK_FIRST,
   AskUser,
   argsOf,
   type Decision,
@@ -107,7 +108,8 @@ const asDecision = (v: unknown): Decision | undefined =>
 /** A command's own policy setting: `<fragment>:<command>`, a setting's key having one "/". */
 export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/", ":")}`;
 
-/** The policy for a call: what is chosen for its command (`id`), else for its level. The owner's
+/** The policy for a call: what is chosen for its command (`id`), else for its level, and at least Ask
+ * for a command that asks first (`ASK_FIRST`). The owner's
  * (their profile), else the default; the runtime's own setting may only make it stricter, since
  * an editor of the runtime writes it (gate of #302). */
 async function decide(scope: CommandScope, level: string, id?: string): Promise<Decision> {
@@ -115,9 +117,11 @@ async function decide(scope: CommandScope, level: string, id?: string): Promise<
   const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS>;
   const byLevel = await settings.inspect(`${ID}/${key}`);
   const byCommand = id ? await settings.inspect(`${ID}/${commandSetting(id)}`) : undefined;
-  const own = asDecision(byCommand?.user) ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
+  const chosen = asDecision(byCommand?.user);
+  const own = chosen ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
   const runtime = asDecision(byCommand?.workspace) ?? asDecision(byLevel.workspace);
-  return [own, runtime]
+  const asks = id && scope.workspace.registry.command(id)?.tags?.includes(ASK_FIRST);
+  return [own, runtime, asks && !chosen ? ("ask" as const) : undefined]
     .filter((d): d is Decision => !!d)
     .reduce((a, b) => (STRICTNESS.indexOf(b) > STRICTNESS.indexOf(a) ? b : a));
 }
