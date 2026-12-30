@@ -12,6 +12,7 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { streamKey, throttled } from "@statewalker/fragment.assistant/api";
 import { GetBlock, SEARCH_HITS } from "@statewalker/fragment.search/api";
 import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
 import {
@@ -32,7 +33,9 @@ import {
   WIKI_VIEWER,
   WikiStore,
 } from "./api.js";
+import { whose } from "./find.js";
 import { placeOf } from "./index-core.js";
+import { type AskStep, onSteps } from "./steps.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -76,6 +79,15 @@ function watch(ctx: Ctx, id: string) {
   }
   views.add(id);
 }
+
+/** What the viewer says while a question is at this step. */
+const stepText = (ctx: Ctx, step: AskStep): Promise<string> => {
+  if (step.step === "read")
+    return ctx.t("viewer.reading", "Reading the sections found: {count}", { count: step.sections });
+  return step.search === 1
+    ? ctx.t("viewer.asking", "Searching the wikis…")
+    : ctx.t("viewer.again", "Searching again: {words}", { words: step.words.join(" · ") });
+};
 
 /** The texts of an answer with its sources. */
 const answerLabels = async (ctx: Ctx) => ({
@@ -151,6 +163,7 @@ export const views = () => [
       "snapshot",
       "source",
       "busy",
+      "step",
       "status",
       "labels",
       "stale",
@@ -167,6 +180,7 @@ export const views = () => [
       object.data.snapshot ??= null;
       object.data.source ??= null;
       object.data.busy ??= false;
+      object.data.step ??= "";
       object.data.status ??= "";
       object.data.labels = {
         ...(await answerLabels(ctx)),
@@ -210,17 +224,26 @@ export const views = () => [
           object.data.status = failure(e);
         }
       },
-      async ask({ object, input, ctx }) {
+      async ask({ object, input, ctx, flush }) {
         object.data.busy = true;
+        object.data.step = "";
         // their role may have changed since the view was loaded
         object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
         object.data.snapshot = null;
         object.data.source = null;
+        const steps = streamKey();
+        const shown = throttled(flush);
+        const stop = onSteps(ctx.workspace, whose(ctx), steps, async (step) => {
+          object.data.step = await stepText(ctx, step);
+          shown.push();
+        });
+        await flush();
         try {
           const wiki = String(input.wiki ?? "") || undefined;
           object.data.answer = await ctx.runtime.run(Ask, {
             question: String(input.question ?? ""),
             ...(wiki ? { wiki } : {}),
+            steps,
           });
           // the question brought their indexes up to date: their counts are new
           object.data.wikis = (await ctx.runtime.run(ListWikis, {})).wikis;
@@ -228,6 +251,9 @@ export const views = () => [
         } catch (e) {
           object.data.status = failure(e);
         } finally {
+          stop();
+          shown.stop();
+          object.data.step = "";
           object.data.busy = false;
         }
       },

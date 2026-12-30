@@ -1,0 +1,21 @@
+// How an agent finds something in the files, from what costs little to what costs much: the way that the
+// questions of apps/chat/tests/questions measure best (statewalker/statewalker-root#1188).
+
+import { ReadDocument } from "@statewalker/system.files/api";
+import { GetBlock, Search, SearchPattern } from "./api.js";
+
+/** The commands of the guide: worth being an agent's tools from its first request, where it otherwise
+ * looks for its commands. */
+export const GUIDE_TOOLS: readonly string[] = [
+  Search.id,
+  SearchPattern.id,
+  GetBlock.id,
+  ReadDocument.id,
+];
+
+export const GUIDE = `To find something in the user's files (documents, tables, code), go from what costs little to what costs much, and stop as soon as you can answer:
+1. ${Search.id} with the main words, \`limit\` 20 and \`size\` 12000. It gives the best places with their text around what was found, which is often enough.
+2. If they do not answer, search again with other words, at most twice: words the files would use, a synonym, a name you have just read, and the language of the files, which may not be the user's.
+3. For an exact name, a number or a word of code, ${SearchPattern.id}.
+4. For the whole text of one section, ${GetBlock.id} with its \`uri\` and \`key\`. Read a whole document with ${ReadDocument.id} only when it is short, or when the question is about all of it.
+Do not read files one after the other to look for something. Say in which file you found it. If you found nothing, say so.`;

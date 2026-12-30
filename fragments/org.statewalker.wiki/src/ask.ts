@@ -1,20 +1,26 @@
 // A question answered from the wikis (wiki.core's WikiQuery, its lean path: retrieve, compose,
 // verify). The sections a search finds go to the owner's model (system.agents' `Model`, a one-shot
-// request through the harness's model gateway, statewalker/statewalker-root#944) as one step: the
-// sources as a system message, the question as the user's. With no model chosen or no key set, the
-// answer quotes the sections found. Either way only the citations that resolve to a section found are
-// kept, and an unresolved one leaves the text.
+// request through the harness's model gateway, statewalker/statewalker-root#944): the sources as a
+// system message, the question as the user's. Where they do not answer it, the model names other words,
+// in the files' language, and what those find is added; three searches at most
+// (statewalker/statewalker-root#1188, measured in apps/chat/tests/questions). With no model chosen or no
+// key set, the answer quotes the sections found. Either way only the citations that resolve to a section
+// found are kept, and an unresolved one leaves the text.
 
 import { type Ctx, fail } from "@statewalker/core.sdk";
-import { Model } from "@statewalker/system.agents/api";
+import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
 import { type Answer, Ask, type Citation, type SearchResult } from "./api.js";
 import { find, wikisFor } from "./find.js";
 import { parseCitations } from "./index-core.js";
 import { statsOf } from "./indexer.js";
+import type { AskStep } from "./steps.js";
 
-/** How many sections an answer draws on, and how much of each the model reads. */
-const SOURCES = 8;
-const SOURCE_TEXT = 1500;
+/** How many sections a search gives an answer, and how many characters of them all together. */
+const SOURCES = 12;
+const SOURCES_SIZE = 8000;
+/** How often the wikis are searched for one question, and for how many words each time but the first. */
+const SEARCHES = 3;
+const WORDS = 3;
 const QUOTED = 3;
 
 /** The owner's model, when the application has system.agents and the owner set it up. */
@@ -29,8 +35,61 @@ export const INSTRUCTIONS =
   "is written before it, like [[/guide.md#setup]]. If the sources do not answer the question, " +
   "say so.";
 
-const sourcesOf = (found: readonly (SearchResult & { text: string })[]) =>
-  found.map((s) => `${s.cite} (${s.title})\n${s.text.slice(0, SOURCE_TEXT)}`).join("\n\n");
+/** Told too while it may search again. */
+export const SEARCH_AGAIN =
+  'If the sources do not answer the question, or only a part of it, do not answer yet: call "search" ' +
+  "with up to three other searches for what is missing. Write them in the words the documents would " +
+  "use, in the language of the documents, which may not be that of the question.";
+const SEARCH_TOOL = {
+  name: "search",
+  description: "Searches the documents again",
+  input: {
+    type: "object",
+    properties: {
+      searches: { type: "array", items: { type: "string" }, description: "Some words each" },
+    },
+    required: ["searches"],
+  },
+};
+
+type Source = SearchResult & { text: string };
+const sourcesOf = (found: readonly Source[]) =>
+  found.map((s) => `${s.cite} (${s.title})\n${s.text}`).join("\n\n") || "(nothing was found)";
+
+/** The searches the model asks for, without those made. */
+function searchesOf(calls: ModelStepAnswer["toolCalls"], made: ReadonlySet<string>): string[] {
+  let args = calls?.find((c) => c.name === SEARCH_TOOL.name)?.args;
+  if (typeof args === "string")
+    try {
+      args = JSON.parse(args);
+    } catch {
+      return [];
+    }
+  const { searches } = (args ?? {}) as { searches?: unknown };
+  const asked = (Array.isArray(searches) ? searches : []).map((w) => String(w).trim());
+  return [...new Set(asked)].filter((w) => w && !made.has(w)).slice(0, WORDS);
+}
+
+/** What several searches found, the best of each first, without what was found before. */
+async function more(
+  ctx: Ctx,
+  words: readonly string[],
+  wiki: string | undefined,
+  before: readonly Source[],
+): Promise<Source[]> {
+  const limit = Math.ceil(SOURCES / words.length);
+  const size = Math.floor(SOURCES_SIZE / words.length);
+  const lists = await Promise.all(words.map((w) => find(ctx, w, wiki, limit, size)));
+  const known = new Set(before.map((s) => s.cite));
+  const found: Source[] = [];
+  for (let i = 0; i < limit; i++)
+    for (const s of lists.flatMap((list) => list[i] ?? [])) {
+      if (known.has(s.cite)) continue;
+      known.add(s.cite);
+      found.push(s);
+    }
+  return found;
+}
 
 /** The citations of `text` that resolve to a section found, in order, once each; the text without
  * the others. */
@@ -44,7 +103,7 @@ export function verify(
     const cite = `[[/${c.path}${c.key ? `#${c.key}` : ""}]]`;
     const hit = byCite.get(cite);
     if (hit && !kept.has(cite)) {
-      const { score: _score, ...citation } = hit;
+      const { score: _score, text: _text, ...citation } = hit;
       kept.set(cite, citation);
     }
   }
@@ -54,10 +113,17 @@ export function verify(
   return { text: cleaned, citations: [...kept.values()] };
 }
 
-export async function ask(ctx: Ctx, question: string, wiki?: string): Promise<Answer> {
+/** Answers `question`; `tell` is told each step. */
+export async function ask(
+  ctx: Ctx,
+  question: string,
+  wiki?: string,
+  tell: (step: AskStep) => void = () => {},
+): Promise<Answer> {
   const asked = question.trim();
   if (!asked) fail(Ask, "no-question", {});
-  const found = await find(ctx, asked, wiki, SOURCES);
+  tell({ step: "search", search: 1, words: [asked] });
+  let found = await find(ctx, asked, wiki, SOURCES, SOURCES_SIZE);
   // after the search, which brings the index up to date
   const stats = await statsOf(ctx, await wikisFor(ctx, wiki));
   const unread = stats.reduce((n, w) => n + w.unread, 0);
@@ -67,15 +133,17 @@ export async function ask(ctx: Ctx, question: string, wiki?: string): Promise<An
     ...(unread ? { unread } : {}),
     at: Date.now(),
   };
-  if (!found.length)
-    return {
-      ...base,
-      text: await ctx.t("ask.nothing", "Nothing in the wikis matches this question."),
-      citations: [],
-      mode: "extractive",
-    };
-  const model = await provider(ctx);
+  const nothing = async (): Promise<Answer> => ({
+    ...base,
+    text: await ctx.t("ask.nothing", "Nothing in the wikis matches this question."),
+    citations: [],
+    mode: "extractive",
+  });
+  // no document at all: no other words would find one
+  const some = stats.some((w) => w.documents > 0);
+  const model = some ? await provider(ctx) : undefined;
   if (!model) {
+    if (!found.length) return nothing();
     const quoted = found.slice(0, QUOTED);
     return {
       ...base,
@@ -83,16 +151,38 @@ export async function ask(ctx: Ctx, question: string, wiki?: string): Promise<An
       mode: "extractive",
     };
   }
-  const answer = await model
-    .step(
-      {
-        messages: [
-          { role: "system", text: `${INSTRUCTIONS}\n\n${sourcesOf(found)}` },
-          { role: "user", text: asked },
-        ],
-      },
-      { caller: ctx.caller ? (ctx.runtime.principal().user ?? "") : "" },
-    )
-    .catch((e) => fail(Ask, "unavailable", { reason: String(e?.message ?? e) }));
-  return { ...base, ...verify(String(answer.text ?? ""), found), mode: "model" };
+  const caller = ctx.caller ? (ctx.runtime.principal().user ?? "") : "";
+  const made = new Set([asked]);
+  for (let search = 1; ; search++) {
+    const last = search >= SEARCHES;
+    tell({ step: "read", search, sections: found.length });
+    const system = [INSTRUCTIONS, ...(last ? [] : [SEARCH_AGAIN]), sourcesOf(found)].join("\n\n");
+    const answer = await model
+      .step(
+        {
+          messages: [
+            { role: "system", text: system },
+            { role: "user", text: asked },
+          ],
+          ...(last ? {} : { tools: [SEARCH_TOOL] }),
+        },
+        { caller },
+      )
+      .catch((e) => fail(Ask, "unavailable", { reason: String(e?.message ?? e) }));
+    const words = last ? [] : searchesOf(answer.toolCalls, made);
+    const text = String(answer.text ?? "");
+    if (!words.length && (text || last || !answer.toolCalls?.length)) {
+      if (!found.length) return nothing();
+      return { ...base, ...verify(text, found), mode: "model" };
+    }
+    if (words.length) {
+      for (const w of words) made.add(w);
+      tell({ step: "search", search: search + 1, words });
+      const added = await more(ctx, words, wiki, found);
+      found = [...found, ...added];
+      if (added.length) continue;
+    }
+    // nothing more is there: it answers from what it has
+    search = SEARCHES - 1;
+  }
 }

@@ -532,7 +532,11 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
             labels={labels}
           />
           {wikis.length === 0 && <p className="text-sm text-muted-foreground">{labels.none}</p>}
-          {busy && <p className="animate-pulse text-sm text-muted-foreground">{labels.asking}</p>}
+          {busy && (
+            <p className="animate-pulse text-sm text-muted-foreground">
+              {String(model.step || labels.asking)}
+            </p>
+          )}
           {model.status ? (
             <p role="alert" className="text-sm text-destructive">
               {String(model.status)}

@@ -12,6 +12,8 @@
   "viewer.answerKind": "Réponse",
   "viewer.ask": "Demander",
   "viewer.asking": "Recherche dans les wikis…",
+  "viewer.reading": "Lecture des sections trouvées : {count}",
+  "viewer.again": "Nouvelle recherche : {words}",
   "viewer.delete": "Supprimer",
   "viewer.documents": "documents : {count}",
   "viewer.empty": "Posez une question pour voir une réponse et ses sources.",

@@ -21,6 +21,7 @@ import {
   StopSession,
   sessionView,
 } from "@statewalker/fragment.chat/api";
+import { GUIDE_TOOLS } from "@statewalker/fragment.search/guide";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
@@ -188,6 +189,11 @@ test.each(HOSTS)(
         ]),
       );
       expect(step?.tools).not.toContain("org_statewalker_wiki_ask");
+      // so are the search's and the reading of a document, with the guide on how to find something
+      expect(step?.system).toContain("go from what costs little to what costs much");
+      expect(step?.tools).toEqual(
+        expect.arrayContaining(GUIDE_TOOLS.map((id) => id.replace(/[./]/g, "_"))),
+      );
       expect(searched.at(-1)).toContain("[[/sky.md#sky]]");
 
       // the call and its answer are kept as data, so the session's view shows what was found, drawn
