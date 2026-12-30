@@ -1,0 +1,17 @@
+{
+  "builder.title": "Tests",
+  "error.not-found": "Aucun projet « {project} »",
+  "menus.run.org.statewalker.build-tests/run": "Lancer tous les tests",
+  "menus.view.org.statewalker.build-tests/show": "Tests",
+  "views.tests": "Tests",
+  "view.title": "Tests",
+  "view.none": "Aucun projet ici n’a de tests. Nommez un fichier par exemple sum.test.ts dans son dossier tests.",
+  "view.summary": "{passed} réussis, {failed} échoués",
+  "tests.run": "Lancer tous les tests",
+  "tests.whole": "Le fichier entier",
+  "tests.console": "Console",
+  "state.pass": "Réussi",
+  "state.fail": "Échoué",
+  "state.skip": "Ignoré",
+  "state.running": "En cours"
+}

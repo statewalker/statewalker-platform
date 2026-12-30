@@ -42,6 +42,31 @@ export const FILES: Record<string, string> = {
     'import { greet } from "./greet.ts";\n\nconst h1 = document.getElementById("greeting");\nif (h1) h1.textContent = greet("Alice");\n',
 };
 
+/** Its tests: one file reaches src/greet.ts, the other does not. */
+export const TESTS: Record<string, string> = {
+  "src/sum.ts": "export const sum = (a: number, b: number) => a + b;\n",
+  "tests/greet.test.ts": `import { describe, expect, test } from "vitest";
+import { greet } from "../src/greet.ts";
+
+describe("greet", () => {
+  test("says hello by name", () => {
+    expect(greet("Alice")).toBe("Hello, Alice!");
+  });
+  test("ends with an exclamation mark", () => {
+    expect(greet("")).toMatch(/!$/);
+  });
+});
+`,
+  "tests/sum.test.ts": `import { expect, test } from "vitest";
+import { sum } from "../src/sum.ts";
+
+test.each([
+  [1, 2, 3],
+  [2, 2, 4],
+])("%i + %i = %i", (a, b, c) => expect(sum(a, b)).toBe(c));
+`,
+};
+
 const step = (text: string) => console.log(`\n${text}`);
 const ok = (text: string) => console.log(`   ${text}`);
 

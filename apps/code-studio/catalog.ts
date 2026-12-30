@@ -26,6 +26,12 @@ import buildModulesPackage from "@statewalker/fragment.build-modules/package.jso
   type: "json",
 };
 import { server as buildModulesServer } from "@statewalker/fragment.build-modules/server";
+import buildTestsRuntime from "@statewalker/fragment.build-tests";
+import buildTestsTexts from "@statewalker/fragment.build-tests/l10n";
+import buildTestsPackage from "@statewalker/fragment.build-tests/package.json" with {
+  type: "json",
+};
+import { server as buildTestsServer } from "@statewalker/fragment.build-tests/server";
 import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
@@ -124,6 +130,9 @@ const buildFragment = withServer(buildFragmentRuntime, buildFragmentServer, {
 const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
   version: buildModulesPackage.version,
 });
+const buildTests = withServer(buildTestsRuntime, buildTestsServer, {
+  version: buildTestsPackage.version,
+});
 // markdown's halves are built apart: its runtime half, its server part, its package's version
 const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 
@@ -155,6 +164,7 @@ export const catalog = newCatalog(
     buildBundle,
     buildFragment,
     buildModules,
+    buildTests,
     preview,
     agents,
     assistant,
@@ -178,6 +188,7 @@ export const catalog = newCatalog(
     buildBundleTexts,
     buildFragmentTexts,
     buildModulesTexts,
+    buildTestsTexts,
     previewTexts,
     chatTexts,
     fileSyncTexts,
