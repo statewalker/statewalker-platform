@@ -48,7 +48,7 @@ alone. Each tool then works like any command an agent has, under the same Allow,
   their own. `list` answers the servers for everyone and the caller's own, `refresh` (`{ id }`) reads a
   server's tools again, `remove` (`{ id }`) forgets the server, its tools and its key. What is for
   everyone only the owner refreshes and removes. No command of the list above is an agent's.
-- Each tool is one more command while the application runs, `org.statewalker.mcp-servers/<server>-<tool>`,
+- Each tool is one more command while the application runs, `org.statewalker.mcp-servers/<server>--<tool>`,
   in the category "Outside servers" and exposed to agents only. `find-commands` finds it, and the
   "Agent policy" settings have a choice for it. A tool the server marks as reading only
   (`readOnlyHint`) is a read; every other tool is a write, which asks before it runs unless the
@@ -67,7 +67,7 @@ alone. Each tool then works like any command an agent has, under the same Allow,
 
 A key is kept in the vault of the workspace's owner, sent only to the server it was given for, and
 never shown again: not in a list, not in the view, not to a model. If the server repeats it in an
-answer, it is replaced by `[key]`. It goes as `Authorization: Bearer <key>`, or in the header that
+answer, it is replaced by `[key]`. What a server says beside its answers (the body of an HTTP error) is not passed on: a call that fails tells the status only. It goes as `Authorization: Bearer <key>`, or in the header that
 `header` names. While no page of the owner's can open the vault, the tools of that server fail with
 `vault`.
 
@@ -111,9 +111,9 @@ const { server } = await app.run(AddServer, {
   address: "https://mcp.deepwiki.com/mcp",
 });
 server.tools.map((t) => t.command);
-// ["org.statewalker.mcp-servers/deepwiki-read-wiki-structure", …]
+// ["org.statewalker.mcp-servers/deepwiki--read-wiki-structure", …]
 await app.run(FindCommands, { query: "read the wiki of a repository" });
-await app.run("org.statewalker.mcp-servers/deepwiki-read-wiki-structure", {
+await app.run("org.statewalker.mcp-servers/deepwiki--read-wiki-structure", {
   repoName: "cloudflare/agents",
 });
 // { outside: "Text from the MCP server DeepWiki (mcp.deepwiki.com), outside this …", text: "…" }
