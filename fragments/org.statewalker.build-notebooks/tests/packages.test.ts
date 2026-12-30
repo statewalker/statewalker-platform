@@ -9,6 +9,7 @@ import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test, vi } from "vitest";
 import { ID, NOTEBOOK_KIT } from "../src/api.js";
 import { moduleOf } from "../src/modules.js";
+import { packagePath } from "../src/names.js";
 import { pipeline } from "../src/notebooks.js";
 import { fetchPackage, moduleRefs, styleRefs } from "../src/packages.js";
 import { pageOf } from "../src/page.js";
@@ -134,6 +135,57 @@ test("what a module names: imports, files by a whole address or beside it, a fol
   ]);
 });
 
+test("a whole address read beside a module is named once", () => {
+  const code = `new URL("${CDN}/x.wasm", import.meta.url)`;
+  expect(moduleRefs(code, `${CDN}/m.mjs`, CDN)).toEqual([
+    { url: `${CDN}/x.wasm`, start: 9, end: 9 + `${CDN}/x.wasm`.length, as: "beside" },
+  ]);
+});
+
+test("no two addresses have one path, and none is the folder of another", () => {
+  const paths = [
+    "/v@^6.1.8?target=es2022",
+    "/v@~6.1.8?target=es2022",
+    "/v@6.1.8?target=es2022",
+    "/v@6.1.8_target_es2022",
+    "/a",
+    "/a.js",
+    "/a?raw",
+    "/a.js?raw",
+    "/a?b=c/d",
+    "/sql",
+    "/sql.js",
+    "/sql.js/dist/sql-wasm.wasm",
+    "/a.css",
+    "/a.css?b",
+    "/100%",
+  ].map((path) => packagePath(CDN + path));
+  expect(new Set(paths).size).toBe(paths.length);
+  for (const path of paths) {
+    expect(path).toMatch(/^_npm\/cdn\.example\/[\w@.~/-]+\.(js|css|wasm)$/);
+    expect(paths.filter((other) => other.startsWith(`${path}/`))).toEqual([]);
+  }
+  expect(packagePath(`${CDN}/v@%5E1`)).toBe(packagePath(`${CDN}/v@^1`));
+});
+
+test("two versions of a package, and one named as a file, are in one site", async () => {
+  cdn({
+    ...FILES,
+    "/d3":
+      'import "/v@^6?x";import "/v@~6?x";import "/sql.js";new URL("/sql.js/a.wasm",import.meta.url);',
+    "/v@^6?x": "export const v=1;",
+    "/v@~6?x": "export const v=2;",
+    "/sql.js": "export default 1;",
+    "/sql.js/a.wasm": "wasm",
+  });
+  const { build, read } = site(SOURCES);
+  expect((await build()).problems).toEqual([]);
+  const at = "_npm/cdn.example";
+  expect(await read(`${at}/v@~5e6~3fx.js`)).toContain("v=1");
+  expect(await read(`${at}/v@~7e6~3fx.js`)).toContain("v=2");
+  expect(await read(`${at}/sql.js~/a.wasm`)).toBe("wasm");
+});
+
 test("a site has the packages its pages need, and no other: nothing names the CDN", async () => {
   cdn();
   const { build, read, packages } = site(SOURCES);
@@ -148,7 +200,7 @@ test("a site has the packages its pages need, and no other: nothing names the CD
       `${kit}/es2022/dist/src/runtime/stdlib/tex.mjs.js`,
       `${kit}/es2022/runtime.mjs.js`,
       `${kit}/runtime.js`,
-      "base@_1.0.0_target_es2022.js",
+      "base@~5e1.0.0~3ftarget~3des2022.js",
       "d3.js",
       "d3@7.9.2/es2022/d3.mjs.js",
       "katex.js",
@@ -161,7 +213,7 @@ test("a site has the packages its pages need, and no other: nothing names the CD
   expect(await read("notes/a.html.js")).toContain(`from "../${at}/${kit}/runtime.js"`);
   expect(await read("lib/a.js")).toContain(`"../${at}/d3.js"`);
   const runtime = await read(`${at}/${kit}/es2022/runtime.mjs.js`);
-  expect(runtime).toContain('import "../../../base@_1.0.0_target_es2022.js"');
+  expect(runtime).toContain('import "../../../base@~5e1.0.0~3ftarget~3des2022.js"');
   expect(runtime).toContain('import("./dist/src/runtime/stdlib/tex.mjs.js")');
   // what no cell reads stays an address that nothing asks for
   expect(runtime).toContain(`import("${CDN}/lodash")`);
