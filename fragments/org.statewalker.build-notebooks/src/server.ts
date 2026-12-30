@@ -1,15 +1,17 @@
 // The notebooks builder's server part, the package's `./server` entry, built and loaded apart
 // from its runtime half: its instance's storage, where its builder's engines keep their state
 // (webrun-files-rpc over the instance's SQLite storage, `stateServer` of org.statewalker.build),
-// and what makes a notebook's page (src/page.ts).
+// and what makes a notebook's page (src/page.ts) and a module that a page imports (src/modules.ts).
 
 import { defineServer, type ServerOf } from "@statewalker/core.sdk";
 import { stateServer } from "@statewalker/fragment.build/builder";
 import type { NotebooksServerApi } from "./api.js";
+import { moduleOf } from "./modules.js";
 import { pageOf } from "./page.js";
 
 const methods = {
-  page: async (_, path, text, urls) => pageOf(path, text, urls),
-} satisfies ServerOf<Pick<NotebooksServerApi, "page">>;
+  page: async (_, path, text, urls, site) => pageOf(path, text, urls, site),
+  module: (_, path, source, cdn) => moduleOf(path, source, cdn),
+} satisfies ServerOf<Pick<NotebooksServerApi, "page" | "module">>;
 
 export const server = { ...stateServer, ...defineServer(methods) };

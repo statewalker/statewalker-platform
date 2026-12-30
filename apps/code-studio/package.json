@@ -31,6 +31,7 @@
     "@statewalker/fragment.build-bundle": "workspace:^",
     "@statewalker/fragment.build-fragment": "workspace:^",
     "@statewalker/fragment.build-modules": "workspace:^",
+    "@statewalker/fragment.build-notebooks": "workspace:^",
     "@statewalker/fragment.build-tests": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.compare": "workspace:^",
