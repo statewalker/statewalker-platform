@@ -4,6 +4,7 @@
 import { decodeText, MAX_CONTENT, unreadableReason } from "@statewalker/system.files/content";
 import { mayBePublic, pageAddress } from "./address.js";
 import type { PageAnswer, PageSourceApi } from "./api.js";
+import { headingAt } from "./kept.js";
 import type { PageText } from "./page.js";
 
 export interface ReadPage extends PageText {
@@ -131,13 +132,13 @@ export async function readPage(source: PageSourceApi, given: string): Promise<Re
 
 /** A text served as it is: Markdown, or one read as such. */
 function plainPage(text: string, address: string): PageText {
-  const heading = /^\s*#[ \t]+(.+?)[ \t#]*(?:\n|$)/.exec(text);
+  const heading = headingAt(text.trimStart());
   const name = decodeURIComponent(new URL(address).pathname.replace(/%(?![0-9a-f]{2})/gi, "%25"))
     .split("/")
     .filter(Boolean)
     .pop();
   return {
-    title: heading?.[1]?.slice(0, 300) ?? name ?? new URL(address).hostname,
-    markdown: (heading ? text.slice(heading[0].length) : text).trim(),
+    title: heading?.title.slice(0, 300) ?? name ?? new URL(address).hostname,
+    markdown: (heading?.rest ?? text).trim(),
   };
 }

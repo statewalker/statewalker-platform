@@ -91,6 +91,16 @@ test("a collection's own folder is made once, beside its file, and taken", async
   await expect(app.runAs("bob", api.OwnFolder, { collection: PAPERS })).rejects.toThrow();
 }, 60_000);
 
+test("a collection that leaves its own folder out: nothing is added to it", async () => {
+  const { c } = await start();
+  for (const [i, out] of ["!notes/collections", "!notes/**/own-1/**"].entries()) {
+    const files = ["notes/**", out];
+    const { uri } = await c.makeCollection({ title: `Own ${i}`, files });
+    await expect(c.ownFolder({ collection: uri })).rejects.toMatchObject({ code: "left-out" });
+    expect((await c.getCollection({ collection: uri })).files).toEqual(files);
+  }
+}, 60_000);
+
 test("what is refused", async () => {
   const { app, write, c } = await start();
   const make = (files: string[], title = "x") => c.makeCollection({ title, files });

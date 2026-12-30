@@ -32,7 +32,7 @@ import {
   PageSource,
   ReadAgain,
 } from "./api.js";
-import { changesOf, fileOf, isEdited, keptOf, nameFor } from "./kept.js";
+import { changesOf, fileOf, headingAt, isEdited, keptOf, nameFor } from "./kept.js";
 import { PageProblem, type ReadPage, readPage } from "./read.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a token of any contract
@@ -243,14 +243,17 @@ export const commands = () => [
       if (!body) return fail(AddText, "empty", {});
       const name = title?.replace(/\s+/g, " ").trim() || firstLine(body) || "Untitled";
       // a title the text begins with, as a heading or a line apart, is written once
-      const [, own, rest = ""] =
-        /^#[ \t]+(.+?)[ \t#]*(?:\n([\s\S]*))?$/.exec(body) ??
-        /^(.+?)[ \t]*\n[ \t]*\n([\s\S]*)$/.exec(body) ??
-        [];
+      const [first = "", second, ...others] = body.split("\n");
+      const own =
+        headingAt(body) ??
+        (second?.trim() === "" ? { title: first.trimEnd(), rest: others.join("\n") } : undefined);
       const uri = await placeFor(ctx, into, name);
       await ctx.command(WriteFile)({
         uri,
-        text: fileOf({ title: name, added: new Date().toISOString() }, own === name ? rest : body),
+        text: fileOf(
+          { title: name, added: new Date().toISOString() },
+          own?.title === name ? own.rest : body,
+        ),
       });
       if (asked) await ctx.command(OpenResource)({ uri });
       return { uri, title: name, length: body.length };
@@ -261,17 +264,23 @@ export const commands = () => [
   command(
     ReadAgain,
     answering(ReadAgain, async (ctx, { uri, replace }) => {
-      const at = await ctx.command(StatFile)({ uri });
-      const before = at.exists && at.kind === "file" ? await textAt(ctx, uri) : undefined;
-      const kept = before === undefined ? undefined : keptOf(before);
-      if (!kept) return fail(ReadAgain, "no-page", { uri });
+      const keptNow = async () => {
+        const at = await ctx.command(StatFile)({ uri });
+        const file = at.exists && at.kind === "file" ? await textAt(ctx, uri) : undefined;
+        const kept = file === undefined ? undefined : keptOf(file);
+        return kept && file !== undefined ? { ...kept, file } : fail(ReadAgain, "no-page", { uri });
+      };
+      let kept = await keptNow();
       ctx.get(Access).assert(uri, "write", ctx);
       const page = await reading(ctx, kept.address);
       const text = pageFile(page);
       const now = keptOf(text)?.body ?? "";
-      const { added, removed } = changesOf(kept.body, now);
-      const changed = kept.body !== now;
-      if (changed && isEdited(kept) && !replace) {
+      // someone may have written in the file while the page was read, or while they were asked: what
+      // is replaced is what it holds now, and what they said yes to
+      let agreed: string | undefined;
+      for (;;) {
+        kept = await keptNow();
+        if (kept.body === now || !isEdited(kept) || replace || kept.file === agreed) break;
         // (a caller with no page says it in its arguments)
         if (!ctx.page) return fail(ReadAgain, "edited", { uri });
         const answer = await ask(ctx, {
@@ -291,7 +300,10 @@ export const commands = () => [
           ],
         });
         if (answer.choice !== "replace") return cancelled;
+        agreed = kept.file;
       }
+      const { added, removed } = changesOf(kept.body, now);
+      const changed = kept.body !== now;
       // the same page leaves the file as it is: what is made from it stays up to date
       if (changed) await ctx.command(WriteFile)({ uri, text });
       const told = (pieces: string[]) =>

@@ -87,6 +87,8 @@ test.each([
   ["tags left open", "<b><a href=x>".repeat(150)],
   ["signs of Markdown", `<p>${"*_`[".repeat(20_000)}</p>`],
   ["a tag without an end", `<p ${"a=".repeat(500_000)}`],
+  ["spaces in code", `<pre>a${" ".repeat(1_000_000)}b</pre>`],
+  ["lines in code", `<pre>${"\n".repeat(1_000_000)}b</pre>`],
 ])("read in time: %s", (_, html) => {
   const from = performance.now();
   reasonOf(html);

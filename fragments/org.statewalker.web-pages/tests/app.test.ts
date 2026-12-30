@@ -31,17 +31,21 @@ const article = (...numbers: number[]) =>
 
 async function pagesApp() {
   const pages: Record<string, string> = { [AT]: article(1, 2, 3, 4) };
+  const during: { read?: () => Promise<unknown> } = {};
   const source = defineFragment({
     id: "test.source",
     contributes: [
       provide(api.PageSource, {
         level: "workspace",
         create: () => ({
-          read: async (address) => ({
-            status: address in pages ? 200 : 404,
-            type: "text/html",
-            body: new Response(pages[address] ?? "").body,
-          }),
+          read: async (address) => {
+            await during.read?.();
+            return {
+              status: address in pages ? 200 : 404,
+              type: "text/html",
+              body: new Response(pages[address] ?? "").body,
+            };
+          },
         }),
       }),
     ],
@@ -51,7 +55,7 @@ async function pagesApp() {
     { owner: "alice" },
   );
   const text = async (uri: string) => (await app.run(ReadFile, { uri })).text as string;
-  return { app, pages, text, run: commandsOf(app, api) };
+  return { app, pages, during, text, run: commandsOf(app, api) };
 }
 const FOLDER = "resource://notes/sources";
 
@@ -99,6 +103,30 @@ test("read again: what changed is told and written, an edited file only when ask
   expect(await text(uri)).not.toContain("Mine.");
   await app.run(WriteFile, { uri: "resource://notes/a.md", text: "a" });
   await expect(run.readAgain({ uri: "resource://notes/a.md" })).rejects.toThrow(/not made from/);
+}, 60_000);
+
+test("a person's own properties, and what they write while the page is read, are never lost", async () => {
+  const { app, run, text, pages, during } = await pagesApp();
+  const folder = "resource://notes";
+  const { uri } = (await run.addPage({ address: AT, folder })) as { uri: string };
+  const kept = await text(uri);
+  for (const mine of [
+    kept.replace("\nread:", "\ntags: [a, b]\nread:"),
+    kept.replace('title: "Tides: how?"', "title: Mine"),
+  ]) {
+    pages[AT] = article(1, 2, 3, 4);
+    await app.run(WriteFile, { uri, text: mine });
+    const other = (await run.addPage({ address: AT, folder })) as { uri: string };
+    expect(other.uri).not.toBe(uri);
+    pages[AT] = article(1, 3, 4, 5);
+    await expect(run.readAgain({ uri })).rejects.toThrow(/was edited since/);
+    expect(await text(uri)).toBe(mine);
+  }
+  await app.run(WriteFile, { uri, text: kept });
+  const typed = `${kept}\nTyped while reading.\n`;
+  during.read = () => app.run(WriteFile, { uri, text: typed });
+  await expect(run.readAgain({ uri })).rejects.toThrow(/was edited since/);
+  expect(await text(uri)).toBe(typed);
 }, 60_000);
 
 test("pasted text: under its title, else its first line; a taken name is left alone", async () => {

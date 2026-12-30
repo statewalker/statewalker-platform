@@ -43,8 +43,8 @@ Turns web pages, pasted text and e-books into documents of a project. A web page
 **Web pages**
 
 - `add-page` (`{ address?, folder? }`) reads one page and writes its main text as Markdown: headings, paragraphs, lists, tables, quotes and code, with links made absolute. Menus, advertisements and pictures are left out. The file's properties hold the title, the address, the date (`read`) and, where the page says them, its author, its site and its date of publication. Without an address it asks for one; without a folder it takes the one chosen in the explorer.
-- The same address added to the same folder again reads the page into the file it already has.
-- `read-again` (`{ uri, replace? }`) reads the page of a kept file again. It answers the paragraphs that were added and removed (the first 20 of each, and their numbers), and writes the file. A page that did not change leaves the file untouched. A file that a person edited since is replaced only when they agree, or with `replace`.
+- The same address added to the same folder again reads the page into the file it already has, unless that file was edited: then it becomes a second file.
+- `read-again` (`{ uri, replace? }`) reads the page of a kept file again. It answers the paragraphs that were added and removed (the first 20 of each, and their numbers), and writes the file. A page that did not change leaves the file untouched. A file that a person edited since, its text or its properties, even while the page was being read, is replaced only when they agree, or with `replace`.
 - Pages are read when a person or an agent asks, one at a time, never on a schedule. An agent's call goes through the assistant's rules for commands that write, which ask the person unless they were changed.
 
 **What is not read**

@@ -130,12 +130,16 @@ export const commands = () => [
     const taken = chosen(now.files, `/${path}`);
     if (!taken && now.files.length >= MAX_FILES)
       return fail(OwnFolder, "too-many", { most: MAX_FILES });
+    // what the collection leaves out stays out, whatever is added: nothing may go there unseen
+    const files = taken ? now.files : [...new Set([...now.files, path])];
+    if (![path, `${path}/a`].every((at) => chosen(files, `/${at}`)))
+      return fail(OwnFolder, "left-out", { folder: path });
     if (!(await ctx.runtime.run(StatFile, { uri: folder })).exists)
       await ctx.runtime.run(NewFolder, {
         uri: parentUri(folder),
         name: path.split("/").at(-1) as string,
       });
-    if (!taken) await write(ctx, uri, { ...now, files: [...now.files, path] });
+    if (!taken) await write(ctx, uri, { ...now, files });
     return { folder };
   }),
 

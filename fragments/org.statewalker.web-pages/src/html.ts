@@ -294,7 +294,7 @@ export function itemsOf(html: string, options: ReadOptions): Item[] {
         const outer = now();
         if (closed.code && !outer.code) {
           const { text: code, language } = closed.code;
-          const own = code.replace(/^\n+|\s+$/g, "");
+          const own = code.replace(/^\n+/, "").trimEnd();
           if (own) put({ kind: "code", code: own, ...(language ? { language } : {}) });
         } else if (name === "table" && closed.table) endTable(closed.table);
       },

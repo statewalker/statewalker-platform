@@ -1,12 +1,14 @@
 // The Markdown file a page or a text is kept as: properties at its top (its title, its address, the
-// date it was read), its title, its text. A mark of the text tells whether it was edited since.
+// date it was read), its title, its text. A mark of them all tells whether it was edited since.
 
 /** What the properties of a kept page say. */
 export interface Kept {
   address: string;
   title: string;
-  /** The text's mark when it was written. */
+  /** The file's mark when it was written. */
   mark?: string;
+  /** Its other properties, as they stand in it. */
+  top: string;
   /** The text under the properties, its title first. */
   body: string;
 }
@@ -36,6 +38,21 @@ export function markOf(text: string): string {
   return [a, b].map((n) => (n >>> 0).toString(16).padStart(8, "0")).join("");
 }
 
+/** The mark of a file: of its properties, but the mark itself, and of its text. */
+const markOfFile = (top: string, body: string) => markOf(`${top}\n\n${body}`);
+
+/** The heading `text` begins with, and what comes after it. */
+export function headingAt(text: string): { title: string; rest: string } | undefined {
+  // (by hand: an expression that looks for the end of the title takes minutes over many spaces)
+  if (!/^#[ \t]/.test(text)) return undefined;
+  const end = text.indexOf("\n");
+  const line = end < 0 ? text : text.slice(0, end);
+  let to = line.length;
+  while (to > 1 && " \t#".includes(line.charAt(to - 1))) to--;
+  const title = line.slice(1, to).trim();
+  return title ? { title, rest: end < 0 ? "" : text.slice(end + 1) } : undefined;
+}
+
 /** A title on one line, with nothing Markdown reads. */
 const headingOf = (title: string) => title.replace(/([\\`*_[\]<>#])/g, "\\$1");
 
@@ -47,18 +64,22 @@ export function fileOf(properties: Properties, body: string): string {
       ? []
       : [`${name}: ${name === "read" || name === "added" ? value : quoted(value)}`],
   );
-  if (properties.address) lines.push(`mark: ${quoted(markOf(text))}`);
+  if (properties.address) lines.push(`mark: ${quoted(markOfFile(lines.join("\n"), text))}`);
   return `---\n${lines.join("\n")}\n---\n\n${text}\n`;
 }
 
 /** The properties at the top of `text`, one a line; undefined when there are none. */
-function propertiesOf(text: string): { values: Map<string, string>; end: number } | undefined {
+function propertiesOf(
+  text: string,
+): { values: Map<string, string>; top: string; end: number } | undefined {
   const found = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(text);
   if (!found) return undefined;
   const values = new Map<string, string>();
-  for (const line of (found[1] ?? "").split("\n")) {
-    const [, name, value = ""] = /^([\w-]+):[ \t]*(.*?)[ \t]*$/.exec(line) ?? [];
+  const lines = (found[1] ?? "").split("\n");
+  for (const line of lines) {
+    const name = /^([\w-]+):/.exec(line)?.[1];
     if (!name) continue;
+    const value = line.slice(name.length + 1).trim();
     let said = value;
     if (value.startsWith('"')) {
       try {
@@ -69,7 +90,8 @@ function propertiesOf(text: string): { values: Map<string, string>; end: number 
     } else if (/^'.*'$/.test(value)) said = value.slice(1, -1).replaceAll("''", "'");
     values.set(name, said);
   }
-  return { values, end: found[0].length };
+  const top = lines.filter((line) => !line.startsWith("mark:")).join("\n");
+  return { values, top, end: found[0].length };
 }
 
 /** The page a file was made from; undefined for any other file. */
@@ -83,12 +105,13 @@ export function keptOf(file: string): Kept | undefined {
     address,
     title: properties.values.get("title") ?? address,
     ...(mark ? { mark } : {}),
+    top: properties.top,
     body: text.slice(properties.end).trim(),
   };
 }
 
-/** Whether a kept page's text is no longer the one that was read. */
-export const isEdited = ({ mark, body }: Kept) => mark !== markOf(body);
+/** Whether a kept page is no longer as it was written: its text, or a property of it. */
+export const isEdited = ({ mark, top, body }: Kept) => mark !== markOfFile(top, body);
 
 /** The pieces of a text: its paragraphs, a block of code whole. */
 function piecesOf(text: string): string[] {
