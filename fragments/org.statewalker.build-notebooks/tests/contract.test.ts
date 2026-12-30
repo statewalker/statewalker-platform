@@ -34,7 +34,7 @@ test("its builder's and its nature's facts are data, read with nothing created",
       (c as { facts?: unknown }).facts,
     ]),
   );
-  expect(facts[Builder.id]).toEqual({ id: ID, title: "Notebooks", version: "5" });
+  expect(facts[Builder.id]).toEqual({ id: ID, title: "Notebooks", version: "6" });
   expect(facts[Nature.id]).toEqual({
     id: ID,
     title: "Notebooks",
