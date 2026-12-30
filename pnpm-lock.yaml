@@ -2185,6 +2185,9 @@ importers:
       '@statewalker/webrun-modules':
         specifier: 'catalog:'
         version: 0.5.2
+      es-module-lexer:
+        specifier: 'catalog:'
+        version: 2.3.2
       linkedom:
         specifier: 'catalog:'
         version: 0.18.15

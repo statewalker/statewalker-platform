@@ -15,7 +15,7 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `page`, `module`.
+- Server part (its fragment instance): `rpc`, `page`, `module`, `fetched`.
 
 **Requires**
 
@@ -36,7 +36,9 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
   A word after the language changes it: `echo` shows the code under the result, `run=false` shows the code and never runs it, `hidden` runs it and shows nothing.
 - **Expressions.** `${…}` in the text shows a value, and follows the cells it reads. In code, and after a backslash, it is text.
 - **The site.** Each page has the menu of the notebooks by their folders, and the outline of its own sections on a wide screen. A link to another notebook (`[next](next.md)`) goes to its page. A site with no `index` has one made for it: the list of its notebooks. The pages follow the reader's light or dark theme.
-- **Modules.** A cell imports the project's own TypeScript or JavaScript (`import { x } from "./lib/x.ts"`, or `"/lib/x.ts"` from the project's root), and packages (`npm:d3`), which come from the CDN. **Code goes to the site only when a cell, a page's script (`<script src>`, or the imports of a module script written in it) or a module of theirs imports it**: what runs on a server is not published by lying in the project. Neither are `package.json`, lock files, and TypeScript's and Wrangler's configuration.
+- **Modules.** A cell imports the project's own TypeScript or JavaScript (`import { x } from "./lib/x.ts"`, or `"/lib/x.ts"` from the project's root), and packages (`npm:d3`), which come from the CDN (**Packages**, below). **Code goes to the site only when a cell, a page's script (`<script src>`, or the imports of a module script written in it) or a module of theirs imports it**: what runs on a server is not published by lying in the project. Neither are `package.json`, lock files, and TypeScript's and Wrangler's configuration.
+- **Packages.** The site has the packages its pages use itself, in `_npm`: what the cells and modules import, what they use of notebook-kit's library (`d3`, `Plot`, `tex`, …), with everything those import, and the style sheets. An open page asks no other server. Each file is fetched once, from the CDN, and kept in the builder's instance: the next build of any project needs no network. A package named with no exact version is asked for again when it is a week old and what the site needs changes, or in a full build; name one (`npm:d3@7.9.0`) to stay on it. What can't be fetched, or is larger than 12 MB (DuckDB, which `sql` cells use), is read on the CDN when the page is opened, and the build warns of it. So are an address a cell makes as it runs, and another server's module.
+- **Search.** A site of several pages has a search box over its menu. It finds the sections that hold words beginning as the ones typed, in their text, their title or their page's, whatever their case and accents. What it searches is the text as written, in `_search.json`; the values of cells are not in it.
 - **Data.** Any other file is copied: `FileAttachment("data.csv")` reads it, from the page's own folder. A removed file's output goes, as it was written (a plain `.htm` copied as itself). A page is one file's: an `.html` of its own before a notebook of its name, `.md` before `.markdown` before a Notebook Kit `.htm`; the notebook that loses is a problem and writes nothing, and builds the page when the file before it goes.
 - **In the editor.** The Markdown editor shows a notebook's own page beside its text (`pageOf`, through the previewer): the cells run there as in the built site, on the session's origin and with what its reader may read, and a save shows at once. No cell needs the `cell` mark in a project of notebooks.
 - **Debugging.** A page's cells are a module of their own beside it (`intro.html.js`) with a source map to the notebook. What a cell logs, its error and a breakpoint are at their line of the Markdown file, in the previewer's Console and in the browser's developer tools.
@@ -49,6 +51,7 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
   | `pages` | the menu: paths, `{ "name", "path" }`, or groups `{ "name", "pages" }` | the notebooks by their folders |
   | `styles` | the one stylesheet every page links | notebook-kit's, light and dark |
   | `cdn` | where packages come from | `https://esm.sh/` |
+  | `packages` | `"cdn"`: the pages read their packages on the CDN | the site has them |
   | `runtime` | notebook-kit's runtime module | its build on the CDN (`DEFAULT_RUNTIME`) |
 
 - A nature, "Notebooks": a `notebooks` folder in the project.
@@ -58,7 +61,7 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
 
 - `@statewalker/fragment.build` (`Builder`, `Build`, `./builder`), `@statewalker/system.files` (`Nature`).
 - `@statewalker/notebook-build` (and its peers `@statewalker/webrun-builder`, `@statewalker/webrun-files`, `@statewalker/webrun-modules`), `linkedom`, `markdown-it`. No Node API: it runs on every host.
-- The pages load notebook-kit's runtime and their packages from the CDN. On a cross-origin isolated page, the CDN must allow it (CORS); esm.sh does.
+- A build that puts packages in the site reaches the CDN from the fragment's server part. With `"packages": "cdn"` the pages do, and on a cross-origin isolated page the CDN must allow it (CORS); esm.sh does.
 
 ## Use
 

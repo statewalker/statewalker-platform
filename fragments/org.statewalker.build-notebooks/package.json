@@ -68,6 +68,7 @@
     "@statewalker/webrun-builder": "catalog:",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-modules": "catalog:",
+    "es-module-lexer": "catalog:",
     "linkedom": "catalog:",
     "markdown-it": "catalog:"
   },
