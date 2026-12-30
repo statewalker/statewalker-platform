@@ -1,8 +1,10 @@
 // The scripts' test application: this fragment and what it requires, with a project of the nature
 // "Scripts" in the mount "w". esbuild runs as a WASM module where the tests run inside workerd.
 
+import { servePageFiles } from "@statewalker/core.host/page";
 import { fragmentPackage, testApplication, testHost } from "@statewalker/core.host.node/testing";
 import { commandsOf, withServer } from "@statewalker/core.sdk";
+import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import build from "@statewalker/fragment.build";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { server as buildServer } from "@statewalker/fragment.build/server";
@@ -53,4 +55,39 @@ export async function start(
     return (await app.run(ListProblems, { project: "tools" })).problems;
   };
   return { app, write, make, on: commandsOf(app, api) };
+}
+
+// ---- secrets ------------------------------------------------------------------------------------
+
+export const SECRET = 's3cr3t-"value"';
+
+/** A script that tells the secret API_KEY wherever it can, its name in a file it imports. */
+export const TELLS = `import { key } from "./lib/key.ts";
+export default async (_, { vars }) => {
+  const secret = key(vars);
+  console.log("the key", secret, { secret });
+  if (_ === "throw") throw new Error("bad " + secret);
+  if (_ === "name") return { [secret]: 1 };
+  return { secret, n: secret.length, lang: vars.LANG, none: vars.NONE ?? null };
+};
+`;
+export const KEY = "export const key = (vars) => vars.API_KEY;\n";
+
+/** The owner's page, which holds the vault's password, given after `delay` ms. */
+export async function vaultPage(app: Awaited<ReturnType<typeof start>>["app"], delay = 0) {
+  const port = await app.host.connect(app.runtime, "storage");
+  let there = true;
+  const agent = vaultAgent(async () => "correct horse");
+  servePageFiles(port as never, async () => ({}) as never, {
+    answer: async (request) => {
+      if (!there) throw new Error("The vault is locked: no password");
+      await new Promise((r) => setTimeout(r, delay));
+      return agent.answer(request);
+    },
+  });
+  return {
+    close: () => {
+      there = false;
+    },
+  };
 }

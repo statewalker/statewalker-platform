@@ -5,6 +5,7 @@
 // so that a later build gives the same code.
 
 import type { Problem } from "@statewalker/fragment.build/api";
+import { readText } from "@statewalker/fragment.build/builder";
 import { esbuild } from "@statewalker/fragment.build-bundle/esbuild";
 import {
   bundle,
@@ -87,9 +88,42 @@ const pinned = (store: PackageStore, pins: Pins, used: Pins): PackageStore => ({
   },
 });
 
+/** The names in capitals that each script's own files write, by script: the variables it may use. */
+export type Words = Record<string, string[]>;
+
+type Imports = Record<string, { imports: { path: string }[] }>;
+const OWN = "webrun:~/";
+
+/** The words of `scripts`, whose files and imports are `inputs` (esbuild's metafile). */
+async function wordsOf(
+  files: FilesApi,
+  scripts: readonly string[],
+  inputs: Imports,
+): Promise<Words> {
+  const own = (path: string) => path.startsWith(OWN) && !path.includes("/node_modules/");
+  const texts = new Map<string, Promise<string[]>>();
+  const inFile = (path: string) => {
+    const known =
+      texts.get(path) ??
+      readText(files, `/${path.slice(OWN.length)}`).then(
+        (t) => t?.match(/\b[A-Z][A-Z0-9_]*\b/g) ?? [],
+      );
+    texts.set(path, known);
+    return known;
+  };
+  const words: Words = {};
+  for (const script of scripts) {
+    const reached = new Set([`${OWN}${script}`]);
+    for (const path of reached)
+      for (const { path: next } of inputs[path]?.imports ?? []) if (own(next)) reached.add(next);
+    words[script] = [...new Set((await Promise.all([...reached].map(inFile))).flat())];
+  }
+  return words;
+}
+
 export interface Bundled {
   /** The module and its source map (JSON); absent when it failed. */
-  built?: { code: string; map: string; pins: Pins };
+  built?: { code: string; map: string; pins: Pins; words: Words };
   problems: Problem[];
 }
 
@@ -103,6 +137,7 @@ export async function bundleScripts(
     .map((path) => `  ${JSON.stringify(path)}: () => import(${JSON.stringify(`./${path}`)}),\n`)
     .join("")}};\n`;
   const used: Pins = {};
+  let inputs: Imports = {};
   try {
     const { code, map, warnings } = await bundle({
       esbuild: await esbuild(),
@@ -116,10 +151,29 @@ export async function bundleScripts(
       platform: "neutral",
       define: { "process.env.NODE_ENV": '"production"' },
       // a stack names the functions as they are written
-      esbuildOptions: { keepNames: true, jsx: "automatic" },
+      esbuildOptions: {
+        keepNames: true,
+        jsx: "automatic",
+        plugins: [
+          {
+            name: "inputs",
+            setup(build) {
+              build.initialOptions.metafile = true;
+              build.onEnd((result) => {
+                inputs = result.metafile?.inputs ?? {};
+              });
+            },
+          },
+        ],
+      },
     });
     return {
-      built: { code, map: JSON.stringify(map), pins: used },
+      built: {
+        code,
+        map: JSON.stringify(map),
+        pins: used,
+        words: await wordsOf(files, scripts, inputs),
+      },
       problems: (warnings as EsbuildMessage[]).map((w) => problemOf(w, "warning")),
     };
   } catch (e) {

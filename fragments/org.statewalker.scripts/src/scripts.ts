@@ -12,6 +12,11 @@ export const FOLLOWED = "schedules";
 /** What the main instance asks the runtime when a request came for a project's page. */
 export const ANSWERING = "page";
 
+/** What a project's instance asks the runtime while a run goes on (platform.ts), and before one that
+ * needs secrets. */
+export const ACTING = "act";
+export const SECRETS = "secrets";
+
 /** The key of the instance that holds the scripts of the project whose folder is `uri`. */
 export async function projectKey(uri: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(uri));
@@ -42,6 +47,10 @@ export interface BuildingApi {
   /** Waits for a run's end, which keeps its instance awake. */
   wait(uri: string, run: string): Promise<unknown>;
   state(uri: string): Promise<ScriptsState>;
+  /** Starts the runs that wait for a secret, if the vault gives it now. */
+  resume(uri: string): Promise<unknown>;
+  /** The owner was told that runs wait. */
+  toldWaiting(uri: string): Promise<void>;
   committed(uri: string, version: string, commit: string): Promise<void>;
 }
 export const Building = adapterToken<BuildingApi>(`${ID}/building`);

@@ -3,6 +3,7 @@ import { fragmentConfig } from "../../packages/devkit.app.node/src/vitest/index.
 // a script needs a Worker Loader, which plain Node has not
 export default fragmentConfig(import.meta.url, {
   workerd: [
+    "tests/access.test.ts",
     "tests/data.test.ts",
     "tests/page.test.ts",
     "tests/runs.test.ts",
@@ -10,6 +11,7 @@ export default fragmentConfig(import.meta.url, {
     "tests/sleep.test.ts",
     "tests/versions.test.ts",
     "tests/views.test.ts",
+    "tests/waiting.test.ts",
   ],
   testTimeout: 60_000,
 });

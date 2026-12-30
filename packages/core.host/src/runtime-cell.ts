@@ -153,6 +153,7 @@ import {
 import {
   AuthError,
   covers,
+  hidesWithin,
   KEY_PREFIX,
   type Level,
   levelOf,
@@ -4573,6 +4574,10 @@ export class RuntimeCell {
       covers: (from, to) =>
         shownSources(this.#shown(), from).every((uri) =>
           covers(this.#rules(), this.#defaults(), uri, to),
+        ),
+      hides: (from, folder) =>
+        shownSources(this.#shown(), from).some((uri) =>
+          hidesWithin(this.#rules(), this.#defaults(), uri, folder),
         ),
       // a command run in process for a caller: the entry's checks for `run` (#345)
       run: async (command, args, { caller }, go) => {
