@@ -9,7 +9,14 @@ import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc"
 import { decode, encode, type FramePort } from "./page-protocol.js";
 
 export { type Port, socketPort } from "./page-protocol.js";
-export { apiPath, connectionPath, contentPath, type Kind, runtimePrefix } from "./rpc.js";
+export {
+  apiPath,
+  connectionPath,
+  contentPath,
+  fragmentPath,
+  type Kind,
+  runtimePrefix,
+} from "./rpc.js";
 export type { FramePort };
 
 /** What answers the runtime's vault requests (core.shell.browser's vaultAgent). */

@@ -11,10 +11,13 @@
 import assert from "node:assert/strict";
 import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
+import { askPage } from "@statewalker/fragment.preview/pages";
 import {
+  ChangeData,
   ID,
   ListRuns,
   ListScripts,
+  NewProject,
   QueryData,
   ReadRun,
   RunScript,
@@ -22,10 +25,13 @@ import {
   type ScriptRun,
   type ScriptRunDetails,
   type ScriptsVersion,
+  SetGrant,
+  SetPage,
   SetSchedule,
+  SetVariable,
   UseVersion,
 } from "@statewalker/fragment.scripts/api";
-import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { ReadFile, Rename, WriteFile } from "@statewalker/system.files/api";
 import { app } from "./build.ts";
 import { RT, scriptsApp } from "./catalog.ts";
 
@@ -83,6 +89,20 @@ export default async (urls: string[]) => ({
     rows: rows.map((r: any) => [r.n, ...r.b]),
     blob: await (await blobs.get("last")).text(),
     list: (await blobs.list()).map((b: any) => [b.key, b.size]),
+  };
+};
+`,
+  "page.ts": `export default async (request: Request) =>
+  new Response(request.method + ":" + (await request.text()), { status: 201 });
+`,
+  "act.ts": `export default async (_: unknown, { files, call, vars }: any) => {
+  const no = (e: Error) => "no: " + e.message;
+  return {
+    manifest: await files.read(".project/manifest.json").catch(no),
+    names: (await files.list("lib")).map((f: any) => f.path),
+    wrote: await files.write("out/a.txt", vars.WORD).then(() => true, no),
+    read: await (await files.read("out/a.txt"))?.text(),
+    problems: await call("org.statewalker.build/problems", { project: "tools" }).then((r: any) => r.problems, no),
   };
 };
 `,
@@ -184,6 +204,46 @@ await runOnHost(app, host, async (run) => {
   };
   assert.deepEqual(await keep(1), { rows: [[1, 1, 255]], blob: "n is 1", list: [["last", 6]] });
 
+  // the project's files, and what the grant lets it do more
+  const act = async () => {
+    const { answer, ...rest } = await script("act.ts");
+    assert.ok(answer, JSON.stringify(rest));
+    const { manifest, names, ...did } = JSON.parse(answer);
+    assert.match(manifest, /^no: .*closed to scripts/);
+    assert.deepEqual(names, ["lib/throw.ts"]);
+    return did;
+  };
+  await command(SetVariable, { name: "WORD", value: "é" });
+  const refused = await act();
+  assert.match(refused.wrote, /^no: /);
+  assert.match(refused.problems, /^no: /);
+  await command(SetGrant, { folder: "out", commands: [ListProblems.id] });
+  assert.deepEqual(await act(), { wrote: true, read: "é", problems: [] });
+  await command(SetGrant);
+  assert.match((await act()).wrote, /^no: /);
+  say("files written and a command run under the grant alone");
+
+  // a tab's edge is behind its page: Code studio's screenshots show it there
+  if (run.edge) {
+    const { fetch, login } = run.edge;
+    const token = await login("alice");
+    await command(SetPage, { file: "page.ts" });
+    const answer = await askPage(
+      async (path, { method, headers, body }) =>
+        fetch(
+          new Request(`http://local/runtimes/${RT}/fragments/${ID}/${path}`, {
+            method,
+            headers: { ...headers, authorization: `Bearer ${token}` },
+            body: body as BodyInit,
+          }),
+        ),
+      { project: SITE, file: `${SITE}/page.ts` },
+      new Request("http://ps-x.localhost/", { method: "POST", body: "é" }),
+    );
+    assert.deepEqual([answer.status, await answer.text()], [201, "POST:é"]);
+    say("a request to the page, answered");
+  }
+
   // a schedule outlives a restart, and the host's alarm runs it with nobody there; then a restart in
   // the middle of that run, longer than a server waits for its requests to end
   await seconds("60");
@@ -237,6 +297,36 @@ await runOnHost(app, host, async (run) => {
   const { rows } = await command<{ rows: unknown }>(QueryData, { sql: "select n from kept" });
   assert.deepEqual(rows, [{ n: 1 }, { n: 2 }]);
   say("rows and a blob kept over a restart and a new version");
+
+  // a mistake leaves the last good version in use, till it is corrected
+  const waits = (text: string) => command(WriteFile, { uri: `${SITE}/wait.ts`, text });
+  await waits("export default () => {");
+  await command(Build, { project: "tools" });
+  const { problems } = await command<{ problems: unknown[] }>(ListProblems, { project: "tools" });
+  assert.ok(problems.length > 0);
+  assert.equal((await script("wait.ts", "1h")).answer, "3600000");
+  await waits("export default () => 'mended';\n");
+  await command(Build, { project: "tools" });
+  assert.equal((await script("wait.ts")).answer, '"mended"');
+  say("a mistake leaves the last good version in use");
+
+  // a project of the template, its folder renamed: it keeps its data, also over a restart
+  await command(NewProject, { uri: "resource://w", name: "mine" });
+  const mine = { project: "resource://w/mine" };
+  const listed = await command<{ page?: string; schedules: Schedule[] }>(ListScripts, mine);
+  assert.equal(listed.page, "main.ts");
+  assert.deepEqual(
+    listed.schedules.map(({ file, on }) => [file, on]),
+    [["digest.ts", false]],
+  );
+  const digest = (project: string) =>
+    command<ScriptRunDetails>(RunScript, { project, file: "digest.ts" });
+  assert.equal((await digest(mine.project)).answer, "[]");
+  await command(ChangeData, { ...mine, sql: "insert into notes values ('tea', 5)" });
+  await command(Rename, { uri: mine.project, name: "ours" });
+  await run.restart();
+  assert.equal((await digest("resource://w/ours")).answer, '["tea"]');
+  say("a project of the template, renamed: its data went with it");
   say(`cut off by a restart: ${after.state}, ${after.log.length} lines of its log kept`);
 });
 console.log("\nOK");

@@ -1,6 +1,7 @@
 // When a schedule runs next, and what a manifest says of it, with no clock and no host.
 
 import { expect, test } from "vitest";
+import { pageOf, withPage } from "../src/page.js";
 import { nextRun, schedulesOf, withSchedule } from "../src/schedules.js";
 
 const at = (iso: string) => Date.parse(iso);
@@ -74,6 +75,13 @@ test("a manifest's schedules are read and changed, and nothing else of it", () =
   const changed = withSchedule(manifest, "a.ts", two);
   expect(schedulesOf(changed)).toEqual([two]);
   expect(changed).toMatchObject({ name: "tools", scripts: { deploy: "hand" } });
+  expect(pageOf(changed)).toBe("main.ts");
+  expect(pageOf(undefined)).toBeUndefined();
+  expect(pageOf(withPage(changed, "b.tsx"))).toBe("b.tsx");
+  expect(withPage(changed, undefined).scripts).toEqual({
+    deploy: "hand",
+    triggers: [{ ...two, on: "schedule" }, { on: "schedule" }],
+  });
   const without = withSchedule(changed, "a.ts", undefined);
   expect(without.scripts).toMatchObject({ triggers: [http, { on: "schedule" }] });
 });

@@ -51,7 +51,7 @@ interface Entry {
   every?: unknown;
   timeZone?: unknown;
 }
-const entriesOf = (manifest: ProjectManifest | undefined): Entry[] => {
+export const entriesOf = (manifest: ProjectManifest | undefined): Entry[] => {
   const { triggers } = (manifest?.scripts ?? {}) as { triggers?: unknown };
   return Array.isArray(triggers) ? triggers.filter((t) => t && typeof t === "object") : [];
 };

@@ -11,18 +11,22 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ListRuns,
   ListScripts,
   ListVersions,
+  NewProject,
   ReadRun,
   RemoveSchedule,
   SCRIPTS_PANEL,
   SCRIPTS_TYPE,
   ScriptsChanged,
   SetDeploy,
+  SetPage,
   SetSchedule,
+  ShowAccess,
   ShowData,
   StopRun,
   scriptsView,
@@ -64,10 +68,10 @@ async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> 
   const project = (projects.find((p) => p.uri === shown.project) ?? projects[0])?.uri;
   const none = {
     ...{ projects, project: "", scripts: [], runs: [], file: "", run: null, host: "on" },
-    ...{ versions: [], deploy: "save", schedules: [] },
+    ...{ versions: [], deploy: "save", schedules: [], page: "", opens: false },
   };
   if (!project) return none;
-  const { host, scripts, schedules } = await run(ListScripts, { project });
+  const { host, scripts, schedules, page = "" } = await run(ListScripts, { project });
   const { versions, deploy } = await run(ListVersions, { project });
   const file = (scripts.find((s) => s.file === shown.file) ?? scripts[0])?.file;
   if (!file) return { ...none, project, host, versions, deploy };
@@ -80,6 +84,9 @@ async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> 
     versions,
     deploy,
     schedules,
+    page,
+    // an application may have no preview
+    opens: !!ctx.workspace.registry.command(ShowPreview.id),
     scripts,
     file,
     runs,
@@ -155,6 +162,8 @@ export const views = (): Contribution[] => {
         "versions",
         "deploy",
         "schedules",
+        "page",
+        "opens",
         "scripts",
         "file",
         "runs",
@@ -213,6 +222,32 @@ export const views = (): Contribution[] => {
             file: shown.file ?? "",
           });
           return shown;
+        }),
+        /** Makes the script shown the project's page, or takes that away. */
+        page: acting(async (ctx, shown, { on }) => {
+          await ctx.runtime.run(SetPage, {
+            project: shown.project,
+            file: shown.file ?? "",
+            on: on !== false,
+          });
+          return shown;
+        }),
+        /** Opens the project's page in the preview. */
+        open: acting(async (ctx, shown) => {
+          const { surfaceId } = await ctx.runtime.run(ShowPreview, { project: shown.project });
+          ctx.get(Workbench).focus(surfaceId, { user: whose(ctx) });
+          return shown;
+        }),
+        /** Opens the variables and the grant of the project shown. */
+        access: acting(async (ctx, shown) => {
+          const { surfaceId } = await ctx.runtime.run(ShowAccess, { project: shown.project });
+          ctx.get(Workbench).focus(surfaceId, { user: whose(ctx) });
+          return shown;
+        }),
+        /** Makes a project from the template, its name asked for. */
+        create: acting(async (ctx, shown) => {
+          const made = await ctx.runtime.run(NewProject, {});
+          return "project" in made ? { project: made.project, file: "main.ts" } : shown;
         }),
         /** Opens the Data view of the project shown. */
         data: acting(async (ctx, shown) => {

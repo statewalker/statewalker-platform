@@ -37,6 +37,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const scripts = { "a.ts": async () => ({ default: ${script} }) };
 `,
     file: "a.ts",
+    given: { values: {}, secrets: [], withheld: [] },
     time,
     calls: { log: async () => {} } as unknown as RunCalls,
   });

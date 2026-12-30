@@ -7,6 +7,7 @@
 import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as CHAT, LastChat } from "@statewalker/fragment.chat/api";
+import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
 import { ID as PLANNER } from "@statewalker/fragment.planner/api";
 import { ShowTally, ID as TALLY } from "@statewalker/fragment.tally/api";
 import { ShowTodos, ID as TODOS } from "@statewalker/fragment.todos/api";
@@ -19,7 +20,7 @@ export const assistantApp: Application = {
   id: "org.statewalker.app.assistant",
   version: "1.0.0",
   title: "Assistant",
-  fragments: [L10N, WORKBENCH, HELP, TODOS, TALLY, AGENTS, ASSISTANT, CHAT, PLANNER],
+  fragments: [L10N, WORKBENCH, HELP, TODOS, TALLY, AGENTS, ASSISTANT, CHAT, MCP_SERVERS, PLANNER],
   branding: { title: "Assistant", accent: "#7c3aed" },
   settings: {},
   // its initial layout: the views its page opens, in order (statewalker-platform#340)

@@ -1,0 +1,112 @@
+// The outside tools as commands of the workspace: each kept tool of each server is one, while the
+// application runs. They are added when the runtime has its workspace, and brought up to date when
+// a server is added, refreshed or removed. A member's own server's are theirs alone
+// (`Command.only`): listed for them, and refused to anyone else who names one.
+
+import {
+  type Command,
+  CommandFailure,
+  type Ctx,
+  isFailed,
+  Vault,
+  vaultRef,
+  type Workspace,
+} from "@statewalker/core.sdk";
+import { AuthError, agentOf } from "@statewalker/core.sdk/access";
+import { OUTSIDE } from "@statewalker/fragment.assistant/api";
+import { AnswerSchema, CATEGORY, ID, TOOL_ERRORS } from "./api.js";
+import { type KeptServer, Servers } from "./servers.js";
+import type { OutsideTool } from "./tool-schema.js";
+
+/** Where a server's key is in the owner's vault. */
+export const keyOf = (id: string) => `${ID}/${id}.key`;
+
+export const commandId = (server: KeptServer, tool: OutsideTool) =>
+  `${ID}/${server.slug}-${tool.key}`;
+
+/** A server's key, for one call. Throws the vault's reason (locked: no page to open it). */
+export const secretOf = async (ctx: Ctx, server: KeptServer): Promise<{ key?: string }> =>
+  server.keyed ? { key: await ctx.get(Vault).fill(vaultRef(keyOf(server.id))) } : {};
+
+export const reasonOf = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** The command of a server's tool. `ctx`: the runtime's own; whose call it is is checked here. */
+function commandOf(ctx: Ctx, server: KeptServer, tool: OutsideTool): Command {
+  const id = commandId(server, tool);
+  const no = (code: keyof typeof TOOL_ERRORS, reason: string): never => {
+    throw new CommandFailure(id, { code, message: reason, data: { reason } });
+  };
+  return {
+    id,
+    source: ID,
+    title: `${tool.title} (${server.name})`,
+    description: tool.description,
+    categories: [CATEGORY],
+    tags: [`${OUTSIDE}.${server.slug}`],
+    access: tool.reads ? "read" : "write",
+    expose: ["agent"],
+    ...(server.user === undefined ? {} : { only: server.user }),
+    input: tool.input,
+    output: AnswerSchema,
+    errors: TOOL_ERRORS,
+    async run(args, caller) {
+      const { user, agent = "" } = caller ? ctx.runtime.principal({ caller }) : {};
+      // an agent held to chosen files answers from them alone, and sends nothing of them away
+      if ((server.user !== undefined && user !== server.user) || agentOf(agent).within.length)
+        throw new AuthError(404, `No command "${id}"`);
+      const key = await secretOf(ctx, server).catch((e) => no("vault", reasonOf(e)));
+      const answer = await ctx
+        .get(Servers)
+        .call(
+          { id: server.id, tool: tool.key, args: (args ?? {}) as Record<string, unknown> },
+          key,
+        );
+      return isFailed(answer) ? no("no-answer", answer["~failed"].data.reason) : answer;
+    },
+  };
+}
+
+/** The outside commands of one workspace. */
+interface Outside {
+  /** Brings them up to date with the servers. */
+  sync(): Promise<void>;
+  /** Ends once they are there; tries again when the last time failed. */
+  ready(): Promise<void>;
+}
+const outside = new WeakMap<Workspace, Outside>();
+
+/** The workspace's outside commands, once its runtime has started (`addTools`). */
+export const outsideOf = (workspace: Workspace) => outside.get(workspace);
+
+/** Adds the outside commands to the workspace of `ctx`, the runtime's own context. */
+export function addTools(ctx: Ctx): void {
+  const { registry } = ctx.workspace;
+  const held = new Map<string, { as: string; remove: () => void }>();
+  const put = async () => {
+    const servers = await ctx.get(Servers).list();
+    const now = new Map(
+      servers.flatMap((server) =>
+        server.tools.map((tool) => [
+          commandId(server, tool),
+          { as: JSON.stringify([server, tool]), server, tool },
+        ]),
+      ),
+    );
+    for (const [id, { as, remove }] of held)
+      if (now.get(id)?.as !== as) {
+        remove();
+        held.delete(id);
+      }
+    for (const [id, { as, server, tool }] of now)
+      if (!held.has(id) && !registry.command(id))
+        held.set(id, { as, remove: registry.addCommand(commandOf(ctx, server, tool)) });
+  };
+  let last: Promise<void> | undefined;
+  const sync = () => {
+    const next = (last ?? Promise.resolve()).catch(() => {}).then(put);
+    last = next;
+    return next;
+  };
+  outside.set(ctx.workspace, { sync, ready: () => (last ?? sync()).catch(sync) });
+  sync().catch((e) => console.error(`${ID}: the tools were not added:`, e));
+}

@@ -7,25 +7,50 @@ import {
   type Ctx,
   childUri,
   isChangeEvent,
+  Members,
   Projects,
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { PageChanged } from "@statewalker/fragment.preview/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { DEFAULT_SECONDS, ID, ScheduleFailing, ScheduleRan, ShowScripts } from "./api.js";
+import {
+  DEFAULT_LIMITS,
+  ID,
+  type Limits,
+  ResumeRuns,
+  RunsWait,
+  ScheduleFailing,
+  ScheduleRan,
+  ScriptsChanged,
+  ShowScripts,
+} from "./api.js";
 import { scriptProjects } from "./commands.js";
+import type { ScriptGrant } from "./grant.js";
+import type { PlatformAsk } from "./harness.js";
+import { answering } from "./page.js";
+import { act, secretsOf } from "./platform.js";
 import { schedulesOf } from "./schedules.js";
-import { Building, FOLLOWED } from "./scripts.js";
+import { ACTING, ANSWERING, Building, FOLLOWED, SECRETS } from "./scripts.js";
 import type { Followed } from "./server.js";
 import { TEXTS } from "./texts.js";
 
 const buildingOf = (workspace: Workspace) => workspace.requireFor(Building, undefined);
 
-/** How long a run may take, as the setting says. */
-export async function seconds(ctx: Ctx): Promise<number> {
-  const set = Number(await ctx.setting("seconds"));
-  return set > 0 ? set : DEFAULT_SECONDS;
+/** The limits of the runs, as the settings say. */
+export async function limits(ctx: Ctx): Promise<Limits> {
+  const of = async (key: keyof Limits) => {
+    const set = Number(await ctx.setting(key));
+    return set > 0 ? set : DEFAULT_LIMITS[key];
+  };
+  const [seconds, lines, days, minutes] = await Promise.all([
+    of("seconds"),
+    of("lines"),
+    of("days"),
+    of("minutes"),
+  ]);
+  return { seconds, lines, days, minutes };
 }
 
 /** What the project at `uri` has now; no schedule when it is gone, or is no project of scripts.
@@ -36,7 +61,7 @@ async function now(ctx: Ctx, uri: string): Promise<Followed> {
   const project = there ? await workspace.requireFor(Projects, undefined).of(uri) : undefined;
   if (project?.damaged) throw new Error(`The manifest of ${uri} is damaged`);
   const own = project?.uri === uri && project.natures.includes(ID) ? project : undefined;
-  return { triggers: schedulesOf(own?.manifest), seconds: await seconds(ctx) };
+  return { triggers: schedulesOf(own?.manifest), limits: await limits(ctx) };
 }
 
 /** Tells the project's instance its schedules. */
@@ -47,12 +72,26 @@ export async function followSchedules(ctx: Ctx, uri: string): Promise<void> {
 /** The runtimes assembled here, by id: an instance's question names only that. */
 const asked = new Map<string, Ctx>();
 
-/** The runtime's answer to an instance whose alarm came. */
-export async function answerSchedules(op: string, args: unknown[]): Promise<unknown> {
+/** What the server part asks the runtime of a project, by its folder. */
+export const ASKED: readonly string[] = [FOLLOWED, ANSWERING, ACTING, SECRETS];
+
+/** The runtime's answer to an instance whose alarm came, to a request for a page, or to a run. */
+export async function answerAsked(op: string, args: unknown[]): Promise<unknown> {
   const [runtime, uri] = args as [string, string];
-  const ctx = op === FOLLOWED ? asked.get(runtime) : undefined;
+  const ctx = ASKED.includes(op) ? asked.get(runtime) : undefined;
   if (!ctx) throw new Error(`Nothing answers "${op}" here`);
-  return now(ctx, uri);
+  if (op === ACTING) {
+    const [, , grant, ask] = args as [string, string, ScriptGrant, PlatformAsk];
+    return act(ctx, uri, grant, ask);
+  }
+  if (op === SECRETS) {
+    const [, , names, quick] = args as [string, string, string[], boolean];
+    return secretsOf(ctx, uri, names, quick);
+  }
+  if (op === ANSWERING) return answering(ctx, uri);
+  // an instance left behind by a project that is gone has no schedule of the one there now
+  const its = (await buildingOf(ctx.workspace).key(uri)) === args[2];
+  return its ? now(ctx, uri) : { triggers: [], limits: await limits(ctx) };
 }
 
 type Failing = typeof ScheduleFailing extends ChangeToken<infer T> ? T : never;
@@ -78,6 +117,57 @@ async function tell({ workspace }: Ctx, { project, file, by, run, failing }: Fai
   await buildingOf(workspace).told(project, file);
 }
 
+/** The projects whose runs wait for a secret and whose owner had no page open to be told. */
+const untold = new WeakMap<Workspace, Set<string>>();
+
+/** Tells the owner, on their open page, that scheduled runs of a project wait for a secret: once,
+ * with a way to unlock the vault. Takes it back when none waits any more. */
+async function tellOwner(ctx: Ctx, project: string, waiting: boolean) {
+  const { workspace, runtime } = ctx;
+  const bench = workspace.require(Workbench);
+  const key = `${ID}/waiting/${project}`;
+  const waits = untold.get(workspace) ?? new Set();
+  untold.set(workspace, waits);
+  if (waiting) waits.add(project);
+  else waits.delete(project);
+  // only the runtime's owner has the vault, not another administrator; a team owns it by its members
+  const owner = workspace.registry.has(Members.id)
+    ? workspace
+        .require(Members)
+        .list()
+        .find((m) => m.owner)?.name
+    : undefined;
+  const owners = (workspace.require(Views).members?.() ?? []).filter(({ user }) => {
+    try {
+      const { level, teams = [] } = runtime.member(user);
+      return owner === undefined ? level === "admin" : [user, ...teams].includes(owner);
+    } catch {
+      return false;
+    }
+  });
+  if (!waiting) {
+    for (const { user } of owners) bench.withdraw(key, user);
+    return;
+  }
+  if (!owners.length) return;
+  waits.delete(project);
+  await buildingOf(workspace).toldWaiting(project);
+  const t = await workspace.require(L10n).translator(ID);
+  const name = (await workspace.requireFor(Projects, undefined).of(project))?.name ?? project;
+  for (const { user } of owners)
+    bench.notify("warning", t("waiting.notice", TEXTS["waiting.notice"], { name }), {
+      user,
+      key,
+      actions: [
+        {
+          label: t("waiting.resume", TEXTS["waiting.resume"]),
+          command: ResumeRuns.id,
+          args: { project },
+        },
+      ],
+    });
+}
+
 /** Follows the manifests and the scheduled runs of this runtime's projects. */
 export function following(
   ctx: Ctx,
@@ -86,19 +176,39 @@ export function following(
   const { workspace } = ctx;
   const failed = (what: string) => (e: unknown) => console.error(`${ID}: ${what}:`, e);
   asked.set(workspace.id, ctx);
+  const pageChanged = (project: string) => workspace.publish(PageChanged, { project });
   const stops = [
+    // the owner's page may come later
+    ...(workspace.registry.has(Members.id)
+      ? [
+          workspace.require(Members).onChange(() => {
+            for (const project of untold.get(workspace) ?? [])
+              tellOwner(ctx, project, true).catch(failed("runs that wait were not told"));
+          }),
+        ]
+      : []),
     workspace.onChange((uri) => {
       const project = /^(.*)\/\.project\/manifest\.json$/.exec(uri)?.[1];
-      if (project) followSchedules(ctx, project).catch(failed("schedules were not read"));
+      if (!project) return;
+      followSchedules(ctx, project).catch(failed("schedules were not read"));
+      pageChanged(project);
     }),
     on((event) => {
       if (!isChangeEvent(event)) return;
+      if (event.change === ScriptsChanged.id) {
+        const { project, version } = event.payload as { project: string; version?: string };
+        if (version) pageChanged(project);
+      }
       if (event.change === ScheduleRan.id) {
         const { project, runs } = event.payload as { project: string; runs: string[] };
         for (const run of runs)
           buildingOf(workspace)
             .wait(project, run)
             .catch(failed("a scheduled run was not waited for"));
+      }
+      if (event.change === RunsWait.id) {
+        const { project, waiting } = event.payload as { project: string; waiting: boolean };
+        tellOwner(ctx, project, waiting).catch(failed("runs that wait were not told"));
       }
       if (event.change === ScheduleFailing.id)
         tell(ctx, event.payload as Failing).catch(failed("a failing schedule was not told"));

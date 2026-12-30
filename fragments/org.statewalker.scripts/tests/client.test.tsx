@@ -7,9 +7,10 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { AccessPanel } from "../client/access.js";
 import { activate, ScriptsPanel } from "../client/client.js";
 import { DataPanel } from "../client/data.js";
-import { DATA_PANEL, SCRIPTS_PANEL } from "../src/api.js";
+import { ACCESS_PANEL, DATA_PANEL, SCRIPTS_PANEL } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
 
 vi.mock("@statewalker/core.shell.browser", async (original) => ({
@@ -19,6 +20,16 @@ vi.mock("@statewalker/core.shell.browser", async (original) => ({
 afterEach(() => {
   document.body.innerHTML = "";
 });
+
+// a checkbox in a form measures itself, which jsdom does not
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
 
 const ID = "scripts-alice";
 const SITE = "resource://w/tools";
@@ -63,8 +74,13 @@ test("activate registers the panel and its tab", () => {
   activate({ component, surface } as never);
   expect(component).toHaveBeenCalledWith(SCRIPTS_PANEL, ScriptsPanel);
   expect(component).toHaveBeenCalledWith(DATA_PANEL, DataPanel);
-  for (const id of [ID, "scripts-data-alice"])
-    expect(surface.mock.calls.some(([s]) => s.match(id))).toBe(true);
+  expect(component).toHaveBeenCalledWith(ACCESS_PANEL, AccessPanel);
+  for (const [id, title] of [
+    [ID, "Scripts"],
+    ["scripts-data-alice", "Scripts' data"],
+    ["scripts-access-alice", "Scripts' variables and grant"],
+  ])
+    expect(surface.mock.calls.find(([s]) => s.match(id))?.[0].title(id, undefined)).toBe(title);
 });
 
 test("a failed run shows its error, a way to its place, and its log", () => {
@@ -144,6 +160,22 @@ test("a script's schedule: started in the person's time zone, paused, removed", 
   expect(screen.getByText(/runs in this tab/)).toBeTruthy();
 });
 
+test("the project's page: a script made it, opened, and taken away; a request names itself", () => {
+  let run = draw(model);
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  fireEvent.click(screen.getByLabelText(/^It answers the project's requests/));
+  expect(last()).toContain('"on":true');
+  expect(screen.queryByText("Open the page")).toBeNull();
+  document.body.innerHTML = "";
+  const request = { ...model.runs[0], id: "r9", request: "GET /notes?page=2" };
+  run = draw({ ...model, page: "a.ts", opens: true, runs: [request] });
+  expect(screen.getByText("GET /notes?page=2")).toBeTruthy();
+  fireEvent.click(screen.getByText("Open the page"));
+  expect(last()).toContain('"open"');
+  fireEvent.click(screen.getByLabelText(/^It answers the project's requests/));
+  expect(last()).toContain('"on":false');
+});
+
 const kept = {
   labels: TEXTS,
   projects: model.projects,
@@ -177,4 +209,68 @@ test("a Data view with nothing yet, and one opened before its data came", () => 
   document.body.innerHTML = "";
   draw(Object.fromEntries(Object.keys(kept).map((key) => [key, null])), DataPanel);
   expect(screen.getByText(/^No project with scripts/)).toBeTruthy();
+});
+
+const access = {
+  labels: TEXTS,
+  projects: model.projects,
+  project: SITE,
+  variables: [
+    { name: "API_KEY", secret: true },
+    { name: "LANG", secret: false, value: "fr" },
+  ],
+  folder: "out",
+  commands: ["a.b/list"],
+  offered: [
+    { id: "a.b/list", title: "List", access: "read" },
+    { id: "a.b/add", title: "Add", access: "write" },
+  ],
+  grants: true,
+  error: "",
+};
+
+test("the variables and the grant: a secret is typed unseen, set, and forgotten by the page", () => {
+  const run = draw(access, AccessPanel);
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  expect(screen.getByText("Secret")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Remove: LANG"));
+  expect(last()).toContain('"name":"LANG"');
+  const value = screen.getByLabelText("Value") as HTMLInputElement;
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "my-key" } });
+  fireEvent.click(screen.getByLabelText(/^Secret, kept/));
+  fireEvent.change(value, { target: { value: "s3cr3t" } });
+  expect(value.type).toBe("password");
+  fireEvent.click(screen.getByText("Set"));
+  expect(last()).toContain('"name":"MY_KEY","value":"s3cr3t","secret":true');
+  expect(value.value).toBe("");
+
+  const save = screen.getByText("Save the grant") as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText(/^Add/));
+  fireEvent.click(save);
+  expect(last()).toContain('"folder":"out","commands":["a.b/list","a.b/add"]');
+});
+
+test("who is no administrator sees the grant, and changes variables alone", () => {
+  draw({ ...access, grants: false }, AccessPanel);
+  expect(screen.queryByText("Save the grant")).toBeNull();
+  expect(screen.queryByLabelText(/^Secret, kept/)).toBeNull();
+  expect((screen.getByLabelText("Write in the folder") as HTMLInputElement).disabled).toBe(true);
+  document.body.innerHTML = "";
+  draw(Object.fromEntries(Object.keys(access).map((key) => [key, null])), AccessPanel);
+  expect(screen.getByText(/^No project with scripts/)).toBeTruthy();
+});
+
+test("data that is empty is taken from another project, the one picked", () => {
+  const projects = ["tools", "a", "b"].map((name) => ({ uri: `resource://w/${name}`, name }));
+  const run = draw({ ...kept, projects, tables: [], blobs: [], answer: null }, DataPanel);
+  fireEvent.change(screen.getByLabelText("Copy from"), { target: { value: "resource://w/b" } });
+  fireEvent.click(screen.getByText("Copy the data"));
+  expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"from":"resource://w/b"');
+});
+
+test("with no project, one is made from here", () => {
+  const run = draw({ ...model, project: "", projects: [], scripts: [], run: null, runs: [] });
+  fireEvent.click(screen.getByText("New Scripts project…"));
+  expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"create"');
 });
