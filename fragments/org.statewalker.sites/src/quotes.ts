@@ -8,6 +8,9 @@ import { addressOf, projectOf } from "./corpus.js";
 import type { Fact } from "./page.js";
 import { hashOf, holds, plain } from "./words.js";
 
+/** Writes a text with its numbered citations of the facts checked. */
+export { renderGiven } from "./page.js";
+
 /** Exact words of a file; `section` names the one they stand in, where it is known. */
 export interface Quoted {
   uri: string;

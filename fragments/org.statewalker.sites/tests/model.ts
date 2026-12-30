@@ -160,9 +160,11 @@ export function answer(tool: string, user: string): object {
       }),
     };
   // of two with the same words, the second repeats the first
-  const said = new Map([...user.matchAll(/^Sentence (\d+): (.*)$/gm)].map((m) => [m[1], m[2]]));
+  const said = new Map(
+    [...user.matchAll(/^Sentence (\d+): (.*)$/gm)].map((m) => [m[1], m[2] as string]),
+  );
   const same = (n: string | undefined) =>
-    words(said.get(n) ?? "")
+    words(said.get(String(n)) ?? "")
       .sort()
       .join(" ");
   const numberOf = (text?: string) => Number([...said].find(([, t]) => t === text)?.[0]);

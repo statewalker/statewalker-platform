@@ -362,6 +362,10 @@ export const commands = () => [
     if (!mayWrite(ctx, site.uri) || !mayWrite(ctx, plainUri(manifest)))
       return fail(BuildSite, "read-only", { uri });
     if (!buildsNotebooks(workspace)) return fail(BuildSite, "no-builder", {});
+    // projects do not nest: a manifest of its own would be read by nobody
+    const around = (await workspace.require(Projects).of(addressOf(site.uri)))?.uri;
+    if (around && plainUri(around).replace(/\/+$/, "") !== site.uri)
+      return fail(BuildSite, "in-project", { uri, project: around });
     const sites = sitesOf(workspace);
     const [contents, { pages }] = await Promise.all([sites.contents(site), sites.state(site.uri)]);
     if (await asNotebooks(workspace, site, contents, Object.keys(pages), ctx.caller))

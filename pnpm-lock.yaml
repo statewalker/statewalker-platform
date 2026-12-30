@@ -890,9 +890,15 @@ importers:
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.search
+      '@statewalker/fragment.sites':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.sites
       '@statewalker/fragment.typescript':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.typescript
+      '@statewalker/fragment.wiki':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.wiki
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../../fragments/system.agents
@@ -4556,6 +4562,9 @@ importers:
       '@statewalker/core.ui.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.ui.view-shadcn
+      '@statewalker/fragment.assistant':
+        specifier: workspace:^
+        version: link:../org.statewalker.assistant
       '@statewalker/fragment.build':
         specifier: workspace:^
         version: link:../org.statewalker.build

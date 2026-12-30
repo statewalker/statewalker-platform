@@ -110,6 +110,13 @@ test("a site that is a project is written, listed and followed as before", async
   await until(async () => (await a.read("about/build/planning.html")) === undefined);
 }, 60_000);
 
+test("a site in a project is told to be put beside it, and nothing is written", async () => {
+  const a = await start();
+  await a.write(".project/manifest.json", '{"name":"works"}');
+  await expect(a.run(BuildSite, { uri: SITE })).rejects.toThrow(/a project holds no other/);
+  expect(await a.read("about/.project/manifest.json")).toBeUndefined();
+}, 60_000);
+
 test("a manifest that is no JSON is left to a person; a site is a project of its folder's name", async () => {
   const a = await start();
   await a.write(MANIFEST, "{");

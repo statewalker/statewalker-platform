@@ -14,7 +14,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 | `rewrite` | Rewrite with a Remark… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
 | `measure` | Measure What It Uses of Its Files… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
 | `add-facts` | Add the Facts Left Out | write |  | `no-site`, `read-only`, `no-model`, `busy`, `nothing-left` |
-| `build` | Build as a Notebook Site | write | agent, mcp | `no-site`, `read-only`, `no-builder`, `bad-manifest` |
+| `build` | Build as a Notebook Site | write | agent, mcp | `no-site`, `read-only`, `in-project`, `no-builder`, `bad-manifest` |
 | `list` | List Sites | read | agent, mcp |  |
 | `show` | Sites | read |  |  |
 | `status` | Site Status | read | agent, mcp | `no-site` |
@@ -36,6 +36,8 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.sites/jobs` | workspace | any |  |
+| `org.statewalker.assistant/plugin` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
 
@@ -144,6 +146,6 @@ They run in the Node host. `pnpm test`.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.charts`](../org.statewalker.charts), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.peershare`](../org.statewalker.peershare), [`org.statewalker.preview`](../org.statewalker.preview), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/chat`](../../apps/chat).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.charts`](../org.statewalker.charts), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.peershare`](../org.statewalker.peershare), [`org.statewalker.preview`](../org.statewalker.preview), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

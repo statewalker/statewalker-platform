@@ -114,5 +114,5 @@ All on Node: `pnpm test`.
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.search`](../org.statewalker.search), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.planner`](../org.statewalker.planner), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.todos`](../org.statewalker.todos), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.planner`](../org.statewalker.planner), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.todos`](../org.statewalker.todos), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

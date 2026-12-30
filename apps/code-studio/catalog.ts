@@ -80,10 +80,18 @@ import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
 import { server as searchServer } from "@statewalker/fragment.search/server";
+import sitesRuntime from "@statewalker/fragment.sites";
+import sitesTexts from "@statewalker/fragment.sites/l10n";
+import sitesPackage from "@statewalker/fragment.sites/package.json" with { type: "json" };
+import { server as sitesServer } from "@statewalker/fragment.sites/server";
 import typescriptRuntime from "@statewalker/fragment.typescript";
 import typescriptTexts from "@statewalker/fragment.typescript/l10n";
 import typescriptPackage from "@statewalker/fragment.typescript/package.json" with { type: "json" };
 import { server as typescriptServer } from "@statewalker/fragment.typescript/server";
+import wikiRuntime from "@statewalker/fragment.wiki";
+import wikiTexts from "@statewalker/fragment.wiki/l10n";
+import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
+import { server as wikiServer } from "@statewalker/fragment.wiki/server";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
@@ -101,6 +109,8 @@ import helpRuntime from "@statewalker/system.help";
 import helpTexts from "@statewalker/system.help/l10n";
 import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
 import { server as helpServer } from "@statewalker/system.help/server";
+import jobs from "@statewalker/system.jobs";
+import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peersRuntime from "@statewalker/system.peers";
@@ -125,6 +135,8 @@ const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 const deploy = withServer(deployRuntime, deployServer, { version: deployPackage.version });
 const scripts = withServer(scriptsRuntime, scriptsServer, { version: scriptsPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
+const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
+const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
 // the assistant's and the chat's halves are built apart: each runtime half, its server part, its
 // version
 const assistant = withServer(assistantRuntime, assistantServer, {
@@ -194,6 +206,9 @@ export const catalog = newCatalog(
     git,
     compare,
     search,
+    wiki,
+    jobs,
+    sites,
     peers,
     peershare,
     fileSync,
@@ -220,6 +235,9 @@ export const catalog = newCatalog(
     gitTexts,
     compareTexts,
     searchTexts,
+    wikiTexts,
+    jobsTexts,
+    sitesTexts,
     peershareTexts,
   ],
 );

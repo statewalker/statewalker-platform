@@ -175,6 +175,13 @@ export const BuildSite = command("build", {
   errors: {
     "no-site": NoSite,
     "read-only": ReadOnly,
+    "in-project": s.object(
+      { uri: s.string(), project: s.string() },
+      {
+        description:
+          "{uri} is in the project {project}, and a project holds no other. Write the site in a folder beside that project",
+      },
+    ),
     "no-builder": s.object({}, { description: "Nothing here builds notebooks" }),
     "bad-manifest": s.object(
       { uri: s.string() },
