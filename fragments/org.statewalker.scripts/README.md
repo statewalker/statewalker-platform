@@ -74,7 +74,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `given`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -109,7 +109,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 ```
 
 - `every` is a number of minutes, hours or days, or a cron expression of five fields. A cron expression is in `timeZone`, UTC without one, and follows its summer and winter time. A script runs at most once a minute.
-- **A schedule runs once someone has turned it on**: "Start" in the view, or `set-schedule`. That is not in the manifest, so a copied project, and an entry written there by hand, start paused.
+- **A schedule runs once someone has turned it on**: "Start" in the view, or `set-schedule`. That is not in the manifest, so a copied project, and an entry written there by hand, or whose times are changed there, start paused.
 - The script gets `{ lastRunAt }`: when its schedule last ran it (ms), `null` the first time.
 - The next time is kept before the script starts. When the host was off, what was missed runs once. A run cut off by a restart is `interrupted`, and is not tried again before its next time.
 - Two scheduled runs of a script are at least a minute apart, or what the setting says; the times in between are passed over.
@@ -162,7 +162,7 @@ export default async (text: string, { sql, blobs }: ScriptContext) => {
 - **Where it is.** In an instance of the server part that holds nothing else, so no SQL of a script reaches the runs or their logs. A restart and a new version of the scripts leave it as it is. A runtime's export and import carry it, when the export is asked with its data.
 - **By hand.** The Data view lists the tables and blobs, runs a query, and downloads or deletes a blob. `query-data` reads (it refuses a statement that writes, and a recursive one, which may have no end) and needs read access to the project; `change-data`, `delete-blob` and `erase-data` need write access. A query shows at most 500 rows.
 - **Erasing it.** "Erase all data…" in the view, or `erase-data`, erases every table and blob for good; the runs stay. Removing the runtime erases it too. Deleting the project's folder does not: erase the data first.
-- **A project renamed or moved** by a command of the files, with a folder it is in too, keeps all that is kept beside it: data, variables, secrets, grant, runs, versions, and its schedules stay on. One moved in another way (by git, by another program, with a storage mounted under another name) starts with none, and finds all again when it is back at its address.
+- **A project renamed or moved** by a command of the files, with a folder it is in too, keeps all that is kept beside it: data, variables, secrets, grant, runs, versions, and its schedules stay on. So does one that was put in another project's folder, where it is no project of its own, once it is out again. One moved in another way (by git, by another program, with a storage mounted under another name) starts with none, and finds all again when it is back at its address, unless it was given a variable, a grant, data or a schedule meanwhile.
 - **A copy** of a project starts with no data, no variable and no grant, and its schedules are paused. "Copy the data" in the Data view, or `copy-data`, gives it the tables and blobs of another project, as long as it has none.
 
 **What scripts may do: files, commands, variables.** The second argument has these too:

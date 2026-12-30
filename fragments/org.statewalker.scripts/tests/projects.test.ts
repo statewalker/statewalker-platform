@@ -5,7 +5,14 @@
 import { testHost } from "@statewalker/core.host.node/testing";
 import { instanceName } from "@statewalker/core.sdk";
 import { ListProblems } from "@statewalker/fragment.build/api";
-import { Duplicate, Move, ReadFile, Rename, WriteFile } from "@statewalker/system.files/api";
+import {
+  Delete,
+  Duplicate,
+  Move,
+  ReadFile,
+  Rename,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
 import { projectKey } from "../src/scripts.js";
@@ -126,3 +133,50 @@ inWorkerd(
     });
   },
 );
+
+inWorkerd("a project keeps all, also when it was no project while it was moved", async () => {
+  const { app, make, on } = await start({ "keep.ts": KEEP });
+  await make();
+  await on.setVariable({ name: "WORD", value: "é" });
+  await on.setGrant({ folder: "out" });
+  await on.setSchedule({ file: "keep.ts", every: "1 day" });
+  const run = await on.runScript({ file: "keep.ts", input: 1 });
+  const kept = async (project: string) => {
+    expect((await on.listData({ project })).tables).toMatchObject([{ name: "t", rows: 1 }]);
+    expect((await on.listVariables({ project })).variables).toHaveLength(1);
+    expect((await on.readGrant({ project })).grant).toEqual({ folder: "out", commands: [] });
+    expect((await on.listRuns({ project })).runs.map((r) => r.id)).toEqual([run.id]);
+  };
+  const manifest = `${SITE}/.project/manifest.json`;
+  const { text } = (await app.run(ReadFile, { uri: manifest })) as { text: string };
+
+  // dropped into another project by mistake, and put back; then taken out elsewhere
+  await app.run(WriteFile, {
+    uri: "resource://w/other/.project/manifest.json",
+    text: JSON.stringify({ name: "other", natures: [ID] }),
+  });
+  await app.run(Move, { from: SITE, to: "resource://w/other" });
+  await app.run(Move, { from: "resource://w/other/tools", to: "resource://w" });
+  await kept(SITE);
+  expect((await on.listScripts({ project: SITE })).schedules).toMatchObject([{ on: true }]);
+  await app.run(WriteFile, { uri: "resource://w/work/a.txt", text: "" });
+  await app.run(Move, { from: SITE, to: "resource://w/other" });
+  await app.run(Move, { from: "resource://w/other/tools", to: "resource://w/work" });
+  await kept("resource://w/work/tools");
+  await app.run(Move, { from: "resource://w/work/tools", to: "resource://w" });
+
+  // renamed while its manifest is damaged
+  await app.run(WriteFile, { uri: manifest, text: "{" });
+  await app.run(Rename, { uri: SITE, name: "b" });
+  await app.run(WriteFile, { uri: "resource://w/b/.project/manifest.json", text });
+  await kept("resource://w/b");
+  await app.run(Rename, { uri: "resource://w/b", name: "tools" });
+  await kept(SITE);
+
+  // moved by git, seen there, and renamed back by a person
+  await app.run(WriteFile, { uri: "resource://w/away/.project/manifest.json", text });
+  await app.run(Delete, { uri: SITE, confirm: false });
+  expect(await on.listData({ project: "resource://w/away" })).toEqual({ tables: [], blobs: [] });
+  await app.run(Rename, { uri: "resource://w/away", name: "tools" });
+  await kept(SITE);
+});

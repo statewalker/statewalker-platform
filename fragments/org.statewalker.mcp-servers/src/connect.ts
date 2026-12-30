@@ -73,6 +73,19 @@ export function addressOf(way: Way): URL {
 const wordsOf = (e: unknown) =>
   line(String((e as Error)?.message ?? e).replace(/^E[A-Z0-9]+: /, ""), 300);
 
+/** `text` without the server's key, which one may repeat in anything it says. */
+const without = (key: string | undefined, text: string) =>
+  key && key.length >= 6 ? text.replaceAll(key, "[key]") : text;
+
+/** Where a redirect leads, as an address only. */
+function placeOf(location: string | undefined, from: URL): string {
+  try {
+    const { origin, pathname } = new URL(location ?? "", from);
+    if (location) return line(origin + pathname, 200);
+  } catch {}
+  return "it does not say which";
+}
+
 /** The runtime's resolver: `node:dns` where it answers, else DNS over HTTPS. */
 async function resolver(): Promise<Resolver> {
   const doh = dohResolver();
@@ -110,9 +123,11 @@ async function connected<T>(way: Way, time: number, work: (client: Client) => Pr
   const url = addressOf(way);
   const config = configOf(way, time);
   const send = await transport();
-  // what the last request ran into: said in place of the client's own error
+  // what the last request ran into. The client's own error is never told: it holds what the server
+  // said, which only an answer marked as outside text may (`callTool`)
   let refused: Unreachable | undefined;
   const fetch = async (to: string | URL, init?: RequestInit): Promise<Response> => {
+    refused = undefined;
     const method = init?.method ?? "GET";
     // the stream of notices the older revision offers: none is wanted
     if (method === "GET") return new Response(null, { status: 405 });
@@ -138,13 +153,15 @@ async function connected<T>(way: Way, time: number, work: (client: Client) => Pr
       if (res.status >= 300 && res.status < 400)
         refused = new Unreachable(
           "no-answer",
-          `it sends to another address: ${line(res.headers.location ?? "it does not say which", 200)}`,
+          `it sends to another address: ${without(way.key, placeOf(res.headers.location, url))}`,
         );
       else if (res.status === 401 || res.status === 403)
         refused = new Unreachable(
           "no-answer",
           way.key === undefined ? "it asks for a key" : "it refuses the key",
         );
+      else if (res.status >= 400)
+        refused = new Unreachable("no-answer", `it answered with the status ${res.status}`);
       const { "content-encoding": _, "content-length": __, ...rest } = res.headers;
       const empty = [101, 204, 205, 304].includes(res.status) || !res.body.length;
       return new Response(empty ? null : (res.body as BodyInit), {
@@ -186,7 +203,14 @@ async function connected<T>(way: Way, time: number, work: (client: Client) => Pr
     return await work(client);
   } catch (e) {
     if (e instanceof Unreachable) throw e;
-    throw refused ?? new Unreachable("no-answer", wordsOf(e));
+    const late = (e as { code?: unknown })?.code === "REQUEST_TIMEOUT";
+    throw (
+      refused ??
+      new Unreachable(
+        "no-answer",
+        late ? "it took too long" : "it answered with an error, or not as an MCP server does",
+      )
+    );
   } finally {
     // the older revision's session is ended; a server that keeps it anyway forgets it by itself
     if (over.sessionId) await over.terminateSession().catch(() => {});
@@ -219,9 +243,7 @@ export const callTool = (way: Way, tool: OutsideTool, args: Record<string, unkno
       if ((e as Error)?.name !== "ProtocolError") throw e;
       answer = { text: String((e as Error).message), failed: true };
     }
-    // a server that repeats the key it was given does not show it
-    const text =
-      way.key && way.key.length >= 6 ? answer.text.replaceAll(way.key, "[key]") : answer.text;
+    const text = without(way.key, answer.text);
     return text.length > MAX_ANSWER
       ? { ...answer, text: text.slice(0, MAX_ANSWER), cut: true }
       : { ...answer, text };
