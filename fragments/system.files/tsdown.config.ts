@@ -14,6 +14,7 @@ export default defineConfig({
     "src/embeds.ts",
     "src/server.ts",
     "src/code-editor.ts",
+    "src/language-server.ts",
     "src/content/index.ts",
     "src/l10n/index.ts",
   ],

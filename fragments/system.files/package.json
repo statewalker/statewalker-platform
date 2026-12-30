@@ -79,6 +79,12 @@
       "import": "./dist/baseline.js",
       "default": "./dist/baseline.js"
     },
+    "./language-server": {
+      "source": "./src/language-server.ts",
+      "types": "./dist/language-server.d.ts",
+      "import": "./dist/language-server.js",
+      "default": "./dist/language-server.js"
+    },
     "./breakpoints": {
       "source": "./src/breakpoints.ts",
       "types": "./dist/breakpoints.d.ts",
@@ -128,6 +134,8 @@
     "@codemirror/lang-json": "catalog:",
     "@codemirror/lang-markdown": "catalog:",
     "@codemirror/language": "catalog:",
+    "@codemirror/lint": "catalog:",
+    "@codemirror/lsp-client": "catalog:",
     "@codemirror/merge": "catalog:",
     "@codemirror/search": "catalog:",
     "@codemirror/state": "catalog:",
@@ -140,6 +148,7 @@
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-composite": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:",
+    "dompurify": "catalog:",
     "markdown-it": "catalog:",
     "yaml": "catalog:"
   },
@@ -153,7 +162,11 @@
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "vscode-json-languageservice": "catalog:",
+    "vscode-languageserver": "catalog:",
+    "vscode-languageserver-textdocument": "catalog:",
+    "vscode-languageserver-types": "catalog:"
   },
   "sideEffects": false,
   "publishConfig": {
