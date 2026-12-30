@@ -22,6 +22,8 @@ import { Finder, hashOf, plain } from "./words.js";
 /** The most files a site reads, and letters of them. */
 export const LIMITS = { files: 1000, letters: 20_000_000 };
 
+const TABLE = /\.(?:csv|tsv|json)$/i;
+
 /** The address of a folder or a file named as it is: what an address reads otherwise is escaped. */
 export const addressOf = uriPath;
 const under = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
@@ -46,6 +48,8 @@ export interface Corpus {
   files: string[];
   /** Chosen, and not read: no text can be had from them, or the limit was reached. */
   unread: string[];
+  /** The tables among those chosen, read or not: a chart is drawn of them. */
+  tables: ReadonlySet<string>;
   passages: readonly PassageOf[];
   finder: Finder<PassageOf>;
   /** Whether a passage, by its fingerprint, is still in it. */
@@ -241,6 +245,7 @@ export async function corpusOf(
     key,
     files: taken,
     unread: wanted.map((r) => r.path).filter((path) => !read.has(path)),
+    tables: new Set(wanted.map((r) => r.path).filter((path) => TABLE.test(path))),
     passages,
     has: (passage) => hashesOf.has(passage),
     finder: new Finder(passages, (p) => `${p.path} ${p.piece.title} ${p.piece.text}`),

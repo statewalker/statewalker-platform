@@ -65,8 +65,8 @@ const isEmpty = (v: unknown) => v === undefined || v === null || v === "";
 const textOf = (v: unknown): string =>
   isEmpty(v) ? "" : typeof v === "object" ? JSON.stringify(v) : String(v).trim();
 
-/** The values of a column as numbers; undefined when one of them is none. */
-function numbersOf(rows: readonly Row[], column: string): (number | undefined)[] | undefined {
+/** The values of a column as numbers, as a chart reads them; undefined when one of them is none. */
+export function chartNumbers(rows: readonly Row[], column: string): (number | undefined)[] | undefined {
   const texts = rows.map((row) => textOf(row[column]));
   const given = texts.filter(Boolean);
   if (!given.length) return;
@@ -112,15 +112,15 @@ export function chartData(spec: ChartSpec): ChartData | ChartProblem {
   const x = spec.x ?? columns.find((c) => c !== spec.by && !asked.includes(c));
   if (x === undefined) return { problem: "no-numbers" };
   const free = columns.filter((c) => c !== x && c !== spec.by);
-  const first = spec.y === undefined ? free.find((c) => numbersOf(rows, c)) : undefined;
+  const first = spec.y === undefined ? free.find((c) => chartNumbers(rows, c)) : undefined;
   const measures = spec.y === undefined ? (first === undefined ? [] : [first]) : [...given];
-  const numbers = measures.map((c) => numbersOf(rows, c));
+  const numbers = measures.map((c) => chartNumbers(rows, c));
   const none = numbers.findIndex((n) => !n);
   if (!measures.length || none >= 0)
     return { problem: "no-numbers", ...(none >= 0 ? { column: measures[none] } : {}) };
 
   const dates = datesOf(rows, x);
-  const along = dates ?? numbersOf(rows, x);
+  const along = dates ?? chartNumbers(rows, x);
   const type: Along = dates ? "date" : along ? "number" : "text";
   const kind = spec.kind ?? (type === "text" ? "bar" : "line");
 

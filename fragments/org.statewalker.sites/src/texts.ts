@@ -64,6 +64,9 @@ export const TEXTS = {
   // a page's own words
   "page.sources": "Sources",
   "page.nothing": "Nothing found in the sources.",
+  "page.data": "Data: {file}",
+  "chart.title": "{y} by {x}",
+  "chart.title.by": "{y} by {x} and {by}",
   "place.lines": "lines {from}–{to}",
   "place.page": "page {page}",
   "place.sheet": "{sheet}, rows {from}–{to}",

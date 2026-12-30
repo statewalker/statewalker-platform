@@ -3,6 +3,7 @@
 // is kept where it is: under its heading, with the headings of its own.
 
 import type { SectionPlace } from "@statewalker/system.files/api";
+import { cellOf, notYours, type PageChart } from "./charts.js";
 import type { SitePage, Topic } from "./contents.js";
 import { hashOf } from "./words.js";
 
@@ -48,6 +49,8 @@ export interface PageTexts {
   sources: string;
   nothing: string;
   place(place: SectionPlace): string;
+  /** What stands under a chart: the link to its table. */
+  data(file: string): string;
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -123,6 +126,7 @@ export function renderPage(o: {
   written: ReadonlyMap<string, Written>;
   facts: ReadonlyMap<string, Fact>;
   kept: readonly Kept[];
+  charts?: readonly PageChart[];
   texts: PageTexts;
 }): string {
   const { page, folder, written, facts, texts } = o;
@@ -140,6 +144,15 @@ export function renderPage(o: {
     for (const k of own) kept.splice(kept.indexOf(k), 1);
     return own.map((k) => k.text);
   };
+  // a chart and the link to its table are one block: whoever changes one keeps both
+  const charts = notYours(
+    (o.charts ?? []).map((chart) => ({
+      topic: chart.topic,
+      data: chart.data,
+      block: `${cellOf(chart)}\n*${texts.data(`[${escaped(chart.path)}](${linkTo(folder, chart.path)})`)}*`,
+    })),
+    kept.map((k) => k.text),
+  );
   const blocks = [
     ...kept.filter((k) => k.at === "top").map((k) => k.text),
     `# ${escaped(page.title)}`,
@@ -154,6 +167,7 @@ export function renderPage(o: {
         .join(" ");
       if (text) blocks.push(text);
     }
+    blocks.push(...charts.filter((c) => c.topic === topic.key).map((c) => c.block));
     const own = keptUnder(topic.depth ? topic.title : "");
     blocks.push(...own);
     // a page that only holds sections has no text of its own to miss
@@ -263,5 +277,9 @@ export function keptBlocks(text: string, saved: readonly string[], sources: stri
   });
 }
 
-/** Whether a person's block says something: a heading or the page's properties do not. */
-export const says = (kept: Kept) => kept.at !== "top" && !/^#{1,6}\s.*$/.test(kept.text);
+const CELL = /^\s{0,3}(?:```+|~~~+)\s*(?:js|ts|jsx|tsx|ojs|sql|javascript|typescript|html)\b/i;
+
+/** Whether a person's block says something: a heading, the page's properties or a cell of code do
+ * not. */
+export const says = (kept: Kept) =>
+  kept.at !== "top" && !/^#{1,6}\s.*$/.test(kept.text) && !CELL.test(kept.text);

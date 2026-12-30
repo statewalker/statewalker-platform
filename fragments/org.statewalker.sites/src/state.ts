@@ -3,6 +3,7 @@
 // it goes on after a restart). It goes with the folder: synced, versioned and shared with it. A
 // member may have changed the file: what does not read as it should is as if it were not there.
 
+import type { PageCharts } from "./charts.js";
 import type { Fact, Statement, Written } from "./page.js";
 import { hashOf } from "./words.js";
 
@@ -49,6 +50,8 @@ export interface PageRecord {
   changes: Change[];
   /** A person's paragraphs the sources do not support, each with why. */
   unsupported: Change[];
+  /** Its charts, in a site of notebooks; none: not chosen yet, or its tables changed under them. */
+  charts?: PageCharts;
 }
 
 /** Two statements of the site that cannot both be true. */
@@ -75,6 +78,7 @@ export type Phase =
   | "support"
   | "coherence"
   | "rewrite"
+  | "charts"
   | "save"
   | "put"
   | "yours";
@@ -109,6 +113,8 @@ export interface SiteState {
   version: 1;
   pages: Record<string, PageRecord>;
   conflicts: Conflict[];
+  /** The tables the charts read, by the name of their copy in the site's `data`. */
+  data?: Record<string, { path: string; columns: string[] }>;
   run?: Run;
   /** When its pages were last checked against its files. */
   checked?: number;
@@ -182,6 +188,23 @@ const pageShape = has({
   checked: num,
   changes,
   unsupported: changes,
+  charts: maybe(
+    has({
+      drawn: each(
+        has({
+          topic: str,
+          path: str,
+          data: str,
+          kind: str,
+          x: str,
+          y: str,
+          by: maybe(str),
+          title: str,
+        }),
+      ),
+      dropped: each(has({ title: str, path: str, reason: str })),
+    }),
+  ),
 });
 const runShape = has({
   job: str,
@@ -223,6 +246,11 @@ export function readState(text: string | undefined): SiteState {
       if (pageShape(page)) state.pages[file] = page;
   if (each(has({ a: end, b: end, reason: str }))(kept.conflicts))
     state.conflicts = kept.conflicts as Conflict[];
+  if (kept.data && record(has({ path: str, columns: each(str) }))(kept.data))
+    state.data = Object.fromEntries(
+      // the runtime writes and removes these: a name leads nowhere else
+      Object.entries(kept.data).filter(([name]) => /^[\p{L}\p{N}_-]+\.csv$/u.test(name)),
+    );
   if (runShape(kept.run)) state.run = kept.run;
   if (num(kept.checked)) state.checked = kept.checked;
   return state;

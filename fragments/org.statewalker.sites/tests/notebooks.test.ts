@@ -5,7 +5,7 @@
 import { withServer } from "@statewalker/core.sdk";
 import notebooksRuntime from "@statewalker/fragment.build-notebooks";
 import { server as notebooksServer } from "@statewalker/fragment.build-notebooks/server";
-import { ListFiles } from "@statewalker/system.files/api";
+import { Delete, ListFiles } from "@statewalker/system.files/api";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { BuildSite, ListSites } from "../src/api.js";
 import { TIMES } from "../src/sites.js";
@@ -117,3 +117,75 @@ test("a manifest that is no JSON is left to a person; a site is a project of its
   await expect(a.run(BuildSite, { uri: `${ROOT}/src` })).rejects.toThrow(/is no site/);
   expect(model.asked).toEqual([]);
 }, 60_000);
+
+const TABLES = {
+  ...SOURCES,
+  "src/payments.csv":
+    "month;amount;account\nMay;300,5;secret-1\nJune;500;secret-2\nJuly;200;secret-3\n",
+  "src/budget.json": '[{"year":2025,"budget":900},{"year":2026,"budget":1200}]',
+};
+const bars = { kind: "bar", x: "month", y: "amount", title: "amount by month" };
+
+test("a page of a notebook site gets the charts its tables hold, checked by code", async () => {
+  const a = await start(TABLES);
+  // no chart where nothing builds it
+  model.charts = { Budget: [{ table: 1, topic: 1, ...bars }] };
+  await a.site();
+  expect(model.asked.filter((x) => x.startsWith("charts"))).toEqual([]);
+  expect(await a.read("about/budget.md")).not.toContain("```");
+
+  await a.write(MANIFEST, AT_CDN);
+  await a.run(BuildSite, { uri: SITE });
+  const tableOf = (path: string) => {
+    const told = model.told["charts "] ?? "";
+    return [...told.matchAll(/^Table (\d+)\n<file path="([^"]*)"/gm)].find(
+      (m) => m[2] === path,
+    )?.[1];
+  };
+  await a.site();
+  // written before, it is looked at once, and nothing of its text is written again
+  expect(model.asked.filter((x) => x.startsWith("charts"))).toHaveLength(1);
+  const payments = Number(tableOf("src/payments.csv"));
+  const budget = Number(tableOf("src/budget.json"));
+  expect([payments, budget].sort()).toEqual([1, 2]);
+  model.charts = {
+    Budget: [
+      { table: payments, topic: 2, ...bars },
+      { table: budget, topic: 1, kind: "line", x: "year", y: "budget", title: "It will triple" },
+      { table: payments, topic: 1, kind: "bar", x: "month", y: "price", title: "Prices" },
+    ],
+  };
+  await a.site({ uri: `${SITE}/budget.md`, page: true });
+  const page = (await a.read("about/budget.md")) ?? "";
+  expect(page).toContain('FileAttachment("data/payments.csv")');
+  expect(page.indexOf("data/payments.csv")).toBeGreaterThan(page.indexOf("## Payments"));
+  expect(page).toContain("*Data: [src/payments.csv](../src/payments.csv)*");
+  // a title that claims more than its table
+  expect(page).toContain('title: "budget by year"');
+  expect(page).not.toContain("triple");
+  // of a table, what is drawn, as the page reads it
+  expect(await a.read("about/data/payments.csv")).toBe(
+    "month,amount\nMay,300.5\nJune,500\nJuly,200\n",
+  );
+  const report = await a.read("about/verification.md");
+  expect(report).toContain("- **Removed**: Prices");
+  expect(report).toContain("no column “price”");
+
+  // one that a person changed is theirs, and is not drawn beside it
+  await a.write("about/budget.md", page.replace('title: "amount by month"', 'title: "Mine"'));
+  await a.site({ uri: `${SITE}/budget.md`, page: true });
+  const mine = (await a.read("about/budget.md")) ?? "";
+  expect(mine.match(/data\/payments\.csv/g)).toHaveLength(1);
+  expect(mine).toContain('title: "Mine"');
+  expect(mine).toContain('title: "budget by year"');
+  expect(await a.read("about/verification.md")).not.toContain("FileAttachment");
+
+  // the copy follows its table, and goes with it
+  await a.write("src/payments.csv", "month,amount\nMay,1\nJune,2\n");
+  await until(
+    async () => (await a.read("about/data/payments.csv")) === "month,amount\nMay,1\nJune,2\n",
+  );
+  await a.run(Delete, { uri: `${ROOT}/src/payments.csv`, confirm: false });
+  await until(async () => (await a.read("about/data/payments.csv")) === undefined);
+  expect(await a.read("about/data/budget.csv")).toBe("year,budget\n2025,900\n2026,1200\n");
+}, 90_000);

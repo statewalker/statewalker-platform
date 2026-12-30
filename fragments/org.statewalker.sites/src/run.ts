@@ -8,6 +8,7 @@
 
 import type { ModelApi } from "@statewalker/system.agents/api";
 import type { WriteParams } from "./api.js";
+import { CHARTS, chartOf, type DataFolder, headOf, keepCopy, type PageCharts } from "./charts.js";
 import type { Contents, SitePage, Topic } from "./contents.js";
 import type { Corpus, PassageOf, SitePlace } from "./corpus.js";
 import {
@@ -51,6 +52,9 @@ const FAILURES = 3;
 const PAIRS = 20;
 const MAX_PAIRS = 200;
 const SHARED = 3;
+/** The tables a page's charts are chosen from, and the sentences of a topic beside them. */
+const TABLES = 6;
+const SAID = 12;
 /** A person's paragraphs judged in one request. */
 const OWN = 4;
 
@@ -70,6 +74,10 @@ export interface RunOptions {
   limit: number;
   read(file: string): Promise<string | undefined>;
   save(file: string, text: string): Promise<void>;
+  /** The site's tables, where its pages may have charts: in a site of notebooks. */
+  charts?: DataFolder;
+  /** What a chart is called when the model's own title does not hold. */
+  chartTitle(chart: { x: string; y: string; by?: string }): string;
   log(line: string): void;
 }
 
@@ -183,9 +191,11 @@ export class Writer {
     const run = this.#run;
     const topic = page.topics[run.topic];
     // its evidence went while it is written, and may be back before the end: the page lacks it
-    if (run.phase !== "gather" && run.phase !== "put" && run.phase !== "yours")
+    if (run.phase !== "gather" && !["put", "yours"].includes(run.phase))
       if (run.key !== pageKey(page, this.#record(page), this.#o.corpus)) run.key = "";
     switch (run.phase) {
+      case "charts":
+        return this.#charts(page);
       case "gather":
         // a file of that name nobody wrote here is a person's: only asked for by itself
         if (!run.topic && !run.round && !this.#o.params.only && !this.#record(page).saved)
@@ -202,7 +212,7 @@ export class Writer {
         return this.#yours(page);
       default:
         if (topic) return this.#write(page, topic);
-        run.phase = "save";
+        run.phase = "charts";
         return "again";
     }
   }
@@ -276,9 +286,18 @@ export class Writer {
     const current = !!saved && text !== undefined && saved.key === key;
     const empty = page.topics.every((t) => !factsOf(record, t, corpus).length);
     if (empty) record.mark = "nothing";
+    await this.#recheck(record);
     // asked for facts it lacks, it is written even when it was given them before
     if (current && !params.only && !params.facts) {
-      // another title: only the title changes
+      // written before its site had charts, or before their tables changed
+      const looks = this.#o.charts && !record.charts && corpus.tables.size > 0;
+      if (looks && !edited && !empty && params.mode !== "mark") {
+        run.drafts = {};
+        run.key = key;
+        run.phase = "charts";
+        return "again";
+      }
+      // another title, other charts: only they change
       if (!edited && saved) {
         const written = new Map(saved.written);
         const again = this.#render(page, record, written, this.#kept(record, text));
@@ -303,7 +322,125 @@ export class Writer {
     run.topic = 0;
     run.key = key;
     run.phase = empty ? "save" : "write";
+    if (empty) record.charts = undefined;
     return "again";
+  }
+
+  // ---- its charts ----
+
+  /** Leaves the charts of a page whose tables are no longer as they are drawn. */
+  async #recheck(record: PageRecord): Promise<void> {
+    const { charts, state } = this.#o;
+    if (!charts) record.charts = undefined;
+    const now: PageCharts["drawn"] = [];
+    for (const chart of record.charts?.drawn ?? []) {
+      const rows = await charts?.rows(chart.path);
+      const read = rows ? chartOf(chart, rows) : "";
+      if (typeof read === "string" || state.data?.[chart.data]?.path !== chart.path) {
+        record.charts = undefined;
+        return;
+      }
+      const { topic, path, data, title } = chart;
+      now.push({ topic, path, data, title, ...read });
+    }
+    if (record.charts) record.charts.drawn = now;
+  }
+
+  /** Chooses the page's charts, then writes the page; one written already only gets them. */
+  async #charts(page: SitePage): Promise<"more" | "again"> {
+    const run = this.#run;
+    const record = this.#record(page);
+    const fresh = Object.keys(run.drafts).length > 0;
+    let asked = false;
+    if (this.#o.charts)
+      try {
+        const chosen = await this.#choose(page, record, this.#o.charts);
+        record.charts = chosen.charts;
+        asked = chosen.asked;
+      } catch (e) {
+        // a page is worth more than its charts
+        if (run.tries + 1 < TRIES) throw e;
+        this.#o.log(`${page.title}: no charts: ${e instanceof Error ? e.message : e}`);
+        record.charts = { drawn: [], dropped: [] };
+      }
+    if (fresh) run.phase = "save";
+    else {
+      // its title and charts are looked at again
+      run.phase = "gather";
+      run.topic = page.topics.length;
+    }
+    return asked ? "more" : "again";
+  }
+
+  async #choose(
+    page: SitePage,
+    record: PageRecord,
+    folder: DataFolder,
+  ): Promise<{ charts: PageCharts; asked: boolean }> {
+    const { corpus, model, caller, state, contents, site } = this.#o;
+    const charts: PageCharts = { drawn: [], dropped: [] };
+    // those its facts are from, then those that speak of its topics
+    const paths = new Set(
+      page.topics.flatMap((t) => factsOf(record, t, corpus).map((f) => f.path)),
+    );
+    for (const topic of page.topics)
+      for (const { item } of corpus.finder.find(
+        [page.title, topic.title, topic.description ?? ""].join(" "),
+        PASSAGES,
+      ))
+        paths.add(item.path);
+    const tables = [];
+    for (const path of paths) {
+      if (tables.length >= TABLES) break;
+      const rows = corpus.tables.has(path) ? await folder.rows(path) : undefined;
+      if (rows?.length) tables.push({ path, rows, head: headOf(rows) });
+    }
+    const saved = new Map(record.saved?.written);
+    const topics = page.topics.flatMap((topic) => {
+      const written = this.#run.drafts[topic.key]?.written ?? saved.get(topic.key) ?? [];
+      const sentences = statementsOf(written).map((s) => s.text);
+      return sentences.length
+        ? [{ key: topic.key, title: topic.title, sentences: sentences.slice(0, SAID) }]
+        : [];
+    });
+    if (!tables.length || !topics.length) return { charts, asked: false };
+    const choices = await prompts.charts(model, caller, {
+      site: contents.title || site.name,
+      page: page.title,
+      topics,
+      tables: tables.map(({ path, rows, head }) => ({ path, rows: rows.length, head })),
+      most: CHARTS,
+    });
+    const good = [];
+    for (const { table: at, topic, title, ...choice } of choices) {
+      const table = tables[at];
+      if (!table) continue;
+      const { path, rows } = table;
+      const read = chartOf(choice, rows);
+      if (typeof read === "string") charts.dropped.push({ title, path, reason: read });
+      else if (good.length >= CHARTS) break;
+      else good.push({ topic: (topics[topic] ?? topics[0])?.key ?? "", table, title, read });
+    }
+    // a title may claim what the table does not say
+    const verdicts = good.length
+      ? await prompts.support(
+          model,
+          caller,
+          good.map(({ title, table }) => ({
+            text: title,
+            quotes: [{ path: table.path, text: table.head }],
+            note: "It is the title of a chart of this table, whose first rows follow.",
+          })),
+        )
+      : [];
+    for (const [i, { topic, table, title, read }] of good.entries()) {
+      const { path } = table;
+      const columns = [read.x, read.y, ...(read.by ? [read.by] : [])];
+      const data = await keepCopy(state, folder, path, columns);
+      const own = title && verdicts[i]?.ok ? title : this.#o.chartTitle(read);
+      charts.drawn.push({ topic, path, data, title: own, ...read });
+    }
+    return { charts, asked: true };
   }
 
   // ---- writing and verifying a topic ----
@@ -525,6 +662,7 @@ export class Writer {
       written,
       facts: new Map(Object.entries(record.facts)),
       kept,
+      charts: (record.charts?.drawn ?? []).filter((c) => this.#o.corpus.tables.has(c.path)),
       texts: this.#o.texts,
     });
   }
