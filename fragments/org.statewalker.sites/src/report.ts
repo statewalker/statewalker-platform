@@ -59,10 +59,14 @@ export function renderReport(o: {
       : `- **${say("report.rewritten")}**: ${escaped(c.from)}  \n  ${escaped(c.reason)}  \n  ${escaped(c.to)}`;
 
   blocks.push(`## ${say("report.changes")}`);
-  const changes = told.filter((p) => p.record.changes.length);
+  const changes = told.flatMap(({ file, record }) => {
+    const charts = record.charts?.dropped ?? [];
+    const all = [...record.changes, ...charts.map((c) => ({ from: c.title, reason: c.reason }))];
+    return all.length ? [{ file, all }] : [];
+  });
   if (!changes.length) blocks.push(say("report.changes.none"));
-  for (const { file, record } of changes)
-    blocks.push(`### ${pageLink(file)}`, record.changes.map(changed).join("\n"));
+  for (const { file, all } of changes)
+    blocks.push(`### ${pageLink(file)}`, all.map(changed).join("\n"));
 
   blocks.push(`## ${say("report.conflicts")}`);
   const conflicts = state.conflicts.filter((c) =>

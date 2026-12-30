@@ -398,6 +398,89 @@ export async function conflicts(
   });
 }
 
+// ---- charts ------------------------------------------------------------------------------------
+
+/** A table as the model reads it: its columns, and its first rows. */
+export interface TableHead {
+  path: string;
+  rows: number;
+  head: string;
+}
+const tableText = ({ path, rows, head }: TableHead) =>
+  `<file path=${JSON.stringify(path)} rows=${JSON.stringify(String(rows))}>\n${head}\n</file>`;
+
+/** A chart as it was asked for: nothing of it is checked yet. */
+export interface ChartChoice {
+  /** The table and the topic, by their numbers from 0. */
+  table: number;
+  topic: number;
+  kind: string;
+  x: string;
+  y: string;
+  by?: string;
+  title: string;
+}
+
+/** The charts a page could have, of the tables that speak of its topics. */
+export async function charts(
+  model: ModelApi,
+  caller: string,
+  o: {
+    site: string;
+    page: string;
+    topics: readonly { title: string; sentences: readonly string[] }[];
+    tables: readonly TableHead[];
+    most: number;
+  },
+): Promise<ChartChoice[]> {
+  const answer = await ask(model, caller, {
+    tool: "charts",
+    system:
+      `You choose charts for one page of a document, ${o.most} at most, from the tables beside it. ` +
+      "Choose one only where it shows a reader more than the sentences do: how something goes on, or " +
+      "how things compare. An empty list is a good answer. For each give the numbers of the table and " +
+      'of the topic it goes under, and the names of its columns as they are written: "x" is what it ' +
+      'goes along, "y" one column of numbers, "by" the column that tells its series apart, if any. ' +
+      '"kind": "line" or "area" for what goes on over time, "bar" to compare a few things, "dot" for ' +
+      "how one number goes with another. Rows with the same x are added up, except as dots: choose " +
+      'none where their sum means nothing. "title" names what is drawn in a few words, in the ' +
+      `language of the page, and claims nothing of it. ${MATERIAL}`,
+    user: [
+      `Document: ${o.site}`,
+      `Page: ${o.page}`,
+      ...o.topics.map((t, i) => [`Topic ${i + 1}: ${t.title}`, ...t.sentences].join("\n")),
+      ...o.tables.map((t, i) => `Table ${i + 1}\n${tableText(t)}`),
+    ].join("\n\n"),
+    input: object({
+      charts: list(
+        object(
+          {
+            table: int,
+            topic: int,
+            kind: { enum: ["line", "area", "bar", "dot"] },
+            x: str,
+            y: str,
+            by: str,
+            title: str,
+          },
+          ["table", "topic", "kind", "x", "y", "title"],
+        ),
+      ),
+    }),
+  });
+  return rows(answer.charts)
+    .slice(0, 4 * o.most)
+    .map((row) => ({
+      table: Number(row.table) - 1,
+      topic: Number(row.topic) - 1,
+      kind: text(row.kind),
+      x: text(row.x),
+      y: text(row.y),
+      ...(text(row.by) && { by: text(row.by) }),
+      title: text(row.title),
+    }));
+}
+
 // ---- measuring -------------------------------------------------------------------------------
 
 /** Every fact the passages state, whatever it is about. */

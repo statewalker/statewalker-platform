@@ -3,6 +3,7 @@
 // is kept where it is: under its heading, with the headings of its own.
 
 import type { SectionPlace } from "@statewalker/system.files/api";
+import { cellOf, notYours, type PageChart } from "./charts.js";
 import type { SitePage, Topic } from "./contents.js";
 import { hashOf } from "./words.js";
 
@@ -48,6 +49,8 @@ export interface PageTexts {
   sources: string;
   nothing: string;
   place(place: SectionPlace): string;
+  /** What stands under a chart: the link to its table. */
+  data(file: string): string;
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -60,16 +63,20 @@ const ADDRESS = /(?:https?:|www\.)\S*$/i;
 
 /** Text the model wrote, as text: it may repeat what a file says, an image's address say. Only
  * the names of code between backquotes are shown as code. */
-export const escaped = (text: string) =>
-  oneLine(text)
+export const escaped = (text: string) => marked(oneLine(text), true);
+
+/** A line, or a part of one (`start`: the one it starts with), as text. */
+const marked = (text: string, start: boolean) =>
+  text
     .split(CODE)
     .map((part, i, parts) =>
-      i % 2 && !ADDRESS.test(parts[i - 1] ?? "") ? part : escapedPart(part, i === 0),
+      i % 2 && !ADDRESS.test(parts[i - 1] ?? "") ? part : escapedPart(part, start && i === 0),
     )
     .join("");
 
 const escapedPart = (text: string, first: boolean) => {
-  const marks = text.replace(/[\\`*_[\]<>|~]/g, "\\$&").replace(/&(?=#?\w+;)/g, "\\&");
+  // `${` begins code in a page of notebooks
+  const marks = text.replace(/[\\`*_[\]<>|~]|\$(?=\{)/g, "\\$&").replace(/&(?=#?\w+;)/g, "\\&");
   return first
     ? marks.replace(/^([#+-]|\d+[.)])(?=\s|$)/, (m) => `\\${m}`.replace(/^\\(\d+)/, "$1\\"))
     : marks;
@@ -111,10 +118,91 @@ export function linkTo(folder: string, path: string): string {
 /** A link's title: the words a number shows, where nothing is drawn as code. A reader of Markdown
  * may end it too early (after a backslash, say): what follows is then text, no image. */
 const titleText = (fact: Fact) =>
-  oneLine(short(quoteOf(fact)).replace(/`/g, "")).replace(/[\\"[\]<>]/g, "\\$&");
+  oneLine(short(quoteOf(fact)).replace(/`/g, "")).replace(/[\\"[\]<>]|\$(?=\{)/g, "\\$&");
 const QUOTE_SHOWN = 300;
 const short = (text: string) =>
   text.length > QUOTE_SHOWN ? `${text.slice(0, QUOTE_SHOWN).trimEnd()}…` : text;
+
+/** The numbers of a page's sources, in the order they are first named, and their list. */
+function sourcesOf(folder: string, facts: ReadonlyMap<string, Fact>, texts: PageTexts) {
+  const numbers = new Map<string, number>();
+  const nameOne = (id: string) => {
+    const n = numbers.get(id) ?? numbers.size + 1;
+    numbers.set(id, n);
+    return n;
+  };
+  return {
+    nameOne,
+    reference(id: string): string {
+      const fact = facts.get(id);
+      return fact ? `[${nameOne(id)}](${linkTo(folder, fact.path)} "${titleText(fact)}")` : "";
+    },
+    list(): string[] {
+      if (!numbers.size) return [];
+      const lines = [...numbers].map(([id, n]) => {
+        const fact = facts.get(id) as Fact;
+        const where = texts.place(fact.place);
+        const name = escaped(`${fact.path}${where ? `, ${where}` : ""}`);
+        return `${n}. [${name}](${linkTo(folder, fact.path)}): “${escaped(short(quoteOf(fact)))}”`;
+      });
+      return [`## ${texts.sources}`, lines.join("\n")];
+    },
+  };
+}
+
+/** A number, or several, that name sources in a text: "[1]", "[1, 2]". */
+const NAMED = /(\[\d+(?:\s*,\s*\d+)*\])/;
+const numbersOf = (named: string) => (named.match(/\d+/g) ?? []).map(Number);
+
+const BOLD = /\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*/;
+
+/** The numbers a text names its sources by. */
+export const numbersNamed = (text: string): number[] =>
+  text
+    .split(NAMED)
+    .filter((_, i) => i % 2)
+    .flatMap(numbersOf);
+
+/** A page made of a text given: its paragraphs, lists, headings and bold words stay, all else in it
+ * is text, never a link, HTML or code that runs. "[1]" in it is the first of `facts`. */
+export function renderGiven(o: {
+  title: string;
+  text: string;
+  folder: string;
+  facts: readonly Fact[];
+  texts: PageTexts;
+}): string {
+  const { folder, facts, texts } = o;
+  const sources = sourcesOf(folder, new Map(facts.map((f) => [f.id, f])), texts);
+  const plainly = (text: string) =>
+    text
+      .split(NAMED)
+      .map((part, i) =>
+        i % 2
+          ? numbersOf(part)
+              .map((n) => sources.reference(facts[n - 1]?.id ?? ""))
+              .join(" ")
+          : marked(part, false),
+      )
+      .join("");
+  const inline = (text: string) =>
+    text
+      .split(BOLD)
+      .map((part, i) => (i % 2 ? `**${plainly(part)}**` : plainly(part)))
+      .join("");
+  const line = (text: string) => {
+    const [, indent = "", mark = "", rest = ""] =
+      /^(\s*)((?:[-*+]|\d+[.)]|#{1,6})\s+)?(.*)$/.exec(text) ?? [];
+    // the page has its own title
+    const own = /^#\s/.test(mark) ? `#${mark}` : mark;
+    const words = own ? inline(rest) : inline(rest).replace(/^([#+-]|\d+[.)])(?=\s|$)/, "\\$1");
+    // as deep as a list goes: more would be a block of code
+    return `${own && !own.startsWith("#") ? indent.slice(0, 6) : ""}${own}${words}`.trimEnd();
+  };
+  const body = o.text.replace(/\r\n?/g, "\n").trim().split("\n").map(line).join("\n");
+  for (const { id } of facts) sources.nameOne(id);
+  return `${[`# ${escaped(o.title)}`, body, ...sources.list()].join("\n\n")}\n`;
+}
 
 export function renderPage(o: {
   page: SitePage;
@@ -122,23 +210,26 @@ export function renderPage(o: {
   written: ReadonlyMap<string, Written>;
   facts: ReadonlyMap<string, Fact>;
   kept: readonly Kept[];
+  charts?: readonly PageChart[];
   texts: PageTexts;
 }): string {
   const { page, folder, written, facts, texts } = o;
-  const numbers = new Map<string, number>();
-  const reference = (id: string) => {
-    const fact = facts.get(id);
-    if (!fact) return "";
-    const n = numbers.get(id) ?? numbers.size + 1;
-    numbers.set(id, n);
-    return `[${n}](${linkTo(folder, fact.path)} "${titleText(fact)}")`;
-  };
+  const sources = sourcesOf(folder, facts, texts);
   const kept = [...o.kept];
   const keptUnder = (heading: string) => {
     const own = kept.filter((k) => !k.at && k.heading === heading);
     for (const k of own) kept.splice(kept.indexOf(k), 1);
     return own.map((k) => k.text);
   };
+  // a chart and the link to its table are one block: whoever changes one keeps both
+  const charts = notYours(
+    (o.charts ?? []).map((chart) => ({
+      topic: chart.topic,
+      data: chart.data,
+      block: `${cellOf(chart)}\n*${texts.data(`[${escaped(chart.path)}](${linkTo(folder, chart.path)})`)}*`,
+    })),
+    kept.map((k) => k.text),
+  );
   const blocks = [
     ...kept.filter((k) => k.at === "top").map((k) => k.text),
     `# ${escaped(page.title)}`,
@@ -149,10 +240,13 @@ export function renderPage(o: {
     const paragraphs = written.get(topic.key) ?? [];
     for (const paragraph of paragraphs) {
       const text = paragraph
-        .map((s) => `${escaped(s.text)} ${s.facts.map(reference).filter(Boolean).join(" ")}`.trim())
+        .map((s) =>
+          `${escaped(s.text)} ${s.facts.map(sources.reference).filter(Boolean).join(" ")}`.trim(),
+        )
         .join(" ");
       if (text) blocks.push(text);
     }
+    blocks.push(...charts.filter((c) => c.topic === topic.key).map((c) => c.block));
     const own = keptUnder(topic.depth ? topic.title : "");
     blocks.push(...own);
     // a page that only holds sections has no text of its own to miss
@@ -162,19 +256,7 @@ export function renderPage(o: {
   for (const topic of page.topics) add(topic);
   // a person's, whose heading is gone
   blocks.push(...kept.filter((k) => !k.at).map((k) => k.text));
-  if (numbers.size) {
-    blocks.push(`## ${texts.sources}`);
-    blocks.push(
-      [...numbers]
-        .map(([id, n]) => {
-          const fact = facts.get(id) as Fact;
-          const where = texts.place(fact.place);
-          const name = escaped(`${fact.path}${where ? `, ${where}` : ""}`);
-          return `${n}. [${name}](${linkTo(folder, fact.path)}): “${escaped(short(quoteOf(fact)))}”`;
-        })
-        .join("\n"),
-    );
-  }
+  blocks.push(...sources.list());
   blocks.push(...kept.filter((k) => k.at === "end").map((k) => k.text));
   return `${blocks.join("\n\n")}\n`;
 }
@@ -262,5 +344,9 @@ export function keptBlocks(text: string, saved: readonly string[], sources: stri
   });
 }
 
-/** Whether a person's block says something: a heading or the page's properties do not. */
-export const says = (kept: Kept) => kept.at !== "top" && !/^#{1,6}\s.*$/.test(kept.text);
+const CELL = /^\s{0,3}(?:```+|~~~+)\s*(?:js|ts|jsx|tsx|ojs|sql|javascript|typescript|html)\b/i;
+
+/** Whether a person's block says something: a heading, the page's properties or a cell of code do
+ * not. */
+export const says = (kept: Kept) =>
+  kept.at !== "top" && !/^#{1,6}\s.*$/.test(kept.text) && !CELL.test(kept.text);

@@ -37,6 +37,7 @@
   "question.about": "Qu'avons-nous sur {topic} ?",
   "question.todo": "Que reste-t-il à faire dans ma liste de tâches ?",
   "question.folder": "De quoi parle {title} ?",
+  "viewer.keep": "Ajouter à un site…",
   "viewer.kind": "ne contient pas de texte",
   "viewer.more": "et {count} de plus",
   "viewer.protected": "protégé par un mot de passe",

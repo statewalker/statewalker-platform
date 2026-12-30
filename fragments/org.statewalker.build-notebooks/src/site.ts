@@ -150,6 +150,8 @@ body { margin: 0; padding: 0; }
 .site .outline { display: none; }
 .site .outline .deeper { padding-left: .75rem; }
 .site pre { overflow-x: auto; max-width: 100%; box-sizing: border-box; margin-inline: 0; }
+.site .cite { padding: 0 .3em; border-radius: .25rem; background: color-mix(in srgb, currentColor 10%, transparent); font-size: .7em; vertical-align: super; text-decoration: none; }
+.site li:target { background: color-mix(in srgb, currentColor 10%, transparent); }
 .cell { margin: 1rem 0; overflow-x: auto; }
 .cell:empty { display: none; }
 .cell-error, .observablehq--error { color: var(--theme-error, #b91c1c); }

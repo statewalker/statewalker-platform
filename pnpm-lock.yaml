@@ -908,9 +908,15 @@ importers:
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.search
+      '@statewalker/fragment.sites':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.sites
       '@statewalker/fragment.typescript':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.typescript
+      '@statewalker/fragment.wiki':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.wiki
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../../fragments/system.agents
@@ -4607,15 +4613,27 @@ importers:
       '@statewalker/core.ui.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.ui.view-shadcn
+      '@statewalker/fragment.assistant':
+        specifier: workspace:^
+        version: link:../org.statewalker.assistant
       '@statewalker/fragment.build':
         specifier: workspace:^
         version: link:../org.statewalker.build
+      '@statewalker/fragment.build-notebooks':
+        specifier: workspace:^
+        version: link:../org.statewalker.build-notebooks
+      '@statewalker/fragment.charts':
+        specifier: workspace:^
+        version: link:../org.statewalker.charts
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../org.statewalker.markdown
       '@statewalker/fragment.peershare':
         specifier: workspace:^
         version: link:../org.statewalker.peershare
+      '@statewalker/fragment.preview':
+        specifier: workspace:^
+        version: link:../org.statewalker.preview
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
@@ -4830,6 +4848,9 @@ importers:
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
+      '@statewalker/fragment.sites':
+        specifier: workspace:^
+        version: link:../org.statewalker.sites
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
