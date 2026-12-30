@@ -26,51 +26,13 @@ import {
   serverOfModule,
   type WorkflowHost,
 } from "@statewalker/core.host/facet";
-import type { WorkerLoader, WorkflowEvent, WorkflowStep } from "@statewalker/core.sdk";
-
-/** The forwarding stub of the supervisor's Worker Loader (fragment-supervisor.ts `LoaderForward`):
- * a loader can't be handed to a facet, so each `fetch` of a dynamic worker, and each call of a
- * method of its entrypoint, is forwarded. */
-export interface LoaderForwardStub {
-  forward(
-    id: string,
-    code: () => unknown,
-    entrypoint: string | undefined,
-    request: Request,
-  ): Promise<Response>;
-  call(
-    id: string,
-    code: () => unknown,
-    entrypoint: string | undefined,
-    method: string,
-    args: unknown[],
-  ): Promise<unknown>;
-}
+import type { WorkflowEvent, WorkflowStep } from "@statewalker/core.sdk";
+import { forwardingLoader, type LoaderForwardStub } from "./forwarding-loader.js";
 
 /** What a facet's env holds: only what its archive declares. */
 export interface FacetEnv {
   LOADER?: LoaderForwardStub;
 }
-
-/** `ctx.loader` over the forwarding stub: core.sdk's `WorkerLoader` shape, whose entrypoints
- * answer their own methods too, as a loader's do. */
-const forwardingLoader = (stub: LoaderForwardStub): WorkerLoader => ({
-  get: (id, code) => ({
-    getEntrypoint: (name) => {
-      const entrypoint = {
-        fetch: (input: string | Request, init?: RequestInit) =>
-          stub.forward(id, code, name, new Request(input, init)),
-      };
-      return new Proxy(entrypoint, {
-        get: (target, method) =>
-          // `then`: an entrypoint is no promise
-          typeof method === "symbol" || method === "then" || method in target
-            ? Reflect.get(target, method)
-            : (...args: unknown[]) => stub.call(id, code, name, method, args),
-      });
-    },
-  }),
-});
 
 /** An RPC stub the facet keeps past the call that gave it (workerd disposes a parameter's stubs
  * when the call returns, unless duplicated). */
@@ -96,14 +58,21 @@ export function workflowRunner(module: ServerModule): new (ctx: never, env: neve
   };
 }
 
-/** The facet's Durable Object class over an archive's server module. */
-export function serverFacet(module: ServerModule): new (ctx: never, env: never) => object {
+/** The facet's Durable Object class over an archive's server module; `ends`: the host's Worker
+ * Loader can end a Worker it loaded (its handles have `dispose`). */
+export function serverFacet(
+  module: ServerModule,
+  { ends = false }: { ends?: boolean } = {},
+): new (
+  ctx: never,
+  env: never,
+) => object {
   const server = serverOfModule(module);
   return class ServerFacet extends DurableObject<FacetEnv> {
     cell = new ServerFacetCell(
       this.ctx.storage,
       server,
-      this.env.LOADER ? forwardingLoader(this.env.LOADER) : undefined,
+      this.env.LOADER ? forwardingLoader(this.env.LOADER, ends) : undefined,
     );
     #kept = new Map<string, Duplicable>();
 
