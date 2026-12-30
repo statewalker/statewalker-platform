@@ -84,7 +84,9 @@ const SHOWN = 5;
 async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unknown>> {
   const none = { building: false, failed: "", problems: [] };
   if (!project || !ctx.workspace.registry.command(BuildStatus.id)) return none;
-  const { builds } = await ctx.runtime.run(BuildStatus, { project }).catch(() => ({ builds: [] }));
+  const all = await ctx.runtime.run(BuildStatus, { project }).catch(() => ({ builds: [] }));
+  // what is shown is what the builders wrote: tests that run or fail after them say nothing of it
+  const builds = all.builds.filter((b) => !b.last);
   const building = builds.some((b) => b.state === "queued" || b.state === "running");
   const failed = builds.filter((b) => b.state === "failed");
   if (!failed.length) return { ...none, building };
@@ -95,7 +97,7 @@ async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unkno
     building,
     failed: failed.map((b) => b.error).find(Boolean) ?? "failed",
     problems: problems
-      .filter((p) => p.severity === "error")
+      .filter((p) => p.severity === "error" && builds.some((b) => b.builder === p.builder))
       .slice(0, SHOWN)
       .map(({ uri, path, line, message }) => ({ uri, path, line, message })),
   };
