@@ -191,6 +191,7 @@ inWorkerd("the view: what is deployed, and its buttons", async () => {
     "Open",
     "Scripts",
     "Deploy again",
+    "Visitors…",
     "Export…",
     "Remove",
   ]);
