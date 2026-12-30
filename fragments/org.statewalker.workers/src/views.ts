@@ -6,15 +6,20 @@ import { act, bind, type Component, column, list, text } from "@statewalker/core
 import { PageChanged, ShowPreview } from "@statewalker/fragment.preview/api";
 import { OpenResource } from "@statewalker/system.files/api";
 import { ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
-import { ClearLog, EraseData, WORKER_TYPE, WorkerChanged, workerView } from "./api.js";
-import { chosenOf, projectsOf } from "./chosen.js";
-import { whyNot } from "./site.js";
+import {
+  ClearLog,
+  EraseData,
+  RemoveVariable,
+  SetVariable,
+  WORKER_TYPE,
+  WorkerChanged,
+  workerView,
+} from "./api.js";
+import { chosenOf, projectsOf, whose } from "./chosen.js";
+import { unsetOf, whyNot } from "./site.js";
 
 /** The lines shown of the log. */
 const SHOWN = 100;
-
-export const whose = (ctx: Ctx) =>
-  ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
 /** What `user` may do at a URI now; undefined once they are no member. */
 function rightsOf(ctx: Ctx, user: string): ((uri: string) => string) | undefined {
@@ -33,28 +38,39 @@ async function dataOf(ctx: Ctx, user: string, named?: string): Promise<Record<st
   const rights = rightsOf(ctx, user);
   const all = await projectsOf(ctx, (uri) => !!rights && rights(uri) !== "hidden");
   const its = await chosenOf(ctx, all, named, ctx.get(Workbench).projectOf(user));
-  const [open, clear, erase] = await Promise.all([
+  const [open, clear, erase, set, remove, secretText] = await Promise.all([
     ctx.t("view.open", "Open the preview"),
     ctx.t("view.clear", "Clear the log"),
     ctx.t("view.erase", "Erase the data…"),
+    ctx.t("view.set", "Set a variable…"),
+    ctx.t("view.remove", "Remove"),
+    ctx.t("view.secret", "a secret"),
   ]);
   if (!its)
     return {
-      ...{ project: "", heading: "", detail: "", objects: [], log: [], buttons: [] },
+      ...{ project: "", heading: "", detail: "", objects: [], variables: [], log: [], buttons: [] },
       none: await ctx.t(
         "view.none",
         "This project has no Worker. One whose wrangler.json names a module as its main runs it here: its preview shows what the Worker answers.",
       ),
     };
   const { project, site, worker } = its;
-  const [not, objects, lines] = await Promise.all([
+  const [not, objects, lines, variables] = await Promise.all([
     whyNot(ctx.workspace, site),
     worker.objects(),
     worker.log(0, SHOWN),
+    worker.variables(),
   ]);
   const missing = site.missing.map((what) =>
     ctx.t("problem.missing", "{what} has no effect here", { what }),
   );
+  const unset = unsetOf(site, variables);
+  if (unset.length)
+    missing.push(
+      ctx.t("view.unset", "Secrets of the project that are not set here: {names}", {
+        names: unset.join(", "),
+      }),
+    );
   const button = (label: string, go: string) => ({ label, go });
   const writes = ["write", "admin"].includes(String(rights?.(project.uri)));
   const date = (at: number) => new Date(at).toISOString().slice(0, 19).replace("T", " ");
@@ -65,6 +81,7 @@ async function dataOf(ctx: Ctx, user: string, named?: string): Promise<Record<st
     detail: [not?.problem, ...(await Promise.all(missing))].filter(Boolean).join("\n"),
     buttons: [
       ...(ctx.workspace.registry.command(ShowPreview.id) ? [button(open, "open")] : []),
+      ...(writes ? [button(set, "set")] : []),
       ...(writes && lines.length ? [button(clear, "clear")] : []),
       ...(writes && objects.length ? [button(erase, "erase")] : []),
     ],
@@ -76,6 +93,10 @@ async function dataOf(ctx: Ctx, user: string, named?: string): Promise<Record<st
         ].join(" · "),
       })),
     ),
+    variables: variables.map(({ name, secret, value }) => ({
+      text: `${name}: ${secret ? secretText : value}`,
+      buttons: writes ? [{ label: remove, name }] : [],
+    })),
     // the last first
     log: lines.reverse().map(({ at, level, object, text, path, line }) => ({
       text: [date(at).slice(11), level === "request" ? "" : level, object, text]
@@ -116,7 +137,18 @@ export const workerType = viewType({
   place: { zone: "side" },
   on: [WorkerChanged, PageChanged, ProjectChosen],
   data: [
-    ...["none", "named", "project", "heading", "detail", "buttons", "objects", "log", "status"],
+    ...[
+      "none",
+      "named",
+      "project",
+      "heading",
+      "detail",
+      "buttons",
+      "variables",
+      "objects",
+      "log",
+      "status",
+    ],
   ],
   async load({ data, params }, ctx) {
     const named = String(data.named ?? "") || undefined;
@@ -124,13 +156,27 @@ export const workerType = viewType({
     data.status ??= "";
   },
   components: () => [
-    column("root", ["none", "heading", "detail", "buttons", "status", "objects", "log"]),
+    column("root", [
+      "none",
+      "heading",
+      "detail",
+      "buttons",
+      "status",
+      "variables",
+      "objects",
+      "log",
+    ]),
     text("none", bind("/none"), "caption"),
     text("heading", bind("/heading"), "h5"),
     text("detail", bind("/detail"), "caption"),
     row("buttons", "/buttons", "go"),
     ...act("go", bind("label"), "go", { go: bind("go") }),
     text("status", bind("/status"), "caption"),
+    list("variables", "variable", "/variables"),
+    column("variable", ["variable.text", "variable.buttons"]),
+    text("variable.text", bind("text"), "caption"),
+    row("variable.buttons", "buttons", "unset"),
+    ...act("unset", bind("label"), "remove", { name: bind("name") }, "borderless"),
     list("objects", "object", "/objects"),
     text("object", bind("text"), "caption"),
     list("log", "line", "/log"),
@@ -146,6 +192,8 @@ export const workerType = viewType({
         switch (input.go) {
           case "open":
             return ctx.command(ShowPreview).settle({ project });
+          case "set":
+            return ctx.command(SetVariable).settle({ project });
           case "clear":
             return ctx.command(ClearLog).settle({ project });
           default:
@@ -153,6 +201,11 @@ export const workerType = viewType({
         }
       };
       const r = await run();
+      object.data.status = "value" in r ? "" : r.error.message;
+    },
+    async remove({ object, input, ctx }) {
+      const project = String(object.data.project ?? "");
+      const r = await ctx.command(RemoveVariable).settle({ project, name: String(input.name) });
       object.data.status = "value" in r ? "" : r.error.message;
     },
     async source({ object, input, ctx }) {

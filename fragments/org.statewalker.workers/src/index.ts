@@ -2,9 +2,7 @@
 // that has a `wrangler.json`, what its server part asks of the project, the commands and the view.
 
 import {
-  Access,
   adapter,
-  type Ctx,
   command,
   defineFragment,
   fail,
@@ -29,26 +27,16 @@ import {
   ReadWorker,
   ShowWorker,
   WorkerChanged,
+  WorkerReleases,
   Workers,
   type WorkersApi,
 } from "./api.js";
-import { chosenOf, projectsOf } from "./chosen.js";
-import { ANSWERING, ASSET, CODE, type server } from "./server.js";
-import { assetAt, followFiles, pageOf, problemsOf, siteOf, whyNot } from "./site.js";
-import { openView, whose, workerType } from "./views.js";
-
-/** The project a command is about: the one it names, else the one the caller works in, else the first
- * of theirs with a Worker. */
-function chosen(ctx: Ctx, name?: string) {
-  const access = ctx.caller ? ctx.get(Access).of({ caller: ctx.caller }) : undefined;
-  return projectsOf(ctx, (uri) => access?.(uri) !== "hidden").then((all) =>
-    chosenOf(ctx, all, name, ctx.get(Workbench).projectOf(whose(ctx))),
-  );
-}
-
-const mayWrite = (ctx: Ctx, uri: string) => {
-  if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
-};
+import { chosen, mayWrite } from "./chosen.js";
+import { releases } from "./releases.js";
+import { ANSWERING, ASSET, CODE, SECRETS, type server } from "./server.js";
+import { assetAt, followFiles, pageOf, problemsOf, siteOf, unsetOf, whyNot } from "./site.js";
+import { secretsOf, variableCommands } from "./variables.js";
+import { openView, workerType } from "./views.js";
 
 /** The runtimes assembled here, by workspace id: an instance's question names only that. */
 const runtimes = new Map<string, Workspace>();
@@ -59,6 +47,7 @@ async function answer(op: string, args: unknown[]): Promise<unknown> {
   const workspace = runtimes.get(runtime);
   if (!workspace) throw new Error(`Nothing answers "${op}" here`);
   if (op === ASSET) return assetAt(workspace, uri, String(args[2]), args[3] === true);
+  if (op === SECRETS) return secretsOf(workspace, uri, args[2] as string[]);
   const project = await workspace.requireFor(Projects, undefined).of(uri);
   const site = project?.uri === uri ? await siteOf(workspace, project) : undefined;
   if (op === CODE) return site?.version ?? null;
@@ -100,8 +89,15 @@ export default defineFragment({
             clear: () => its.clear(),
             erase: () => its.erase(),
             failing: (version) => its.failing(version),
+            variables: () => its.variables(),
+            setVariable: (variable) => its.setVariable(variable),
+            removeVariable: (name) => its.removeVariable(name),
+            use: (project, version) => its.use(project, version),
+            visit: (project, version, request) => its.visit(project, version, request),
           };
         },
+        key: (uri) => runtime.server.keyOf(uri),
+        forget: (uri) => runtime.server.forget(uri),
         host: () => runtime.server.host(),
         moved: (folders, projects) => runtime.server.moved(folders, projects),
       };
@@ -114,6 +110,7 @@ export default defineFragment({
       level: "workspace",
       create: (workspace) => ({ problems: (uri) => problemsOf(workspace, uri) }),
     }),
+    provide(WorkerReleases, { level: "workspace", create: releases }),
     provide(FileMoves, {
       level: "workspace",
       create: () =>
@@ -128,6 +125,7 @@ export default defineFragment({
       if (!its) return fail(ReadWorker, "not-found", { project: name ?? "" });
       const { project, site, worker } = its;
       const { config, version, missing } = site;
+      const variables = await worker.variables();
       return {
         project: project.uri,
         ...(config && { main: config.main }),
@@ -135,6 +133,8 @@ export default defineFragment({
         ...(await whyNot(ctx.workspace, site)),
         missing,
         host: await ctx.get(Workers).host(),
+        variables,
+        unset: unsetOf(site, variables),
         objects: await worker.objects(),
       };
     }),
@@ -176,6 +176,7 @@ export default defineFragment({
       }
       return { erased: await worker.erase() };
     }),
+    ...variableCommands,
     command(ShowWorker, async (ctx, { project }) => ({ surfaceId: await openView(ctx, project) }), {
       menu: [{ menu: "view", group: "development", order: 7, icon: "server" }],
     }),

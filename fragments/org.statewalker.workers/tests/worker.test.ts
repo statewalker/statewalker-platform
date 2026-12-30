@@ -1,11 +1,14 @@
 // A project's Worker and its Durable Objects, inside workerd (statewalker/statewalker-platform#381).
 
+import { servePageFiles } from "@statewalker/core.host/page";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { Build } from "@statewalker/fragment.build/api";
 import { ReadFile, Rename } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
+import { SetVariable } from "../src/api.js";
 import { webApp } from "../src/web-app.js";
 import { MAIN, SITE, settings, start } from "./app.js";
 
@@ -326,4 +329,44 @@ inWorkerd("a new web app: its pages, its Worker and what it keeps", async () => 
     { text: "Hello there" },
   ]);
   expect((await on.readWorker({})).objects).toMatchObject([{ class: "GuestBook", name: "main" }]);
+});
+
+inWorkerd("variables of its own; a secret comes from the owner's vault", async () => {
+  const { app, make, ask, on } = await start(SOURCES);
+  expect(await make()).toEqual([]);
+  const env = async () => (await ask("/env")).json();
+  expect(await env()).toEqual(["Lille", "k 1"]);
+  expect(await (await ask("/add")).json()).toBe(2);
+  await on.setVariable({ name: "CITY", value: "Metz", secret: false });
+  expect(await env()).toEqual(["Metz", "k 1"]);
+  // no page has the vault's password
+  await expect(on.setVariable({ name: "KEY", value: "k 2" })).rejects.toMatchObject({
+    code: "still-locked",
+  });
+  const page = await app.host.connect(app.runtime, "storage");
+  const agent = vaultAgent(async () => "correct horse");
+  servePageFiles(page as never, async () => ({}) as never, { answer: (r) => agent.answer(r) });
+  expect(await on.setVariable({ name: "KEY", value: "k 2" })).toEqual({ set: true });
+  expect(await env()).toEqual(["Metz", "k 2"]);
+  const { variables } = await on.readWorker({});
+  expect(variables).toEqual([
+    { name: "CITY", secret: false, value: "Metz" },
+    { name: "KEY", secret: true },
+  ]);
+  await expect(on.setVariable({ name: "a b", value: "x" })).rejects.toBeTruthy();
+  const byAgent = await app.host.fetch(
+    new Request("http://local/api/runtime/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${asAgent(await app.host.login("alice"), "assistant")}` },
+      body: JSON.stringify({
+        name: app.runtime,
+        args: [SetVariable.id, { name: "CITY", value: "x" }],
+      }),
+    }),
+  );
+  expect(byAgent.status).toBe(403);
+  expect(await on.removeVariable({ name: "KEY" })).toEqual({ removed: true });
+  expect(await env()).toEqual(["Metz", "k 1"]);
+  // the data stays
+  expect(await (await ask("/total")).text()).toBe("Total: 2");
 });

@@ -14,6 +14,7 @@ import { ID as BUNDLE, type BundleConfig } from "@statewalker/fragment.build-bun
 import { bundleName, WRANGLER_FILES } from "@statewalker/fragment.build-bundle/wrangler";
 import { PageChanged, type PreviewPage } from "@statewalker/fragment.preview/api";
 import { typeOf } from "@statewalker/fragment.preview/pages";
+import { BUILT_NATURE } from "@statewalker/fragment.scripts/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, type WhyNot, Workers } from "./api.js";
@@ -23,11 +24,19 @@ import { devVars, type Read, readConfig } from "./wrangler.js";
 
 /** The secrets of a Worker that runs here, beside `wrangler.json`, as wrangler reads them. */
 const SECRETS = ".dev.vars";
+/** The bundle of a release, and the names of the secrets its project had (src/releases.ts). */
+export const BUNDLE_FILE = ".project/worker.js";
+export const SECRETS_FILE = ".project/worker.secrets.json";
 
 /** A project's Worker, as its files are now. */
 export interface Site extends Read {
-  /** The settings' file, a path in the project. */
+  /** The settings' file, a path in the project, and its text. */
   file: string;
+  text: string;
+  /** Those of `.dev.vars`. */
+  secrets?: Record<string, string>;
+  /** Of a release: the names of the secrets its project had. */
+  unset?: string[];
   /** The bundle, in the project. */
   bundle?: string;
   /** Once it is built. */
@@ -77,22 +86,30 @@ async function read(workspace: Workspace, { uri }: ProjectData): Promise<Site | 
   const its = readConfig(settings);
   const { config } = its;
   // one that only serves files has no Worker
-  if (!config) return its.error ? { ...its, file } : undefined;
+  const at = { file, text: settings };
+  if (!config) return its.error ? { ...its, ...at } : undefined;
   const own = await workspace.requireFor(Projects, undefined).of(uri);
   const output = own && outputOf(own);
-  if (!output) return { ...its, file };
+  if (!output) return { ...its, ...at };
   const builders = (own.manifest?.builders ?? []) as ({ id?: string } & BundleConfig)[];
   const built = builders.find(({ id }) => id === BUNDLE);
-  const bundle = `${output}/${built?.out ?? bundleName(built?.entry ?? config.main)}`;
+  const released = own.natures.includes(BUILT_NATURE);
+  const bundle = released
+    ? BUNDLE_FILE
+    : `${output}/${built?.out ?? bundleName(built?.entry ?? config.main)}`;
   const code = await text(bundle);
-  if (code === undefined) return { ...its, file, bundle };
+  if (code === undefined) return { ...its, ...at, bundle };
   const map = (await text(`${bundle}.map`)) ?? "";
-  const vars = { ...config.vars, ...devVars((await text(SECRETS)) ?? "") };
+  const secrets = devVars((await text(SECRETS)) ?? "");
+  const names = released ? await text(SECRETS_FILE) : undefined;
+  const vars = { ...config.vars, ...secrets };
   const whole = { code, map, config: { ...config, vars } };
   return {
     ...its,
-    file,
+    ...at,
     bundle,
+    secrets,
+    ...(names && { unset: JSON.parse(names) as string[] }),
     version: { ...whole, version: await hashOf(JSON.stringify(whole)) },
   };
 }
@@ -100,11 +117,16 @@ async function read(workspace: Workspace, { uri }: ProjectData): Promise<Site | 
 /** What was read of each project, by its folder. */
 const kept = new WeakMap<Workspace, Map<string, Promise<Site | undefined>>>();
 
-/** The project's Worker; undefined for a project without one. */
-export function siteOf(workspace: Workspace, project: ProjectData): Promise<Site | undefined> {
+/** The project's Worker; undefined for a project without one. `fresh`: read again, by who knows that
+ * its files changed just now. */
+export function siteOf(
+  workspace: Workspace,
+  project: ProjectData,
+  fresh = false,
+): Promise<Site | undefined> {
   const all = kept.get(workspace) ?? new Map();
   kept.set(workspace, all);
-  let its = all.get(project.uri);
+  let its = fresh ? undefined : all.get(project.uri);
   if (!its) {
     const reading = read(workspace, project);
     its = reading;
@@ -191,6 +213,10 @@ export async function whyNot(
     problem: t(`why.${why}`, TEXTS[why], { file: site.file, error: site.error ?? "" }),
   };
 }
+
+/** The secrets that a release's project had and that are not set there. */
+export const unsetOf = ({ unset = [], config }: Site, set: readonly { name: string }[]) =>
+  unset.filter((name) => !(name in (config?.vars ?? {})) && !set.some((v) => v.name === name));
 
 /** The preview's page of a project with a Worker. */
 export async function pageOf(

@@ -15,6 +15,8 @@ log and its errors point at the lines of the source.
 | `log` | Worker: Read the Log | read | agent, mcp | `not-found` |
 | `clear-log` | Worker: Clear the Log | write |  | `not-found` |
 | `erase-data` | Worker: Erase the Data of Its Durable Objects… | write |  | `not-found` |
+| `set-variable` | Worker: Set a Variable or Secret… | write |  | `not-found`, `bad-name`, `still-locked` |
+| `remove-variable` | Worker: Remove a Variable | write |  | `not-found` |
 | `show` | Worker | read |  |  |
 
 **View types**
@@ -32,11 +34,12 @@ log and its errors point at the lines of the source.
 | `org.statewalker.workers/workers` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
+| `org.statewalker.workers/releases` | workspace | any |  |
 | `system.files/moves` | workspace | any |  |
 
 **Halves**
 
-- Server part (its fragment instance): `fetch`, `answer`, `alarm`, `objects`, `log`, `failing`, `clear`, `erase`, `host`, `keyOf`, `moved`.
+- Server part (its fragment instance): `fetch`, `answer`, `alarm`, `objects`, `log`, `failing`, `clear`, `erase`, `variables`, `setVariable`, `removeVariable`, `use`, `forget`, `host`, `keyOf`, `moved`.
 - Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**
@@ -62,13 +65,20 @@ next request. The project is an ordinary one for `wrangler`: `npx wrangler dev` 
 - **Problems** shows the errors of the version that answers at their lines, and each setting of
   `wrangler.json` that has no effect here: KV, R2, D1, queues, workflows, cron triggers and others.
 - **`erase-data`** erases what the Durable Objects of the project keep here, after a dialog.
+- **Variables** set here (`set-variable`, `remove-variable`, and the view) come before those of
+  `wrangler.json` and `.dev.vars`. A secret's value is in the owner's vault: only the owner sets it, and a
+  page of theirs has to be open with the vault unlocked when the Worker starts.
+
+**Deployed** with `org.statewalker.deploy`, a release holds the Worker as it was built, and runs it with
+Durable Objects, variables and a log of its own. It has none of the project's secrets: `state` names in
+`unset` those of `.dev.vars` that are not set there yet.
 
 **What it does not carry.** A request and an answer cross whole, so there is no WebSocket and no stream
 without an end, and each has at most 25 MB. An answer takes at most 60 seconds.
 
 **Who may do what.** Whoever may read the project opens its preview, and whoever may write in it sends it
-more than `GET`, clears the log and erases the data. An agent reads the state and the log, and sends the
-Worker nothing. A static file that a path rule hides from some who see the project is not served.
+more than `GET`, clears the log, sets variables and erases the data. An agent reads the state and the log, and sends
+the Worker nothing. A static file that a path rule hides from some who see the project is not served.
 
 **Where it runs:** workerd, Cloudflare, and CellB, also in a browser tab. On CellB in Node or Bun a loaded
 Worker can read the server's files and environment, so Workers are off there until the operator sets
@@ -76,7 +86,7 @@ Worker can read the server's files and environment, so Workers are off there unt
 the code counts its steps, so a loop without an end fails and the server goes on.
 
 A project whose folder is renamed or moved keeps its Durable Objects. An export of the runtime does not
-hold their data.
+hold their data, nor its variables.
 
 ## Requires
 
@@ -84,7 +94,8 @@ hold their data.
 - The host's Worker Loader and the facets of a Durable Object (`ctx.loader`, `ctx.facets`). Installed at
   run time, a fragment has no facets, so an application includes this one in its build.
 - Used where the application has them: `org.statewalker.build-bundle` builds the Worker,
-  `org.statewalker.build` shows its problems, `org.statewalker.preview` shows what it answers.
+  `org.statewalker.build` shows its problems, `org.statewalker.preview` shows what it answers,
+  `org.statewalker.deploy` deploys it (`WorkerReleases`).
 
 ## Use
 
@@ -127,7 +138,8 @@ await app.run(ReadLog, { project: "shop" }); // { lines: [{ level: "request", te
 
 - `tests/worker.test.ts` (inside workerd): requests, Durable Objects over a new build, static files,
   alarms and their retries, objects that call each other, work after the answer, a Worker that does not
-  start or never ends, settings without effect, who is answered, a renamed project, the view.
+  start or never ends, settings without effect, who is answered, a renamed project, variables and
+  secrets, a whole web app, the view.
 - `tests/sleep.test.ts` (inside workerd): an alarm that wakes the instance.
 - `tests/node.test.ts`: the settings and `.dev.vars` as they are read, and plain Node.
 - `tests/hosts/run.ts <workerd|cellb|bun|cloudflare>`: the same on each host, over restarts.
@@ -139,5 +151,5 @@ await app.run(ReadLog, { project: "shop" }); // { lines: [{ level: "request", te
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.scripts`](../org.statewalker.scripts), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

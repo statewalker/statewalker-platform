@@ -19,7 +19,7 @@ import { s } from "@statewalker/core.sdk/schema";
 import { readText, writeBytes } from "@statewalker/fragment.build/builder";
 import { pageAnswer, pageRequest } from "@statewalker/fragment.preview/pages";
 import { scriptsHost } from "@statewalker/fragment.scripts/host";
-import { follow, keyAt, know, places } from "@statewalker/fragment.scripts/keys";
+import { follow, keyAt, know, leave, places } from "@statewalker/fragment.scripts/keys";
 import { countSteps, stepsModule } from "@statewalker/fragment.scripts/steps";
 import { traced } from "@statewalker/fragment.scripts/trace";
 import type { FileMove } from "@statewalker/system.files/api";
@@ -30,7 +30,9 @@ import {
   MAX_BODY,
   MAX_LINE,
   MAX_TIME,
+  MAX_VISITS,
   type ObjectInfo,
+  type Variable,
   type WorkerApi,
   WorkerChanged,
 } from "./api.js";
@@ -61,6 +63,8 @@ import type { WorkerConfig } from "./wrangler.js";
 export const ANSWERING = "answering";
 export const CODE = "code";
 export const ASSET = "asset";
+/** The values of the secrets of a project, from the owner's vault. */
+export const SECRETS = "secrets";
 
 /** A version of a project's Worker, as the runtime read it from the project. */
 export interface WorkerVersion {
@@ -68,7 +72,7 @@ export interface WorkerVersion {
   code: string;
   /** Its source map; "" for none. */
   map: string;
-  /** Its variables hold the secrets too. */
+  /** Its variables hold the secrets of `.dev.vars` too. */
   config: WorkerConfig;
 }
 
@@ -78,6 +82,10 @@ const state = {
   /** The version kept here. */
   version: s.string({ default: "" }),
   config: s.json<WorkerConfig | null>({}, { default: null }),
+  /** Those set here, which come before the settings' own; a secret has no value. */
+  variables: s.json<Variable[]>({ type: "array" }, { default: [] }),
+  /** Grows with each change of them: the Worker is loaded anew. */
+  revision: s.integer({ default: 0 }),
   // the main instance's: where the projects' instances are
   ...places,
 };
@@ -98,6 +106,8 @@ interface Awake {
   /** The version each facet that was started runs, by its name. */
   facets: Map<string, string>;
   taking?: { version: string; done: Promise<void> };
+  /** The values of the secrets, once the vault gave them: they are stored nowhere here. */
+  secrets?: Record<string, string>;
   announced: number;
   announcing?: ReturnType<typeof setTimeout>;
 }
@@ -198,8 +208,14 @@ function loaded(ctx: Ctx, main = MAIN) {
   const config = ctx.state.get("config");
   if (!loader || !config) throw new Error("There is no Worker to run");
   const version = ctx.state.get("version");
+  const revision = ctx.state.get("revision");
+  const { secrets } = awakeOf(ctx);
+  const set = ctx.state.get("variables").flatMap(({ name, value }) => {
+    const its = value ?? secrets?.[name];
+    return its === undefined ? [] : [[name, its]];
+  });
   const worker = loader.get(
-    `${ID}/${appRuntime}:${key}@${version}/${main}`,
+    `${ID}/${appRuntime}:${key}@${version}.${revision}/${main}`,
     async (): Promise<WorkerCode> => {
       const text = (await readText(await ctx.files(FILES), APP)) ?? "";
       const counted = !worker.dispose;
@@ -213,11 +229,22 @@ function loaded(ctx: Ctx, main = MAIN) {
           [APP]: located(counted ? countSteps(text) : text),
           ...(counted && { [STEPS]: stepsModule(MAX_STEPS) }),
         },
-        env: config.vars,
+        env: { ...config.vars, ...Object.fromEntries(set) },
       };
     },
   );
   return { worker, version };
+}
+
+/** Has the values of the secrets here, before the Worker is loaded. */
+async function unlocked(ctx: Ctx): Promise<void> {
+  const its = awakeOf(ctx);
+  const names = ctx.state.get("variables").flatMap((v) => (v.secret ? [v.name] : []));
+  if (its.secrets || !names.length) return;
+  const asked = [ctx.appRuntime, ctx.state.get("project"), names];
+  const told = (await ctx.ask(SECRETS, asked)) as Record<string, string> | null;
+  if (!told) throw new Error("The secrets are locked: the owner has to unlock the vault");
+  its.secrets = told;
 }
 
 /** Runs `go`, for so long as an event may take. */
@@ -318,17 +345,61 @@ async function why(ctx: Ctx, e: unknown): Promise<Thrown> {
 }
 
 const words = (text: string): Uint8Array => new TextEncoder().encode(text);
-const said = (status: number, text: string): Answered => ({
+/** An answer that says why there is none. */
+type Said = Answered & { said?: true };
+const said = (status: number, text: string): Said => ({
+  said: true,
   status,
   headers: [["content-type", "text/plain; charset=utf-8"]],
   body: words(text),
 });
 
+/** Changes the variables: the Worker starts again with them. */
+function change(ctx: Ctx, variables: Variable[]): void {
+  stop(ctx, "Its variables were changed");
+  awakeOf(ctx).secrets = undefined;
+  ctx.state.put("variables", variables);
+  ctx.state.put("revision", ctx.state.get("revision") + 1);
+  announce(ctx);
+}
+
+/** How many requests of visitors each instance answers now, by its name. */
+const visits = new Map<string, number>();
+
+/** What a visitor with no account gets: an error's reason is in the log alone. */
+async function visited(ctx: Ctx, answering: () => Promise<Said>): Promise<Answered> {
+  const name = `${ctx.appRuntime}:${ctx.key}`;
+  const now = visits.get(name) ?? 0;
+  if (now >= MAX_VISITS) return plain(503);
+  visits.set(name, now + 1);
+  try {
+    const { said: why, ...answered } = await answering();
+    return why ? plain(answered.status) : answered;
+  } finally {
+    const left = (visits.get(name) ?? 1) - 1;
+    if (left) visits.set(name, left);
+    else visits.delete(name);
+  }
+}
+const plain = (status: number): Answered => {
+  const { said: _, ...answered } = said(
+    status,
+    status === 503 ? "This page can't answer now: try again later" : "This page could not be shown",
+  );
+  return answered;
+};
+
 /** What the Worker answers. An error is an answer too: who asks may read the project. */
-async function answer(ctx: Ctx, request: Asked): Promise<Answered> {
+async function answer(ctx: Ctx, request: Asked): Promise<Said> {
+  try {
+    await unlocked(ctx);
+  } catch (e) {
+    const thrown = { name: "Error", message: messageOf(e) };
+    return said(503, await failure(ctx, ctx.state.get("version"), thrown));
+  }
   const { worker, version } = loaded(ctx);
   const started = Date.now();
-  let answered: Answered;
+  let answered: Said;
   const entrypoint = worker.getEntrypoint() as unknown as LoadedWorker;
   try {
     const told = await inTime(ctx, version, () => entrypoint.answer(request, hostOf(ctx, version)));
@@ -347,6 +418,18 @@ async function answer(ctx: Ctx, request: Asked): Promise<Answered> {
   const text = `${request.method} ${pathname}${search} ${answered.status} ${Date.now() - started} ms`;
   note(ctx, version, [{ at: started, level: "request", text }]);
   return answered;
+}
+
+/** What a request gets: a static file, else what the Worker answers. */
+async function answers(ctx: Ctx, project: string, version: string, request: Asked): Promise<Said> {
+  if (scriptsHost(ctx.loader) !== "on") return said(503, "Workers do not run on this host");
+  if (ctx.state.get("project") !== project) ctx.state.put("project", project);
+  await take(ctx, version);
+  if (ctx.state.get("config")?.assets) {
+    const file = await assetOf(ctx, request);
+    if (file.status !== 404 && file.status !== 405) return file;
+  }
+  return answer(ctx, request);
 }
 
 // ---- its Durable Objects ---------------------------------------------------------------------------
@@ -420,9 +503,13 @@ async function ring(ctx: Ctx): Promise<void> {
         string | null,
       ];
       const [retryCount, facet] = [Number(row.tries), row.facet];
-      const { version } = loaded(ctx);
+      const version = ctx.state.get("version");
       const event: ObjectEvent = { kind: "alarm", info: { isRetry: retryCount > 0, retryCount } };
-      const told = await inTime(ctx, version, () => object(ctx, className, id, name, event)).catch(
+      const go = async () => {
+        await unlocked(ctx);
+        return object(ctx, className, id, name, event);
+      };
+      const told = await inTime(ctx, version, go).catch(
         (e): Told<unknown> => ({ thrown: { name: "Error", message: messageOf(e) } }),
       );
       const label = `${className} ${name ?? id.slice(0, 8)}`;
@@ -471,15 +558,11 @@ const methods = {
   },
   /** A project's instance's. A static file answers first. */
   answer: async (ctx, project: string, version: string, request: Asked): Promise<Answered> => {
-    if (scriptsHost(ctx.loader) !== "on") return { status: 503, headers: [] };
-    if (ctx.state.get("project") !== project) ctx.state.put("project", project);
-    await take(ctx, version);
-    if (ctx.state.get("config")?.assets) {
-      const file = await assetOf(ctx, request);
-      if (file.status !== 404 && file.status !== 405) return file;
-    }
-    return answer(ctx, request);
+    const { said: _, ...answered } = await answers(ctx, project, version, request);
+    return answered;
   },
+  visit: (ctx, project: string, version: string, request: Asked): Promise<Answered> =>
+    visited(ctx, () => answers(ctx, project, version, request)),
   /** An alarm of one of its Durable Objects came. */
   alarm: async (ctx): Promise<void> => {
     if (ctx.key !== undefined && scriptsHost(ctx.loader) === "on") await ring(ctx);
@@ -516,7 +599,35 @@ const methods = {
     return all.length;
   },
 
+  variables: (ctx): Variable[] => ctx.state.get("variables"),
+  setVariable: (ctx, variable: Variable): void => {
+    const others = ctx.state.get("variables").filter(({ name }) => name !== variable.name);
+    const all = [...others, variable].sort((a, b) => (a.name < b.name ? -1 : 1));
+    change(ctx, all);
+  },
+  removeVariable: (ctx, name: string): boolean => {
+    const had = ctx.state.get("variables");
+    const left = had.filter((v) => v.name !== name);
+    if (left.length !== had.length) change(ctx, left);
+    return left.length !== had.length;
+  },
+  use: async (ctx, project: string, version: string): Promise<void> => {
+    if (ctx.state.get("project") !== project) ctx.state.put("project", project);
+    if (version) {
+      await take(ctx, version);
+      plan(ctx);
+    } else {
+      stop(ctx, "The project has no Worker any more");
+      ctx.state.put("version", "");
+      ctx.state.put("config", null);
+      ctx.alarm.delete();
+    }
+  },
+
   /** The main instance's. */
+  forget: async (ctx, uri: string): Promise<void> => {
+    await ctx.instances.delete(await leave(ctx, uri));
+  },
   host: (ctx) => scriptsHost(ctx.loader),
   keyOf: (ctx, uri: string) => {
     know(ctx, uri);
@@ -524,7 +635,8 @@ const methods = {
   },
   moved: (ctx, folders: FileMove[], projects: FileMove[]): Promise<void> =>
     follow(ctx, folders, projects, (key) => holds(ctx, key)),
-  used: (ctx): boolean => sql(ctx, "select 1 from objects limit 1").length > 0,
+  used: (ctx): boolean =>
+    sql(ctx, "select 1 from objects limit 1").length > 0 || ctx.state.get("variables").length > 0,
 } satisfies ServerOf<WorkerApi, typeof state>;
 
 export const server = defineServer(methods, { state });

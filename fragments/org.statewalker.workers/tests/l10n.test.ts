@@ -15,7 +15,7 @@ const ID = "org.statewalker.workers";
 const DERIVED = [
   `menus.view.${ID}/show`,
   "views.worker",
-  "error.not-found",
+  ...["not-found", "bad-name", "still-locked"].map((code) => `error.${code}`),
   ...["host-off", "host-none", "bad-config", "not-built"].map((why) => `why.${why}`),
 ];
 const KEYS = [...new Set([...asked, ...DERIVED])].sort();

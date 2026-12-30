@@ -14,7 +14,7 @@
   "error.no-release": "Keine Version „{release}“",
   "error.no-preview": "Diese Anwendung zeigt keine Seiten",
   "remove.title": "{name} entfernen?",
-  "remove.message": "Es hält an, und Folgendes wird endgültig gelöscht: Versionen {releases}, Datentabellen {tables}, Blobs {blobs}, Variablen und Geheimnisse {variables}, Datenquellen {sources}, aktive Zeitpläne {schedules} und das Protokoll der Ausführungen. Das Projekt, aus dem es entstand, bleibt.",
+  "remove.message": "Es hält an, und Folgendes wird endgültig gelöscht: Versionen {releases}, Datentabellen {tables}, Blobs {blobs}, Durable Objects {objects}, Variablen und Geheimnisse {variables}, Datenquellen {sources}, aktive Zeitpläne {schedules} und das Protokoll der Ausführungen. Das Projekt, aus dem es entstand, bleibt.",
   "remove.ok": "Löschen",
   "remove.cancel": "Abbrechen",
   "view.open": "Öffnen",
@@ -61,5 +61,6 @@
   "view.visitors": "Besucher…",
   "view.everyone": "Offen für alle: {url}",
   "view.nobody": "Für Besucher geschlossen: {url}",
-  "view.link": "Offen für alle, die den Link haben: {url}"
+  "view.link": "Offen für alle, die den Link haben: {url}",
+  "view.worker": "Worker"
 }

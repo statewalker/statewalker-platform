@@ -14,7 +14,7 @@
   "error.no-release": "Aucune version « {release} »",
   "error.no-preview": "Cette application n’affiche pas de pages",
   "remove.title": "Supprimer {name} ?",
-  "remove.message": "Il s’arrête, et ceci est effacé pour de bon : versions {releases}, tables de données {tables}, blobs {blobs}, variables et secrets {variables}, sources de données {sources}, planifications actives {schedules}, et le journal des exécutions. Le projet dont il vient reste.",
+  "remove.message": "Il s’arrête, et ceci est effacé pour de bon : versions {releases}, tables de données {tables}, blobs {blobs}, Durable Objects {objects}, variables et secrets {variables}, sources de données {sources}, planifications actives {schedules}, et le journal des exécutions. Le projet dont il vient reste.",
   "remove.ok": "Effacer",
   "remove.cancel": "Annuler",
   "view.open": "Ouvrir",
@@ -61,5 +61,6 @@
   "view.visitors": "Visiteurs…",
   "view.everyone": "Ouvert à tout le monde : {url}",
   "view.nobody": "Fermé aux visiteurs : {url}",
-  "view.link": "Ouvert à qui a le lien : {url}"
+  "view.link": "Ouvert à qui a le lien : {url}",
+  "view.worker": "Worker"
 }

@@ -33,11 +33,11 @@ test("its tokens are plain data", () => {
 test("the runtime half stands alone; the package pairs it with its server part", () => {
   expect(runtimeHalf.server).toBeUndefined();
   expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
-    ...["adapter", "adapter", "adapter", "adapter"],
-    ...["command", "command", "command", "command", "command", "viewType"],
+    ...["adapter", "adapter", "adapter", "adapter", "adapter"],
+    ...["command", "command", "command", "command", "command", "command", "command", "viewType"],
   ]);
   expect(Object.keys(fragment.server ?? {})).toEqual([
-    ...["fetch", "answer", "alarm", "objects", "log", "failing", "clear", "erase", "host"],
-    ...["keyOf", "moved"],
+    ...["fetch", "answer", "visit", "alarm", "objects", "log", "failing", "clear", "erase"],
+    ...["variables", "setVariable", "removeVariable", "use", "forget", "host", "keyOf", "moved"],
   ]);
 });

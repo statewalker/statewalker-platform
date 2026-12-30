@@ -1,6 +1,7 @@
 // The project a command or a view is about, with its Worker.
 
-import { type Ctx, type ProjectData, Projects } from "@statewalker/core.sdk";
+import { Access, type Ctx, type ProjectData, Projects } from "@statewalker/core.sdk";
+import { Workbench } from "@statewalker/system.workbench/api";
 import { Workers } from "./api.js";
 import { siteOf } from "./site.js";
 
@@ -36,3 +37,18 @@ export async function projectsOf(ctx: Ctx, sees: (uri: string) => boolean): Prom
   const all = await ctx.workspace.requireFor(Projects, undefined).list();
   return all.filter(({ uri }) => sees(uri));
 }
+
+export const whose = (ctx: Ctx) =>
+  ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+
+/** The project a command is about: the one it names, else the one the caller works in, else the first
+ * of theirs with a Worker. */
+export async function chosen(ctx: Ctx, name?: string) {
+  const access = ctx.caller ? ctx.get(Access).of({ caller: ctx.caller }) : undefined;
+  const all = await projectsOf(ctx, (uri) => access?.(uri) !== "hidden");
+  return chosenOf(ctx, all, name, ctx.get(Workbench).projectOf(whose(ctx)));
+}
+
+export const mayWrite = (ctx: Ctx, uri: string) => {
+  if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
+};

@@ -3069,6 +3069,9 @@ importers:
       '@statewalker/fragment.scripts':
         specifier: workspace:^
         version: link:../org.statewalker.scripts
+      '@statewalker/fragment.workers':
+        specifier: workspace:^
+        version: link:../org.statewalker.workers
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -3115,6 +3118,9 @@ importers:
       '@statewalker/fragment.build-bundle':
         specifier: workspace:^
         version: link:../org.statewalker.build-bundle
+      '@statewalker/fragment.build-modules':
+        specifier: workspace:^
+        version: link:../org.statewalker.build-modules
       '@statewalker/fragment.build-notebooks':
         specifier: workspace:^
         version: link:../org.statewalker.build-notebooks
