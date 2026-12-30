@@ -419,6 +419,14 @@
         "thread": {
           "type": "string",
           "description": "The caller's harness session the turn goes to"
+        },
+        "within": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 200,
+          "description": "The only files the agent may reach: <project>/<path>, with the masks *, ? and **, a folder for all it holds, ! first to leave some out; all of the caller's when absent"
         }
       },
       "required": ["text"],
