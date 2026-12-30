@@ -298,6 +298,6 @@ A mount with `shows: { folders, reads? }` holds no files of its own: it shows fo
 
 `./a2ui` describes views as [A2UI](https://a2ui.org/) components; it draws nothing. It also holds the views fragments share: `Editor`, which every editing fragment provides, with `editorRef`, `editorHead` and `watchesOwn`.
 
-`./client` is the contract of `client.ts`: the module exports `activate(renderer)`, and adds components, surfaces and page items to the `ClientRenderer`. Each component gets a `ClientContext`: `run` for commands, a resource's bytes, translated texts, and `narrow`, a link under a narrowed token. `draftText` ties a text box to a view's draft field.
+`./client` is the contract of `client.ts`: the module exports `activate(renderer)`, and adds components, surfaces and page items to the `ClientRenderer`. Each component gets a `ClientContext`: `run` for commands, a resource's bytes, translated texts, `request` for the HTTP routes of a fragment's server part, and `narrow`, a link under a narrowed token. `draftText` ties a text box to a view's draft field.
 
 `./views` holds the types of view objects. It is a separate entry because its `View` is not the main entry's `View`, which is an adapter that opens a resource.

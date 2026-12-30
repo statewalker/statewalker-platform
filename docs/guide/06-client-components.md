@@ -216,8 +216,9 @@ Only adapters: a client half contributes no commands, views or menus; those live
 
 `ClientContext` (`packages/core.sdk/src/client-half.ts`) is everything a client half gets from
 the page: `run(command, args)` (a command of the runtime, as the page's user), `content`
-(resources' bytes by URI, through the runtime's content route) and, optionally, `narrow(code)` (a
-link under a narrowed token). Never an adapter's method: the runtime's edge is closed to them.
+(resources' bytes by URI, through the runtime's content route) and, optionally, `request(fragment,
+path, init)` (the HTTP routes of a server part, its `fetch`) and `narrow(code)` (a link under a
+narrowed token). Never an adapter's method: the runtime's edge is closed to them.
 
 ## One React, shared modules, prebuilt styles
 
@@ -319,7 +320,7 @@ builds the application's web code.
 | `ClientModule` | `{ activate?(renderer), contributes?(link), start?(context) }` | `packages/core.sdk/src/client-half.ts` | today |
 | `ClientRenderer` | `define(name, render, props)`, `component?(name, Component)`, `surface?(info)`, `pageItems?(menu, items)`, `thumbnail?(mime, draw)` | `packages/core.sdk/src/client-half.ts` | today |
 | `SurfaceInfo` | `{ match, title?, shortTitle?, icon?, zone?, width?, group?, home?, embeds?, opposite? }` | `packages/core.sdk/src/client-half.ts` | today |
-| `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `narrow?(code, params)` | `packages/core.sdk/src/client-half.ts` | today |
+| `ClientContext` | `run(command, args)`, `content.read/write(uri)`, `request?(fragment, path, init)`, `narrow?(code, params)` | `packages/core.sdk/src/client-half.ts` | today |
 | `InstanceContext` | `ClientContext` plus `write(prop, value)`, `action(name, context)`, `outline(outline)`, `tools(tools)`, `state` | `packages/core.sdk/src/client-half.ts` | today |
 | `draftText` | `draftText(context, prop, initial, apply)`: `local`, `remote`, `flush` | `packages/core.sdk/src/client-half.ts` | today |
 | `proxyCommand` | `proxyCommand(link, Token)`: a command as a typed function | `packages/core.sdk/src/client.ts` | today |

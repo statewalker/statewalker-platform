@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
+import { askPage } from "@statewalker/fragment.preview/pages";
 import {
   ID,
   ListRuns,
@@ -22,6 +23,7 @@ import {
   type ScriptRun,
   type ScriptRunDetails,
   type ScriptsVersion,
+  SetPage,
   SetSchedule,
   UseVersion,
 } from "@statewalker/fragment.scripts/api";
@@ -85,6 +87,9 @@ export default async (urls: string[]) => ({
     list: (await blobs.list()).map((b: any) => [b.key, b.size]),
   };
 };
+`,
+  "page.ts": `export default async (request: Request) =>
+  new Response(request.method + ":" + (await request.text()), { status: 201 });
 `,
   "tick.ts": `export default async () => {
   for (let i = 0; ; i++) {
@@ -183,6 +188,27 @@ await runOnHost(app, host, async (run) => {
     return kept;
   };
   assert.deepEqual(await keep(1), { rows: [[1, 1, 255]], blob: "n is 1", list: [["last", 6]] });
+
+  // a tab's edge is behind its page: Code studio's screenshots show it there
+  if (run.edge) {
+    const { fetch, login } = run.edge;
+    const token = await login("alice");
+    await command(SetPage, { file: "page.ts" });
+    const answer = await askPage(
+      async (path, { method, headers, body }) =>
+        fetch(
+          new Request(`http://local/runtimes/${RT}/fragments/${ID}/${path}`, {
+            method,
+            headers: { ...headers, authorization: `Bearer ${token}` },
+            body: body as BodyInit,
+          }),
+        ),
+      { project: SITE, file: `${SITE}/page.ts` },
+      new Request("http://ps-x.localhost/", { method: "POST", body: "é" }),
+    );
+    assert.deepEqual([answer.status, await answer.text()], [201, "POST:é"]);
+    say("a request to the page, answered");
+  }
 
   // a schedule outlives a restart, and the host's alarm runs it with nobody there; then a restart in
   // the middle of that run, longer than a server waits for its requests to end

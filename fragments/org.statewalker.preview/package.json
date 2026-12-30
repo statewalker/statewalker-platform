@@ -31,6 +31,12 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./pages": {
+      "source": "./src/pages.ts",
+      "types": "./dist/pages.d.ts",
+      "import": "./dist/pages.js",
+      "default": "./dist/pages.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",

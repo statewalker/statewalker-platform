@@ -14,7 +14,7 @@ const commands = Object.values(api).filter(
 
 test("the fragment is its api's ID; every command is under it, none for agents yet", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands).toHaveLength(19);
+  expect(commands).toHaveLength(20);
   for (const c of commands) {
     expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
     // statewalker/statewalker-root#1153
@@ -30,6 +30,7 @@ test("the fragment is its api's ID; every command is under it, none for agents y
     api.EraseData,
     api.UseVersion,
     api.SetDeploy,
+    api.SetPage,
     api.SetSchedule,
     api.RemoveSchedule,
   ])
@@ -50,6 +51,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "adapter",
     "adapter",
     "adapter",
+    "adapter",
     ...commands.map(() => "command"),
     "viewType",
     "viewType",
@@ -60,6 +62,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
     [
       ...["build", "rpc", "run", "runs", "start", "state", "stop", "wait"],
       ...["committed", "use", "versions"],
+      ...["fetch", "answer"],
       ...["alarm", "follow", "told", "turn"],
       // the data instance's, and the main one's to erase it
       ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "eraseOf"],

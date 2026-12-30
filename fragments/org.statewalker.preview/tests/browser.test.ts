@@ -125,6 +125,22 @@ test("an isolated page frames the preview's session origin, which serves the out
   frame = frameOf();
   expect(await frame?.evaluate(mark)).toBeUndefined();
   expect(await frame?.evaluate(() => location.hash)).toBe("#here");
+  // a page that a fragment answers itself: its form posts, is sent on, and its answer shows
+  const shown = async () => {
+    const at = page.frames().find((f) => f.url().includes("pv-page") && !f.url().includes("relay"));
+    return at?.textContent("#sent").catch(() => undefined);
+  };
+  const send = async (text: string) => {
+    const at = page.frames().find((f) => f.url().includes("pv-page") && !f.url().includes("relay"));
+    await at?.fill("input", text);
+    await at?.click("button");
+  };
+  await expect.poll(shown, { timeout: 20_000 }).toBe("GET:");
+  await send("one");
+  await expect.poll(shown, { timeout: 20_000 }).toBe("GET:one");
+  await send("two");
+  await expect.poll(shown, { timeout: 20_000 }).toBe("POST:one,two");
+
   // the previewed page's own error alone, once in each document
   expect(errors).toEqual(["Error: late", "Error: late"]);
 }, 120_000);

@@ -11,8 +11,9 @@ import {
   sessionOrigins,
 } from "@statewalker/fragment.peershare/session";
 import { type FrameMessage, frameScript, MESSAGE, told } from "../../client/frame.js";
-import { type Live, serveOutput } from "../../client/serve.js";
+import { type Live, serveOutput, servePage } from "../../client/serve.js";
 import { withBreakpoints } from "../../client/stops.js";
+import { pageAnswer, pageRequest } from "../../src/pages.js";
 
 const OUTPUT = "resource://w/web/build";
 const enc = new TextEncoder();
@@ -41,6 +42,35 @@ const live: Live = {
 const read = async (uri: string) => {
   const text = files.get(uri);
   return text === undefined ? undefined : enc.encode(text);
+};
+
+/** A page that a fragment answers itself: a form, and what it sent. Its server part is here. */
+const sent: string[] = [];
+const notes: Parameters<typeof servePage>[0] = async (url, { method, headers, body }) => {
+  const asked = pageRequest({
+    method,
+    path: "page",
+    query: Object.fromEntries(new URL(url, location.origin).searchParams),
+    headers,
+    body,
+  });
+  if (!asked) return new Response(null, { status: 404 });
+  const { body: bytes, method: verb } = asked;
+  if (verb === "POST") {
+    sent.push(new URLSearchParams(new TextDecoder().decode(bytes)).get("text") ?? "");
+    if (asked.url.endsWith("/back")) {
+      const headers: [string, string][] = [["location", "/?back"]];
+      return new Response(pageAnswer({ status: 303, headers }).body as BodyInit);
+    }
+  }
+  const form = `<form method="post" action="/${asked.url.endsWith("?back") ? "" : "back"}"><input name="text"><button>Send</button></form>`;
+  const html = `<!doctype html><title>notes</title><p id="sent">${verb}:${sent.join()}</p>${form}`;
+  const page = {
+    status: 200,
+    headers: [["content-type", "text/html"]] as [string, string][],
+    body: enc.encode(html),
+  };
+  return new Response(pageAnswer(page).body as BodyInit);
 };
 
 async function main() {
@@ -76,6 +106,27 @@ async function main() {
       frame.src = url;
     });
   await load(session.url("/"));
+  const pages = await openSession({
+    name: "pv-page",
+    origin: origins,
+    services: [
+      {
+        key: APP_SERVICE_KEY,
+        path: "/",
+        handler: (r: Request) =>
+          servePage(
+            notes,
+            { project: "resource://w/web", file: "resource://w/web/main.ts" },
+            r,
+            globalThis.crossOriginIsolated === true,
+            live.script,
+          ),
+      },
+    ],
+  });
+  const second = document.createElement("iframe");
+  second.src = pages.url("/");
+  document.body.append(second);
   Object.assign(globalThis, {
     rebuild: async () => {
       files.set(

@@ -3,7 +3,7 @@
 // its module loads), sends what the script writes to the console to the host as it comes, and turns
 // the answer and a thrown error into plain text.
 
-import { MAX_ANSWER, MAX_LINE } from "./api.js";
+import { MAX_ANSWER, MAX_BODY, MAX_LINE } from "./api.js";
 import { STEPS_MODULE } from "./steps.js";
 
 export const HARNESS_MODULE = "harness.js";
@@ -18,6 +18,8 @@ export const located = (code: string): string =>
 
 /** What a run answers its host. */
 export interface Outcome {
+  /** What a page answered; `answer` then tells of it. */
+  response?: ScriptResponse;
   /** The answer as JSON; absent for none. */
   answer?: string;
   error?: {
@@ -26,6 +28,19 @@ export interface Outcome {
     stack?: string;
     placed?: { stack?: string; line: number };
   };
+}
+
+/** A request to a script that is a page, and its answer, as values. */
+export interface ScriptRequest {
+  url: string;
+  method: string;
+  headers: [name: string, value: string][];
+  body?: Uint8Array;
+}
+export interface ScriptResponse {
+  status: number;
+  headers: [name: string, value: string][];
+  body: Uint8Array;
 }
 
 /** What a run may call of its host. */
@@ -45,7 +60,13 @@ export type DataAsk =
 
 /** The entrypoint's one method. */
 export interface Harness {
-  run(file: string, input: string | undefined, calls: RunCalls): Promise<Outcome>;
+  /** Calls the script with `input` (JSON), or with `request`, which it answers with a `Response`. */
+  run(
+    file: string,
+    input: string | undefined,
+    calls: RunCalls,
+    request?: ScriptRequest,
+  ): Promise<Outcome>;
 }
 
 /** `counted`: the bundle counts its steps, anew for each run. */
@@ -84,6 +105,18 @@ const answerOf = async (value) => {
     throw new Error("The answer is too long: " + answer.length + " characters, at most ${MAX_ANSWER}");
   return { answer };
 };
+const responseOf = async (value, file) => {
+  if (!(value instanceof Response))
+    throw new Error(file + " answered " + (value === null ? "null" : typeof value) + ", not a Response, which a page answers");
+  const body = new Uint8Array(await value.arrayBuffer());
+  if (body.length > ${MAX_BODY})
+    throw new Error("The answer is too long: " + body.length + " bytes, at most ${MAX_BODY}");
+  const { status } = value;
+  return {
+    response: { status, headers: [...value.headers], body },
+    answer: JSON.stringify({ status, type: value.headers.get("content-type") ?? undefined, bytes: body.length }),
+  };
+};
 /** What a script is given beside its input. A refusal is thrown anew here, at the script's place. */
 const contextOf = (calls) => {
   const ask = async (...what) => {
@@ -114,7 +147,7 @@ const contextOf = (calls) => {
   return { sql, blobs };
 };
 export default class extends WorkerEntrypoint {
-  async run(file, input, calls) {
+  async run(file, input, calls, request) {
     reset();
     const lines = [];
     let sending;
@@ -133,7 +166,10 @@ export default class extends WorkerEntrypoint {
       placed = at;
       const { default: script } = await scripts[file]();
       if (typeof script !== "function") throw new Error("The default export of " + file + " is not a function");
-      outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input), contextOf(calls)));
+      if (request) {
+        const { url, ...init } = request;
+        outcome = await responseOf(await script(new Request(url, init), contextOf(calls)), file);
+      } else outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input), contextOf(calls)));
     } catch (e) {
       const thrown = e instanceof Error ? e : { message: text(e) };
       outcome = { error: { name: thrown.name, message: String(thrown.message), stack: thrown.stack, placed } };
