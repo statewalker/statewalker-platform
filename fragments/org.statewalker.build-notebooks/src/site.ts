@@ -3,7 +3,7 @@
 // makes the index of a site that has none with it.
 
 import { NOTEBOOK_KIT, type NotebooksConfig, type PageUrls, type SiteEntry } from "./api.js";
-import { pagePath, relativeTo } from "./names.js";
+import { hrefOf, pagePath, relativeTo } from "./names.js";
 
 /** An entry of the menu: a page, or a group of them. */
 export interface MenuItem {
@@ -93,7 +93,7 @@ function menuHtml(menu: readonly MenuItem[], here: string): string {
     if (items) return `<li><span>${escapeHtml(title)}</span>${menuHtml(items, here)}</li>`;
     const at = page ?? "";
     const current = at === here ? ' aria-current="page"' : "";
-    return `<li><a href="${escapeHtml(encodeURI(relativeTo(here, at)))}"${current}>${escapeHtml(title)}</a></li>`;
+    return `<li><a href="${escapeHtml(hrefOf(relativeTo(here, at)))}"${current}>${escapeHtml(title)}</a></li>`;
   });
   return `<ul>${items.join("")}</ul>`;
 }
@@ -159,7 +159,7 @@ export interface PageParts {
   outline?: readonly Heading[];
   /** The text, as HTML. */
   main: string;
-  /** The module that runs its cells. */
+  /** The address of the module that runs its cells. */
   script?: string;
 }
 
@@ -197,10 +197,7 @@ export function pageHtml(parts: PageParts, urls: Pick<PageUrls, "cdn" | "styles"
     `<main>\n${main}\n</main>`,
     ...(outline.length ? [`<nav class="outline"><ul>${headings.join("")}</ul></nav>`] : []),
     "</div>",
-    // the page's text can't close the element its code is in
-    ...(script
-      ? [`<script type="module">\n${script.replace(/<\/script/gi, "<\\/script")}\n</script>`]
-      : []),
+    ...(script ? [`<script type="module" src="${escapeHtml(script)}"></script>`] : []),
     "</body>",
     "</html>",
     "",

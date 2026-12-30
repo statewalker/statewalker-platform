@@ -75,6 +75,9 @@ export interface DialogSpec {
   answeredBy?: string;
   title: string;
   message?: string;
+  /** What saying yes would change, line by line: a line that begins with "- " goes, one with "+ "
+   * comes, any other says where. */
+  changes?: string;
   /** What is wrong with the last answer, when a form is asked again. */
   problem?: string;
   inputs?: DialogInput[];
@@ -185,6 +188,18 @@ export interface WorkbenchApi {
 }
 
 export const Workbench = adapter<WorkbenchApi>("api");
+
+/** Tells what a call of one command would change, for the person who is asked to allow it: an
+ * approval shows it instead of the call's arguments. A fragment provides one at the workspace level
+ * for a command whose arguments say little by themselves. */
+export interface CallPreviewApi {
+  /** The command's id. */
+  command: string;
+  /** The changes, as a dialog's `changes`, read as whoever's call it is; undefined when there
+   * is nothing to show. Throws what the call itself would fail with, and nobody is asked then. */
+  changes(args: Record<string, unknown>, by: { caller?: string }): Promise<string | undefined>;
+}
+export const CallPreview = adapter<CallPreviewApi>("call-preview");
 
 /** A setting known only once the runtime runs, declared as `setting()` declares one. */
 export interface ComputedSetting {

@@ -5,12 +5,20 @@
 // its menu item; its view type gives its tab's title and icon, and its client half keeps only the
 // view's panel.
 
-import { type CommandScope, command, defineFragment, Views } from "@statewalker/core.sdk";
+import {
+  type CommandScope,
+  command,
+  defineFragment,
+  fail,
+  provide,
+  Views,
+} from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { ProjectFiles } from "@statewalker/system.files/api";
+import { Pages } from "@statewalker/fragment.build/api";
+import { BuiltPage, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID, PREVIEW_PANEL, ShowPreview } from "./api.js";
-import { showPreview, views } from "./views.js";
+import { ID, PREVIEW_PANEL, ShowPage, ShowPreview } from "./api.js";
+import { showPage, showPreview, views } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
 const whose = (scope: CommandScope) =>
@@ -38,6 +46,22 @@ export default defineFragment({
         ],
       },
     ),
+    command(ShowPage, async (ctx, { uri }) => {
+      if (ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).agent)
+        throw new AuthError(403, "The preview is not for agents");
+      const surfaceId = await showPage(ctx, whose(ctx), uri);
+      return surfaceId ? { surfaceId } : fail(ShowPage, "no-page", { uri });
+    }),
+    // an editor shows the page beside the text it is made of
+    provide(BuiltPage, {
+      level: "workspace",
+      create: (workspace) => ({
+        callOf: async (uri) =>
+          workspace.registry.has(Pages.id) && (await workspace.require(Pages).of(uri))
+            ? { command: ShowPage.id, args: { uri } }
+            : undefined,
+      }),
+    }),
     ...views(),
   ],
 });

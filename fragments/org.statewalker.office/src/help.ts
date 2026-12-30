@@ -19,6 +19,7 @@ export const officeHelp: HelpContribution = {
 - Other tools go to a page, zoom, and show or hide the thumbnails.
 - **Comments** and **Tracked changes** show what is in the document.
 - View › Outline lists the headings; a click goes there.
+- An assistant can change a document or make one from Markdown when you ask it. You see each change before it is made, and the document as it was is kept as a version. Its changes are not marked as tracked changes.
 - The **"…"** menu holds what else can be done with the file, such as its versions.
 
 OpenDocument texts (.odt) and old Word files (.doc) can be read but not changed here. A file that is damaged or protected by a password can't be shown.`,
@@ -33,6 +34,7 @@ OpenDocument texts (.odt) and old Word files (.doc) can be read but not changed 
         "track changes",
         "edit",
         "save",
+        "assistant",
       ],
       views: [`${ID}/document-viewer`],
       related: ["sheets", "slides"],

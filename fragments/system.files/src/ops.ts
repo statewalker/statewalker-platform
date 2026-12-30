@@ -39,7 +39,7 @@ export interface Located {
 
 /** Where a files operation acts: the workspace (the runtime's own work), or a command's scope,
  * whose caller's path rules then hold in the storage itself (statewalker-root#740). */
-export type Acting = Workspace | CommandScope;
+export type Acting = Workspace | Pick<CommandScope, "workspace" | "caller">;
 
 export const workspaceOf = (at: Acting): Workspace => (at instanceof Workspace ? at : at.workspace);
 

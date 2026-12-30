@@ -19,7 +19,7 @@ import {
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { CallPreview, type CallPreviewApi, Workbench } from "@statewalker/system.workbench/api";
 import {
   AGENT,
   AgentCommands,
@@ -117,11 +117,53 @@ async function decide(scope: CommandScope, level: string, id?: string): Promise<
 const turnsUser = (scope: CommandScope) =>
   scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
 
+/** What stands between an approval's question and the changes it is about, in its text. */
+const CHANGES = "\n\nThe changes:\n";
+
+/** What tells the changes a call of the command `id` would make. */
+const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
+  ws.registry
+    .match(ws, CallPreview.id)
+    .map((p) => p.create(ws) as CallPreviewApi)
+    .find((p) => p.command === id);
+
+/** The question of whether a call may run: the changes it would make where the command has a
+ * `CallPreview`, else its arguments. Throws when the preview says that the call would fail. */
+async function question(scope: CommandScope, id: string, args: unknown): Promise<string> {
+  const changes = await previewOf(scope, id)?.changes(args as Record<string, unknown>, {
+    caller: scope.caller,
+  });
+  return changes
+    ? `An agent asks to run ${id}.${CHANGES}${changes}`
+    : `An agent asks to run ${id} with ${JSON.stringify(args)}.`;
+}
+/** Told when what a call changes is no longer what its approval showed. */
+const changedSince = (id: string) =>
+  `Nothing was run: what ${id} would change is no longer what the user was asked about. Read again what is there now, and call it again.`;
+
+/** The questions that calls on the harness wait on, by the call: what the user allowed is what
+ * may run. The oldest are forgotten, and asked again. */
+const waiting = new WeakMap<object, Map<string, string>>();
+const MOST_WAITING = 1000;
+function waitingOf({ workspace }: CommandScope): Map<string, string> {
+  const known = waiting.get(workspace) ?? new Map<string, string>();
+  waiting.set(workspace, known);
+  return known;
+}
+
+/** The question as a dialog shows it. */
+const shown = (question: string) => {
+  const at = question.indexOf(CHANGES);
+  return at < 0
+    ? { message: question }
+    : { message: question.slice(0, at), changes: question.slice(at + CHANGES.length) };
+};
+
 /** Asks the user: in band when the call's caller answers that way (an MCP client's input
  * request), else in a dialog; Deny, a dismissal or no page to ask all deny. */
 async function approve(scope: CommandScope, id: string, args: unknown): Promise<boolean> {
   const title = `Allow ${id}?`;
-  const message = `An agent asks to run ${id} with ${JSON.stringify(args)}.`;
+  const message = await question(scope, id, args);
   // outside the try: a question not answered yet stops the call, and the stop must reach the runtime
   if (scope.ask) return (await scope.ask({ title, message })).accepted;
   try {
@@ -130,16 +172,19 @@ async function approve(scope: CommandScope, id: string, args: unknown): Promise<
       // the call runs as the turn's user: only they answer, not whoever else is connected
       ...(by ? { answeredBy: by } : {}),
       title,
-      message,
+      ...shown(message),
       choices: [
         { id: "allow", label: "Allow", variant: "primary" },
         { id: "deny", label: "Deny" },
       ],
     });
-    return answer.choice === "allow";
+    if (answer.choice !== "allow") return false;
   } catch {
     return false;
   }
+  // the dialog may have stood open while someone else changed what it is about
+  if ((await question(scope, id, args)) !== message) throw new Error(changedSince(id));
+  return true;
 }
 
 /** The policy as the runtime's `AgentGate`: a blocked level, or an approval asked and denied,
@@ -234,7 +279,7 @@ async function ask(scope: CommandScope, title: string, message: string) {
     answer = await use(scope, Workbench).ask({
       ...(by ? { answeredBy: by } : {}),
       title,
-      message,
+      ...shown(message),
       choices: [
         { id: "allow", label: "Allow", variant: "primary" },
         { id: "deny", label: "Deny" },
@@ -284,12 +329,23 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
       ? `Invalid arguments: ${errors.map((e) => `${e.at}: ${e.message}`).join("; ")}`
       : undefined;
   };
+  /** A call of the member's, whichever turn goes on with it. */
+  const callKey = (id: string, args: unknown) => JSON.stringify([turnsUser(scope), id, args]);
+  /** The scope of the member's agent. */
+  const acting = () => withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
   const run = async (c: Command, args: Record<string, unknown>) => {
     const invalid = wrong(c, args);
     if (invalid) return { output: invalid, isError: true };
     try {
-      const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
-      const result = await agent.runtime.run(
+      // a call that waited on the user runs only as it was shown
+      if (previewOf(scope, c.id) && (await decide(scope, c.access ?? "write", c.id)) === "ask") {
+        const asked = waitingOf(scope);
+        const shown = asked.get(callKey(c.id, args));
+        asked.delete(callKey(c.id, args));
+        if (shown !== (await question(acting(), c.id, args)))
+          return { output: changedSince(c.id), isError: true };
+      }
+      const result = await acting().runtime.run(
         commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
         args,
       );
@@ -342,10 +398,20 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
         if (decision === "ask")
-          return {
-            decision: "ask",
-            reason: `An agent asks to run ${c.id} with ${JSON.stringify(args)}.`,
-          };
+          try {
+            const reason = await question(acting(), c.id, args);
+            if (previewOf(scope, c.id)) {
+              const asked = waitingOf(scope);
+              asked.delete(callKey(c.id, args));
+              asked.set(callKey(c.id, args), reason);
+              const [oldest] = asked.keys();
+              if (asked.size > MOST_WAITING && oldest !== undefined) asked.delete(oldest);
+            }
+            return { decision: "ask", reason };
+          } catch (e) {
+            // nobody is asked to allow what would fail
+            return { decision: "deny", reason: String((e as Error)?.message ?? e) };
+          }
         return { decision: "allow" };
       }
       if (call.kind === "files") {

@@ -25,6 +25,7 @@ import { adapters } from "./adapters.js";
 import { CODE_EDITOR, ID as FILES } from "./api.js";
 import { changes } from "./changes.js";
 import { commands } from "./commands.js";
+import { documents } from "./documents.js";
 import { editorChoices } from "./editors.js";
 import { fileInfo } from "./file-info.js";
 import { natures } from "./natures.js";
@@ -106,6 +107,7 @@ export default defineFragment({
     ...withNatures(),
     ...views(),
     ...commands(),
+    ...documents(),
     ...operations(),
     ...storages(),
     ...storageTypes(),
