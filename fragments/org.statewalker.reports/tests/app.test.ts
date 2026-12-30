@@ -352,6 +352,18 @@ test("a document hidden while the report is made is not in it", async () => {
   expect((await app.run(StatFile, { uri })).exists).toBe(false);
 }, 60_000);
 
+test("a document hidden from who may read the table alone is not used", async () => {
+  const { app, make, read } = await start();
+  await app.call("share", "bob", "viewer");
+  // the page is hidden from bob as its source is; the CSV file beside it is not
+  await app.call("setRules", [{ path: `${N}/**/*.md`, mode: "hidden", user: "bob" }]);
+  model.report = paid;
+  const { uri, text } = await make("table");
+  expect(await read(uri.replace(".md", ".csv"))).toBe("Who,Paid\r\nAnna,300\r\n");
+  expect(text).toContain("may read them: 1.");
+  expect(model.asked[0]?.user).not.toContain("1200");
+}, 60_000);
+
 test("no document that every reader of the page may read: the reason is told", async () => {
   const { app, c, collection } = await start();
   await app.call("share", "bob", "editor");
