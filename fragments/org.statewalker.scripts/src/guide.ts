@@ -3,7 +3,16 @@
 
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { WriteFile } from "@statewalker/system.files/api";
-import { ID, NewProject, ReadGrant, ReadGuide, RunScript, SetPage, SetSchedule } from "./api.js";
+import {
+  ID,
+  ListSources,
+  NewProject,
+  ReadGrant,
+  ReadGuide,
+  RunScript,
+  SetPage,
+  SetSchedule,
+} from "./api.js";
 
 /** What every session of an agent is told. */
 export const INSTRUCTIONS = `To automate something with code (fetch an address, work over files, keep rows, run every morning, answer requests as a small page), write a script in a project of scripts. Read ${ReadGuide.id} before you write or change one.`;
@@ -36,6 +45,7 @@ What it has:
 - \`files.read(path)\` (a Response or undefined) and \`files.list(folder)\`: the project's files, paths from its folder, no name that begins with a dot.
 - \`files.write(path, value)\`, \`files.delete(path)\` and \`call(commandId, input)\` need the project's grant. ${ReadGrant.id} tells it. Only a person changes it: say what the script needs, and why.
 - \`vars.NAME\`: the project's variables, names in capitals. Only a person sets them, a secret above all: never ask for the value of a secret, never write one in a file. Say which variable to set in the view "Scripts' Variables and Grant". The script must write the name as it is (\`vars.API_KEY\`).
+- \`sources.NAME\`: the project's data sources; ${ListSources.id} tells their names and kinds. Prefer one to a key in a variable. A service has \`fetch(path, init)\`, under its address, with its key added; a database has \`sql(statement, ...values)\` or a template, which answers rows, in its own SQL; a folder has \`read(path)\`, \`list(folder)\`, \`write(path, value)\` and \`delete(path)\`. Only a person connects one, in the same view: say its name, its kind and why, and never ask for its key.
 
 Limits: a run ends after the time that the settings say (a minute by default). Nothing stays in memory between runs: keep it in \`sql\` or \`blobs\`.
 
