@@ -110,7 +110,7 @@ catalog:
   "@portabletext/plugin-typeahead-picker": ^7.0.32
   d3: ^7.9.2
   htl: ^1.0.0
-  "marked": ^16.0.0
+  "marked": ^18.4.4
   wrangler: ^4.150.0
   # the imports of an installed client half, linked in the page (core.shell.browser)
   es-module-lexer: ^2.3.2
