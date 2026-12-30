@@ -135,7 +135,9 @@ export default async (request: Request, { sql }: ScriptContext) => {
 ```
 
 - "It answers the project's requests" in the view, `set-page`, or `{ "file": "main.tsx", "on": "http" }` among the triggers of the manifest says which one. A library made for `Request` and `Response` works too: `export default app.fetch` with Hono.
-- **Members open it in the Preview** ("Open the page"), in place of what the project's build writes, on an origin of its own. A version put in use loads the open page again. The page has no public address.
+- **Members open it in the Preview** ("Open the page"), on an origin of its own. A version put in use loads the open page again. The page has no public address.
+- **Beside a site.** Where a build writes pages, as for notebooks, the site's files answer first, and the script gets every address the site has no file for, and every form or other request that sends something. So a cell of a notebook reads the project's rows with `await fetch("/api/notes").then((r) => r.json())`, and a `<form method="post" action="/api/notes">` posts to the script.
+-
 - **Who is answered:** a member who may read the project and the script; anyone else, and an agent, gets a 404. A member who may not write is answered `GET` and `HEAD`, and a 403 for anything else, as a form that posts.
 - **What the script gets** is what the page sent: its address, method, headers and body. Never the member's token, a cookie, their address or their browser's own headers. Cookies that it sets are dropped.
 - An answer comes whole, at most 10 MB, within the longest run of a script: nothing is streamed, and there are no WebSockets. Six requests of a project are answered at a time; the others wait.

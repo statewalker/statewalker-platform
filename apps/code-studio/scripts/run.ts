@@ -14,9 +14,21 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
-import type { Page } from "playwright-core";
+import type { FrameLocator, Page } from "playwright-core";
 import { app } from "./build.ts";
-import { COPY, codeStudioScenario, FILES, GREET, PROJECT, RT, TESTS } from "./code-studio.ts";
+import {
+  COPY,
+  codeStudioScenario,
+  FILES,
+  GREET,
+  GUESTS,
+  LAB,
+  NOTEBOOKS,
+  PROJECT,
+  RT,
+  TESTS,
+  withGuests,
+} from "./code-studio.ts";
 import { serveGit } from "./git-server.ts";
 
 /** The tabs of its layout, exactly. */
@@ -190,6 +202,83 @@ async function runTests(page: Page) {
   console.log("   it opens its line; the page that runs has the edit, and no build failed");
 }
 
+/** The site of notebooks in the preview (statewalker/statewalker-root#1159): its menu goes from page
+ * to page, and a save shows. Its cells need notebook-kit's runtime, which is on a CDN: the
+ * screenshot shows them run, and this step asks for nothing outside of the machine. */
+async function notebooks(page: Page) {
+  const run = commandOn(page);
+  // the preview follows the file worked in, so one of the site's: asked for by its name, it would
+  // go back to the last file's project when the page tells of that one late
+  await run("system.files/open", { uri: `${LAB}/index.md` });
+  const frame = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  await frame.getByRole("heading", { name: "Weather in Paris" }).waitFor({ timeout: 30_000 });
+  await frame.getByText("Weather lab", { exact: true }).click();
+  await frame.locator(".menu").getByRole("link", { name: "Months" }).click();
+  await frame.getByRole("heading", { name: "Months" }).waitFor();
+  await run("system.files/write", {
+    uri: `${LAB}/details/months.md`,
+    text: "# Months\n\nSaved again.\n",
+  });
+  await frame.getByText("Saved again.").waitFor({ timeout: 30_000 });
+  console.log("   the site of notebooks in the preview: its menu opens a page, a save shows there");
+  await page
+    .locator('[data-embed="note.page"]')
+    .frameLocator("iframe")
+    .getByRole("heading", { name: "Weather in Paris" })
+    .waitFor({ timeout: 30_000 });
+  console.log("   a notebook's page beside its text in the editor");
+  await pageAndScript(page);
+}
+
+/** By the link of the site's menu, which a page that loads again closes. */
+const toGuests = (frame: FrameLocator) =>
+  frame
+    .locator(".menu a", { hasText: "Guests" })
+    .evaluate((link) => (link as unknown as { click(): void }).click());
+
+/** A site's page and the script behind it (statewalker/statewalker-root#1161): what the build wrote
+ * comes first, the script answers the rest, and a save of either shows in the open page. The cell
+ * needs the CDN's runtime, so its `fetch` is made here by hand; the screenshot shows it run. */
+async function pageAndScript(page: Page) {
+  const run = commandOn(page);
+  const write = (path: string, text: string) =>
+    run("system.files/write", { uri: `${LAB}/${path}`, text });
+  const manifest = `${LAB}/.project/manifest.json`;
+  for (const [path, text] of Object.entries(GUESTS)) await write(path, text);
+  await write(
+    ".project/manifest.json",
+    withGuests((await run("system.files/read", { uri: manifest })).text),
+  );
+  const { builds: ran } = await run("org.statewalker.build/build", { project: "lab" });
+  if (ran.length !== 2 || ran.some((b: Json) => b.state !== "ok"))
+    throw new Error(`the site and its script: ${JSON.stringify(ran)}`);
+  const panel = page.locator('[data-panel^="preview-"]');
+  const frame = panel.frameLocator("iframe:visible");
+  await toGuests(frame);
+  await frame.getByPlaceholder("Your name").fill("Alice");
+  await frame.getByRole("button", { name: "Sign" }).click();
+  const heading = (text: string) => frame.getByRole("heading", { name: text, exact: true });
+  await heading("Guests").waitFor();
+  const rows = () =>
+    heading("Guests").evaluate(() => fetch("/api/guests").then((r) => r.text())) as Promise<string>;
+  if ((await rows()) !== '[{"name":"Alice"}]') throw new Error(`the script said ${await rows()}`);
+  console.log(
+    "   a form of its page posts to the project's script, and a cell's fetch gets the row",
+  );
+  await write(
+    "server/guests.ts",
+    (GUESTS["server/guests.ts"] ?? "").replace("select name", "select upper(name) as name"),
+  );
+  const until = Date.now() + 30_000;
+  while (!(await rows().catch(() => "")).includes("ALICE")) {
+    if (Date.now() > until) throw new Error("the saved script does not answer");
+    await page.waitForTimeout(100);
+  }
+  await write("guests.md", (GUESTS["guests.md"] ?? "").replace("# Guests", "# Guest book"));
+  await heading("Guest book").waitFor({ timeout: 30_000 });
+  console.log("   the script saved, and the page saved: both in the open page");
+}
+
 /** What a person sees: the editor's tab, the preview's frame showing the built page. */
 async function onThePage(page: Page, preview: string) {
   console.log("\nOn the page");
@@ -217,6 +306,7 @@ async function onThePage(page: Page, preview: string) {
   console.log("   the icon of the synchronized folder opens its box, with the other folder's path");
   await editAndRun(page);
   await runTests(page);
+  await notebooks(page);
 }
 
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
@@ -492,6 +582,30 @@ else if (command === "browser" || command === "node") {
         // its notification covers the view
         await page.getByRole("button", { name: "Close toast" }).first().click();
         await page.waitForTimeout(1000);
+      },
+    },
+    // a site of notebooks: its text in the Markdown editor, its page with the cells run (they load
+    // notebook-kit's runtime from its CDN)
+    {
+      name: "7-notebooks",
+      act: async (page) => {
+        const run = commandOn(page);
+        const files = { ...NOTEBOOKS, ...GUESTS };
+        files[".project/manifest.json"] = withGuests(files[".project/manifest.json"] ?? "{}");
+        for (const [path, text] of Object.entries(files))
+          await run("system.files/write", { uri: `${LAB}/${path}`, text });
+        await run("org.statewalker.build/build", { project: "lab" });
+        await run("org.statewalker.preview/show", { project: "lab" });
+        await run("system.files/open", { uri: `${LAB}/index.md` });
+        const frame = page.locator('[data-embed="note.page"]').frameLocator("iframe");
+        await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
+        // a page with a form, and a cell that reads what its script keeps
+        const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+        await toGuests(site);
+        await site.getByPlaceholder("Your name").fill("Alice");
+        await site.getByRole("button", { name: "Sign" }).click();
+        await site.getByText("1 signed: Alice.").waitFor({ timeout: 60_000 });
+        await page.waitForTimeout(2000);
       },
     },
     // the project's folder kept the same in another storage: the icon on both, and its box

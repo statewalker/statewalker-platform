@@ -18,7 +18,7 @@ test("every command the api names is under the fragment's id", () => {
     .map((v) => v as { kind?: unknown; id?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command")
     .map((v) => v.id);
-  expect(keys).toEqual([`${api.ID}/show`]);
+  expect(keys).toEqual([`${api.ID}/page`, `${api.ID}/show`]);
 });
 
 test("a session's name is a DNS label, stable per member and project", () => {

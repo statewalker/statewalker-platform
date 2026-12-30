@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.build-notebooks`: a builder of notebooks: each Markdown or Observable Notebook Kit notebook of a project compiled by @statewalker/notebook-build into a page that runs its cells in the browser (npm imports and the runtime from a CDN), other files copied, into the manifest's output folder; a notebook that does not compile as a problem. Translations: de, fr, ru.",
+  "description": "The fragment `org.statewalker.build-notebooks`: a builder of sites of notebooks: each Markdown or Observable Notebook Kit notebook of a project compiled by @statewalker/notebook-build into a page, with the site's menu, that runs its cells in the browser (npm imports and the runtime from a CDN), the modules cells import transformed, data copied, into the manifest's output folder; a notebook that does not compile as a problem. Translations: de, fr, ru.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -60,6 +60,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@jridgewell/sourcemap-codec": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/fragment.build": "workspace:^",
     "@statewalker/notebook-build": "catalog:",
@@ -67,7 +68,9 @@
     "@statewalker/webrun-builder": "catalog:",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-modules": "catalog:",
-    "linkedom": "catalog:"
+    "es-module-lexer": "catalog:",
+    "linkedom": "catalog:",
+    "markdown-it": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host.node": "workspace:^",

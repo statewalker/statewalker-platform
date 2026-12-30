@@ -40,7 +40,7 @@ const KIT = `<!doctype html>
 </notebook>
 `;
 
-async function project(manifest: object = { name: "nb", builders: [ID] }) {
+async function project(manifest: object = { name: "nb", builders: [CDN] }) {
   const app = await start(["w"]);
   const { alice, write } = app;
   await write(alice, `${NB}/.project/manifest.json`, JSON.stringify(manifest));
@@ -49,6 +49,10 @@ async function project(manifest: object = { name: "nb", builders: [ID] }) {
   await write(alice, `${NB}/data.csv`, "a,b\n1,2\n");
   return app;
 }
+
+/** The builder, for a project whose pages read their packages on the CDN: no network here
+ * (tests/packages.test.ts has a site with its packages). */
+const CDN = { id: ID, packages: "cdn" };
 
 type App = Awaited<ReturnType<typeof project>>;
 
@@ -68,23 +72,24 @@ test("Markdown and Notebook Kit notebooks become pages; npm imports go to the CD
     expect.objectContaining({ builder: ID, state: "ok", title: "Notebooks" }),
   );
   const page = await text(app, `${NB}/build/hello.html`);
-  expect(page).toContain(DEFAULT_RUNTIME);
   expect(page).toContain("Some prose.");
-  expect(page).toContain("https://esm.sh/d3");
-  expect(page).not.toContain('"npm:d3"');
+  const cells = await text(app, `${NB}/build/hello.html.js`);
+  expect(cells).toContain(DEFAULT_RUNTIME);
+  expect(cells).toContain("https://esm.sh/d3");
+  expect(cells).not.toContain('"npm:d3"');
   const kit = await text(app, `${NB}/build/sub/kit.html`);
   expect(kit).toContain("From Notebook Kit");
-  expect(kit).toContain("40 + 2");
+  expect(await text(app, `${NB}/build/sub/kit.html.js`)).toContain("40 + 2");
   expect(await text(app, `${NB}/build/data.csv`)).toBe("a,b\n1,2\n");
 });
 
 test("the config: another CDN and runtime; a nature for a project with a notebooks folder", async () => {
   const app = await project({
     name: "nb",
-    builders: [{ id: ID, cdn: "https://cdn.example/", runtime: "/rt.js" }],
+    builders: [{ ...CDN, cdn: "https://cdn.example/", runtime: "/rt.js" }],
   });
   await app.ok(app.alice, Build, { project: "nb" });
-  const page = await text(app, `${NB}/build/hello.html`);
+  const page = await text(app, `${NB}/build/hello.html.js`);
   expect(page).toContain("https://cdn.example/d3");
   expect(page).toContain("/rt.js");
   const other = await project({ name: "nb" });
@@ -123,6 +128,8 @@ test("an edit rebuilds that notebook alone; a cell that does not compile is its 
     { uri: `${NB}/sub/kit.html`, confirm: false },
   );
   await until(async () => (await exists(app, `${NB}/build/sub/kit.html`)) === false);
+  for (const made of ["js", "js.map"])
+    expect(await exists(app, `${NB}/build/sub/kit.html.${made}`)).toBe(false);
 });
 
 test("a plain .htm page is copied and removed as itself; a notebook whose page is another file's is a problem", async () => {
@@ -165,4 +172,171 @@ test("when the file that owns a page goes, the next one's page stays", async () 
   );
   await until(async () => (await status(app))?.state === "ok");
   expect(await text(app, `${NB}/build/x.html`)).toContain("From markdown");
+});
+
+// The site of the notebooks (statewalker/statewalker-root#1159).
+
+const remove = (app: App, path: string) =>
+  app.ok(app.alice, { id: "system.files/delete" }, { uri: `${NB}/${path}`, confirm: false });
+const problemsOf = async (app: App) =>
+  (await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {})).problems;
+const menuOf = (page: string) =>
+  [
+    ...(/<nav class="menu">.*?<\/nav>/s.exec(page)?.[0] ?? "").matchAll(
+      /<a href="([^"]*)"(?: aria-current="page")?>([^<]*)</g,
+    ),
+  ].map((m) => [m[1], m[2]]);
+
+test("every page has the menu of the site: a new notebook comes in, an edit of a text makes one page", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "nb" });
+  const hello = `${NB}/build/hello.html`;
+  const kit = `${NB}/build/sub/kit.html`;
+  expect(menuOf(await text(app, hello))).toEqual([
+    ["./hello.html", "Hello"],
+    ["./sub/kit.html", "Kit"],
+  ]);
+  expect(menuOf(await text(app, kit))[0]).toEqual(["../hello.html", "Hello"]);
+
+  await app.write(app.alice, `${NB}/more.md`, "---\ntitle: More & more\n---\n# Heading\n");
+  await until(async () => menuOf(await text(app, kit)).length === 3);
+  expect(menuOf(await text(app, kit))[1]).toEqual(["../more.html", "More &amp; more"]);
+  await until(async () => (await status(app))?.state === "ok");
+
+  const made = await mtime(app, kit);
+  await app.write(app.alice, `${NB}/hello.md`, `${HELLO}\nMore text.\n`);
+  await until(async () => (await text(app, hello)).includes("More text."));
+  await until(async () => (await status(app))?.state === "ok");
+  expect(await mtime(app, kit)).toBe(made);
+
+  await remove(app, "more.md");
+  await until(async () => menuOf(await text(app, kit)).length === 2);
+});
+
+test("the manifest's title and menu", async () => {
+  const app = await project({
+    name: "nb",
+    builders: [
+      {
+        ...CDN,
+        title: "My lab",
+        pages: [{ name: "First", path: "sub/kit" }, { name: "All", pages: ["hello.md"] }, "none"],
+      },
+    ],
+  });
+  await app.ok(app.alice, Build, { project: "nb" });
+  const page = await text(app, `${NB}/build/hello.html`);
+  expect(page).toContain("<title>Hello | My lab</title>");
+  expect(page).toContain("<span>All</span>");
+  expect(menuOf(page)).toEqual([
+    ["./sub/kit.html", "First"],
+    ["./hello.html", "Hello"],
+  ]);
+});
+
+test("a site with no index has one, until a notebook is it", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "nb" });
+  const index = `${NB}/build/index.html`;
+  expect(await text(app, index)).toContain('<a href="./sub/kit.html">Kit</a>');
+  await app.write(
+    app.alice,
+    `${NB}/index.md`,
+    "# Welcome\n\n[Hello](hello.md#x), [out](https://a.b/c.md)\n",
+  );
+  await until(async () => (await text(app, index)).includes('<h1 id="welcome">Welcome</h1>'));
+  const page = await text(app, index);
+  expect(page).toContain('<a href="hello.html#x">Hello</a>');
+  expect(page).toContain('<a href="https://a.b/c.md">out</a>');
+  expect(menuOf(page)[0]).toEqual(["./index.html", "Welcome"]);
+  await remove(app, "index.md");
+  await until(
+    async () => (await exists(app, index)) && (await text(app, index)).includes("<h1>nb</h1>"),
+  );
+});
+
+test("a cell imports the project's modules: they alone are in the site, made again when edited", async () => {
+  const app = await project();
+  const put = (path: string, source: string) => app.write(app.alice, `${NB}/${path}`, source);
+  await put("lib/x.ts", 'import { y } from "./y.js";\nexport const x: number = y + 1;\n');
+  await put("lib/y.ts", 'import "npm:d3";\nexport const y = 1;\n');
+  await put("weather.json.ts", "export default () => 'secret';\n");
+  await put("package.json", "{}");
+  await put("sub/use.md", '# Use\n\n```js\nimport { x } from "/lib/x.ts";\nx\n```\n');
+  await app.ok(app.alice, Build, { project: "nb" });
+  expect((await status(app))?.state).toBe("ok");
+  expect(await text(app, `${NB}/build/sub/use.html.js`)).toContain("../lib/x.js");
+  const x = await text(app, `${NB}/build/lib/x.js`);
+  expect(x).toContain("./y.js");
+  expect(x).not.toContain("number");
+  expect(await text(app, `${NB}/build/lib/y.js`)).toContain("https://esm.sh/d3");
+  for (const not of ["weather.json.ts", "weather.json.js", "package.json", "lib/x.ts"])
+    expect(await exists(app, `${NB}/build/${not}`)).toBe(false);
+
+  await put("lib/y.ts", "export const y = 2;\n");
+  await until(async () => (await text(app, `${NB}/build/lib/y.js`)).includes("y = 2"));
+  await put("lib/y.ts", "export const = 2;\n");
+  await until(async () => (await status(app))?.state === "failed");
+  expect(await problemsOf(app)).toEqual([expect.objectContaining({ path: "lib/y.ts", line: 1 })]);
+
+  // what nothing imports any more goes
+  await put("lib/x.ts", "export const x = 3;\n");
+  await until(async () => !(await exists(app, `${NB}/build/lib/y.js`)));
+  await until(async () => (await status(app))?.state === "ok");
+  await remove(app, "lib/x.ts");
+  await until(async () => (await status(app))?.state === "failed");
+  expect(await problemsOf(app)).toEqual([
+    expect.objectContaining({ path: "sub/use.md", message: expect.stringContaining("/lib/x.ts") }),
+  ]);
+  expect(await exists(app, `${NB}/build/lib/x.js`)).toBe(false);
+});
+
+test("a module that does not compile keeps what its last good code imports", async () => {
+  const app = await project();
+  const put = (path: string, source: string) => app.write(app.alice, `${NB}/${path}`, source);
+  await put("lib/x.ts", 'import { y } from "./y.js";\nexport const x = y;\n');
+  await put("lib/y.ts", "export const y = 1;\n");
+  await put("use.md", '```js\nimport { x } from "./lib/x.js";\nx\n```\n');
+  await app.ok(app.alice, Build, { project: "nb" });
+  await put("lib/x.ts", 'import { y } from "./y.js";\nexport const x: number = ;\n');
+  await until(async () => (await status(app))?.state === "failed");
+  expect(await text(app, `${NB}/build/lib/x.js`)).toContain("./y.js");
+  expect(await exists(app, `${NB}/build/lib/y.js`)).toBe(true);
+});
+
+test("a module whose source has another extension stays in the site", async () => {
+  const app = await project();
+  const { alice, write } = app;
+  await write(alice, `${NB}/lib/x.tsx`, "export const x = 1;\n");
+  await write(alice, `${NB}/use.md`, '```js\nimport { x } from "./lib/x.js";\nx\n```\n');
+  await app.ok(alice, Build, { project: "nb" });
+  await remove(app, "lib/x.tsx");
+  await write(alice, `${NB}/lib/x.js`, "export const x = 2;\n");
+  await app.ok(alice, Build, { project: "nb" });
+  expect(await text(app, `${NB}/build/lib/x.js`)).toContain("x = 2");
+  expect((await status(app))?.state).toBe("ok");
+});
+
+test("what a script written in a page imports is in the site", async () => {
+  const app = await project();
+  const { alice, write } = app;
+  const script = (name: string) => `<script type="module">import "./${name}.js"</script>\n`;
+  await write(alice, `${NB}/one.ts`, "export const one = 1;\n");
+  await write(alice, `${NB}/two.js`, "export const two = 2;\n");
+  await write(alice, `${NB}/plain.html`, script("one"));
+  await write(alice, `${NB}/note.md`, `# Note\n\n${script("two")}`);
+  await app.ok(alice, Build, { project: "nb" });
+  for (const name of ["one", "two"]) expect(await exists(app, `${NB}/build/${name}.js`)).toBe(true);
+});
+
+test("the site is named as its project, renamed too", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "nb" });
+  await app.write(
+    app.alice,
+    `${NB}/.project/manifest.json`,
+    JSON.stringify({ name: "weather", builders: [CDN] }),
+  );
+  await app.ok(app.alice, Build, { project: "weather" });
+  expect(await text(app, `${NB}/build/hello.html`)).toContain("<title>Hello | weather</title>");
 });

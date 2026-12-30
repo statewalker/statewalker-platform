@@ -65,16 +65,17 @@ test("on workerd: notebooks become pages, rebuilt on an edit, a bad cell a probl
   );
   const { builds } = await ok<{ builds: BuildInfo[] }>(Build, { project: "web" });
   expect(builds[0]).toEqual(expect.objectContaining({ state: "ok" }));
-  expect(await read(`${WEB}/build/notebooks/a.html`)).toContain("const a = 1");
+  expect(await read(`${WEB}/build/notebooks/a.html.js`)).toContain("const a = 1");
   // Notebook Kit's HTML through linkedom, in the Worker
-  expect(await read(`${WEB}/build/notebooks/kit.html`)).toContain("const k = 2");
+  expect(await read(`${WEB}/build/notebooks/kit.html.js`)).toContain("const k = 2");
 
   await write(`${WEB}/notebooks/a.md`, "# A\n\n```js\nconst a = 2;\n```\n");
-  await until(async () => (await read(`${WEB}/build/notebooks/a.html`)).includes("const a = 2"));
+  await until(async () => (await read(`${WEB}/build/notebooks/a.html.js`)).includes("const a = 2"));
   await write(`${WEB}/notebooks/a.md`, "# A\n\n```js\nconst = ;\n```\n");
   await until(async () => (await status())?.state === "failed");
   const { problems } = await ok<{ problems: ProjectProblem[] }>(ListProblems, {});
-  expect(problems).toEqual([
+  // no network here: that its packages stay with the CDN is a warning
+  expect(problems.filter(({ severity }) => severity === "error")).toEqual([
     expect.objectContaining({ path: "notebooks/a.md", line: 4, severity: "error" }),
   ]);
 }, 120_000);

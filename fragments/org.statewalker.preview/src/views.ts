@@ -25,6 +25,7 @@ import {
   BuildsChanged,
   ListProblems,
   outputFolder,
+  Pages,
 } from "@statewalker/fragment.build/api";
 import { ProjectChanges, StatFile } from "@statewalker/system.files/api";
 import { ProjectChosen, Workbench, type WorkbenchApi } from "@statewalker/system.workbench/api";
@@ -35,6 +36,7 @@ import {
   type PreviewPage,
   PreviewSource,
   type PreviewSourceSpec,
+  pageView,
   previewView,
   sessionName,
 } from "./api.js";
@@ -135,6 +137,7 @@ export async function dataOf(
   ctx: Ctx,
   user: string,
   project: ProjectData,
+  file?: string,
 ): Promise<Record<string, unknown>> {
   const output = childUri(project.uri, outputFolder(project));
   const page = await pageOf(ctx, project);
@@ -152,7 +155,8 @@ export async function dataOf(
     output,
     built: stat.exists,
     page,
-    session: sessionName(user, project.uri),
+    // two frames of one page can't answer for one origin: a file's own page has its own
+    session: sessionName(user, file ?? project.uri),
     error: "",
     ...(await buildsOf(ctx, project.uri)),
   };
@@ -235,6 +239,25 @@ export async function showPreview(ctx: Ctx, user: string, name?: string) {
   return surfaceId;
 }
 
+/** Opens the caller's view of the page that the file `uri` becomes; undefined when it becomes none. */
+export async function showPage(ctx: Ctx, user: string, uri: string): Promise<string | undefined> {
+  if (ctx.caller) ctx.get(Access).assert(uri, "read", { caller: ctx.caller });
+  const found = await ctx.workspace.require(Pages).of(uri);
+  if (!found) return undefined;
+  const project = await projectFor(ctx, found.project);
+  const data = await dataOf(ctx, user, project, uri);
+  const views = ctx.get(Views);
+  const surfaceId = await views.open({
+    id: pageView(user, uri),
+    type: PREVIEW_TYPE,
+    params: { ...(user ? { user } : {}), file: uri },
+  });
+  // it stays on the project of its file
+  await views.update(surfaceId, { ...data, only: `/${found.page}`, pinned: project.uri });
+  watch(ctx.workspace, surfaceId, String(data.output));
+  return surfaceId;
+}
+
 /** How often the builds and the pages of a workspace moved on, counted from a time: more than in any wake before. */
 const moves = new WeakMap<Workspace, { n: number }>();
 function movesOf(workspace: Workspace) {
@@ -255,6 +278,9 @@ type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["acti
 export const views = () => {
   const userOf = (object: ActionContext["object"]) =>
     String((object.params as { user?: string } | undefined)?.user ?? "");
+  /** The file whose page it shows, for a view of one. */
+  const fileOf = (object: ActionContext["object"]) =>
+    (object.params as { file?: string } | undefined)?.file;
   /** Runs an action as the member, then reads the view again as them; a refusal shows as
    * `error`. */
   const acting =
@@ -266,7 +292,7 @@ export const views = () => {
       try {
         await fn(ctx, name, given);
         const project = await projectFor(ctx, name);
-        const data = await dataOf(ctx, userOf(object), project);
+        const data = await dataOf(ctx, userOf(object), project, fileOf(object));
         Object.assign(object.data, data);
         watch(ctx.workspace, object.id, String(data.output));
       } catch (e) {
@@ -288,7 +314,7 @@ export const views = () => {
       page: null,
       error: "",
     };
-    const data = shown ? await dataOf(ctx, userOf(object), shown) : none;
+    const data = shown ? await dataOf(ctx, userOf(object), shown, fileOf(object)) : none;
     Object.assign(object.data, data);
     watch(ctx.workspace, object.id, String(data.output));
   };
@@ -314,6 +340,7 @@ export const views = () => {
         "built",
         "page",
         "session",
+        "only",
         "version",
         "styles",
         "builds",

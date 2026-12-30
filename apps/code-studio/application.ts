@@ -15,6 +15,7 @@ import { ID as BUILD, PROBLEMS_TYPE, ShowProblems } from "@statewalker/fragment.
 import { ID as BUILD_BUNDLE } from "@statewalker/fragment.build-bundle/api";
 import { ID as BUILD_FRAGMENT } from "@statewalker/fragment.build-fragment/api";
 import { ID as BUILD_MODULES } from "@statewalker/fragment.build-modules/api";
+import { ID as BUILD_NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api";
 import { ID as BUILD_TESTS, ShowTests } from "@statewalker/fragment.build-tests/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
@@ -58,6 +59,8 @@ export const codeStudioApp: Application = {
     BUILD_BUNDLE,
     BUILD_FRAGMENT,
     BUILD_MODULES,
+    // sites of notebooks (statewalker/statewalker-root#1159)
+    BUILD_NOTEBOOKS,
     // a project's tests, after its builds (statewalker/statewalker-root#1104)
     BUILD_TESTS,
     PREVIEW,

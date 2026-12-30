@@ -22,7 +22,7 @@ test("it contributes its builder and its nature, keeping its state in its instan
   const ids = (declaredContributions(runtimeHalf) ?? []).map((c) => (c as { id?: string }).id);
   // its own adapter first: its instance, as the runtime (ADR fragment-declaration-api)
   expect(ids).toEqual([State.id, Builder.id, Nature.id]);
-  expect(Object.keys(fragment.server ?? {})).toEqual(["rpc", "page"]);
+  expect(Object.keys(fragment.server ?? {})).toEqual(["rpc", "page", "module", "fetched"]);
 });
 
 // the amended declaration API (statewalker/statewalker-root#1022): what it builds and what it
@@ -34,7 +34,7 @@ test("its builder's and its nature's facts are data, read with nothing created",
       (c as { facts?: unknown }).facts,
     ]),
   );
-  expect(facts[Builder.id]).toEqual({ id: ID, title: "Notebooks", version: "1" });
+  expect(facts[Builder.id]).toEqual({ id: ID, title: "Notebooks", version: "4" });
   expect(facts[Nature.id]).toEqual({
     id: ID,
     title: "Notebooks",

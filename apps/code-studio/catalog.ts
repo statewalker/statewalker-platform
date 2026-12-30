@@ -26,6 +26,12 @@ import buildModulesPackage from "@statewalker/fragment.build-modules/package.jso
   type: "json",
 };
 import { server as buildModulesServer } from "@statewalker/fragment.build-modules/server";
+import buildNotebooksRuntime from "@statewalker/fragment.build-notebooks";
+import buildNotebooksTexts from "@statewalker/fragment.build-notebooks/l10n";
+import buildNotebooksPackage from "@statewalker/fragment.build-notebooks/package.json" with {
+  type: "json",
+};
+import { server as buildNotebooksServer } from "@statewalker/fragment.build-notebooks/server";
 import buildTestsRuntime from "@statewalker/fragment.build-tests";
 import buildTestsTexts from "@statewalker/fragment.build-tests/l10n";
 import buildTestsPackage from "@statewalker/fragment.build-tests/package.json" with {
@@ -135,6 +141,9 @@ const buildFragment = withServer(buildFragmentRuntime, buildFragmentServer, {
 const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
   version: buildModulesPackage.version,
 });
+const buildNotebooks = withServer(buildNotebooksRuntime, buildNotebooksServer, {
+  version: buildNotebooksPackage.version,
+});
 const buildTests = withServer(buildTestsRuntime, buildTestsServer, {
   version: buildTestsPackage.version,
 });
@@ -169,6 +178,7 @@ export const catalog = newCatalog(
     buildBundle,
     buildFragment,
     buildModules,
+    buildNotebooks,
     buildTests,
     preview,
     scripts,
@@ -194,6 +204,7 @@ export const catalog = newCatalog(
     buildBundleTexts,
     buildFragmentTexts,
     buildModulesTexts,
+    buildNotebooksTexts,
     buildTestsTexts,
     previewTexts,
     scriptsTexts,
