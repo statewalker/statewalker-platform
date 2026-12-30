@@ -28,6 +28,7 @@ import {
   FileSelection,
   type FilesSpec,
   type Mark,
+  ProjectChanges,
   ProjectFiles,
   StorageTypes,
   Unmount,
@@ -55,12 +56,11 @@ export const UNUSED = 24 * 60 * 60 * 1000;
 /** How often a version's use is written down (ms). */
 const NOTED = 60 * 60 * 1000;
 
-/** What the mount of a version keeps: the repository's folder and the commit. */
+/** What the mount of a version keeps: the repository's folder and the commit, not what the commit
+ * says, since the runtime tells every member of its mounts. */
 interface VersionSpec extends FilesSpec {
   repository: string;
   commit: string;
-  subject: string;
-  author: string;
   /** The commit's time (ms). */
   at: number;
   /** When it was opened (ms). */
@@ -242,10 +242,7 @@ const versionStorage = () =>
       parameters: [],
       toSpec: (_, { spec }) => spec ?? { backend: VERSION_BACKEND },
       fromSpec: () => ({}),
-      describe: (spec) => {
-        const { commit, subject } = spec as VersionSpec;
-        return `${short(commit)} ${subject}`;
-      },
+      describe: (spec) => short((spec as VersionSpec).commit),
       open: (name) => {
         const mount = (workspace as Workspace).mount(name);
         const spec = versionAt(mount) as VersionSpec;
@@ -293,8 +290,6 @@ async function open(ctx: Ctx, project: string, commit: CommitInfo): Promise<Moun
     type: VERSION_BACKEND,
     repository: root,
     commit: commit.id,
-    subject: commit.message.split("\n")[0] ?? "",
-    author: commit.author,
     at: commit.at,
     opened: Date.now(),
   };
@@ -319,12 +314,30 @@ async function closeUnused(ctx: Ctx, kept?: string) {
       await runtime.run(Unmount, { name: mount.name, confirm: false });
 }
 
-/** As the runtime's own work, when it wakes (and `open-version` does it too). No timer: one would
- * keep the runtime awake, and a host that ends its process from ending. */
-export function closingUnused(ctx: Ctx): undefined {
-  void closeUnused(ctx).catch((e) =>
-    console.error(`${ID}: the unused versions were not closed:`, e),
-  );
+/** Closes the versions whose repository is gone, after a change of `uris`: its folder, or one above
+ * it, was moved or deleted. */
+async function closeLeft({ workspace, runtime }: Ctx, uris: readonly string[]) {
+  for (const { mount, spec } of versionsOpen(workspace)) {
+    const git = childUri(spec.repository, GIT_DIR);
+    if (!uris.some((uri) => pathIn(uri, git) !== undefined)) continue;
+    const { mount: holder, path } = workspace.resource(git);
+    if (!(await holder.require(ProjectFiles).files.exists(`/${path}`)))
+      await runtime.run(Unmount, { name: mount.name, confirm: false });
+  }
+}
+
+/** As the runtime's own work: the unused versions are closed when it wakes (and `open-version` does
+ * it too), those of a repository that leaves then. No timer: one would keep the runtime awake, and
+ * a host that ends its process from ending. */
+export function closingVersions(ctx: Ctx): () => void {
+  const said = (e: unknown) => console.error(`${ID}: the versions to close were not closed:`, e);
+  void closeUnused(ctx).catch(said);
+  // (one batch after the other: two would close the same version)
+  let last: Promise<void> = Promise.resolve();
+  return ctx.workspace.require(ProjectChanges).subscribe(({ uris }) => {
+    if (versionsOpen(ctx.workspace).length)
+      last = last.then(() => closeLeft(ctx, uris)).catch(said);
+  });
 }
 
 const selectionOf = (ctx: Ctx) => ctx.workspace.getFor(FileSelection, ctx.caller);
@@ -373,6 +386,23 @@ function projectAt(workspace: Workspace, root: string) {
   return path ? root : mount.name;
 }
 
+const commits = new WeakMap<Workspace, Map<string, CommitInfo>>();
+/** The commit of a version, from its repository; undefined when that does not answer. */
+async function commitOf(workspace: Workspace, { repository, commit }: VersionSpec) {
+  const known = commits.get(workspace) ?? new Map<string, CommitInfo>();
+  commits.set(workspace, known);
+  const found = known.get(commit);
+  if (found) return found;
+  try {
+    const repo = projectOf({ workspace }, repository);
+    const info = (await perform(repo, "version", { version: commit })).commit;
+    if (info) known.set(commit, info);
+    return info;
+  } catch {
+    return undefined;
+  }
+}
+
 /** On a version's folder: which commit it is, and the way to close it. */
 const versionMarks = () =>
   provide(FileMarks, {
@@ -385,14 +415,22 @@ const versionMarks = () =>
           if (!its || its.path) continue;
           const { spec, mount } = its;
           const say = await sayIn(workspace);
+          const commit = await commitOf(workspace, spec);
           out[uri] = [
             {
               icon: "git-commit",
               title: say("version.title", { commit: short(spec.commit) }),
               lines: [
                 { title: say("version.commit"), value: spec.commit },
-                { title: say("version.message"), value: spec.subject },
-                { title: say("version.author"), value: spec.author },
+                ...(commit
+                  ? [
+                      {
+                        title: say("version.message"),
+                        value: commit.message.split("\n")[0] ?? "",
+                      },
+                      { title: say("version.author"), value: commit.author },
+                    ]
+                  : []),
                 { title: say("mark.at"), time: spec.at },
               ],
               actions: [
