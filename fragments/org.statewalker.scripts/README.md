@@ -1,0 +1,126 @@
+# @statewalker/fragment.scripts
+
+Runs a project's TypeScript files on the platform. A file with a default export is a script: running it calls that function with the input you give, in a Worker of its own, and shows its answer, its log, or its error at the line it comes from. Scripts are built as their files change, so saving a file is enough to run the new version.
+
+## Provides
+
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.scripts/<name>`)
+
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `list` | Scripts: List | read |  | `not-found` |
+| `run` | Scripts: Run | write |  | `not-found`, `not-built`, `no-script`, `off`, `none` |
+| `run-file` | Run Script | write |  | `no-script` |
+| `runs` | Scripts: Runs | read |  | `not-found` |
+| `read-run` | Scripts: Read a Run | read |  | `not-found`, `no-run` |
+| `stop` | Scripts: Stop | write |  | `not-found`, `no-run` |
+| `show` | Scripts | read |  |  |
+
+**View types**
+
+`org.statewalker.scripts/scripts`
+
+**Menu items and keys**
+
+- `run`: Run Script (`run-file`, key `Ctrl+Alt+R`)
+- View: Scripts (`show`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.scripts/scripts` | workspace | any |  |
+| `org.statewalker.scripts/building` | workspace | any |  |
+| `org.statewalker.build/builder` | workspace | any |  |
+| `system.files/nature` | workspace | any |  |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.scripts/seconds` | `"60"` | Longest run of a script (choice, group `scripts`) |
+
+**Halves**
+
+- Server part (its fragment instance): `rpc`, `build`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Client half (`../client/client.tsx`): the components `ScriptsPanel`.
+- Host bindings (its server part's context): `ctx.loader`.
+
+**Requires**
+
+`org.statewalker.build/build` (command), `system.l10n/api` (adapter), `system.files/nature` (adapter), `system.files/project` (adapter), `runtime/views` (adapter)
+<!-- provides:end -->
+
+- **A script** is a `.ts`, `.tsx`, `.js`, `.jsx`, `.mts` or `.mjs` file of the project with a default export, tests, configurations and `.d.ts` files left out. It is `export default async (input) => answer`. The input and the answer are JSON; a `Response` is answered as its status, headers and text. Scripts import the project's other files and packages of the npm registry.
+- **The nature "Scripts"** turns a project into one of scripts: `"natures": ["org.statewalker.scripts"]` in its `.project/manifest.json`, or the kind "Scripts" in its settings. Its files are then built by `org.statewalker.build`; an error of the build is a problem at its line, and the last version that built stays in use.
+- **Packages** come in the version that `package.json` asks for. The first version found for a range is kept for the project, so a script does not change by itself. A package that `package.json` does not name stays at the version of its first build.
+- **`run`** answers when the run ends. **`run-file`** runs the script in front of you with no input and shows it in the view. Both need write access to the project; the lists, the runs and their logs need read access.
+- **The view** has the scripts, an input as JSON or text, the last runs, and one run with its input, answer, log and error. The error's place opens the file at its line. Each member has their own.
+- **A run is kept** for 10 days, with the 20 last versions of a project's scripts: its log up to 1000 lines of 4000 characters (the others are counted), its answer up to 200 000 characters. When the host stops in the middle of a run, the run is `interrupted` and keeps the log it had.
+
+**What a run can reach.** The script's Worker has no binding, no variable and no key of the host, and none of the project's files. Its network is the host's: the public internet, and no private address on workerd, Cloudflare and CellB unless the application opens them. In a browser tab it is the browser's `fetch`, with its rules for other origins.
+
+**What ends a run.** The time limit (the setting "Longest run of a script": 10 seconds, 1 minute or 5 minutes), `stop`, or the memory that the application gives a loaded Worker.
+
+| Host | Scripts | A loop that never pauses | Memory |
+| --- | --- | --- | --- |
+| Browser tab | on | ended at the time limit | the tab's |
+| workerd | on | ended after a billion steps, about a second | `limits.memory_mb` of `worker_loaders` |
+| Cloudflare | on | ended after a billion steps, about a second | Cloudflare's own limit |
+| CellB on Node | off until the operator turns them on | ended at the time limit | `limits.memory_mb` |
+| CellB on Bun | off until the operator turns them on | ended at the time limit | no limit |
+| Node, in process | none: it loads no Worker | | |
+
+**Off on a Node or Bun server.** There a loaded Worker could read the server's files and its environment, its keys among them. Scripts stay off until the server's operator sets `STATEWALKER_SCRIPTS=on` in its environment. Do so only where everyone who may write a project may also read that server. On these hosts an error has its message, without its place in the source.
+
+## Requires
+
+- `@statewalker/fragment.build` (`Builder`, `Build`), `@statewalker/system.files` (`Nature`, the projects and their files), `@statewalker/system.workbench` and `@statewalker/system.l10n`.
+- A Worker Loader, `worker_loaders` with the binding `LOADER` in the application's `wrangler.jsonc`.
+- esbuild on every host but Node, given as [`org.statewalker.build-bundle`](../org.statewalker.build-bundle) says (`useEsbuild`). On Cloudflare, where each fragment has a Worker of its own, the application's `src/hosts/org.statewalker.scripts.ts` calls it.
+- The npm registry, for a script that imports a package.
+
+## Use
+
+```ts
+import { withServer } from "@statewalker/core.sdk";
+import scriptsRuntime from "@statewalker/fragment.scripts";
+import { ID, RunScript } from "@statewalker/fragment.scripts/api";
+import { server } from "@statewalker/fragment.scripts/server";
+import { Build } from "@statewalker/fragment.build/api";
+import { WriteFile } from "@statewalker/system.files/api";
+
+// in the application's catalog
+const scripts = withServer(scriptsRuntime, server);
+
+// in a runtime of it
+const write = (path: string, text: string) =>
+  app.run(WriteFile, { uri: `resource://notes/tools/${path}`, text });
+await write(".project/manifest.json", JSON.stringify({ name: "tools", natures: [ID] }));
+await write("greet.ts", "export default (name: string) => `Hello, ${name}!`;\n");
+await app.run(Build, { project: "tools" });
+await app.run(RunScript, { project: "tools", file: "greet.ts", input: "Ada" });
+// { state: "ok", answer: "\"Hello, Ada!\"", log: [], … }
+```
+
+An application lists `org.statewalker.scripts` in its `Application.fragments`, and the `src` and `client` folders among its stylesheet's sources.
+
+## Test
+
+- `tests/runs.test.ts` (inside workerd): a script with its input, answer and log; a package of the registry; an error at its line; the time limit, a stop, and a loop without end, after which the next script runs; no variable of the host in reach; the last good version stays in use.
+- `tests/sleep.test.ts` (inside workerd): the runs and their logs are there after the instance slept.
+- `tests/views.test.ts` (inside workerd): the view shows a member the runs, and what changed.
+- `tests/node.test.ts`: on the in-process Node host, scripts are listed and refused.
+- `tests/steps.test.ts`, `tests/parts.test.ts`: the counted steps, what is a script, on which host they run, an error traced to its source.
+- `tests/client.test.tsx` (jsdom), `tests/contract.test.ts`, `tests/l10n.test.ts`: the panel, the contract, the translations.
+- `node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`: the same on each host, with the memory limit, the private addresses, and a restart in the middle of a run.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`apps/code-studio`](../../apps/code-studio).
+<!-- layer:end -->

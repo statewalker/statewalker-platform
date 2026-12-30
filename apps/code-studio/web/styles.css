@@ -26,6 +26,8 @@
 @source "../../../fragments/org.statewalker.peershare/client";
 @source "../../../fragments/org.statewalker.preview/src";
 @source "../../../fragments/org.statewalker.preview/client";
+@source "../../../fragments/org.statewalker.scripts/src";
+@source "../../../fragments/org.statewalker.scripts/client";
 @source "../../../fragments/org.statewalker.search/src";
 @source "../../../fragments/org.statewalker.search/client";
 @source "../../../fragments/org.statewalker.typescript/src";

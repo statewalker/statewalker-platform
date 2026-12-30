@@ -1,0 +1,173 @@
+// Scripts on each host of the platform (statewalker/statewalker-root#1147):
+//
+//   node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare
+//
+// A project's script with a package of the npm registry is built and run; a script reaches no
+// address inside the host's network and no variable of the host; one that never answers, one that
+// never yields and one that takes memory without end fail, and the next runs; a run cut off by a
+// restart is interrupted, its log kept. On CellB in Node and Bun scripts are off until the
+// environment turns them on.
+
+import assert from "node:assert/strict";
+import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
+import { Build, ListProblems } from "@statewalker/fragment.build/api";
+import {
+  ID,
+  ListRuns,
+  ListScripts,
+  ReadRun,
+  RunScript,
+  type ScriptRun,
+  type ScriptRunDetails,
+} from "@statewalker/fragment.scripts/api";
+import { WriteFile } from "@statewalker/system.files/api";
+import { app } from "./build.ts";
+import { RT, scriptsApp } from "./catalog.ts";
+
+const host = process.argv[2] as Host;
+if (!HOSTS.includes(host) || host === "node") throw new Error(`Unknown host "${host}"`);
+/** A server's process, whose files and environment a script could read. */
+const server = host === "cellb" || host === "bun";
+const SWITCH = "STATEWALKER_SCRIPTS";
+delete process.env[SWITCH];
+process.env.SCRIPTS_TEST_SECRET = "secret";
+
+const SITE = "resource://w/tools";
+const SOURCES: Record<string, string> = {
+  ".project/manifest.json": JSON.stringify({ name: "tools", natures: [ID] }),
+  "package.json": JSON.stringify({ name: "tools", dependencies: { ms: "2.1.3" } }),
+  "wait.ts":
+    'import ms from "ms";\nexport default (text: string) => { console.log("wait", text); return ms(text); };\n',
+  "look.ts": `import { env } from "cloudflare:workers";
+export default async (urls: string[]) => ({
+  env: Object.keys(env),
+  secret: process.env.SCRIPTS_TEST_SECRET ?? null,
+  auth: process.env.AUTH_SECRET_KEY ?? null,
+  reached: await Promise.all(
+    urls.map((url) => fetch(url).then(() => true, () => false)),
+  ),
+});
+`,
+  "lib/throw.ts":
+    'export function check(n: number) {\n  if (n > 1) throw new RangeError("too many");\n}\n',
+  "fail.ts": 'import { check } from "./lib/throw.ts";\n\nexport default (n: number) => check(n);\n',
+  "never.ts":
+    "export default async () => { while (true) await new Promise((r) => setTimeout(r, 50)); };\n",
+  "loop.ts": "export default () => { while (true) {} };\n",
+  "memory.ts": `export default async () => {
+  const all = [];
+  while (true) {
+    all.push(new Array(1e6).fill(Math.random()));
+    await new Promise((r) => setTimeout(r));
+  }
+};
+`,
+  "tick.ts": `export default async () => {
+  for (let i = 0; ; i++) {
+    console.log("tick", i);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+`,
+};
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+await runOnHost(app, host, async (run) => {
+  const say = (text: string) => console.log(`   ${text}`);
+  console.log(`\nScripts on ${host}`);
+  await run.api("runtime", RT, "create", {
+    id: RT,
+    owner: "alice",
+    application: scriptsApp.id,
+    mounts: ["w"],
+  });
+  const seconds = (n: string) =>
+    run.api("runtime", RT, "setSetting", `workspace://${RT}`, `${ID}/seconds`, n);
+  await seconds("3");
+  const command = <T>(c: { id: string }, args: object = {}) =>
+    run.api("runtime", RT, "run", c.id, args) as Promise<T>;
+  const script = (file: string, input?: unknown) =>
+    command<ScriptRunDetails>(RunScript, { file, ...(input === undefined ? {} : { input }) });
+
+  for (const [path, text] of Object.entries(SOURCES))
+    await command(WriteFile, { uri: `${SITE}/${path}`, text });
+  await command(Build, { project: "tools" });
+  assert.deepEqual(await command(ListProblems, { project: "tools" }), { problems: [] });
+  const { host: here } = await command<{ host: string }>(ListScripts);
+  if (server) {
+    assert.equal(here, "off");
+    await assert.rejects(script("wait.ts", "1h"), /off on this server/);
+    process.env[SWITCH] = "on";
+    await run.restart();
+    say("off until the operator turned them on");
+  }
+  assert.equal((await command<{ host: string }>(ListScripts)).host, "on");
+
+  let started = Date.now();
+  const first = await script("wait.ts", "2 days");
+  assert.equal(first.answer, "172800000", JSON.stringify(first));
+  assert.deepEqual(
+    first.log.map((l) => l.text),
+    ["wait 2 days"],
+  );
+  say(`the first run of the version: ${Date.now() - started} ms`);
+  started = Date.now();
+  await script("wait.ts", "1h");
+  say(`the next: ${Date.now() - started} ms`);
+
+  const thrown = await script("fail.ts", 2);
+  assert.ok(thrown.error);
+  const { stack, ...error } = thrown.error;
+  // CellB on a server's process bundles loaded code anew, and keeps no places of it
+  const place = server ? {} : { path: "lib/throw.ts", line: 2, column: 20 };
+  assert.deepEqual(error, { message: "RangeError: too many", ...place }, JSON.stringify(thrown));
+  say(`an error at its place: ${stack?.split("\n").join(" ")}`);
+
+  // a tab's fetch is the browser's; wrangler dev's network is this machine's
+  const inside = ["http://127.0.0.1:1/", "http://10.0.0.1/", "http://169.254.169.254/"];
+  const look = await script("look.ts", host === "workerd" || host === "cellb" ? inside : []);
+  assert.ok(look.answer);
+  const seen = JSON.parse(look.answer);
+  assert.deepEqual(seen.env, []);
+  assert.ok(!seen.reached.includes(true), look.answer);
+  // CellB on a server's process says it hides nothing of it: why they are off there
+  if (!server) assert.deepEqual([seen.secret, seen.auth], [null, null]);
+  say(`it reaches: ${look.answer}`);
+
+  for (const file of ["never.ts", "loop.ts"]) {
+    started = Date.now();
+    const ended = await script(file);
+    assert.equal(ended.state, "failed");
+    say(`${file}: ${ended.error?.message} (${Date.now() - started} ms)`);
+    assert.equal((await script("wait.ts", "1h")).state, "ok");
+  }
+  // a tab has no limit to give a Worker, and wrangler dev gives none (Cloudflare does)
+  if (host !== "browser" && host !== "cloudflare") {
+    const full = await script("memory.ts");
+    say(`memory.ts: ${full.state}, ${full.error?.message}`);
+    assert.equal(full.state, "failed");
+    assert.equal((await script("wait.ts", "1h")).state, "ok");
+  }
+
+  // a restart in the middle of a run, longer than a server waits for its requests to end
+  await seconds("60");
+  void script("tick.ts").catch(() => {});
+  let cut: ScriptRun | undefined;
+  for (let i = 0; i < 100 && !cut; i++) {
+    await wait(50);
+    const { runs } = await command<{ runs: ScriptRun[] }>(ListRuns, { file: "tick.ts" });
+    cut = runs.find((r) => r.state === "running");
+  }
+  assert.ok(cut);
+  await wait(300);
+  await run.restart();
+  const after = await command<ScriptRunDetails>(ReadRun, { run: cut.id });
+  assert.equal(after.state, "interrupted", JSON.stringify(after));
+  assert.ok(after.log.length > 0);
+  assert.equal((await command<ScriptRunDetails>(ReadRun, { run: first.id })).answer, first.answer);
+  assert.equal((await script("wait.ts", "1h")).answer, "3600000");
+  say(`cut off by a restart: ${after.state}, ${after.log.length} lines of its log kept`);
+});
+console.log("\nOK");
+process.exit(0);

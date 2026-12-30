@@ -25,6 +25,7 @@ import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
+import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
@@ -63,6 +64,8 @@ export const codeStudioApp: Application = {
     // a project's tests, after its builds (statewalker/statewalker-root#1104)
     BUILD_TESTS,
     PREVIEW,
+    // a project's TypeScript files that run on the platform (statewalker/statewalker-root#1143)
+    SCRIPTS,
     // the assistant's chats: agents on the harness (system.agents), else on the user's model provider
     AGENTS,
     ASSISTANT,

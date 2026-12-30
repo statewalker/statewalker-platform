@@ -68,6 +68,10 @@ import peersharePackage from "@statewalker/fragment.peershare/package.json" with
 import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
+import scriptsRuntime from "@statewalker/fragment.scripts";
+import scriptsTexts from "@statewalker/fragment.scripts/l10n";
+import scriptsPackage from "@statewalker/fragment.scripts/package.json" with { type: "json" };
+import { server as scriptsServer } from "@statewalker/fragment.scripts/server";
 import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
@@ -114,6 +118,7 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
+const scripts = withServer(scriptsRuntime, scriptsServer, { version: scriptsPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 // the assistant's and the chat's halves are built apart: each runtime half, its server part, its
 // version
@@ -176,6 +181,7 @@ export const catalog = newCatalog(
     buildNotebooks,
     buildTests,
     preview,
+    scripts,
     agents,
     assistant,
     chat,
@@ -201,6 +207,7 @@ export const catalog = newCatalog(
     buildNotebooksTexts,
     buildTestsTexts,
     previewTexts,
+    scriptsTexts,
     chatTexts,
     fileSyncTexts,
     gitTexts,
