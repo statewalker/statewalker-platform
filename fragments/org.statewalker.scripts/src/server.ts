@@ -135,7 +135,7 @@ const withTables = new WeakSet<object>();
 function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unknown>[] {
   if (!withTables.has(ctx.state)) {
     ctx.storage.sql.exec(
-      "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0, scheduled integer not null default 0, request text)",
+      "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0, scheduled integer not null default 0, request text, agent text)",
     );
     ctx.storage.sql.exec("create index if not exists runs_started on runs (started)");
     ctx.storage.sql.exec(
@@ -146,7 +146,7 @@ function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unkn
   return ctx.storage.sql.exec(query, ...values).toArray();
 }
 
-const COLUMNS = "id, file, version, state, started, ended, by, error, scheduled, request";
+const COLUMNS = "id, file, version, state, started, ended, by, agent, error, scheduled, request";
 
 const runOf = (row: Record<string, unknown>): ScriptRun => ({
   id: row.id as string,
@@ -156,6 +156,7 @@ const runOf = (row: Record<string, unknown>): ScriptRun => ({
   started: Number(row.started),
   ...(row.ended != null && { ended: Number(row.ended) }),
   ...(row.by != null && { by: row.by as string }),
+  ...(row.agent != null && { agent: row.agent as string }),
   ...(Number(row.scheduled) && { scheduled: true }),
   ...(row.request != null && { request: row.request as string }),
   ...(row.error != null && { error: JSON.parse(row.error as string) as RunError }),
@@ -384,7 +385,7 @@ function begin(
   const id = crypto.randomUUID();
   sql(
     ctx,
-    "insert into runs (id, file, version, state, started, by, input, scheduled, request) values (?, ?, ?, 'running', ?, ?, ?, ?, ?)",
+    "insert into runs (id, file, version, state, started, by, input, scheduled, request, agent) values (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)",
     id,
     file,
     version.id,
@@ -393,6 +394,7 @@ function begin(
     input ?? null,
     schedule ? 1 : 0,
     request ? asLine(request) : null,
+    (!schedule && envelope.agent) || null,
   );
   const log = logger(ctx, id);
   const its = runScript({

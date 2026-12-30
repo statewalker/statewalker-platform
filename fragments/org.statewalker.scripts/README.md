@@ -9,31 +9,32 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `list` | Scripts: List | read |  | `not-found` |
-| `run` | Scripts: Run | write |  | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked` |
+| `list` | Scripts: List | read | agent, mcp | `not-found` |
+| `run` | Scripts: Run | write | agent, mcp | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked` |
 | `run-file` | Run Script | write |  | `no-script` |
-| `runs` | Scripts: Runs | read |  | `not-found` |
-| `read-run` | Scripts: Read a Run | read |  | `not-found`, `no-run` |
-| `stop` | Scripts: Stop | write |  | `not-found`, `no-run` |
-| `versions` | Scripts: Versions | read |  | `not-found` |
-| `use-version` | Scripts: Put a Version in Use | write |  | `not-found`, `no-version` |
-| `set-deploy` | Scripts: Set How Versions Get in Use | write |  | `not-found`, `bad-manifest` |
-| `set-schedule` | Scripts: Set a Schedule | write |  | `not-found`, `no-script`, `no-schedule`, `bad-schedule`, `bad-manifest` |
-| `remove-schedule` | Scripts: Remove a Schedule | write |  | `not-found`, `no-schedule`, `bad-manifest` |
-| `set-page` | Scripts: Set the Page | write |  | `not-found`, `no-script`, `bad-manifest` |
+| `runs` | Scripts: Runs | read | agent, mcp | `not-found` |
+| `read-run` | Scripts: Read a Run | read | agent, mcp | `not-found`, `no-run` |
+| `stop` | Scripts: Stop | write | agent, mcp | `not-found`, `no-run` |
+| `versions` | Scripts: Versions | read | agent, mcp | `not-found` |
+| `use-version` | Scripts: Put a Version in Use | write | agent, mcp | `not-found`, `no-version` |
+| `set-deploy` | Scripts: Set How Versions Get in Use | write | agent, mcp | `not-found`, `bad-manifest` |
+| `set-schedule` | Scripts: Set a Schedule | write | agent, mcp | `not-found`, `no-script`, `no-schedule`, `bad-schedule`, `bad-manifest` |
+| `remove-schedule` | Scripts: Remove a Schedule | write | agent, mcp | `not-found`, `no-schedule`, `bad-manifest` |
+| `set-page` | Scripts: Set the Page | write | agent, mcp | `not-found`, `no-script`, `bad-manifest` |
 | `show` | Scripts | read |  |  |
-| `list-variables` | Scripts: List Variables | read |  | `not-found` |
+| `guide` | Scripts: How to Write One | read | agent, mcp |  |
+| `list-variables` | Scripts: List Variables | read | agent, mcp | `not-found` |
 | `set-variable` | Scripts: Set a Variable | write |  | `not-found`, `still-locked`, `too-many` |
 | `remove-variable` | Scripts: Remove a Variable | write |  | `not-found`, `no-variable` |
-| `read-grant` | Scripts: Read the Grant | read |  | `not-found` |
+| `read-grant` | Scripts: Read the Grant | read | agent, mcp | `not-found` |
 | `set-grant` | Scripts: Set the Grant | admin |  | `not-found`, `bad-folder`, `not-offered` |
 | `resume` | Scripts: Run What Waits for a Secret | write |  | `not-found`, `still-locked` |
 | `show-access` | Scripts' Variables and Grant | read |  |  |
-| `list-data` | Scripts: List Data | read |  | `not-found` |
-| `query-data` | Scripts: Query Data | read |  | `not-found`, `bad-sql`, `writes` |
-| `change-data` | Scripts: Change Data | write |  | `not-found`, `bad-sql` |
-| `read-blob` | Scripts: Read a Blob | read |  | `not-found`, `no-blob` |
-| `delete-blob` | Scripts: Delete a Blob | write |  | `not-found`, `no-blob` |
+| `list-data` | Scripts: List Data | read | agent, mcp | `not-found` |
+| `query-data` | Scripts: Query Data | read | agent, mcp | `not-found`, `bad-sql`, `writes` |
+| `change-data` | Scripts: Change Data | write | agent, mcp | `not-found`, `bad-sql` |
+| `read-blob` | Scripts: Read a Blob | read | agent, mcp | `not-found`, `no-blob` |
+| `delete-blob` | Scripts: Delete a Blob | write | agent, mcp | `not-found`, `no-blob` |
 | `erase-data` | Scripts: Erase All Data | write |  | `not-found` |
 | `show-data` | Scripts' Data | read |  |  |
 
@@ -55,6 +56,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `org.statewalker.build/builder` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
+| `org.statewalker.assistant/plugin` | workspace | any |  |
 
 **Settings**
 
@@ -173,6 +175,14 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
 - **A locked secret.** The vault opens on the owner's page alone. A run by hand is then refused, with the reason. A scheduled run waits (`waiting`): the owner is told once, on their open page, with a button that unlocks the vault and runs what waits. It also goes on at its next time once the vault is open.
 - **Whoever may change a project's scripts uses its grant and its variables, secrets included.** Give them to a project whose writers you trust with them.
 
+**Agents.** The assistant's agents, and outside agents over MCP, have the commands people have: they list, run and stop scripts, read runs and their logs, query and change the data, set schedules, the page and the version in use.
+
+- `guide` tells how a script is written, built, run and corrected. The assistant names it in every session.
+- The owner's agent policy decides as for every command: reads run, writes ask, unless the owner chose otherwise. **`set-schedule` asks also where writes are allowed**, since a schedule goes on by itself; "Allow" for that very command, in the settings, ends the question.
+- Not for agents: the grant, setting or removing a variable, erasing all the data, going on with runs that wait. They read which variables there are, never a secret's value.
+- A script that an agent writes runs with the project's grant and variables, as one that a person writes. Leave writes and `run` to be asked about where that matters.
+- A run says which agent started it, beside the person it did so for.
+
 **What a run can reach.** The script's Worker has no binding, no variable and no key of the host; of the platform it has what is above, asked for call by call. Its network is the host's: the public internet, and no private address on workerd, Cloudflare and CellB unless the application opens them. In a browser tab it is the browser's `fetch`, with its rules for other origins.
 
 **What ends a run.** The time limit (the setting "Longest run of a script": 10 seconds, 1 minute or 5 minutes), `stop`, or the memory that the application gives a loaded Worker. On workerd and Cloudflare, which end no Worker, a run that is stopped or over its time ends at its next step: the next turn of a loop or call of a function. A request already sent goes on.
@@ -243,6 +253,6 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->
