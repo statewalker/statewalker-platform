@@ -17,7 +17,7 @@ import type { AskStep } from "./steps.js";
 
 /** How many sections a search gives an answer, and how many characters of them all together. */
 const SOURCES = 12;
-const SOURCES_SIZE = 8000;
+const SOURCES_SIZE = 12_000;
 /** How often the wikis are searched for one question, and for how many words each time but the first. */
 const SEARCHES = 3;
 const WORDS = 3;
@@ -32,8 +32,10 @@ async function provider(ctx: Ctx) {
 
 export const INSTRUCTIONS =
   "Answer the user's question from these sources only. Cite each source you use exactly as it " +
-  "is written before it, like [[/guide.md#setup]]. If the sources do not answer the question, " +
-  "say so.";
+  "is written before it, like [[/guide.md#setup]].";
+
+/** Told when it may not search again. */
+const SAY_SO = "If the sources do not answer the question, say so.";
 
 /** Told after the sources: with a long list between, a small model forgets to cite. */
 const CITE =
@@ -44,7 +46,8 @@ const CITE =
 export const SEARCH_AGAIN =
   'If the sources do not answer the question, or only a part of it, do not answer yet: call "search" ' +
   "with up to three other searches for what is missing. Write them in the words the documents would " +
-  "use, in the language of the documents, which may not be that of the question.";
+  "use, in the language of the documents, which may not be that of the question. Never write that you " +
+  "will search: call it.";
 const SEARCH_TOOL = {
   name: "search",
   description: "Searches the documents again",
@@ -163,7 +166,7 @@ export async function ask(
     tell({ step: "read", search, sections: found.length });
     const system = [
       INSTRUCTIONS,
-      ...(last ? [] : [SEARCH_AGAIN]),
+      last ? SAY_SO : SEARCH_AGAIN,
       sourcesOf(found),
       ...(found.length ? [CITE] : []),
     ].join("\n\n");
