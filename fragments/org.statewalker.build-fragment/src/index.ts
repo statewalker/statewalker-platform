@@ -15,6 +15,7 @@ import { type BuilderState, ID, NewFeature, State, type Store } from "./api.js";
 import { commands } from "./commands.js";
 import names from "./generated/type-names.js";
 import { featureHelp } from "./help.js";
+import { newFragment } from "./new-fragment.js";
 import { pipeline } from "./pipeline.js";
 import type { server } from "./server.js";
 import { FEATURE } from "./templates.js";
@@ -33,9 +34,19 @@ export default defineFragment({
   // no agent sees the builds, as it sees no `.git`, unless the owner lets it
   rules: [{ path: `resource://**/${BUILDS_FOLDER}`, mode: "hidden", agent: true }],
   contributes: [
-    provide(HelpSource, { level: "workspace", create: () => ({ help: () => fragmentHelp }) }),
     ...commands,
     provide(ProjectTemplate, { level: "workspace", create: () => FEATURE }),
+    provide(ProjectTemplate, {
+      level: "workspace",
+      create: () => ({
+        id: `${ID}/fragment`,
+        title: "Fragment of the platform",
+        description: "commands, a server part, a view and tests, to install here",
+        order: 65,
+        open: "src/index.ts",
+        files: newFragment,
+      }),
+    }),
     provide(FragmentStart, { level: "workspace", create: () => ({ command: NewFeature.id }) }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => featureHelp }) }),
     // its instance, as the runtime: a build is the runtime's own work

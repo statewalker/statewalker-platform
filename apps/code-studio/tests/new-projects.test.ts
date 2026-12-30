@@ -5,15 +5,13 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { Build, type BuildInfo, ListProblems } from "@statewalker/fragment.build/api";
+import { Build, type BuildInfo, ListProblems, NewProject } from "@statewalker/fragment.build/api";
 import { RunHere } from "@statewalker/fragment.build-fragment/api";
-import { newFragment } from "@statewalker/fragment.build-fragment/new-fragment";
 import { RunTests } from "@statewalker/fragment.build-tests/api";
 import { Deploy } from "@statewalker/fragment.deploy/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { askPage } from "@statewalker/fragment.preview/pages";
 import { ReadLog, ID as WORKERS } from "@statewalker/fragment.workers/api";
-import { webApp } from "@statewalker/fragment.workers/web-app";
 import { WriteFile } from "@statewalker/system.files/api";
 import { ListFragments, ShowFragments } from "@statewalker/system.fragments/api";
 import { expect, test } from "vitest";
@@ -35,17 +33,17 @@ test.each(["workerd", "cellb", "browser"] as const)(
       const call = (command: { id: string }, args: object = {}) => api("run", command.id, args);
       const write = (uri: string, text: string) => call(WriteFile, { uri, text });
       await api("create", { id: RT, owner: "alice", application: codeStudioApp.id });
-      /** Writes a project, builds it and runs its tests. */
-      const made = async (at: string, files: Record<string, string>, tests: number) => {
-        for (const [path, text] of Object.entries(files)) await write(`${at}/${path}`, text);
+      /** Makes a project from a template, builds it and runs its tests: its folder. */
+      const made = async (template: string, name: string, tests: number): Promise<string> => {
+        const { project: at } = await call(NewProject, { uri: "resource://notes", name, template });
         const { builds } = (await call(Build, { project: at })) as { builds: BuildInfo[] };
         expect((await call(ListProblems, { project: at })).problems).toEqual([]);
         expect(builds.every((b) => b.state === "ok")).toBe(true);
         expect(await call(RunTests, { project: at })).toMatchObject({ passed: tests, failed: 0 });
+        return at;
       };
 
-      const site = "resource://notes/guests";
-      await made(site, webApp("guests"), 1);
+      const site = await made(`${WORKERS}/web-app`, "guests", 1);
       const sign = signer(run, call);
       expect(await sign(site, "a draft")).toEqual(["a draft"]);
       const { deployment } = await call(Deploy, { project: site });
@@ -54,8 +52,7 @@ test.each(["workerd", "cellb", "browser"] as const)(
       await call(Build, { project: site });
       expect(await sign(deployment.uri, "Bob")).toEqual(["Bob", "Ada"]);
 
-      const list = "resource://notes/list";
-      await made(list, newFragment("Shopping list"), 2);
+      const list = await made("org.statewalker.build-fragment/fragment", "Shopping list", 2);
       await call(RunHere, { project: list });
       const tab = new Subscriber("alice", await run.connect(RT));
       const { surfaceId } = await call(ShowFragments);

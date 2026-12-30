@@ -81,6 +81,17 @@ export default defineFragment({
     };
   },
   contributes: [
+    provide(ProjectTemplate, {
+      level: "workspace",
+      create: () => ({
+        id: `${ID}/web-app`,
+        title: "Web app with a server",
+        description: "a page, a Worker and a Durable Object that keeps its data",
+        order: 25,
+        open: "server/worker.ts",
+        files: webApp,
+      }),
+    }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => workersHelp }) }),
     adapter<WorkersApi, typeof server>(Workers, (f) => {
       const runtime = f.asRuntime();

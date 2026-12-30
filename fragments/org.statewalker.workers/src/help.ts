@@ -13,6 +13,7 @@ export const workersHelp: HelpContribution = {
       title: "A web app with a server",
       text: `A project whose \`wrangler.json\` names a module in \`main\` has a **Worker**: code of yours that answers requests, with Durable Objects that keep data. It runs here, behind the preview.
 
+- **File › New › New Project…** makes one that works, from **Web app with a server**.
 - **Run › Run Project** opens the page in the Preview. What the project has no file for, the Worker answers.
 - Save a file and the Worker starts again with the new code. Its data stays.
 - **View › Worker** shows its log, its errors, and its Durable Objects. An error of a run is also in Problems, at its line.
