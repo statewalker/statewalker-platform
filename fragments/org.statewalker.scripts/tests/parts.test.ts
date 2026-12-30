@@ -39,6 +39,12 @@ test("an error with no frame in the bundle keeps its message alone", () => {
   });
 });
 
+test("an error too long is shortened", () => {
+  const map = JSON.stringify({ version: 3, sources: [], names: [], mappings: "" });
+  const message = "x".repeat(1_000_000);
+  expect(traced({ message, stack: message }, "scripts.js", map).message.length).toBeLessThan(5000);
+});
+
 test("the lines a host puts before the bundle are not counted", () => {
   expect(located("a;\nb;")).toContain("line: 3 }");
   // the bundle's first line is the source's first

@@ -61,9 +61,11 @@ const ANNOUNCE = 300;
 
 // ---- the runs ------------------------------------------------------------------------------------
 
+/** The instances whose tables are there, by their state: a purge, which drops the tables, gives
+ * the instance a new one. */
 const withTables = new WeakSet<object>();
 function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unknown>[] {
-  if (!withTables.has(ctx.storage)) {
+  if (!withTables.has(ctx.state)) {
     ctx.storage.sql.exec(
       "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0)",
     );
@@ -71,7 +73,7 @@ function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unkn
     ctx.storage.sql.exec(
       "create table if not exists log (run text not null, n integer not null, at integer not null, level text not null, text text not null, primary key (run, n))",
     );
-    withTables.add(ctx.storage);
+    withTables.add(ctx.state);
   }
   return ctx.storage.sql.exec(query, ...values).toArray();
 }
@@ -132,12 +134,12 @@ const announce = (ctx: Ctx) =>
 function logger(ctx: Ctx, run: string) {
   let kept = 0;
   let told = 0;
-  return async (lines: { at: number; level: string; text: string }[]) => {
-    for (const { at, level, text } of lines) {
-      if (kept < MAX_LINES)
-        sql(ctx, "insert into log values (?, ?, ?, ?, ?)", run, kept++, at, level, text);
-      else sql(ctx, "update runs set dropped = dropped + 1 where id = ?", run);
-    }
+  return async (lines: { at: number; level: string; text: string }[], dropped: number) => {
+    const fits = lines.slice(0, MAX_LINES - kept);
+    for (const { at, level, text } of fits)
+      sql(ctx, "insert into log values (?, ?, ?, ?, ?)", run, kept++, at, level, text);
+    const left = lines.length - fits.length + dropped;
+    if (left) sql(ctx, "update runs set dropped = dropped + ? where id = ?", left, run);
     if (Date.now() - told < ANNOUNCE) return;
     told = Date.now();
     announce(ctx);

@@ -3,7 +3,7 @@
 // its module loads), sends what the script writes to the console to the host as it comes, and turns
 // the answer and a thrown error into plain text.
 
-import { MAX_ANSWER, MAX_LINE } from "./api.js";
+import { MAX_ANSWER, MAX_LINE, MAX_LINES } from "./api.js";
 import { STEPS_MODULE } from "./steps.js";
 
 export const HARNESS_MODULE = "harness.js";
@@ -30,19 +30,26 @@ export interface Outcome {
 
 /** What a run may call of its host. */
 export interface RunCalls {
-  log(lines: { at: number; level: string; text: string }[]): Promise<void>;
+  /** What it wrote, and how many lines past `MAX_LINES` it left out. */
+  log(lines: { at: number; level: string; text: string }[], dropped: number): Promise<void>;
 }
 
-/** The entrypoint's one method. */
+/** The entrypoint's methods. */
 export interface Harness {
   run(file: string, input: string | undefined, calls: RunCalls): Promise<Outcome>;
+  /** Ends a run given up, where its steps are counted: its next step throws, and so does each
+   * after it. */
+  end(): Promise<void>;
 }
+
+/** The most of an error's stack that is kept, in characters. */
+export const MAX_STACK = 20_000;
 
 /** `counted`: the bundle counts its steps, anew for each run. */
 export const harness = (
   counted: boolean,
 ): string => `import { WorkerEntrypoint } from "cloudflare:workers";
-${counted ? `import { reset } from "./${STEPS_MODULE}";` : "const reset = () => {};"}
+${counted ? `import { end, reset } from "./${STEPS_MODULE}";` : "const reset = () => {}, end = reset;"}
 const short = (text, max) => (text.length > max ? text.slice(0, max) + "…" : text);
 const plain = (key, value) =>
   typeof value === "bigint" ? String(value)
@@ -74,18 +81,47 @@ const answerOf = async (value) => {
     throw new Error("The answer is too long: " + answer.length + " characters, at most ${MAX_ANSWER}");
   return { answer };
 };
+/** An error as plain text: its message, and the frames of its stack without it. */
+const errorOf = (e, placed) => {
+  const { name, message, stack } = e instanceof Error ? e : { message: text(e) };
+  const said = String(message);
+  const frames = String(stack ?? "");
+  const at = said ? frames.indexOf(said) : -1;
+  return {
+    ...(name !== undefined && { name: short(String(name), 200) }),
+    message: short(said, ${MAX_LINE}),
+    ...(frames && { stack: short(at < 0 ? frames : frames.slice(at + said.length), ${MAX_STACK}) }),
+    placed,
+  };
+};
 export default class extends WorkerEntrypoint {
+  end() {
+    end();
+  }
   async run(file, input, calls) {
     reset();
     const lines = [];
+    let written = 0;
+    let dropped = 0;
     let sending;
+    // what the host did not take is lost, and the run goes on
+    const tell = async (some, more) => {
+      try {
+        await calls.log(some, more);
+      } catch {}
+    };
     const send = async () => {
-      while (lines.length) await calls.log(lines.splice(0));
+      while (lines.length || dropped) {
+        const more = dropped;
+        dropped = 0;
+        await tell(lines.splice(0), more);
+      }
       sending = undefined;
     };
     write = (level, line) => {
-      lines.push({ at: Date.now(), level, text: short(line, ${MAX_LINE}) });
-      sending ??= send().catch(() => {});
+      if (written++ < ${MAX_LINES}) lines.push({ at: Date.now(), level, text: short(line, ${MAX_LINE}) });
+      else dropped++;
+      sending ??= send();
     };
     let outcome;
     let placed;
@@ -96,8 +132,7 @@ export default class extends WorkerEntrypoint {
       if (typeof script !== "function") throw new Error("The default export of " + file + " is not a function");
       outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input)));
     } catch (e) {
-      const thrown = e instanceof Error ? e : { message: text(e) };
-      outcome = { error: { name: thrown.name, message: String(thrown.message), stack: thrown.stack, placed } };
+      outcome = { error: errorOf(e, placed) };
     }
     // the log is whole before the run ends
     while (sending) await sending;

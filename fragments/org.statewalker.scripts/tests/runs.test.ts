@@ -171,6 +171,43 @@ inWorkerd("the log keeps its first lines and counts the others", async () => {
   expect(run.log).toHaveLength(1000);
 });
 
+inWorkerd("more than a message holds is written at once, and the run ends", async () => {
+  const { make, on } = await start({
+    "flood.ts": `const row = "x".repeat(5000);
+export default () => { for (let i = 0; i < 20_000; i++) console.log(row); return "done"; };
+`,
+  });
+  await make();
+  const run = await on.runScript({ file: "flood.ts" });
+  expect(run).toMatchObject({ state: "ok", answer: '"done"', dropped: 19_000 });
+  expect(run.log).toHaveLength(1000);
+});
+
+inWorkerd("an error too long is kept short, with its place", async () => {
+  const { make, on } = await start({
+    "body.ts": `export default () => {
+  throw new Error("<html>" + "x".repeat(5_000_000));
+};
+`,
+  });
+  await make();
+  const { error } = await on.runScript({ file: "body.ts" });
+  expect(error).toMatchObject({ path: "body.ts", line: 2 });
+  expect(error?.message).toMatch(/^<html>x+…$/);
+  expect(error?.message.length).toBeLessThan(5000);
+});
+
+inWorkerd("removed with its data and added again, it runs", async () => {
+  const { app, make, on } = await start({ "a.ts": "export default () => 1;\n" });
+  await make();
+  await on.runScript({ file: "a.ts" });
+  await app.call("remove", ID, { deleteData: true });
+  await app.call("install", ID);
+  expect((await on.listRuns({})).runs).toEqual([]);
+  await make();
+  expect(await on.runScript({ file: "a.ts" })).toMatchObject({ state: "ok", answer: "1" });
+});
+
 inWorkerd("who may run, and what is refused", async () => {
   const { app, make, on } = await start({ "a.ts": "export default () => 1;\n" });
   await expect(on.runScript({ file: "a.ts" })).rejects.toMatchObject({ code: "not-built" });

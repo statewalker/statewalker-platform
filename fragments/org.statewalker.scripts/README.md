@@ -57,11 +57,11 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 - **Packages** come in the version that `package.json` asks for. The first version found for a range is kept for the project, so a script does not change by itself. A package that `package.json` does not name stays at the version of its first build.
 - **`run`** answers when the run ends. **`run-file`** runs the script in front of you with no input and shows it in the view. Both need write access to the project; the lists, the runs and their logs need read access.
 - **The view** has the scripts, an input as JSON or text, the last runs, and one run with its input, answer, log and error. The error's place opens the file at its line. Each member has their own.
-- **A run is kept** for 10 days, with the 20 last versions of a project's scripts: its log up to 1000 lines of 4000 characters (the others are counted), its answer up to 200 000 characters. When the host stops in the middle of a run, the run is `interrupted` and keeps the log it had.
+- **A run is kept** for 10 days, with the 20 last versions of a project's scripts: its log up to 1000 lines of 4000 characters (the others are counted), its answer up to 200 000 characters, an error up to 4000. When the host stops in the middle of a run, the run is `interrupted` and keeps the log it had.
 
 **What a run can reach.** The script's Worker has no binding, no variable and no key of the host, and none of the project's files. Its network is the host's: the public internet, and no private address on workerd, Cloudflare and CellB unless the application opens them. In a browser tab it is the browser's `fetch`, with its rules for other origins.
 
-**What ends a run.** The time limit (the setting "Longest run of a script": 10 seconds, 1 minute or 5 minutes), `stop`, or the memory that the application gives a loaded Worker.
+**What ends a run.** The time limit (the setting "Longest run of a script": 10 seconds, 1 minute or 5 minutes), `stop`, or the memory that the application gives a loaded Worker. On workerd and Cloudflare, which end no Worker, a run that is stopped or over its time ends at its next step: the next turn of a loop or call of a function. A request already sent goes on.
 
 | Host | Scripts | A loop that never pauses | Memory |
 | --- | --- | --- | --- |
@@ -108,7 +108,8 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 
 ## Test
 
-- `tests/runs.test.ts` (inside workerd): a script with its input, answer and log; a package of the registry; an error at its line; the time limit, a stop, and a loop without end, after which the next script runs; no variable of the host in reach; the last good version stays in use.
+- `tests/runs.test.ts` (inside workerd): a script with its input, answer and log; a package of the registry; an error at its line; the time limit, a stop, and a loop without end, after which the next script runs; a log and an error too long; the fragment removed with its data and added again; no variable of the host in reach; the last good version stays in use.
+- `tests/runner.test.ts` (inside workerd): a run stopped or over its time does nothing more.
 - `tests/sleep.test.ts` (inside workerd): the runs and their logs are there after the instance slept.
 - `tests/views.test.ts` (inside workerd): the view shows a member the runs, and what changed.
 - `tests/node.test.ts`: on the in-process Node host, scripts are listed and refused.

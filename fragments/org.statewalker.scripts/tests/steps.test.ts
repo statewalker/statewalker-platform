@@ -8,9 +8,9 @@ const asModule = (code: string) => `data:text/javascript,${encodeURIComponent(co
 /** The module `code`, its steps counted up to `limit`; `reset` starts the count anew. */
 async function counted(code: string, limit: number) {
   const steps = asModule(stepsModule(limit));
-  const { reset } = await import(steps);
+  const { reset, end } = await import(steps);
   const text = countSteps(code).replace(`"./${STEPS_MODULE}"`, JSON.stringify(steps));
-  return { reset, module: await import(asModule(text)) };
+  return { reset, end, module: await import(asModule(text)) };
 }
 
 test.each([
@@ -24,6 +24,10 @@ test.each([
   [
     "generator",
     "function* g() { while (true) yield 1; }\nexport default () => { for (const n of g()) n; }",
+  ],
+  [
+    "queued calls of a function that is an expression",
+    "const next = () => Promise.resolve().then(next);\nexport default () => next()",
   ],
   [
     "queued calls",
@@ -48,6 +52,17 @@ export default (n) => { let s = 0; for (let i = 0; i < n; i++) s += i; do s++; w
     reset();
     expect(module.default(10)).toEqual([46, 1, "aa", 1]);
   }
+});
+
+test("ended, nothing takes another step, also after a reset", async () => {
+  const { module, reset, end } = await counted(
+    "export default () => ({ a: [1].map((n) => n) });",
+    9,
+  );
+  expect(module.default()).toEqual({ a: [1] });
+  end();
+  reset();
+  expect(() => module.default()).toThrow(/ran for too long/);
 });
 
 test("every line stays where it was", () => {

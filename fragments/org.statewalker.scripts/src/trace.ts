@@ -2,8 +2,8 @@
 // in the bundle, each traced through the bundle's source map to a file of the project or a package.
 
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
-import type { RunError } from "./api.js";
-import type { Outcome } from "./harness.js";
+import { MAX_LINE, type RunError } from "./api.js";
+import { MAX_STACK, type Outcome } from "./harness.js";
 
 /** The source of a bundle's file id: `~/src/a.ts` is the project's `src/a.ts`. */
 const sourceOf = (id: string) => {
@@ -17,7 +17,10 @@ export function traced(
   module: string,
   map: string,
 ): RunError {
-  const { name, message, stack = "", placed } = thrown;
+  const { name, placed } = thrown;
+  // short already, unless the error is the host's or the script changed its Worker
+  const message = thrown.message.slice(0, MAX_LINE + 1);
+  const stack = (thrown.stack ?? "").slice(0, MAX_STACK);
   const error: RunError = {
     message: name && name !== "Error" ? `${name}: ${message}` : message,
   };
