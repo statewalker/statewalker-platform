@@ -40,7 +40,8 @@ const FILES: Record<string, string | [string]> = {
 function cdn(files = FILES) {
   const asked: string[] = [];
   vi.stubGlobal("fetch", async (url: string) => {
-    const path = url.slice(CDN.length);
+    // as a server reads it: some hosts escape the "^" of an address (Node 24), some do not
+    const path = decodeURIComponent(url.slice(CDN.length));
     asked.push(path);
     const found = files[path];
     const at = Array.isArray(found) ? (found[0] as string) : path;
