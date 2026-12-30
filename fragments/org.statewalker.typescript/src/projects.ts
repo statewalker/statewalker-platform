@@ -8,12 +8,13 @@
 import { Access, type Ctx, childUri, Projects, type Workspace } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { FileContent, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
-import { tryReadText } from "@statewalker/webrun-files";
+import { type FilesApi, tryReadText } from "@statewalker/webrun-files";
 import type { Answers } from "./halves.js";
-import { ask } from "./programs.js";
+import { DECLARATIONS, MAX_DECLARATIONS } from "./packages.js";
+import { ask, getTypes } from "./programs.js";
 
-/** The files the service reads: code, and the project's tsconfig.json. */
-const READ = /\.(?:[cm]?tsx?|[cm]?jsx?)$|(?:^|\/)tsconfig\.json$/;
+/** The files the service reads: code, the project's tsconfig.json, and what it asks its packages at. */
+const READ = /\.(?:[cm]?tsx?|[cm]?jsx?)$|(?:^|\/)(?:tsconfig|package)\.json$/;
 /** Folders it does not enter. */
 const SKIP = /(?:^|\/)(?:\.[^/]*|node_modules)(?:\/|$)/;
 /** At most this many files, each at most this large. */
@@ -24,7 +25,27 @@ interface Snapshot {
   /** path in the project -> its text */
   files: Map<string, string>;
   stamps: Map<string, string>;
+  /** The packages looked for in the project's node_modules: their declarations, by name; none for
+   * one that is not there. */
+  packages: Map<string, Promise<OwnPackage | undefined>>;
 }
+interface OwnPackage {
+  /** Its package.json's size and time. */
+  stamp: string;
+  files: Map<string, string>;
+  size: number;
+}
+
+/** The most characters of declarations taken from the project's node_modules, as from the registry. */
+const MAX_OWN = 16_000_000;
+
+/** The fragment's setting: whether the types of packages the project does not hold come from the npm
+ * registry. */
+export const PACKAGE_TYPES = "package-types";
+/** The questions answered at once with the types there are; the others wait a while for those of
+ * the packages a file imports. */
+const AT_ONCE = new Set<keyof Answers>(["symbols", "completions", "format"]);
+const WAIT = 6000;
 
 const kept = new WeakMap<Workspace, Map<string, Promise<Snapshot>>>();
 
@@ -76,11 +97,40 @@ async function snapshotOf(ctx: Ctx, root: string): Promise<Snapshot> {
       texts.set(path, text);
       stamps.set(path, stamp);
     }
-    return { version, files: texts, stamps };
+    const packages: Snapshot["packages"] = new Map();
+    for (const [name, had] of before?.packages ?? []) {
+      const own = await had;
+      if (own && own.stamp === (await stampOf(files, `${base}/node_modules/${name}`)))
+        packages.set(name, had);
+    }
+    return { version, files: texts, stamps, packages };
   })();
   snapshots.set(root, next);
   next.catch(() => snapshots.delete(root));
   return next;
+}
+
+/** What tells one install of a package from another; none when it is not there. */
+async function stampOf(files: FilesApi, folder: string): Promise<string | undefined> {
+  const stats = await files.stats(`${folder}/package.json`).catch(() => undefined);
+  return stats?.kind === "file" ? `${stats.size}:${stats.lastModified}` : undefined;
+}
+
+/** A package of the project's node_modules: its declarations, not those of packages inside it. */
+async function ownPackage(files: FilesApi, folder: string): Promise<OwnPackage | undefined> {
+  const stamp = await stampOf(files, folder);
+  if (!stamp) return undefined;
+  const texts = new Map<string, string>();
+  let size = 0;
+  for await (const { kind, path } of files.list(folder, { recursive: true })) {
+    const inside = path.slice(folder.length).replace(/^\/+/, "");
+    if (kind !== "file" || !DECLARATIONS.test(inside) || SKIP.test(inside)) continue;
+    const text = (await tryReadText(files, path)) ?? "";
+    size += text.length;
+    if (texts.size >= MAX_FILES || size > MAX_DECLARATIONS) return undefined;
+    texts.set(inside, text);
+  }
+  return { stamp, files: texts, size };
 }
 
 /** Who answers: the caller's principal (a member, an agent of one), or the runtime itself. */
@@ -121,19 +171,95 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
   const visible = new Map<string, string>();
   for (const [p, t] of snapshot.files)
     if ((p === path || !built(p)) && may?.(childUri(root, p)) !== "hidden") visible.set(p, t);
+  const key = `${whoOf(ctx)}\n${root}`;
+  const sees = (p: string) => may?.(childUri(root, p)) !== "hidden";
+  /** The files with those packages of the project's node_modules that were needed so far. */
+  const withPackages = async () => {
+    const all = new Map(visible);
+    let size = 0;
+    for (const [name, own] of snapshot.packages) {
+      const got = await own;
+      // one too many is left out: its imports have no types
+      if (!got || size + got.size > MAX_OWN) continue;
+      size += got.size;
+      for (const [p, t] of got.files) {
+        const at = `node_modules/${name}/${p}`;
+        if (sees(at)) all.set(at, t);
+      }
+    }
+    return all;
+  };
+  /** Looks for `names` in the project's node_modules: whether one is there that was not seen before, and
+   * those that are not, for this caller. */
+  const look = async (names: string[]) => {
+    const { mount, path: folder } = workspace.resource(root);
+    const { files } = mount.require(ProjectFiles);
+    const base = `${folder ? `/${folder}` : ""}/node_modules`;
+    let found = false;
+    const others: string[] = [];
+    const any = await files.exists(base).catch(() => false);
+    await Promise.all(
+      names.map(async (name) => {
+        const known = snapshot.packages.get(name);
+        const own =
+          known ?? (any ? ownPackage(files, `${base}/${name}`).catch(() => undefined) : undefined);
+        snapshot.packages.set(name, Promise.resolve(own));
+        const has = (await own) && sees(`node_modules/${name}/package.json`);
+        if (has && !known) found = true;
+        if (!has) others.push(name);
+      }),
+    );
+    return { found, others };
+  };
+  /** Gets the types of `names`: the project's own packages, else the registry's when the setting
+   * says so. Whether there may be more to answer with. */
+  const get = async (names: string[]): Promise<boolean> => {
+    const { found, others } = await look(names);
+    if (!others.length || !(await ctx.setting<boolean>(PACKAGE_TYPES))) return found;
+    await getTypes(workspace, key, others);
+    return true;
+  };
   return {
     root,
     path,
     text: text ?? visible.get(path),
     read: (p) => visible.get(p),
     forget: () => void kept.get(workspace)?.delete(root),
-    ask: (name, offset) =>
-      ask(workspace, `${whoOf(ctx)}\n${root}`, visible, {
-        name,
-        args: offset === undefined ? [path] : [path, offset],
-        ...(text === undefined ? {} : { text }),
-      }),
+    ask: async (name, offset) => {
+      const until = Date.now() + WAIT;
+      const asked = new Set<string>();
+      for (;;) {
+        const { answer, missing, given } = await ask(workspace, key, await withPackages(), {
+          name,
+          args: offset === undefined ? [path] : [path, offset],
+          ...(text === undefined ? {} : { text }),
+        });
+        // one the registry gave may have been installed since
+        const unseen = given.filter((name) => !snapshot.packages.has(name));
+        if (unseen.length && (await look(unseen)).found) continue;
+        if (missing.every((name) => asked.has(name))) return answer;
+        for (const name of missing) asked.add(name);
+        const more = get(missing).catch(() => false);
+        // they come meanwhile, for the next question
+        if (AT_ONCE.has(name)) return answer;
+        // with them the program may import others: until it has all, or the wait is over
+        if (!(await within(more, until - Date.now()))) return answer;
+      }
+    },
   };
+}
+
+/** What `work` gives, or nothing after `ms`. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((done) => {
+    timer = setTimeout(() => done(undefined), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** A position's offset in `text`: `offset`, else a 1-based line and column. */

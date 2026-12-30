@@ -98,7 +98,8 @@ test("an entry that imports hundreds of modules is bundled", async () => {
   await app.ok(app.alice, Build, { project: "api" });
   expect(await problems(app)).toEqual([]);
   expect(await text(app, `${SITE}/build/worker.js`)).toContain("m299");
-});
+  // (a slow machine needs over 30 s: statewalker/statewalker-platform#804)
+}, 90_000);
 
 test("editing an imported file builds the bundle again; editing another file does not", async () => {
   const app = await project();
