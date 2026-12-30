@@ -603,6 +603,9 @@ test("a page's chat whose answer shows the page: a line the second time", async 
   expect(tab.model(inside()[0] as string).why).toBe("repeated");
 });
 
+/** What keeps an agent from the files that say what it is held to. */
+const NO_COLLECTIONS = "!**/*.collection.json";
+
 test("a chat rests on a collection, without the documents left out: its turns are held to them", async () => {
   const { app, run, turns } = await pageRuntime("The lamp.\n");
   const write = (path: string) =>
@@ -620,7 +623,7 @@ test("a chat rests on a collection, without the documents left out: its turns ar
     rests: { collection, title: "Papers", without: [] },
   });
   await run("alice", SendMessage, { id, text: "one" });
-  expect(turns.at(-1)).toMatchObject({ text: "one", within: ["notes/papers"] });
+  expect(turns.at(-1)).toMatchObject({ text: "one", within: ["notes/papers", NO_COLLECTIONS] });
   expect(turns.at(-1)?.told).toContain('collection of documents the user chose, "Papers"');
   // what it takes is read at each turn; one of its documents is left out
   await run("alice", ChangeCollection, { collection, add: ["notes/more"] });
@@ -628,7 +631,12 @@ test("a chat rests on a collection, without the documents left out: its turns ar
   expect((await run("alice", RestOn, { id, collection, without })).rests.without).toEqual(without);
   await tab.until(() => tab.model(surfaceId).rests.without.length === 1);
   await run("alice", SendMessage, { id, text: "two" });
-  expect(turns.at(-1)?.within).toEqual(["notes/papers", "notes/more", "!notes/papers/b.md"]);
+  expect(turns.at(-1)?.within).toEqual([
+    "notes/papers",
+    "notes/more",
+    "!notes/papers/b.md",
+    NO_COLLECTIONS,
+  ]);
   // the files a message can name are those
   const named = async (args: object) =>
     (await run("alice", FindFiles, { query: ".md", ...args })).files.map((f: Json) => f.path);
@@ -667,7 +675,7 @@ test("too many documents left out one by one are refused", async () => {
   await expect(run("alice", RestOn, { id, collection, without })).rejects.toMatchObject({
     code: "too-many",
   });
-  expect(await run("alice", RestOn, { id, collection, without: without.slice(1) })).toHaveProperty(
+  expect(await run("alice", RestOn, { id, collection, without: without.slice(2) })).toHaveProperty(
     "rests",
   );
 }, 60_000);

@@ -14,7 +14,7 @@ import {
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { agentOf } from "@statewalker/core.sdk/access";
+import { agentOf, type HeldAgent } from "@statewalker/core.sdk/access";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -220,6 +220,25 @@ const turnKey = (user: string, thread?: string) => JSON.stringify(thread ? [user
  * it was held to none, whose agent remembers what it read. */
 const heldThread = (thread = "") => `held:${thread}`;
 const isHeld = (member: AgentMember) => agentOf(member.agent ?? "").within.length > 0;
+/** Where a held conversation keeps what its agent could read until now (`Read`). */
+const readThread = (thread = "") => `read:${thread}`;
+/** What the agent of `session` was held to at its last turn; every turn before reached no more. */
+interface Read {
+  session: string;
+  within: HeldAgent["within"];
+}
+/** Whether an agent held to `now` reaches every file it reached when it was held to `before`, as far
+ * as the two say it themselves: it may then keep what it remembers. */
+export function reachesAsMuch(before: HeldAgent["within"], now: HeldAgent["within"]): boolean {
+  if (!now.length || JSON.stringify(before) === JSON.stringify(now)) return true;
+  const [was, is] = [before[0], now[0]];
+  if (before.length !== 1 || now.length !== 1 || !was || !is) return false;
+  const out = (file: string) => file.startsWith("!");
+  return (
+    was.every((file) => out(file) || is.includes(file)) &&
+    is.every((file) => !out(file) || was.includes(file))
+  );
+}
 /** Forgets `value` under `key`, unless a later turn took its place. */
 const forget = <T>(kept: Map<string, T>, key: string, value: T) => {
   if (kept.get(key) === value) kept.delete(key);
@@ -260,7 +279,11 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
 
   /** The conversation of `thread` in the harness: once held to chosen files it has a workspace of its
    * own (`own`), where it stays also when it is held to none again. */
-  async function placeOf(user: string, thread?: string, held = false) {
+  async function placeOf(
+    user: string,
+    thread?: string,
+    held = false,
+  ): Promise<{ own?: string; kept?: string; session?: string }> {
     const own = heldThread(thread);
     const session = await server.session(user, own);
     if (session || held) return { own, kept: own, session };
@@ -549,10 +572,21 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       const mine: AgentEvent = { role: "user", text, at };
       progress?.([mine]);
       let { session } = place;
+      // held to less than before, its agent starts anew: it remembers what it read
+      const { within } = agentOf(member.agent ?? "");
+      if (place.own && session) {
+        const read = await server.session(member.user, readThread(thread));
+        const last = read ? (JSON.parse(read) as Read) : undefined;
+        if (last?.session !== session || !reachesAsMuch(last.within, within)) session = undefined;
+      }
       // the session this turn is in, by which the harness asks for its instructions
       const own = registry().turns;
       let inSession = "";
-      const post = (id: string) => {
+      const post = async (id: string) => {
+        if (place.own) {
+          const read: Read = { session: id, within };
+          await server.setSession(member.user, JSON.stringify(read), readThread(thread));
+        }
         inSession = sessionKey(ws, id);
         if (host) own.set(inSession, host);
         return call({
@@ -657,6 +691,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     async clear(user, thread) {
       await server.setSession(user, undefined, thread);
       await server.setSession(user, undefined, heldThread(thread));
+      await server.setSession(user, undefined, readThread(thread));
     },
   };
 }
