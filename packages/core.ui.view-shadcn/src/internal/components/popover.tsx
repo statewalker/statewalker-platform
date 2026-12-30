@@ -3,6 +3,7 @@
 import { Popover as PopoverPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "../cn.js";
+import { useFragmentScope } from "../fragment-scope.js";
 
 export function Popover(props: ComponentProps<typeof PopoverPrimitive.Root>) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
@@ -18,9 +19,11 @@ export function PopoverContent({
   sideOffset = 4,
   ...props
 }: ComponentProps<typeof PopoverPrimitive.Content>) {
+  const scope = useFragmentScope();
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
+        {...scope}
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}

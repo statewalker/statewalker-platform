@@ -29,6 +29,7 @@ import {
   type Preview,
   type Progress,
   type Severity,
+  type Tone,
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
@@ -134,6 +135,19 @@ const LOOKS: Record<Severity, { icon: string; text: string }> = {
   ok: { icon: "check", text: "text-emerald-700 dark:text-emerald-400" },
 };
 
+/** The colours of a version control's signs, and of the names of the files they are on. */
+const TONES: Record<Tone, string> = {
+  added: "text-emerald-700 dark:text-emerald-400",
+  modified: "text-amber-700 dark:text-amber-400",
+  conflict: "text-destructive",
+  ignored: "text-muted-foreground/70",
+};
+/** The colour of a file's name in a list. */
+export const nameTone = (info: FileInfoEntry | undefined) => {
+  const tone = info?.statuses.find((s) => s.tone)?.tone;
+  return tone && TONES[tone];
+};
+
 const percent = ({ done, total }: Progress) =>
   total && done !== undefined ? Math.max(0, Math.min(100, (done / total) * 100)) : undefined;
 
@@ -230,12 +244,25 @@ function MarkButton({ mark, name, run }: { mark: Mark; name: string; run(what: R
         data-mark={mark.icon}
         aria-label={`${name}: ${mark.title}`}
         title={mark.title}
-        className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+        className={cn(
+          "flex h-5 min-w-5 shrink-0 items-center justify-center gap-1 rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground",
+          mark.text && "px-1",
+        )}
         onClick={own}
         onDoubleClick={own}
         onKeyDown={own}
       >
-        <Icon name={mark.icon} plain className="size-3.5" />
+        <Icon name={mark.icon} plain className="size-3.5 shrink-0" />
+        {mark.text ? (
+          <span
+            className={cn(
+              "max-w-32 truncate text-xs font-normal @max-[14rem]:sr-only",
+              mark.ok && "text-emerald-700 dark:text-emerald-400",
+            )}
+          >
+            {mark.text}
+          </span>
+        ) : null}
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -274,7 +301,13 @@ export function RowInfo({
   statuses: Pick<ReturnType<typeof useStatusMenu>, "show" | "run">;
 }) {
   const working = useLasting(!!info?.progress);
-  const status = info?.statuses.find((s) => s.severity !== "ok");
+  const signed = info?.statuses.find((s) => s.sign);
+  const status = info?.statuses.find((s) => s.severity !== "ok" && !s.sign);
+  const list = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect();
+    if (info) show({ x: r.left, y: r.bottom + 2 }, info.statuses);
+  };
   const progress = working ? info?.progress : undefined;
   const at = progress && percent(progress);
   return (
@@ -315,15 +348,28 @@ export function RowInfo({
             "flex h-5 shrink-0 items-center gap-1 rounded-sm px-1 text-xs font-medium hover:bg-accent",
             LOOKS[status.severity].text,
           )}
-          onClick={(e) => {
-            e.stopPropagation();
-            const r = e.currentTarget.getBoundingClientRect();
-            show({ x: r.left, y: r.bottom + 2 }, info.statuses);
-          }}
+          onClick={list}
           onDoubleClick={(e) => e.stopPropagation()}
         >
           <Icon name={LOOKS[status.severity].icon} plain className="size-3.5" />
           <span className="max-w-24 truncate @max-[18rem]:sr-only">{status.word}</span>
+        </button>
+      ) : null}
+      {signed ? (
+        <button
+          type="button"
+          data-sign={signed.sign}
+          aria-label={`${name}: ${signed.word}`}
+          aria-haspopup="menu"
+          title={signed.text}
+          className={cn(
+            "flex h-5 min-w-5 shrink-0 items-center justify-center rounded-sm px-1 text-xs font-semibold tabular-nums hover:bg-accent",
+            signed.tone && TONES[signed.tone],
+          )}
+          onClick={list}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          {signed.sign}
         </button>
       ) : null}
     </>

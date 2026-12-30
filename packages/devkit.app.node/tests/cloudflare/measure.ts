@@ -20,7 +20,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { StoredArchive } from "@statewalker/core.host";
+import type { BuiltArchive } from "@statewalker/core.host";
 import { runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { app, buildProbe, PROBE, renamed, root, runtimeOnly } from "./build.ts";
 import { measuredApp } from "./catalog.ts";
@@ -120,9 +120,8 @@ async function measure(send: Fetch, where: string) {
     await wait(2_000);
   }
 
-  const [v1, v2] = (await Promise.all([buildProbe("v1"), buildProbe("v2")])).map((a) =>
-    renamed(a, FRAGMENT),
-  ) as [StoredArchive, StoredArchive];
+  const probe = async (version: "v1" | "v2") => renamed(await buildProbe(version), FRAGMENT);
+  const [v1, v2] = await Promise.all([probe("v1"), probe("v2")]);
 
   await part("The Worker answers only with its key", async () => {
     const bare = await send(new Request("http://local/.well-known/host.json"));
@@ -173,7 +172,7 @@ async function measure(send: Fetch, where: string) {
   const N = quick ? 16 : 30;
   await part(`A new pair, new code (${N} fragments)`, async () => {
     const ids = Array.from({ length: N }, (_, i) => `${FRAGMENT}-${i}`);
-    for (const id of ids) await api("uploadArchive", [renamed(v1, id)]);
+    for (const id of ids) await api("uploadArchive", [await renamed(v1, id)]);
     record(`install ${N} fragments as one change, ms`, (await api("install", [ids])).ms);
     const times: number[] = [];
     for (const id of ids.slice(0, N - 11)) times.push((await callOf(RT, id)("version")).ms);
@@ -263,15 +262,14 @@ async function measure(send: Fetch, where: string) {
     // each archive is one value of the store's object
     const sizes: Record<string, string> = {};
     for (const mb of quick ? [1, 3] : [1, 1.9, 3, 7, 9]) {
-      const big = runtimeOnly(v1, `${FRAGMENT}-big`);
-      const file = big.manifest.halves.runtime.file;
-      const padded: StoredArchive = {
+      const big = await runtimeOnly(v1, `${FRAGMENT}-big`);
+      const padded: BuiltArchive = {
         ...big,
-        files: { [file]: `${big.files[file]}// ${"x".repeat(mb * 1024 * 1024)}` },
+        files: { "runtime.js": `${big.files["runtime.js"]}// ${"x".repeat(mb * 1024 * 1024)}` },
       };
       sizes[`${mb} MB`] = await api("uploadArchive", [
         // renamed hashes the padded module anew
-        renamed(padded, `${FRAGMENT}-big${String(mb).replace(".", "-")}`),
+        await renamed(padded, `${FRAGMENT}-big${String(mb).replace(".", "-")}`),
       ]).then(
         () => "stored",
         (e: Error) => e.message,
@@ -289,7 +287,7 @@ async function measure(send: Fetch, where: string) {
       const many = apiOf(runtime);
       const id = (i: number) => `org.example.many-${run}-${i}`;
       const upload = async () => {
-        while (uploaded < n) await many("uploadArchive", [runtimeOnly(v1, id(uploaded++))]);
+        while (uploaded < n) await many("uploadArchive", [await runtimeOnly(v1, id(uploaded++))]);
       };
       try {
         await many("create", [{ id: runtime, owner: "alice", application: measuredApp.id }]);

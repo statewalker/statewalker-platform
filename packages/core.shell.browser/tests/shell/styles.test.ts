@@ -39,6 +39,7 @@ test("every stylesheet it imports resolves from this package", () => {
   expect(imports).toEqual([
     "dockview-react/dist/styles/dockview.css",
     "@statewalker/core.ui.view-shadcn/styles",
+    "@statewalker/core.ui.view-shadcn/theme.css",
   ]);
   for (const spec of imports) expect(() => require.resolve(spec)).not.toThrow();
 });

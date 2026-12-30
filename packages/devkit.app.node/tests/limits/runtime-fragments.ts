@@ -60,13 +60,17 @@ const built = await buildFragmentArchive(join(root, "fragments", "loaded"), {
   shared: RELEASE_SPECIFIERS,
   out: join(root, "workerd", "limits-archive"),
 });
-const source = readFileSync(join(built.dir, built.manifest.halves.runtime.file), "utf8");
+const source = readFileSync(join(built.dir, "runtime.js"), "utf8");
 const hash16 = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
 const archiveOf = (i: number): StoredArchive => {
   const id = `${ID}-${i}`;
   const code = source.replaceAll(ID, id);
   const hash = hash16(code);
-  const half = { file: `runtime.${hash}.js`, hash, imports: built.manifest.halves.runtime.imports };
+  const half = {
+    file: `runtime.${hash}.js`,
+    hash,
+    imports: built.manifest.files[0]?.imports ?? [],
+  };
   return {
     manifest: { id, version: "1.0.0", package: `@example/loaded-${i}`, halves: { runtime: half } },
     files: { [half.file]: code },

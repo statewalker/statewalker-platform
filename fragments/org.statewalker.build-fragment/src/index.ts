@@ -19,6 +19,8 @@ export default defineFragment({
   id: ID,
   title: "Fragment builder",
   requires: [Build],
+  // the Worker that runs a project's definition (src/definition.ts)
+  bindings: { loader: true },
   // the project's files, while its server part bundles them
   answer: answerLent,
   contributes: [
@@ -29,6 +31,8 @@ export default defineFragment({
         storage: instanceStorage(runtime),
         half: (files, ...asked) => lend(files, (from) => runtime.server.half(from, ...asked)),
         facts: (index, api) => runtime.server.facts(index, api),
+        run: (code) => runtime.server.run(code),
+        styles: (files, ...asked) => lend(files, (from) => runtime.server.styles(from, ...asked)),
       };
     }),
     provide(Builder, {

@@ -108,6 +108,21 @@ it("runs an installed client half linked to the page's shared modules", async ()
   expect(blobs).toHaveLength(1);
 });
 
+it("reads its styles beside it, checked too", async () => {
+  const css = ".x { color: red }";
+  const styles = createHash("sha256").update(css).digest("hex").slice(0, 16);
+  const read = vi.fn(async (_id: string, hash: string) => (hash === HASH ? CODE : css));
+  expect(await loadClientHalf({ ...installed, styles }, source({ read }))).toEqual({
+    half: HALF,
+    styles: css,
+  });
+  const other = { ...installed, styles: "0".repeat(16) };
+  expect(await loadClientHalf(other, source({ read }))).toMatchObject({
+    refused: "failed",
+    error: expect.objectContaining({ message: expect.stringMatching(/stylesheet.*its hash/) }),
+  });
+});
+
 it("does not run code that does not match its hash", async () => {
   const s = source({ read: async () => `${CODE} // changed` });
   expect(await loadClientHalf(installed, s)).toMatchObject({

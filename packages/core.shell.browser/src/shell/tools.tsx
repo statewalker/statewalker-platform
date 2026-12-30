@@ -3,6 +3,7 @@
 // (followed.ts), and go with it: without an editor in front there is no toolbox.
 
 import type { DocumentOutline, EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
+import { SameScope } from "@statewalker/core.ui.view-shadcn";
 import { isEditor } from "@statewalker/system.workbench/api";
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -14,12 +15,40 @@ import { usePanelId } from "./panel.js";
 import { pagePlaces } from "./places.js";
 import { fileOf } from "./recent.js";
 
+/** A view's tools, and the component that told them. */
+type Told = { panelId: string; by: object; value: readonly EditorTool[] };
+
 export class Tools extends FollowedViews<readonly EditorTool[]> {
+  /** The tools of side panels (`usePanelTools`), one per panel: shown while it is in front. */
+  readonly #panels = new Map<string, Told>();
   /** Where the followed view's own controls are drawn (`ToolControls`): the toolbox's end. */
   #slot: HTMLElement | null = null;
 
+  /** What is shown: the tools of the panel in front that has its own, else the document's. */
+  override current = (): Told | undefined =>
+    this.#panels.get(this.front() ?? "") ?? this.published.get(this.followed() ?? "");
+
+  override has = (panelId: string): boolean =>
+    this.#panels.has(panelId) || this.published.has(panelId);
+
+  /** The tools of `by`, a panel at the side; undefined: none any more. */
+  publishPanel(panelId: string, by: object, value: readonly EditorTool[] | undefined): void {
+    if (value) this.#panels.set(panelId, { panelId, by, value });
+    else if (this.#panels.get(panelId)?.by !== by) return;
+    else this.#panels.delete(panelId);
+    this.emit();
+  }
+
+  override inFront(panelId: string, worked: boolean): void {
+    const before = this.current();
+    super.inFront(panelId, worked);
+    if (this.current() !== before) this.emit();
+  }
+
   /** `by` is no longer drawn: its tools would act on nothing. */
   retire(by: object): void {
+    for (const p of [...this.#panels.values()])
+      if (p.by === by) this.publishPanel(p.panelId, by, undefined);
     for (const p of [...this.published.values()])
       if (p.by === by) this.publish(p.panelId, by, undefined);
   }
@@ -85,6 +114,17 @@ export function useDocument(
   );
 }
 
+/** The tools of a panel at the side (a repository's), for the toolbox and the menu bar while the
+ * panel is the view in front: after it come those of the document worked in again, which stays
+ * the one the Outline and the like follow. Give a value that changes only when it says something
+ * new (`useMemo`). */
+export function usePanelTools(surfaceId: string, tools: readonly EditorTool[] | undefined): void {
+  const by = useRef({}).current;
+  const panel = usePanelId(surfaceId);
+  useEffect(() => pageTools.publishPanel(panel, by, tools), [panel, by, tools]);
+  useEffect(() => () => pageTools.retire(by), [by]);
+}
+
 /** Controls of a view's own (a page number, a zoom) in the page's toolbox, while its document is the
  * one worked in: drawn there, in its component's tree. Its component calls `useDocument`. */
 export function ToolControls({ surfaceId, children }: { surfaceId: string; children: ReactNode }) {
@@ -92,7 +132,7 @@ export function ToolControls({ surfaceId, children }: { surfaceId: string; child
   const slot = useSyncExternalStore(pageTools.subscribe, () =>
     pageTools.current()?.panelId === panel ? pageTools.slot() : null,
   );
-  return slot ? createPortal(children, slot) : null;
+  return slot ? createPortal(<SameScope>{children}</SameScope>, slot) : null;
 }
 
 /** The dock's panel an element is in: a tab's own id, else its view's. */

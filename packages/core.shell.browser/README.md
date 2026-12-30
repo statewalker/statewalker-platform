@@ -6,7 +6,7 @@ The page of an application: its menus, tabs, dialogs, notifications and settings
 
 | Entry | What you use it for |
 | --- | --- |
-| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (a view's actions), `useViewState` and `useInstanceState` (what a view drawn again starts from), `useWorkedFile` (the file worked in, for a panel that follows it), `openFile` (opens a file in the tab last worked in, or in a new one, at a place of it: a page, a slide, rows, lines, a section), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens). `CopyValue`, a value with its Copy button. `openPicker`, the page's dialog to find one thing by typing, and `recentFiles`, the files last opened on this page |
+| `.` | `startPage(options)`, which starts the page. `pageRegistry`, the components views can use. Hooks for the fragments' own React components: `useT` (texts), `useModel` (a view's data), `runOn` (a view's actions), `useViewState` and `useInstanceState` (what a view drawn again starts from), `useWorkedFile` (the file worked in, for a panel that follows it), `usePanelTools` (the tools of a panel at the side, in the toolbox and the menu bar while it is in front), `openFile` (opens a file in the tab last worked in, or in a new one, at a place of it: a page, a slide, rows, lines, a section), `useContextMenu`, `useDrop` and `dragProps`, `useNarrow` and `useCoarse` (small and touch screens). `CopyValue`, a value with its Copy button. `openPicker`, the page's dialog to find one thing by typing, and `recentFiles`, the files last opened on this page |
 | `./connection` | How a page talks to its runtime, without React: `run`, `call`, `content`, `connect`, `narrow`, `servePageStorages` |
 | `./vault` | The user's vault for secrets, on the page's side: `createVault`, `unlockVault`, `seal`, `unseal`, and passkeys. It needs only Web Crypto, so it works outside a page too |
 | `./styles.css` | The page's styles, for the application's Tailwind stylesheet |
@@ -126,7 +126,7 @@ A view reaches the page as [A2UI](https://a2ui.org/) data. The page registry has
 
 - **The page holds no state of its own.** The runtime sends each view as data, and the page draws it and sends back what the user does. A reload, or a second tab, shows the same thing. Only the arrangement of the panels is kept in the browser.
 - **Three layers, one direction.** The shell uses the connection and the vault; the connection uses the vault; neither knows React. A command-line client can use the lower two.
-- **Fragments bring their own components.** A fragment's client half registers them in `pageRegistry` when the page loads it; views made of the standard components need none.
+- **Fragments bring their own components.** A fragment's client half registers them in `pageRegistry` when the page loads it; views made of the standard components need none. The half of a fragment installed while the application runs comes with its styles, which apply in that fragment's views alone.
 - **The runtime never sees the vault's password.** It stores sealed values and asks the page to open one.
 
 ## Test

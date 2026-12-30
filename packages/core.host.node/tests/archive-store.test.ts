@@ -14,6 +14,12 @@ import {
   type StoredArchive,
 } from "@statewalker/core.host";
 import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
+import {
+  archiveFile,
+  archiveFiles,
+  type BuiltArchive,
+  fragmentManifest,
+} from "@statewalker/core.sdk/archive";
 import { s } from "@statewalker/core.sdk/schema";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { expect, test, vi } from "vitest";
@@ -66,6 +72,55 @@ test("an archive is uploaded with its hashes checked, then listed and read by id
   const missing = structuredClone(v1);
   missing.files = {};
   await expect(app.call("uploadArchive", missing)).rejects.toThrow(new RegExp(file));
+  await app.host.close();
+}, 60_000);
+
+/** `archive`'s, of today's form: stable names, a manifest of version 1. */
+async function release(version: string, code: string): Promise<BuiltArchive> {
+  const runtime = await archiveFile("runtime", {
+    code,
+    imports: ["@statewalker/core.sdk"],
+    optional: [],
+  });
+  const facts = { id: ID, server: true };
+  return {
+    manifest: fragmentManifest({
+      pkg: { name: "@example/counted", version },
+      facts,
+      files: archiveFiles(facts, { runtime }),
+      versions: {},
+    }),
+    files: { "runtime.js": code },
+  };
+}
+
+test("an archive of today's form is stored beside one of the earlier form, which it upgrades", async () => {
+  const app = await testApplication([], { offered: [counted] });
+  const upload = async (a: unknown) =>
+    (await app.call("uploadArchive", a)) as { id: string; version: string; hash: string };
+  const before = await upload(v1);
+  await app.call("install", ID);
+  const made = await release("1.1.0", "export default { id: 'org.example.counted', v: 2 };");
+  const after = await upload(made);
+  expect(after).toMatchObject({ id: ID, version: "1.1.0" });
+  await app.call("upgradeFragment", ID, after.hash);
+  expect(await app.call("archives")).toEqual(
+    expect.arrayContaining([
+      { ...before, runtimes: [] },
+      { ...after, runtimes: [expect.anything()] },
+    ]),
+  );
+  // each keeps its form: the earlier one is answered as it was uploaded
+  const get = (hash: string) => app.host.api("store", "host", "get", "test", ID, hash);
+  expect(await get(before.hash)).toEqual(v1);
+  expect(await get(after.hash)).toMatchObject({ files: made.files });
+
+  // a manifest of a later version is refused; a field this host does not know is not
+  const with_ = (fields: object) => ({ ...made, manifest: { ...made.manifest, ...fields } });
+  await expect(upload(with_({ manifestVersion: 2 }))).rejects.toThrow(/version 2/);
+  expect(await upload(with_({ version: "1.2.0", mood: "good" }))).toMatchObject({
+    version: "1.2.0",
+  });
   await app.host.close();
 }, 60_000);
 

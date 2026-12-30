@@ -2,12 +2,13 @@
 // project, `params.user` its audience; its data read as that member (their path rules), and its
 // actions run as the member whose connection acts.
 
+import { readFileSync } from "node:fs";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { command, defineFragment } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { dialogsView, Workbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { historyView, ShowHistory, type Status } from "../src/api.js";
+import { Commit, historyView, ShowHistory, type Status } from "../src/api.js";
 import { RT, start } from "./app.js";
 import { folder, git, put } from "./cli.js";
 
@@ -46,7 +47,7 @@ test("a member's view: theirs alone, filled as them, its actions run as them", a
   expect(model.labels["changes.commit"]).toBe("Commit");
   expect((model.status as Status).entries.map((e) => e.path)).toEqual(["a.txt"]);
   expect(model.commits.map((c: Json) => c.message.trim())).toEqual(["first"]);
-  expect(model.branches).toEqual({ current: "main", branches: ["main"] });
+  expect(model.branches).toMatchObject({ current: "main", branches: ["main"] });
   // alice's connection is not served bob's view
   expect(aliceTab.model(surfaceId)).toBeUndefined();
 
@@ -58,7 +59,7 @@ test("a member's view: theirs alone, filled as them, its actions run as them", a
   ).toEqual(["a.txt", "secret/"]);
 
   // bob selects a.txt: its diff; bob's commit is refused (the project hides a path from him)
-  await bobTab.act(surfaceId, "select", { path: "a.txt" });
+  await bobTab.act(surfaceId, "show", { show: { selected: "a.txt" } });
   await bobTab.until(() => (bobTab.model(surfaceId) as Json)?.diff?.includes("+two"));
   await bobTab.act(surfaceId, "commit", { message: "by bob" });
   await bobTab.until(() => /may not change/.test((bobTab.model(surfaceId) as Json)?.error ?? ""));
@@ -152,4 +153,116 @@ test("a storage whose name has a percent sign is shown by its name", async () =>
     project: "a/50% off",
   });
   await tab.until(() => String((tab.model(surfaceId) as Json)?.title).endsWith(": 50% off"));
+});
+
+test("changes are staged and committed from the view, a commit's files and a file's history shown", async () => {
+  const dir = project();
+  const { h, alice, ok } = await start([onDisk(dir)]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "p" });
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => filled(m()));
+  await tab.act(surfaceId, "stage", { paths: ["a.txt"] });
+  await tab.until(() => m().status.entries.some((e: Json) => e.staged === "M"));
+  await tab.act(surfaceId, "commit", { message: "second", staged: true });
+  await tab.until(() => m().commits.length === 2);
+  expect(git(dir, "status", "--short").trim()).toBe("?? secret/");
+
+  await tab.act(surfaceId, "show", { show: { commit: m().commits[0].id } });
+  await tab.until(() => m().files?.length === 1);
+  expect(m().files).toEqual([{ path: "a.txt", change: "M" }]);
+
+  await tab.act(surfaceId, "commit", { message: "third" });
+  await tab.until(() => m().commits.length === 3);
+  await ok(alice, ShowHistory, { project: "p", path: "a.txt" });
+  await tab.until(() => m().path === "a.txt");
+  expect(m().commits.map((c: Json) => c.message.trim())).toEqual(["second", "first"]);
+  // told again, it stays on what it shows
+  await ok(alice, ShowHistory, { project: "p" });
+  expect(m().path).toBe("a.txt");
+});
+
+test("what is lost is asked for first, a branch with commits of its own too", async () => {
+  const dir = project();
+  const { h, alice, ok } = await start([onDisk(dir)]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "p" });
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => filled(m()));
+  /** Answers the dialog that opens. */
+  const answers = async (title: string, choice: string) => {
+    const dialog = () => (tab.model(dialogsView("alice")) as Json)?.dialog;
+    await tab.until(() => dialog()?.title === title);
+    await tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice });
+    await tab.until(() => dialog()?.title !== title);
+  };
+  const kept = tab.act(surfaceId, "discard", { paths: ["a.txt"] });
+  await answers("Discard the changes in a.txt?", "cancel");
+  await kept;
+  expect(git(dir, "status", "--short")).toContain(" M a.txt");
+  const gone = tab.act(surfaceId, "discard", { paths: ["a.txt"] });
+  await answers("Discard the changes in a.txt?", "yes");
+  await gone;
+  await tab.until(() => !m().status.entries.some((e: Json) => e.path === "a.txt"));
+
+  // one side of a conflict, whole, is asked for too: what was edited in the file goes
+  git(dir, "switch", "-q", "-c", "theirs");
+  put(dir, "a.txt", "theirs\n");
+  git(dir, "commit", "-q", "-am", "theirs");
+  git(dir, "switch", "-q", "main");
+  put(dir, "a.txt", "ours\n");
+  git(dir, "commit", "-q", "-am", "ours");
+  await tab.act(surfaceId, "merge", { name: "theirs" });
+  put(dir, "a.txt", "half resolved\n");
+  const undecided = tab.act(surfaceId, "resolve", { paths: ["a.txt"], side: "ours" });
+  await answers("Keep one side of a.txt?", "cancel");
+  await undecided;
+  expect(readFileSync(`${dir}/a.txt`, "utf8")).toBe("half resolved\n");
+  const decided = tab.act(surfaceId, "resolve", { paths: ["a.txt"], side: "ours" });
+  await answers("Keep one side of a.txt?", "yes");
+  await decided;
+  expect(readFileSync(`${dir}/a.txt`, "utf8")).toBe("ours\n");
+  await tab.act(surfaceId, "commit", { message: "merged", staged: true });
+  git(dir, "branch", "-q", "-D", "theirs");
+
+  git(dir, "switch", "-q", "-c", "side");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "side");
+  git(dir, "switch", "-q", "main");
+  const deleted = tab.act(surfaceId, "deleteBranch", { name: "side" });
+  await answers("Delete the branch side?", "yes");
+  await deleted;
+  await tab.until(() => m().branches.branches.length === 1);
+  expect(git(dir, "branch", "--list").trim()).toBe("* main");
+});
+
+test("what git does elsewhere has the view read again", async () => {
+  const { h, alice, ok } = await start([onDisk(project())]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "p" });
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => filled(m()));
+  const before = m().stale ?? 0;
+  await ok(alice, Commit, { project: "p", message: "elsewhere" });
+  await tab.until(() => m().stale > before);
+});
+
+test("a repository in a folder that is no project is shown in the panel that follows its member", async () => {
+  const dir = folder();
+  put(dir, "readme.md", "one\n");
+  put(dir, "site/a.txt", "one\n");
+  git(`${dir}/site`, "init", "-q", "-b", "main");
+  git(`${dir}/site`, "add", ".");
+  git(`${dir}/site`, "commit", "-q", "-m", "first");
+  const { h, alice, ok } = await start([onDisk(dir)]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, {});
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => m()?.repository === false);
+  const site = "resource://p/site";
+  // as the mark on its folder does
+  const shown = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: site, panel: true });
+  expect(shown.surfaceId).toBe(surfaceId);
+  await tab.until(() => m().project === site && m().repository === true);
+  await tab.act(surfaceId, "follow");
+  expect(m().project).toBe(site);
 });

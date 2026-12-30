@@ -27,6 +27,7 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { BELOW_FILE, FileContent } from "@statewalker/system.files/api";
+import { baseMayMove, newBase } from "@statewalker/system.files/baseline";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, MARKDOWN_NOTE, RecentNotes } from "./api.js";
 import { createRenderer, sectionOf } from "./render.js";
@@ -130,10 +131,14 @@ export const views = () => [
       object.data.uri = resource.uri;
       object.data.title = resource.path;
       // the rich-text editor's setting: whether a note's cells run as it opens
-      object.data.options = { cells: (await ctx.setting(RUN_CELLS)) === true ? "run" : "ask" };
+      object.data.options = {
+        base: newBase(),
+        cells: (await ctx.setting(RUN_CELLS)) === true ? "run" : "ask",
+      };
       object.data.status ??= "";
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
+    on: [baseMayMove],
     watches: watchesOwn,
     autosave: "save",
     slots: ({ fields, params }) => ({
@@ -148,6 +153,7 @@ export const views = () => [
         id: "body",
         component: MARKDOWN_EDITOR,
         text: bind("/text"),
+        base: bind("/options/base"),
         uri: object.params.uri,
         editLabel: bind("/labels/edit"),
         splitLabel: bind("/labels/split"),

@@ -14,7 +14,8 @@ What you write a fragment with. A fragment is a feature of an application (an ed
 | `./access` | Who may do what: roles, levels and path rules (`levelOf`, `pathAccess`, `redact`, `AuthError`) |
 | `./access/tokens` | Session tokens: issue, narrow and check them (`issueToken`, `attenuate`, `asAgent`, `authorize`) |
 | `./access/peer` | A host's signed word for a peer it has identified (`attestPeer`, `attestedPeer`) |
-| `./archive` | What an installable fragment's archive holds, and the recipe every tool that builds one follows (`readFragmentFacts`, `halfEntries`, `archiveHalf`, `archiveManifest`) |
+| `./archive` | What an installable fragment's archive holds, and the recipe every tool that builds one follows (`definitionFacts`, `archiveFiles`, `clientStyles`, `fragmentManifest`, `checkRelease`), and what a host reads of one (`readManifest`, `archiveOf`) |
+| `./fragment.schema.json` | The JSON Schema of an archive's `fragment.json` |
 | `./files` | The kinds of storage a host can open (`registerFilesBackend`, `openFiles`, `registerFilesWatcher`) |
 
 [The core.sdk reference](../../docs/reference/core.sdk.md) describes each of them.

@@ -5,8 +5,10 @@ import { defineFragment, provide } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { afterEach, expect, test, vi } from "vitest";
 import {
+  BaselineOf,
   FileActions,
   FileActionsFor,
+  FileBaseline,
   FileFields,
   type FileInfoSource,
   FileMarks,
@@ -212,4 +214,15 @@ test("a file's marks are told, for whoever sees it", async () => {
   expect(await run(FilesInfo, { uris: [A, B] })).toEqual({
     files: [{ uri: B, statuses: [], fields: [], marks: [mark] }],
   });
+});
+
+test("a file's base version is the first source's that has one", async () => {
+  const bases = (id: string, texts: Record<string, string>) =>
+    defineFragment({
+      id,
+      contributes: [provide(FileBaseline, { level: "workspace", create: () => says(texts) })],
+    });
+  const { run } = await runtime([bases("test.none", {}), bases("test.base", { [B]: "" })]);
+  expect(await run(BaselineOf, { uri: A })).toEqual({});
+  expect(await run(BaselineOf, { uri: B })).toEqual({ text: "" });
 });
