@@ -5,6 +5,7 @@
 import type { JsonSchema } from "@statewalker/core.sdk";
 import type { ModelApi } from "@statewalker/system.agents/api";
 import { askData } from "@statewalker/system.agents/data";
+import { ID } from "./api.js";
 import type { Proposed, Topic } from "./contents.js";
 import type { Computed, Fact, Statement, Written } from "./page.js";
 
@@ -62,7 +63,7 @@ const ask = (
         schema: input,
         accepts: object({ [first]: { type: "array" } }),
       },
-      { caller },
+      { caller, for: ID },
     ),
   );
 };
