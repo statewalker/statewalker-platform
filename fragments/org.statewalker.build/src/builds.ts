@@ -69,6 +69,9 @@ const deferred = (): Deferred => {
   return { promise, resolve };
 };
 
+/** How many times a build that was asked for goes on after changes ended its run. */
+const RESUMED = 20;
+
 /** The job that runs an entry's build now: its id once started, whether its `begin` synced the
  * sources (a submission after that waits for the next job), and its end. */
 interface Run {
@@ -96,6 +99,8 @@ interface Entry {
   opening?: Promise<unknown>;
   /** What to sync before the next run: every file, or these paths. */
   dirty: Set<string> | "all";
+  /** The project changed since the run began, and it is one that ends then (`BuilderSpec.last`). */
+  outdated?: boolean;
   problems: Problem[];
   /** Sources left out because their path rules are narrower than the output folder's. */
   excluded: Set<string>;
@@ -402,6 +407,7 @@ export class Builds {
               builder: spec.id,
               title: spec.title ?? spec.id,
               state: "idle",
+              ...(spec.last ? { last: true } : {}),
               problems: 0,
               errors: 0,
               output: outputUriOf(project) ?? "",
@@ -481,37 +487,61 @@ export class Builds {
       for (const [uri, { project }] of touched)
         if (!(await this.owns(project))) touched.delete(uri);
     const runs: Promise<unknown>[] = [];
-    for (const { project, paths } of touched.values())
-      for (const entry of this.entriesOf([project])) {
+    for (const { project, paths } of touched.values()) {
+      const entries = this.entriesOf([project]);
+      for (const entry of entries) {
         if (entry.dirty !== "all") {
           // the whole project when its root changed (a mount re-read)
           if (paths.has("")) entry.dirty = "all";
           else for (const p of paths) entry.dirty.add(p);
         }
+        if (entry.spec.last) entry.outdated = true;
         freed.delete(entry);
-        runs.push(this.#submit(entry).catch(() => {}));
       }
+      runs.push(this.#inOrder(entries, (entry) => this.#submit(entry).catch(() => {})));
+    }
     // the run looks at its kept outputs again (#411)
     for (const entry of freed) runs.push(this.#submit(entry).catch(() => {}));
     await Promise.all(runs);
+  }
+
+  /** Builds a project's entries, those that judge the others (`BuilderSpec.last`) after them, and
+   * only if none of the others failed: it says why, and the next change builds again. A run of
+   * theirs that this change ended waits for nothing then: it is no longer queued. */
+  async #inOrder(entries: Entry[], build: (entry: Entry) => Promise<unknown>): Promise<void> {
+    const first = entries.filter((e) => !e.spec.last);
+    const last = entries.filter((e) => e.spec.last);
+    await Promise.all(first.map(build));
+    if (!first.some((e) => e.info.state === "failed")) await Promise.all(last.map(build));
+    else {
+      await Promise.all(last.map((e) => e.run?.done.promise));
+      const waiting = last.filter((e) => e.info.state === "queued" && !e.run);
+      for (const e of waiting) e.info.state = "idle";
+      if (waiting.length) this.#notifyViews();
+    }
   }
 
   /** Builds the entries now, as jobs of the caller `jobs` acts for (none: the runtime's own);
    * `full` runs every task again. Resolves with their infos once their jobs end. */
   async build(entries: Entry[], full = false, jobs?: BuildJobsApi): Promise<BuildInfo[]> {
     this.activate();
-    await Promise.all(
-      entries.map(async (entry) => {
-        if (full) {
-          await entry.opening;
-          entry.dirty = "all";
-          entry.version = undefined; // opened again: every task invalidated
-          entry.engine = undefined;
-          await this.#forget(entry);
-        }
-        await this.#submit(entry, jobs);
-      }),
-    );
+    const byProject = new Map<string, Entry[]>();
+    for (const entry of entries)
+      byProject.set(entry.project.uri, [...(byProject.get(entry.project.uri) ?? []), entry]);
+    const build = async (entry: Entry) => {
+      if (full) {
+        await entry.opening;
+        entry.dirty = "all";
+        entry.version = undefined; // opened again: every task invalidated
+        entry.engine = undefined;
+        await this.#forget(entry);
+      }
+      await this.#submit(entry, jobs);
+      // a change ended the run (`BuilderSpec.last`): asked for, it goes on over the newer sources,
+      // for as many changes as a person makes meanwhile, not without end
+      for (let i = 0; i < RESUMED && entry.outdated; i++) await this.#submit(entry, jobs);
+    };
+    await Promise.all([...byProject.values()].map((own) => this.#inOrder(own, build)));
     return entries.map((e) => ({ ...e.info }));
   }
 
@@ -861,6 +891,7 @@ export class Builds {
         }
       if (freed) for (const def of this.#defs.get(entry.key) ?? []) await engine.invalidate(def);
       const dirty = entry.dirty;
+      entry.outdated = false;
       if (dirty !== "all") for (const p of entry.excluded) dirty.add(p);
       else entry.excluded.clear();
       entry.dirty = new Set();
@@ -883,7 +914,9 @@ export class Builds {
    * to the change stream at once. Done when nothing is left, or the build failed. */
   async task(job: string, params: BuildParams, caller?: string): Promise<TaskDone> {
     const entry = await this.#stepEntry(job, params);
-    if (!entry || entry.failure) return { done: true, tasks: [], count: 0, queued: 0 };
+    // outdated: what is left runs in the next one, which the change asked for
+    if (!entry || entry.failure || entry.outdated)
+      return { done: true, tasks: [], count: 0, queued: 0 };
     return this.#as(entry, caller, () => this.#task(entry));
   }
 
@@ -937,7 +970,7 @@ export class Builds {
         ...this.#keptOut(entry),
       ];
       this.#count(entry);
-      entry.info.state = entry.info.errors ? "failed" : "ok";
+      entry.info.state = entry.outdated ? "queued" : entry.info.errors ? "failed" : "ok";
     } catch (e) {
       this.#fail(entry, e);
     }
@@ -1219,15 +1252,24 @@ export class Builds {
       .then((t) => {
         const told = this.#failed.get(key) ?? new Set<string>();
         this.#failed.set(key, told);
+        const { last } = entry.spec;
         const failedText = (count: number) =>
-          count
+          count && last
             ? t(
-                "notify.failed",
-                count === 1 ? NOTICES["notify.failed.one"] : NOTICES["notify.failed.other"],
+                "notify.found",
+                count === 1 ? NOTICES["notify.found.one"] : NOTICES["notify.found.other"],
                 { builder, count },
               )
-            : t("notify.failed", NOTICES["notify.failed"], { builder });
-        const okText = t("notify.ok", NOTICES["notify.ok"], { builder });
+            : count
+              ? t(
+                  "notify.failed",
+                  count === 1 ? NOTICES["notify.failed.one"] : NOTICES["notify.failed.other"],
+                  { builder, count },
+                )
+              : t("notify.failed", NOTICES["notify.failed"], { builder });
+        const okText = last
+          ? t("notify.none", NOTICES["notify.none"], { builder })
+          : t("notify.ok", NOTICES["notify.ok"], { builder });
         const failing = new Set<string>();
         ws.require(Workbench).notify(
           "error",

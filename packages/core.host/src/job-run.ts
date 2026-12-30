@@ -36,6 +36,9 @@ export function progressOf(p: JobProgress | undefined): JobProgress | undefined 
 /** How often a running step asks whether its job was cancelled (ms). */
 export const JOB_POLL = 250;
 
+/** How long to wait before a report that failed is sent again (ms), each time. */
+const REPORT_AGAIN = [200, 1000, 3000];
+
 /** What a step whose job was cancelled before it ran (or while it ran, when it threw) stores as
  * its result: the run throws `JobCancelled` there, now and when replayed. */
 const CANCELLED = { "statewalker.job": "cancelled" };
@@ -51,6 +54,22 @@ const isEngineAbort = (e: unknown) =>
   (e as Error | undefined)?.name === "WorkflowAbortedError" ||
   String((e as Error | undefined)?.message).startsWith("WorkflowAbortedError");
 
+/** `report` that is sent again when it fails: it runs in no step, so the engine does not repeat it,
+ * and the instance may just be starting anew. A log line whose answer was lost is then there twice. */
+const persistent =
+  (report: (r: JobReport) => Promise<{ cancelled: boolean }>) =>
+  async (r: JobReport): Promise<{ cancelled: boolean }> => {
+    for (const wait of REPORT_AGAIN) {
+      try {
+        return await report(r);
+      } catch (e) {
+        if (isEngineAbort(e)) throw e;
+        await new Promise((done) => setTimeout(done, wait));
+      }
+    }
+    return report(r);
+  };
+
 const messageOf = (e: unknown) => String((e as Error | undefined)?.message ?? e);
 
 /** Runs `run` as job `id`: its `job` handle (progress, log, the cancel's signal) and its steps,
@@ -63,8 +82,9 @@ export async function jobRun(
 ): Promise<unknown> {
   const controller = new AbortController();
   const { signal } = controller;
-  const send = async (r: JobReport) => {
-    const { cancelled } = await report(r);
+  const reported = persistent(report);
+  const send = async (r: JobReport, by = reported) => {
+    const { cancelled } = await by(r);
     if (cancelled && !signal.aborted) controller.abort(new JobCancelled(id));
   };
   const job: JobHandle = {
@@ -106,7 +126,7 @@ export async function jobRun(
       const fn = (b ?? a) as () => Promise<T>;
       const body = async () => {
         if (signal.aborted) return CANCELLED as T;
-        const timer = setInterval(() => void send({}).catch(() => {}), JOB_POLL);
+        const timer = setInterval(() => void send({}, report).catch(() => {}), JOB_POLL);
         try {
           return await fn();
         } catch (e) {
@@ -141,10 +161,10 @@ export async function jobRun(
       (e as Error)?.name === "JobCancelled" ||
       String((e as Error)?.message).startsWith("JobCancelled")
     ) {
-      await report({ status: "cancelled" }).catch(() => {});
+      await reported({ status: "cancelled" }).catch(() => {});
       throw e;
     }
-    await report({ status: "errored", error: messageOf(e) }).catch(() => {});
+    await reported({ status: "errored", error: messageOf(e) }).catch(() => {});
     throw e;
   }
 }

@@ -29,6 +29,10 @@ export const NOTICES = {
   "notify.failed": "{builder}: the build failed",
   "notify.failed.one": "{builder}: the build failed (1 error)",
   "notify.failed.other": "{builder}: the build failed ({count} errors)",
+  // a builder that judges the others (tests)
+  "notify.found.one": "{builder}: 1 problem",
+  "notify.found.other": "{builder}: {count} problems",
+  "notify.none": "{builder}: no problems",
   "notify.ok": "{builder}: the build succeeded",
   "notify.problems": "Problems",
   // a build's job, as the Jobs views list it: `{project}` its name, `{builder}` its title
