@@ -262,6 +262,35 @@ test("it searches three times at most, never twice for the same, and then has to
   expect(same.asked).toHaveLength(2);
 });
 
+test("other words find another part of a long section it has read a part of", async () => {
+  const p = await provider(({ messages }) =>
+    JSON.stringify(messages[0]).includes("0.42 euro")
+      ? { content: "0.42 euro [[/rules.md#rules]]." }
+      : searching("reimbursement mileage"),
+  );
+  const { run } = await setup();
+  const long = Array.from({ length: 900 }, (_, i) => `Rule ${i} of the office.`).join("\n");
+  await run(WriteFile, {
+    uri: "resource://notes/guide/rules.md",
+    text: `# Rules\nA private vehicle is parked behind.\n${long}\nThe reimbursement of mileage is 0.42 euro.`,
+  });
+  await choose(run, p.base);
+  const answer = await run(Ask, { question: "private vehicle" });
+  expect(answer.text).toBe("0.42 euro [[/rules.md#rules]].");
+  expect(answer.citations).toHaveLength(1);
+});
+
+test("what the model says beside a search it made before is not its answer", async () => {
+  const p = await provider(({ tools }) =>
+    tools?.length
+      ? { content: "Let me search the documents again.", ...searching("sky") }
+      : { content: "The documents do not say." },
+  );
+  const { run } = await setup();
+  await choose(run, p.base);
+  expect((await run(Ask, { question: "kubernetes" })).text).toBe("The documents do not say.");
+});
+
 test("a search of the wikis gives the sections' texts, cut to the size asked for", async () => {
   const { run } = await setup();
   const long = Array.from({ length: 200 }, (_, i) => `Line ${i} of the log.`).join("\n");

@@ -78,7 +78,8 @@ function searchesOf(calls: ModelStepAnswer["toolCalls"], made: ReadonlySet<strin
   return [...new Set(asked)].filter((w) => w && !made.has(w)).slice(0, WORDS);
 }
 
-/** What several searches found, the best of each first, without what was found before. */
+/** What several searches found, the best of each first, without the texts found before: a long section
+ * found again gives another part of itself, where the new words are. */
 async function more(
   ctx: Ctx,
   words: readonly string[],
@@ -88,13 +89,11 @@ async function more(
   const limit = Math.ceil(SOURCES / words.length);
   const size = Math.floor(SOURCES_SIZE / words.length);
   const lists = await Promise.all(words.map((w) => find(ctx, w, wiki, limit, size)));
-  const known = new Set(before.map((s) => s.cite));
   const found: Source[] = [];
   for (let i = 0; i < limit; i++)
     for (const s of lists.flatMap((list) => list[i] ?? [])) {
-      if (known.has(s.cite)) continue;
-      known.add(s.cite);
-      found.push(s);
+      const known = [...before, ...found].some((k) => k.cite === s.cite && k.text.includes(s.text));
+      if (!known) found.push(s);
     }
   return found;
 }
@@ -184,7 +183,8 @@ export async function ask(
       .catch((e) => fail(Ask, "unavailable", { reason: String(e?.message ?? e) }));
     const words = last ? [] : searchesOf(answer.toolCalls, made);
     const text = String(answer.text ?? "");
-    if (!words.length && (text || last || !answer.toolCalls?.length)) {
+    // a text beside a call says that it will search: it is no answer
+    if (last || !answer.toolCalls?.length) {
       if (!found.length) return nothing();
       return { ...base, ...verify(text, found), mode: "model" };
     }
