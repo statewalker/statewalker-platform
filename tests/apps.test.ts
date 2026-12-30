@@ -100,8 +100,9 @@ describe("every application is a folder of configuration, hosts and tests", () =
       // its definition: the applications, the catalog, the package and its tools' configuration
       /^(application|catalog)\.ts$/,
       /^(package\.json|tsconfig\.json|vitest\.config\.ts|wrangler\.jsonc|README\.md|\.gitignore)$/,
-      // the Worker per host, and the storage backends it enables
-      /^src\/hosts\/(entry-[a-z]+|backends)\.ts$/,
+      // the Worker per host, the storage backends it enables, and what a fragment's server part
+      // needs of its host, by the fragment's id (statewalker-root#1147)
+      /^src\/hosts\/(entry-[a-z]+|backends|(system|org\.statewalker)\.[a-z0-9-]+)\.ts$/,
       // the page: its entry, styles, HTML and CellB's worker host
       /^web\/(index\.html|main\.tsx|styles\.css|cellb-host\.ts)$/,
       // the page's own assets: its brand's logo, favicon and fonts (statewalker-root#915)
