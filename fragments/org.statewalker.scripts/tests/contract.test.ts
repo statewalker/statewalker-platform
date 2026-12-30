@@ -3,6 +3,7 @@
 
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
+import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
@@ -12,24 +13,32 @@ const commands = Object.values(api).filter(
   (v) => typeof v === "object" && (v as { kind?: unknown }).kind === "command",
 ) as { id: string; access?: string; expose?: unknown }[];
 
-test("the fragment is its api's ID; every command is under it, none for agents yet", () => {
+test("the fragment is its api's ID; every command is under it; which ones agents have", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands).toHaveLength(27);
-  for (const c of commands) {
-    expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
-    // statewalker/statewalker-root#1153
-    expect(c.expose, c.id).toBeUndefined();
-  }
+  expect(commands).toHaveLength(30);
+  for (const c of commands) expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
+  // a person's alone: the grant, the variables, erasing all data, and what a view does
+  const people = commands.filter((c) => !c.expose).map((c) => c.id.slice(api.ID.length + 1));
+  expect(people.sort()).toEqual(
+    [
+      ...["set-grant", "set-variable", "remove-variable", "erase-data", "resume"],
+      ...["run-file", "show", "show-data", "show-access"],
+    ].sort(),
+  );
+  for (const c of commands) if (c.expose) expect(c.expose, c.id).toEqual(["agent", "mcp"]);
+  expect(api.SetSchedule.tags).toContain(ASK_FIRST);
   expect(api.RunScript.access).toBe("write");
   expect(api.StopRun.access).toBe("write");
-  // an administrator's alone, and no agent's: none is exposed
+  // an administrator's alone
   expect(api.SetGrant.access).toBe("admin");
   // reading the data and changing it are two commands
   expect(api.QueryData.access).toBe("read");
   for (const c of [
     api.ChangeData,
     api.DeleteBlob,
+    api.CopyData,
     api.EraseData,
+    api.NewProject,
     api.UseVersion,
     api.SetDeploy,
     api.SetPage,
@@ -57,12 +66,15 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "adapter",
     "adapter",
     "adapter",
+    "adapter",
+    "adapter",
+    "adapter",
     ...commands.map(() => "command"),
     "viewType",
     "viewType",
     "viewType",
     "settingsGroup",
-    "setting",
+    ...["setting", "setting", "setting", "setting"],
   ]);
   expect(Object.keys(fragment.server ?? {}).sort()).toEqual(
     [
@@ -72,8 +84,10 @@ test("the runtime half stands alone; the package pairs it with its server part",
       ...["alarm", "follow", "told", "turn"],
       ...["resume", "resumeNow", "toldWaiting"],
       ...["grant", "setGrant", "variables", "setVariable", "removeVariable"],
-      // the data instance's, and the main one's to erase it
-      ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "eraseOf"],
+      // the data instance's
+      ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "tablesOf"],
+      // the main one's, over the others
+      ...["eraseOf", "copyOf", "keyOf", "moved", "used"],
       ...["export", "import"],
     ].sort(),
   );

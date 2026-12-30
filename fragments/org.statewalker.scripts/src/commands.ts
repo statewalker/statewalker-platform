@@ -24,6 +24,7 @@ import { Workbench } from "@statewalker/system.workbench/api";
 import { showAccess } from "./access-view.js";
 import {
   ChangeData,
+  CopyData,
   DeleteBlob,
   EraseData,
   ID,
@@ -32,9 +33,11 @@ import {
   ListScripts,
   ListVariables,
   ListVersions,
+  NewProject,
   QueryData,
   ReadBlob,
   ReadGrant,
+  ReadGuide,
   ReadRun,
   RemoveSchedule,
   RemoveVariable,
@@ -56,8 +59,10 @@ import {
 } from "./api.js";
 import { lookForCommit } from "./commits.js";
 import { showData } from "./data-view.js";
-import { followSchedules, seconds } from "./following.js";
+import { followSchedules, limits } from "./following.js";
 import { folderOf, type ScriptGrant } from "./grant.js";
+import { GUIDE } from "./guide.js";
+import { newProject } from "./new-project.js";
 import { pageOf, withPage } from "./page.js";
 import { offeredCommands, secretKey } from "./platform.js";
 import { nextRun, withSchedule } from "./schedules.js";
@@ -122,7 +127,8 @@ type OnData =
   | typeof ChangeData
   | typeof ReadBlob
   | typeof DeleteBlob
-  | typeof EraseData;
+  | typeof EraseData
+  | typeof CopyData;
 
 /** The data a command works on: whoever sees the project reads what its scripts keep. */
 async function dataOf(ctx: Ctx, token: OnData, name?: string) {
@@ -151,7 +157,7 @@ export async function start(ctx: Ctx, name: string | undefined, file: string, in
   mayWrite(ctx, project.uri);
   if (!sees({ file })) return fail(RunScript, "no-script", { file });
   const json = input === undefined ? undefined : JSON.stringify(input);
-  const started = await scripts.start(file, json, await seconds(ctx));
+  const started = await scripts.start(file, json, await limits(ctx));
   if (!isFailed(started)) return { project, scripts, run: started };
   const { code } = started["~failed"];
   if (code === "not-built" || code === "not-used")
@@ -346,6 +352,10 @@ export const commands = (): Contribution[] => [
     },
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
   ),
+  command(NewProject, newProject, {
+    menu: [{ menu: "file", group: "new", order: 5, icon: "square-terminal" }],
+  }),
+  command(ReadGuide, async () => ({ guide: GUIDE })),
   command(ListVariables, async (ctx, { project }) => {
     const { scripts } = await scriptsOf(ctx, ListVariables, project);
     return { variables: await scripts.variables() };
@@ -356,7 +366,7 @@ export const commands = (): Contribution[] => [
     mayWrite(ctx, project.uri);
     const had = (await scripts.variables()).find((v) => v.name === given.name);
     const secret = given.secret ?? had?.secret ?? false;
-    const key = await secretKey(project.uri, given.name);
+    const key = await secretKey(ctx, project.uri, given.name);
     // the vault refuses anyone but the owner
     if (secret)
       try {
@@ -375,7 +385,8 @@ export const commands = (): Contribution[] => [
     mayWrite(ctx, project.uri);
     const had = (await scripts.variables()).find((v) => v.name === variable);
     if (!had) return fail(RemoveVariable, "no-variable", { name: variable });
-    if (had.secret) await ctx.get(Vault).remove(await secretKey(project.uri, variable), as(ctx));
+    if (had.secret)
+      await ctx.get(Vault).remove(await secretKey(ctx, project.uri, variable), as(ctx));
     await scripts.removeVariable(variable);
     return {};
   }),
@@ -447,6 +458,16 @@ export const commands = (): Contribution[] => [
     const { project } = await dataOf(ctx, EraseData, name);
     await ctx.get(Scripts).erase(project.uri);
     return {};
+  }),
+  command(CopyData, async (ctx, { project: name, from }) => {
+    const source = await chosen(ctx, from);
+    if (!source) return fail(CopyData, "not-found", { project: from });
+    const { project, data } = await dataOf(ctx, CopyData, name);
+    const kept = async () => ({ tables: await data.tables(), blobs: await data.blobs() });
+    const now = await kept();
+    if (now.tables.length || now.blobs.length) return fail(CopyData, "has-data", {});
+    await ctx.get(Scripts).copy(source.uri, project.uri);
+    return kept();
   }),
   command(
     ShowData,

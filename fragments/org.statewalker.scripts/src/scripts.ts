@@ -3,7 +3,7 @@
 
 import { adapterToken, type ProjectManifest } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { type Deploy, ID, type ScriptsState, type ScriptsVersion } from "./api.js";
+import { type Deploy, ID, type Limits, type ScriptsState, type ScriptsVersion } from "./api.js";
 import type { BuildScripts } from "./pipeline.js";
 import type { Trigger } from "./schedules.js";
 
@@ -17,7 +17,8 @@ export const ANSWERING = "page";
 export const ACTING = "act";
 export const SECRETS = "secrets";
 
-/** The key of the instance that holds the scripts of the project whose folder is `uri`. */
+/** The key of the instance that holds the scripts of the project whose folder is `uri`, unless the
+ * project was moved there (server.ts `keyOf`). */
 export async function projectKey(uri: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(uri));
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -36,13 +37,21 @@ export function deployOf(manifest: ProjectManifest | undefined): Deploy {
 
 /** The build's side: no command reaches it. */
 export interface BuildingApi {
+  /** The key of the project's instance: it stays when its folder is moved. */
+  key(uri: string): Promise<string>;
+  /** The folders that were at `from` are at `to`, and so are `projects` in them: the instances of
+   * all projects known there go with them. */
+  moved(
+    folders: { from: string; to: string }[],
+    projects: { from: string; to: string }[],
+  ): Promise<void>;
   /** Where the engines keep their state. */
   storage: FilesApi;
   /** Builds the scripts of the project whose folder is `uri`. */
   build(uri: string, deploy: () => Promise<Deploy>): BuildScripts;
   /** What it built last, and that it was from the files of `commit`. */
   versions(uri: string): Promise<ScriptsVersion[]>;
-  follow(uri: string, now: { triggers: Trigger[]; seconds: number }): Promise<void>;
+  follow(uri: string, now: { triggers: Trigger[]; limits: Limits }): Promise<void>;
   told(uri: string, file: string): Promise<void>;
   /** Waits for a run's end, which keeps its instance awake. */
   wait(uri: string, run: string): Promise<unknown>;

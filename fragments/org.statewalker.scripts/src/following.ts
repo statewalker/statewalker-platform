@@ -16,8 +16,9 @@ import { PageChanged } from "@statewalker/fragment.preview/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
-  DEFAULT_SECONDS,
+  DEFAULT_LIMITS,
   ID,
+  type Limits,
   ResumeRuns,
   RunsWait,
   ScheduleFailing,
@@ -37,10 +38,19 @@ import { TEXTS } from "./texts.js";
 
 const buildingOf = (workspace: Workspace) => workspace.requireFor(Building, undefined);
 
-/** How long a run may take, as the setting says. */
-export async function seconds(ctx: Ctx): Promise<number> {
-  const set = Number(await ctx.setting("seconds"));
-  return set > 0 ? set : DEFAULT_SECONDS;
+/** The limits of the runs, as the settings say. */
+export async function limits(ctx: Ctx): Promise<Limits> {
+  const of = async (key: keyof Limits) => {
+    const set = Number(await ctx.setting(key));
+    return set > 0 ? set : DEFAULT_LIMITS[key];
+  };
+  const [seconds, lines, days, minutes] = await Promise.all([
+    of("seconds"),
+    of("lines"),
+    of("days"),
+    of("minutes"),
+  ]);
+  return { seconds, lines, days, minutes };
 }
 
 /** What the project at `uri` has now; no schedule when it is gone, or is no project of scripts.
@@ -51,7 +61,7 @@ async function now(ctx: Ctx, uri: string): Promise<Followed> {
   const project = there ? await workspace.requireFor(Projects, undefined).of(uri) : undefined;
   if (project?.damaged) throw new Error(`The manifest of ${uri} is damaged`);
   const own = project?.uri === uri && project.natures.includes(ID) ? project : undefined;
-  return { triggers: schedulesOf(own?.manifest), seconds: await seconds(ctx) };
+  return { triggers: schedulesOf(own?.manifest), limits: await limits(ctx) };
 }
 
 /** Tells the project's instance its schedules. */
@@ -78,7 +88,10 @@ export async function answerAsked(op: string, args: unknown[]): Promise<unknown>
     const [, , names, quick] = args as [string, string, string[], boolean];
     return secretsOf(ctx, uri, names, quick);
   }
-  return op === ANSWERING ? answering(ctx, uri) : now(ctx, uri);
+  if (op === ANSWERING) return answering(ctx, uri);
+  // an instance left behind by a project that is gone has no schedule of the one there now
+  const its = (await buildingOf(ctx.workspace).key(uri)) === args[2];
+  return its ? now(ctx, uri) : { triggers: [], limits: await limits(ctx) };
 }
 
 type Failing = typeof ScheduleFailing extends ChangeToken<infer T> ? T : never;

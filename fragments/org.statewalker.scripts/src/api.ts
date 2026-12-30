@@ -6,20 +6,31 @@
 
 import type { Failed } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ScriptGrant } from "./grant.js";
 
 export const ID = "org.statewalker.scripts";
 const { command, adapter, change, viewObject } = declare(ID);
 
-/** How long a run may take when the setting says nothing, in seconds. */
-export const DEFAULT_SECONDS = 60;
-/** The lines of one run's log that are kept; the others are counted. */
-export const MAX_LINES = 1000;
+/** The limits of the runs, each a setting of the runtime. */
+export interface Limits {
+  /** How long a run may take, in seconds. */
+  seconds: number;
+  /** The lines of one run's log that are kept; the others are counted. */
+  lines: number;
+  /** How long runs are kept, in days. */
+  days: number;
+  /** The least time between two scheduled runs of a script, in minutes. */
+  minutes: number;
+}
+export const DEFAULT_LIMITS: Limits = { seconds: 60, lines: 1000, days: 10, minutes: 1 };
 /** The longest line of a log and the longest answer that are kept, in characters. */
 export const MAX_LINE = 4000;
 export const MAX_ANSWER = 200_000;
-/** How long runs are kept, in days, and how many versions of a project's scripts. */
-export const KEPT_DAYS = 10;
+/** The most lines a log may keep, whatever its setting, and the most characters. */
+export const MOST_LINES = 5000;
+export const MAX_LOG = 5_000_000;
+/** How many versions of a project's scripts are kept. */
 export const KEPT_VERSIONS = 20;
 /** The most runs `ListRuns` answers. */
 export const MAX_RUNS = 200;
@@ -92,6 +103,10 @@ export interface ScriptBlobs {
 
 const Count = s.integer({ minimum: 0 });
 
+/** What agents have too, here and over MCP. Not theirs: the grant, the variables, erasing all data,
+ * and what opens a view. */
+const tools = { expose: ["agent", "mcp"] as const };
+
 /** Whether scripts run on this host: `off`, a server where they could read its files and its
  * environment, until its operator turns them on; `none`, a host that loads no Worker (plain Node). */
 const HostSchema = s.enum(["on", "off", "none"]);
@@ -124,6 +139,8 @@ const runFields = {
   ended: s.optional(s.number()),
   /** Who ran it, or turned on the schedule that did. */
   by: s.optional(s.string()),
+  /** The agent who ran it for them. */
+  agent: s.optional(s.string()),
   /** Whether a schedule ran it. */
   scheduled: s.optional(s.boolean()),
   /** The request it answered ("GET /notes?page=2"). */
@@ -201,10 +218,12 @@ export type Schedule = Infer<typeof ScheduleSchema>;
 /** The scripts of a project, each with its last run, and whether they run on this host. */
 export const ListScripts = command("list", {
   title: "Scripts: List",
-  description: "Lists the scripts of a project, each with its last run.",
+  description:
+    "Lists the scripts of a project, each with its last run, its schedules and its page.",
   categories: ["Scripts"],
   tags: ["scripts.inspect"],
   access: "read",
+  ...tools,
   input: { project },
   output: s.object({
     project: s.string({ description: "The project's folder" }),
@@ -230,6 +249,7 @@ export const RunScript = command("run", {
   categories: ["Scripts"],
   tags: ["scripts.run"],
   access: "write",
+  ...tools,
   input: {
     project,
     file,
@@ -286,6 +306,7 @@ export const ListRuns = command("runs", {
   categories: ["Scripts"],
   tags: ["scripts.inspect"],
   access: "read",
+  ...tools,
   input: {
     project,
     file: s.optional(file),
@@ -304,6 +325,7 @@ export const ReadRun = command("read-run", {
   categories: ["Scripts"],
   tags: ["scripts.inspect"],
   access: "read",
+  ...tools,
   input: { project, run },
   output: RunDetailsSchema,
   errors: { "not-found": notFound, "no-run": noRun },
@@ -316,6 +338,7 @@ export const StopRun = command("stop", {
   categories: ["Scripts"],
   tags: ["scripts.run"],
   access: "write",
+  ...tools,
   input: { project, run },
   output: RunDetailsSchema,
   errors: { "not-found": notFound, "no-run": noRun },
@@ -349,6 +372,7 @@ export const ListVersions = command("versions", {
   categories: ["Scripts"],
   tags: ["scripts.inspect"],
   access: "read",
+  ...tools,
   input: { project },
   output: s.object({ deploy: DeploySchema, versions: s.array(VersionSchema) }),
   errors: { "not-found": notFound },
@@ -363,6 +387,7 @@ export const UseVersion = command("use-version", {
   categories: ["Scripts"],
   tags: ["scripts.run"],
   access: "write",
+  ...tools,
   input: {
     project,
     version: s.optional(
@@ -387,6 +412,7 @@ export const SetDeploy = command("set-deploy", {
   categories: ["Scripts"],
   tags: ["scripts.run"],
   access: "write",
+  ...tools,
   input: { project, deploy: DeploySchema },
   output: s.object({ deploy: DeploySchema }),
   errors: {
@@ -406,8 +432,9 @@ export const SetSchedule = command("set-schedule", {
   description:
     'Runs a script by itself every so often ("15 minutes") or by a cron expression in a time zone, or pauses its schedule.',
   categories: ["Scripts"],
-  tags: ["scripts.run"],
+  tags: ["scripts.run", ASK_FIRST],
   access: "write",
+  ...tools,
   input: {
     project,
     file,
@@ -443,6 +470,7 @@ export const RemoveSchedule = command("remove-schedule", {
   categories: ["Scripts"],
   tags: ["scripts.run"],
   access: "write",
+  ...tools,
   input: { project, file },
   output: s.object({}),
   errors: { "not-found": notFound, "no-schedule": noSchedule, "bad-manifest": badManifest },
@@ -457,6 +485,7 @@ export const SetPage = command("set-page", {
   categories: ["Scripts"],
   tags: ["scripts.run"],
   access: "write",
+  ...tools,
   input: {
     project,
     file,
@@ -467,6 +496,56 @@ export const SetPage = command("set-page", {
     "not-found": notFound,
     "no-script": s.object({ file: s.string() }, { description: 'No script "{file}"' }),
     "bad-manifest": badManifest,
+  },
+});
+
+/** How a script is written: what an agent reads before it writes one. */
+export const ReadGuide = command("guide", {
+  title: "Scripts: How to Write One",
+  description:
+    "Tells how a script is written, built, run and corrected, and what it can use. To be read before writing one.",
+  categories: ["Scripts"],
+  tags: ["scripts.inspect"],
+  keywords: ["automation", "schedule", "cron", "code", "webhook", "page", "help"],
+  access: "read",
+  ...tools,
+  input: {},
+  output: s.object({ guide: s.string({ description: "Markdown" }) }),
+});
+
+/** Makes a project of scripts that runs: a page, a script with a schedule and the table they share. */
+export const NewProject = command("new-project", {
+  title: "New Scripts Project…",
+  description:
+    "Makes a project of scripts from a template: a page, a script with a schedule (paused) and the table they share. The name is asked for when it is not given.",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  keywords: ["create", "template", "sample", "example", "start"],
+  access: "write",
+  ...tools,
+  input: {
+    uri: s.optional(
+      s.string({
+        maxLength: 2048,
+        description:
+          "The folder it is made in (resource://<storage>/<path>); by default the one in view",
+      }),
+    ),
+    name: s.optional(
+      s.string({
+        maxLength: 200,
+        description: "The project's name, and its folder's; asked in a dialog when absent",
+      }),
+    ),
+  },
+  output: s.union([
+    s.object({ project: s.string({ description: "The project's folder" }) }),
+    s.object({ cancelled: s.boolean() }),
+  ]),
+  errors: {
+    "not-a-name": s.object({ name: s.string() }, { description: 'Not a name: "{name}"' }),
+    exists: s.object({ uri: s.string() }, { description: "{uri} exists already" }),
+    "no-storage": s.object({}, { description: "There is no storage to make a project in" }),
   },
 });
 
@@ -504,6 +583,7 @@ export const ListVariables = command("list-variables", {
   categories: ["Scripts"],
   tags: ["scripts.access"],
   access: "read",
+  ...tools,
   input: { project },
   output: s.object({ variables: s.array(VariableSchema) }),
   errors: { "not-found": notFound },
@@ -559,6 +639,7 @@ export const ReadGrant = command("read-grant", {
   categories: ["Scripts"],
   tags: ["scripts.access"],
   access: "read",
+  ...tools,
   input: { project },
   output: s.object({ grant: GrantSchema, offered: s.array(OfferedSchema) }),
   errors: { "not-found": notFound },
@@ -653,6 +734,7 @@ export const ListData = command("list-data", {
   categories: ["Scripts"],
   tags: ["scripts.data"],
   access: "read",
+  ...tools,
   input: { project },
   output: s.object({ tables: s.array(TableSchema), blobs: s.array(BlobSchema) }),
   errors: { "not-found": notFound },
@@ -666,6 +748,7 @@ export const QueryData = command("query-data", {
   categories: ["Scripts"],
   tags: ["scripts.data"],
   access: "read",
+  ...tools,
   input: { project, sql: statement, values },
   output: RowsSchema,
   errors: {
@@ -686,6 +769,7 @@ export const ChangeData = command("change-data", {
   categories: ["Scripts"],
   tags: ["scripts.data"],
   access: "write",
+  ...tools,
   input: { project, sql: statement, values },
   output: RowsSchema,
   errors: { "not-found": notFound, "bad-sql": badSql },
@@ -699,6 +783,7 @@ export const ReadBlob = command("read-blob", {
   categories: ["Scripts"],
   tags: ["scripts.data"],
   access: "read",
+  ...tools,
   input: { project, key },
   output: s.object({ name: s.string(), base64: s.string() }),
   errors: { "not-found": notFound, "no-blob": noBlob },
@@ -710,6 +795,7 @@ export const DeleteBlob = command("delete-blob", {
   categories: ["Scripts"],
   tags: ["scripts.data"],
   access: "write",
+  ...tools,
   input: { project, key },
   output: s.object({}),
   errors: { "not-found": notFound, "no-blob": noBlob },
@@ -725,6 +811,33 @@ export const EraseData = command("erase-data", {
   input: { project },
   output: s.object({}),
   errors: { "not-found": notFound },
+});
+
+/** Copies what another project's scripts keep: for a copy of a project that goes on with its data. */
+export const CopyData = command("copy-data", {
+  title: "Scripts: Copy Data From…",
+  description:
+    "Copies every table and blob that another project's scripts keep to a project whose scripts keep nothing yet.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "write",
+  ...tools,
+  input: {
+    project,
+    from: s.string({
+      minLength: 1,
+      maxLength: 2048,
+      description: "The project to copy from: its name or its folder's URI (resource://…)",
+    }),
+  },
+  output: s.object({ tables: s.array(TableSchema), blobs: s.array(BlobSchema) }),
+  errors: {
+    "not-found": notFound,
+    "has-data": s.object(
+      {},
+      { description: "The scripts of this project keep data already: erase it first" },
+    ),
+  },
 });
 
 /** Opens the caller's Data view. */
@@ -770,7 +883,7 @@ export interface ProjectScripts {
   start(
     file: string,
     input: string | undefined,
-    seconds: number,
+    limits: Limits,
   ): Promise<
     | ScriptRunDetails
     | Failed<"not-built" | "not-used", Record<string, never>>
@@ -844,5 +957,8 @@ export interface ScriptsApi {
   /** What they keep. */
   data(uri: string): Promise<ProjectData>;
   erase(uri: string): Promise<void>;
+  /** Copies what the scripts of the project at `from` keep to those of the one at `to`, which keep
+   * nothing. */
+  copy(from: string, to: string): Promise<void>;
 }
 export const Scripts = adapter<ScriptsApi>("scripts");

@@ -9,32 +9,35 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `list` | Scripts: List | read |  | `not-found` |
-| `run` | Scripts: Run | write |  | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked` |
+| `list` | Scripts: List | read | agent, mcp | `not-found` |
+| `run` | Scripts: Run | write | agent, mcp | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked` |
 | `run-file` | Run Script | write |  | `no-script` |
-| `runs` | Scripts: Runs | read |  | `not-found` |
-| `read-run` | Scripts: Read a Run | read |  | `not-found`, `no-run` |
-| `stop` | Scripts: Stop | write |  | `not-found`, `no-run` |
-| `versions` | Scripts: Versions | read |  | `not-found` |
-| `use-version` | Scripts: Put a Version in Use | write |  | `not-found`, `no-version` |
-| `set-deploy` | Scripts: Set How Versions Get in Use | write |  | `not-found`, `bad-manifest` |
-| `set-schedule` | Scripts: Set a Schedule | write |  | `not-found`, `no-script`, `no-schedule`, `bad-schedule`, `bad-manifest` |
-| `remove-schedule` | Scripts: Remove a Schedule | write |  | `not-found`, `no-schedule`, `bad-manifest` |
-| `set-page` | Scripts: Set the Page | write |  | `not-found`, `no-script`, `bad-manifest` |
+| `runs` | Scripts: Runs | read | agent, mcp | `not-found` |
+| `read-run` | Scripts: Read a Run | read | agent, mcp | `not-found`, `no-run` |
+| `stop` | Scripts: Stop | write | agent, mcp | `not-found`, `no-run` |
+| `versions` | Scripts: Versions | read | agent, mcp | `not-found` |
+| `use-version` | Scripts: Put a Version in Use | write | agent, mcp | `not-found`, `no-version` |
+| `set-deploy` | Scripts: Set How Versions Get in Use | write | agent, mcp | `not-found`, `bad-manifest` |
+| `set-schedule` | Scripts: Set a Schedule | write | agent, mcp | `not-found`, `no-script`, `no-schedule`, `bad-schedule`, `bad-manifest` |
+| `remove-schedule` | Scripts: Remove a Schedule | write | agent, mcp | `not-found`, `no-schedule`, `bad-manifest` |
+| `set-page` | Scripts: Set the Page | write | agent, mcp | `not-found`, `no-script`, `bad-manifest` |
 | `show` | Scripts | read |  |  |
-| `list-variables` | Scripts: List Variables | read |  | `not-found` |
+| `new-project` | New Scripts Project… | write | agent, mcp | `not-a-name`, `exists`, `no-storage` |
+| `guide` | Scripts: How to Write One | read | agent, mcp |  |
+| `list-variables` | Scripts: List Variables | read | agent, mcp | `not-found` |
 | `set-variable` | Scripts: Set a Variable | write |  | `not-found`, `still-locked`, `too-many` |
 | `remove-variable` | Scripts: Remove a Variable | write |  | `not-found`, `no-variable` |
-| `read-grant` | Scripts: Read the Grant | read |  | `not-found` |
+| `read-grant` | Scripts: Read the Grant | read | agent, mcp | `not-found` |
 | `set-grant` | Scripts: Set the Grant | admin |  | `not-found`, `bad-folder`, `not-offered` |
 | `resume` | Scripts: Run What Waits for a Secret | write |  | `not-found`, `still-locked` |
 | `show-access` | Scripts' Variables and Grant | read |  |  |
-| `list-data` | Scripts: List Data | read |  | `not-found` |
-| `query-data` | Scripts: Query Data | read |  | `not-found`, `bad-sql`, `writes` |
-| `change-data` | Scripts: Change Data | write |  | `not-found`, `bad-sql` |
-| `read-blob` | Scripts: Read a Blob | read |  | `not-found`, `no-blob` |
-| `delete-blob` | Scripts: Delete a Blob | write |  | `not-found`, `no-blob` |
+| `list-data` | Scripts: List Data | read | agent, mcp | `not-found` |
+| `query-data` | Scripts: Query Data | read | agent, mcp | `not-found`, `bad-sql`, `writes` |
+| `change-data` | Scripts: Change Data | write | agent, mcp | `not-found`, `bad-sql` |
+| `read-blob` | Scripts: Read a Blob | read | agent, mcp | `not-found`, `no-blob` |
+| `delete-blob` | Scripts: Delete a Blob | write | agent, mcp | `not-found`, `no-blob` |
 | `erase-data` | Scripts: Erase All Data | write |  | `not-found` |
+| `copy-data` | Scripts: Copy Data From… | write | agent, mcp | `not-found`, `has-data` |
 | `show-data` | Scripts' Data | read |  |  |
 
 **View types**
@@ -45,6 +48,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 - `run`: Run Script (`run-file`, key `Ctrl+Alt+R`)
 - View: Scripts (`show`); Scripts' Variables and Grant (`show-access`); Scripts' Data (`show-data`)
+- File: New Scripts Project… (`new-project`)
 
 **Adapters and resource views**
 
@@ -53,18 +57,24 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `org.statewalker.scripts/scripts` | workspace | any |  |
 | `org.statewalker.scripts/building` | workspace | any |  |
 | `org.statewalker.build/builder` | workspace | any |  |
+| `system.files/moves` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
+| `org.statewalker.assistant/plugin` | workspace | any |  |
 
 **Settings**
 
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
 | `org.statewalker.scripts/seconds` | `"60"` | Longest run of a script (choice, group `scripts`) |
+| `org.statewalker.scripts/lines` | `"1000"` | Longest log of a run (choice, group `scripts`) |
+| `org.statewalker.scripts/days` | `"10"` | Runs are kept for (choice, group `scripts`) |
+| `org.statewalker.scripts/minutes` | `"1"` | Least time between two scheduled runs of a script (choice, group `scripts`) |
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -73,12 +83,13 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 `org.statewalker.build/build` (command), `system.l10n/api` (adapter), `system.files/nature` (adapter), `system.files/project` (adapter), `system.files/manifests` (adapter), `runtime/projects` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
+- **"New Scripts Project…"** in the File menu, or `new-project`, makes a project that runs: a page that keeps notes, a script with a schedule (paused) that tells the new ones, and the table they share.
 - **A script** is a `.ts`, `.tsx`, `.js`, `.jsx`, `.mts` or `.mjs` file of the project with a default export, tests, configurations and `.d.ts` files left out. It is `export default async (input) => answer`. The input and the answer are JSON; a `Response` is answered as its status, headers and text. Scripts import the project's other files and packages of the npm registry.
 - **The nature "Scripts"** turns a project into one of scripts: `"natures": ["org.statewalker.scripts"]` in its `.project/manifest.json`, or the kind "Scripts" in its settings. Its files are then built by `org.statewalker.build`; an error of the build is a problem at its line, and the last version that built stays in use.
 - **Packages** come in the version that `package.json` asks for. The first version found for a range is kept for the project, so a script does not change by itself. A package that `package.json` does not name stays at the version of its first build.
 - **`run`** answers when the run ends. **`run-file`** runs the script in front of you with no input and shows it in the view. Both need write access to the project; the lists, the runs and their logs need read access.
 - **The view** has the scripts, an input as JSON or text, the last runs, one run with its input, answer, log and error, and the versions. The error's place opens the file at its line. Each member has their own.
-- **A run is kept** for 10 days, with the 20 last versions of a project's scripts: its log up to 1000 lines of 4000 characters (the others are counted), its answer up to 200 000 characters, an error up to 4000. When the host stops in the middle of a run, the run is `interrupted` and keeps the log it had.
+- **A run is kept** for 10 days (a setting), with the 20 last versions of a project's scripts: its log up to 1000 lines (a setting) of 4000 characters and 5 million characters in all (the others are counted), its answer up to 200 000 characters, an error up to 4000. When the host stops in the middle of a run, the run is `interrupted` and keeps the log it had.
 
 **Versions.** Each good build whose code changed is a version, with its time and, once its files are committed and nothing else is changed, its git commit. The last 20 are kept, and the one in use whatever its age.
 
@@ -98,9 +109,10 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 ```
 
 - `every` is a number of minutes, hours or days, or a cron expression of five fields. A cron expression is in `timeZone`, UTC without one, and follows its summer and winter time. A script runs at most once a minute.
-- **A schedule runs once someone has turned it on**: "Start" in the view, or `set-schedule`. That is not in the manifest, so a copied project, and an entry written there by hand, start paused.
+- **A schedule runs once someone has turned it on**: "Start" in the view, or `set-schedule`. That is not in the manifest, so a copied project, and an entry written there by hand, or whose times are changed there, start paused.
 - The script gets `{ lastRunAt }`: when its schedule last ran it (ms), `null` the first time.
 - The next time is kept before the script starts. When the host was off, what was missed runs once. A run cut off by a restart is `interrupted`, and is not tried again before its next time.
+- Two scheduled runs of a script are at least a minute apart, or what the setting says; the times in between are passed over.
 - A script still running when its schedule comes again is not started twice: its log says so.
 - Who turned the schedule on is told when it starts to fail, once, on their open page; again only after it went well. The view shows it as long as it fails.
 - A schedule is the project's: it goes on when who turned it on is no longer a member.
@@ -149,7 +161,9 @@ export default async (text: string, { sql, blobs }: ScriptContext) => {
 - The names `kv`, `_job`, `_jobs`, `_job_log` and those that begin with `_cf_` or `fs_blobs_` are the platform's: a statement that has one is refused, also as a text. Give such a text as a value.
 - **Where it is.** In an instance of the server part that holds nothing else, so no SQL of a script reaches the runs or their logs. A restart and a new version of the scripts leave it as it is. A runtime's export and import carry it, when the export is asked with its data.
 - **By hand.** The Data view lists the tables and blobs, runs a query, and downloads or deletes a blob. `query-data` reads (it refuses a statement that writes, and a recursive one, which may have no end) and needs read access to the project; `change-data`, `delete-blob` and `erase-data` need write access. A query shows at most 500 rows.
-- **Erasing it.** "Erase all data…" in the view, or `erase-data`, erases every table and blob for good; the runs stay. Removing the runtime erases it too. Deleting the project's folder does not: erase the data first. The data goes by the project's address: a folder that is renamed or moved starts with none, and finds its data again under its old address.
+- **Erasing it.** "Erase all data…" in the view, or `erase-data`, erases every table and blob for good; the runs stay. Removing the runtime erases it too. Deleting the project's folder does not: erase the data first, or a project made there later finds it, as does one renamed to that address that was never built or run.
+- **A project renamed or moved** by a command of the files, with a folder it is in too, keeps all that is kept beside it: data, variables, secrets, grant, runs, versions, and its schedules stay on. So does one that was put in another project's folder, where it is no project of its own, once it is out again. One moved in another way (by git, by another program, with a storage mounted under another name) starts with none, and finds all again when it is back at its address. If a command of the files brings it back after it was built, run or given something there, it keeps what it has from there, and what it had before is no longer shown (it is not erased).
+- **A copy** of a project starts with no data, no variable and no grant, and its schedules are paused. "Copy the data" in the Data view, or `copy-data`, gives it the tables and blobs of another project, as long as it has none.
 
 **What scripts may do: files, commands, variables.** The second argument has these too:
 
@@ -173,9 +187,17 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
 - **A locked secret.** The vault opens on the owner's page alone. A run by hand is then refused, with the reason. A scheduled run waits (`waiting`): the owner is told once, on their open page, with a button that unlocks the vault and runs what waits. It also goes on at its next time once the vault is open.
 - **Whoever may change a project's scripts uses its grant and its variables, secrets included.** Give them to a project whose writers you trust with them.
 
+**Agents.** The assistant's agents, and outside agents over MCP, have the commands people have: they list, run and stop scripts, read runs and their logs, query and change the data, set schedules, the page and the version in use.
+
+- `guide` tells how a script is written, built, run and corrected. The assistant names it in every session.
+- The owner's agent policy decides as for every command: reads run, writes ask, unless the owner chose otherwise. **`set-schedule` asks also where writes are allowed**, since a schedule goes on by itself; "Allow" for that very command, in the settings, ends the question.
+- Not for agents: the grant, setting or removing a variable, erasing all the data, going on with runs that wait. They read which variables there are, never a secret's value.
+- A script that an agent writes runs with the project's grant and variables, as one that a person writes. Leave writes and `run` to be asked about where that matters.
+- A run says which agent started it, beside the person it did so for.
+
 **What a run can reach.** The script's Worker has no binding, no variable and no key of the host; of the platform it has what is above, asked for call by call. Its network is the host's: the public internet, and no private address on workerd, Cloudflare and CellB unless the application opens them. In a browser tab it is the browser's `fetch`, with its rules for other origins.
 
-**What ends a run.** The time limit (the setting "Longest run of a script": 10 seconds, 1 minute or 5 minutes), `stop`, or the memory that the application gives a loaded Worker. On workerd and Cloudflare, which end no Worker, a run that is stopped or over its time ends at its next step: the next turn of a loop or call of a function. A request already sent goes on.
+**The limits** are settings, under Scripts: the longest run (10 seconds, 1 minute, 5 minutes), the least time between two scheduled runs, the longest log and how long runs are kept. A run also ends by `stop`, and by the memory that the application gives a loaded Worker (`worker_loaders`, `memory_mb`). On workerd and Cloudflare, which end no Worker, a run that is stopped or over its time ends at its next step: the next turn of a loop or call of a function. A request already sent goes on.
 
 | Host | Scripts | A loop that never pauses | Memory |
 | --- | --- | --- | --- |
@@ -243,6 +265,6 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

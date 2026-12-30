@@ -17,7 +17,7 @@ import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./api.js";
 import { isGrantable, mayWrite, namesOf, type ScriptGrant } from "./grant.js";
 import type { Answered, PlatformAsk } from "./harness.js";
-import { Building, projectKey } from "./scripts.js";
+import { Building } from "./scripts.js";
 
 /** The commands that scripts may be granted here. */
 export function offeredCommands({ registry }: Workspace): OfferedCommand[] {
@@ -115,8 +115,11 @@ export async function act(
 }
 
 /** Where the owner's vault keeps the secret `name` of the project at `uri`. */
-export const secretKey = async (uri: string, name: string): Promise<string> =>
-  `scripts/${await projectKey(uri)}/${name}`;
+export const secretKey = async (
+  { workspace }: Pick<Ctx, "workspace">,
+  uri: string,
+  name: string,
+): Promise<string> => `scripts/${await workspace.requireFor(Building, undefined).key(uri)}/${name}`;
 
 /** How long a run that nobody waits for lets the owner's page ask for the vault's password. */
 const PATIENCE = 5000;
@@ -130,7 +133,7 @@ export async function secretsOf(
   quick: boolean,
 ): Promise<{ values: Record<string, string> } | { locked: string }> {
   const keys = await Promise.all(
-    names.map(async (name) => [name, vaultRef(await secretKey(uri, name))] as const),
+    names.map(async (name) => [name, vaultRef(await secretKey(ctx, uri, name))] as const),
   );
   const filled = ctx.workspace.require(Vault).fill(Object.fromEntries(keys));
   let timer: ReturnType<typeof setTimeout> | undefined;
