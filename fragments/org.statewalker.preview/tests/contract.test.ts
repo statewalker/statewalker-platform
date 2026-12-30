@@ -72,9 +72,11 @@ test("its tokens and keys are those of the API before declare(ID) and s.*", () =
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;
   const now = api as Record<string, unknown>;
+  /** Declared since (statewalker/statewalker-root#1151). */
+  const since = ["PageChanged", "PreviewSource"];
   expect(
     Object.keys(now)
-      .filter((k) => typeof now[k] !== "function")
+      .filter((k) => typeof now[k] !== "function" && !since.includes(k))
       .sort(),
   ).toEqual(Object.keys(before).sort());
   for (const [name, value] of Object.entries(before))
