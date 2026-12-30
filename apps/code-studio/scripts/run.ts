@@ -271,7 +271,9 @@ async function pageAndScript(page: Page) {
     } catch (e) {
       if (Date.now() > signed) throw e;
     }
-  if ((await rows()) !== '[{"name":"Alice"}]') throw new Error(`the script said ${await rows()}`);
+  // once, or once more for a try whose answer the page did not see
+  const all = await rows();
+  if (!/^\[(,?\{"name":"Alice"\})+\]$/.test(all)) throw new Error(`the script said ${all}`);
   console.log(
     "   a form of its page posts to the project's script, and a cell's fetch gets the row",
   );

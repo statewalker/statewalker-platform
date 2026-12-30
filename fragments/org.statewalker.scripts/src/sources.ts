@@ -202,7 +202,8 @@ const json = (body: unknown, headers: Record<string, string>): RequestInit => ({
   method: "POST",
   headers: { "content-type": "application/json", ...headers },
   body: JSON.stringify(body),
-  redirect: "error",
+  // workerd knows no "error" here; an answer that redirects is not `ok`, so it is refused
+  redirect: "manual",
   signal: AbortSignal.timeout(PATIENCE),
 });
 

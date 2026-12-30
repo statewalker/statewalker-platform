@@ -479,8 +479,11 @@ export const commands = (): Contribution[] => [
     const vaultKey = await secretKey(ctx, project.uri, name);
     if (given.key)
       try {
+        // no run may find the new key with the old address
+        if (had) await scripts.setSource(name, undefined);
         await ctx.get(Vault).put(vaultKey, given.key, as(ctx));
       } catch (e) {
+        if (had) await scripts.setSource(name, had);
         if (e instanceof AuthError) throw e;
         return fail(SetSource, "still-locked", { reason: String((e as Error)?.message ?? e) });
       }

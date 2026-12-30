@@ -52,6 +52,10 @@ const NotFound = s.object(
 const NoModel = s.object({}, { description: "No model is chosen: the owner does it in Settings" });
 const Busy = s.object({ job: s.string() }, { description: "It is being made already" });
 const Nothing = s.object({}, { description: "No document of the collection holds text to read" });
+const NotForAll = s.object(
+  { page: s.string() },
+  { description: "Not everyone who can read {page} may read the documents: see the path rules" },
+);
 const Started = s.object({
   job: s.string({ description: "The job that makes it" }),
   uri: s.string({ description: "The page it will be" }),
@@ -96,6 +100,7 @@ export const MakeReport = command("make", {
     "no-recipe": s.object({ recipe: s.string() }, { description: "No recipe {recipe}" }),
     "no-model": NoModel,
     nothing: Nothing,
+    "not-for-all": NotForAll,
     busy: Busy,
   },
 });
@@ -118,6 +123,7 @@ export const RemakeReport = command("again", {
     "no-recipe": s.object({ recipe: s.string() }, { description: "No recipe {recipe}" }),
     "no-model": NoModel,
     nothing: Nothing,
+    "not-for-all": NotForAll,
     busy: Busy,
   },
 });
