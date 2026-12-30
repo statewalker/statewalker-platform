@@ -36,6 +36,7 @@ import {
   type WorkerApi,
   WorkerChanged,
 } from "./api.js";
+import { ANSWERING, ASSET, CODE, SECRETS } from "./asks.js";
 import {
   type Answered,
   APP,
@@ -57,14 +58,6 @@ import {
   type Told,
 } from "./shim.js";
 import type { WorkerConfig } from "./wrangler.js";
-
-/** What the server part asks the runtime: which version of a project's Worker answers, its code, and
- * a static file of the project. */
-export const ANSWERING = "answering";
-export const CODE = "code";
-export const ASSET = "asset";
-/** The values of the secrets of a project, from the owner's vault. */
-export const SECRETS = "secrets";
 
 /** A version of a project's Worker, as the runtime read it from the project. */
 export interface WorkerVersion {

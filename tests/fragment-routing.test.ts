@@ -82,6 +82,14 @@ const BY_KIND: Record<string, string> = {
   "packages/core.host.node/src/local-host.ts": "ns",
 };
 
+/** The Durable Objects of a person's project (a Worker of its own, run by org.statewalker.workers in
+ * facets of the fragment's instance): their namespace has the project's names, and reaches no
+ * instance of the platform. */
+const PROJECT_OBJECTS = new Set([
+  "fragments/org.statewalker.workers/src/shim.ts", // the namespace as the project's code sees it
+  "fragments/org.statewalker.workers/src/web-app.ts", // the template of such a project
+]);
+
 /** "<app runtime>/<fragment id>": a literal or a template with a "/" between two parts, or
  * core.sdk's `instanceName(<app runtime>, <fragment id>[, <key>])`, which names a fragment's
  * main or keyed instance (statewalker/statewalker-root#954). */
@@ -122,6 +130,7 @@ export function violations(file: string, text: string): string[] {
   const out: string[] = [];
   // a test's stubs and fixtures (a Durable Object of its own, keyed as it likes) are not routing
   if (/(^|\/)tests?\//.test(file) || /\.test\.tsx?$/.test(file)) return out;
+  if (PROJECT_OBJECTS.has(file)) return out;
   for (const { receiver, method, arg, line } of namedCalls(text)) {
     const at = `${file}:${line}: ${receiver}.${method}(${arg})`;
     if (isBareId(arg)) out.push(`${at}: a fragment's own id`);

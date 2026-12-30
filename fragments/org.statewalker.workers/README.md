@@ -31,6 +31,8 @@ log and its errors point at the lines of the source.
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.build/project-template` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.workers/workers` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
@@ -39,7 +41,7 @@ log and its errors point at the lines of the source.
 
 **Halves**
 
-- Server part (its fragment instance): `fetch`, `answer`, `alarm`, `objects`, `log`, `failing`, `clear`, `erase`, `variables`, `setVariable`, `removeVariable`, `use`, `forget`, `host`, `keyOf`, `moved`.
+- Server part (its fragment instance): `fetch`, `answer`, `visit`, `alarm`, `objects`, `log`, `failing`, `clear`, `erase`, `variables`, `setVariable`, `removeVariable`, `use`, `forget`, `host`, `keyOf`, `moved`.
 - Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**

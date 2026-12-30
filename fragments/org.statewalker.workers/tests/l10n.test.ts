@@ -15,6 +15,8 @@ const ID = "org.statewalker.workers";
 const DERIVED = [
   `menus.view.${ID}/show`,
   "views.worker",
+  "template.web-app.title",
+  "template.web-app.description",
   ...["not-found", "bad-name", "still-locked"].map((code) => `error.${code}`),
   ...["host-off", "host-none", "bad-config", "not-built"].map((why) => `why.${why}`),
 ];
@@ -25,6 +27,8 @@ test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
     string,
     string
   >;
-  expect(Object.keys(texts).sort()).toEqual(KEYS);
+  // the help page is checked with every fragment's (the repository's tests/help.test.ts)
+  const own = Object.keys(texts).filter((key) => !key.startsWith("help."));
+  expect(own.sort()).toEqual(KEYS);
   for (const [key, text] of Object.entries(texts)) expect(text.trim(), key).not.toBe("");
 });

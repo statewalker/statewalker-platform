@@ -13,12 +13,12 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { ProblemSource, ProblemsChanged } from "@statewalker/fragment.build/api";
+import { ProblemSource, ProblemsChanged, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { PreviewSource } from "@statewalker/fragment.preview/api";
 import { followingMoves } from "@statewalker/fragment.scripts/keys";
 import { FileMoves, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import {
   ClearLog,
   EraseData,
@@ -31,12 +31,15 @@ import {
   Workers,
   type WorkersApi,
 } from "./api.js";
+import { ANSWERING, ASSET, CODE, SECRETS } from "./asks.js";
 import { chosen, mayWrite } from "./chosen.js";
+import { workersHelp } from "./help.js";
 import { releases } from "./releases.js";
-import { ANSWERING, ASSET, CODE, SECRETS, type server } from "./server.js";
+import type { server } from "./server.js";
 import { assetAt, followFiles, pageOf, problemsOf, siteOf, unsetOf, whyNot } from "./site.js";
 import { secretsOf, variableCommands } from "./variables.js";
 import { openView, workerType } from "./views.js";
+import { webApp } from "./web-app.js";
 
 /** The runtimes assembled here, by workspace id: an instance's question names only that. */
 const runtimes = new Map<string, Workspace>();
@@ -78,6 +81,18 @@ export default defineFragment({
     };
   },
   contributes: [
+    provide(ProjectTemplate, {
+      level: "workspace",
+      create: () => ({
+        id: `${ID}/web-app`,
+        title: "Web app with a server",
+        description: "a page, a Worker and a Durable Object that keeps its data",
+        order: 25,
+        open: "server/worker.ts",
+        files: webApp,
+      }),
+    }),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => workersHelp }) }),
     adapter<WorkersApi, typeof server>(Workers, (f) => {
       const runtime = f.asRuntime();
       return {

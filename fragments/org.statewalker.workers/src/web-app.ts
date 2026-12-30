@@ -83,6 +83,7 @@ form {
   gap: 0.5rem;
 }
 input {
+  min-width: 0;
   flex: 1;
 }
 input,
