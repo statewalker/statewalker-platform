@@ -1,0 +1,98 @@
+{
+  "name": "@statewalker/fragment.reports",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The fragment `org.statewalker.reports`: summaries, questions and answers, timelines, tables, quizzes and mind maps the assistant makes from a collection of documents; every statement rests on exact words of a document, checked before the page is saved.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/org.statewalker.reports#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/org.statewalker.reports"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "client"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
+    "@statewalker/fragment.build": "workspace:^",
+    "@statewalker/fragment.collections": "workspace:^",
+    "@statewalker/fragment.sites": "workspace:^",
+    "@statewalker/system.agents": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-views": "catalog:",
+    "@statewalker/webrun-views-react": "catalog:"
+  },
+  "devDependencies": {
+    "@statewalker/core.host": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
+  }
+}
