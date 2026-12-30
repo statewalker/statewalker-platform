@@ -10,8 +10,8 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `recipes` | Report Recipes | read | agent, mcp |  |
-| `make` | Make a Report | write | agent, mcp | `not-found`, `no-recipe`, `no-model`, `nothing`, `busy` |
-| `again` | Make a Report Again | write | agent, mcp | `not-a-report`, `not-found`, `no-recipe`, `no-model`, `nothing`, `busy` |
+| `make` | Make a Report | write | agent, mcp | `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
+| `again` | Make a Report Again | write | agent, mcp | `not-a-report`, `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
 | `list` | Reports | read | agent, mcp |  |
 | `show` | Reports | read |  |  |
 
@@ -42,8 +42,9 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 <!-- provides:end -->
 
 - A report is a Markdown page, `reports/<collection>-<recipe>.md` in the collection's project, so it is changed, versioned, searched, built into a site and deployed as any page is. Its last line, which no reader of Markdown shows, says what it was made of; nothing else is kept of it. Without that line it is a page like any. A table is written as a CSV file beside it too. A mind map is a Mermaid diagram, written by code so that it can always be drawn (by a site of notebooks; the Markdown view shows its text), and the same as a list with its sources.
-- `make` (`{ collection, recipe, about? }`) starts it as a job of the caller and answers the job and the page. `about` narrows it, in words. It fails `no-model` before the owner chose a model, `nothing` when no document holds text, `busy` while the same page is being made.
-- `list` tells of each report whether its documents have changed since (`outdated`), and which are being made. `again` makes one again from its documents as they are now. A page that a person has changed is never replaced: the new one is written beside it (`…-2.md`).
+- `make` (`{ collection, recipe, about? }`) starts it as a job of the caller and answers the job and the page. `about` narrows it, in words. It fails `no-model` before the owner chose a model, `nothing` when no document holds text, `not-for-all` when not everyone who can read the page may read the documents, `busy` while the same page is being made.
+- `list` tells of each report whether its documents have changed since (`outdated`), and which are being made. `again` makes one again from its documents as they are now. A page that a person has changed is never replaced: the new one is written beside it (`…-2.md`). The same holds for a table's CSV file that a person wrote or changed.
+- The job has the rights of the one who asked for it, looked up again as it goes: who may not write the page makes none, and a document they, or another reader of the page, may no longer read ends it before anything is written. An agent held to some files makes reports of those alone; one held to a collection by a chat makes none, since a collection's own file is closed to it.
 - A recipe is a title, a shape and instructions. Six are shipped (`recipes` lists them). A project adds its own as a file whose name ends with `.recipe.md`: its properties `title`, `description` and `shape` (`text`, `questions`, `timeline`, `table`, `quiz` or `map`), then the instructions as its text.
 - The Reports view (`show`) asks with commands, as the page's member: its data holds only its texts.
 
@@ -89,7 +90,7 @@ The model does part of the check and can be wrong: the numbers on the page are t
 
 ## Test
 
-- `tests/app.test.ts`, on its own test application with a model that follows rules: a report of each shape; invented quotes, wrong numbers and unsupported statements left out and counted; documents that change; a page a person has changed; a project's recipe; a job stopped; what is refused; a document hidden from one reader.
+- `tests/app.test.ts`, on its own test application with a model that follows rules: a report of each shape; invented quotes, wrong numbers and unsupported statements left out and counted; documents that change; a page a person has changed; a project's recipe; a job stopped; what is refused; a document hidden from one reader, before or while the report is made; who may not write there; a table's file a person wrote; an agent, and one held to some files.
 - `tests/contract.test.ts`: the contract, how the text is shared out in requests, formulas in a CSV file, the diagram, and the model's text shown as text.
 - `tests/client.test.tsx`: the client half in jsdom. `tests/l10n.test.ts`: every text in German, French and Russian.
 

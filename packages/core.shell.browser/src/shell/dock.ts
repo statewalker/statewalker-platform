@@ -244,6 +244,12 @@ export function columnsTo(api: DockviewApi, dir: TextDirection) {
   );
 }
 
+/** Whether the centre holds a view already, editors aside. */
+export const centreHasView = (api: DockviewApi) =>
+  api.panels.some(
+    (p) => p.group.api.location.type === "grid" && zoneOf(p) === "main" && !isEditor(viewIn(p)),
+  );
+
 /** Adds a panel with `add`; a new column (`width`, when its spot asks for one) takes its room from
  * the centre, not from the columns that are there. */
 export function addBeside(

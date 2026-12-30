@@ -5,6 +5,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { commandsOf, withServer } from "@statewalker/core.sdk";
+import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import buildRuntime from "@statewalker/fragment.build";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import collections from "@statewalker/fragment.collections";
@@ -282,4 +283,117 @@ test("a document hidden from some of the page's readers is not used, whoever mak
     app.runAs("carol", api.MakeReport, { collection: `${N}/x`, recipe: "quiz" }),
   ).rejects.toThrow();
   expect((await c.listReports({})).reports).toHaveLength(1);
+}, 60_000);
+
+/** Paid by whom, as a table of the first fact. */
+const paid = () => ({
+  columns: ["Who", "Paid"],
+  rows: [
+    [
+      { text: "Anna", facts: [1] },
+      { text: "300", facts: [1] },
+    ],
+  ],
+});
+
+test("a table's file that a person wrote or changed is kept", async () => {
+  const { make, write, read } = await start();
+  model.report = paid;
+  const csv = "Who,Paid\r\nAnna,300\r\n";
+  await write("reports/house-table.csv", "MY OWN FILE");
+  const { uri } = await make("table");
+  expect(uri).toBe(`${N}/reports/house-table-2.md`);
+  expect(await read(`${N}/reports/house-table-2.csv`)).toBe(csv);
+  expect(await read(`${N}/reports/house-table.csv`)).toBe("MY OWN FILE");
+  // made again as it was, it is replaced; its table changed, it is not
+  expect((await make("table")).uri).toBe(uri);
+  await write("reports/house-table-2.csv", "Who,Paid,Note\r\nAnna,300,mine\r\n");
+  expect((await make("table")).uri).toBe(`${N}/reports/house-table-3.md`);
+  expect(await read(`${N}/reports/house-table-2.csv`)).toContain("mine");
+}, 60_000);
+
+test("who may not write there makes nothing, also when that is so only since the job began", async () => {
+  const { app, collection, write, read, ended } = await start();
+  await app.call("share", "bob", "editor");
+  model.report = paid;
+  const make = () => app.runAs("bob", api.MakeReport, { collection, recipe: "table" });
+  const only = { path: N, mode: "read", user: "bob" };
+  await write("reports/house-table.csv", "OWNER DATA");
+  await app.call("setRules", [only]);
+  await expect(make()).rejects.toThrow(/may not write/);
+  expect(model.asked).toEqual([]);
+
+  await app.call("setRules", []);
+  let open = () => {};
+  model.gate = new Promise((r) => {
+    open = r;
+  });
+  const { job, uri } = await make();
+  await app.call("setRules", [only]);
+  open();
+  expect((await ended(job)).error).toMatch(/may not write/);
+  expect((await app.run(StatFile, { uri })).exists).toBe(false);
+  expect(await read(`${N}/reports/house-table.csv`)).toBe("OWNER DATA");
+}, 60_000);
+
+test("a document hidden while the report is made is not in it", async () => {
+  const { app, c, collection, ended } = await start();
+  await app.call("share", "carol", "viewer");
+  let open = () => {};
+  model.gate = new Promise((r) => {
+    open = r;
+  });
+  const { job, uri } = await c.makeReport({ collection, recipe: "summary" });
+  const end = Date.now() + 10_000;
+  while (!model.asked.length && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+  await app.call("setRules", [{ path: `${N}/papers/bank.txt`, mode: "hidden", user: "carol" }]);
+  open();
+  expect((await ended(job)).error).toContain("may read its documents any more");
+  expect((await app.run(StatFile, { uri })).exists).toBe(false);
+}, 60_000);
+
+test("no document that every reader of the page may read: the reason is told", async () => {
+  const { app, c, collection } = await start();
+  await app.call("share", "bob", "editor");
+  await app.call("setRules", [{ path: `${N}/papers`, mode: "hidden", user: "bob" }]);
+  await expect(c.makeReport({ collection, recipe: "summary" })).rejects.toMatchObject({
+    code: "not-for-all",
+  });
+}, 60_000);
+
+test("an agent makes a report; one held to some files, from those alone and where it may write", async () => {
+  const { app, collection, ended, read } = await start();
+  const as = async (token: string, recipe: string) => {
+    const answer = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: app.runtime,
+          args: [api.MakeReport.id, { collection, recipe }],
+        }),
+      }),
+    );
+    // biome-ignore lint/suspicious/noExplicitAny: an answer is any JSON
+    return ((await answer.json()) as any).value as { job: string; uri: string } | undefined;
+  };
+  const agent = asAgent(await app.host.login("alice"), "assistant");
+  const made = await as(agent, "summary");
+  expect((await ended(made?.job ?? "")).status).toBe("complete");
+  const file = collection.slice("resource://".length);
+  const held = await as(
+    withinFiles(agent, [file, "notes/reports", "notes/papers/contract.md"]),
+    "questions",
+  );
+  model.report = () => ({
+    questions: [{ question: "Budget?", answer: [{ text: "1200 euros.", facts: [1] }] }],
+  });
+  expect((await ended(held?.job ?? "")).error).toBeUndefined();
+  const reading = model.asked.filter((a) => a.tool === "facts").map((a) => a.user);
+  expect(reading[0]).toContain("Anna paid");
+  expect(reading[1]).toContain("1200");
+  expect(reading[1]).not.toContain("Anna paid");
+  expect(await read(held?.uri ?? "")).toContain("1200");
+  // it may not write into the reports' folder
+  expect(await as(withinFiles(agent, [file, "notes/papers"]), "quiz")).toBeUndefined();
 }, 60_000);
