@@ -151,9 +151,19 @@ export interface BuilderSpec {
   /** Its webrun-builder pipeline for one project: builders reading `SOURCES` (and the files of
    * `target.files`), writing `target.output` and reporting `PROBLEMS`. */
   pipeline(target: BuildTarget): BuilderDef[];
+  /** The page of its output that the source `path` becomes ("notes/a.md" → "notes/a.html"), for a
+   * builder whose sources are read as pages; undefined for any other source. */
+  pageOf?(path: string): string | undefined;
 }
 
 export const Builder = adapter<BuilderSpec>("builder");
+
+/** Which files of the projects become pages (`BuilderSpec.pageOf`). */
+export interface PagesApi {
+  /** The page in its project's output that the file `uri` becomes, built or not yet. */
+  of(uri: string): Promise<{ project: string; page: string } | undefined>;
+}
+export const Pages = adapter<PagesApi>("pages");
 
 /** The longest project name or URI a command takes, in characters. */
 export const MAX_PROJECT = 2048;

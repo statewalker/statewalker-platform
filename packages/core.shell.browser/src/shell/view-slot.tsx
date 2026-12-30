@@ -162,6 +162,8 @@ export function Embed({
       data-fragment=""
       className="group/embed relative min-h-px w-full min-w-0"
       data-embed={name}
+      // who put the slot there may show something of its own instead
+      data-closed={first?.why ? String(first.why) : undefined}
     >
       {title && !empty && !quiet ? (
         <h2 className="pb-1 font-medium text-muted-foreground text-xs">{title}</h2>

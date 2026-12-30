@@ -3,7 +3,8 @@
 
 import { detectFormat, newEsmTransform } from "@statewalker/webrun-modules";
 import { ID, type Module } from "./api.js";
-import { builtSpecifier, isLocal } from "./names.js";
+import { builtSpecifier, isLocal, modulePath } from "./names.js";
+import { mappedModule } from "./source-map.js";
 
 /** The module `path`, whose source is `source`, as a browser loads it; else why not. */
 export async function moduleOf(path: string, source: string, cdn: string): Promise<Module> {
@@ -17,7 +18,7 @@ export async function moduleOf(path: string, source: string, cdn: string): Promi
         return builtSpecifier(path, specifier, cdn);
       },
     );
-    return { code, imports: [...imports] };
+    return { ...mappedModule(modulePath(path), path, source, code), imports: [...imports] };
   } catch (e) {
     const { message, loc } = e as { message?: string; loc?: { line?: number } };
     const said = String(message ?? e);
