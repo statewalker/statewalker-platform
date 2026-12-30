@@ -9,7 +9,7 @@ import { server as buildServer } from "@statewalker/fragment.build/server";
 import collections from "@statewalker/fragment.collections";
 import { MakeCollection } from "@statewalker/fragment.collections/api";
 import filesRuntime from "@statewalker/system.files";
-import { FileExists, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import jobs from "@statewalker/system.jobs";
 import { CancelJob, GetJob } from "@statewalker/system.jobs/api";
@@ -62,7 +62,7 @@ async function start() {
   };
   return { app, c, write, read, collection, ended, make };
 }
-const bodyOf = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n\n/, "");
+const bodyOf = (text: string) => text.replace(/\n\[\/\/\]: .*\n$/, "");
 
 test("a summary: its statements cite exact words, what is not in them is left out and counted", async () => {
   const { make, c, collection } = await start();
@@ -86,7 +86,9 @@ test("a summary: its statements cite exact words, what is not in them is left ou
   expect(body).toContain(
     'The budget agreed is 1200 euros. [3](../papers/contract.md "The budget agreed is 1200 euros.")',
   );
-  expect(body).toMatch(/\n3\. \[notes\/papers\/contract\.md, lines? .*\]\(\.\.\/papers\/contract\.md\): “The budget/);
+  expect(body).toMatch(
+    /\n3\. \[notes\/papers\/contract\.md, lines? .*\]\(\.\.\/papers\/contract\.md\): “The budget/,
+  );
   for (const out of ["green", "1300", "new", "nice"]) expect(body).not.toContain(out);
   expect(body).toContain("clearly say it: 3.");
   // the many small requests use the fast model; each is this fragment's
@@ -123,9 +125,11 @@ test("a table is a CSV too; a cell that is not confirmed is empty", async () => 
   });
   const { uri, text } = await make("table");
   const plain = bodyOf(text).replace(/ \[\d+\]\([^)]*\)/g, "");
-  expect(plain).toContain("| Who | Paid | Mood |\n| --- | --- | --- |\n| Anna |  |  |\n| Ben |  |  |");
+  expect(plain).toContain(
+    "| Who | Paid | Mood |\n| --- | --- | --- |\n| Anna | 300 |  |\n| Ben | 500 |  |",
+  );
   expect(plain).not.toContain("Eve");
-  expect(await read(uri.replace(".md", ".csv"))).toBe("Who,Paid,Mood\r\nAnna,,\r\nBen,,\r\n");
+  expect(await read(uri.replace(".md", ".csv"))).toBe("Who,Paid,Mood\r\nAnna,300,\r\nBen,500,\r\n");
 }, 60_000);
 
 test("a timeline is in order; questions, a quiz and a mind map", async () => {
@@ -153,12 +157,20 @@ test("a timeline is in order; questions, a quiz and a mind map", async () => {
   expect(questions).not.toContain("Who built it");
   model.report = () => ({
     questions: [
-      { question: "roof?", options: ["red", "budget"], right: 1, why: "The roof is red.", facts: [4] },
+      {
+        question: "roof?",
+        options: ["red", "roof"],
+        right: 1,
+        why: "The roof is red.",
+        facts: [4],
+      },
       { question: "No such option", options: ["a", "b"], right: 3, why: "x", facts: [4] },
     ],
   });
-  model.invented = ["budget"];
   const quiz = cited((await make("quiz")).text);
+  expect(quiz).toContain(
+    "### 1. roof?\n\n- A. red\n- B. roof\n\n## Answers\n\n1. **A. red** The roof is red.",
+  );
   expect(quiz).not.toContain("No such");
   model.report = () => ({
     nodes: [
@@ -171,7 +183,7 @@ test("a timeline is in order; questions, a quiz and a mind map", async () => {
   });
   const map = cited((await make("map")).text);
   expect(map).toContain(
-    '```mermaid\nmindmap\n  root(("Mind Map: House"))\n    n0["roof red"]\n    n1["euros"]\n      n2["budget"]\n    n4["agreed"]\n```',
+    '```mermaid\nmindmap\n  root(("Mind Map: House"))\n    n0["roof red"]\n    n1["euros"]\n      n2["budget"]\n```',
   );
   expect(map).toContain("- euros\n  - budget\n");
   expect(map).not.toContain("garden");
@@ -195,7 +207,7 @@ test("when its documents change it is outdated; made again it is replaced, one a
   expect(third.uri).toBe(uri.replace(".md", "-2.md"));
   await ended(third.job);
   expect(await read(uri)).toContain("My own words.");
-  expect((await app.run(FileExists, { uri: third.uri })).exists).toBe(true);
+  expect((await app.run(StatFile, { uri: third.uri })).exists).toBe(true);
 }, 60_000);
 
 test("a project's own recipe; one stopped; what is refused", async () => {
@@ -235,4 +247,25 @@ test("a project's own recipe; one stopped; what is refused", async () => {
   await expect(c.remakeReport({ report: `${N}/open.recipe.md` })).rejects.toThrow("no report");
   model.ready = false;
   await expect(c.makeReport({ collection, recipe: "quiz" })).rejects.toThrow("No model");
+}, 60_000);
+
+test("a document hidden from some of the page's readers is not used, whoever makes it", async () => {
+  const { app, make, c, write } = await start();
+  await app.call("share", "bob", "editor");
+  await app.call("share", "carol", "viewer");
+  await app.call("setRules", [{ path: `${N}/papers/bank.txt`, mode: "hidden", user: "carol" }]);
+  const { text } = await make("summary");
+  expect(text).toContain("1200");
+  expect(text).not.toMatch(/300|500|bank/);
+  expect(text).toContain("may read them: 1.");
+  // each reader is told the same of its documents
+  const states = async (user: string) =>
+    (await app.runAs(user, api.ListReports, {})).reports.map((r: api.Report) => r.state);
+  expect([await states("bob"), await states("carol")]).toEqual([["current"], ["current"]]);
+  await write("papers/bank.txt", "Eve paid 700 euros.\n");
+  expect([await states("bob"), await states("carol")]).toEqual([["current"], ["current"]]);
+  await expect(
+    app.runAs("carol", api.MakeReport, { collection: `${N}/x`, recipe: "quiz" }),
+  ).rejects.toThrow();
+  expect((await c.listReports({})).reports).toHaveLength(1);
 }, 60_000);

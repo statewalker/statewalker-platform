@@ -745,6 +745,9 @@ importers:
       '@statewalker/fragment.pdf':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.pdf
+      '@statewalker/fragment.reports':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.reports
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.search
@@ -4275,6 +4278,9 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 31.0.1(@noble/hashes@2.4.0)
+      marked:
+        specifier: 'catalog:'
+        version: 16.4.2
       react:
         specifier: 'catalog:'
         version: 19.3.1

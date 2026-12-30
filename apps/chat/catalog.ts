@@ -33,6 +33,10 @@ import pdfRuntime from "@statewalker/fragment.pdf";
 import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
+import reportsRuntime from "@statewalker/fragment.reports";
+import reportsTexts from "@statewalker/fragment.reports/l10n";
+import reportsPackage from "@statewalker/fragment.reports/package.json" with { type: "json" };
+import { server as reportsServer } from "@statewalker/fragment.reports/server";
 import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
@@ -83,8 +87,9 @@ const assistant = withServer(assistantRuntime, assistantServer, {
 const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
 // wiki's halves are built apart: its runtime half, its server part, its package's version
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
-// the chain and the sites, whose Workflows run as jobs
+// the chain, the sites and the reports, whose Workflows run as jobs
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const reports = withServer(reportsRuntime, reportsServer, { version: reportsPackage.version });
 const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
 
 // markdown's halves are built apart: its runtime half, its server part, its package's version
@@ -102,6 +107,7 @@ export const catalog = newCatalog(
     build,
     chat,
     collections,
+    reports,
     image,
     markdown,
     office,
@@ -121,6 +127,7 @@ export const catalog = newCatalog(
     agentsTexts,
     chatTexts,
     collectionsTexts,
+    reportsTexts,
     imageTexts,
     officeTexts,
     ocrTexts,

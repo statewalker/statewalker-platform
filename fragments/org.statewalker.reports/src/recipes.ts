@@ -72,7 +72,7 @@ const unquoted = (text: string) => {
 };
 
 /** A property of one line in the properties of a page. */
-export const propertyOf = (front: string, name: string): string | undefined => {
+const propertyOf = (front: string, name: string): string | undefined => {
   const line = front.split("\n").find((l) => l.startsWith(`${name}:`));
   return line === undefined ? undefined : unquoted(line.slice(name.length + 1));
 };

@@ -48,7 +48,7 @@ function answer(tool: string, user: string): object {
         ...files(user).flatMap((passage, i) =>
           passage
             .split("\n")
-            .filter((line) => line && !line.startsWith("#"))
+            .filter((line) => line && !/^(#|```)/.test(line))
             .map((line) => ({ passage: i + 1, statement: line, quote: line })),
         ),
         ...model.invented.map((line) => ({ passage: 1, statement: line, quote: line })),

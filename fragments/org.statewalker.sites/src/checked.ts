@@ -2,7 +2,7 @@
 // exact words, numbers and names compared by code, and the request that judges a statement by its
 // sources alone.
 
-export { claimOf, codeCheck } from "./verify.js";
 export { type Computed, escaped, type Fact, linkTo, quoteOf, type Statement } from "./page.js";
 export { support, type Verdict } from "./prompts.js";
+export { claimOf, codeCheck } from "./verify.js";
 export { hashOf, holds, plain } from "./words.js";

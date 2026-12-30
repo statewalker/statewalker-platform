@@ -136,5 +136,5 @@ They run in the Node host. `pnpm test`.
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.peershare`](../org.statewalker.peershare), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/chat`](../../apps/chat).
+- Used by: [`org.statewalker.reports`](../org.statewalker.reports), [`apps/chat`](../../apps/chat).
 <!-- layer:end -->

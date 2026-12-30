@@ -18,7 +18,10 @@ export const views = () => [
     type: REPORTS_TYPE,
     title: "Reports",
     icon: "file-text",
-    place: { zone: "side", width: 360 },
+    place: [
+      { beside: "system.explorer/explorer", side: "tab" },
+      { zone: "side", width: 360 },
+    ],
     data: ["reader", "labels"],
     async load(object, ctx) {
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));

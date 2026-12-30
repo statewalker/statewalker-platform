@@ -1,15 +1,12 @@
-// A report's page: its properties, which say what it was made of, its body, and the exact words of
-// its sources.
+// A report's page: its body, the exact words of its sources, and what it was made of.
 
 import { plainUri } from "@statewalker/core.sdk";
 import { escaped, type Fact, hashOf, linkTo, quoteOf } from "@statewalker/fragment.sites/checked";
 import type { SectionPlace } from "@statewalker/system.files/api";
-import { frontMatterOf } from "@statewalker/system.files/embeds";
-import { propertyOf } from "./recipes.js";
 import { bodyOf, type Draft } from "./shapes.js";
 import type { Say } from "./texts.js";
 
-/** What a report's properties say of it. */
+/** What a report says it was made of. */
 export interface Made {
   title: string;
   recipe: string;
@@ -21,40 +18,42 @@ export interface Made {
   text: string;
 }
 
-const NAMES = {
-  recipe: "report-recipe",
-  collection: "report-collection",
-  about: "report-about",
-  made: "report-made",
-  sources: "report-sources",
-  text: "report-text",
-} as const;
+/** The line at the page's end that holds them: a definition no link uses, which every reader of
+ * Markdown leaves out. */
+const LINE = /^\[\/\/\]: # \(report (\{.*\})\)[ \t]*$/m;
+const lineOf = (made: Made) =>
+  `[//]: # (report ${JSON.stringify(made).replace(/[()]/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`)})`;
 
 /** What a page says it was made of, and whether a person has changed it since; undefined: no report. */
 export function madeOf(text: string): (Made & { edited: boolean }) | undefined {
-  const { front, body } = frontMatterOf(text.replace(/\r\n?/g, "\n"));
-  const get = (name: string) => {
-    const value = propertyOf(front, name);
-    return value?.replace(/\\(["\\])/g, "$1");
-  };
-  const [recipe, collection, made, sources, hash] = [
-    NAMES.recipe,
-    NAMES.collection,
-    NAMES.made,
-    NAMES.sources,
-    NAMES.text,
-  ].map(get);
-  if (!recipe || !collection || !made || !sources || !hash) return undefined;
-  const about = get(NAMES.about);
+  const page = text.replace(/\r\n?/g, "\n");
+  const [line, json] = LINE.exec(page) ?? [];
+  if (!line || !json) return undefined;
+  let made: Partial<Record<keyof Made, unknown>>;
+  try {
+    made = JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+  const { title, recipe, collection, about, made: when, sources, text: hash } = made;
+  if (
+    typeof title !== "string" ||
+    typeof recipe !== "string" ||
+    typeof collection !== "string" ||
+    typeof when !== "string" ||
+    typeof sources !== "string" ||
+    typeof hash !== "string"
+  )
+    return undefined;
   return {
-    title: get("title") ?? "",
+    title,
     recipe,
     collection,
-    ...(about && { about }),
-    made,
+    ...(typeof about === "string" && { about }),
+    made: when,
     sources,
     text: hash,
-    edited: hashOf(body.trim()) !== hash,
+    edited: hashOf(page.replace(line, "").trim()) !== hash,
   };
 }
 
@@ -131,17 +130,8 @@ export function pageOf(o: {
     sources.join("\n"),
     ...o.notes.map((note) => `*${escaped(note)}*`),
   ].join("\n\n");
-  const properties = [
-    ["title", o.made.title],
-    [NAMES.recipe, o.made.recipe],
-    [NAMES.collection, o.made.collection],
-    ...(o.made.about ? [[NAMES.about, o.made.about]] : []),
-    [NAMES.made, o.made.made],
-    [NAMES.sources, o.made.sources],
-    [NAMES.text, hashOf(text.trim())],
-  ].map(([name, value]) => `${name}: ${JSON.stringify(value?.replace(/\s+/g, " "))}`);
   return {
-    text: `---\n${properties.join("\n")}\n---\n\n${text}\n`,
+    text: `${text}\n\n${lineOf({ ...o.made, text: hashOf(text.trim()) })}\n`,
     ...(csv !== undefined && { csv }),
   };
 }
