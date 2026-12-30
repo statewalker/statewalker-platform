@@ -2,6 +2,7 @@
 // an error.
 
 import { expect, test } from "vitest";
+import { namedIn } from "../src/grant.js";
 import { located } from "../src/harness.js";
 import { scriptsHost } from "../src/host.js";
 import { hasDefault, maybeScript } from "../src/pipeline.js";
@@ -56,4 +57,10 @@ test("the lines a host puts before the bundle are not counted", () => {
     line: 1,
     column: 1,
   });
+});
+
+test("a version built before the names were kept has none", () => {
+  expect(namedIn('{"a.ts":["API_KEY"]}', "a.ts")).toEqual(["API_KEY"]);
+  expect(namedIn('{"a.ts":["API_KEY"]}', "b.ts")).toEqual([]);
+  expect(namedIn(undefined, "a.ts")).toEqual([]);
 });

@@ -192,6 +192,10 @@ export const apiPath = (kind: Kind, method: string, runtime?: string) =>
 export const contentPath = (runtime: string, uri: string) =>
   `${runtimePrefix(runtime)}/content?uri=${encodeURIComponent(uri)}`;
 
+/** A route of a fragment's server part (its `fetch`); `path` may have a query. */
+export const fragmentPath = (runtime: string, fragment: string, path: string) =>
+  `${runtimePrefix(runtime)}/fragments/${encodeURIComponent(fragment)}/${path}`;
+
 type ConnectionKind = "runtime" | "events" | "storage";
 const isConnection = (kind: string): kind is ConnectionKind =>
   kind === "runtime" || kind === "events" || kind === "storage";

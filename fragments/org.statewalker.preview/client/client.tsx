@@ -2,7 +2,7 @@
 // of the preview's session origin. The origin is PeerShare's session shell
 // (`@statewalker/fragment.peershare/session`): the page frames its relay and answers every
 // request of it here, reading the project's output folder through the content route as this
-// page's member (`client/serve.ts`). A script of ours runs first in the framed page
+// page's member (`client/serve.ts`), or asking the fragment that answers the project's page itself. A script of ours runs first in the framed page
 // (`client/frame.ts`): when a build writes the output, the page loads again where it is, or takes
 // its new style sheets in place, and its console and errors show under it, each at its line of the
 // project's sources (`client/places.ts`).
@@ -33,12 +33,22 @@ import {
 } from "@statewalker/fragment.peershare/session";
 import { breakpoints, onBreakpoints } from "@statewalker/system.files/breakpoints";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { PREVIEW_PANEL, PREVIEW_VIEW_PREFIX } from "../src/api.js";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { type PreviewPage as PageOf, PREVIEW_PANEL, PREVIEW_VIEW_PREFIX } from "../src/api.js";
 import { type FrameRequest, frameScript, type LogLevel, MESSAGE, told } from "./frame.js";
 import { type SourcePlace, sourcePlaces } from "./places.js";
-import { serveOutput } from "./serve.js";
+import { serveOutput, servePage } from "./serve.js";
 import { withBreakpoints } from "./stops.js";
+
+type PreviewPage = PageOf & { fragment: string };
 
 interface Problem {
   uri: string;
@@ -54,6 +64,8 @@ interface Model {
   projects?: { uri: string; name: string }[];
   output?: string;
   built?: boolean;
+  /** The page a fragment answers itself, in place of the output. */
+  page?: PreviewPage | null;
   session?: string;
   /** The one page it shows, for a file's own view: with it, there is no bar. */
   only?: string;
@@ -113,10 +125,19 @@ const readText = async (uri: string) => {
 interface Shown {
   project: string;
   output: string;
+  page?: PreviewPage;
 }
 
 /** One session per preview view, while the page lives; its handler reads the view's output now. */
-const sessions = new Map<string, { name: string; session: Promise<Session>; shown: Shown }>();
+interface Open {
+  name: string;
+  session: Promise<Session>;
+  shown: Shown;
+  /** What it shows answered something else than reading it: a browser that loads it again would ask
+   * to send that again. */
+  sent?: boolean;
+}
+const sessions = new Map<string, Open>();
 
 function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
   let s = sessions.get(view);
@@ -132,14 +153,28 @@ function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
       module: (path: string, code: string) =>
         withBreakpoints(code, readText, { ...at, path }, breakpoints()),
     };
-    s = {
-      name,
-      shown: at,
-      session: open(name, (r) => serveOutput(read, at.output, r, isolated, live)),
+    const answer = async (r: Request) => {
+      const { project, page: own, output } = at;
+      if (!own) return serveOutput(read, output, r, isolated, live);
+      const answered = await servePage(
+        async (path, init) => {
+          if (!page?.request) throw new Error("This page reaches no fragment");
+          return page.request(own.fragment, path, init);
+        },
+        { project, file: own.file },
+        r,
+        isolated,
+        live.script,
+      );
+      if (/^text\/html\b/i.test(answered.headers.get("content-type") ?? ""))
+        its.sent = r.method !== "GET";
+      return answered;
     };
+    const its: Open = { name, shown: at, session: open(name, answer) };
+    s = its;
     sessions.set(view, s);
   }
-  Object.assign(s.shown, shown);
+  Object.assign(s.shown, { page: undefined, ...shown });
   return s.session;
 }
 
@@ -216,7 +251,13 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const answers = useRef(false);
 
   const opened = useRef<Session>(undefined);
-  const { project = "", output = "", session: name, only: own = "" } = m;
+  const { project = "", output = "", session: name, only = "" } = m;
+  const { file = "", fragment = "", version: used = "" } = m.page ?? {};
+  // the same page in each model that says so
+  const own = useMemo(
+    () => (file ? { file, fragment, version: used } : undefined),
+    [file, fragment, used],
+  );
   useEffect(() => {
     if (!name || !output) return;
     if (opener === null) opener = defaultOpener();
@@ -225,16 +266,16 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       return;
     }
     let live = true;
-    sessionOf(surfaceId, name, { project, output }, opener)
+    sessionOf(surfaceId, name, { project, output, ...(own && { page: own }) }, opener)
       .then((s) => {
         if (!live) return;
         if (opened.current !== s) {
           // another project: its page starts at its own root
           opened.current = s;
           answers.current = false;
-          setPath(own || "/");
+          setPath(only || "/");
           setLines([]);
-          setShown(({ n }) => ({ n: n + 1, path: own || "/" }));
+          setShown(({ n }) => ({ n: n + 1, path: only || "/" }));
         }
         setSession(s);
         setFailure("");
@@ -243,7 +284,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     return () => {
       live = false;
     };
-  }, [surfaceId, name, project, output, own]);
+  }, [surfaceId, name, project, output, own, only]);
 
   const ask = useCallback(
     (request: FrameRequest) => {
@@ -258,10 +299,10 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   pathNow.current = path;
   /** Loads the page again where it is: by itself when it can, else in a new frame. */
   const reload = useCallback(() => {
-    const asked = ask({ do: "reload" });
+    const asked = !sessions.get(surfaceId)?.sent && ask({ do: "reload" });
     answers.current = false;
     if (!asked) setShown(({ n }) => ({ n: n + 1, path: pathNow.current }));
-  }, [ask]);
+  }, [ask, surfaceId]);
   const go = (to: string) => {
     const at = `/${to.trim().replace(/^\/+/, "")}`;
     setTyped(undefined);
@@ -319,22 +360,24 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
 
   // a build wrote the output: once it is quiet, the page loads again, or takes its styles
   const { version = 0, styles = 0 } = m;
-  const last = useRef({ version, styles });
+  const last = useRef({ version, styles, own });
   useEffect(() => {
     const before = last.current;
-    if (version === before.version && styles === before.styles) return;
+    if (version === before.version && styles === before.styles && own === before.own) return;
     if (!session) {
       // nothing shown yet: what it will load is what was written
-      last.current = { version, styles };
+      last.current = { version, styles, own };
       return;
     }
     const timer = setTimeout(() => {
-      last.current = { version, styles };
-      if (version !== before.version) reload();
+      last.current = { version, styles, own };
+      // what a build writes is not shown while there is a page
+      if (own !== before.own || (version !== before.version && !own)) reload();
+      else if (own) return;
       else if (!ask({ do: "styles" })) reload();
     }, QUIET);
     return () => clearTimeout(timer);
-  }, [version, styles, session, ask, reload]);
+  }, [version, styles, own, session, ask, reload]);
 
   // a breakpoint set or taken away: what runs has it from its next load. One that only moves with
   // the text being typed waits for that text's build, which loads the page anyway
@@ -373,6 +416,8 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
 
   const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
   const failures = lines.filter((x) => x.level === "error").length;
+  /** Whether there is something to show. */
+  const shows = !!m.page || m.built !== false;
   let body: ReactNode = null;
   if (!m.projects?.length)
     body = (
@@ -380,7 +425,9 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         {t("view.noprojects", "No project to preview.")}
       </p>
     );
-  else if (m.built === false)
+  else if (m.page?.problem)
+    body = <p className="p-3 text-muted-foreground text-sm">{m.page.problem}</p>;
+  else if (!shows)
     body = m.failed ? null : (
       <p className="p-3 text-muted-foreground text-sm">
         {t("view.nooutput", "Nothing built yet: build the project to preview it.")}
@@ -405,10 +452,10 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       className={cn(
         "flex flex-col overflow-hidden",
         // as high as what it is shown in
-        own ? "h-[100cqh] min-h-64" : "sw-fill sw-flush",
+        only ? "h-[100cqh] min-h-64" : "sw-fill sw-flush",
       )}
     >
-      <div className={cn("flex items-center gap-1 border-b p-1", own && "hidden")}>
+      <div className={cn("flex items-center gap-1 border-b p-1", only && "hidden")}>
         <Select value={project} onValueChange={(project) => act("project", { project })}>
           <SelectTrigger
             className="h-8 min-w-0 max-w-32 px-2"
@@ -500,7 +547,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
           className="flex flex-col gap-1 border-b bg-destructive/10 px-3 py-2 text-destructive text-xs"
         >
           <strong className="font-medium">
-            {m.built === false
+            {!shows
               ? t("view.failed-first", "The build failed: there is nothing to show yet.")
               : t("view.failed", "The build failed. This is the last build that worked.")}
           </strong>
@@ -519,7 +566,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         </div>
       ) : null}
       {body}
-      {session && m.built !== false ? (
+      {session && shows && !m.page?.problem ? (
         <section
           className={cn("mt-auto flex flex-col border-t text-xs", consoleOpen && "h-2/5 min-h-24")}
         >

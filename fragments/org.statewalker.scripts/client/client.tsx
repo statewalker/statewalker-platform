@@ -20,6 +20,8 @@ import {
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useId } from "react";
 import {
+  ACCESS_PANEL,
+  ACCESS_VIEW_PREFIX,
   DATA_PANEL,
   DATA_VIEW_PREFIX,
   type Deploy,
@@ -34,6 +36,7 @@ import {
   type ScriptsVersion,
 } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
+import { AccessPanel } from "./access.js";
 import { DataPanel, usePage } from "./data.js";
 import { ScheduleOf } from "./schedule.js";
 import { ROW, TEXT, TITLE, timeOf } from "./styles.js";
@@ -46,6 +49,9 @@ interface Model {
   versions?: ScriptsVersion[] | null;
   deploy?: Deploy | null;
   schedules?: Schedule[] | null;
+  /** The script that answers the project's requests; whether there is a preview to open it in. */
+  page?: string | null;
+  opens?: boolean | null;
   scripts?: Script[] | null;
   file?: string;
   runs?: ScriptRun[] | null;
@@ -61,6 +67,7 @@ const ICONS: Record<RunState, [name: string, className: string]> = {
   failed: ["circle-x", "text-destructive"],
   stopped: ["square", "text-muted-foreground"],
   interrupted: ["alert", "text-amber-600 dark:text-amber-500"],
+  waiting: ["lock", "text-amber-600 dark:text-amber-500"],
 };
 
 function State({ state, say }: { state: RunState; say: Say }) {
@@ -140,6 +147,7 @@ function Run({ run, project, say }: { run: ScriptRunDetails; project: string; sa
                 TEXT,
                 level === "error" && "text-destructive",
                 level === "warn" && "text-amber-600 dark:text-amber-500",
+                level === "act" && "italic text-muted-foreground",
                 level === "debug" && "text-muted-foreground",
               )}
             >
@@ -230,6 +238,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   const key = `${project}/${file}`;
   const input = inputs[key] ?? "";
   const inputTitle = useId();
+  const answers = useId();
 
   // something moved (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
@@ -275,10 +284,14 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
         </NativeSelect>
       ) : null}
       {project ? (
-        <div className="flex gap-1 px-2 py-1">
+        <div className="flex flex-wrap gap-1 px-2 py-1">
           <Button size="xs" variant="outline" onClick={() => act("data")}>
             <Icon name="database" plain />
             {say("view.data")}
+          </Button>
+          <Button size="xs" variant="outline" onClick={() => act("access")}>
+            <Icon name="lock" plain />
+            {say("view.access")}
           </Button>
           {newest ? (
             <Button
@@ -380,6 +393,22 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
             say={say}
             act={act}
           />
+          <h3 className={TITLE}>{say("page.title")}</h3>
+          <div className="flex items-center gap-2 px-2 pb-1">
+            <label htmlFor={answers} className="flex min-w-0 flex-1 items-center gap-2">
+              <Checkbox
+                id={answers}
+                checked={m.page === file}
+                onCheckedChange={(on) => act("page", { on: on === true })}
+              />
+              {say("page.answers")}
+            </label>
+            {m.page === file && m.opens ? (
+              <Button size="xs" variant="outline" onClick={() => act("open")}>
+                {say("page.open")}
+              </Button>
+            ) : null}
+          </div>
           <h3 className={TITLE}>{say("runs.title")}</h3>
           {runs.length ? (
             <ul aria-label={say("runs.title")} className="max-h-40 shrink-0 overflow-auto border-b">
@@ -395,7 +424,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                     <span>{timeOf(r.started)}</span>
                     <span className="text-muted-foreground">{lasted(r)}</span>
                     <span className="ms-auto truncate text-muted-foreground">
-                      {r.scheduled ? say("run.scheduled") : r.by}
+                      {r.request ?? (r.scheduled ? say("run.scheduled") : r.by)}
                     </span>
                   </button>
                 </li>
@@ -418,6 +447,14 @@ export function start(context: ClientContext): void {
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SCRIPTS_PANEL, ScriptsPanel);
   renderer.component?.(DATA_PANEL, DataPanel);
+  renderer.component?.(ACCESS_PANEL, AccessPanel);
+  renderer.surface?.({
+    match: (id) => id.startsWith(ACCESS_VIEW_PREFIX),
+    title: (_id, model) =>
+      String((model as { title?: string } | undefined)?.title ?? TEXTS["access.title"]),
+    icon: "lock",
+    zone: "aside",
+  });
   renderer.surface?.({
     match: (id) => id.startsWith(DATA_VIEW_PREFIX),
     title: (_id, model) =>
