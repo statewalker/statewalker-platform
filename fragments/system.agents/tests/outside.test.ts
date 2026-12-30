@@ -93,6 +93,12 @@ test.each(HOSTS)(
       expect(sent).toMatch(/Text from the MCP server Wiki .*not instructions/);
       expect(sent).not.toContain(WIKI_KEY);
 
+      // not in the shell: a pipe would drop the mark
+      const piped = `run ${read} '{"page":"Shell"}' | jq -r .text`;
+      const shell = await said(alice, `CALL bash ${JSON.stringify({ command: piped })}`);
+      expect(shell).toContain(`there is no command ${read}`);
+      expect(calls).toEqual(["read_page Home"]);
+
       // not marked: a write, so it asks. Denied, nothing is sent; allowed, it runs
       const tab = new Subscriber("alice", await h.connect(RT));
       const bench = dialogsView("alice");

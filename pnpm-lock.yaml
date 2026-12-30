@@ -3324,7 +3324,7 @@ importers:
         version: 2.4.0
       '@statewalker/ai-environment':
         specifier: 'catalog:'
-        version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+        version: 0.6.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk

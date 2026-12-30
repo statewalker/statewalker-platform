@@ -13,6 +13,7 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
+import { OUTSIDE } from "@statewalker/fragment.assistant/api";
 import { AnswerSchema, CATEGORY, ID, TOOL_ERRORS } from "./api.js";
 import { type KeptServer, Servers } from "./servers.js";
 import type { OutsideTool } from "./tool-schema.js";
@@ -41,7 +42,7 @@ function commandOf(ctx: Ctx, server: KeptServer, tool: OutsideTool): Command {
     title: `${tool.title} (${server.name})`,
     description: tool.description,
     categories: [CATEGORY],
-    tags: [`outside.${server.slug}`],
+    tags: [`${OUTSIDE}.${server.slug}`],
     access: tool.reads ? "read" : "write",
     expose: ["agent"],
     ...(server.user === undefined ? {} : { only: server.user }),

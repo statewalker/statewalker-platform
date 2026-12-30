@@ -11,6 +11,7 @@ import {
   type Command,
   type CommandScope,
   commandToken,
+  isUnderTag,
   jsonSchemaOf,
   Settings as SettingsApi,
   validate,
@@ -32,6 +33,7 @@ import {
   argsOf,
   type Decision,
   ID,
+  OUTSIDE,
   type SessionEvent,
   TurnStreams,
 } from "./api.js";
@@ -367,10 +369,15 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
       return c ? run(c, args) : { output: noCommand(id), isError: true };
     },
   };
-  /** What a script may run: nothing that waits on the user. */
-  const scripted = () => toolsOf(scope).filter(({ id }) => id !== AskUser.id);
+  /** What a script may run: nothing that waits on the user, nor what answers with outside text,
+   * whose mark a pipe would drop. */
+  const scripted = () =>
+    toolsOf(scope).filter(
+      ({ id, tags }) => id !== AskUser.id && !tags?.some((tag) => isUnderTag(OUTSIDE, tag)),
+    );
   return {
     async commands() {
+      await commandsReady(scope);
       return shellCommands({
         commands: scripted(),
         async refused({ id, access }) {

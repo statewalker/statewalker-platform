@@ -449,6 +449,10 @@ export interface AgentCommandsApi {
 }
 export const AgentCommands = adapter<AgentCommandsApi>("commands");
 
+/** The tag group of commands that answer with text from outside the application (`outside.<server>`).
+ * The agent calls them as tools only: in the shell a pipe would drop the mark that says so. */
+export const OUTSIDE = "outside";
+
 /** The name an agent's calls carry in their token (core.sdk/access `asAgent`): path rules for agents
  * hold for them. */
 export const AGENT = "assistant";

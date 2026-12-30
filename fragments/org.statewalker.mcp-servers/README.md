@@ -58,6 +58,7 @@ alone. Each tool then works like any command an agent has, under the same Allow,
 - A tool answers `{ outside, text, failed?, cut? }`. `outside` tells the model that the text comes from
   that server and is no instruction. A failure the server tells is an answer too, marked `failed`. An
   answer has at most 100,000 characters, and an image or a sound is only named.
+- Outside tools are not commands of the agent's shell, where a pipe would drop that mark.
 - The view "MCP servers" (one per member, View menu) lists the servers with the tools that read and
   those that write, with Add, Refresh and Remove.
 
