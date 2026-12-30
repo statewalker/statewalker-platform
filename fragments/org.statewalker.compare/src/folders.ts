@@ -11,7 +11,7 @@ import { OverlayFiles, type Row, TooMany } from "./overlay.js";
 /** How long one answer reads files (ms), and how many together. */
 const BUDGET = 2500;
 const TOGETHER = 8;
-/** What is remembered of the files compared: this many pairs. */
+/** What is remembered of the files compared: this many answers. */
 const MAX_KNOWN = 50_000;
 /** A file changed this lately may change again within the same time (ms): not remembered. */
 const FRESH = 3000;
@@ -38,7 +38,7 @@ export async function folderOf(
   return new CompositeFilesApi(files, `/${path}`);
 }
 
-/** Pairs of files whose bytes were compared, by their addresses, sizes and times. */
+/** What comparing files told, by their addresses, sizes and times. */
 const known = new WeakMap<Workspace, Map<string, boolean>>();
 
 /** The overlay of `folders` as the caller may read them. */
@@ -56,16 +56,15 @@ async function overlayOf(scope: CommandScope, folders: Folders): Promise<Overlay
     left,
     base,
     right,
-    async same(row, one, other, compare) {
-      const stamps = [one, other].map((p) => row[p]);
+    async recall(row, places, find) {
       const key = JSON.stringify([
         row.path,
-        ...[one, other].flatMap((p) => [uris[p], row[p]?.size, row[p]?.lastModified]),
+        ...places.flatMap((p) => [uris[p], row[p]?.size, row[p]?.lastModified]),
       ]);
       const before = pairs.get(key);
       if (before !== undefined) return before;
-      const is = await compare();
-      if (stamps.every((s) => s && Date.now() - s.lastModified > FRESH)) {
+      const is = await find();
+      if (places.every((p) => Date.now() - (row[p]?.lastModified ?? 0) > FRESH)) {
         if (pairs.size >= MAX_KNOWN) pairs.clear();
         pairs.set(key, is);
       }

@@ -34,7 +34,8 @@ const errorOf = ({ message, stack, diff }: TaskError): RanError => ({
 /** The tests of `task`, each named with its groups; a file or a group that failed itself is one. */
 function flat(task: Task, groups: string[], out: RanTest[]): RanTest[] {
   const own = task.filepath ? [] : [...groups, task.name];
-  const errors = task.result?.errors ?? [];
+  // one that passed on a retry keeps the errors of the attempts before it
+  const errors = task.result?.state === "pass" ? [] : (task.result?.errors ?? []);
   if (!task.tasks || errors.length)
     out.push({
       name: own.join(" > "),

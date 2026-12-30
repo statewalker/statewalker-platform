@@ -104,6 +104,49 @@ test("a file on one side where the other has a folder is a conflict; both are to
   expect(await o.compare(await o.row("x"))).toMatchObject({ state: "conflict" });
 });
 
+test("a folder that became a file on one side alone is no conflict", async () => {
+  const both = { "x/a.txt": "in it" };
+  const gone = { x: "new new/same", "x/a.txt": "deleted deleted/same" };
+  for (const base of [undefined, both]) {
+    const o = await overlay({ x: "file" }, base, both);
+    expect(await states(o)).toEqual(gone);
+    expect(await o.compare(await o.row("x"))).toMatchObject({ state: "new" });
+  }
+  // the other side changed a file there, or put one in
+  const changed = await overlay({ x: "file" }, both, { "x/a.txt": "changed" });
+  expect(await states(changed)).toMatchObject({ "x/a.txt": "conflict deleted/changed" });
+  const more = await overlay({ x: "file" }, both, { ...both, "x/b.txt": "more" });
+  expect(await states(more)).toMatchObject({ x: "conflict new/same" });
+  expect(await more.compare(await more.row("x"))).toMatchObject({ state: "conflict" });
+});
+
+test("as many files as it takes are compared, one more is refused", async () => {
+  const files = { a: "1", b: "2" };
+  const of = async (right: Files) =>
+    new OverlayFiles({ left: await folder(files), right: await folder(right), most: 2 }).rows();
+  expect(await of(files)).toHaveLength(2);
+  await expect(of({ ...files, c: "3" })).rejects.toThrow("more than 2");
+});
+
+test("whether versions merge is recalled, not found out again", async () => {
+  const told = new Map<string, boolean>();
+  const o = new OverlayFiles({
+    left: await folder({ a: LINES.replace("one", "1") }),
+    base: await folder({ a: LINES }),
+    right: await folder({ a: LINES.replace("seven", "7") }),
+    async recall(_row, places, find) {
+      const key = places.join();
+      const is = told.get(key) ?? (await find());
+      told.set(key, is);
+      return is;
+    },
+  });
+  expect(await states(o)).toEqual({ a: "changed changed/changed merges" });
+  expect(told.get("left,base,right")).toBe(true);
+  told.set("left,base,right", false);
+  expect(await states(o)).toEqual({ a: "conflict changed/changed" });
+});
+
 test("what a build made is left out: git's data, packages, files an ignore file names", async () => {
   const o = await overlay(
     {

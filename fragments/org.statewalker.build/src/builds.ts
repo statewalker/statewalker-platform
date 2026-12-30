@@ -69,6 +69,9 @@ const deferred = (): Deferred => {
   return { promise, resolve };
 };
 
+/** How many times a build that was asked for goes on after changes ended its run. */
+const RESUMED = 20;
+
 /** The job that runs an entry's build now: its id once started, whether its `begin` synced the
  * sources (a submission after that waits for the next job), and its end. */
 interface Run {
@@ -503,15 +506,18 @@ export class Builds {
   }
 
   /** Builds a project's entries, those that judge the others (`BuilderSpec.last`) after them, and
-   * only if none of the others failed: it says why, and the next change builds again. */
+   * only if none of the others failed: it says why, and the next change builds again. A run of
+   * theirs that this change ended waits for nothing then: it is no longer queued. */
   async #inOrder(entries: Entry[], build: (entry: Entry) => Promise<unknown>): Promise<void> {
     const first = entries.filter((e) => !e.spec.last);
     const last = entries.filter((e) => e.spec.last);
     await Promise.all(first.map(build));
     if (!first.some((e) => e.info.state === "failed")) await Promise.all(last.map(build));
-    else if (last.some((e) => e.info.state === "queued" && !e.run)) {
-      for (const e of last) if (e.info.state === "queued" && !e.run) e.info.state = "idle";
-      this.#notifyViews();
+    else {
+      await Promise.all(last.map((e) => e.run?.done.promise));
+      const waiting = last.filter((e) => e.info.state === "queued" && !e.run);
+      for (const e of waiting) e.info.state = "idle";
+      if (waiting.length) this.#notifyViews();
     }
   }
 
@@ -531,6 +537,9 @@ export class Builds {
         await this.#forget(entry);
       }
       await this.#submit(entry, jobs);
+      // a change ended the run (`BuilderSpec.last`): asked for, it goes on over the newer sources,
+      // for as many changes as a person makes meanwhile, not without end
+      for (let i = 0; i < RESUMED && entry.outdated; i++) await this.#submit(entry, jobs);
     };
     await Promise.all([...byProject.values()].map((own) => this.#inOrder(own, build)));
     return entries.map((e) => ({ ...e.info }));

@@ -69,6 +69,9 @@ const Report = s.object({
   passed: s.integer({ description: "The tests that passed" }),
   failed: s.integer({ description: "The tests that failed" }),
   skipped: s.integer(),
+  running: s.boolean({
+    description: "Tests still run or wait for a build: some results are from before the last edit",
+  }),
 });
 export type TestReport = Infer<typeof Report>;
 const notFound = s.object({ project: s.string() }, { description: 'No project "{project}"' });

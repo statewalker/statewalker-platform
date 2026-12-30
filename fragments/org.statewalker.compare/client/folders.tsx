@@ -245,7 +245,9 @@ function RoleMenu({
   const now = roles[role];
   const take = (uri: string) => {
     const had = (["left", "base", "right"] as const).find((r) => roles[r] === uri);
-    onRoles({ [role]: uri, ...(had && uri && had !== role ? { [had]: now } : {}) });
+    // (with no base there is none to swap: the side it leaves takes the folder left over)
+    const free = now || folders.find((f) => !Object.values(roles).includes(f)) || "";
+    onRoles({ [role]: uri, ...(had && uri && had !== role ? { [had]: free } : {}) });
   };
   const said = now ? name(now) : t("folders.base.none");
   return (

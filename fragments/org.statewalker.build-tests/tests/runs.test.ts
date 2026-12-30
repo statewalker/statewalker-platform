@@ -165,6 +165,19 @@ test("alone", async () => {
     expect(await app.run(RunTests)).toMatchObject({ passed: 2, failed: 0 });
   });
 
+  test("one that passes on a retry is no problem", async () => {
+    const { app } = await project({
+      "a.test.ts": `import { expect, test } from "vitest";
+let n = 0;
+test("flaky", { retry: 2 }, () => expect(++n).toBe(2));
+`,
+    });
+    const report = (await app.run(RunTests)) as TestReport;
+    expect(report).toMatchObject({ passed: 1, failed: 0 });
+    expect(report.files[0]?.tests[0]?.failures).toBeUndefined();
+    expect(((await app.run(ListProblems)) as { problems: object[] }).problems).toEqual([]);
+  });
+
   test("a run ends when the project changes: the files left run once, over the newer sources", async () => {
     const slow = (n: number) => `import { expect, test } from "vitest";
 import { word } from "../src/word.js";
@@ -180,7 +193,8 @@ test("${n}", async () => {
     const running = app.run(RunTests);
     await until(async () => Object.keys(await results()).length);
     await write("src/word.ts", 'export const word = "later";\n');
-    await running;
+    // it answers what all of them say of the newer sources, not what they said before
+    expect(await running).toMatchObject({ passed: 6, failed: 0, running: false });
     const now = await until(async () => {
       const all = Object.values(await results());
       return all.length === 6 && all.every((f) => f.state === "pass") && all;
