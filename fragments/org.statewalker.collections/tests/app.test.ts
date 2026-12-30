@@ -197,6 +197,10 @@ test("its file opens as its documents, and a change of it reaches the view", asy
   await tab.until(() => tab.model(surfaceId).rev !== rev);
   const list = await c.showCollections({});
   await tab.until(() => tab.model(list.surfaceId)?.labels);
+  // a collection made elsewhere (an agent, a chat, by hand) reaches the open list
+  const { rev: listed } = tab.model(list.surfaceId);
+  await c.makeCollection({ title: "Another one", files: ["notes/plan.md"] });
+  await tab.until(() => tab.model(list.surfaceId).rev !== listed);
 }, 60_000);
 
 test("agents and MCP make, list and change collections; opening the view is a person's", async () => {
