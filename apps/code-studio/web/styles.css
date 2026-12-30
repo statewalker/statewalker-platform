@@ -9,8 +9,11 @@
 @source "../../../fragments/org.statewalker.assistant/src";
 @source "../../../fragments/org.statewalker.build/src";
 @source "../../../fragments/org.statewalker.build/client";
+@source "../../../fragments/org.statewalker.build-tests/src";
+@source "../../../fragments/org.statewalker.build-tests/client";
 @source "../../../fragments/org.statewalker.build-bundle/src";
 @source "../../../fragments/org.statewalker.build-modules/src";
+@source "../../../fragments/org.statewalker.build-notebooks/src";
 @source "../../../fragments/org.statewalker.chat/src";
 @source "../../../fragments/org.statewalker.chat/client";
 @source "../../../fragments/org.statewalker.file-sync/src";

@@ -2,6 +2,7 @@
 // (statewalker/statewalker-root#1119), the runtime half decides what a caller may do and lends the
 // server part what an operation needs, for the time of one call: the project's files, the mesh.
 
+import type { bundling } from "./bundle-work.js";
 import type { checkpoints } from "./checkpoint-work.js";
 import type { serving } from "./serve-work.js";
 import type { making, operations } from "./work.js";
@@ -36,7 +37,11 @@ export type Failure =
 
 export type Outcome<T> = Done<T> | { failure: Failure; changed?: string[] };
 
-type Operations = typeof making & typeof operations & typeof checkpoints & typeof serving;
+type Operations = typeof making &
+  typeof operations &
+  typeof checkpoints &
+  typeof serving &
+  typeof bundling;
 /** The names of the operations, and what each takes and gives. */
 export type Operation = keyof Operations;
 export type Input<O extends Operation> = Parameters<Operations[O]>[1];
@@ -45,6 +50,10 @@ export type Value<O extends Operation> = Awaited<ReturnType<Operations[O]>>["val
 /** The server part, as the runtime half reaches it. */
 export interface GitWorkApi {
   run(operation: string, lent: Lent, input: object): Promise<Outcome<unknown>>;
+  /** The version open as the mount `mount` was read at `at` (./version-folders.ts). */
+  used(mount: string, at: number): Promise<void>;
+  /** When each was last read. */
+  usedAt(): Promise<Record<string, number>>;
 }
 
 /** What the server part asks of the runtime half (`ctx.ask`), each with the lent token first. */

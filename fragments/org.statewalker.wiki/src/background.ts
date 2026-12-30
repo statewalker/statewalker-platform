@@ -25,7 +25,7 @@ const trim = (uri: string) => uri.replace(/\/+$/, "");
  * itself is a wiki when it is a folder, or when it is gone and named as a folder is (no
  * extension): a wiki deleted. */
 export async function wikiOf(workspace: Workspace, uri: string): Promise<string | undefined> {
-  for (const mount of workspace.mounts()) {
+  for (const mount of workspace.storages()) {
     const root = trim(mount.root);
     if (!uri.startsWith(`${root}/`)) continue;
     const rest = pathIn(root, uri) ?? "";

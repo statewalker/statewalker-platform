@@ -1,6 +1,6 @@
 # @statewalker/fragment.build-notebooks
 
-Turns a Project's notebooks into web pages that run their cells in the browser: a Markdown file whose code blocks are cells, or an Observable Notebook Kit document, becomes an `.html` page in the output folder. It is a builder for `org.statewalker.build`, and it runs on every host.
+Turns a Project's notebooks into a web site: each Markdown file with cells of code, or Observable Notebook Kit document, becomes a page that runs its cells in the browser, with a menu of the site's pages. It is a builder for `org.statewalker.build`, and it runs on every host.
 
 ## Provides
 
@@ -15,25 +15,47 @@ Turns a Project's notebooks into web pages that run their cells in the browser: 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `page`.
+- Server part (its fragment instance): `rpc`, `page`, `module`.
 
 **Requires**
 
 `system.files/nature` (adapter), `org.statewalker.build/build` (command)
 <!-- provides:end -->
 
-- A builder (`Builder`, id `org.statewalker.build-notebooks`, "Notebooks"), its state in its own instance (`stateServer`), reached through its own adapter `State` as the runtime (a build is the runtime's own work). One task per source, each reading only its own file, so an edit rebuilds that notebook alone.
-  - A notebook, either a Markdown file (`.md`, whose fenced `js`/`ts`/`jsx`/`tsx`/`ojs`/`sql` blocks are cells) or an Observable Notebook Kit document (an `.html` file whose root is `<notebook>`, parsed with linkedom as its DOM), goes through `@statewalker/notebook-build`'s stages, in the fragment's server part. They parse it, pin its `npm:` imports to the CDN (no module server and no network at build time), transpile its cells, and render a page at its path with `.html` (`notebooks/intro.md` → `notebooks/intro.html`), which imports notebook-kit's runtime.
-  - Any other file is copied (a notebook's data and attachments). A removed file's output goes, as it was written (a plain `.htm` copied as itself). A page is one file's: an `.html` of its own before a notebook of its name, `.md` before `.markdown` before a Notebook Kit `.htm`; the notebook that loses is a problem and writes nothing, and builds the page when the file before it goes.
-- Configured by the manifest's entry for it (`NotebooksConfig`): `cdn` (default `https://esm.sh/`), `runtime` (notebook-kit's runtime module; default its build on the CDN, `DEFAULT_RUNTIME`), `styles` (a stylesheet every page links; default notebook-kit's own).
-- A cell that does not compile is the notebook's problem, at its line in the source; the page shows the error in that cell.
+- A builder (`Builder`, id `org.statewalker.build-notebooks`, "Notebooks"), its state in its own instance (`stateServer`), reached through its own adapter `State` as the runtime (a build is the runtime's own work). An edit of a notebook makes its page alone; a new notebook, or a new title, makes every page, since the menu names it.
+- **Notebooks.** A Markdown file (`.md`, `.markdown`) or an Observable Notebook Kit document (an `.html` file whose root is `<notebook>`, parsed with linkedom as its DOM) becomes a page at its path with `.html` (`notebooks/intro.md` → `notebooks/intro.html`), which imports notebook-kit's runtime. `@statewalker/notebook-build` compiles the cells, in the fragment's server part, with no network.
+- **Cells** of a Markdown notebook are its code blocks:
+
+  | Block | What the page shows |
+  | --- | --- |
+  | `js`, `ts`, `jsx`, `tsx`, `ojs`, `sql` | its result: a cell |
+  | `tex`, `dot`, `mermaid` | the formula or the diagram |
+  | `javascript cell`, `typescript cell`, `html cell` | its result: the editors' own mark of a cell |
+  | any other language | the code, as a sample |
+
+  A word after the language changes it: `echo` shows the code under the result, `run=false` shows the code and never runs it, `hidden` runs it and shows nothing.
+- **Expressions.** `${…}` in the text shows a value, and follows the cells it reads. In code, and after a backslash, it is text.
+- **The site.** Each page has the menu of the notebooks by their folders, and the outline of its own sections on a wide screen. A link to another notebook (`[next](next.md)`) goes to its page. A site with no `index` has one made for it: the list of its notebooks. The pages follow the reader's light or dark theme.
+- **Modules.** A cell imports the project's own TypeScript or JavaScript (`import { x } from "./lib/x.ts"`, or `"/lib/x.ts"` from the project's root), and packages (`npm:d3`), which come from the CDN. **Code goes to the site only when a cell, a page's script (`<script src>`, or the imports of a module script written in it) or a module of theirs imports it**: what runs on a server is not published by lying in the project. Neither are `package.json`, lock files, and TypeScript's and Wrangler's configuration.
+- **Data.** Any other file is copied: `FileAttachment("data.csv")` reads it, from the page's own folder. A removed file's output goes, as it was written (a plain `.htm` copied as itself). A page is one file's: an `.html` of its own before a notebook of its name, `.md` before `.markdown` before a Notebook Kit `.htm`; the notebook that loses is a problem and writes nothing, and builds the page when the file before it goes.
+- **Problems.** A cell, an expression or a module that does not compile is a problem at its line in the source; the page shows the error in its place and runs the rest. So is an import of a file that is not there.
+- Configured by the manifest's entry for it (`NotebooksConfig`), each optional:
+
+  | Key | What it sets | Default |
+  | --- | --- | --- |
+  | `title` | the site's title | the project's name |
+  | `pages` | the menu: paths, `{ "name", "path" }`, or groups `{ "name", "pages" }` | the notebooks by their folders |
+  | `styles` | the one stylesheet every page links | notebook-kit's, light and dark |
+  | `cdn` | where packages come from | `https://esm.sh/` |
+  | `runtime` | notebook-kit's runtime module | its build on the CDN (`DEFAULT_RUNTIME`) |
+
 - A nature, "Notebooks": a `notebooks` folder in the project.
 - Its builder's title is translated by the sidecar `org.statewalker.build-notebooks.l10n` (de, fr, ru).
 
 ## Requires
 
 - `@statewalker/fragment.build` (`Builder`, `Build`, `./builder`), `@statewalker/system.files` (`Nature`).
-- `@statewalker/notebook-build` (and its peers `@statewalker/webrun-builder`, `@statewalker/webrun-files`, `@statewalker/webrun-modules`), `linkedom`. No Node API: it runs on every host.
+- `@statewalker/notebook-build` (and its peers `@statewalker/webrun-builder`, `@statewalker/webrun-files`, `@statewalker/webrun-modules`), `linkedom`, `markdown-it`. No Node API: it runs on every host.
 - The pages load notebook-kit's runtime and their packages from the CDN. On a cross-origin isolated page, the CDN must allow it (CORS); esm.sh does.
 
 ## Use
@@ -69,6 +91,33 @@ await app.run(Build, { project: "lab" }); // { builds: [{ builder: "org.statewal
 await app.run(ListFiles, { uri: "resource://notes/lab/build/notebooks" }); // intro.html
 ```
 
+A notebook, `index.md`, and its site's entry in the manifest:
+
+````md
+# Weather
+
+It was ${high} °C at most.
+
+```js
+import { celsius } from "./lib/units.ts";
+const days = await FileAttachment("paris.csv").csv({ typed: true });
+const high = d3.max(days, (d) => d.high);
+```
+
+```js echo
+Plot.barY(days, { x: "month", y: "high" }).plot()
+```
+````
+
+```json
+{
+  "name": "lab",
+  "builders": [
+    { "id": "org.statewalker.build-notebooks", "title": "Weather lab", "pages": ["index.md", "details/months.md"] }
+  ]
+}
+```
+
 An application includes it by listing `org.statewalker.build-notebooks` in `Application.fragments`, with `org.statewalker.build` (and `org.statewalker.preview` to see the pages).
 
 ## Test
@@ -76,6 +125,8 @@ An application includes it by listing `org.statewalker.build-notebooks` in `Appl
 `tests/app.ts` is the fragment's test application (its catalog host-free in `tests/app-catalog.ts`).
 
 - `tests/notebooks.test.ts`: Markdown and Notebook Kit notebooks become pages; `npm:` imports go to the CDN; data is copied; the config (CDN, runtime); the nature; an edit rebuilds that notebook alone; a cell that does not compile is its problem at its line, gone when fixed; a removed notebook's page goes; a plain `.htm` copied and removed as itself; a notebook whose page is another file's a problem; when the file that owns a page goes, the next one's page stays.
+  The site: the menu follows a new notebook, an edit makes one page; the manifest's title and menu; the index of a site that has none; the modules cells import, and they alone.
+- `tests/page.test.ts`: a page from its text: cells and samples, expressions, `echo` and `run=false`, diagrams, the outline, the styles, an error's line.
 - `tests/contract.test.ts`: the fragment contributes its adapter, its builder and its nature, its state in its instance; its runtime half carries no compiler. `tests/l10n.test.ts`: the sidecar.
 - `tests/workerd.test.ts`: under `workerd serve`, with Notebook Kit's HTML parsed through linkedom in the Worker.
 - `tests/browser.test.ts`: in a headless Chromium page, which runs a built cell.
@@ -88,5 +139,5 @@ An application includes it by listing `org.statewalker.build-notebooks` in `Appl
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files).
-- Used by: nothing.
+- Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

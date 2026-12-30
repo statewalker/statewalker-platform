@@ -382,6 +382,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   readonly #clients: Map<string, Set<object>>;
   /** The fragments' view types, looked up live. */
   readonly #types: (type: string) => ViewType | undefined;
+  /** How many actions run or wait their turn, and who waits for the last of them. */
+  #acting = 0;
+  readonly #idle: (() => void)[] = [];
   /** The objects typed changes reload when this turn ends: one reload however many changes. */
   #pending: Set<string> | undefined;
   /** The objects a change's reload runs on now, and those a change came to meanwhile. */
@@ -439,7 +442,12 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         // refused at its turn; the hub's own `close` needs no caller and goes on
         askers.set(input, UNKNOWN);
       }
-      return run({ ...r, input });
+      this.#acting++;
+      try {
+        return await run({ ...r, input });
+      } finally {
+        if (--this.#acting === 0) for (const done of this.#idle.splice(0)) done();
+      }
     };
     // A member's view reaches only that member (and the runtime's own connections): it is never
     // sent to another member, and their writes and actions on it are refused as for a view that
@@ -471,6 +479,16 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         !!types(object.type)?.readerActions?.includes(action)
       );
     };
+  }
+
+  /** Whether a view's action runs, or waits its turn. */
+  get acting(): boolean {
+    return this.#acting > 0;
+  }
+
+  /** Once no action runs: what each of them changed is in the views, stored and sent. */
+  async idle(): Promise<void> {
+    while (this.#acting) await new Promise<void>((resolve) => this.#idle.push(resolve));
   }
 
   // ---- what pages keep of the views they draw ----------------------------------------------

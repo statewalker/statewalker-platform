@@ -5,9 +5,9 @@
 //            the scenario (scripts/code-studio.ts) through the page, with the editor's tab and the
 //            preview's frame on its session origin seen in Chromium
 //   `node scripts/run.ts node`  the scenario on the Node host, through its edge
-//   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
-//   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
-//            tests/screenshots/ (statewalker-platform#338)
+//   `node scripts/run.ts serve [node|workerd|cellb|browser] [port]`  its page for a person
+//   `node scripts/run.ts screenshots [name]`  its views on the browser host, or the named one, at
+//            deviceScaleFactor 2, into tests/screenshots/ (statewalker-platform#338)
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
@@ -16,11 +16,21 @@ import { join } from "node:path";
 import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
 import { app } from "./build.ts";
-import { COPY, codeStudioScenario, FILES, PROJECT, RT } from "./code-studio.ts";
+import {
+  COPY,
+  codeStudioScenario,
+  FILES,
+  GREET,
+  LAB,
+  NOTEBOOKS,
+  PROJECT,
+  RT,
+  TESTS,
+} from "./code-studio.ts";
 import { serveGit } from "./git-server.ts";
 
 /** The tabs of its layout, exactly. */
-export const LAYOUT = ["Explorer", "Preview", "Git: notes", "Chats", "Problems"];
+export const LAYOUT = ["Explorer", "Preview", "Git: notes", "Chats", "Problems", "Tests"];
 
 /** A bare repository the scenario pushes to, served over smart HTTP on the loopback. */
 async function remote() {
@@ -131,6 +141,86 @@ async function editAndRun(page: Page) {
   console.log("   undone: it builds again");
 }
 
+/** A runtime command as the page's member. */
+const commandOn =
+  (page: Page) =>
+  (id: string, args: object = {}) =>
+    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+      RT,
+      id,
+      args,
+    ] as const) as Promise<Json>;
+
+/** The project's tests run in this tab after each edit (statewalker/statewalker-root#1104): only
+ * the files it reaches, a failure in the Tests view opens its line, and the page still reloads. */
+async function runTests(page: Page) {
+  const run = commandOn(page);
+  const write = (path: string, text: string) =>
+    run("system.files/write", { uri: `${PROJECT}/${path}`, text });
+  for (const [path, text] of Object.entries({ ...FILES, ...TESTS })) await write(path, text);
+  const all = await run("org.statewalker.build-tests/run", { project: "web" });
+  if (all.passed !== 4 || all.failed) throw new Error(`the tests: ${JSON.stringify(all)}`);
+  console.log("   the project's 4 tests pass, run by Vitest in this tab");
+  const results = async (): Promise<Json> =>
+    Object.fromEntries(
+      (await run("org.statewalker.build-tests/list")).files.map((f: Json) => [f.path, f]),
+    );
+  const before = await results();
+  const start = Date.now();
+  await run("system.files/write", {
+    uri: GREET,
+    text: FILES["src/greet.ts"]?.replace("Hello", "Hey"),
+  });
+  let now = before;
+  while (now["tests/greet.test.ts"].state !== "fail") {
+    if (Date.now() - start > 30_000) throw new Error("the edit ran no test");
+    await page.waitForTimeout(25);
+    now = await results();
+  }
+  const ms = Date.now() - start;
+  if (now["tests/sum.test.ts"].at !== before["tests/sum.test.ts"].at)
+    throw new Error("the edit ran a test file it does not reach");
+  console.log(`   an edit of src/greet.ts ran tests/greet.test.ts alone, its failure in ${ms} ms`);
+  await page
+    .locator(".dv-tab")
+    .filter({ hasText: /^Tests$/ })
+    .first()
+    .click();
+  await page
+    .locator('[data-panel^="tests-"]')
+    .getByRole("button", { name: /tests\/greet\.test\.ts:6/ })
+    .click();
+  await page.locator(".cm-activeLine", { hasText: "Hello, Alice!" }).waitFor();
+  const frame = page.frameLocator("iframe").first();
+  await frame.locator("#greeting", { hasText: "Hey, Alice!" }).waitFor({ timeout: 30_000 });
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "The build failed" })
+    .waitFor({ state: "detached" });
+  console.log("   it opens its line; the page that runs has the edit, and no build failed");
+}
+
+/** The site of notebooks in the preview (statewalker/statewalker-root#1159): its menu goes from page
+ * to page, and a save shows. Its cells need notebook-kit's runtime, which is on a CDN: the
+ * screenshot shows them run, and this step asks for nothing outside of the machine. */
+async function notebooks(page: Page) {
+  const run = commandOn(page);
+  // the preview follows the file worked in, so one of the site's: asked for by its name, it would
+  // go back to the last file's project when the page tells of that one late
+  await run("system.files/open", { uri: `${LAB}/index.md` });
+  const frame = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  await frame.getByRole("heading", { name: "Weather in Paris" }).waitFor({ timeout: 30_000 });
+  await frame.getByText("Weather lab", { exact: true }).click();
+  await frame.locator(".menu").getByRole("link", { name: "Months" }).click();
+  await frame.getByRole("heading", { name: "Months" }).waitFor();
+  await run("system.files/write", {
+    uri: `${LAB}/details/months.md`,
+    text: "# Months\n\nSaved again.\n",
+  });
+  await frame.getByText("Saved again.").waitFor({ timeout: 30_000 });
+  console.log("   the site of notebooks in the preview: its menu opens a page, a save shows there");
+}
+
 /** What a person sees: the editor's tab, the preview's frame showing the built page. */
 async function onThePage(page: Page, preview: string) {
   console.log("\nOn the page");
@@ -157,16 +247,13 @@ async function onThePage(page: Page, preview: string) {
   await page.keyboard.press("Escape");
   console.log("   the icon of the synchronized folder opens its box, with the other folder's path");
   await editAndRun(page);
+  await runTests(page);
+  await notebooks(page);
 }
 
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
 const inUse = async (page: Page) => {
-  const run = (id: string, args: object) =>
-    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
-      RT,
-      id,
-      args,
-    ] as const);
+  const run = commandOn(page);
   for (const [path, text] of Object.entries(FILES))
     await run("system.files/write", { uri: `${PROJECT}/${path}`, text });
   await run("org.statewalker.build/build", { project: "web" });
@@ -184,7 +271,7 @@ else if (command === "browser" || command === "node") {
   await scenarioOn(command);
   console.log("\nOK: every step passed");
 } else if (command === "screenshots") {
-  await pageScreenshots(app, [
+  const shots: Parameters<typeof pageScreenshots>[1] = [
     // its layout: the explorer and the Git view, the preview and the chats, the problems
     { name: "1-start" },
     // in use: the web app edited, built, previewed, committed, pushed, and edited again
@@ -203,15 +290,38 @@ else if (command === "browser" || command === "node") {
         await page.getByRole("alert").filter({ hasText: "src/main.ts" }).first().waitFor();
       },
     },
+    // its tests run after an edit that breaks one: its failure in the Tests view
+    {
+      name: "6-tests",
+      act: async (page) => {
+        await inUse(page);
+        await runTests(page);
+        // its notification covers the view
+        await page.getByRole("button", { name: "Close toast" }).first().click();
+        await page.waitForTimeout(1000);
+      },
+    },
+    // a site of notebooks: its text in the Markdown editor, its page with the cells run (they load
+    // notebook-kit's runtime from its CDN)
+    {
+      name: "7-notebooks",
+      act: async (page) => {
+        const run = commandOn(page);
+        for (const [path, text] of Object.entries(NOTEBOOKS))
+          await run("system.files/write", { uri: `${LAB}/${path}`, text });
+        await run("org.statewalker.build/build", { project: "lab" });
+        await run("org.statewalker.preview/show", { project: "lab" });
+        await run("system.files/open", { uri: `${LAB}/index.md` });
+        const frame = page.frameLocator("iframe").first();
+        await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
+        await page.waitForTimeout(2000);
+      },
+    },
     // the project's folder kept the same in another storage: the icon on both, and its box
     {
       name: "5-folder-sync",
       act: async (page) => {
-        const run = (id: string, args: object = {}) =>
-          page.evaluate(
-            ([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args),
-            [RT, id, args] as const,
-          );
+        const run = commandOn(page);
         for (const [path, text] of Object.entries(FILES))
           await run("system.files/write", { uri: `${PROJECT}/${path}`, text });
         await run("system.files/mount", { name: "backup", backend: "sqlite", root: "backup" });
@@ -241,7 +351,11 @@ else if (command === "browser" || command === "node") {
     },
     // at phone width: one view at a time
     { name: "4-phone", viewport: { width: 390, height: 800 } },
-  ]);
+  ];
+  await pageScreenshots(
+    app,
+    shots.filter(({ name }) => !process.argv[3] || name === process.argv[3]),
+  );
 } else throw new Error(`Unknown command "${command}": browser, node, serve or screenshots`);
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window

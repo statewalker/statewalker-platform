@@ -4,11 +4,18 @@
 // per project in the instance's own `sqlite` FilesApi, so they never touch a project's files or
 // its `.git` (statewalker-root#858).
 
-import { CommandFailure, defineServer, type ServerOf } from "@statewalker/core.sdk";
+import {
+  CommandFailure,
+  defineServer,
+  type ServerContext,
+  type ServerOf,
+} from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
+import { s } from "@statewalker/core.sdk/schema";
+import { type Bundled, bundling } from "./bundle-work.js";
 import { checkpoints } from "./checkpoint-work.js";
 import { type Ask, type Done, type Failure, type GitWorkApi, type Lent, PART } from "./halves.js";
+import { lentFiles } from "./lent-files.js";
 import { listedOnce } from "./listing.js";
 import { openRepository } from "./repo.js";
 import { type Served, serving } from "./serve-work.js";
@@ -17,17 +24,6 @@ import { making, operations, type Repo, Wrote } from "./work.js";
 
 /** The instance's storage of the checkpoints: one hidden repository per project, by its URI. */
 export const STORAGE = { backend: "sqlite", root: "checkpoints" } as const;
-
-/** The project's files, each call answered by the runtime half. */
-const filesOf = (ask: Ask) =>
-  newFilesRpcClient({
-    rpc: new Proxy({} as FilesRpc, {
-      get:
-        (_, method) =>
-        (...args: unknown[]) =>
-          ask("files", method, args),
-    }),
-  });
 
 /** Why an operation failed, as data. A bug (a `TypeError`, …) is none: it is thrown. */
 function failureOf(e: unknown): Failure {
@@ -46,11 +42,24 @@ type Work<On> = (on: On, input: object, more?: unknown) => Promise<Done<unknown>
 const own = <On>(all: object, name: string) =>
   Object.hasOwn(all, name) ? (all as Record<string, Work<On>>)[name] : undefined;
 
+const state = {
+  /** When the versions open as folders were last read, by their mounts' names. */
+  used: s.record(s.number(), { default: {} }),
+};
+/** How long a version's last use is kept (ms). */
+const KEPT = 7 * 24 * 60 * 60 * 1000;
+type Context = ServerContext<typeof state>;
+
 const methods = {
-  async run({ ask: askRuntime, files: storages }, operation, lent: Lent, input) {
+  async run(
+    { ask: askRuntime, files: storages }: Context,
+    operation: string,
+    lent: Lent,
+    input: object,
+  ) {
     const { project, root } = lent;
     const ask: Ask = (op, ...args) => askRuntime(op, [lent.token, ...args]);
-    const files = filesOf(ask);
+    const files = lentFiles(ask);
     try {
       const make = own<typeof files>(making, operation);
       if (make) {
@@ -80,6 +89,8 @@ const methods = {
         const open = () => openRepository(listedOnce(files), project);
         return await serve({ files, project, open, ask, give }, input);
       }
+      const bundle = own<Bundled>(bundling, operation);
+      if (bundle) return await bundle({ files: listedOnce(files), project, ask, give }, input);
       const work = own<Repo>(operations, operation);
       if (!work) throw new TypeError(`No such operation: ${operation}`);
       const listed = listedOnce(files);
@@ -96,6 +107,14 @@ const methods = {
       return { failure: failureOf(e) };
     }
   },
-} satisfies ServerOf<GitWorkApi>;
+  async used({ state }: Context, mount: string, at: number) {
+    // (one not read for that long is closed)
+    const kept = Object.entries(state.get("used")).filter(([, t]) => at - t < KEPT);
+    state.put("used", { ...Object.fromEntries(kept), [mount]: at });
+  },
+  async usedAt({ state }: Context) {
+    return state.get("used");
+  },
+} satisfies ServerOf<GitWorkApi, typeof state>;
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });

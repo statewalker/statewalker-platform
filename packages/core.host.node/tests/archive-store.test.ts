@@ -124,6 +124,31 @@ test("an archive of today's form is stored beside one of the earlier form, which
   await app.host.close();
 }, 60_000);
 
+test("an upload can't bring the manifest that the store derives: the archive is what that manifest says", async () => {
+  const app = await testApplication([], { offered: [counted] });
+  const upload = (a: unknown) => app.call("uploadArchive", a) as Promise<{ hash: string }>;
+  const made = await release("1.1.0", "export default { id: 'org.example.counted', v: 2 };");
+  const stored = await upload(made);
+  // an archive read from a store can be uploaded again
+  const read = await app.host.api("store", "host", "get", "test", ID, stored.hash);
+  expect(await upload(read)).toEqual(stored);
+  // halves and bindings beside such a manifest count for nothing
+  const { manifest, files } = read as StoredArchive;
+  const other = { file: "runtime.js", hash: "nonsense", imports: [] };
+  const mixed = { ...manifest, bindings: { loader: true }, halves: { runtime: other } };
+  expect(await upload({ manifest: mixed, files })).toEqual(stored);
+  expect(await app.host.api("store", "host", "get", "test", ID, stored.hash)).toEqual(read);
+  // and it is checked as any other
+  const nested = (fields: object) => ({
+    manifest: { ...mixed, manifest: { ...manifest.manifest, ...fields } },
+    files,
+  });
+  await expect(upload(nested({ manifestVersion: 99 }))).rejects.toThrow(/version 99/);
+  const [file] = (manifest.manifest as { files: object[] }).files;
+  await expect(upload(nested({ files: [{ ...file, sha256: "" }] }))).rejects.toThrow();
+  await app.host.close();
+});
+
 /** `made` with the half `name` of its own, whose code is `code`. */
 function withHalf(made: StoredArchive, name: "server" | "client", code: string): StoredArchive {
   const hash = hash16(code);

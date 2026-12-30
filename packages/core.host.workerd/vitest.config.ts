@@ -4,6 +4,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    // CellB on Node installs fragments only where its operator allows it (core.host installs-switch.ts)
+    env: { STATEWALKER_INSTALLS: "on" },
     include: ["tests/**/*.test.ts"],
     exclude: ["node_modules", "dist", "coverage"],
   },

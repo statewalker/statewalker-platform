@@ -22,7 +22,9 @@ import {
   Commit,
   type CommitInfo,
   CreateBranch,
+  ExportBundle,
   GetStatus,
+  ImportBundle,
   Init,
   ListBranches,
   ListCheckpoints,
@@ -192,6 +194,17 @@ test("on workerd: a repository in a project the runtime stores, its history, che
   const clone = folder();
   git(clone, "clone", "-q", bare, ".");
   expect(git(clone, "show", "HEAD:a.txt")).toBe("two\n");
+
+  // its history as one file, in the runtime's storage, and back into an empty project
+  const bundle = "resource://p/p.bundle";
+  await ok(alice, ExportBundle, { project: "p", file: bundle });
+  expect(
+    await ok(alice, ImportBundle, { project: "resource://p/copies/one", file: bundle }),
+  ).toMatchObject({ imported: { diverged: [], kept: [] } });
+  const copied = await ok<{ commits: CommitInfo[] }>(alice, Log, {
+    project: "resource://p/copies/one",
+  });
+  expect(copied.commits.map((c) => c.id)).toEqual([second.id, first.id]);
 
   // the agent's 404
   expect(

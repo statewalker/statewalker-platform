@@ -56,7 +56,6 @@ import {
   CopyTo,
   MountStorage,
   MoveTo,
-  type Preview,
   Reconnect,
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -65,12 +64,15 @@ import { oppositePane } from "../src/api.js";
 import { takeFiles } from "./drop-files.js";
 import {
   columnsOf,
+  leastOf,
   nameTone,
   offeredFor,
   RowInfo,
   useFileInfo,
+  useFileInfoPanel,
   useStatusMenu,
 } from "./file-info.js";
+import { columnsFitting, fitting, givenUp, useRoom, widthOf } from "./room.js";
 import { Thumbnail } from "./thumbnails.js";
 import { type LongPress, longPress } from "./touch.js";
 
@@ -217,7 +219,8 @@ export function FilesTree(p: ComponentProps) {
   const [shown, setShown] = useState({ first: 0, last: 40 });
   const [editing, setEditing] = useState<string>();
   const asked = useRef("");
-  const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined);
+  const about = useFileInfoPanel(p, str(model.info));
+  const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined, about.own);
   const statuses = useStatusMenu(p);
   const storages = useStorageMenu(p, model);
   const [touch] = useState(longPress);
@@ -312,6 +315,14 @@ export function FilesTree(p: ComponentProps) {
     drawn.filter((r) => !["up", "error", "virtual"].includes(r.kind)).map((r) => str(r.uri)),
     model.info,
   );
+  const room = useRoom(box);
+  const shownColumns = list
+    ? columnsFitting(
+        room.width,
+        rows.map((r) => besideName(0, true) + widthOf(str(r.name), room.font)),
+        LIST_COLUMNS,
+      )
+    : 0;
   return (
     <section
       aria-label={str(labels.title)}
@@ -357,10 +368,10 @@ export function FilesTree(p: ComponentProps) {
               labels={labels}
               onMount={storages.show}
               onMenu={menu.show}
-              tone={nameTone(info.get(str(row.uri)))}
-              info={
-                <RowInfo info={info.get(str(row.uri))} name={str(row.name)} statuses={statuses} />
-              }
+              known={info.get(str(row.uri))}
+              statuses={statuses}
+              room={room}
+              columns={shownColumns}
               touch={touch}
               drag={() => dragged(str(row.uri), selection, rows)}
               editing={editing === row.uri}
@@ -379,6 +390,7 @@ export function FilesTree(p: ComponentProps) {
         {menu.element}
         {statuses.element}
         {storages.element}
+        {about.element}
       </Tree>
     </section>
   );
@@ -599,6 +611,16 @@ function Breadcrumb({
   );
 }
 
+/** A row's gaps, and the font of what is beside its name. */
+const ROW_GAP = 4;
+const DETAIL_FONT = "400 12px sans-serif";
+/** The columns of the explorer's list, the most wanted first (`w-14`, `w-16`, with their gaps). */
+const LIST_COLUMNS = [56 + 8, 64 + 8];
+/** What a row of the explorer holds beside its name: the indent, the chevron, the icon and its
+ * button. */
+const besideName = (depth: number, list: boolean) =>
+  4 + depth * 14 + (list ? 0 : 14 + ROW_GAP) + 16 + ROW_GAP + 24 + 2 * ROW_GAP + 4;
+
 function TreeItem({
   p,
   row,
@@ -606,8 +628,10 @@ function TreeItem({
   labels,
   onMount,
   onMenu,
-  info,
-  tone,
+  known,
+  statuses,
+  room,
+  columns,
   touch,
   editing,
   onEdited,
@@ -620,9 +644,12 @@ function TreeItem({
   /** Its Mount button: the kinds of storage to mount in it. */
   onMount(e: React.MouseEvent, uri: string): void;
   onMenu: ReturnType<typeof useContextMenu>["show"];
-  /** What other fragments know about it, drawn; `tone`: its name's colour. */
-  info: React.ReactNode;
-  tone?: string | undefined;
+  /** What other fragments know about it. */
+  known: ReturnType<ReturnType<typeof useFileInfo>["get"]>;
+  statuses: ReturnType<typeof useStatusMenu>;
+  /** The tree's width and font, and how many of a list's columns it has place for. */
+  room: ReturnType<typeof useRoom>;
+  columns: number;
   touch: LongPress;
   editing: boolean;
   onEdited(name?: string): void;
@@ -654,6 +681,21 @@ function TreeItem({
     );
   const selected = row.selected === true;
   const cursor = row.cursor === true;
+  // the name first: what it leaves of the row goes to the rest
+  const free =
+    room.width === undefined
+      ? undefined
+      : room.width - besideName(depth, list) - widthOf(str(row.name), room.font);
+  const widths = LIST_COLUMNS.slice(0, columns);
+  const least = leastOf(known);
+  const gone = list ? givenUp(free, least, widths) : 0;
+  const forInfo =
+    free === undefined || !list
+      ? free
+      : free - widths.slice(gone).reduce((sum, width) => sum + width, 0);
+  const detailed =
+    !!row.detail &&
+    fitting(forInfo, [least + widthOf(str(row.detail), DETAIL_FONT) + ROW_GAP]) === 1;
   const menuAt = (e: React.MouseEvent) => {
     e.stopPropagation();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -751,20 +793,28 @@ function TreeItem({
       {editing ? (
         <RenameInput name={str(row.name)} done={onEdited} />
       ) : (
-        <span className={cn("min-w-0 truncate", tone)}>{str(row.name)}</span>
+        <span className={cn("min-w-0 truncate", nameTone(known))}>{str(row.name)}</span>
       )}
-      {row.detail ? (
-        <span className="min-w-0 truncate text-xs font-normal text-muted-foreground @max-[28rem]:hidden">
+      {detailed ? (
+        <span className="min-w-0 truncate text-xs font-normal text-muted-foreground">
           {str(row.detail)}
         </span>
       ) : null}
       <span className="flex-[1_0_0]" />
-      {info}
+      <RowInfo info={known} name={str(row.name)} room={forInfo} statuses={statuses} />
       <span className="flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums text-muted-foreground">
         {list ? (
           <>
-            <span className="w-14 text-end @max-[18rem]:hidden">{str(row.size)}</span>
-            <span className="w-16 text-end @max-[24rem]:hidden">{str(row.modified)}</span>
+            {columns > 0 && gone < 1 ? (
+              <span className="w-14 text-end" data-column="size">
+                {str(row.size)}
+              </span>
+            ) : null}
+            {columns > 1 && gone < 2 ? (
+              <span className="w-16 text-end" data-column="modified">
+                {str(row.modified)}
+              </span>
+            ) : null}
           </>
         ) : null}
         {kind === "up" ? (
@@ -816,13 +866,18 @@ function RenameInput({ name, done }: { name: string; done(name?: string): void }
   );
 }
 
-/** The columns, as the panel's own width takes them: narrow, it keeps the names alone. */
+/** The columns, the most wanted first: beside the names, as many as fit when the names are whole
+ * (room.ts), then those other fragments add. */
 const COLUMNS = [
-  { by: "name", label: "Name", className: "flex-1 min-w-0" },
-  { by: "size", label: "Size", className: "w-20 text-end @max-xs:hidden" },
-  { by: "modified", label: "Modified", className: "w-36 @max-lg:hidden" },
-  { by: "type", label: "Type", className: "w-32 @max-2xl:hidden" },
+  { by: "name", label: "Name", className: "flex-1 min-w-0", width: 0 },
+  { by: "size", label: "Size", className: "w-20 shrink-0 text-end", width: 80 },
+  { by: "modified", label: "Modified", className: "w-36 shrink-0", width: 144 },
+  { by: "type", label: "Type", className: "w-32 shrink-0", width: 128 },
 ] as const;
+const ADDED = { className: "w-32 shrink-0", width: 128 };
+/** The gap before a column, and what a row holds beside its name: its padding and its icon. */
+const COLUMN_GAP = 8;
+const BESIDE_NAME = 16 + 16 + COLUMN_GAP;
 
 /** What a list does otherwise in one of the two panes. */
 interface PaneActs {
@@ -1023,7 +1078,8 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
   const [selection, select] = useSelection(client, surfaceId, model.selection ?? []);
   const [anchor, setAnchor] = useState<string>();
   const [cursor, setCursor] = useState<string>();
-  const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined);
+  const about = useFileInfoPanel(p, str(model.info));
+  const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined, about.own);
   const statuses = useStatusMenu(p);
   const [touch] = useState(longPress);
   const coarse = useCoarse();
@@ -1044,7 +1100,14 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
     model.info,
     tiles,
   );
-  const columns = tiles ? [] : columnsOf(info);
+  const added = tiles ? [] : columnsOf(info);
+  const room = useRoom(list);
+  const widths = [...COLUMNS.slice(1), ...added.map(() => ADDED)].map((c) => c.width + COLUMN_GAP);
+  const nameWidth = (row: Json) => BESIDE_NAME + widthOf(str(row.name), room.font);
+  const fit = tiles ? 0 : columnsFitting(room.width, rows.map(nameWidth), widths);
+  const shownWidths = widths.slice(0, fit);
+  const heads = COLUMNS.slice(0, fit + 1);
+  const columns = added.slice(0, Math.max(0, fit - COLUMNS.length + 1));
   // the keyboard cursor follows the selection that arrives from elsewhere
   const selected = selection.join("\n");
   // (only then: the cursor alone may leave the selection, to `..`)
@@ -1184,7 +1247,7 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
             role="row"
             className="sticky top-0 z-10 flex items-center gap-2 bg-background px-2 py-1.5 text-xs font-medium text-muted-foreground"
           >
-            {COLUMNS.map((c) => (
+            {heads.map((c) => (
               // biome-ignore lint/a11y/useSemanticElements: a sortable column header of the grid
               <button
                 key={c.by}
@@ -1206,7 +1269,7 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
             {columns.map((c) => (
               // biome-ignore lint/a11y/useSemanticElements: a column header of the grid
               // biome-ignore lint/a11y/useFocusableInteractive: it does not sort, so it takes no focus
-              <span key={c.id} role="columnheader" className="w-32 truncate @max-3xl:hidden">
+              <span key={c.id} role="columnheader" className={cn(ADDED.className, "truncate")}>
                 {c.title}
               </span>
             ))}
@@ -1217,13 +1280,11 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
             key={row.uri + row.name}
             p={p}
             row={row}
-            tone={nameTone(info.get(str(row.uri)))}
-            preview={tiles ? { of: info.get(str(row.uri))?.preview } : undefined}
-            info={
-              row.kind === "up" ? null : (
-                <RowInfo info={info.get(str(row.uri))} name={str(row.name)} statuses={statuses} />
-              )
-            }
+            known={row.kind === "up" ? undefined : info.get(str(row.uri))}
+            statuses={statuses}
+            thumbnail={tiles}
+            free={room.width === undefined ? undefined : room.width - nameWidth(row)}
+            widths={shownWidths}
             extra={columns.map(
               (c) => info.get(str(row.uri))?.fields.find((f) => f.id === c.id)?.value ?? "",
             )}
@@ -1264,6 +1325,7 @@ function FolderList({ pane, ...p }: ComponentProps & { pane?: PaneActs }) {
       {menu.element}
       {statuses.element}
       {storages.element}
+      {about.element}
     </div>
   );
 }
@@ -1383,9 +1445,11 @@ function Crumb({
 function PanelRow({
   p,
   row,
-  preview,
-  info,
-  tone,
+  known,
+  statuses,
+  thumbnail,
+  free,
+  widths,
   extra,
   cursor,
   selected,
@@ -1397,11 +1461,14 @@ function PanelRow({
 }: {
   p: ComponentProps;
   row: Json;
+  /** What other fragments know about it. */
+  known: ReturnType<ReturnType<typeof useFileInfo>["get"]>;
+  statuses: ReturnType<typeof useStatusMenu>;
   /** Drawn as a tile, with its thumbnail. */
-  preview: { of: Preview | undefined } | undefined;
-  /** What other fragments know about it, drawn; `tone`: its name's colour. */
-  info: React.ReactNode;
-  tone?: string | undefined;
+  thumbnail: boolean;
+  /** What its name leaves of the row, and the widths of the columns the list shows. */
+  free: number | undefined;
+  widths: readonly number[];
   /** The values of the columns they add. */
   extra: string[];
   cursor: boolean;
@@ -1419,6 +1486,15 @@ function PanelRow({
     folder && row.kind !== "virtual" ? row.uri || undefined : undefined,
     takeFiles(useT()),
   );
+  const tone = nameTone(known);
+  // a name that needs the place takes it from the columns beside it, in its row alone
+  const gone = givenUp(free, leastOf(known), widths);
+  const cell = (i: number) => i >= gone && i < widths.length;
+  const left =
+    free === undefined || thumbnail
+      ? undefined
+      : free - widths.slice(gone).reduce((sum, width) => sum + width, 0);
+  const info = <RowInfo info={known} name={str(row.name)} room={left} statuses={statuses} />;
   const icon =
     row.kind === "up"
       ? "arrow-up"
@@ -1443,15 +1519,15 @@ function PanelRow({
       {...drop.props}
       className={cn(
         "relative flex cursor-default items-center px-2 [--file-icon:0.5rem] select-none hover:bg-accent/60",
-        preview ? "min-w-0 flex-col gap-1.5 rounded-md py-2" : "gap-2 py-1",
+        thumbnail ? "min-w-0 flex-col gap-1.5 rounded-md py-2" : "gap-2 py-1",
         selected && "bg-primary/10 font-medium hover:bg-primary/15",
         cursor && "group-focus-visible/list:outline-1 -outline-offset-1 outline-ring",
         drop.over && "bg-primary/10",
       )}
     >
-      {preview ? (
+      {thumbnail ? (
         <>
-          <Thumbnail preview={preview.of} version={str(row.rev)}>
+          <Thumbnail preview={known?.preview} version={str(row.rev)}>
             <Icon name={icon} className="size-10" />
           </Thumbnail>
           <span className="flex max-w-full min-w-0 items-center gap-1 text-xs" title={row.name}>
@@ -1466,20 +1542,20 @@ function PanelRow({
             <span className={cn("min-w-0 flex-auto truncate", tone)}>{row.name}</span>
             {info}
           </span>
-          <span className="w-20 text-end text-xs text-muted-foreground tabular-nums @max-xs:hidden">
-            {row.size}
-          </span>
-          <span className="w-36 text-xs text-muted-foreground tabular-nums @max-lg:hidden">
-            {row.modified}
-          </span>
-          <span className="w-32 truncate text-xs text-muted-foreground @max-2xl:hidden">
-            {row.type}
-          </span>
-          {extra.map((value, i) => (
-            <span key={i} className="w-32 truncate text-xs text-muted-foreground @max-3xl:hidden">
-              {value}
-            </span>
-          ))}
+          {[row.size, row.modified, row.type, ...extra].map((value, i) =>
+            cell(i) ? (
+              <span
+                key={i}
+                data-column={COLUMNS[i + 1]?.by ?? "added"}
+                className={cn(
+                  COLUMNS[i + 1]?.className ?? ADDED.className,
+                  "truncate text-xs text-muted-foreground tabular-nums",
+                )}
+              >
+                {value}
+              </span>
+            ) : null,
+          )}
         </>
       )}
     </div>

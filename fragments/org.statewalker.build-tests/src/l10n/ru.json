@@ -1,0 +1,17 @@
+{
+  "builder.title": "Тесты",
+  "error.not-found": "Нет проекта «{project}»",
+  "menus.run.org.statewalker.build-tests/run": "Запустить все тесты",
+  "menus.view.org.statewalker.build-tests/show": "Тесты",
+  "views.tests": "Тесты",
+  "view.title": "Тесты",
+  "view.none": "Ни в одном проекте здесь нет тестов. Назовите файл в его папке tests, например, sum.test.ts.",
+  "view.summary": "Пройдено: {passed}, не пройдено: {failed}",
+  "tests.run": "Запустить все тесты",
+  "tests.whole": "Весь файл",
+  "tests.console": "Консоль",
+  "state.pass": "Пройден",
+  "state.fail": "Не пройден",
+  "state.skip": "Пропущен",
+  "state.running": "Выполняется"
+}

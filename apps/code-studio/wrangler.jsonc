@@ -1,6 +1,6 @@
 // The code studio's Worker as CellB on Node runs it (src/hosts/entry-node.ts, bundled
 // into workerd/worker-node.js by scripts/build.ts). workerd gets a generated config.capnp with the
-// same three classes and bindings over src/hosts/entry-workerd.ts
+// same classes and bindings over src/hosts/entry-workerd.ts
 // (@statewalker/devkit.app.node/hosts); a browser bundles src/hosts/entry-browser.ts.
 // The auth bindings (AUTH_PUBLIC_KEY, AUTH_SECRET_KEY: the gateway's key pair; AUTH_DEV) are not
 // here: the runner adds them to a project folder per run (devkit's `cellbProject`); a deployment
@@ -10,14 +10,28 @@
   "main": "workerd/worker-node.js",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_do_not_populate_process_env"],
-  // a fragment that is built has its definition run in a Worker of its own (org.statewalker.build-fragment)
+  // the app runtime's code and the installed fragments', each loaded in a Worker of its own; so are
+  // the definition of a fragment that is built (org.statewalker.build-fragment) and each test file
+  // of a project (org.statewalker.build-tests)
   "worker_loaders": [{ "binding": "LOADER", "limits": { "memory_mb": 512 } }],
   "durable_objects": {
     "bindings": [
       { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
       { "name": "FRAGMENT", "class_name": "FragmentDO" },
-      { "name": "PROFILE", "class_name": "ProfileDO" }
+      { "name": "PROFILE", "class_name": "ProfileDO" },
+      { "name": "STORE", "class_name": "ArchiveStoreDO" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] }]
+  // the Workflows of installed fragments: one class for all of them
+  "workflows": [
+    {
+      "binding": "FRAGMENT_WORKFLOW",
+      "name": "fragment-workflow",
+      "class_name": "FragmentWorkflow"
+    }
+  ],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["ArchiveStoreDO"] }
+  ]
 }

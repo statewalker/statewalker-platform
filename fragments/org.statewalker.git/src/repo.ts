@@ -3,21 +3,24 @@
 
 import { fail } from "@statewalker/core.sdk";
 import { Git, type GitOptions } from "@statewalker/vcs-commands";
+import type { MemoryProfile } from "@statewalker/vcs-core";
 import { createGitFilesBackend, openGitLinkedWorktrees } from "@statewalker/vcs-store-files";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { GetStatus } from "./api.js";
 import { GIT_DIR } from "./project.js";
 
-/** Opens the repository the project's `.git` holds, as git's own layout. */
+/** Opens the repository the project's `.git` holds, as git's own layout; `memory`: the limits its
+ * packs are read and written within. */
 export async function openRepository(
   files: FilesApi,
   name = "the project",
   options: GitOptions = {},
   gitDir = GIT_DIR,
+  memory?: MemoryProfile,
 ): Promise<Git> {
   if (!(await files.exists(`/${gitDir}/HEAD`)))
     fail(GetStatus, "not-a-repository", { project: name });
-  const { history } = await createGitFilesBackend({ files, gitDir });
+  const { history } = await createGitFilesBackend({ files, gitDir, memory });
   await history.initialize();
   // a git directory not named `.git` (the checkpoints') has the FilesApi's root as its working
   // tree, as `core.worktree` would say

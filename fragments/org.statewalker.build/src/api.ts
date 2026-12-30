@@ -94,6 +94,9 @@ const BuildInfoSchema = s.object({
   builder: s.string({ description: "The builder's id" }),
   title: s.string({ description: "The builder's title" }),
   state: State,
+  /** It judges the project after the other builds (tests): no output of theirs is in question when
+   * it fails. */
+  last: s.optional(s.boolean({ description: "It runs after the other builds and judges them" })),
   /** When the last run ended (ms). */
   at: s.optional(s.number()),
   /** The last run's tasks: run, and run in this run so far while running. */
@@ -120,6 +123,10 @@ export interface BuildTarget {
   output: FilesApi;
   /** The output folder, relative to the project ("build"). */
   outputPath: string;
+  /** Another folder of the project, by its path in it, for a builder that writes something of its own
+   * there (a repository of builds): written, as the output is, where the build's starter may write.
+   * Not a source, so a hidden folder (`.name`). */
+  place(path: string): FilesApi;
 }
 
 /**
@@ -135,6 +142,9 @@ export interface BuilderSpec {
   nature?: string;
   /** Its code's version: a new one runs every task again. */
   version?: string;
+  /** It judges what the others built (tests): it runs after the project's other builders, and only
+   * once none of them failed. A run of it ends, between two tasks, as soon as the project changes. */
+  last?: boolean;
   /** Where its engines keep their state: its own instance's storage (`instanceStorage(f)`,
    * `./builder`). One folder per project in it. */
   storage: FilesApi;

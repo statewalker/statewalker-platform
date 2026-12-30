@@ -16,7 +16,7 @@
 //                   halves (fragments/<id>.js, and the entries they declare, fragments/<id>/<name>.js)
 //                   in one build, sharing chunks/, with the workers and the WebAssembly modules
 //                   their packages name by `import.meta.url` (urls.ts); CellB's worker host
-//                   (cellb-host.js), the page's own assets (assets/, from web/assets/), the
+//                   (cellb-host.js) and its isolate's (cellb-isolate.js), the page's own assets (assets/, from web/assets/), the
 //                   fragments' assets (fragments/<id>/assets/: icons, a sidecar's per language),
 //                   the Worker for the browser (worker.js, by cellb's bundleWorkerForBrowser),
 //                   wrangler.json, and the files the page loads at run time
@@ -57,6 +57,7 @@ import {
   type CloudflareConfig,
   catalogWorkflows,
   cloudflareConfig,
+  FACET_SPECIFIER,
   shippedAssets,
   withWranglerObjects,
   wranglerWorkflows,
@@ -70,7 +71,7 @@ import {
   stateDeclarationOf,
 } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
-import { buildRuntimeRelease } from "./archive.js";
+import { buildRuntimeRelease, buildSharedModules, RELEASE_SPECIFIERS } from "./archive.js";
 import { sharedFiles, sharedInputs, sharedModulesOfPage } from "./page-modules.js";
 import { stylesLeftOut } from "./styles.js";
 import { urlsBeside } from "./urls.js";
@@ -239,10 +240,12 @@ export interface AppBuild {
    * The host release's runtime modules, for an application whose app runtimes are supervised
    * (core.host.workerd `runtimeSupervisor`, statewalker/statewalker-root#982): its compiled-in
    * catalog's module (default export) and the platform modules beyond `RELEASE_SPECIFIERS` that
-   * the archives it installs may import. `buildWorkerd` then writes
-   * `workerd/runtime-release.json`, which the entry imports.
+   * the archives it installs may import. The builds then write
+   * `workerd/runtime-release.json`, which the entry imports. `servers`: it installs fragments with
+   * a server part too, so `workerd/shared-modules.json` is written as well, the modules those
+   * server parts are given (`runtimeWorker(catalog, { shared })`).
    */
-  runtimeRelease?: { catalog: string; specifiers?: string[] };
+  runtimeRelease?: { catalog: string; specifiers?: string[]; servers?: boolean };
   /**
    * Whether the page runs the client halves of fragments installed from the archive store
    * (statewalker/statewalker-platform#724), for the runtime's owner only: off unless asked. The
@@ -324,6 +327,12 @@ export { default } from "${entry}";
     if (!app.runtimeRelease) return;
     const release = await buildRuntimeRelease({ ...app.runtimeRelease, from: root });
     writeFileSync(`${root}workerd/runtime-release.json`, JSON.stringify(release));
+    if (!app.runtimeRelease.servers) return;
+    const shared = await buildSharedModules(
+      [FACET_SPECIFIER, ...RELEASE_SPECIFIERS, ...(app.runtimeRelease.specifiers ?? [])],
+      { from: root },
+    );
+    writeFileSync(`${root}workerd/shared-modules.json`, JSON.stringify(shared));
   }
 
   /** The application's wrangler.jsonc, its line comments dropped. */
@@ -496,6 +505,14 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
     );
     await bundle(`${root}web/cellb-host.ts`, `${out}/cellb-host.js`, "browser");
+    // CellB's isolate worker beside it: what a fragment loads runs there (core.host.browser)
+    await bundle(
+      createRequire(require.resolve("@statewalker/core.host.browser/worker")).resolve(
+        "@statewalker/cellb/isolate-worker",
+      ),
+      `${out}/cellb-isolate.js`,
+      "browser",
+    );
 
     // The page's own assets (its brand's logo, favicon and fonts, statewalker-root#915):
     // web/assets/ -> build/assets/, where the brand's relative URLs point
@@ -514,6 +531,7 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
         copyFileSync(`${dir}/${file}`, `${out}/${to}/${file}`);
     }
 
+    await writeRelease();
     const { bundleWorkerForBrowser } = await import("@statewalker/cellb/node");
     // a fragment's Durable Object classes (statewalker-ai's harness, statewalker/statewalker-root#942)
     // import `node:` modules: their polyfills, then

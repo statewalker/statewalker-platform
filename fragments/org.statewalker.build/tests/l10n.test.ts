@@ -28,7 +28,9 @@ const KEYS = [
   "settings.notify.choices.bell",
   "settings.notify.choices.off",
 ];
-const PLURALS: Record<string, string[]> = { ru: ["notify.failed.few", "notify.failed.many"] };
+const PLURALS: Record<string, string[]> = {
+  ru: ["notify.failed.few", "notify.failed.many", "notify.found.few", "notify.found.many"],
+};
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
   const texts = JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<

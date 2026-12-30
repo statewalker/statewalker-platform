@@ -11,7 +11,7 @@
 // Source: statewalker-platform apps/files fragments/system.files/client/selection.ts.
 
 import type { Workspace } from "@statewalker/core.sdk";
-import { Views } from "@statewalker/core.sdk";
+import { SettingChanged, Views } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
 import {
   FileActions,
@@ -112,7 +112,8 @@ export class FilesState implements FileSelectionApi {
       this.generation++;
     });
     workspace.onPublish((change) => {
-      if (change === FileInfoChanged.id) this.#said++;
+      // (a setting may choose what is said)
+      if (change === FileInfoChanged.id || change === SettingChanged.id) this.#said++;
       if (change === FilesRefreshed.id) this.generation++;
     });
     // the page reports the view it shows in front; File Properties follows one with a file
@@ -171,7 +172,7 @@ export class FilesState implements FileSelectionApi {
     if (!picked) {
       const view = await this.#workspace.require(Views).get(this.lastView);
       if (view && listsFolder(view.type) && view.fields.folder) return view.fields.folder;
-      const first = this.#workspace.mounts()[0];
+      const first = this.#workspace.storages()[0];
       if (!first) throw new Error("No project to create in");
       return first.root;
     }

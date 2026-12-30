@@ -15,6 +15,8 @@ import {
   ListBranchMode,
   MergeOperation,
   NotMergedError,
+  RefNotFoundError,
+  RevisionError,
 } from "@statewalker/vcs-commands";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
@@ -62,7 +64,7 @@ const LETTERS: Record<ChangeType, string> = {
   [ChangeType.COPY]: "C",
 };
 /** The tree of no files, every repository's: what a first commit is compared with. */
-const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 const short = (ref: string | undefined) => ref?.replace(/^refs\/heads\//, "") || undefined;
 
@@ -70,7 +72,7 @@ const short = (ref: string | undefined) => ref?.replace(/^refs\/heads\//, "") ||
 const afterRemote = (name: string) => name.slice(name.indexOf("/") + 1);
 
 /** The current branch's short name and HEAD's commit (none before the first commit). */
-async function headOf(git: Git): Promise<{ branch?: string; head?: string }> {
+export async function headOf(git: Git): Promise<{ branch?: string; head?: string }> {
   const wc = git.workingCopy;
   const branch = short(await wc.getCurrentBranch());
   const head = await wc.getHead();
@@ -245,6 +247,12 @@ async function contactedOf(git: Git, remote: string, push: boolean): Promise<str
 
 async function currentBranch(git: Git, project: string): Promise<string> {
   return (await headOf(git)).branch || fail(Push, "detached", { project });
+}
+
+/** An entry of a folder of a commit; no `size`: a folder. */
+export interface VersionEntry {
+  name: string;
+  size?: number;
 }
 
 /** A repository as the files panels show it. */
@@ -555,8 +563,67 @@ export const operations = {
     return { value: { paths }, ...(staged ? {} : { changed: paths }) };
   },
 
-  /** A file as a commit has it (`HEAD`: the last one): given in parts; whether there is one. */
-  file: async ({ git, give }: Repo, { path, version }: { path: string; version: string }) => {
+  /** The commit a version names (a commit's id, a branch, a tag); none when it names no commit. */
+  version: async ({ git }: Repo, { version }: { version: string }) => {
+    const found = await git
+      .revParse()
+      .setRevision(`${version}^{commit}`)
+      .call()
+      .catch((e: unknown) => {
+        if (e instanceof RefNotFoundError || e instanceof RevisionError) return undefined;
+        throw e;
+      });
+    const [commit] = found ? await logOf(git, 1, undefined, { of: found.objectId }) : [];
+    return { value: commit ? { commit } : ({} as { commit?: CommitInfo }) };
+  },
+
+  /** The entries of the folder `path` ("" the root) of a commit, by the folder's path; none when it
+   * has no such folder. `deep`: those of the folders below too, the nearest first, while they are
+   * no more than one answer takes. A link is a file that holds what it leads to. */
+  folders: async (
+    { git }: Repo,
+    { commit, path, deep }: { commit: string; path: string; deep: boolean },
+  ) => {
+    const { commits, trees, blobs } = git.workingCopy.history;
+    const folders: Record<string, VersionEntry[]> = {};
+    let id: string | undefined = await commits.getTree(commit);
+    for (const name of path.split("/").filter(Boolean)) {
+      const entry = id && (await trees.getEntry(id, name));
+      if (entry && entry.mode === SUBMODULE) return { value: { folders: { [path]: [] } } };
+      if (!entry || entry.mode !== TREE) return { value: { folders } };
+      id = entry.id;
+    }
+    const next = id ? [{ path, id }] : [];
+    let count = 0;
+    for (let at = next.shift(); at && (!count || count < MAX_ENTRIES); at = next.shift()) {
+      const its: VersionEntry[] = [];
+      for await (const { name, mode, id } of (await trees.load(at.id)) ?? []) {
+        const inside = at.path ? `${at.path}/${name}` : name;
+        if (mode === TREE) {
+          its.push({ name });
+          if (deep) next.push({ path: inside, id });
+        } else if (mode === SUBMODULE) {
+          its.push({ name });
+          if (deep) folders[inside] = [];
+        } else its.push({ name, size: await blobs.size(id) });
+      }
+      folders[at.path] = its;
+      count += its.length + 1;
+    }
+    return { value: { folders } };
+  },
+
+  /** A file as a commit has it (`HEAD`: the last one), or `length` bytes of it from `start`: given
+   * in parts; whether there is one. */
+  file: async (
+    { git, give }: Repo,
+    {
+      path,
+      version,
+      start = 0,
+      length,
+    }: { path: string; version: string; start?: number; length?: number },
+  ) => {
     const { history } = git.workingCopy;
     const commit = version === "HEAD" ? await git.workingCopy.getHead() : version;
     let id = commit && (await history.commits.getTree(commit));
@@ -567,7 +634,14 @@ export const operations = {
     }
     const chunks = id && (await history.blobs.load(id));
     if (!chunks) return { value: false };
-    for await (const chunk of chunks) await give(chunk);
+    let at = 0;
+    const end = length === undefined ? Number.POSITIVE_INFINITY : start + length;
+    for await (const chunk of chunks) {
+      const part = chunk.subarray(Math.max(0, start - at), Math.max(0, end - at));
+      if (part.length) await give(part);
+      at += chunk.length;
+      if (at >= end) break;
+    }
     return { value: true };
   },
 
@@ -661,16 +735,35 @@ export const operations = {
   },
 };
 
-/** The files a clone checked out before it failed, as they were checked out. */
-async function broughtBy(files: FilesApi, project: string, options: GitOptions) {
-  const git = await openRepository(files, project, options);
-  try {
-    const { head } = await headOf(git);
-    if (!head) return [];
-    const others = new Set((await statusOf(git)).entries.map((e) => e.path));
-    return (await changedBetween(git, EMPTY_TREE, head)).filter((path) => !others.has(path));
-  } finally {
-    await git.close?.();
+/** The most entries one answer of `folders` lists. */
+const MAX_ENTRIES = 10_000;
+const TREE = 0o040000;
+/** A repository inside: only its commit's id is here, none of its files. */
+const SUBMODULE = 0o160000;
+
+/** The files a first checkout brought before it failed, as they were checked out. */
+export async function broughtBy(git: Git) {
+  const { head } = await headOf(git);
+  if (!head) return [];
+  // (a checkout writes its index last: without one, every file would look like another's)
+  await git.reset().call();
+  const others = new Set((await statusOf(git)).entries.map((e) => e.path));
+  return (await changedBetween(git, EMPTY_TREE, head)).filter((path) => !others.has(path));
+}
+
+/** Removes the files at `paths`, and the folders that this leaves empty. */
+export async function takenBack(files: FilesApi, paths: string[]) {
+  const folders = new Set<string>();
+  for (const path of paths) {
+    await files.remove(`/${path}`);
+    for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1))
+      folders.add(path.slice(0, at));
+  }
+  // the deepest first
+  for (const folder of [...folders].sort((a, b) => b.length - a.length)) {
+    let empty = await files.exists(`/${folder}`);
+    if (empty) for await (const _ of files.list(`/${folder}`)) empty = false;
+    if (empty) await files.remove(`/${folder}`);
   }
 }
 
@@ -721,8 +814,10 @@ export const making = {
     } catch (e) {
       // a clone that failed leaves no repository, nor the files it brought; what others put in
       // the folder meanwhile stays
-      const brought = await broughtBy(files, project, options).catch(() => []);
-      for (const path of brought) await files.remove(`/${path}`);
+      const git = await openRepository(files, project, options).catch(() => undefined);
+      const brought = git ? await broughtBy(git).catch(() => []) : [];
+      await git?.close?.();
+      await takenBack(files, brought);
       await files.remove("/.git");
       throw e;
     }

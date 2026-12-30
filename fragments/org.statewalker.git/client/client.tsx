@@ -81,6 +81,11 @@ interface Model {
   incoming?: CommitInfo[];
   /** The path whose history alone is listed. */
   path?: string;
+  /** How many commits are listed at most, and whether there may be more. */
+  max?: number;
+  more?: boolean;
+  /** The versions open as folders, by their commits' ids. */
+  versions?: { uri: string; name: string; id: string }[];
   /** The commit whose files are listed, and they. */
   commit?: string;
   files?: CommitFile[];
@@ -689,6 +694,40 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
 
   // the branches at a commit
   const at = (id: string) => (m.branches?.tips ?? []).filter((b) => b.id === id).map((b) => b.name);
+  /** This version of the files as a folder beside the project's. */
+  const versionRow = (id: string) => {
+    const opened = m.versions?.find((v) => v.id === id);
+    const text = opened?.name ?? t("history.openFolder", "Open as a folder");
+    return (
+      <div className="flex items-center gap-1 py-1">
+        <Button
+          size="sm"
+          variant="outline"
+          className="min-w-0 pointer-coarse:h-10"
+          disabled={busy > 0}
+          title={
+            opened
+              ? t("history.reveal", "Show {name} in the files", { name: opened.name })
+              : t(
+                  "history.openFolderHint",
+                  "This version of the files, read-only, next to the project's folder",
+                )
+          }
+          onClick={() => act("openVersion", { version: id })}
+        >
+          <Icon name={opened ? "folder-open" : "folder"} plain />
+          <span className="truncate">{text}</span>
+        </Button>
+        {opened ? (
+          <IconButton
+            icon="x"
+            label={t("history.close", "Close {name}", { name: opened.name })}
+            onClick={() => act("closeVersion", { uri: opened.uri })}
+          />
+        ) : null}
+      </div>
+    );
+  };
   const commitRow = (c: CommitInfo, apart?: readonly [string, string]) => (
     <li key={c.id}>
       <CommitRow
@@ -700,21 +739,24 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
         onOpen={() => act("show", { show: { commit: m.commit === c.id ? "" : c.id } })}
       />
       {m.commit === c.id ? (
-        <ul className="ms-3 border-s ps-2">
-          {m.files?.map((f) => (
-            <FileRow
-              key={f.path}
-              path={f.path}
-              from={f.from}
-              letter={f.change}
-              onOpen={() =>
-                m.comparable
-                  ? act("compare", { path: f.path, commit: c.id, page: PAGE })
-                  : act("show", { show: { path: f.path } })
-              }
-            />
-          ))}
-        </ul>
+        <div className="ms-3 border-s ps-2">
+          {versionRow(c.id)}
+          <ul>
+            {m.files?.map((f) => (
+              <FileRow
+                key={f.path}
+                path={f.path}
+                from={f.from}
+                letter={f.change}
+                onOpen={() =>
+                  m.comparable
+                    ? act("compare", { path: f.path, commit: c.id, page: PAGE })
+                    : act("show", { show: { path: f.path } })
+                }
+              />
+            ))}
+          </ul>
+        </div>
       ) : null}
     </li>
   );
@@ -812,33 +854,40 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
                 : t("sync.publish", "Publish branch")}
             </Button>
           ) : null}
-          {remote ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  className="ms-auto pointer-coarse:size-9"
-                  aria-label={t("view.more", "More actions")}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="ms-auto pointer-coarse:size-9"
+                aria-label={t("view.more", "More actions")}
+              >
+                <Icon name="ellipsis" plain />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {(
+                [
+                  ...(remote
+                    ? [
+                        ["fetch", "sync.fetch", "Fetch"],
+                        ["pull", "sync.pull", "Pull"],
+                        ["push", "sync.push", "Push"],
+                      ]
+                    : []),
+                  ["exportBundle", "bundle.exportOpen", "Export as Bundle…"],
+                  ["importBundle", "bundle.importOpen", "Import from Bundle…"],
+                ] as [string, TextKey, string][]
+              ).map(([action, key, english]) => (
+                <DropdownMenuItem
+                  key={action}
+                  onSelect={() => act(action, remote ? { remote } : {})}
                 >
-                  <Icon name="ellipsis" plain />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {(
-                  [
-                    ["fetch", "sync.fetch", "Fetch"],
-                    ["pull", "sync.pull", "Pull"],
-                    ["push", "sync.push", "Push"],
-                  ] as const
-                ).map(([action, key, english]) => (
-                  <DropdownMenuItem key={action} onSelect={() => act(action, { remote })}>
-                    {t(key, english)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
+                  {t(key, english)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ) : null}
       {m.repository ? (
@@ -1066,6 +1115,18 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
                       : undefined,
                   ),
                 )}
+                {m.more ? (
+                  <li>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy > 0}
+                      onClick={() => act("show", { show: { max: (m.max ?? 100) * 4 } })}
+                    >
+                      {t("history.more", "Show more")}
+                    </Button>
+                  </li>
+                ) : null}
               </ul>
             ) : (
               <Empty>{t("history.empty", "No commits yet.")}</Empty>

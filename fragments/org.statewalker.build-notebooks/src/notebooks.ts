@@ -1,32 +1,53 @@
-// The notebooks' pipeline (statewalker/statewalker-root#859): one map builder over the sources,
-// one task per file, each reading only its own file, so an edit rebuilds that notebook alone. A
-// notebook (`.md`, or an `.html` Notebook Kit document) becomes a page at `<path>.html`, made by
-// the fragment's server part (src/page.ts), which holds the compilers. Any other file is copied (a
-// notebook's data and attachments). A cell that does not compile is the notebook's problem, at its
-// line (its page shows the error).
+// The pipeline of a site of notebooks (statewalker/statewalker-root#859, #1159). An edit runs what
+// depends on it alone:
+//
+//   sources ─► note: the titles ─► page: each notebook's page, any other file copied ─► index
+//           └► scan: what each piece of code imports ─► reach: the code that pages import ─► module
+//
+// So a page is made again when it changes, or when the menu does (a notebook added, removed or
+// named otherwise). Code goes to the site only when a page imports it, itself or by another module:
+// what runs on a server, a test or a configuration is never published by lying in the project.
+// Pages and modules are made by the fragment's server part, which holds the compilers.
 
-import { type BuildTarget, PROBLEMS, SOURCES } from "@statewalker/fragment.build/api";
+import { type BuildTarget, PROBLEMS, type Problem, SOURCES } from "@statewalker/fragment.build/api";
 import { concat, reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
-import type { BuilderDef } from "@statewalker/webrun-builder";
+import type { BuilderDef, TaskContext } from "@statewalker/webrun-builder";
 import {
+  type Compile,
   DEFAULT_CDN,
   DEFAULT_RUNTIME,
-  DEFAULT_STYLES,
   ID,
   type NotebooksConfig,
   type Render,
 } from "./api.js";
-import { isMarkdown } from "./names.js";
+import {
+  importsIn,
+  isCode,
+  isConfig,
+  isKit,
+  isMarkdown,
+  localPath,
+  modulePath,
+  pagePath,
+  scriptsOf,
+  sourcesOf,
+  titleOf,
+} from "./names.js";
+import { indexHtml, siteOf } from "./site.js";
 
 const DEF = "notebook";
 const OUTPUTS = "pages";
+/** Each notebook's page and title, by its path. */
+const NOTES = "notes";
+/** What a page imports of the project (`string[]`), by its source; and what a piece of code does. */
+const PAGE_IMPORTS = "page-imports";
+const CODE_IMPORTS = "code-imports";
+/** The code that goes to the site: its source, by the module it becomes (a source of another
+ * extension in its place writes the same file, so it is the same row). */
+const REACHED = "reached";
+const MODULES = "modules";
 
-/** Whether an `.html` file is a Notebook Kit document (its root is `<notebook>`). */
-const isKit = (path: string, text: string) =>
-  /\.html?$/i.test(path) && /<notebook[\s>]/i.test(text);
-
-/** A notebook's page path: its own, with `.html`. */
-export const pagePath = (path: string) => path.replace(/\.(md|markdown|html?)$/i, ".html");
+const INDEX = "index.html";
 
 /** The files whose output is `page` (an `.html`), in the order that decides whose it is: the
  * `.html` itself (a page of its own or a Notebook Kit document), then the notebooks of its name. */
@@ -46,42 +67,97 @@ const rowOut = (key: string): string => {
   return key;
 };
 
-/** The notebooks' builder; `render`: what makes a notebook's page. */
-export function pipeline(target: BuildTarget, render: Render): BuilderDef[] {
+/** The source that an import of the file `from` means; undefined when there is none. */
+async function meant(
+  has: (path: string) => Promise<boolean>,
+  from: string,
+  specifier: string,
+): Promise<string | undefined> {
+  const path = localPath(from, specifier);
+  for (const source of path === undefined ? [] : sourcesOf(path))
+    if (await has(source)) return source;
+  return undefined;
+}
+
+const missing = (path: string, specifier: string): Problem => ({
+  builder: ID,
+  path,
+  severity: "error",
+  message: `It imports ${specifier}, which is not in the project`,
+});
+
+/** The notebooks' builder; `render`: what makes a notebook's page, `compile`: a module. */
+export function pipeline(target: BuildTarget, render: Render, compile: Compile): BuilderDef[] {
   const config = target.config as NotebooksConfig;
+  const read = async (path: string) => {
+    const chunks: Uint8Array[] = [];
+    for await (const c of target.files.read(`/${path}`)) chunks.push(c);
+    return concat(chunks);
+  };
+  const readText = async (path: string) => new TextDecoder().decode(await read(path));
+  const remove = (path: string) => target.output.remove(`/${path}`).catch(() => false);
   /** Whether a file other than `source` writes the page `out` (a `.htm` only when it is a
    * Notebook Kit document: a plain one is copied as itself). */
   const claimedByAnother = async (out: string, source: string) => {
     if (!/\.html$/i.test(out)) return false;
     for (const other of claimants(out)) {
       if (other === source || !(await target.files.exists(`/${other}`))) continue;
-      if (!/\.htm$/i.test(other)) return true;
-      const chunks: Uint8Array[] = [];
-      for await (const c of target.files.read(`/${other}`)) chunks.push(c);
-      if (isKit(other, new TextDecoder().decode(concat(chunks)))) return true;
+      if (!/\.htm$/i.test(other) || isKit(other, await readText(other))) return true;
     }
     return false;
   };
+  const cdn = config.cdn ?? DEFAULT_CDN;
   const urls = {
-    cdn: config.cdn ?? DEFAULT_CDN,
+    cdn,
     runtime: config.runtime ?? DEFAULT_RUNTIME,
-    styles: config.styles ?? DEFAULT_STYLES,
+    ...(config.styles && { styles: config.styles }),
   };
+  /** The site as its notebooks make it. */
+  const siteFrom = async (ctx: TaskContext) =>
+    siteOf(
+      target.project.name,
+      config,
+      (await ctx.list(NOTES)).map(({ value }) => value as { page: string; title: string }),
+    );
+  const hasSource = (ctx: TaskContext) => async (path: string) =>
+    (await ctx.get(SOURCES, path)) !== undefined;
+
   return [
     {
-      id: DEF,
+      id: "note",
       inputs: [SOURCES],
-      outputs: [OUTPUTS, PROBLEMS],
+      outputs: [NOTES],
       async run(ctx) {
         const path = ctx.key;
         await ctx.get(SOURCES, path);
-        const chunks: Uint8Array[] = [];
-        for await (const c of target.files.read(`/${path}`)) chunks.push(c);
-        const bytes = concat(chunks);
-        const text = new TextDecoder().decode(bytes);
+        if (!isMarkdown(path) && !/\.html?$/i.test(path)) return;
+        const text = await readText(path);
+        if (!isMarkdown(path) && !isKit(path, text)) return;
+        const page = pagePath(path);
+        for (const other of claimants(page)) {
+          if (other === path) break;
+          if (await hasSource(ctx)(other)) return; // its page is that file's
+        }
+        ctx.emit(NOTES, path, { page, title: titleOf(path, text) });
+      },
+    },
+    {
+      id: DEF,
+      inputs: [SOURCES],
+      reads: [NOTES],
+      outputs: [OUTPUTS, PAGE_IMPORTS, PROBLEMS],
+      async run(ctx) {
+        const path = ctx.key;
+        await ctx.get(SOURCES, path);
+        if (isCode(path) || isConfig(path)) return;
+        const bytes = await read(path);
+        const text =
+          isMarkdown(path) || /\.html?$/i.test(path) ? new TextDecoder().decode(bytes) : "";
         if (!isMarkdown(path) && !isKit(path, text)) {
           await writeBytes(target.output, path, bytes);
           ctx.emit(OUTPUTS, rowKey(path, path), { out: path });
+          const scripts = scriptsOf(text);
+          if (scripts.length) ctx.emit(PAGE_IMPORTS, path, scripts);
           return;
         }
         // a page another file writes (an `.html` of its own, or a notebook before this one) is
@@ -89,7 +165,7 @@ export function pipeline(target: BuildTarget, render: Render): BuilderDef[] {
         const out = pagePath(path);
         for (const other of claimants(out)) {
           if (other === path) break;
-          if ((await ctx.get(SOURCES, other)) === undefined) continue;
+          if (!(await hasSource(ctx)(other))) continue;
           reportProblems(ctx, DEF, [
             {
               builder: ID,
@@ -100,11 +176,15 @@ export function pipeline(target: BuildTarget, render: Render): BuilderDef[] {
           ]);
           return;
         }
-        const { page, problems } = await render(path, text, urls);
+        const { page, imports, problems } = await render(path, text, urls, await siteFrom(ctx));
+        for (const specifier of imports)
+          if (!(await meant(hasSource(ctx), path, specifier)))
+            problems.push(missing(path, specifier));
         reportProblems(ctx, DEF, problems);
         if (page === undefined) return;
         await writeBytes(target.output, out, page);
         ctx.emit(OUTPUTS, rowKey(out, path), { out });
+        if (imports.length) ctx.emit(PAGE_IMPORTS, path, imports);
       },
       async dispose(key, outputs) {
         // the files this source wrote, as its rows name them (a plain `.htm` is copied as itself,
@@ -114,9 +194,99 @@ export function pipeline(target: BuildTarget, render: Render): BuilderDef[] {
         for (const o of outputs) {
           if (o.collection !== OUTPUTS) continue;
           const out = rowOut(o.key);
-          if (await claimedByAnother(out, key)) continue;
-          await target.output.remove(`/${out}`).catch(() => false);
+          if (!(await claimedByAnother(out, key))) await remove(out);
         }
+      },
+    },
+    {
+      id: "index",
+      kind: "reduce",
+      // after the pages: one that is no more has removed its file by then
+      inputs: [NOTES, OUTPUTS],
+      outputs: ["index"],
+      async run(ctx) {
+        const pages = await ctx.list(OUTPUTS);
+        if (pages.some(({ key }) => rowOut(key) === INDEX)) return;
+        const site = await siteFrom(ctx);
+        if (!site.menu.length) await remove(INDEX);
+        else {
+          await writeBytes(target.output, INDEX, indexHtml(site, urls));
+          ctx.emit("index", INDEX, true);
+        }
+      },
+    },
+    {
+      id: "scan",
+      inputs: [SOURCES],
+      outputs: [CODE_IMPORTS],
+      async run(ctx) {
+        const path = ctx.key;
+        await ctx.get(SOURCES, path);
+        if (!isCode(path)) return;
+        // code that no page imports may be anything: what is wrong with it is told of a module
+        const source = await readText(path);
+        const { imports, problem } = await compile(path, source, cdn);
+        // one that does not compile keeps its last good code in the site, and what that imports
+        ctx.emit(CODE_IMPORTS, path, problem ? importsIn(source) : imports);
+      },
+    },
+    {
+      id: "reach",
+      kind: "reduce",
+      inputs: [PAGE_IMPORTS],
+      reads: [CODE_IMPORTS, SOURCES],
+      outputs: [REACHED, PROBLEMS],
+      async run(ctx) {
+        const reached = new Map<string, string>();
+        const problems: Problem[] = [];
+        const follow = async (from: string, specifiers: readonly string[], told: boolean) => {
+          for (const specifier of specifiers) {
+            const source = await meant(hasSource(ctx), from, specifier);
+            if (source === undefined) {
+              if (told) problems.push(missing(from, specifier));
+              continue;
+            }
+            if (!isCode(source)) continue; // data: copied as it is
+            const out = modulePath(source);
+            const other = reached.get(out);
+            if (other === source) continue;
+            if (other !== undefined) {
+              problems.push({
+                builder: ID,
+                path: source,
+                severity: "error",
+                message: `Its module ${out} is ${other}'s: rename one of them`,
+              });
+              continue;
+            }
+            reached.set(out, source);
+            await follow(source, ((await ctx.get(CODE_IMPORTS, source)) ?? []) as string[], true);
+          }
+        };
+        // a page's own missing imports are its problems already
+        for (const { key, value } of await ctx.list(PAGE_IMPORTS))
+          await follow(key, value as string[], false);
+        for (const [out, source] of reached) ctx.emit(REACHED, out, source);
+        reportProblems(ctx, "reach", problems);
+      },
+    },
+    {
+      id: "module",
+      inputs: [REACHED],
+      reads: [SOURCES],
+      outputs: [MODULES, PROBLEMS],
+      async run(ctx) {
+        const out = ctx.key;
+        const path = (await ctx.get(REACHED, out)) as string;
+        if ((await ctx.get(SOURCES, path)) === undefined) return;
+        const { code, problem } = await compile(path, await readText(path), cdn);
+        reportProblems(ctx, "module", problem ? [problem] : []);
+        // one that does not compile leaves its last good code
+        if (code !== undefined) await writeBytes(target.output, out, code);
+        ctx.emit(MODULES, out, path);
+      },
+      async dispose(_, outputs) {
+        for (const o of outputs) if (o.collection === MODULES) await remove(o.key);
       },
     },
   ];

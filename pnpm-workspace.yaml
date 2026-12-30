@@ -208,13 +208,13 @@ catalog:
   # FilesApi (read and written as git's own layout), its commands, smart HTTP and the HTTPeers
   # transport (which brings its own httpeers-access ^0.1, apart from the mesh's ^0.2 above: only
   # a token string crosses between them).
-  "@statewalker/vcs-commands": ^0.23.1
-  "@statewalker/vcs-core": ^0.19.1
-  "@statewalker/vcs-store-files": ^0.20.1
-  "@statewalker/vcs-transport": ^0.22.1
-  "@statewalker/vcs-transport-httpeers": ^0.20.1
+  "@statewalker/vcs-commands": ^0.24.0
+  "@statewalker/vcs-core": ^0.20.0
+  "@statewalker/vcs-store-files": ^0.21.0
+  "@statewalker/vcs-transport": ^0.23.0
+  "@statewalker/vcs-transport-httpeers": ^0.21.0
   "@statewalker/vcs-utils": ^0.15.0
-  "@statewalker/vcs-working-tree": ^0.20.1
+  "@statewalker/vcs-working-tree": ^0.21.0
   # Versioned documents (statewalker/statewalker-root#863): ZIP archives (.docx, .odt) taken apart
   # into their parts and put back together, on every host (Node, workerd, the browser).
   fflate: ^0.8.2
@@ -258,6 +258,6 @@ catalogs:
   # repository.
   # Each moves to the default catalog once nothing needs the older line.
   platform:
-    "@statewalker/cellb": ^0.32.0
+    "@statewalker/cellb": ^0.33.0
     "@statewalker/webrun-biscuit": ^0.3.1
     "@types/node": ^24.19.5

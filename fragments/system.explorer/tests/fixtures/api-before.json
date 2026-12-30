@@ -480,5 +480,79 @@
         "description": "Nothing is mounted to show"
       }
     }
+  },
+  "FileInfo": {
+    "kind": "command",
+    "id": "system.explorer/file-info",
+    "title": "File Info",
+    "access": "read",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The entry to tell about"
+        }
+      },
+      "required": ["uri"]
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "file": {
+          "type": "boolean"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": ["title", "value"]
+          }
+        },
+        "labels": {
+          "type": "object",
+          "properties": {
+            "open": {
+              "type": "string"
+            },
+            "copyPath": {
+              "type": "string"
+            }
+          },
+          "required": ["open", "copyPath"]
+        }
+      },
+      "required": ["uri", "name", "icon", "file", "lines", "labels"]
+    },
+    "errors": {
+      "not-found": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "\"{uri}\" is in no mount of this workspace"
+      }
+    }
   }
 }

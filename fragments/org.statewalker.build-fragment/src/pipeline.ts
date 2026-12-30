@@ -7,9 +7,9 @@
 //
 // Each half's task depends on the files its bundle read, or looked for, alone: an edit of the
 // client half builds that half and its styles again, and no other. `declared` is what only running
-// the definition says (src/definition.ts). What is built is written apart, under `PARTS`; the
-// archive's task writes the archive once every part is there, `fragment.json` last. So when a part
-// fails, the last good archive stays whole.
+// the definition says (src/definition.ts). Each part is kept, as it is built, in the project's
+// repository of builds (`Store`), and its row has its name there; the archive's task commits them as
+// one build once every part is there. So when a part fails, the last good build stays the newest.
 
 import {
   archiveFile,
@@ -28,22 +28,20 @@ import {
   type ManifestFile,
   manifestText,
   ownStyles,
-  ROLE_FILES,
   unversionedDependencies,
 } from "@statewalker/core.sdk/archive";
 import { type BuildTarget, PROBLEMS, type Problem, SOURCES } from "@statewalker/fragment.build/api";
-import { hearing, readText, reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
+import { hearing, readText, reportProblems } from "@statewalker/fragment.build/builder";
 import type { BuilderDef, Json, TaskContext } from "@statewalker/webrun-builder";
 import {
-  ARCHIVE,
   type BuildHalf,
   type BuildStyles,
   type BuiltHalf,
   type FragmentBuildConfig,
   ID,
-  PARTS,
   type ReadFacts,
   type RunDefinition,
+  type Store,
 } from "./api.js";
 
 /** One row, `fragment`: what the archive repeats of package.json and the definition. */
@@ -66,7 +64,8 @@ interface Facts {
   versions: Record<string, string>;
 }
 type Failed = { failed: true };
-type FileRow = ManifestFile | Failed;
+/** `stored`: its name in the repository of builds. */
+type FileRow = (ManifestFile & { stored: string }) | Failed;
 type DeclaredRow = { facts?: FragmentFacts } | Failed;
 const FAILED: Failed = { failed: true };
 
@@ -134,7 +133,12 @@ function factsBuilder(target: BuildTarget, read: ReadFacts): BuilderDef {
   };
 }
 
-function halfBuilder(target: BuildTarget, half: HalfName, build: BuildHalf): BuilderDef {
+function halfBuilder(
+  target: BuildTarget,
+  store: Store,
+  half: HalfName,
+  build: BuildHalf,
+): BuilderDef {
   return {
     id: half,
     kind: "reduce",
@@ -153,7 +157,7 @@ function halfBuilder(target: BuildTarget, half: HalfName, build: BuildHalf): Bui
           entry,
           target.config as FragmentBuildConfig,
         );
-        ctx.emit(HALVES, half, await partOf(ctx, target, half, built));
+        ctx.emit(HALVES, half, await partOf(ctx, store, half, built));
       } finally {
         await dependOn(ctx, heard);
       }
@@ -166,30 +170,35 @@ async function dependOn(ctx: TaskContext, heard: Set<string>) {
   for (const p of heard) if (p && !p.startsWith("node_modules/")) await ctx.get(SOURCES, p);
 }
 
-const partPath = (role: FileRole) => `${PARTS}/${ROLE_FILES[role][0]}`;
-
-/** Writes what was built for `role` among the parts and reports its problems; its row. */
+/** Keeps what was built for `role` and reports its problems; its row. */
 async function partOf(
   ctx: TaskContext,
-  target: BuildTarget,
+  store: Store,
   role: FileRole,
   { module, problems }: BuiltHalf,
 ): Promise<Json> {
   reportProblems(ctx, role, problems);
   if (!module) return { ...FAILED };
-  await writeBytes(target.output, partPath(role), module.code);
-  return (await archiveFile(role, module)) as unknown as Json;
+  const stored = await store.write(module.code);
+  return { ...(await archiveFile(role, module)), stored } as unknown as Json;
+}
+
+async function kept(store: Store, { file, stored }: { file: string; stored: string }) {
+  const code = await store.read(stored);
+  if (code === undefined)
+    throw new Error(`The repository of builds lost ${file}: clean the project, and build it again`);
+  return code;
 }
 
 /** A half that was built: its code and what its row says of it; none of one that failed. */
-async function builtHalf(ctx: TaskContext, target: BuildTarget, half: HalfName) {
+async function builtHalf(ctx: TaskContext, store: Store, half: HalfName) {
   const row = (await ctx.get(HALVES, half)) as unknown as FileRow | undefined;
   if (!row || "failed" in row) return undefined;
-  const code = (await readText(target.output, partPath(half))) ?? "";
+  const code = await kept(store, row);
   return { code, imports: row.imports, optional: row.optional ?? [] } satisfies BuiltModule;
 }
 
-function declaredBuilder(target: BuildTarget, run: RunDefinition): BuilderDef {
+function declaredBuilder(store: Store, run: RunDefinition): BuilderDef {
   return {
     id: DECLARED,
     kind: "reduce",
@@ -198,7 +207,7 @@ function declaredBuilder(target: BuildTarget, run: RunDefinition): BuilderDef {
     reads: [HALVES],
     outputs: [DECLARED, PROBLEMS],
     async run(ctx) {
-      const runtime = await builtHalf(ctx, target, "runtime");
+      const runtime = await builtHalf(ctx, store, "runtime");
       if (!runtime) return;
       const { facts, problems } = await run(runtime.code);
       const read = ((await ctx.get(FACTS, FRAGMENT)) as unknown as Facts | undefined)?.facts.id;
@@ -221,7 +230,7 @@ function declaredBuilder(target: BuildTarget, run: RunDefinition): BuilderDef {
   };
 }
 
-function stylesBuilder(target: BuildTarget, styles: BuildStyles): BuilderDef {
+function stylesBuilder(target: BuildTarget, store: Store, styles: BuildStyles): BuilderDef {
   return {
     id: STYLES,
     kind: "reduce",
@@ -230,13 +239,13 @@ function stylesBuilder(target: BuildTarget, styles: BuildStyles): BuilderDef {
     outputs: [STYLES, PROBLEMS],
     async run(ctx) {
       const row = (await ctx.get(FACTS, FRAGMENT)) as unknown as Facts | undefined;
-      const client = row?.facts.id && (await builtHalf(ctx, target, "client"));
+      const client = row?.facts.id && (await builtHalf(ctx, store, "client"));
       if (!row || !client) return;
       const heard = new Set<string>();
       try {
         const own = ownStyles(row.pkg.exports);
         const built = await styles(hearing(target.files, heard), row.facts.id, client, own);
-        ctx.emit(STYLES, STYLES, await partOf(ctx, target, STYLES, built));
+        ctx.emit(STYLES, STYLES, await partOf(ctx, store, STYLES, built));
       } finally {
         await dependOn(ctx, heard);
       }
@@ -244,7 +253,7 @@ function stylesBuilder(target: BuildTarget, styles: BuildStyles): BuilderDef {
   };
 }
 
-function archiveBuilder(target: BuildTarget): BuilderDef {
+function archiveBuilder(store: Store): BuilderDef {
   return {
     id: ARCHIVES,
     kind: "reduce",
@@ -253,10 +262,12 @@ function archiveBuilder(target: BuildTarget): BuilderDef {
     async run(ctx) {
       const row = (await ctx.get(FACTS, FRAGMENT)) as unknown as Facts | undefined;
       const built: Partial<Record<FileRole, ManifestFile>> = {};
+      const stored: Partial<Record<FileRole, string>> = {};
       for (const role of [...HALF_NAMES, STYLES] as const) {
         const from = role === STYLES ? STYLES : HALVES;
         const file = (await ctx.get(from, role)) as unknown as FileRow | undefined;
-        if (file && !("failed" in file)) built[role] = file;
+        if (!file || "failed" in file) continue;
+        ({ stored: stored[role], ...built[role] } = file);
       }
       const declared = (await ctx.get(DECLARED, FRAGMENT)) as unknown as DeclaredRow | undefined;
       // unread, or a part missing: the last good archive stays, and the problems say why
@@ -264,8 +275,11 @@ function archiveBuilder(target: BuildTarget): BuilderDef {
       if (HALF_NAMES.some((name) => row.entries[name] && !built[name])) return;
       if (built.client && !built.styles) return;
       const files: Record<string, string> = {};
-      for (const { role, file } of Object.values(built))
-        files[file] = (await readText(target.output, partPath(role))) ?? "";
+      const names: Record<string, string> = {};
+      for (const { role, file } of Object.values(built)) {
+        names[file] = stored[role] as string;
+        files[file] = await kept(store, { file, stored: names[file] });
+      }
       let manifest: FragmentManifest;
       try {
         const facts = { ...row.facts, ...declared.facts };
@@ -280,18 +294,20 @@ function archiveBuilder(target: BuildTarget): BuilderDef {
         reportProblems(ctx, ARCHIVES, [error("", (e as Error).message)]);
         return;
       }
-      for (const [file, code] of Object.entries(files))
-        await writeBytes(target.output, `${ARCHIVE}/${file}`, code);
-      await writeBytes(target.output, `${ARCHIVE}/fragment.json`, manifestText(manifest));
-      // the files of an earlier archive that this one does not have
-      for await (const { path, name } of target.output.list(`/${ARCHIVE}`))
-        if (name !== "fragment.json" && !(name in files)) await target.output.remove(path);
+      const { refused } = await store.commit(names, manifestText(manifest));
+      if (refused)
+        reportProblems(ctx, ARCHIVES, [
+          {
+            ...error("", `It is built, and the build before it still runs here: ${refused}`),
+            severity: "warning",
+          },
+        ]);
       ctx.emit(ARCHIVES, FRAGMENT, manifest as unknown as Json);
     },
   };
 }
 
-/** The fragment builder's pipeline for one project; `half` bundles a half, `facts` reads the
+/** The fragment builder's pipeline for one project; `store` keeps what is built, `half` bundles a half, `facts` reads the
  * definition, `run` runs it apart, `styles` makes a client half's styles. */
 export function pipeline(
   target: BuildTarget,
@@ -300,13 +316,14 @@ export function pipeline(
     facts,
     run,
     styles,
-  }: { half: BuildHalf; facts: ReadFacts; run: RunDefinition; styles: BuildStyles },
+    store,
+  }: { store: Store; half: BuildHalf; facts: ReadFacts; run: RunDefinition; styles: BuildStyles },
 ): BuilderDef[] {
   return [
     factsBuilder(target, facts),
-    ...HALF_NAMES.map((name) => halfBuilder(target, name, half)),
-    declaredBuilder(target, run),
-    stylesBuilder(target, styles),
-    archiveBuilder(target),
+    ...HALF_NAMES.map((name) => halfBuilder(target, store, name, half)),
+    declaredBuilder(store, run),
+    stylesBuilder(target, store, styles),
+    archiveBuilder(store),
   ];
 }

@@ -12,6 +12,7 @@ import {
   CollapseAll,
   Drop,
   EXPLORER_VIEW,
+  FileInfo,
   NewExplorer,
   NewPanel,
   OpenPanel,
@@ -25,6 +26,7 @@ import {
   ShowPanes,
   TITLE_MENU,
 } from "./api.js";
+import { aboutFile } from "./file-info.js";
 import { kindOf, type Located, locate, parentUri, within } from "./paths.js";
 import {
   EXPLORER_TYPE,
@@ -199,9 +201,16 @@ export const commands = () => [
           key: "Alt+Enter",
           icon: "info",
         },
-        { menu: CONTEXT_MENU, group: "about", order: 1, when: ANY, icon: "info" },
       ],
     },
+  ),
+
+  command(
+    FileInfo,
+    async (ctx, { uri }) =>
+      (await aboutFile(ctx, found(FileInfo, ctx, uri))) ?? fail(FileInfo, "not-found", { uri }),
+    // the page shows it over the files (client/file-info.tsx, `FileInfoPanel`)
+    { menu: { menu: CONTEXT_MENU, group: "about", order: 1, when: ANY, icon: "info" } },
   ),
 
   command(
@@ -236,7 +245,7 @@ export const commands = () => [
     async (ctx, { uri }) => {
       const folder = uri
         ? found(NewPanel, ctx, uri).uri
-        : (ctx.workspace.mounts()[0]?.root ?? fail(NewPanel, "no-mount", {}));
+        : (ctx.workspace.storages()[0]?.root ?? fail(NewPanel, "no-mount", {}));
       return { surfaceId: await openPanel(ctx, folder) };
     },
     { menu: { menu: "file", group: "open", icon: "columns-2" } },
@@ -245,7 +254,7 @@ export const commands = () => [
   command(
     ShowPanes,
     async (ctx, { start, end }) => {
-      const roots = ctx.workspace.mounts().map((m) => m.root);
+      const roots = ctx.workspace.storages().map((m) => m.root);
       const first = roots[0] ?? fail(ShowPanes, "no-mount", {});
       const views = ctx.get(Views);
       // each on a storage of its own, when there are two

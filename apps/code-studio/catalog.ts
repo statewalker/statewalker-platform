@@ -26,6 +26,18 @@ import buildModulesPackage from "@statewalker/fragment.build-modules/package.jso
   type: "json",
 };
 import { server as buildModulesServer } from "@statewalker/fragment.build-modules/server";
+import buildNotebooksRuntime from "@statewalker/fragment.build-notebooks";
+import buildNotebooksTexts from "@statewalker/fragment.build-notebooks/l10n";
+import buildNotebooksPackage from "@statewalker/fragment.build-notebooks/package.json" with {
+  type: "json",
+};
+import { server as buildNotebooksServer } from "@statewalker/fragment.build-notebooks/server";
+import buildTestsRuntime from "@statewalker/fragment.build-tests";
+import buildTestsTexts from "@statewalker/fragment.build-tests/l10n";
+import buildTestsPackage from "@statewalker/fragment.build-tests/package.json" with {
+  type: "json",
+};
+import { server as buildTestsServer } from "@statewalker/fragment.build-tests/server";
 import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
@@ -73,6 +85,10 @@ import filesRuntime from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files/l10n";
 import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
 import { server as filesServer } from "@statewalker/system.files/server";
+import fragmentsRuntime from "@statewalker/system.fragments";
+import fragmentsTexts from "@statewalker/system.fragments/l10n";
+import fragmentsPackage from "@statewalker/system.fragments/package.json" with { type: "json" };
+import { server as fragmentsServer } from "@statewalker/system.fragments/server";
 import helpRuntime from "@statewalker/system.help";
 import helpTexts from "@statewalker/system.help/l10n";
 import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
@@ -120,6 +136,12 @@ const buildFragment = withServer(buildFragmentRuntime, buildFragmentServer, {
 const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
   version: buildModulesPackage.version,
 });
+const buildNotebooks = withServer(buildNotebooksRuntime, buildNotebooksServer, {
+  version: buildNotebooksPackage.version,
+});
+const buildTests = withServer(buildTestsRuntime, buildTestsServer, {
+  version: buildTestsPackage.version,
+});
 // markdown's halves are built apart: its runtime half, its server part, its package's version
 const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 
@@ -128,6 +150,10 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 
 // system.peers' halves are built apart: its runtime half, its server part, its version
 const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
+// and those of the fragments view, which reads the repositories
+const fragments = withServer(fragmentsRuntime, fragmentsServer, {
+  version: fragmentsPackage.version,
+});
 // so are the help's
 const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
@@ -139,6 +165,7 @@ export const catalog = newCatalog(
     workbench,
     help,
     explorer,
+    fragments,
     folderSync,
     typescript,
     markdown,
@@ -146,6 +173,8 @@ export const catalog = newCatalog(
     buildBundle,
     buildFragment,
     buildModules,
+    buildNotebooks,
+    buildTests,
     preview,
     agents,
     assistant,
@@ -161,6 +190,7 @@ export const catalog = newCatalog(
     workbenchTexts,
     helpTexts,
     explorerTexts,
+    fragmentsTexts,
     folderSyncTexts,
     typescriptTexts,
     markdownTexts,
@@ -168,6 +198,8 @@ export const catalog = newCatalog(
     buildBundleTexts,
     buildFragmentTexts,
     buildModulesTexts,
+    buildNotebooksTexts,
+    buildTestsTexts,
     previewTexts,
     chatTexts,
     fileSyncTexts,
@@ -177,3 +209,6 @@ export const catalog = newCatalog(
     peershareTexts,
   ],
 );
+
+// the host release's catalog (scripts/build.ts `runtimeRelease`)
+export default catalog;

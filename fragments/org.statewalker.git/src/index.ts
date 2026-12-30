@@ -9,14 +9,23 @@ import { defineFragment, provide, setting, settingsGroup, Views } from "@statewa
 import { Nature, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { CHECKPOINTS, GIT_PANEL, ID } from "./api.js";
+import { bundleCommands } from "./bundles.js";
 import { checkpointCommands } from "./checkpoints.js";
 import { commands } from "./commands.js";
 import { fileStatus } from "./file-status.js";
 import { remoteCommands } from "./remotes.js";
 import { answerLent, gitWork } from "./repositories.js";
 import { gitServer } from "./serving.js";
+import { closingVersions, versionFolders } from "./version-folders.js";
 import { fileBaselines, fileVersions } from "./versions.js";
 import { views } from "./views.js";
+
+const defaults = {
+  checkpoints: true,
+  "files-changes": true,
+  "files-colors": true,
+  "files-branch": true,
+};
 
 export default defineFragment({
   id: ID,
@@ -29,7 +38,7 @@ export default defineFragment({
     { path: "resource://**/.git", mode: "hidden", agent: true },
     { path: `resource://**/${CHECKPOINTS}`, mode: "hidden", agent: true },
   ],
-  settings: { checkpoints: true },
+  settings: defaults,
   // its server part does git's work on the files this half lends it
   answer: answerLent,
   // its client half: the history view's panel (client/client.tsx); the view's tab, its title and
@@ -42,9 +51,13 @@ export default defineFragment({
     ...commands(),
     ...views(),
     ...remoteCommands(),
+    // its history as one file, and back
+    ...bundleCommands(),
     ...checkpointCommands(),
     // what the explorer shows of a repository and its files, and offers to do with them (#1075)
     ...fileStatus(),
+    // a version of a repository as a folder beside it (statewalker-platform#831)
+    ...versionFolders(),
     // the versions of a file it can be compared with
     fileVersions(),
     // and what an editor marks the changed lines against
@@ -68,5 +81,29 @@ export default defineFragment({
       description: "A checkpoint of every project before an agent runs",
       type: "boolean",
     }),
+    // what the files panels show of git (file-status.ts); all of it stays in a file's information
+    setting({
+      key: "files-changes",
+      group: "git",
+      title: "Changes in the files panels",
+      description: "The letter of a changed, new or conflicting file, and how many a folder has",
+      type: "boolean",
+    }),
+    setting({
+      key: "files-colors",
+      group: "git",
+      title: "Colors of the files' names",
+      description: "Changed, new, conflicting and ignored files have a color each",
+      type: "boolean",
+    }),
+    setting({
+      key: "files-branch",
+      group: "git",
+      title: "Branch in the files panels",
+      description: "The branch of a repository's folder, and how it stands to the remote",
+      type: "boolean",
+    }),
   ],
+  // the versions open as folders that nobody reads are closed
+  start: closingVersions,
 });

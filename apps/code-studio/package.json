@@ -31,6 +31,8 @@
     "@statewalker/fragment.build-bundle": "workspace:^",
     "@statewalker/fragment.build-fragment": "workspace:^",
     "@statewalker/fragment.build-modules": "workspace:^",
+    "@statewalker/fragment.build-notebooks": "workspace:^",
+    "@statewalker/fragment.build-tests": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.compare": "workspace:^",
     "@statewalker/fragment.file-sync": "workspace:^",
@@ -44,7 +46,9 @@
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.fragments": "workspace:^",
     "@statewalker/system.help": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.peers": "workspace:^",
     "@statewalker/system.workbench": "workspace:^"
@@ -63,6 +67,7 @@
     "typescript": "catalog:",
     "typescript-js": "catalog:",
     "vitest": "catalog:",
+    "workerd": "catalog:",
     "wrangler": "catalog:"
   }
 }

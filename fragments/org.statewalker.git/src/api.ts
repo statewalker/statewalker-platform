@@ -164,6 +164,14 @@ const errors = {
     { description: 'No checkpoint "{id}" of {project}' },
   ),
   "no-project": s.object({}, { description: "No project to show" }),
+  "unknown-version": s.object(
+    { project: s.string(), version: s.string() },
+    { description: '{project} has no version "{version}"' },
+  ),
+  "not-a-version": s.object(
+    { uri: s.string() },
+    { description: "{uri} is in no version opened as a folder" },
+  ),
 };
 const { "unknown-project": unknownProject, "not-a-repository": notARepository, refused } = errors;
 /** What every command on a project's repository may end with. */
@@ -436,6 +444,43 @@ export const ListCommitFiles = command("commit-files", {
   output: s.object({ files: s.array(CommitFileSchema), parent: s.optional(s.string()) }),
   errors: onRepo,
 });
+/** Opens a version of the project as a folder beside the project's own (`doc-ab34eh1` beside
+ * `doc`), or finds it open: read-only, read from the repository without a copy, and for a time. */
+export const OpenVersion = command("open-version", {
+  title: "Git: Open a Version as a Folder",
+  description:
+    "Mounts a version of a project, read-only, as a folder next to the project's own, until it is closed.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["history", "checkout", "worktree", "commit", "browse"],
+  ...tools,
+  input: {
+    project,
+    version: s.string({
+      minLength: 1,
+      description: "The version: a commit's id, a branch or a tag",
+    }),
+  },
+  output: s.object({
+    /** The folder's URI. */
+    uri: s.string(),
+    name: s.string(),
+    /** The commit's id. */
+    id: s.string(),
+  }),
+  errors: { ...onRepo, "unknown-version": errors["unknown-version"] },
+});
+export const CloseVersion = command("close-version", {
+  title: "Git: Close a Version",
+  description: "Takes away the folder of a version; the repository keeps the version.",
+  categories: ["Git"],
+  tags: ["git.inspect"],
+  keywords: ["history", "unmount", "worktree"],
+  ...tools,
+  input: { uri: s.string({ minLength: 1, description: "The version's folder, or a file in it" }) },
+  output: s.object({ uri: s.string() }),
+  errors: { "not-a-version": errors["not-a-version"] },
+});
 /** Leaves files or folders out of git: lines added to the project's `.gitignore`. */
 export const Ignore = command("ignore", {
   title: "Git: Add to .gitignore",
@@ -592,6 +637,93 @@ export const Pull = command("pull", {
     "needs-token": errors["needs-token"],
     detached: errors.detached,
     "not-merged": errors["not-merged"],
+  },
+});
+
+// ---- a project's history as one file, a git bundle: what `git bundle` writes and `git clone` or
+// `git fetch` read
+
+const file = s.string({
+  minLength: 1,
+  description: "The bundle's URI (resource://notes/site.bundle)",
+});
+const ImportedSchema = s.object({
+  /** Branches and tags the project had not. */
+  created: s.array(s.string()),
+  /** Branches that moved forward to the bundle's commits. */
+  updated: s.array(s.string()),
+  /** Branches with commits of their own on both sides, by the name the bundle's have here
+   * ("bundle/main"): to be merged (`Merge`). The project's stay as they are. */
+  diverged: s.array(s.string()),
+  /** Branches and tags of the bundle left out, since the project has others in their place. */
+  kept: s.array(s.string()),
+});
+/** What a bundle brought. */
+export type Imported = Infer<typeof ImportedSchema>;
+
+/** Writes a project's branches and tags, with their history, as a git bundle. */
+export const ExportBundle = command("bundle-export", {
+  title: "Git: Export as Bundle",
+  description:
+    "Writes a project's history, whole or since a commit, as one file: a git bundle, to keep or to take elsewhere.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["backup", "archive", "save", "download", "version control"],
+  ...tools,
+  input: {
+    project,
+    file: s.optional(file),
+    since: s.optional(
+      described("A commit, tag or branch: only what is new since it (the whole history if none)"),
+    ),
+    branch: s.optional(branch),
+    overwrite: flag("Replace the file if there is one"),
+    ask: flag("Ask the person first, on their page, where to write it and what"),
+  },
+  /** `file`: absent when the person asked chose to write none; `size` in bytes. */
+  output: s.object({ file: s.optional(s.string()), size: s.optional(s.number()) }),
+  errors: {
+    ...onRepo,
+    "nothing-to-export": s.object(
+      { project: s.string() },
+      { description: "{project} has no commit to export" },
+    ),
+    "file-exists": s.object({ file: s.string() }, { description: "{file} exists already" }),
+  },
+});
+/** Brings the history of a git bundle to a project: an empty folder becomes the repository it was
+ * made from, a repository gets the branches, tags and commits it has not. */
+export const ImportBundle = command("bundle-import", {
+  title: "Git: Import from Bundle",
+  description:
+    "Brings the branches, tags and commits of a git bundle to a project, or makes an empty project of it.",
+  categories: ["Git"],
+  tags: ["git.remotes"],
+  keywords: ["restore", "backup", "archive", "clone", "version control"],
+  ...tools,
+  input: {
+    project: s.optional(project),
+    file: s.optional(file),
+    ask: flag("Ask the person first, on their page, for what is not given"),
+  },
+  /** Nothing when the person asked chose not to. */
+  output: s.object({ imported: s.optional(ImportedSchema) }),
+  errors: {
+    "unknown-project": unknownProject,
+    refused,
+    "no-bundle": s.object({ file: s.string() }, { description: 'No file "{file}"' }),
+    "not-a-bundle": s.object({ file: s.string() }, { description: "{file} is not a git bundle" }),
+    "missing-base": s.object(
+      { project: s.string(), commits: s.string() },
+      {
+        description:
+          "{project} lacks the commits this bundle continues ({commits}): import the earlier bundle first",
+      },
+    ),
+    "holds-files": s.object(
+      { project: s.string() },
+      { description: "{project} holds files and is no repository: import into an empty folder" },
+    ),
   },
 });
 

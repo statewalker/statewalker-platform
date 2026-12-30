@@ -30,7 +30,22 @@ export interface MountDeclaration {
   /** Where its files are: `resource://<mountPoint>/<path>`, a path prefix of one or more
    * segments ("notes", "cloud/team"); the `name` when absent. */
   mountPoint?: string;
+  /** It shows other folders' files, and keeps none of its own (a git version of a folder, a
+   * comparison of folders): see `ShownFolders`. */
+  shows?: ShownFolders;
   [option: string]: unknown;
+}
+
+/** What a mount without files of its own shows (statewalker-platform#831). It is the runtime's,
+ * never in the owner's profile nor in an export, and goes once a folder it shows is unmounted or
+ * moved. Nobody may write in it, and a caller's access follows the folders: at a path, at most
+ * what they may do at that path in each of `folders`, and nothing at all while a URI of `reads`
+ * is hidden from them. */
+export interface ShownFolders {
+  /** The folders' URIs, at least one. */
+  folders: string[];
+  /** What its files are read from besides: a repository's `.git`. */
+  reads?: string[];
 }
 
 /** What `RuntimeApi.updateMount` changes of a mount: what is absent stays. */
@@ -188,6 +203,12 @@ export class Workspace extends Adaptable {
 
   mounts(): Mount[] {
     return [...this.#mounts.values()];
+  }
+
+  /** The mounts that keep files of their own: without those that show other folders' (`shows`),
+   * whose files are searched, built and listed where they are. */
+  storages(): Mount[] {
+    return this.mounts().filter((m) => !m.shows);
   }
 
   mount(name: string): Mount {
@@ -363,6 +384,11 @@ export class Mount extends Adaptable {
     this.options = options;
     this.mountPoint = mountPointOf(options.mountPoint ?? options.name);
     this.title = options.title || options.name;
+  }
+
+  /** The folders it shows, when it keeps no files of its own. */
+  get shows(): ShownFolders | undefined {
+    return this.options.shows;
   }
 
   /** Its root's URI: `resource://<mountPoint>`. */

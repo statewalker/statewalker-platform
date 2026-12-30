@@ -16,6 +16,8 @@ It works on workerd, CellB on Node, CellB in a browser tab, and on Cloudflare as
 4. The supervisor loads the runtime again with the new fragment. Its data stays.
 5. The fragment's commands answer.
 
+People do this in the Fragments view, which finds fragments and what they need in [git repositories](fragment-repositories.md).
+
 ## Archives
 
 An archive is a folder with `fragment.json` and the files it lists. Their names never change, so a git repository that keeps releases stores only what changed between two of them:
@@ -61,6 +63,8 @@ Most of it is read from the definition and from `package.json`: a range is the o
 }
 ```
 
+`requires` also takes a fragment that the definition requires no token of: it comes along at an install. [An application](fragment-repositories.md#applications) lists its fragments that way.
+
 ### Styles
 
 `client.css` holds the Tailwind classes that the client half uses, so its views look the same in a page that was built without it. The page applies them inside that fragment's views alone, and in the menus and dialogs those open. They use the page's theme, so its brand and its dark theme apply.
@@ -94,7 +98,7 @@ Each half that a Worker loads has its own limit, minified and not compressed. Th
 
 ### Built inside the platform
 
-[`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment/README.md) makes the same archive from a project of a running application, with no Node tooling, on every host. Both follow one recipe, `@statewalker/core.sdk/archive`, and the same source gives the same `fragment.json` but for `source` and the hashes and sizes of the files. They differ in two ways:
+[`org.statewalker.build-fragment`](../../fragments/org.statewalker.build-fragment/README.md) makes the same archive from a project of a running application, with no Node tooling, on every host. It commits it to [a git repository of the project](fragment-repositories.md#builds-of-a-project) instead of writing a folder. Both follow one recipe, `@statewalker/core.sdk/archive`, and the same source gives the same `fragment.json` but for `source` and the hashes and sizes of the files. They differ in two ways:
 
 - **The bundler.** Node's tooling uses Rolldown, the builder esbuild-wasm. Its modules are 1 to 6% larger, so an archive built by one and then the other is an upgrade.
 - **Running the definition.** What a fragment's commands are is known only when its definition runs. Node's tooling imports it. The builder never runs it with the host's authority: it loads the built runtime half in a Worker of its own, with no bindings and no network, and asks what it declares. On a host with no Worker Loader it leaves out `commands`, `requires` and `permissions.declared`, and warns. The id and the client half's `source` are read from the text of `src/index.ts` and `src/api.ts`, where each has to be a plain string or a constant set to one.
@@ -117,7 +121,9 @@ A change is applied in this order: the new configuration is set aside, the super
 
 ## Supervisors
 
-`runtimeSupervisor(release)` replaces the runtime's Durable Object class with a small one that holds no runtime code. It loads the runtime's code and runs it in a **facet**: a part of the same object with a storage of its own, which can be restarted on new code. `release` is made by `buildRuntimeRelease`: the runtime, the modules fragments import and the fragments built in.
+`runtimeSupervisor(release)` replaces the runtime's Durable Object class with a small one that holds no runtime code. It loads the runtime's code and runs it in a **facet**: a part of the same object with a storage of its own, which can be restarted on new code. `release` is made by `buildRuntimeRelease`: the runtime, the modules fragments import and the runtime halves of the fragments built in. Their server parts are not in it, only the names of their methods: they run in objects of their own, from the Worker itself.
+
+A runtime made before its application had a supervisor moves under it by itself. On the first call, the supervisor hands the facet what the runtime had stored, such as its settings and the people it is shared with, and then drops its own copy.
 
 `runtimeWorker(catalog, { shared })` makes the fragment's Durable Object class a supervisor in the same way. An instance whose fragment came from an archive runs its server part in a facet; other instances run the code that was built in.
 
@@ -138,6 +144,24 @@ Within its runtime, an installed fragment can do what the runtime can: read its 
 
 An upgrade restarts the facet and keeps its data. So does removing the fragment and installing it again, unless its data was erased on removal.
 
+### Servers where installing is off
+
+workerd, Cloudflare and a browser tab keep loaded code apart from the machine. **CellB on Node or Bun does not**: code loaded there runs in the server's own process and can read its files and its environment. So on such a server nothing is installed until its operator allows it, by starting it with:
+
+```sh
+STATEWALKER_INSTALLS=on
+```
+
+Set it only where everyone who may install fragments, and everyone whose development builds run there, may also read everything on that server. `Fragments.installs` says where a host stands:
+
+| `installs` | Means |
+| --- | --- |
+| `on` | Fragments can be installed |
+| `off` | The operator has not allowed it. The commands and the Fragments view say so |
+| `none` | The host loads no code (Node without a supervisor) |
+
+When an operator turns it off again, a workspace that has installed fragments does not start until it is back on: its data stays as it is.
+
 ## Views of installed fragments
 
 A view made of the standard components needs nothing more: the page draws it. A view with a React component of its own needs the archive's client half in the page. Turn it on in the application's build:
@@ -149,7 +173,7 @@ appBuilder({ root, catalog, fragmentFolder, runtimeRelease: { catalog: "catalog.
 
 `buildWeb` then writes the page's shared modules: React, the platform's modules and its component library. When the page starts, it reads the client half of each installed fragment from the runtime, checks it and its styles against their hashes, links its imports to those modules and runs it. An address the runtime did not issue is refused.
 
-**The code runs in the page with the session of the person signed in.** So it is off by default, and runs for the runtime's owner only. Everyone who may install fragments in a runtime can then act as its owner, in the owner's other runtimes too, and so can the code of a fragment already installed there. Turn it on only where you trust them all that much.
+**The code runs in the page with the session of the person signed in.** So it is off by default, and runs for the runtime's owner only. Everyone who may install fragments in a runtime can then act as its owner, in the owner's other runtimes too, and so can the code of a fragment already installed there. Turn it on only where you trust them all that much. The Fragments view tells the owner so before an install that brings such views, and a development build that has them for the first time is not taken before the owner agreed.
 
 When a client half does not run, the page starts without it and shows the reason in place of its views: the application does not allow it, the person is not the owner, or the code failed to load. An import the page does not share is named there.
 

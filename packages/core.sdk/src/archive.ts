@@ -19,7 +19,9 @@ import {
 } from "./manifest.js";
 
 export * from "./manifest.js";
+export * from "./resolve.js";
 export * from "./styles.js";
+export * from "./versions.js";
 
 /** One half of an archive as a host runs it: its module's file, its hash (the first 16 hex digits
  * of its SHA-256) and the bare imports it keeps. */
@@ -216,10 +218,14 @@ export function archiveFiles(
 
 // ---- an archive as a host runs it -----------------------------------------------------------------
 
-/** The archive that `manifest` describes, as a host runs it. Of the earlier form, it is that. Throws
- * on a version of the manifest this host does not know. */
+/** The archive that `manifest` describes, as a host runs it. Of the earlier form, it is that; one
+ * that carries its `fragment.json` (an archive read from a store) is derived from it again, so
+ * nothing beside it counts. Throws on a version of the manifest this host does not know. */
 export function archiveOf(manifest: FragmentManifest | ArchiveManifest): ArchiveManifest {
-  if (manifest && !("manifestVersion" in manifest) && "halves" in manifest) return manifest;
+  if (manifest && !("manifestVersion" in manifest) && "halves" in manifest) {
+    if (!manifest.manifest) return manifest;
+    manifest = manifest.manifest;
+  }
   const read = readManifest(manifest);
   const file = (role: FileRole): ArchiveHalf | undefined => {
     const found = read.files.find((f) => f.role === role);

@@ -17,6 +17,7 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
+import type { FilesApi } from "@statewalker/webrun-files";
 import {
   type FilesRpc,
   type FilesRpcServer,
@@ -31,6 +32,7 @@ import {
   PART,
   type Value,
 } from "./halves.js";
+import { bytesOf } from "./lent-files.js";
 import { lendMesh } from "./mesh.js";
 import {
   accessOf,
@@ -54,6 +56,8 @@ export const gitWork = () =>
     const { server } = f.asRuntime();
     return {
       run: (operation, lent, input) => server.run(operation, lent, input),
+      used: (mount, at) => server.used(mount, at),
+      usedAt: () => server.usedAt(),
       checkpoints: async () => (await f.setting("checkpoints")) !== false,
     };
   });
@@ -64,7 +68,9 @@ export const gitOf = (workspace: Workspace): GitWork => workspace.requireFor(Git
 export interface Lending {
   mesh?: GitMeshApi;
   /** Hears the bytes of a file, in parts. */
-  take?: (part: Uint8Array) => void;
+  take?: (part: Uint8Array) => void | Promise<void>;
+  /** A bundle's bytes from `start`, none after its end. */
+  bundle?: (start: number, length: number) => Promise<Uint8Array>;
   /** The body of a peer's request. */
   body?: Uint8Array;
   /** Whether a push may not write `path`. */
@@ -73,6 +79,8 @@ export interface Lending {
 
 interface Loan extends Lending {
   files: FilesRpcServer;
+  /** The same, for a small file whole in one call (./lent-files.ts). */
+  fs: FilesApi;
   peers?: ReturnType<typeof lendMesh>;
   /** The refusals and declared errors met while answering, which lose their class on the way. */
   met: Error[];
@@ -89,7 +97,11 @@ export async function answerLent(op: string, args: unknown[]): Promise<unknown> 
       const [method, values] = its as [keyof FilesRpc, unknown[]];
       return await (loan.files[method] as (...a: unknown[]) => Promise<unknown>)(...values);
     }
-    if (op === "part") return loan.take?.(its[0] as Uint8Array);
+    if (op === "read")
+      return await bytesOf(loan.fs, String(its[0]), Number(its[1]), Number(its[2]));
+    if (op === "write") return await loan.fs.write(String(its[0]), its[1] as Uint8Array[]);
+    if (op === "part") return await loan.take?.(its[0] as Uint8Array);
+    if (op === "bundle") return await loan.bundle?.(Number(its[0]), Number(its[1]));
     if (op === "body") return loan.body?.slice(Number(its[0]), Number(its[0]) + PART);
     // the first path a push may not write; without a rule lent, none may be
     if (op === "refused") return (its[0] as string[]).find(loan.refuses ?? (() => true));
@@ -125,6 +137,7 @@ export async function perform<O extends Operation>(
   const loan: Loan = {
     ...lending,
     files: newFilesRpcServer({ fs: project.files }),
+    fs: project.files,
     ...(mesh ? { peers: lendMesh(mesh) } : {}),
     met: [],
   };

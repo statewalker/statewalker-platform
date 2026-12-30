@@ -13,7 +13,7 @@ import type { server } from "./server.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
-const BUILDER = { id: ID, title: "Notebooks", version: "1" };
+const BUILDER = { id: ID, title: "Notebooks", version: "2" };
 const NATURE = { id: ID, title: "Notebooks", fragments: ["org.statewalker.build", ID] };
 
 export default defineFragment({
@@ -26,15 +26,16 @@ export default defineFragment({
       const runtime = f.asRuntime();
       return {
         storage: instanceStorage(runtime),
-        page: (path, text, urls) => runtime.server.page(path, text, urls),
+        page: (path, text, urls, site) => runtime.server.page(path, text, urls, site),
+        module: (path, source, cdn) => runtime.server.module(path, source, cdn),
       };
     }),
     provide(Builder, {
       level: "workspace",
       facts: BUILDER,
       create: (workspace) => {
-        const { storage, page } = workspace.requireFor(State, undefined);
-        return { ...BUILDER, storage, pipeline: (target) => pipeline(target, page) };
+        const { storage, page, module } = workspace.requireFor(State, undefined);
+        return { ...BUILDER, storage, pipeline: (target) => pipeline(target, page, module) };
       },
     }),
     provide(Nature, {

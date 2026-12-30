@@ -1,130 +1,95 @@
-// A fragment written, built and installed in the code studio (statewalker/statewalker-root#1102),
-// with no tool outside it: the sources of org.statewalker.hello are a project; the fragment
-// builder makes its archive as they are saved; the runtime's owner installs it and its command
-// answers; an edit builds again and the upgrade answers with it, the data kept. Its manifest is the
-// one Node's tooling writes, its definition run by the host's Worker Loader (#1138). On workerd and
-// CellB, under the runtime's supervisor.
+// A fragment written, built and run in the code studio (statewalker/statewalker-root#1102, #966),
+// with no tool outside it: the sources of org.statewalker.hello are a project; the fragment builder
+// commits what it makes of them to a git repository of its own; the workspace's owner agrees, once,
+// to run its builds here, and its command answers; an edit builds again, and the new build answers
+// in its place, the data kept, with nobody asked. In a tab, a second fragment draws its own React
+// view. On workerd, CellB, Cloudflare (`wrangler dev`) and CellB in a browser tab, under the runtime's supervisor.
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { FACET_SPECIFIER } from "@statewalker/core.host.workerd";
-import type { FragmentManifest, UploadedArchive } from "@statewalker/core.sdk/archive";
-import {
-  appBuilder,
-  buildFragmentArchive,
-  buildSharedModules,
-  RELEASE_SPECIFIERS,
-} from "@statewalker/devkit.app.node";
-import { type HostApp, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { Build, type BuildInfo, ListProblems } from "@statewalker/fragment.build/api";
-import { ID as BUILDER } from "@statewalker/fragment.build-fragment/api";
-import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { Subscriber } from "@statewalker/core.host/testing";
+import { runOnHost } from "@statewalker/devkit.app.node/hosts";
+import { RunHere } from "@statewalker/fragment.build-fragment/api";
+import { ListFragments, ShowFragments } from "@statewalker/system.fragments/api";
 import { expect, test } from "vitest";
 import { codeStudioApp } from "../application.ts";
-import { catalog } from "../catalog.ts";
-import { fragmentFolder } from "../scripts/build.ts";
+import { app } from "../scripts/build.ts";
+import { fragmentProject, helloProject } from "./hello-project.ts";
 
-const root = new URL("./installs/", import.meta.url).pathname;
-/** The platform modules this host shares with installed fragments. */
-const SPECIFIERS = ["@statewalker/system.l10n/api", "@statewalker/system.jobs/api"];
-const app: HostApp = {
-  root,
-  name: "code-studio-installs",
-  catalog,
-  ...appBuilder({
-    root,
-    catalog,
-    fragmentFolder,
-    runtimeRelease: { catalog: `${root}catalog.ts`, specifiers: SPECIFIERS },
-  }),
-};
-const HELLO = fragmentFolder("org.statewalker.hello");
 const RT = "alice/studio";
-const PROJECT = "resource://notes/hello";
+const ID = "org.statewalker.hello";
+/** A fragment with a React view (packages/core.shell.browser's test of installed views). */
+const SHOWN = new URL(
+  "../../../packages/core.shell.browser/tests/installed/app/fragments/shown",
+  import.meta.url,
+).pathname;
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
 
-test.each(["workerd", "cellb"] as const)(
-  "on %s, hello edited in the code studio installs, answers, and is upgraded by an edit",
-  {
-    timeout: 240_000,
-  },
+test.each(["workerd", "cellb", "cloudflare", "browser"] as const)(
+  "on %s, hello runs as it is built in the code studio, and an edit replaces what runs",
+  { timeout: 240_000 },
   async (host) => {
-    const shared = await buildSharedModules(
-      [FACET_SPECIFIER, ...RELEASE_SPECIFIERS, ...SPECIFIERS],
-      {
-        from: root,
-      },
-    );
-    mkdirSync(join(root, "workerd"), { recursive: true });
-    writeFileSync(join(root, "workerd", "shared-modules.json"), JSON.stringify(shared));
-
     await runOnHost(app, host, async (run) => {
       const api = (method: string, ...args: unknown[]) =>
         run.api("runtime", RT, method, ...args) as Promise<Json>;
       const call = (command: { id: string }, args: object = {}) => api("run", command.id, args);
-      const write = (path: string, text: string) =>
-        call(WriteFile, { uri: `${PROJECT}/${path}`, text });
-      const read = async (path: string): Promise<string> =>
-        (await call(ReadFile, { uri: `${PROJECT}/build/archive/${path}` })).text;
-      /** The archive as its owner uploads it: read from the project's output folder. */
-      const archive = async (): Promise<UploadedArchive> => {
-        const manifest = JSON.parse(await read("fragment.json")) as FragmentManifest;
-        const files: Record<string, string> = {};
-        for (const { file } of manifest.files) files[file] ??= await read(file);
-        return { manifest, files };
-      };
-      const greet = () => api("run", "org.statewalker.hello/greet", { name: "Ada" });
+      const greet = () => api("run", `${ID}/greet`, { name: "Ada" });
+      const here = async () =>
+        (await call(ListFragments)).fragments.find((f: Json) => f.id === ID) as Json;
 
       await api("create", { id: RT, owner: "alice", application: codeStudioApp.id });
-      const shares = [...RELEASE_SPECIFIERS, ...SPECIFIERS];
-      await write(
-        ".project/manifest.json",
-        JSON.stringify({ name: "hello", builders: [{ id: BUILDER, shared: shares, npm: false }] }),
-      );
-      await write("package.json", readFileSync(join(HELLO, "../package.json"), "utf8"));
-      for (const file of readdirSync(HELLO, { recursive: true }) as string[])
-        if (/\.\w+$/.test(file))
-          await write(`src/${file}`, readFileSync(join(HELLO, file), "utf8"));
+      const hello = await helloProject(call);
+      await hello.build();
 
-      const builds = async (): Promise<BuildInfo> =>
-        (await call(Build, { project: "hello" })).builds.find(
-          (b: BuildInfo) => b.builder === BUILDER,
-        );
-      const built = await builds();
-      expect((await call(ListProblems, { project: "hello" })).problems).toEqual([]);
-      expect(built.state).toBe("ok");
-
-      const first = await archive();
-      expect(first.manifest.id).toBe("org.statewalker.hello");
-      const out = mkdtempSync(join(tmpdir(), "hello-archive-"));
-      const theirs = await buildFragmentArchive(join(HELLO, ".."), { shared: shares, out });
-      rmSync(out, { recursive: true });
-      // but for the commit and what each bundler wrote
-      const shape = ({ source, files, ...m }: FragmentManifest) => ({
-        ...m,
-        files: files.map(({ sha256, size, ...f }) => f),
+      // asked for from the project, agreed to in the Fragments view; what the owner agreed to
+      const agree = async (project: string) => {
+        await call(RunHere, { project });
+        const tab = new Subscriber("alice", await run.connect(RT));
+        const { surfaceId } = await call(ShowFragments);
+        const model = () => tab.model(surfaceId) as Json;
+        await tab.until(() => model()?.proposed?.length);
+        await tab.act(surfaceId, "accept", model().proposed[0].may[0]);
+        await tab.until(() => model().plan.length || model().status);
+        expect(model().status).toBe("");
+        const [plan] = model().plan;
+        await tab.act(surfaceId, "install");
+        return plan;
+      };
+      const plan = await agree("hello");
+      expect(plan.development).toMatch(/each new build replaces it without asking/);
+      expect(plan.releases[0].page).toBe("");
+      await expect.poll(here, { timeout: 30_000 }).toMatchObject({
+        repository: hello.builds,
+        development: true,
       });
-      expect(shape(first.manifest as FragmentManifest)).toEqual(shape(theirs.manifest));
-      await api("uploadArchive", first);
-      await api("install", first.manifest.id);
       expect(await greet()).toEqual({ message: "Hello, Ada!", count: 1 });
 
-      // both halves edited: the upgrade answers with them, over the count the first version kept
-      const edit = async (file: string, from: string, to: string) => {
-        const text = readFileSync(join(HELLO, file), "utf8");
-        expect(text).toContain(from);
-        await write(`src/${file}`, text.replace(from, to));
-      };
-      await edit("server.ts", 'state.get("count") + 1', 'state.get("count") + 10');
-      await edit("index.ts", '"greeting")}', '"greeting")} again');
-      await builds();
-      const second = await archive();
-      const { hash } = await api("uploadArchive", second);
-      await api("upgradeFragment", second.manifest.id, hash);
-      expect(await greet()).toEqual({ message: "Hello again, Ada!", count: 11 });
+      // both halves edited: the new build answers with them, over the count the first one kept
+      await hello.edit("server.ts", 'state.get("count") + 1', 'state.get("count") + 10');
+      await hello.edit("index.ts", '"greeting")}', '"greeting")} again');
+      await hello.build();
+      await expect
+        .poll(async () => (await greet()).message, { timeout: 30_000 })
+        .toBe("Hello again, Ada!");
+      expect((await greet()).count).toBeGreaterThan(20);
+      // the build before it is gone from the host too
+      expect((await here()).previous).toBeUndefined();
+      expect(await api("archives")).toHaveLength(1);
+
+      // a view of its own, drawn by React in a page built without it, once the owner agreed to it
+      if (!run.page) return;
+      const shown = await fragmentProject(call, "shown", SHOWN);
+      await shown.build();
+      expect((await agree("shown")).releases[0].page).toMatch(/run in your page as you/);
+      const { page, open } = run.page;
+      await expect
+        .poll(async () => (await call(ListFragments)).fragments, { timeout: 30_000 })
+        .toContainEqual(expect.objectContaining({ id: "org.example.shown", development: true }));
+      await open(`runtime=${RT}`);
+      await api("run", "org.example.shown/show", {});
+      await page.getByText("shown v1, from the runtime half").waitFor();
+      await page.getByRole("button", { name: "Clicked 0" }).click();
+      await page.getByRole("button", { name: "Clicked 1" }).waitFor();
     });
   },
 );

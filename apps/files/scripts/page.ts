@@ -86,6 +86,7 @@ export async function filesPageChecks(
   connect: HostRun["connect"],
   { browser, page, open, origin }: HostPage,
 ) {
+  const { compareChecks } = await import("./compare.ts");
   const { dragChecks } = await import("./drag.ts");
   const { gitChecks } = await import("./git.ts");
   const { panesChecks } = await import("./panes.ts");
@@ -717,11 +718,22 @@ export async function filesPageChecks(
   await page.setViewportSize({ width: 390, height: 800 });
   await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await row("welcome.md").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Properties", exact: true }).click();
+  await page.getByRole("menuitem", { name: "File Info", exact: true }).click();
+  const about = page.locator("[data-file-info]");
+  await about.getByText("resource://notes/welcome.md").waitFor();
+  await shot("18-file-info-phone");
+  await page.keyboard.press("Escape");
+  await about.waitFor({ state: "detached" });
+  // File Properties is of the file being worked on
+  await row("welcome.md").click();
+  await page.locator('[data-panel="editor:resource://notes/welcome.md"]').waitFor();
+  await menu("View", "File Properties");
   await panel("properties").getByText("URI: resource://notes/welcome.md").waitFor();
   await shot("18-properties-phone");
   await page.setViewportSize({ width: 1280, height: 800 });
-  console.log("   context menu > Properties: the panel shows welcome.md, in front");
+  console.log(
+    "   context menu > File Info over the files; View > File Properties: its panel, in front",
+  );
 
   console.log(
     "\n22. The explorer by keys, F2 in place, the row's … menu, list mode and the breadcrumb",
@@ -823,6 +835,8 @@ export async function filesPageChecks(
     "\n26. A folder under git: its state in the files, the editor and the Git panel (#806)",
   );
   await gitChecks(page, open);
+  console.log("\n27. Three folders compared");
+  await compareChecks(page, open);
 
   console.log("\n23. On phones: iPhone 14 portrait and landscape, Pixel 7, with touch (#635)");
   await phoneChecks(browser, origin, `${root}data/`);

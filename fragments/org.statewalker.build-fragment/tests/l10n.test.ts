@@ -1,5 +1,5 @@
 // The sidecar org.statewalker.build-fragment.l10n is complete (statewalker/statewalker-root#1102):
-// the builder's title (the Problems view and the notifications show it) in French, German and
+// the builder's title (the Problems view and the notifications show it) and its menu items in French, German and
 // Russian. Read from its files: the sidecar depends on this fragment, not the other way round.
 
 import { readFileSync } from "node:fs";
@@ -13,6 +13,11 @@ test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
     string,
     string
   >;
-  expect(Object.keys(texts).sort()).toEqual(["builder.title"]);
+  expect(Object.keys(texts).sort()).toEqual([
+    "builder.title",
+    "menus.run.org.statewalker.build-fragment/release",
+    "menus.run.org.statewalker.build-fragment/run-here",
+    "run.reason",
+  ]);
   for (const [key, text] of Object.entries(texts)) expect(text.trim(), key).not.toBe("");
 });

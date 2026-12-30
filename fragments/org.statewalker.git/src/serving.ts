@@ -18,7 +18,7 @@ const isGits = (path: string) => path === GIT_DIR || path.startsWith(`${GIT_DIR}
  * visible, none hidden (`.git` aside, which git never puts in a tree); `write`, every entry
  * writable too.
  */
-async function assertWholeProject(
+export async function assertWholeProject(
   scope: Pick<CommandScope, "workspace" | "caller">,
   project: GitProject,
   need: "read" | "write",

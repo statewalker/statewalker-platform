@@ -7,6 +7,7 @@ import { buildOnce, readText, writeBytes } from "@statewalker/fragment.build/bui
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { ID } from "../../src/api.js";
+import { moduleOf } from "../../src/modules.js";
 import { pipeline } from "../../src/notebooks.js";
 import { pageOf } from "../../src/page.js";
 
@@ -27,8 +28,10 @@ async function main() {
       files,
       output,
       outputPath: "build",
+      place: (path) => new CompositeFilesApi(files, `/${path}`),
     },
     async (...asked) => pageOf(...asked),
+    moduleOf,
   );
   const once = (paths?: string[]) =>
     buildOnce({
@@ -45,7 +48,7 @@ async function main() {
   const second = await once(["a.md"]);
   const page = (await readText(files, "build/a.html")) ?? "";
   // the page's cell, run as notebook-kit's runtime would: its body is a function of its inputs
-  const body = /"body":(\(\) => \{[\s\S]*?\n\})/.exec(page)?.[1] ?? "";
+  const body = /body: (\(\) => \{[\s\S]*?\n\})/.exec(page)?.[1] ?? "";
   const value = (new Function(`return (${body})();`) as () => { a: number })().a;
   await writeBytes(files, "a.md", "# A\n\n```js\nconst = ;\n```\n");
   const broken = await once(["a.md"]);
