@@ -11,6 +11,7 @@ import {
   fail,
   isFailed,
   type ProjectData,
+  type ProjectManifest,
   Projects,
   pathIn,
   toBase64,
@@ -20,7 +21,6 @@ import { ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ChangeData,
-  DEFAULT_SECONDS,
   DeleteBlob,
   EraseData,
   ID,
@@ -31,11 +31,13 @@ import {
   QueryData,
   ReadBlob,
   ReadRun,
+  RemoveSchedule,
   RunFile,
   RunScript,
   type ScriptRunDetails,
   Scripts,
   SetDeploy,
+  SetSchedule,
   ShowData,
   ShowScripts,
   StopRun,
@@ -43,6 +45,8 @@ import {
 } from "./api.js";
 import { lookForCommit } from "./commits.js";
 import { showData } from "./data-view.js";
+import { followSchedules, seconds } from "./following.js";
+import { nextRun, withSchedule } from "./schedules.js";
 import { deployOf } from "./scripts.js";
 import { showScripts } from "./views.js";
 
@@ -78,7 +82,9 @@ type Named =
   | typeof StopRun
   | typeof ListVersions
   | typeof UseVersion
-  | typeof SetDeploy;
+  | typeof SetDeploy
+  | typeof SetSchedule
+  | typeof RemoveSchedule;
 
 /** What a command works on: the project, its scripts, and which of its files the caller sees. */
 export async function scriptsOf(ctx: Ctx, token: Named, name?: string) {
@@ -108,12 +114,6 @@ async function dataOf(ctx: Ctx, token: OnData, name?: string) {
 const mayWrite = (ctx: Ctx, uri: string) => {
   if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
 };
-
-/** How long a run may take, as the setting says. */
-async function seconds(ctx: Ctx): Promise<number> {
-  const set = Number(await ctx.setting("seconds"));
-  return set > 0 ? set : DEFAULT_SECONDS;
-}
 
 /** Starts a script, as the caller, who may write its project. */
 export async function start(ctx: Ctx, name: string | undefined, file: string, input: unknown) {
@@ -162,10 +162,19 @@ async function inFront(ctx: Ctx, uri?: string) {
   return project && file ? { project, file } : undefined;
 }
 
+/** Changes the project's manifest as the caller. */
+const changeManifest = (
+  ctx: Ctx,
+  uri: string,
+  change: (manifest: ProjectManifest) => ProjectManifest,
+) => ctx.get(ProjectManifests).update(uri, change, ctx.caller ? { caller: ctx.caller } : {});
+
 export const commands = (): Contribution[] => [
   command(ListScripts, async (ctx, { project: name }) => {
     const { project, scripts, sees } = await scriptsOf(ctx, ListScripts, name);
-    const { host, version, built, files, last } = await scripts.state();
+    // a manifest changed while the runtime did not hear it
+    await followSchedules(ctx, project.uri);
+    const { host, version, built, files, last, schedules } = await scripts.state();
     return {
       project: project.uri,
       name: project.name,
@@ -178,6 +187,7 @@ export const commands = (): Contribution[] => [
           uri: childUri(project.uri, file),
           ...(last[file] && { last: last[file] }),
         })),
+      schedules: schedules.filter(sees),
     };
   }),
   command(RunScript, async (ctx, { project, file, input }) => {
@@ -228,18 +238,53 @@ export const commands = (): Contribution[] => [
   command(SetDeploy, async (ctx, { project: name, deploy }) => {
     const { project, scripts } = await scriptsOf(ctx, SetDeploy, name);
     mayWrite(ctx, project.uri);
-    const refused = await ctx.get(ProjectManifests).update(
-      project.uri,
-      (manifest) => ({
-        ...manifest,
-        scripts: { ...(manifest.scripts as object | undefined), deploy },
-      }),
-      ctx.caller ? { caller: ctx.caller } : {},
-    );
+    const refused = await changeManifest(ctx, project.uri, (manifest) => ({
+      ...manifest,
+      scripts: { ...(manifest.scripts as object | undefined), deploy },
+    }));
     if (refused === "not-a-project") return fail(SetDeploy, "not-found", { project: project.name });
     if (refused) return fail(SetDeploy, refused, {});
     if (deploy === "save" && (await scripts.versions()).length) await scripts.use();
     return { deploy };
+  }),
+  command(SetSchedule, async (ctx, { project: name, file, every, timeZone, on = true }) => {
+    const { project, scripts, sees } = await scriptsOf(ctx, SetSchedule, name);
+    mayWrite(ctx, project.uri);
+    const { files, schedules } = await scripts.state();
+    if (!sees({ file }) || (on && !files.includes(file)))
+      return fail(SetSchedule, "no-script", { file });
+    const had = schedules.find((s) => s.file === file);
+    if (every === undefined && !had) return fail(SetSchedule, "no-schedule", { file });
+    const zone = timeZone ?? (every === undefined ? had?.timeZone : undefined);
+    const trigger = { file, every: every ?? had?.every ?? "", ...(zone && { timeZone: zone }) };
+    if (on)
+      try {
+        nextRun(trigger, Date.now());
+      } catch (e) {
+        return fail(SetSchedule, "bad-schedule", { reason: (e as Error).message });
+      }
+    if (every !== undefined || timeZone !== undefined) {
+      const refused = await changeManifest(ctx, project.uri, (m) => withSchedule(m, file, trigger));
+      if (refused === "not-a-project")
+        return fail(SetSchedule, "not-found", { project: project.name });
+      if (refused) return fail(SetSchedule, refused, {});
+    }
+    await followSchedules(ctx, project.uri);
+    const turned = await scripts.turn(file, on);
+    return isFailed(turned) ? fail(SetSchedule, "no-schedule", { file }) : turned;
+  }),
+  command(RemoveSchedule, async (ctx, { project: name, file }) => {
+    const { project, scripts, sees } = await scriptsOf(ctx, RemoveSchedule, name);
+    mayWrite(ctx, project.uri);
+    const { schedules } = await scripts.state();
+    if (!sees({ file }) || !schedules.some((s) => s.file === file))
+      return fail(RemoveSchedule, "no-schedule", { file });
+    const refused = await changeManifest(ctx, project.uri, (m) => withSchedule(m, file, undefined));
+    if (refused === "not-a-project")
+      return fail(RemoveSchedule, "not-found", { project: project.name });
+    if (refused) return fail(RemoveSchedule, refused, {});
+    await followSchedules(ctx, project.uri);
+    return {};
   }),
   command(
     ShowScripts,

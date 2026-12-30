@@ -1,6 +1,6 @@
 # @statewalker/fragment.scripts
 
-Runs a project's TypeScript files on the platform. A file with a default export is a script: running it calls that function with the input you give, in a Worker of its own, and shows its answer, its log, or its error at the line it comes from. Scripts are built as their files change, so saving a file is enough to run the new version; an earlier version is one click away. A project's scripts keep rows in a SQLite database and files as blobs, with nothing to set up, and the Data view shows both.
+Runs a project's TypeScript files on the platform. A file with a default export is a script: running it calls that function with the input you give, in a Worker of its own, and shows its answer, its log, or its error at the line it comes from. Scripts are built as their files change, so saving a file is enough to run the new version; an earlier version is one click away. A script also runs by itself, every so often or at a time of day. A project's scripts keep rows in a SQLite database and files as blobs, with nothing to set up, and the Data view shows both.
 
 ## Provides
 
@@ -18,6 +18,8 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `versions` | Scripts: Versions | read |  | `not-found` |
 | `use-version` | Scripts: Put a Version in Use | write |  | `not-found`, `no-version` |
 | `set-deploy` | Scripts: Set How Versions Get in Use | write |  | `not-found`, `bad-manifest` |
+| `set-schedule` | Scripts: Set a Schedule | write |  | `not-found`, `no-script`, `no-schedule`, `bad-schedule`, `bad-manifest` |
+| `remove-schedule` | Scripts: Remove a Schedule | write |  | `not-found`, `no-schedule`, `bad-manifest` |
 | `show` | Scripts | read |  |  |
 | `list-data` | Scripts: List Data | read |  | `not-found` |
 | `query-data` | Scripts: Query Data | read |  | `not-found`, `bad-sql`, `writes` |
@@ -53,7 +55,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `batch`, `putBlob`, `eraseOf`, `export`, `import`, `build`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -74,6 +76,25 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 - By default saving puts each version in use. With "Put each save in use at once" off (`set-deploy`, or `"scripts": { "deploy": "hand" }` in `.project/manifest.json`) a new version waits, the view says so, and what runs stays the same until someone puts it in use. The first version waits too.
 - The view's "Versions" button lists them. "Use" beside a version, or `use-version`, puts an earlier one in use again. With saving in use at once, the next change of a script puts its own version in use.
 - A run in progress finishes on the version it started with. A version holds the code alone: the data is the same for all.
+
+**Schedules.** One a script, in the project's `.project/manifest.json`; the view and `set-schedule` write it:
+
+```json
+"scripts": {
+  "triggers": [
+    { "file": "digest.ts", "on": "schedule", "every": "0 8 * * *", "timeZone": "Europe/Paris" },
+    { "file": "watch.ts", "on": "schedule", "every": "15 minutes" }
+  ]
+}
+```
+
+- `every` is a number of minutes, hours or days, or a cron expression of five fields. A cron expression is in `timeZone`, UTC without one, and follows its summer and winter time. A script runs at most once a minute.
+- **A schedule runs once someone has turned it on**: "Start" in the view, or `set-schedule`. That is not in the manifest, so a copied project, and an entry written there by hand, start paused.
+- The script gets `{ lastRunAt }`: when its schedule last ran it (ms), `null` the first time.
+- The next time is kept before the script starts. When the host was off, what was missed runs once. A run cut off by a restart is `interrupted`, and is not tried again before its next time.
+- A script still running when its schedule comes again is not started twice: its log says so.
+- Who turned the schedule on is told when it starts to fail, once, on their open page; again only after it went well. The view shows it as long as it fails.
+- In a browser tab, schedules run while the tab is open.
 
 **What scripts keep.** A script's second argument is the project's own database and blobs, shared by all its scripts:
 
@@ -150,12 +171,13 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/runs.test.ts` (inside workerd): a script with its input, answer and log; a package of the registry; an error at its line; the time limit, a stop, and a loop without end, after which the next script runs; no variable of the host in reach; the last good version stays in use.
 - `tests/data.test.ts` (inside workerd): rows and blobs through scripts and commands; a batch applied whole or not at all; the platform's names refused; who may read and change; the export, the import and the erasure. `tests/statements.test.ts`: what a statement names and whether it only reads.
 - `tests/versions.test.ts` (inside workerd): going back, deploying by hand, a run that finishes on its version, how many are kept, the git commit.
+- `tests/scheduled.test.ts` (inside workerd, on a clock the test sets): a schedule due, missed, still running, failing, paused and removed. `tests/schedules.test.ts`: when it comes next, in summer and winter time.
 - `tests/sleep.test.ts` (inside workerd): the runs and their logs are there after the instance slept.
 - `tests/views.test.ts` (inside workerd): the views show a member the runs and the data, and what changed.
 - `tests/node.test.ts`: on the in-process Node host, scripts are listed and refused.
 - `tests/steps.test.ts`, `tests/parts.test.ts`: the counted steps, what is a script, on which host they run, an error traced to its source.
 - `tests/client.test.tsx` (jsdom), `tests/contract.test.ts`, `tests/l10n.test.ts`: the panel, the contract, the translations.
-- `node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`: the same on each host, with the memory limit, the private addresses, a restart in the middle of a run, and the data after it and after a new version.
+- `node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`: the same on each host, with the memory limit, the private addresses, a restart in the middle of a run, and the data after it and after a new version, and a schedule that the host's alarm runs after a restart.
 
 ## Layer
 

@@ -21,8 +21,9 @@ import { DATA_PANEL, DEFAULT_SECONDS, ID, SCRIPTS_PANEL, Scripts, type ScriptsAp
 import { commands } from "./commands.js";
 import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
+import { answerSchedules, following } from "./following.js";
 import { pipeline } from "./pipeline.js";
-import { Building, type BuildingApi, dataKey, deployOf, projectKey } from "./scripts.js";
+import { Building, type BuildingApi, dataKey, deployOf, FOLLOWED, projectKey } from "./scripts.js";
 import type { server } from "./server.js";
 import { counting, views } from "./views.js";
 
@@ -43,11 +44,15 @@ export default defineFragment({
   requires: [Build, L10n, Nature, ProjectFiles, ProjectManifests, Projects, Views, Workbench],
   bindings: { loader: true },
   client: { source: "../client/client.tsx", components: [SCRIPTS_PANEL, DATA_PANEL] },
-  // the project's files, while its server part bundles them
-  answer: answerLent,
+  // the project's files, while its server part bundles them; its schedules, when one is due
+  answer: (op, args) => (op === FOLLOWED ? answerSchedules(op, args) : answerLent(op, args)),
   settings: { seconds: String(DEFAULT_SECONDS) },
   start: (scope, f) => {
-    const stops = [counting(scope.workspace, (hear) => f.on(hear)), followCommits(scope)];
+    const stops = [
+      counting(scope.workspace, (hear) => f.on(hear)),
+      followCommits(scope),
+      following(scope, (hear) => f.on(hear)),
+    ];
     return () => {
       for (const stop of stops) stop();
     };
@@ -69,6 +74,9 @@ export default defineFragment({
           return lend(files, (token) => server.build(uri, token, scripts, how));
         },
         versions: async (uri) => runtime.instance(await projectKey(uri)).server.versions(),
+        follow: async (uri, now) => runtime.instance(await projectKey(uri)).server.follow(uri, now),
+        told: async (uri, file) => runtime.instance(await projectKey(uri)).server.told(file),
+        wait: async (uri, run) => runtime.instance(await projectKey(uri)).server.wait(run),
         committed: async (uri, version, commit) =>
           runtime.instance(await projectKey(uri)).server.committed(version, commit),
       };

@@ -5,6 +5,10 @@ import { adapterToken, type ProjectManifest } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type Deploy, ID, type ScriptsVersion } from "./api.js";
 import type { BuildScripts } from "./pipeline.js";
+import type { Trigger } from "./schedules.js";
+
+/** What a project's instance asks the runtime when a schedule is due. */
+export const FOLLOWED = "schedules";
 
 /** The key of the instance that holds the scripts of the project whose folder is `uri`. */
 export async function projectKey(uri: string): Promise<string> {
@@ -31,6 +35,10 @@ export interface BuildingApi {
   build(uri: string, deploy: () => Promise<Deploy>): BuildScripts;
   /** What it built last, and that it was from the files of `commit`. */
   versions(uri: string): Promise<ScriptsVersion[]>;
+  follow(uri: string, now: { triggers: Trigger[]; seconds: number }): Promise<void>;
+  told(uri: string, file: string): Promise<void>;
+  /** Waits for a run's end, which keeps its instance awake. */
+  wait(uri: string, run: string): Promise<unknown>;
   committed(uri: string, version: string, commit: string): Promise<void>;
 }
 export const Building = adapterToken<BuildingApi>(`${ID}/building`);

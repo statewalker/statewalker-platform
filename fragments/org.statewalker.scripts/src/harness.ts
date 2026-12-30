@@ -31,13 +31,17 @@ export interface Outcome {
 /** What a run may call of its host. */
 export interface RunCalls {
   log(lines: { at: number; level: string; text: string }[]): Promise<void>;
-  /** The project's data (data.ts). */
-  sql(statements: [sql: string, ...values: unknown[]][]): Promise<Record<string, unknown>[][]>;
-  getBlob(key: string): Promise<Uint8Array | null>;
-  putBlob(key: string, bytes: Uint8Array): Promise<void>;
-  deleteBlob(key: string): Promise<boolean>;
-  blobs(prefix?: string): Promise<{ key: string; size: number; at: number }[]>;
+  /** The project's data: its answer, or why it was refused. As values: an error thrown over RPC is
+   * logged by the hosts it passes. */
+  data(ask: DataAsk): Promise<{ value: unknown } | { refused: string }>;
 }
+
+/** What a script asks of the project's data (data.ts), by the function's name there. */
+export type DataAsk =
+  | ["batch", statements: [sql: string, ...values: unknown[]][]]
+  | ["blobs", prefix?: string]
+  | ["getBlob" | "deleteBlob", key: string]
+  | ["putBlob", key: string, bytes: Uint8Array];
 
 /** The entrypoint's one method. */
 export interface Harness {
@@ -82,21 +86,17 @@ const answerOf = async (value) => {
 };
 /** What a script is given beside its input. A refusal is thrown anew here, at the script's place. */
 const contextOf = (calls) => {
-  const ask = async (name, ...args) => {
-    let refused;
-    try {
-      return await calls[name](...args);
-    } catch (e) {
-      refused = e;
-    }
-    throw new Error(String(refused?.message ?? refused));
+  const ask = async (...what) => {
+    const { value, refused } = await calls.data(what);
+    if (refused !== undefined) throw new Error(refused);
+    return value;
   };
   const sql = async (statement, ...values) => {
     const text = typeof statement === "string" ? statement : statement.join("?");
-    return (await ask("sql", [[text, ...values]]))[0];
+    return (await ask("batch", [[text, ...values]]))[0];
   };
   sql.batch = async (statements) =>
-    await ask("sql", statements.map((s) => (typeof s === "string" ? [s] : s)));
+    await ask("batch", statements.map((s) => (typeof s === "string" ? [s] : s)));
   const bytesOf = async (value) => {
     const known = typeof value === "string" || value instanceof ArrayBuffer || ArrayBuffer.isView(value) || value instanceof Blob || value instanceof Response;
     if (!known) throw new Error("A blob is a text, bytes, a Blob or a Response: use JSON.stringify for anything else");
