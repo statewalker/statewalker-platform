@@ -84,6 +84,44 @@ Plot.plot({
     "month,high\nJan,7\nFeb,8\nMar,12\nApr,16\nMay,20\nJun,23\nJul,25\nAug,25\nSep,21\nOct,16\nNov,11\nDec,8\n",
 };
 
+/** The same project with a script behind its pages (statewalker/statewalker-root#1161): a page whose
+ * form posts to it, and whose cell reads its rows. */
+export const GUESTS: Record<string, string> = {
+  "guests.md": `# Guests
+
+<form method="post" action="/api/guests"><input name="name" placeholder="Your name"> <button>Sign</button></form>
+
+\`\`\`js
+const guests = await fetch("/api/guests").then((r) => r.json());
+\`\`\`
+
+\${guests.length} signed: \${guests.map((g) => g.name).join(", ")}.
+`,
+  "server/guests.ts": `import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (request: Request, { sql }: ScriptContext) => {
+  if (new URL(request.url).pathname !== "/api/guests") return new Response(null, { status: 404 });
+  await sql("create table if not exists guests (name)");
+  if (request.method === "POST") {
+    await sql\`insert into guests values (\${String((await request.formData()).get("name"))})\`;
+    return new Response(null, { status: 303, headers: { location: "/guests.html" } });
+  }
+  return Response.json(await sql("select name from guests"));
+};
+`,
+};
+/** The manifest `text` of the project, with that script answering its requests. */
+export const withGuests = (text: string): string =>
+  JSON.stringify(
+    {
+      ...JSON.parse(text),
+      natures: ["org.statewalker.scripts"],
+      scripts: { triggers: [{ file: "server/guests.ts", on: "http" }] },
+    },
+    null,
+    2,
+  );
+
 /** Its tests: one file reaches src/greet.ts, the other does not. */
 export const TESTS: Record<string, string> = {
   "src/sum.ts": "export const sum = (a: number, b: number) => a + b;\n",

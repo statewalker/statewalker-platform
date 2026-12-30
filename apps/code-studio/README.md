@@ -67,7 +67,7 @@ Working in it:
 - [in use](tests/screenshots/2-in-use.png): the web app written, built, committed and previewed, with `src/main.ts` open in the TypeScript editor;
 - [a build that fails](tests/screenshots/3-problem.png): its problem in the editor, in the Problems view and over the last page that was built;
 - [a test that fails after an edit](tests/screenshots/6-tests.png): its failure in the Tests view, open at its line, and the page with the edit;
-- [a site of notebooks](tests/screenshots/7-notebooks.png): its text in the Markdown editor, its page with the cells run;
+- [a site of notebooks](tests/screenshots/7-notebooks.png): its text in the Markdown editor, its page with the cells run, and in the Preview a page whose form and cell use the script behind it;
 - [a folder kept the same in another storage](tests/screenshots/5-folder-sync.png): the icon on both folders, and its box;
 - [a project of scripts](tests/screenshots/6-scripts.png): the Scripts view on a script with a schedule and a run that failed, with its place in the source;
 - [what its scripts keep](tests/screenshots/7-data-of-scripts.png): the Data view with a table's rows and a blob;

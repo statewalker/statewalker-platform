@@ -41,5 +41,5 @@ Limits: a run ends after the time that the settings say (a minute by default). N
 
 A schedule: ${SetSchedule.id} with \`every\`, "15 minutes" or a cron expression of five fields, and \`timeZone\`. The person is asked first. The script then gets {"lastRunAt": …} as its input. Run it by hand before.
 
-A page: a script of the form \`export default async (request: Request, context) => new Response(…)\`, made the project's page with ${SetPage.id}. The project's members open it in the preview; you cannot. Its requests are runs, with their logs and errors.
+A page: a script of the form \`export default async (request: Request, context) => new Response(…)\`, made the project's page with ${SetPage.id}. The project's members open it in the preview; you cannot. Its requests are runs, with their logs and errors. In a project whose build writes a site (notebooks, a web page), the site's files answer first and the script the rest: a cell reads rows with \`await fetch("/api/rows").then((r) => r.json())\`.
 `;
