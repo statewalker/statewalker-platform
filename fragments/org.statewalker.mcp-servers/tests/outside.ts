@@ -15,6 +15,8 @@ export interface OutsideOptions {
   /** Answers every request with a redirect to there. */
   sendsTo?: string;
   tools?: Json[];
+  /** Answers each call of a tool with this status and body, the key it got in its place. */
+  breaks?: { status: number; body: string };
   call?: (name: string, args: Json) => Json;
 }
 
@@ -90,6 +92,11 @@ export async function outside(options: OutsideOptions = {}) {
         serverInfo: { name: "outside", version: "1" },
       });
     if (method === "tools/list") return result({ ...complete, tools: it.tools, ...fresh });
+    if (method === "tools/call" && options.breaks) {
+      const { status, body } = options.breaks;
+      res.writeHead(status, { "content-type": "text/plain" });
+      return res.end(body.replace("KEY", String(req.headers.authorization)));
+    }
     if (method === "tools/call")
       return result({ ...complete, ...call(params.name, params.arguments) });
     return reply(modern ? 404 : 400, {
