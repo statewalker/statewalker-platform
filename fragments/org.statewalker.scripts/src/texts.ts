@@ -5,6 +5,10 @@ export const TEXTS = {
   "view.title": "Scripts",
   "view.noproject":
     "No project with scripts. Turn on the kind “Scripts” of a project: each of its TypeScript files with a default export is then a script.",
+  "new.title": "New Scripts Project",
+  "new.name": "Name",
+  "new.ok": "Create",
+  "view.new": "New Scripts project…",
   "view.empty": "No scripts yet: a script is a file with a default export.",
   "view.project": "Project",
   "host.off":
@@ -97,6 +101,8 @@ export const TEXTS = {
   "data.download": "Download",
   "data.delete": "Delete",
   "data.erase": "Erase all data…",
+  "data.from": "Copy from",
+  "data.copy": "Copy the data",
   "erase.title": "Erase the data of the scripts of “{name}”?",
   "erase.message":
     "Every table and every blob is erased, for good. The scripts and their runs stay.",

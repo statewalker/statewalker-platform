@@ -17,6 +17,7 @@ import {
   ListRuns,
   ListScripts,
   ListVersions,
+  NewProject,
   ReadRun,
   RemoveSchedule,
   SCRIPTS_PANEL,
@@ -242,6 +243,11 @@ export const views = (): Contribution[] => {
           const { surfaceId } = await ctx.runtime.run(ShowAccess, { project: shown.project });
           ctx.get(Workbench).focus(surfaceId, { user: whose(ctx) });
           return shown;
+        }),
+        /** Makes a project from the template, its name asked for. */
+        create: acting(async (ctx, shown) => {
+          const made = await ctx.runtime.run(NewProject, {});
+          return "project" in made ? { project: made.project, file: "main.ts" } : shown;
         }),
         /** Opens the Data view of the project shown. */
         data: acting(async (ctx, shown) => {

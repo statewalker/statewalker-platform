@@ -5,7 +5,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { instanceName } from "@statewalker/core.sdk";
 import { ReadFile } from "@statewalker/system.files/api";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { ID } from "../src/api.js";
 import { projectKey } from "../src/scripts.js";
@@ -220,4 +220,15 @@ inWorkerd("a manifest damaged for a while turns no schedule off", async () => {
   await ring();
   await write(".project/manifest.json", text);
   await until(async () => (await schedule())?.on === false);
+});
+
+inWorkerd("the least time between two scheduled runs is a setting", async () => {
+  const { app, on, pass, ring, ended, schedule, now } = await scheduled({ "a.ts": TOLD });
+  await app.run(SetSetting, { key: `${ID}/minutes`, value: "15", scope: "workspace" });
+  await on.setSchedule({ file: "a.ts", every: "10 minutes" });
+  pass(10 * MINUTE);
+  await ring();
+  await ended();
+  // ten minutes later is too soon; twenty is the next of its times
+  expect((await schedule())?.next).toBe(now() + 20 * MINUTE);
 });

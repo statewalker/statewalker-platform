@@ -5,6 +5,7 @@ import { type Contribution, type Ctx, Views, viewType } from "@statewalker/core.
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ChangeData,
+  CopyData,
   DATA_PANEL,
   DATA_TYPE,
   DeleteBlob,
@@ -113,6 +114,10 @@ export const dataViews = (): Contribution[] => {
         delete: acting(async (ctx, project, { key }) => {
           if (await agreed(ctx, "delete", String(key)))
             await ctx.runtime.run(DeleteBlob, { project, key: String(key) });
+          return undefined;
+        }),
+        copy: acting(async (ctx, project, { from }) => {
+          await ctx.runtime.run(CopyData, { project, from: String(from) });
           return undefined;
         }),
         erase: acting(async (ctx, project) => {

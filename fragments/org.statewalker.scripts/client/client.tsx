@@ -357,6 +357,16 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
       ) : (
         <p className="px-2 py-1.5 text-muted-foreground">
           {say(project ? "view.empty" : "view.noproject")}
+          {project ? null : (
+            <Button
+              size="xs"
+              variant="outline"
+              className="mt-1 flex"
+              onClick={() => act("create", {})}
+            >
+              {say("view.new")}
+            </Button>
+          )}
         </p>
       )}
       {file ? (
