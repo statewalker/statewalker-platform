@@ -31,6 +31,7 @@
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import {
+  ADDRESSES_OBJECT,
   type AlarmPort,
   type AnyStub,
   dropTables,
@@ -65,7 +66,7 @@ export interface RuntimeRelease {
 }
 
 /** The Worker's text variables that the runtime reads, and so the only ones its facet gets. */
-const RUNTIME_VARIABLES = ["AUTH_PUBLIC_KEY", "RUNTIME_REMOVAL_DAYS"];
+const RUNTIME_VARIABLES = ["AUTH_PUBLIC_KEY", "RUNTIME_REMOVAL_DAYS", "PUBLIC_ORIGIN"];
 
 /** The facet's env: the variables the runtime reads, and stubs of its namespaces and its supervisor. */
 interface FacetEnv {
@@ -203,7 +204,7 @@ interface SupervisorEnv {
 }
 
 /** The namespaces the runtime's facet reaches, by binding: those the runtime calls. */
-const NAMESPACES = ["FRAGMENT", "PROFILE", "STORE"];
+const NAMESPACES = ["FRAGMENT", "PROFILE", "STORE", "ADDRESSES"];
 
 /** Throws where the operator of this server has not turned installing on. What was installed before
  * they turned it off does not start: neither does its workspace, until they turn it on again. */
@@ -238,7 +239,8 @@ interface Scope {
 
 /** Throws unless a facet of `scope` may call `method` of the object `name`: its runtime's
  * fragment instances, its owner's profile (and its runtime's own entry in the profiles of the
- * people it is shared with, and their public keys), and its owner's archives. */
+ * people it is shared with, and their public keys), its owner's archives, and its own public
+ * addresses. */
 function checkScope(
   { runtime, owner }: Scope,
   binding: string,
@@ -254,10 +256,12 @@ function checkScope(
           (name === owner && !isEdgeOnly("profile", method)) ||
           method === "principal" || // a public key, for whoever the runtime is shared with
           ((method === "listRuntime" || method === "unlistRuntime") && args[0] === runtime)
-        : binding === "STORE" &&
-          name === STORE_OBJECT &&
-          args[0] === owner &&
-          ((method !== "use" && method !== "release") || args[1] === runtime);
+        : binding === "ADDRESSES"
+          ? name === ADDRESSES_OBJECT && !isEdgeOnly("addresses", method) && args[0] === runtime
+          : binding === "STORE" &&
+            name === STORE_OBJECT &&
+            args[0] === owner &&
+            ((method !== "use" && method !== "release") || args[1] === runtime);
   if (!allowed) throw new Error(`Not this app runtime's: ${binding} "${name}" ${method}`);
 }
 

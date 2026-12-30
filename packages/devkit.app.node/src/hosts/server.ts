@@ -45,6 +45,7 @@ const PASSED = [
   "AUTH_SECRET_KEY",
   "AUTH_HOST",
   "AUTH_INVITES",
+  "PUBLIC_ORIGIN",
   "RUNTIME_REMOVAL_DAYS",
 ];
 
@@ -98,6 +99,9 @@ AUTH_HOST=${url.host}
 PORT=8080
 # 1: the owner of a workspace may invite people who have no name here yet
 AUTH_INVITES=0
+# The addresses of what is opened to visitors, such as https://{name}.sites.example.org: every name
+# under it leads here, best on another domain than ADDRESS. Empty: nothing is opened to visitors
+PUBLIC_ORIGIN=
 # 1: a model on this machine or its network may be used, not public addresses only
 PRIVATE_NETWORK=0
 AUTH_PUBLIC_KEY=${hex(keys.publicKey)}
@@ -134,13 +138,17 @@ export async function startServer(
         return false;
       }
     };
+    const sites = settings.PUBLIC_ORIGIN
+      ? { origin: settings.PUBLIC_ORIGIN, own: settings.AUTH_HOST }
+      : undefined;
     const port = Number(settings.PORT ?? 8080);
     const fetch = forNames(
       join(folder, "names.txt"),
       settings.AUTH_PUBLIC_KEY as string,
       host.fetch,
+      sites,
     );
-    const server = await servePage(app, port, fetch, host.connect, known);
+    const server = await servePage(app, port, fetch, host.connect, known, sites);
     return {
       port: (server.address() as AddressInfo).port,
       async close() {

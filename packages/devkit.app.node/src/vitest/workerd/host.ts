@@ -29,7 +29,7 @@ import {
 } from "./applications.js";
 import { shippedIn } from "./shipped.js";
 
-type Kind = "runtime" | "fragment" | "profile" | "store";
+type Kind = "runtime" | "fragment" | "profile" | "store" | "addresses";
 export type ConnectionKind = Parameters<typeof connectionPath>[0];
 type Stub = {
   call(method: string, args: unknown[]): Promise<unknown>;
@@ -41,6 +41,7 @@ const BINDINGS = {
   fragment: "FRAGMENT",
   profile: "PROFILE",
   store: "STORE",
+  addresses: "ADDRESSES",
 } as const;
 const base = bindings as unknown as TestEnv;
 let count = 0;

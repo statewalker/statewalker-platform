@@ -12,7 +12,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { resolve, sep } from "node:path";
 import type { Duplex } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { connectionOf, type Port } from "@statewalker/core.host";
+import { connectionOf, type Port, publicNameAt } from "@statewalker/core.host";
 import { type Hosting, hostingHeaders } from "@statewalker/core.sdk";
 import { acceptWebSocket, bridge } from "./ws-server.js";
 
@@ -62,6 +62,9 @@ export interface ServePageOptions {
   /** The host's HTTP entry (the edge): the JSON API and login. None for a page whose runtime is
    * in the tab (CellB in the browser). */
   fetch?(request: Request): Promise<Response>;
+  /** The host's `PUBLIC_ORIGIN`: what comes to one of its public addresses is `fetch`'s, whatever
+   * the path, and gets nothing of the page's. `own`: the page's own host. */
+  sites?: { origin: string; own?: string };
   /** Whether a request's `authorization` is somebody's. Given, anybody else's body over 1 MB is
    * refused before it is held in memory: for a server on the internet. */
   known?(authorization: string | undefined): boolean;
@@ -88,23 +91,27 @@ export async function servePage({
   fetch,
   connect,
   known,
+  sites,
   hosts = [],
   hosting = {},
 }: ServePageOptions): Promise<Server> {
   const web = resolve(root, "web");
   const pageHeaders = hostingHeaders(hosting);
   const frameHeaders = hostingHeaders(hosting, "frame");
+  const isSite = (hostname: string) =>
+    publicNameAt(sites?.origin, hostname, sites?.own) !== undefined;
   const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = addressOf(req.url);
     if (!url) return void res.writeHead(400).end();
     const hostname = hostnameOf(req.headers.host);
-    const own = hosts.find((h) => h.match.test(hostname));
+    const site = isSite(hostname);
+    const own = site ? undefined : hosts.find((h) => h.match.test(hostname));
     if (own) {
       for (const [k, v] of Object.entries(frameHeaders)) res.setHeader(k, v);
       return serveFolder(resolve(own.root), url.pathname, res);
     }
-    for (const [k, v] of Object.entries(pageHeaders)) res.setHeader(k, v);
-    const routed = ROUTED.some((p) => url.pathname.startsWith(p));
+    if (!site) for (const [k, v] of Object.entries(pageHeaders)) res.setHeader(k, v);
+    const routed = site || ROUTED.some((p) => url.pathname.startsWith(p));
     if (APART.test(hostname)) {
       res.setHeader("content-security-policy", APART_POLICY);
       if (routed) return void res.writeHead(404).end();
@@ -140,10 +147,12 @@ export async function servePage({
         res.end(JSON.stringify({ error: String((e as Error)?.message ?? e) }));
         return;
       }
-      const out: Record<string, string> = {};
+      const out: Record<string, string | string[]> = {};
       response.headers.forEach((value, key) => {
         if (key !== "content-length" && key !== "transfer-encoding") out[key] = value;
       });
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length) out["set-cookie"] = cookies;
       out["content-type"] ??= "application/octet-stream";
       res.writeHead(response.status, out);
       res.end(Buffer.from(await response.arrayBuffer()));
@@ -184,7 +193,8 @@ export async function servePage({
       // a malformed name: refused, never thrown out of the listener (it would stop the server)
       return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     }
-    if (!at || !connect || APART.test(hostnameOf(req.headers.host)))
+    const hostname = hostnameOf(req.headers.host);
+    if (!at || !connect || APART.test(hostname) || isSite(hostname))
       return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
     const token = url.searchParams.get("token") ?? "";
     const runtime = await connect(at.name, at.kind, token).catch(
