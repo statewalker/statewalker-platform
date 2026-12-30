@@ -16,6 +16,7 @@ import {
   toBase64,
   Views,
 } from "@statewalker/core.sdk";
+import { ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ChangeData,
@@ -26,6 +27,7 @@ import {
   ListData,
   ListRuns,
   ListScripts,
+  ListVersions,
   QueryData,
   ReadBlob,
   ReadRun,
@@ -33,11 +35,15 @@ import {
   RunScript,
   type ScriptRunDetails,
   Scripts,
+  SetDeploy,
   ShowData,
   ShowScripts,
   StopRun,
+  UseVersion,
 } from "./api.js";
+import { lookForCommit } from "./commits.js";
 import { showData } from "./data-view.js";
+import { deployOf } from "./scripts.js";
 import { showScripts } from "./views.js";
 
 export const whose = (ctx: Ctx) =>
@@ -69,7 +75,10 @@ type Named =
   | typeof RunScript
   | typeof ListRuns
   | typeof ReadRun
-  | typeof StopRun;
+  | typeof StopRun
+  | typeof ListVersions
+  | typeof UseVersion
+  | typeof SetDeploy;
 
 /** What a command works on: the project, its scripts, and which of its files the caller sees. */
 export async function scriptsOf(ctx: Ctx, token: Named, name?: string) {
@@ -115,7 +124,8 @@ export async function start(ctx: Ctx, name: string | undefined, file: string, in
   const started = await scripts.start(file, json, await seconds(ctx));
   if (!isFailed(started)) return { project, scripts, run: started };
   const { code } = started["~failed"];
-  if (code === "not-built") return fail(RunScript, code, { project: project.name });
+  if (code === "not-built" || code === "not-used")
+    return fail(RunScript, code, { project: project.name });
   if (code === "no-script") return fail(RunScript, code, { file });
   return fail(RunScript, code, {});
 }
@@ -200,6 +210,36 @@ export const commands = (): Contribution[] => [
     mayWrite(ctx, project.uri);
     await seen(StopRun, run, sees, scripts.run(run));
     return seen(StopRun, run, sees, scripts.stop(run));
+  }),
+  command(ListVersions, async (ctx, { project: name }) => {
+    const { project, scripts } = await scriptsOf(ctx, ListVersions, name);
+    const versions = await scripts.versions();
+    // a commit made while the runtime did not hear it
+    if (versions[0] && !versions[0].commit) lookForCommit(ctx, project.uri);
+    const own = await ctx.workspace.requireFor(Projects, undefined).of(project.uri);
+    return { deploy: deployOf(own?.manifest), versions };
+  }),
+  command(UseVersion, async (ctx, { project: name, version }) => {
+    const { project, scripts } = await scriptsOf(ctx, UseVersion, name);
+    mayWrite(ctx, project.uri);
+    const used = await scripts.use(version);
+    return isFailed(used) ? fail(UseVersion, "no-version", used["~failed"].data) : used;
+  }),
+  command(SetDeploy, async (ctx, { project: name, deploy }) => {
+    const { project, scripts } = await scriptsOf(ctx, SetDeploy, name);
+    mayWrite(ctx, project.uri);
+    const refused = await ctx.get(ProjectManifests).update(
+      project.uri,
+      (manifest) => ({
+        ...manifest,
+        scripts: { ...(manifest.scripts as object | undefined), deploy },
+      }),
+      ctx.caller ? { caller: ctx.caller } : {},
+    );
+    if (refused === "not-a-project") return fail(SetDeploy, "not-found", { project: project.name });
+    if (refused) return fail(SetDeploy, refused, {});
+    if (deploy === "save" && (await scripts.versions()).length) await scripts.use();
+    return { deploy };
   }),
   command(
     ShowScripts,

@@ -64,5 +64,15 @@
   "menus.view.org.statewalker.scripts/show-data": "Данные скриптов",
   "error.writes": "Этот запрос изменяет данные: для него есть отдельная команда",
   "error.no-blob": "Нет блоба «{key}»",
-  "error.bad-sql": "Запрос не выполнен: {reason}"
+  "error.bad-sql": "Запрос не выполнен: {reason}",
+  "versions.title": "Версии",
+  "versions.newer": "Есть более новая версия, она пока не используется.",
+  "versions.usenewest": "Использовать её",
+  "versions.used": "Используется",
+  "versions.use": "Использовать",
+  "versions.commit": "Коммит {commit}",
+  "versions.save": "Использовать каждое сохранение сразу",
+  "error.no-version": "Нет версии «{version}»",
+  "error.not-used": "Ни одна версия скриптов «{project}» ещё не используется: выберите её",
+  "error.bad-manifest": "Манифест проекта повреждён: его нужно исправить вручную"
 }

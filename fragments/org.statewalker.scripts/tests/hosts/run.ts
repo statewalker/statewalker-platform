@@ -20,6 +20,8 @@ import {
   RunScript,
   type ScriptRun,
   type ScriptRunDetails,
+  type ScriptsVersion,
+  UseVersion,
 } from "@statewalker/fragment.scripts/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { app } from "./build.ts";
@@ -205,6 +207,11 @@ await runOnHost(app, host, async (run) => {
   });
   await command(Build, { project: "tools" });
   assert.notEqual((await command<{ version: string }>(ListScripts)).version, version);
+  // back to the version before, by one command
+  assert.equal((await command<ScriptsVersion>(UseVersion, { version })).id, version);
+  assert.equal((await script("wait.ts", "1h")).version, version);
+  await command(UseVersion);
+  assert.notEqual((await script("wait.ts", "1h")).version, version);
   const two = [
     [1, 1, 255],
     [2, 2, 255],

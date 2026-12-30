@@ -91,6 +91,26 @@ test("where scripts are off, Run is disabled and the reason is told; a stale vie
   expect(JSON.stringify(run.mock.calls)).toContain('"show"');
 });
 
+test("the versions: the one in use, a way back, and saving that waits", () => {
+  const versions = [
+    { id: "v2", at: 2000, used: false },
+    { id: "v1", at: 1000, used: true, commit: "0123456789" },
+  ];
+  const run = draw({ ...model, versions, deploy: "hand" });
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  fireEvent.click(screen.getByText("Versions"));
+  expect(screen.getByText("0123456")).toBeTruthy();
+  fireEvent.click(screen.getByText("Use it"));
+  expect(last()).toContain('"version":"v2"');
+  fireEvent.click(screen.getByLabelText(/^Put each save/));
+  expect(last()).toContain('"deploy":"save"');
+  document.body.innerHTML = "";
+  // gone back while each save is put in use: no newer version is told to wait
+  draw({ ...model, versions, deploy: "save" });
+  expect(screen.queryByText("Use it")).toBeNull();
+  expect(screen.getByText("Versions")).toBeTruthy();
+});
+
 const kept = {
   labels: TEXTS,
   projects: model.projects,

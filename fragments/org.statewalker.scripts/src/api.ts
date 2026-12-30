@@ -180,6 +180,10 @@ export const RunScript = command("run", {
       { project: s.string() },
       { description: 'The scripts of "{project}" are not built yet: see Problems' },
     ),
+    "not-used": s.object(
+      { project: s.string() },
+      { description: 'No version of the scripts of "{project}" is in use yet: put one in use' },
+    ),
     "no-script": s.object(
       { file: s.string() },
       { description: 'No script "{file}": a script is a file with a default export' },
@@ -249,6 +253,78 @@ export const StopRun = command("stop", {
   input: { project, run },
   output: RunDetailsSchema,
   errors: { "not-found": notFound, "no-run": noRun },
+});
+
+// ---- the versions --------------------------------------------------------------------------------
+
+/** How a good build gets into use: `save`, at once; `hand`, when a command says so. */
+const DeploySchema = s.enum(["save", "hand"], {
+  description: "save: each good build is in use at once; hand: it waits for a command",
+});
+export type Deploy = Infer<typeof DeploySchema>;
+
+const VersionSchema = s.object({
+  id: s.string(),
+  /** When it was built (ms). */
+  at: s.number(),
+  /** The git commit whose files it was built from, when nothing else was changed. */
+  commit: s.optional(s.string()),
+  /** Whether it is the one that runs. */
+  used: s.boolean(),
+});
+export type ScriptsVersion = Infer<typeof VersionSchema>;
+const noVersion = s.object({ version: s.string() }, { description: 'No version "{version}"' });
+
+/** The last versions of a project's scripts, the newest first. */
+export const ListVersions = command("versions", {
+  title: "Scripts: Versions",
+  description:
+    "Lists the last versions of a project's scripts, the newest first, and which one is in use.",
+  categories: ["Scripts"],
+  tags: ["scripts.inspect"],
+  access: "read",
+  input: { project },
+  output: s.object({ deploy: DeploySchema, versions: s.array(VersionSchema) }),
+  errors: { "not-found": notFound },
+});
+
+/** Puts a version in use: an earlier one, or the newest when saving does not. What runs finishes
+ * on its own. */
+export const UseVersion = command("use-version", {
+  title: "Scripts: Put a Version in Use",
+  description:
+    "Puts a version of a project's scripts in use, the newest by default. A run in progress finishes on its own version.",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: {
+    project,
+    version: s.optional(
+      s.string({ minLength: 1, maxLength: 100, description: "Its id; by default the newest" }),
+    ),
+  },
+  output: VersionSchema,
+  errors: { "not-found": notFound, "no-version": noVersion },
+});
+
+/** Says in the project's manifest (`scripts.deploy`) how a new version gets into use; with `save`
+ * the newest is in use from now on. */
+export const SetDeploy = command("set-deploy", {
+  title: "Scripts: Set How Versions Get in Use",
+  description:
+    "Sets whether each save of a project's scripts is in use at once (save) or waits for a command (hand).",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: { project, deploy: DeploySchema },
+  output: s.object({ deploy: DeploySchema }),
+  errors: {
+    "not-found": notFound,
+    "bad-manifest": s.object(
+      {},
+      { description: "The project's manifest is damaged: it is to be put right by hand" },
+    ),
+  },
 });
 
 /** Opens the caller's Scripts view, on a script when `file` is given. */
@@ -408,7 +484,7 @@ export interface ProjectScripts {
     seconds: number,
   ): Promise<
     | ScriptRunDetails
-    | Failed<"not-built", Record<string, never>>
+    | Failed<"not-built" | "not-used", Record<string, never>>
     | Failed<"no-script", { file: string }>
     | Failed<"off" | "none", Record<string, never>>
   >;
@@ -416,6 +492,10 @@ export interface ProjectScripts {
   runs(file: string | undefined, limit: number): Promise<ScriptRun[]>;
   run(run: string): Promise<ScriptRunDetails | null>;
   stop(run: string): Promise<ScriptRunDetails | null>;
+  /** Its last versions, the newest first. */
+  versions(): Promise<ScriptsVersion[]>;
+  /** Puts a version in use, the newest by default. */
+  use(version?: string): Promise<ScriptsVersion | Failed<"no-version", { version: string }>>;
 }
 
 /** Something moved in the scripts of `project`: a version came in use, a run started, wrote its log
