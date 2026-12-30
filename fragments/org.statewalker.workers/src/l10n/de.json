@@ -1,0 +1,19 @@
+{
+  "erase.cancel": "Abbrechen",
+  "erase.message": "Der Speicher und die Alarme seiner {count} Durable Objects werden hier endgültig gelöscht. Seine Bereitstellungen behalten ihre.",
+  "erase.ok": "Löschen",
+  "erase.title": "Löschen, was der Worker von {name} speichert?",
+  "error.not-found": "Kein Projekt „{project}“ mit einem Worker",
+  "menus.view.org.statewalker.workers/show": "Worker",
+  "problem.missing": "{what} hat hier keine Wirkung",
+  "view.alarm": "Alarm um {at} UTC",
+  "view.clear": "Protokoll leeren",
+  "view.erase": "Daten löschen…",
+  "view.none": "Dieses Projekt hat keinen Worker. Nennt seine wrangler.json als main ein Modul, läuft der Worker hier: Die Vorschau zeigt, was er antwortet.",
+  "view.open": "Vorschau öffnen",
+  "views.worker": "Worker",
+  "why.bad-config": "{file}: {error}",
+  "why.host-none": "Dieser Host kann den Worker eines Projekts nicht ausführen",
+  "why.host-off": "Die Worker der Projekte sind auf diesem Server aus: Sein Betreiber schaltet sie mit STATEWALKER_SCRIPTS=on ein",
+  "why.not-built": "Der Worker ist noch nicht gebaut, oder sein Build ist fehlgeschlagen: siehe Probleme"
+}

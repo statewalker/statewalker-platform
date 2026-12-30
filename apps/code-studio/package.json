@@ -47,6 +47,7 @@
     "@statewalker/fragment.scripts": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.sites": "workspace:^",
+    "@statewalker/fragment.workers": "workspace:^",
     "@statewalker/fragment.typescript": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",
     "@statewalker/system.agents": "workspace:^",

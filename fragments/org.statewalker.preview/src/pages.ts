@@ -150,3 +150,28 @@ export function pageAnswer({ status, headers, body }: PageAnswer): ForwardedResp
     body: bytes,
   };
 }
+
+const TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8",
+  htm: "text/html; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  json: "application/json",
+  map: "application/json",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  ico: "image/x-icon",
+  wasm: "application/wasm",
+  txt: "text/plain; charset=utf-8",
+  woff2: "font/woff2",
+  woff: "font/woff",
+};
+
+/** The content type of a file of a page, by its extension. */
+export const typeOf = (path: string) =>
+  TYPES[path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";

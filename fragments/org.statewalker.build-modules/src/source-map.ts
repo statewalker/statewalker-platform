@@ -5,13 +5,19 @@
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** The map of `code`, made from `source`, the file `path`; undefined when their lines differ. */
-export function sourceMap(path: string, source: string, code: string): string | undefined {
+/** The map of `code`, made from `source`, the file `path` (`named`: from the module's folder, when it
+ * is not beside it); undefined when their lines differ. */
+export function sourceMap(
+  path: string,
+  source: string,
+  code: string,
+  named = nameOf(path),
+): string | undefined {
   const lines = code.split("\n").length;
   if (source.split("\n").length !== lines) return undefined;
   return JSON.stringify({
     version: 3,
-    sources: [nameOf(path)],
+    sources: [named],
     sourcesContent: [source],
     names: [],
     // "AAAA": column 0 is source 0, line 0, column 0; "AACA": the same, one source line further

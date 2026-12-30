@@ -46,6 +46,9 @@ export const State = adapter<BuilderState>("state");
 
 /** The manifest's entry for this builder (every field optional). */
 export interface ModulesConfig {
+  /** The folder of the pages, a path in the project: what it holds is built at the root of the output
+   * folder, and nothing else of the project (default: the whole project). */
+  root?: string;
   /** Where a package's import goes (`react` → `<cdn>react`); `false` leaves it bare, for an
    * import map (default `https://esm.sh/`). */
   cdn?: string | false;

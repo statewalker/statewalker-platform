@@ -1,0 +1,19 @@
+{
+  "erase.cancel": "Annuler",
+  "erase.message": "Le stockage et les alarmes de ses {count} Durable Objects sont effacés ici définitivement. Ses déploiements gardent les leurs.",
+  "erase.ok": "Effacer",
+  "erase.title": "Effacer ce que le Worker de {name} conserve ?",
+  "error.not-found": "Aucun projet « {project} » avec un Worker",
+  "menus.view.org.statewalker.workers/show": "Worker",
+  "problem.missing": "{what} n’a pas d’effet ici",
+  "view.alarm": "alarme à {at} UTC",
+  "view.clear": "Vider le journal",
+  "view.erase": "Effacer les données…",
+  "view.none": "Ce projet n’a pas de Worker. Si le main de son wrangler.json nomme un module, le Worker s’exécute ici : l’aperçu montre ce qu’il répond.",
+  "view.open": "Ouvrir l’aperçu",
+  "views.worker": "Worker",
+  "why.bad-config": "{file} : {error}",
+  "why.host-none": "Cet hôte ne peut pas exécuter le Worker d’un projet",
+  "why.host-off": "Les Workers des projets sont désactivés sur ce serveur : son opérateur les active avec STATEWALKER_SCRIPTS=on",
+  "why.not-built": "Le Worker n’est pas encore construit, ou sa construction a échoué : voir Problèmes"
+}

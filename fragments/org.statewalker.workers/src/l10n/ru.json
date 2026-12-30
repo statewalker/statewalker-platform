@@ -1,0 +1,19 @@
+{
+  "erase.cancel": "Отмена",
+  "erase.message": "Хранилище и будильники его Durable Objects ({count}) стираются здесь безвозвратно. Развёртывания сохраняют свои.",
+  "erase.ok": "Стереть",
+  "erase.title": "Стереть всё, что хранит Worker проекта {name}?",
+  "error.not-found": "Нет проекта «{project}» с Worker",
+  "menus.view.org.statewalker.workers/show": "Worker",
+  "problem.missing": "{what} здесь не действует",
+  "view.alarm": "будильник в {at} UTC",
+  "view.clear": "Очистить журнал",
+  "view.erase": "Стереть данные…",
+  "view.none": "В этом проекте нет Worker. Если main в wrangler.json называет модуль, Worker запускается здесь: просмотр показывает его ответы.",
+  "view.open": "Открыть просмотр",
+  "views.worker": "Worker",
+  "why.bad-config": "{file}: {error}",
+  "why.host-none": "Этот хост не может запустить Worker проекта",
+  "why.host-off": "Worker проектов на этом сервере отключены: оператор включает их с помощью STATEWALKER_SCRIPTS=on",
+  "why.not-built": "Worker ещё не собран, или сборка не удалась: см. «Проблемы»"
+}
