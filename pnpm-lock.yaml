@@ -4891,16 +4891,16 @@ importers:
         version: link:../system.workbench
       '@statewalker/vcs-commands':
         specifier: 'catalog:'
-        version: 0.23.4
+        version: 0.24.0
       '@statewalker/vcs-core':
         specifier: 'catalog:'
-        version: 0.19.2
+        version: 0.20.0
       '@statewalker/vcs-store-files':
         specifier: 'catalog:'
-        version: 0.20.2
+        version: 0.21.0
       '@statewalker/vcs-transport':
         specifier: 'catalog:'
-        version: 0.22.4
+        version: 0.23.0
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
