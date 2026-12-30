@@ -54,7 +54,7 @@ Its page is laid out as development environments are:
 Working in it:
 
 - **Edit and see.** The editors save by themselves, a save builds the project, and the preview takes the build: new styles in place, anything else by loading the page again where it was. While a build fails, the last page that was built stays, with the problems over it.
-- **Notebooks.** A Markdown file with cells of code (`js`, `sql`, …) is a page whose cells run in the preview; the project's notebooks are a site with a menu. `builders` in its manifest names `org.statewalker.build-notebooks` when the notebooks are not in a `notebooks` folder.
+- **Notebooks.** A Markdown file with cells of code (`js`, `sql`, …) is a page whose cells run in the preview; the project's notebooks are a site with a menu. The page stands beside its text in the editor, where F9 sets a breakpoint in a cell, and the Console opens an error at its line of the notebook. `builders` in its manifest names `org.statewalker.build-notebooks` when the notebooks are not in a `notebooks` folder.
 - **Tests.** A project with files like `sum.test.ts` has them run by Vitest in the same tab: after each edit, once the project is built, only the files the edit reaches. A failure is in the Tests view and the Problems view, and opens at its line; the preview shows the edit all the same. An agent runs them and reads what they said through the same commands.
 - **Run menu.** Run Project (Ctrl+F5), Build Project (Ctrl+Shift+B), Rebuild Project, Clean Project and Run All Tests act on the project of the file in front.
 - **Code.** Go to Definition (F12), Find References (Shift+F12), Rename Symbol (F2), Format Document (Shift+Alt+F), Go to Next Problem (F8). A row of the Problems view opens its file at its line.

@@ -8,11 +8,12 @@ import type {
   EditorTool,
   InstanceContext,
 } from "@statewalker/core.sdk/client";
+import { breakpointsOf } from "@statewalker/system.files/breakpoints";
 import { provideCells } from "@statewalker/system.files/cells";
 import { callsIn } from "@statewalker/system.files/embedded-calls";
 import { slotOf } from "@statewalker/system.files/embeds";
 import { expect, test, vi } from "vitest";
-import { MARKDOWN_EDITOR, MARKDOWN_NOTE } from "../src/api.js";
+import { MARKDOWN_EDITOR, MARKDOWN_NOTE, PAGE_SLOT } from "../src/api.js";
 import { activate } from "../src/client.js";
 import { createRenderer, sectionOf } from "../src/render.js";
 
@@ -173,4 +174,43 @@ test("the live cells are drawn by who runs them, in places that stay while the t
   expect(editor.element.querySelector<HTMLElement>("[data-preview]")?.hidden).toBe(true);
   editor.dispose?.();
   expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+test("the editor of a note a build makes a page of: the page in place of the preview, breakpoints", () => {
+  const made = new Map<string, ComponentRender<never>>();
+  activate({ define: (name: string, render: never) => made.set(name, render) } as never);
+  const stop = vi.fn();
+  const embed = vi.fn((_: HTMLElement, _slot: string) => stop);
+  localStorage.setItem("pm.markdown.layout", "split");
+  const tools = vi.fn();
+  const draw = (page: string) =>
+    made.get(MARKDOWN_EDITOR)?.(
+      { text: "```js cell\n1\n```\n", uri: HERE, cells: "ask", page } as never,
+      {
+        embed,
+        tools,
+        content: { read: async () => undefined },
+        set: vi.fn(),
+        action: vi.fn(),
+      } as unknown as InstanceContext,
+    ) as ClientElement;
+  const told = () => (tools.mock.lastCall?.[0] as { id: string; run(): void }[]) ?? [];
+  const own = (element: HTMLElement) => element.querySelector<HTMLElement>("[data-preview]");
+
+  const paged = draw("yes");
+  expect(embed.mock.calls.map(([, slot]) => slot)).toContain(PAGE_SLOT);
+  expect(own(paged.element)?.hidden).toBe(true);
+  told()
+    .find((t) => t.id === "breakpoint")
+    ?.run();
+  expect(breakpointsOf(HERE)).toEqual([1]);
+  paged.dispose?.();
+  expect(stop).toHaveBeenCalled();
+
+  embed.mockClear();
+  const plain = draw("");
+  expect(embed.mock.calls.map(([, slot]) => slot)).not.toContain(PAGE_SLOT);
+  expect(own(plain.element)?.hidden).toBe(false);
+  expect(told().some((t) => t.id === "breakpoint")).toBe(false);
+  plain.dispose?.();
 });

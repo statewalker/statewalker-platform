@@ -388,6 +388,26 @@ export class Builds {
     return ws.registry.has(Projects.id) ? ws.require(Projects).list({}) : [];
   }
 
+  /** The page that a builder of its project makes of the file `uri`. */
+  async pageOf(uri: string): Promise<{ project: string; page: string } | undefined> {
+    const inner = (await this.projects())
+      .filter((p) => uri.startsWith(`${p.uri}/`))
+      .sort((a, b) => b.uri.length - a.uri.length)[0];
+    const path = inner && pathIn(inner.uri, uri);
+    if (!inner || !path) return undefined;
+    const out = outputUriOf(inner);
+    if (
+      (out && uri.startsWith(`${out}/`)) ||
+      path.split("/").some((s) => /^\.|^node_modules$/.test(s))
+    )
+      return undefined; // no source
+    for (const spec of this.specs()) {
+      const page = this.applies(spec, inner) && spec.pageOf?.(path);
+      if (page) return { project: inner.uri, page };
+    }
+    return undefined;
+  }
+
   /** Whether `spec` builds `project`, and with which config. */
   applies(spec: BuilderSpec, project: ProjectData): Record<string, unknown> | undefined {
     const entry = entryIn(project.manifest, spec.id);

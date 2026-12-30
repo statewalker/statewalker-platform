@@ -6,9 +6,10 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.sdk";
+import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import {
+  BuiltPage,
   Delete,
   OpenResource,
   ReadDocument,
@@ -21,7 +22,7 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { OutlineOf, RecentOf, SaveMarkdown } from "../src/api.js";
+import { OutlineOf, PAGE_SLOT, RecentOf, SaveMarkdown } from "../src/api.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const markdown = await fragmentPackage(new URL("..", import.meta.url));
@@ -221,4 +222,38 @@ test("notes in notes go three deep, and a view shows twenty at the most", async 
   const notes = tab.surfaces().filter((id) => id.startsWith("slot:") && tab.model(id)?.title);
   expect(notes.length).toBeLessThanOrEqual(20);
   expect(notes.length).toBeGreaterThan(5);
+}, 60_000);
+
+test("a note that a build makes a page of has that page beside its text; another note has its preview", async () => {
+  const built = defineFragment({
+    id: "org.example.built",
+    contributes: [
+      provide(BuiltPage, {
+        level: "workspace",
+        create: () => ({
+          callOf: async (uri) =>
+            uri === NOTE
+              ? { command: OpenResource.id, args: { uri: "resource://notes/other.md" } }
+              : undefined,
+        }),
+      }),
+    ],
+  });
+  const app = await testApplication([l10n, workbench, files, markdown, built], { owner: "alice" });
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  await run(WriteFile, { uri: NOTE, text: "```js\n1\n```\n" });
+  await run(WriteFile, { uri: "resource://notes/other.md", text: "```js\n1\n```\n" });
+  await run(ShowWorkbench);
+  const tab = new Subscriber("tab", await app.connect());
+  const shows = async (uri: string) => {
+    const { surfaceId } = await run(OpenResource, { uri });
+    await tab.until(() => tab.model(surfaceId)?.options);
+    return { surfaceId, shows: tab.model(surfaceId).options.shows };
+  };
+  expect((await shows("resource://notes/other.md")).shows).toBe("");
+  const note = await shows(NOTE);
+  expect(note.shows).toBe("yes");
+  // the page asks for the slot: what the build's side shows is put there
+  await tab.act("workbench", "fill", { view: note.surfaceId, slot: PAGE_SLOT });
+  await tab.until(() => tab.surfaces().some((id) => id.startsWith("slot:")));
 }, 60_000);

@@ -12,6 +12,7 @@
 // token as the runtime's, over the runtime's read command `OutlineOf`; memoized per resource, so
 // it recomputes when the runtime reports the note changed.
 
+import { keymap } from "@codemirror/view";
 import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.sdk";
 import {
   type ClientElement,
@@ -23,6 +24,7 @@ import {
 } from "@statewalker/core.sdk/client";
 import { headingAt } from "@statewalker/system.files/addresses";
 import { OpenResource } from "@statewalker/system.files/api";
+import { breakpointGutter, toggleBreakpointAt } from "@statewalker/system.files/breakpoint-gutter";
 import { cellsDrawer } from "@statewalker/system.files/cells";
 import {
   baselineOf,
@@ -38,6 +40,7 @@ import {
   type MarkdownNoteProps,
   Outline,
   OutlineOf,
+  PAGE_SLOT,
 } from "./api.js";
 import { formatting, formattingKeys } from "./formatting.js";
 import { createRenderer, headingSources, placesOf } from "./render.js";
@@ -294,6 +297,27 @@ export function activate(renderer: ClientRenderer): void {
       shown.element.classList.add("overflow-auto", "px-6", "py-4");
       shown.element.dataset.preview = "";
       panes.append(source, shown.element);
+      // a note that is a page of its project's site is seen as that page, its cells run there
+      const paged = props.page === "yes" && !!context.embed;
+      const page = el("div", "min-h-64 min-w-0 overflow-hidden [container-type:size]");
+      const stopPage = paged ? context.embed?.(page, PAGE_SLOT) : undefined;
+      if (paged) panes.append(page);
+      /** What stands beside the text. */
+      const beside = paged ? page : shown.element;
+      if (paged) shown.element.hidden = true;
+      const breakpoint: EditorTool[] = paged
+        ? [
+            {
+              id: "breakpoint",
+              label: ["tools.breakpoint", "Toggle Breakpoint"],
+              group: "debug",
+              menu: "run",
+              menuOnly: true,
+              key: "F9",
+              run: () => toggleBreakpointAt(editor.view, props.uri),
+            },
+          ]
+        : [];
       element.append(panes, shown.host);
 
       const draft = draftText(context, "text", text, (t) => {
@@ -308,6 +332,7 @@ export function activate(renderer: ClientRenderer): void {
       const tell = () =>
         context.tools?.([
           ...told,
+          ...breakpoint,
           ...LAYOUTS.map(
             ([id, icon]): EditorTool => ({
               id: `layout-${id}`,
@@ -324,11 +349,11 @@ export function activate(renderer: ClientRenderer): void {
         layout = to;
         localStorage.setItem(LAYOUT_KEY, to);
         source.hidden = to === "preview";
-        shown.element.hidden = to === "edit";
+        beside.hidden = to === "edit";
         panes.classList.toggle("md:grid-cols-2", to === "split");
         // a line between the text and its preview
         for (const line of ["max-md:border-t", "md:border-s"])
-          shown.element.classList.toggle(line, to === "split");
+          beside.classList.toggle(line, to === "split");
         tell();
       };
       const editor = createCodeEditor(
@@ -349,7 +374,23 @@ export function activate(renderer: ClientRenderer): void {
           label: labelOf(props.uri),
           baseline: baselineOf(context, props.uri),
           state: context.state,
-          extensions: [formattingKeys],
+          extensions: [
+            formattingKeys,
+            ...(paged
+              ? [
+                  breakpointGutter(props.uri),
+                  keymap.of([
+                    {
+                      key: "F9",
+                      run(view) {
+                        toggleBreakpointAt(view, props.uri);
+                        return true;
+                      },
+                    },
+                  ]),
+                ]
+              : []),
+          ],
           tools: (tools) => {
             told = tools;
             tell();
@@ -391,10 +432,11 @@ export function activate(renderer: ClientRenderer): void {
           draft.flush();
           draft.dispose();
           shown.dispose();
+          stopPage?.();
           editor.dispose();
         },
       };
     },
-    ["text", "uri", "editLabel", "splitLabel", "previewLabel", "cells", "base"],
+    ["text", "uri", "editLabel", "splitLabel", "previewLabel", "cells", "base", "page"],
   );
 }

@@ -1,4 +1,8 @@
 {
+  "BuiltPage": {
+    "kind": "adapter",
+    "id": "system.files/built-page"
+  },
   "Changes": {
     "kind": "command",
     "id": "system.files/changes",
