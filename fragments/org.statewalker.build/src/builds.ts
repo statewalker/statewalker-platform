@@ -47,6 +47,8 @@ import {
   ID,
   outputFolder,
   type Problem,
+  ProblemSource,
+  type ProblemSourceSpec,
   ShowProblems,
   SOURCES,
 } from "./api.js";
@@ -683,18 +685,38 @@ export class Builds {
   /** The problems of the entries, as `caller` may read them: a problem of a file they do not
    * see is left out (one about no file, of a project they see, stays). */
   problemsFor(entries: Entry[], scope: CommandScope) {
+    const seen = this.#seenBy(scope);
+    return entries.flatMap((e) => seen(e.project.uri, e.problems));
+  }
+
+  /** Those that other fragments know of (`ProblemSource`), as `caller` may read them. */
+  async problemsBeside(projects: ProjectData[], scope: CommandScope) {
+    const seen = this.#seenBy(scope);
+    const sources = this.#ws.registry
+      .match(this.#ws, ProblemSource.id)
+      .flatMap((p) => (p.create(this.#ws) as ProblemSourceSpec | undefined) ?? []);
+    const found = projects.flatMap(({ uri }) =>
+      sources.map(async (source) =>
+        seen(
+          uri,
+          await source.problems(uri).catch((e) => {
+            console.error(`${ID}: the problems beside the builds of ${uri} were not read:`, e);
+            return [];
+          }),
+        ),
+      ),
+    );
+    return (await Promise.all(found)).flat();
+  }
+
+  #seenBy(scope: CommandScope) {
     const access = scope.caller
       ? this.#ws.require(Access).of({ caller: scope.caller })
       : () => "admin" as const;
-    return entries.flatMap((e) =>
-      e.problems
-        .filter((p) => access(childUri(e.project.uri, p.path)) !== "hidden")
-        .map((p) => ({
-          ...p,
-          project: e.project.uri,
-          uri: childUri(e.project.uri, p.path),
-        })),
-    );
+    return (project: string, problems: Problem[]) =>
+      problems
+        .filter((p) => access(childUri(project, p.path)) !== "hidden")
+        .map((p) => ({ ...p, project, uri: childUri(project, p.path) }));
   }
 
   /** Hears every change of a build's state (a batch done, a build ended). */

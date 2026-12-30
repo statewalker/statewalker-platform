@@ -49,6 +49,8 @@ export interface RunOf {
   input?: string;
   /** Or the request it answers. */
   request?: ScriptRequest;
+  /** What it answers is a data file. */
+  makes?: boolean;
   /** How long it may take (ms). */
   time: number;
   calls: RunCalls;
@@ -137,13 +139,21 @@ export function runScript(run: RunOf): RunningScript {
   const its = (async (): Promise<Outcome & { well?: true }> => {
     const entrypoint = worker.getEntrypoint() as unknown as Harness;
     try {
-      const told = await entrypoint.run(run.file, run.input, calls, run.given, run.request);
-      const { answer, error, response } = told;
+      const told = await entrypoint.run(
+        run.file,
+        run.input,
+        calls,
+        run.given,
+        run.request,
+        run.makes,
+      );
+      const { answer, error, response, made } = told;
       letGo(told);
       return {
         ...(answer !== undefined && { answer }),
         ...(error && { error }),
         ...(response && { response }),
+        ...(made && { made }),
         well: true,
       };
     } catch (e) {

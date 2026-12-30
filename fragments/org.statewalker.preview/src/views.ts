@@ -126,8 +126,12 @@ async function pageOf(
     const source = provider.create(workspace) as PreviewSourceSpec | undefined;
     const page = await source?.page(project);
     if (!page || !provider.source) continue;
-    if (ctx.get(Access).of(caller ? { caller } : {})(page.file) === "hidden") continue;
-    return { ...page, fragment: provider.source };
+    const access = ctx.get(Access).of(caller ? { caller } : {});
+    const { file, files = {}, ...rest } = page;
+    const seen = Object.entries(files).filter(([, uri]) => access(uri) !== "hidden");
+    const own = file && access(file) !== "hidden" ? { file } : {};
+    if (!own.file && !seen.length) continue;
+    return { ...rest, ...own, files: Object.fromEntries(seen), fragment: provider.source };
   }
   return null;
 }

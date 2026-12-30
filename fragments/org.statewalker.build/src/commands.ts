@@ -199,7 +199,8 @@ export const commands = () => [
   command(ListProblems, async (ctx, { project }) => {
     const b = buildsOf(ctx.workspace);
     const own = await covered(ctx, ListProblems, project);
-    return { problems: b.problemsFor(await b.load(b.entriesOf(own)), ctx) };
+    const built = b.problemsFor(await b.load(b.entriesOf(own)), ctx);
+    return { problems: [...built, ...(await b.problemsBeside(own, ctx))] };
   }),
   command(
     CleanBuild,

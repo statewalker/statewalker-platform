@@ -27,6 +27,7 @@ import {
   PROBLEMS_PANEL,
   PROBLEMS_TYPE,
   PROBLEMS_VIEW_PREFIX,
+  ProblemsChanged,
   type ProjectProblem,
   problemsView,
 } from "./api.js";
@@ -123,6 +124,9 @@ function follow(workspace: Workspace): { n: number } {
   const { registry } = workspace;
   const views = workspace.require(Views);
   const counted = moved;
+  workspace.onPublish((change) => {
+    if (change === ProblemsChanged.id) counted.n++;
+  });
   const move = async (about: (uris: Set<string>) => boolean) => {
     const open = await views.list();
     const problems = open.filter((id) => id.startsWith(PROBLEMS_VIEW_PREFIX));
@@ -184,7 +188,7 @@ export const views = () => {
       type: PROBLEMS_TYPE,
       title: "Problems",
       icon: "alert",
-      on: [BuildsChanged],
+      on: [BuildsChanged, ProblemsChanged],
       data: ["title", "labels", "builds", "problems", "error", "stale"],
       async load(object, ctx) {
         const labels = await labelsOf(ctx);

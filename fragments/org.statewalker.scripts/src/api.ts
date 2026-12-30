@@ -171,6 +171,16 @@ const ScriptSchema = s.object({
   file: s.string({ description: "A path in the project" }),
   uri: s.string(),
   last: s.optional(RunSchema),
+  /** The data file that its name says it makes ("data/weather.json"). */
+  makes: s.optional(
+    s.object({
+      path: s.string({ description: "The data file, a path in the project" }),
+      /** When it was made last (ms), and its size; absent for not yet. */
+      at: s.optional(s.number()),
+      bytes: s.optional(s.number()),
+      failed: s.boolean({ description: "Whether the last run failed: the data is the one before" }),
+    }),
+  ),
 });
 export type Script = Infer<typeof ScriptSchema>;
 
@@ -214,7 +224,7 @@ export type Schedule = Infer<typeof ScheduleSchema>;
 export const ListScripts = command("list", {
   title: "Scripts: List",
   description:
-    "Lists the scripts of a project, each with its last run, its schedules and its page.",
+    "Lists the scripts of a project, each with its last run, the data file it makes, its schedules and its page.",
   categories: ["Scripts"],
   tags: ["scripts.inspect"],
   access: "read",
@@ -869,6 +879,8 @@ export interface ScriptsState {
   schedules: Schedule[];
   /** The last run of each file, by its path. */
   last: Record<string, ScriptRun>;
+  /** The data files made, by the path of the script that makes each. */
+  made: Record<string, { at?: number; bytes?: number; failed: boolean }>;
 }
 
 /** One project's scripts, in an instance of their own: their versions and their runs. */
@@ -909,6 +921,9 @@ export interface ProjectScripts {
 /** Something moved in the scripts of `project`: a version came in use (`version`), a run started,
  * wrote its log or ended. */
 export const ScriptsChanged = change<{ project: string; version?: string }>("scripts-changed");
+
+/** The script `file` failed to make its data file, or made it again after it had failed. */
+export const MadeMoved = change<{ project: string; file: string }>("made-moved");
 
 /** Scripts of `project` run by their schedules: the runtime waits for them, which keeps them awake. */
 export const ScheduleRan = change<{ project: string; runs: string[] }>("schedule-ran");

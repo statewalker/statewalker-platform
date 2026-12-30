@@ -60,6 +60,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `system.files/moves` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
+| `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
 
@@ -74,7 +75,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -142,6 +143,23 @@ export default async (request: Request, { sql }: ScriptContext) => {
 - **What the script gets** is what the page sent: its address, method, headers and body. Never the member's token, a cookie, their address or their browser's own headers. Cookies that it sets are dropped.
 - An answer comes whole, at most 10 MB, within the longest run of a script: nothing is streamed, and there are no WebSockets. Six requests of a project are answered at a time; the others wait.
 - **Each request is a run**, with who asked, its log and its error; of those, the last 500 are kept. A script that fails answers 500 with the error and its place.
+
+**Data files.** A script named after a data file makes that file, so `data/weather.json.ts` makes `data/weather.json`:
+
+```ts
+// a notebook of the project reads it: FileAttachment("data/weather.json").json()
+export default async ({ lastRunAt }: { lastRunAt: number | null }) =>
+  (await fetch("https://api.example.org/weather?city=Paris")).json();
+```
+
+- **The name says which file**, by a known extension of data before `.ts`, `.js` and the like: `json`, `geojson`, `csv`, `tsv`, `txt`, `md`, `xml`, `yaml`, `svg`, `png`, `jpg`, `webp`, `pdf`, `mp4`, `zip`, `parquet`, `arrow`, `sqlite`, `xlsx`, `bin` and their relatives. It has that extension's content type.
+- **What it returns is the file:** a text, bytes, a `Blob` or a `Response` as they are, anything else as JSON, at most 10 MB. Nothing, or a `Response` that is not a success, is a failure. It is given `{ lastRunAt }`, when the data was made last (ms), `null` for never.
+- **When it runs:** when a page of the project asks for the file and there is none, or its code (its own files and the packages) changed since; when someone runs it; and by its schedule, as any script. A copied project and a build run nothing.
+- **When it fails,** the pages keep the last good data, and Problems tells why. The same code is tried again half a minute later at the soonest. With no data yet, the page is answered 500 with the error.
+- **How old it is:** the answer has `last-modified`, when the data was made, and `x-data`, `ok` or `failed` when a run since then failed: `(await fetch("data/weather.json")).headers.get("last-modified")`. A page reads the data when it loads; one that stays open asks again by itself if it wants to follow it.
+- **Where it is:** a blob of the project's data, `made/data/weather.json`, never a file of the project. So a refresh is no change in git and builds nothing, and other scripts read it with `blobs.get`. The script's source is not among what a build publishes.
+- **A file of the project goes first:** where `data/weather.json` exists, the script is not used, and Problems says so. Of two scripts for one file the first by name is used, and Problems names the other.
+- **Who is answered** is as for the page: a member who may read the project and the script.
 
 **What scripts keep.** A script's second argument is the project's own database and blobs, shared by all its scripts:
 
@@ -253,6 +271,7 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/access.test.ts` (inside workerd): what is refused without a grant and with one, dot names, paths that leave the project, a hidden file; who changes the grant; a secret that is told nowhere. `tests/waiting.test.ts`: a scheduled run that waits for a locked secret, the one notice, and how it goes on.
 - `tests/versions.test.ts` (inside workerd): going back, deploying by hand, a run that finishes on its version, how many are kept, the git commit.
 - `tests/scheduled.test.ts` (inside workerd, on a clock the test sets): a schedule due, missed, still running, failing, paused and removed. `tests/schedules.test.ts`: when it comes next, in summer and winter time.
+- `tests/loaders.test.ts` (inside workerd): data files made when first asked for, kept, made anew by a schedule, by hand and by new code; a failure; who may read them; two scripts for one file.
 - `tests/page.test.ts` (inside workerd): a form that posts, what the script gets of a request, who is answered, an error, many requests at once, and the Preview that follows the version in use.
 - `tests/sleep.test.ts` (inside workerd): the runs and their logs are there after the instance slept.
 - `tests/views.test.ts` (inside workerd): the views show a member the runs and the data, and what changed.
