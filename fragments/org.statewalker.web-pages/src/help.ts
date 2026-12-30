@@ -26,7 +26,7 @@ Pasted text becomes a Markdown file too, under the title you give it, or its fir
       id: "e-books",
       group: "web-pages",
       title: "E-books",
-      text: `The search, the wikis and the assistant read an e-book in the EPUB format (.epub) chapter by chapter, as they read other documents. Upload it as any file.
+      text: `The search, the wikis and the assistant read an e-book in the EPUB format (.epub) chapter by chapter, as they read other documents. Upload it as any file. Open it to read it chapter by chapter.
 
 A book protected against copying can't be read, nor one with more than two million characters.`,
       keywords: ["epub", "ebook", "book", "chapter"],

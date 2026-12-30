@@ -4685,6 +4685,9 @@ importers:
       '@statewalker/fragment.compare':
         specifier: workspace:^
         version: link:../org.statewalker.compare
+      '@statewalker/fragment.markdown':
+        specifier: workspace:^
+        version: link:../org.statewalker.markdown
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -4719,6 +4722,9 @@ importers:
       fflate:
         specifier: 'catalog:'
         version: 0.8.4
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5

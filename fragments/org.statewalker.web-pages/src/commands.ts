@@ -242,8 +242,11 @@ export const commands = () => [
       const body = text.replace(/\r\n?/g, "\n").trim();
       if (!body) return fail(AddText, "empty", {});
       const name = title?.replace(/\s+/g, " ").trim() || firstLine(body) || "Untitled";
-      // a title the text begins with is written once
-      const [, own, rest = ""] = /^#[ \t]+(.+?)[ \t#]*(?:\n([\s\S]*))?$/.exec(body) ?? [];
+      // a title the text begins with, as a heading or a line apart, is written once
+      const [, own, rest = ""] =
+        /^#[ \t]+(.+?)[ \t#]*(?:\n([\s\S]*))?$/.exec(body) ??
+        /^(.+?)[ \t]*\n[ \t]*\n([\s\S]*)$/.exec(body) ??
+        [];
       const uri = await placeFor(ctx, into, name);
       await ctx.command(WriteFile)({
         uri,

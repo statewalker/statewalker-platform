@@ -24,7 +24,8 @@ test("its id is its api's; agents may run its commands, which write", () => {
 test("the runtime half stands alone: no version, no server part, its contributions as data", () => {
   expect(fragment.version).toBeUndefined();
   expect(fragment.server).toBeUndefined();
-  expect(declaredContributions(fragment)?.length).toBe(7);
+  expect(declaredContributions(fragment)?.length).toBe(9);
+  expect(fragment.client).toEqual({ source: "client.ts", components: [api.EBOOK_READER] });
 });
 
 test("every declared error is said in every language", () => {

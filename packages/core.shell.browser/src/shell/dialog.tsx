@@ -34,7 +34,9 @@ export function Dialog({
         {...(description ? {} : { "aria-describedby": undefined })}
         onPointerDownOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => {
-          const first = box.current?.querySelector<HTMLElement>("input, textarea, button[data-primary]");
+          const first = box.current?.querySelector<HTMLElement>(
+            "input, textarea, button[data-primary]",
+          );
           if (first) {
             e.preventDefault();
             first.focus();

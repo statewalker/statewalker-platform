@@ -7,7 +7,13 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 import { commandsOf, defineFragment, provide, toBase64, withServer } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import filesRuntime from "@statewalker/system.files";
-import { FileActionsFor, ReadDocument, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  FileActionsFor,
+  OpenResource,
+  ReadDocument,
+  ReadFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -161,6 +167,33 @@ test("an e-book is read by chapters", async () => {
   expect(read).toMatchObject({ markdown: "# Two\n\nb", sectionCount: 2 });
   await app.run(WriteFile, { uri, text: "x" });
   await expect(app.run(ReadDocument, { uri })).rejects.toThrow(/damaged/);
+}, 60_000);
+
+test("an e-book opens in a reading view: its chapters, or why it can't be read", async () => {
+  const { app } = await pagesApp();
+  const uri = "resource://notes/book.epub";
+  const book = epub({ "a.xhtml": "<h1>One</h1><p>a</p>", "b.xhtml": "<h1>Two</h1><p>b</p>" });
+  await app.run(WriteFile, { uri, base64: toBase64(book) });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = (await app.run(OpenResource, { uri })) as { surfaceId: string };
+  const shown = () => JSON.parse(tab.model(surfaceId)?.book ?? "{}") as Partial<api.Ebook>;
+  await tab.until(() => shown().sections?.length === 2);
+  expect(shown()).toMatchObject({
+    problem: "",
+    sections: [
+      { key: "one", title: "One", level: 1 },
+      { key: "two", title: "Two", level: 1 },
+    ],
+  });
+  await app.run(WriteFile, { uri, text: "x" });
+  await tab.until(() => /can't be read/.test(shown().problem ?? ""));
+}, 60_000);
+
+test("a pasted text's first line is its title once", async () => {
+  const { run, text } = await pagesApp();
+  const folder = "resource://notes";
+  const { uri } = (await run.addText({ text: "Berths\n\nCall them.", folder })) as { uri: string };
+  expect(await text(uri)).toMatch(/\n---\n\n# Berths\n\nCall them\.\n$/);
 }, 60_000);
 
 test("the menus offer a page or a text on a folder, reading again on a file made from a page", async () => {

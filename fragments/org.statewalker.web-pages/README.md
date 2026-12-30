@@ -13,6 +13,10 @@ Turns web pages, pasted text and e-books into documents of a project. A web page
 | `add-text` | Keep text as a file | write | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-folder`, `no-folder`, `empty`, `unavailable` |
 | `read-again` | Read the page again | write | agent, mcp | `not-an-address`, `not-public`, `unreachable`, `refused`, `not-a-page`, `needs-a-browser`, `too-large`, `no-text`, `bad-uri`, `storage-unavailable`, `no-page`, `edited` |
 
+**View types**
+
+`org.statewalker.web-pages/ebook-reader`
+
 **Menu items and keys**
 
 - File: Web Page… (`add-page`); Pasted Text… (`add-text`)
@@ -21,10 +25,15 @@ Turns web pages, pasted text and e-books into documents of a project. A web page
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.web-pages/ebook-reader` | resource | application/epub+zip, ..epub | `editor` |
 | `system.files/file-actions` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.web-pages/page-source` | workspace | any |  |
 | `system.files/markdown` | resource | application/epub+zip, ..epub |  |
+
+**Halves**
+
+- Client half (`client.ts`): the components `EbookReader`.
 
 **Requires**
 
@@ -40,7 +49,7 @@ Turns web pages, pasted text and e-books into documents of a project. A web page
 
 **What is not read**
 
-- An address that is not public (`not-public`): names and numbers of a local network, of the machine itself, or of a cloud's own services, a port other than the web's own, and an address with a password. Every redirect is checked too. On Node and Bun the address a name leads to is checked at the moment of the connection. On workerd and Cloudflare the network itself allows public addresses only; `wrangler dev` sends requests through your computer, so there only the names are checked.
+- An address that is not public (`not-public`): names and numbers of a local network, of the machine itself or of a cloud's own services. An address with a password in it is refused as well (`not-an-address`). Every redirect is checked too. On Node and Bun the address a name leads to is checked at the moment of the connection. On workerd and Cloudflare the network itself allows public addresses only; `wrangler dev` sends requests through your computer, so there only the names are checked.
 - A page that shows its text only once a browser has run its scripts (`needs-a-browser`). The message says to copy the text and paste it.
 - A page that asks to sign in: pages are read without anyone's accounts.
 - More than 8 MB, more than 5 redirects, or an answer that takes over 30 seconds.
@@ -55,6 +64,8 @@ Turns web pages, pasted text and e-books into documents of a project. A web page
 - `.epub` files are documents for `system.files`' `MarkdownAdapter`, so `read-document`, the search and the wikis read them. Chapters follow the book's reading order. A section starts at a heading, or where the table of contents says when the book has no headings.
 - A book protected against copying, one whose archive is damaged, or one with more than two million characters answers as any document that can't be read.
 
+- Opening a book shows it a chapter at a time (`EbookReader`, the client half), with a list of its chapters. A citation opens the book at its chapter, and the view keeps the chapter it was left at. Pictures are left out.
+
 **A source of your own**
 
 - The adapter `PageSource` (`read(address, signal)`) gives the bytes of a page. A fragment that provides it with a higher priority replaces the network: pages read through a real browser, or a company's own network. The adapter answers one request; redirects, sizes and the reading of the text stay here.
@@ -64,6 +75,7 @@ Turns web pages, pasted text and e-books into documents of a project. A web page
 - `@statewalker/system.files` (`FileContent`, `ProjectFiles`, `MarkdownAdapter`, the explorer's menu), `@statewalker/system.workbench` (the dialogs, the notices, the help) and `@statewalker/system.l10n` (`L10n`).
 - `@statewalker/fragment.compare/archive`, which unpacks a book within limits.
 - `@mozilla/readability` on `linkedom` finds the main text of a page; `htmlparser2` reads the HTML of pages and books.
+- `@statewalker/fragment.markdown/render`, which draws a chapter as the Markdown preview draws a text.
 - The network, for web pages. E-books and pasted text need none.
 
 ## Use
@@ -93,7 +105,7 @@ await app.run(AddText, { text: "Call the harbour.", title: "To do", folder });
 await app.run(ReadDocument, { uri: "resource://notes/Moby Dick.epub" }); // its text, by chapter
 ```
 
-An application includes it by listing `org.statewalker.web-pages` in its `Application.fragments`.
+An application includes it by listing `org.statewalker.web-pages` in its `Application.fragments`, and its `src` folder among its stylesheet's sources.
 
 ## Test
 
@@ -102,6 +114,7 @@ An application includes it by listing `org.statewalker.web-pages` in its `Applic
 - `tests/address.test.ts`: which addresses are public, in every way a number can be written.
 - `tests/html.test.ts`: HTML to text: headings, lists, tables, code, links; crafted pages stay within the limits.
 - `tests/epub.test.ts`: the chapters of a book, with and without headings, in both versions of the format; protected and damaged books.
+- `tests/client.test.ts` (jsdom): the reading view: chapters one at a time, a cited chapter, the one it was left at, a book that can't be read.
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`.
 - They run on Node; the readers and the application run on workerd too, and the built package is tested as an archive.
 
@@ -110,6 +123,6 @@ An application includes it by listing `org.statewalker.web-pages` in its `Applic
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.compare`](../org.statewalker.compare), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.compare`](../org.statewalker.compare), [`org.statewalker.markdown`](../org.statewalker.markdown), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/chat`](../../apps/chat).
 <!-- layer:end -->

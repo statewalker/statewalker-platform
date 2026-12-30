@@ -170,4 +170,21 @@ export const ReadAgain = command("read-again", {
   },
 });
 
+/** The e-book reader's component, drawn by the client half (client.ts). */
+export const EBOOK_READER = "EbookReader";
+export interface EbookReaderProps {
+  uri: string;
+  /** What is said of the book (`Ebook`), as JSON: a component's properties are texts. */
+  book?: string;
+}
+export interface Ebook {
+  /** Its sections, in reading order. */
+  sections: readonly { key: string; title: string; level: number }[];
+  /** Why it can't be read; empty when it can. */
+  problem: string;
+  labels: Readonly<Record<string, string>>;
+  /** The file's revision: a new one is read again. */
+  rev: string;
+}
+
 export type PageChanges = Exclude<ResultOf<typeof ReadAgain>, { cancelled: true }>;
