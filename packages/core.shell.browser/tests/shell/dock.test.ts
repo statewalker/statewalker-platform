@@ -5,6 +5,7 @@ import { createDockview, type DockviewApi } from "dockview-react";
 import { beforeEach, expect, it } from "vitest";
 import {
   addBeside,
+  centreHasView,
   columnsTo,
   lastPane,
   opensBehind,
@@ -206,6 +207,13 @@ it("a layout's tab beside a view opened with it goes behind that one, and its co
   columnsTo(api, "ltr");
   expect(api.getPanel("start")?.group.api.width).toBe(250);
   expect(api.getPanel("lead")?.group.api.width).toBe(300);
+});
+
+it("the centre has a view once one that is no editor is there", () => {
+  open("nav");
+  expect(centreHasView(api)).toBe(false);
+  open("n1");
+  expect(centreHasView(api)).toBe(true);
 });
 
 it("a column added later takes its room from the centre: the one at the other side stays as wide", () => {

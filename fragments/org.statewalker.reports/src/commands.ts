@@ -1,7 +1,7 @@
 // The commands of the reports. Each reads and writes as its caller; a report is a job of theirs.
 
 import { type Ctx, command, fail, isFail, type JobInfo, Jobs, Views } from "@statewalker/core.sdk";
-import { GetCollection } from "@statewalker/fragment.collections/api";
+import { ListDocuments } from "@statewalker/fragment.collections/api";
 import { Model } from "@statewalker/system.agents/api";
 import {
   ID,
@@ -16,7 +16,7 @@ import {
   reportsView,
   ShowReports,
 } from "./api.js";
-import { documentsFor, freeFor } from "./make.js";
+import { documentsFor, documentsOf, freeFor, nothingSeen, rightsOf, tableOf } from "./make.js";
 import { allRecipes, allReports, findRecipe, pageFor, reportAt, titleOf } from "./reports.js";
 import { sayIn } from "./texts.js";
 
@@ -35,11 +35,11 @@ async function start(
   asked: Omit<MakeParams, "uri"> & { uri?: string },
 ): Promise<{ job: string; uri: string }> {
   const { collection } = asked;
-  let title: string;
+  let found: Awaited<ReturnType<typeof documentsOf>>;
   try {
-    ({ title } = await ctx.runtime.run(GetCollection, { collection }));
+    found = await documentsOf(ctx, collection);
   } catch (e) {
-    if (isFail(e, GetCollection, "not-found") || isFail(e, GetCollection, "not-a-collection"))
+    if (isFail(e, ListDocuments, "not-found") || isFail(e, ListDocuments, "not-a-collection"))
       return fail(token, "not-found", { collection });
     throw e;
   }
@@ -49,13 +49,21 @@ async function start(
   if (!registry.has(Model.id) || !(await ctx.workspace.requireFor(Model, undefined).ready()))
     return fail(token, "no-model", {});
   const params = { ...asked, uri: asked.uri ?? pageFor(ctx, asked) };
-  params.uri = await freeFor(ctx, params);
+  const table = recipe.shape === "table" ? true : undefined;
+  params.uri = await freeFor(ctx, params, table);
+  // refused now, not after the model was asked
+  const rights = rightsOf(ctx);
+  rights.assert(params.uri, "write");
+  if (table) rights.assert(tableOf(params.uri), "write");
   const running = (await making(ctx)).find((j) => j.resources?.includes(params.uri));
   if (running) return fail(token, "busy", { job: running.id });
-  const { documents } = await documentsFor(ctx, collection, params.uri);
-  if (!documents.length) return fail(token, "nothing", {});
+  const { documents, left } = documentsFor(ctx, found, params.uri);
+  if (!documents.length)
+    return left.notForAll
+      ? fail(token, "not-for-all", { page: params.uri })
+      : fail(token, "nothing", {});
   const say = await sayIn(ctx.workspace);
-  const job = await ctx.get(ReportJobs).start(titleOf(say, recipe, title), params);
+  const job = await ctx.get(ReportJobs).start(titleOf(say, recipe, found.title), params);
   return { job, uri: params.uri };
 }
 
@@ -77,19 +85,18 @@ export const commands = () => [
 
   command(ListReports, async (ctx, { collection }) => {
     const [found, jobs] = await Promise.all([allReports(ctx, collection), making(ctx)]);
-    /** The fingerprint of each collection's documents now, asked once for each page's readers. */
-    const now = new Map<string, Promise<string | undefined>>();
+    // each collection's documents as they are now, looked up once for all its reports
+    const seen = nothingSeen();
+    const now = new Map(
+      [...new Set(found.map((r) => r.collection))].map((collection) => [
+        collection,
+        documentsOf(ctx, collection, seen).catch(() => undefined),
+      ]),
+    );
     const reports = await Promise.all(
       found.map(async ({ uri, title, recipe, collection, made, sources }): Promise<Report> => {
-        const key = `${collection}\n${uri}`;
-        const current =
-          now.get(key) ??
-          documentsFor(ctx, collection, uri).then(
-            (d) => d.sources,
-            () => undefined,
-          );
-        now.set(key, current);
-        const is = await current;
+        const documents = await now.get(collection);
+        const is = documents && documentsFor(ctx, documents, uri).sources;
         const state = is === undefined ? "unknown" : is === sources ? "current" : "outdated";
         return { uri, title, recipe, collection, made, state };
       }),
