@@ -79,6 +79,9 @@ export interface Command extends CommandLabels {
   id: string;
   source: string;
   title?: string;
+  /** The one user it is for (a tool of their own outside server): it is listed for them alone
+   * (`commands`, `commandsFor`), and its `run` refuses anyone else. Everyone's when absent. */
+  only?: string;
   access: CommandAccess;
   expose: readonly string[];
   /** Whether a page's text may have it run, and when (`CommandToken.embed`). */
@@ -161,10 +164,16 @@ export class Registry {
     };
   }
 
-  addCommand(command: Command): void {
+  /** Adds it; returns what takes it out again (a fragment that adds commands while it runs). */
+  addCommand(command: Command): () => void {
     if (this.#commands.has(command.id)) throw new Error(`Command "${command.id}" is taken`);
     this.#commands.set(command.id, command);
     this.revision++;
+    return () => {
+      if (this.#commands.get(command.id) !== command) return;
+      this.#commands.delete(command.id);
+      this.revision++;
+    };
   }
 
   addViewType(type: ViewType & { source: string }): void {
@@ -311,20 +320,26 @@ export class Registry {
   }
 
   /** The commands `principal` may ask for, by id: those of their level and, for their agent, those
-   * exposed to agents. Every command without one (the runtime's own work). What may run is checked
-   * at each call, with their token. */
-  commandsFor(principal?: Pick<Principal, "level" | "agent">): Command[] {
+   * exposed to agents; another user's own (`Command.only`) never. Every command without one (the
+   * runtime's own work). What may run is checked at each call, with their token. */
+  commandsFor(
+    principal?: Pick<Principal, "level" | "agent"> & Partial<Pick<Principal, "user">>,
+  ): Command[] {
     const levels = ["read", "write", "admin"];
     return [...this.#commands.values()].filter(
       (c) =>
         !principal ||
-        (levels.indexOf(c.access) <= levels.indexOf(principal.level) &&
+        ((c.only === undefined || c.only === principal.user) &&
+          levels.indexOf(c.access) <= levels.indexOf(principal.level) &&
           (principal.agent === undefined || c.expose.includes("agent"))),
     );
   }
 
-  commands(): { id: string; source: string; title?: string }[] {
-    return [...this.#commands.values()].map(({ id, source, title }) => ({ id, source, title }));
+  /** Everyone's commands, and those of `user` alone (`Command.only`) when named. */
+  commands(user?: string): { id: string; source: string; title?: string }[] {
+    return [...this.#commands.values()]
+      .filter((c) => c.only === undefined || c.only === user)
+      .map(({ id, source, title }) => ({ id, source, title }));
   }
 
   /** Every provider, in registration order. */

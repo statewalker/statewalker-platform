@@ -15,12 +15,17 @@ import {
   ID,
   ListRuns,
   ListScripts,
+  QueryData,
   ReadRun,
   RunScript,
+  type Schedule,
   type ScriptRun,
   type ScriptRunDetails,
+  type ScriptsVersion,
+  SetSchedule,
+  UseVersion,
 } from "@statewalker/fragment.scripts/api";
-import { WriteFile } from "@statewalker/system.files/api";
+import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { app } from "./build.ts";
 import { RT, scriptsApp } from "./catalog.ts";
 
@@ -60,6 +65,25 @@ export default async (urls: string[]) => ({
     all.push(new Array(1e6).fill(Math.random()));
     await new Promise((r) => setTimeout(r));
   }
+};
+`,
+  "keep.ts": `export default async (n: number, { sql, blobs }: any) => {
+  await sql("create table if not exists kept (n integer check (n > 0), b blob)");
+  await sql.batch([["insert into kept values (?, ?)", n, new Uint8Array([n, 255])]]);
+  await blobs.put("last", "n is " + n);
+  const wrong = await sql.batch([
+    ["insert into kept values (?, null)", 100],
+    ["insert into kept values (?, null)", -1],
+  ]).catch((e: Error) => e.message);
+  const taken = await sql("select * from kv").catch((e: Error) => e.message);
+  const rows = await sql\`select n, b from kept where n > ${0} order by rowid\`;
+  return {
+    wrong,
+    taken,
+    rows: rows.map((r: any) => [r.n, ...r.b]),
+    blob: await (await blobs.get("last")).text(),
+    list: (await blobs.list()).map((b: any) => [b.key, b.size]),
+  };
 };
 `,
   "tick.ts": `export default async () => {
@@ -150,23 +174,69 @@ await runOnHost(app, host, async (run) => {
     assert.equal((await script("wait.ts", "1h")).state, "ok");
   }
 
-  // a restart in the middle of a run, longer than a server waits for its requests to end
+  const keep = async (n: number) => {
+    const { answer, ...rest } = await script("keep.ts", n);
+    assert.ok(answer, JSON.stringify(rest));
+    const { wrong, taken, ...kept } = JSON.parse(answer);
+    assert.match(wrong, /constraint/i);
+    assert.match(taken, /the platform's own/);
+    return kept;
+  };
+  assert.deepEqual(await keep(1), { rows: [[1, 1, 255]], blob: "n is 1", list: [["last", 6]] });
+
+  // a schedule outlives a restart, and the host's alarm runs it with nobody there; then a restart in
+  // the middle of that run, longer than a server waits for its requests to end
   await seconds("60");
-  void script("tick.ts").catch(() => {});
+  const { next } = await command<Schedule>(SetSchedule, { file: "tick.ts", every: "1 minute" });
+  assert.ok(next);
+  await run.restart();
+  // a tab's schedules run while its page is open, which has its runtime awake
+  if (host === "browser") await command(ReadFile, { uri: `${SITE}/tick.ts` });
+  await wait(next - Date.now() + 1500);
+  const ticks = async () =>
+    (await command<{ runs: ScriptRun[] }>(ListRuns, { file: "tick.ts" })).runs;
   let cut: ScriptRun | undefined;
   for (let i = 0; i < 100 && !cut; i++) {
+    // (a connection kept that long may be closed by the host)
+    cut = (await ticks().catch(() => [])).find((r) => r.state === "running");
     await wait(50);
-    const { runs } = await command<{ runs: ScriptRun[] }>(ListRuns, { file: "tick.ts" });
-    cut = runs.find((r) => r.state === "running");
   }
-  assert.ok(cut);
+  assert.ok(cut?.scheduled, "the schedule did not run");
+  assert.ok(cut.started - next < 5000, `it ran ${cut.started - next} ms late`);
+  say(`run by its schedule, ${cut.started - next} ms after it was due`);
   await wait(300);
   await run.restart();
   const after = await command<ScriptRunDetails>(ReadRun, { run: cut.id });
   assert.equal(after.state, "interrupted", JSON.stringify(after));
   assert.ok(after.log.length > 0);
+  // not tried again; the next time was kept before it ran
+  assert.equal((await ticks()).length, 1);
+  const { schedules } = await command<{ schedules: Schedule[] }>(ListScripts);
+  assert.equal(schedules[0]?.next, next + 60_000);
+  await command(SetSchedule, { file: "tick.ts", on: false });
   assert.equal((await command<ScriptRunDetails>(ReadRun, { run: first.id })).answer, first.answer);
   assert.equal((await script("wait.ts", "1h")).answer, "3600000");
+  // the data outlives a restart and a new version of the scripts
+  const { version } = await command<{ version: string }>(ListScripts);
+  await command(WriteFile, {
+    uri: `${SITE}/keep.ts`,
+    text: `${SOURCES["keep.ts"]}console.log("newer");\n`,
+  });
+  await command(Build, { project: "tools" });
+  assert.notEqual((await command<{ version: string }>(ListScripts)).version, version);
+  // back to the version before, by one command
+  assert.equal((await command<ScriptsVersion>(UseVersion, { version })).id, version);
+  assert.equal((await script("wait.ts", "1h")).version, version);
+  await command(UseVersion);
+  assert.notEqual((await script("wait.ts", "1h")).version, version);
+  const two = [
+    [1, 1, 255],
+    [2, 2, 255],
+  ];
+  assert.deepEqual(await keep(2), { rows: two, blob: "n is 2", list: [["last", 6]] });
+  const { rows } = await command<{ rows: unknown }>(QueryData, { sql: "select n from kept" });
+  assert.deepEqual(rows, [{ n: 1 }, { n: 2 }]);
+  say("rows and a blob kept over a restart and a new version");
   say(`cut off by a restart: ${after.state}, ${after.log.length} lines of its log kept`);
 });
 console.log("\nOK");

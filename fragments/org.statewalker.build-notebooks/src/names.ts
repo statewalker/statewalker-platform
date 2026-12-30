@@ -1,6 +1,8 @@
 // What a source of a site of notebooks is, by its name, and where what it makes goes. No compiler
 // here: the runtime half reads it.
 
+import type { Cdn } from "./api.js";
+
 /** Whether a source is a Markdown file, and so a notebook. */
 export const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
 
@@ -61,15 +63,65 @@ export function sourcesOf(path: string): string[] {
   return base ? [path, ...["ts", "tsx", "mts", "jsx"].map((e) => `${base[1]}.${e}`)] : [path];
 }
 
+/** Where the packages of a site are in it. */
+export const PACKAGES = "_npm";
+
+const ENDING = /\.(?:js|css|wasm|json|csv|woff2|png|svg|gif)$/i;
+/** A part of an address as a name of a file: what can't be in one is `~` and its code. */
+const named = (part: string) => {
+  let text = part;
+  try {
+    // some hosts escape "^", some do not
+    text = decodeURIComponent(part);
+  } catch {
+    // a "%" that escapes nothing
+  }
+  return text.replace(
+    /[^\w@.-]/gu,
+    (c) => `~${(c.codePointAt(0) as number).toString(16).padStart(2, "0")}`,
+  );
+};
+
+/** The path in the site of the CDN's file `url`: by its address, so that a page names it before it
+ * is fetched. Two addresses never have one path, and none is the folder of another ("sql.js" and
+ * "sql.js/dist/a.wasm"): a file ends as what it is (with no ending, a module), a folder does not. */
+export function packagePath(url: string): string {
+  const { host, pathname, search } = new URL(url);
+  const parts = pathname.split("/").slice(1);
+  const last = parts.pop() ?? "";
+  const [ending = ".js"] = ENDING.exec(last) ?? [];
+  const file = named(last) + named(search);
+  return [
+    PACKAGES,
+    ...[host, ...parts].map((part) => named(part) + (ENDING.test(part) ? "~" : "")),
+    // "a" is a.js, so "a.js" is not
+    search || /\.js$/i.test(ending) ? `${file}${ending}` : file,
+  ].join("/");
+}
+
+/** The address of the package that an import names; undefined for a file of the project. */
+export function addressOf(specifier: string, cdn: string): string | undefined {
+  if (isLocal(specifier)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(specifier) && !specifier.startsWith("npm:")) return specifier;
+  return `${cdn}${specifier.replace(/^npm:/, "")}`;
+}
+
+/** Whether the site has the file at `url` itself. */
+export const isCarried = (url: string, { origin }: Pick<Cdn, "origin">) =>
+  !!origin && url.startsWith(`${origin}/`);
+
+/** How a file at `from` of the site names the one at `url`. */
+export const placed = (from: string, url: string, at: Pick<Cdn, "origin">): string =>
+  isCarried(url, at) ? relativeTo(from, packagePath(url)) : url;
+
 /** How a built page or module at `from` imports what its source imports as `specifier`. */
-export function builtSpecifier(from: string, specifier: string, cdn: string): string {
+export function builtSpecifier(from: string, specifier: string, at: Cdn): string {
   if (isLocal(specifier)) {
     const path = localPath(from, specifier);
     if (path === undefined) return specifier;
     return relativeTo(from, isCode(path) ? modulePath(path) : path);
   }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(specifier) && !specifier.startsWith("npm:")) return specifier;
-  return `${cdn}${specifier.replace(/^npm:/, "")}`;
+  return placed(from, addressOf(specifier, at.cdn) ?? specifier, at);
 }
 
 /** The files of the project that `code` imports, as its text says it: for code that does not

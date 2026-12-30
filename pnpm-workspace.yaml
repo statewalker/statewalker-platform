@@ -7,8 +7,9 @@ packages:
 
 catalog:
   # Scripts (fragments/org.statewalker.scripts): counting the steps of a script where the host can't end
-  # it, and the place in the source of an error thrown in a bundle.
+  # it, the place in the source of an error thrown in a bundle, and when a cron expression comes.
   acorn: ^8.19.2
+  croner: ^11.2.1
   "@jridgewell/trace-mapping": ^0.3.31
   "@changesets/cli": "^3.2.0"
   # The fragment declaration API (statewalker/statewalker-root#1004): contracts written in Valibot (or
@@ -194,8 +195,8 @@ catalog:
   # The agent harness (statewalker/statewalker-root#926, #940): statewalker-ai's Durable Objects,
   # bound in the application's Worker by system.agents, with the scripted model for its tests. Flue
   # and pi-ai are pinned as statewalker-ai pins them (ai-flue, ai-environment).
-  "@statewalker/ai-host-do": ^0.7.1
-  "@statewalker/ai-environment": ^0.5.1
+  "@statewalker/ai-host-do": ^0.9.0
+  "@statewalker/ai-environment": ^0.6.0
   "@flue/runtime": 2.3.0
   "@earendil-works/pi-ai": ~1.4.0
   "@statewalker/webrun-files-sqlite": ^0.13.1

@@ -32,6 +32,7 @@
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
+    "@statewalker/fragment.mcp-servers": "workspace:^",
     "@statewalker/fragment.ocr": "workspace:^",
     "@statewalker/fragment.office": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
