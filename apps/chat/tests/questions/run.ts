@@ -7,14 +7,19 @@
 //                                               the wiki's answers and a chat's, by a real model (`MODEL`,
 //                                               `MODEL_KEY`), each compared with the words it should hold
 //
-// `ONLY=<text>` asks only the questions of that kind, or with that text, and `EACH=1` one of each kind. `OUT=<file>` keeps every answer as JSON.
+//   MODEL_ENDPOINT=http://…/v1 node tests/questions/run.ts rewrite reorder
+//                                               a search whose question a model puts in other words, or
+//                                               whose results it orders, before they are cut
+//
+// `ONLY=<text>` asks only the questions of that kind, or with that text, and `EACH=1` one of each kind.
+// `OUT=<file>` keeps every answer as JSON.
 // The search by meaning takes part when the model was shipped (`pnpm model`).
 
 import { writeFile } from "node:fs/promises";
 import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
-import { GetBlock, Search } from "@statewalker/fragment.search/api";
+import { Search } from "@statewalker/fragment.search/api";
 import { Ask } from "@statewalker/fragment.wiki/api";
-import { ReadDocument } from "@statewalker/system.files/api";
+import { passage, shares } from "../../../../fragments/org.statewalker.search/src/passages.ts";
 import { notingModel } from "./model.ts";
 import { QUESTIONS, type Question } from "./questions.ts";
 import { answered, found, type Json, type Run, tokens, useModel, withFiles } from "./set.ts";
@@ -42,26 +47,6 @@ const searched =
   async (run, { ask }) =>
     given(await run(Search, { query: ask, ...args }));
 
-/** The sections beside the first five places found, read too. */
-const beside: Way = async (run, { ask }) => {
-  const first = given(await run(Search, { query: ask, size: 8000 }));
-  const { results } = await run(Search, { query: ask, size: 8000 });
-  const seen = new Set(results.map((r: Json) => `${r.uri} ${r.key}`));
-  for (const { uri, key } of results.slice(0, 5)) {
-    const { sections } = await run(ReadDocument, { uri, section: key });
-    const at = sections.findIndex((s: Json) => s.key === key);
-    for (const s of [sections[at - 1], sections[at + 1]]) {
-      if (!s || seen.has(`${uri} ${s.key}`)) continue;
-      seen.add(`${uri} ${s.key}`);
-      const { read, tokens } = given(await run(GetBlock, { uri, key: s.key }));
-      first.read += read;
-      first.tokens += tokens;
-      first.requests++;
-    }
-  }
-  return first;
-};
-
 const SEARCHES: Record<string, Way> = {
   "10 places, snippets": searched({}),
   "10 places, whole texts": searched({ text: true }),
@@ -69,7 +54,73 @@ const SEARCHES: Record<string, Way> = {
   "10 places, 8,000 characters": searched({ size: 8000 }),
   "20 places, 8,000 characters": searched({ limit: 20, size: 8000 }),
   "20 places, 12,000 characters": searched({ limit: 20, size: 12_000 }),
-  "10 places, 8,000 characters, and the sections beside": beside,
+};
+
+/** What the model at MODEL_ENDPOINT says to one message. */
+async function told(content: string): Promise<string> {
+  const answer = await fetch(`${process.env.MODEL_ENDPOINT}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${process.env.MODEL_KEY ?? ""}`,
+    },
+    body: JSON.stringify({
+      model: process.env.MODEL ?? "any",
+      max_tokens: 200,
+      messages: [{ role: "user", content }],
+    }),
+  });
+  if (!answer.ok) throw new Error(`The model: ${answer.status}`);
+  return ((await answer.json()) as Json).choices[0].message.content ?? "";
+}
+/** `results` with their texts in `size` characters, as the search cuts them. */
+const cut = (results: Json[], size: number, query: string) => {
+  const share = shares(
+    results.map((r) => r.text.length),
+    size,
+  );
+  return results.map((r) => ({ ...r, text: passage(r.text, share, query) }));
+};
+/** Many lists in one order (reciprocal rank fusion). */
+const fused = (lists: Json[][]): Json[] => {
+  const all = new Map<string, { hit: Json; score: number }>();
+  for (const list of lists)
+    for (const [i, hit] of list.entries()) {
+      const id = `${hit.uri} ${hit.key}`;
+      const one = all.get(id) ?? { hit, score: 0 };
+      one.score += 1 / (60 + i);
+      all.set(id, one);
+    }
+  return [...all.values()].sort((a, b) => b.score - a.score).map(({ hit }) => hit);
+};
+/** What a prompt and the texts then read cost. */
+const priced = (prompt: string, results: Json[]): Tried => {
+  const read = given({ results });
+  return { ...read, tokens: read.tokens + tokens(prompt), requests: 2 };
+};
+
+const WITH_MODEL: Record<string, Way> = {
+  rewrite: async (run, { ask }) => {
+    const prompt = `Someone looks in the files of an office for the answer to this question:\n${ask}\nWrite three short searches, one on each line and nothing else: the main words, the words that the files would use instead, and the main words in the other language (English or French).`;
+    const others = (await told(prompt))
+      .split("\n")
+      .map((l) => l.replace(/^[\s\d.)*-]+/, "").trim());
+    const lists: Json[][] = [];
+    for (const query of [ask, ...others.filter(Boolean).slice(0, 3)])
+      lists.push((await run(Search, { query, limit: 20, text: true })).results);
+    return priced(prompt, cut(fused(lists).slice(0, 20), 12_000, [ask, ...others].join(" ")));
+  },
+  reorder: async (run, { ask }) => {
+    const { results } = await run(Search, { query: ask, limit: 20, text: true });
+    const list = cut(results, 6000, ask).map(
+      (r, i) => `[${i + 1}] ${r.path}, ${r.title}: ${r.text.replace(/\s+/g, " ")}`,
+    );
+    const prompt = `${list.join("\n")}\n\nQuestion: ${ask}\nWhich of these texts answer the question? Write the numbers of at most eight, the best first, separated by commas, and nothing else.`;
+    const best = ((await told(prompt)).match(/\d+/g) ?? [])
+      .map((n) => results[Number(n) - 1])
+      .filter(Boolean);
+    return priced(prompt, cut([...new Set([...best, ...results])].slice(0, 8), 8000, ask));
+  },
 };
 
 const only = process.env.ONLY;
@@ -111,7 +162,8 @@ async function report(name: string, way: Way, run: Run) {
 
 const asked = process.argv.slice(2);
 const to = process.env.MODEL_ENDPOINT;
-if (asked.includes("chat") && !to) throw new Error("A chat needs a model: MODEL_ENDPOINT");
+if (["chat", "rewrite", "reorder"].some((way) => asked.includes(way)) && !to)
+  throw new Error("This way needs a model: MODEL_ENDPOINT");
 const model = await notingModel(to, process.env.MODEL_KEY);
 /** What the model was given while `work` ran. */
 const noting =
@@ -140,7 +192,7 @@ await withFiles(async (run) => {
   console.log(`| Way | Found | ${kinds.join(" | ")} | Tokens | Requests | Answers right |`);
   console.log(`| --- |${" --- |".repeat(kinds.length + 4)}`);
   const ways = asked.length
-    ? Object.entries(ANSWERS).filter(([name]) => asked.includes(name))
+    ? Object.entries({ ...ANSWERS, ...WITH_MODEL }).filter(([name]) => asked.includes(name))
     : [...Object.entries(SEARCHES), ["what `ask` reads", ANSWERS.ask as Way] as const];
   for (const [name, way] of ways) await report(name, way, run);
 });

@@ -112,6 +112,24 @@ These run on Node (the in-process host) in the `ci` job. `node scripts/run.ts br
 and the chats. Its own fragments are also tested through their commands on test applications of
 their own: `fragments/org.statewalker.chat` and `fragments/org.statewalker.wiki`, `tests/`.
 
+### How well it answers
+
+`tests/questions/` measures how well the application finds what answers a question, and what that costs.
+`files/` holds 44 files that never change: notes, tables, Word, Excel and PDF documents, manuals and
+code, in English and French. `questions.ts` asks 40 questions about them, each with the sections that
+answer it and the words a right answer holds.
+
+```sh
+pnpm model                                    # once: the search by meaning takes part
+node tests/questions/run.ts                   # the search alone, no model, about a minute
+MODEL_ENDPOINT=http://127.0.0.1:8790/v1 node tests/questions/run.ts ask chat   # with a real model
+```
+
+It prints a table: the share of the needed sections that were found, for each kind of question, the
+tokens read, the requests made and, with a model, how many answers were right. Any OpenAI-compatible
+endpoint will do, such as the one below. Run it before and after a change to the search, the wiki's
+`ask` or what an agent is told. It is no test of the suite: a change is judged by the two tables.
+
 ### With the Claude CLI as the model
 
 `ai-claude-cli`, a package of [statewalker-ai](https://github.com/statewalker/statewalker-ai/tree/main/packages/ai-claude-cli),
