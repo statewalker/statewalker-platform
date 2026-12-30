@@ -41,6 +41,7 @@
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.peershare": "workspace:^",
     "@statewalker/fragment.preview": "workspace:^",
+    "@statewalker/fragment.scripts": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.typescript": "workspace:^",
     "@statewalker/system.agents": "workspace:^",

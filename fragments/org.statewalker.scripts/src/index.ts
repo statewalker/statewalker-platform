@@ -1,0 +1,85 @@
+// The scripts fragment (statewalker/statewalker-root#1143): the TypeScript files of a project that
+// run on the platform. Its runtime half: the nature "Scripts" and its builder for
+// org.statewalker.build, the gateway to the instance of the server part that holds a project's
+// scripts, the commands and the Scripts view. The host pairs it with its server part (`./server`).
+
+import {
+  adapter,
+  defineFragment,
+  provide,
+  setting,
+  settingsGroup,
+  Views,
+} from "@statewalker/core.sdk";
+import { Build, Builder } from "@statewalker/fragment.build/api";
+import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
+import { Nature, ProjectFiles } from "@statewalker/system.files/api";
+import { L10n } from "@statewalker/system.l10n/api";
+import { DEFAULT_SECONDS, ID, SCRIPTS_PANEL, Scripts, type ScriptsApi } from "./api.js";
+import { commands } from "./commands.js";
+import { pipeline } from "./pipeline.js";
+import { Building, type BuildingApi, projectKey } from "./scripts.js";
+import type { server } from "./server.js";
+import { counting, views } from "./views.js";
+
+/** Its builder and its nature, as data on their providers: a catalog reads them with no link and
+ * nothing created. */
+const BUILDER = { id: ID, title: "Scripts", version: "1" };
+const NATURE = { id: ID, title: "Scripts", fragments: ["org.statewalker.build", ID] };
+
+const TIMES = [
+  { value: "10", label: "10 s" },
+  { value: String(DEFAULT_SECONDS), label: "1 min" },
+  { value: "300", label: "5 min" },
+];
+
+export default defineFragment({
+  id: ID,
+  title: "Scripts",
+  requires: [Build, L10n, Nature, ProjectFiles, Views],
+  bindings: { loader: true },
+  client: { source: "../client/client.tsx", components: [SCRIPTS_PANEL] },
+  // the project's files, while its server part bundles them
+  answer: answerLent,
+  settings: { seconds: String(DEFAULT_SECONDS) },
+  start: ({ workspace }, f) => counting(workspace, (hear) => f.on(hear)),
+  contributes: [
+    adapter<ScriptsApi, typeof server>(Scripts, (f) => ({
+      of: async (uri) => f.instance(await projectKey(uri)).server,
+    })),
+    // a build is the runtime's own work
+    adapter<BuildingApi, typeof server>(Building, (f) => {
+      const runtime = f.asRuntime();
+      return {
+        storage: instanceStorage(runtime),
+        build: (uri) => async (files, scripts) => {
+          const { server } = runtime.instance(await projectKey(uri));
+          return lend(files, (token) => server.build(uri, token, scripts));
+        },
+      };
+    }),
+    provide(Builder, {
+      level: "workspace",
+      facts: BUILDER,
+      create: (workspace) => {
+        const { storage, build } = workspace.requireFor(Building, undefined);
+        return {
+          ...BUILDER,
+          storage,
+          pipeline: (target) => pipeline(target, build(target.project.uri)),
+        };
+      },
+    }),
+    provide(Nature, { level: "workspace", facts: NATURE, create: () => NATURE }),
+    ...commands(),
+    ...views(),
+    settingsGroup({ id: "scripts", title: "Scripts", icon: "square-terminal", order: 52 }),
+    setting({
+      key: "seconds",
+      group: "scripts",
+      title: "Longest run of a script",
+      type: "choice",
+      choices: TIMES,
+    }),
+  ],
+});

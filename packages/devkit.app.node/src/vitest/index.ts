@@ -110,8 +110,8 @@ async function workerdProject(
           ),
           workflows: { WORKFLOW: { name: "test-workflow", className: "TestWorkflow" } },
           workerLoaders: { LOADER: {} },
-          // a test imports a WebAssembly file as a Worker does: compiled
-          modulesRules: [{ type: "CompiledWasm", include: ["**/*.wasm"] }],
+          // a test imports a WebAssembly file as a Worker does, compiled, also as `x.wasm?module`
+          modulesRules: [{ type: "CompiledWasm", include: ["**/*.wasm", "**/*.wasm?module"] }],
         },
       } as Parameters<typeof cloudflareTest>[0]),
     ],

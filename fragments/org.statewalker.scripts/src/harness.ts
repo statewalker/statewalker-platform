@@ -1,0 +1,143 @@
+// The main module of the Worker a script runs in, as source: the Worker Loader takes text. It
+// imports a script's file within the call, never before (a script may use what a call brings while
+// its module loads), sends what the script writes to the console to the host as it comes, and turns
+// the answer and a thrown error into plain text.
+
+import { MAX_ANSWER, MAX_LINE, MAX_LINES } from "./api.js";
+import { STEPS_MODULE } from "./steps.js";
+
+export const HARNESS_MODULE = "harness.js";
+/** The bundle's module: `scripts`, by file, each a function importing it. */
+export const SCRIPTS_MODULE = "scripts.js";
+
+/** The bundle, telling its places: a stack names it also where a module has no name of its own (a
+ * tab's have blob: URLs), and `placed`, a stack and the line it is from, tells how many lines the
+ * host put before it. */
+export const located = (code: string): string =>
+  `${code}\nexport const placed = { stack: new Error().stack, line: ${code.split("\n").length + 1} };\n//# sourceURL=${SCRIPTS_MODULE}\n`;
+
+/** What a run answers its host. */
+export interface Outcome {
+  /** The answer as JSON; absent for none. */
+  answer?: string;
+  error?: {
+    name?: string;
+    message: string;
+    stack?: string;
+    placed?: { stack?: string; line: number };
+  };
+}
+
+/** What a run may call of its host. */
+export interface RunCalls {
+  /** What it wrote, and how many lines past `MAX_LINES` it left out. */
+  log(lines: { at: number; level: string; text: string }[], dropped: number): Promise<void>;
+}
+
+/** The entrypoint's methods. */
+export interface Harness {
+  run(file: string, input: string | undefined, calls: RunCalls): Promise<Outcome>;
+  /** Ends a run given up, where its steps are counted: its next step throws, and so does each
+   * after it. */
+  end(): Promise<void>;
+}
+
+/** The most of an error's stack that is kept, in characters. */
+export const MAX_STACK = 20_000;
+
+/** `counted`: the bundle counts its steps, anew for each run. */
+export const harness = (
+  counted: boolean,
+): string => `import { WorkerEntrypoint } from "cloudflare:workers";
+${counted ? `import { end, reset } from "./${STEPS_MODULE}";` : "const reset = () => {}, end = reset;"}
+const short = (text, max) => (text.length > max ? text.slice(0, max) + "…" : text);
+const plain = (key, value) =>
+  typeof value === "bigint" ? String(value)
+  : value instanceof Error ? { name: value.name, message: value.message }
+  : value instanceof Map ? Object.fromEntries(value)
+  : value instanceof Set ? [...value]
+  : ArrayBuffer.isView(value) || value instanceof ArrayBuffer ? value.byteLength + " bytes"
+  : value;
+const text = (value) => {
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.stack || String(value);
+  try {
+    return JSON.stringify(value, plain) ?? String(value);
+  } catch {
+    return String(value);
+  }
+};
+/** The run the console writes to: a Worker has one at a time. */
+let write = () => {};
+for (const [method, level] of Object.entries({ log: "info", info: "info", debug: "debug", trace: "debug", dir: "info", warn: "warn", error: "error" }))
+  console[method] = (...values) => write(level, values.map(text).join(" "));
+const answerOf = async (value) => {
+  if (value === undefined) return {};
+  if (value instanceof Response)
+    value = { status: value.status, headers: Object.fromEntries(value.headers), body: await value.text() };
+  const answer = JSON.stringify(value, plain);
+  if (answer === undefined) return { answer: JSON.stringify(String(value)) };
+  if (answer.length > ${MAX_ANSWER})
+    throw new Error("The answer is too long: " + answer.length + " characters, at most ${MAX_ANSWER}");
+  return { answer };
+};
+/** An error as plain text: its message, and the frames of its stack without it. */
+const errorOf = (e, placed) => {
+  const { name, message, stack } = e instanceof Error ? e : { message: text(e) };
+  const said = String(message);
+  const frames = String(stack ?? "");
+  const at = said ? frames.indexOf(said) : -1;
+  return {
+    ...(name !== undefined && { name: short(String(name), 200) }),
+    message: short(said, ${MAX_LINE}),
+    ...(frames && { stack: short(at < 0 ? frames : frames.slice(at + said.length), ${MAX_STACK}) }),
+    placed,
+  };
+};
+export default class extends WorkerEntrypoint {
+  end() {
+    end();
+  }
+  async run(file, input, calls) {
+    reset();
+    const lines = [];
+    let written = 0;
+    let dropped = 0;
+    let sending;
+    // what the host did not take is lost, and the run goes on
+    const tell = async (some, more) => {
+      try {
+        await calls.log(some, more);
+      } catch {}
+    };
+    const send = async () => {
+      while (lines.length || dropped) {
+        const more = dropped;
+        dropped = 0;
+        await tell(lines.splice(0), more);
+      }
+      sending = undefined;
+    };
+    write = (level, line) => {
+      if (written++ < ${MAX_LINES}) lines.push({ at: Date.now(), level, text: short(line, ${MAX_LINE}) });
+      else dropped++;
+      sending ??= send();
+    };
+    let outcome;
+    let placed;
+    try {
+      const { scripts, placed: at } = await import("./${SCRIPTS_MODULE}");
+      placed = at;
+      const { default: script } = await scripts[file]();
+      if (typeof script !== "function") throw new Error("The default export of " + file + " is not a function");
+      outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input)));
+    } catch (e) {
+      outcome = { error: errorOf(e, placed) };
+    }
+    // the log is whole before the run ends
+    while (sending) await sending;
+    write = () => {};
+    return outcome;
+  }
+}
+`;

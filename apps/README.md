@@ -8,7 +8,9 @@ panels, dialogs, notifications and settings. A folder holds only:
   initial layout) and `catalog.ts` (what its hosts can run: the application, its fragments and
   those it offers to add, their language sidecars);
 - its hosts: `src/hosts/entry-*.ts` (the Worker for workerd and Cloudflare, CellB on Node, CellB in
-  a tab), `src/hosts/backends.ts` when it enables storage backends of its own, `wrangler.jsonc`;
+  a tab), `src/hosts/backends.ts` when it enables storage backends of its own,
+  `src/hosts/<fragment id>.ts` when a fragment's server part needs something of its host,
+  `wrangler.jsonc`;
 - its page: `web/` (`index.html`, `main.tsx` calling `startPage` from
   `@statewalker/core.shell.browser`, `styles.css` importing that package's styles, and
   `cellb-host.ts`);

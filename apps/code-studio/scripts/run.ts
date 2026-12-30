@@ -265,6 +265,42 @@ const inUse = async (page: Page) => {
   await page.waitForTimeout(2000);
 };
 
+/** A project of scripts, one of them open beside the Scripts view on its runs. */
+const scripts = async (page: Page) => {
+  const run = (id: string, args: object): Promise<Json> =>
+    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+      RT,
+      id,
+      args,
+    ] as const);
+  const project = "resource://notes/tools";
+  const files = {
+    ".project/manifest.json": '{ "name": "tools", "natures": ["org.statewalker.scripts"] }\n',
+    "greet.ts": `interface Input {
+  names: string[];
+}
+
+export default ({ names }: Input) => {
+  console.log("Greeting", names.length, "people");
+  if (!names.length) throw new Error("Nobody to greet");
+  return names.map((name) => \`Hello, \${name}!\`);
+};
+`,
+    "roll.ts": "export default (sides = 6) => 1 + Math.floor(Math.random() * sides);\n",
+  };
+  for (const [path, text] of Object.entries(files))
+    await run("system.files/write", { uri: `${project}/${path}`, text });
+  await run("org.statewalker.build/build", { project: "tools" });
+  await run("system.files/open", { uri: `${project}/greet.ts` });
+  const greet = (names: string[]) =>
+    run("org.statewalker.scripts/run", { project: "tools", file: "greet.ts", input: { names } });
+  await greet(["Alice", "Bob"]);
+  await greet([]);
+  await run("org.statewalker.scripts/show", { project: "tools", file: "greet.ts" });
+  await page.locator('[data-panel^="scripts"]').getByText("Nobody to greet").first().waitFor();
+  await page.waitForTimeout(1000);
+};
+
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if (command === "serve") await serve(app, kind, Number(port));
 else if (command === "browser" || command === "node") {
@@ -351,6 +387,8 @@ else if (command === "browser" || command === "node") {
     },
     // at phone width: one view at a time
     { name: "4-phone", viewport: { width: 390, height: 800 } },
+    // a project of scripts: one run with its log and its answer, then one that failed at a line
+    { name: "6-scripts", act: scripts },
   ];
   await pageScreenshots(
     app,

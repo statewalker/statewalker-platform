@@ -1,0 +1,276 @@
+// The scripts fragment's public contract (statewalker/statewalker-root#1143, #1147): TypeScript files
+// of a project that run on the platform. A project of the nature "Scripts" is built as its files
+// change; a file with a default export is a script, and running it calls that function in a Worker of
+// its own with the input given. Each run is kept: its answer, its log, its error with the place in
+// the source.
+
+import type { Failed } from "@statewalker/core.sdk";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+
+export const ID = "org.statewalker.scripts";
+const { command, adapter, change, viewObject } = declare(ID);
+
+/** How long a run may take when the setting says nothing, in seconds. */
+export const DEFAULT_SECONDS = 60;
+/** The lines of one run's log that are kept; the others are counted. */
+export const MAX_LINES = 1000;
+/** The longest line of a log and the longest answer that are kept, in characters. */
+export const MAX_LINE = 4000;
+export const MAX_ANSWER = 200_000;
+/** How long runs are kept, in days, and how many versions of a project's scripts. */
+export const KEPT_DAYS = 10;
+export const KEPT_VERSIONS = 20;
+/** The most runs `ListRuns` answers. */
+export const MAX_RUNS = 200;
+
+const Count = s.integer({ minimum: 0 });
+
+/** Whether scripts run on this host: `off`, a server where they could read its files and its
+ * environment, until its operator turns them on; `none`, a host that loads no Worker (plain Node). */
+const HostSchema = s.enum(["on", "off", "none"]);
+export type ScriptsHost = Infer<typeof HostSchema>;
+
+/** Where a run stands: `interrupted`, the host stopped while it ran. */
+const StateSchema = s.enum(["running", "ok", "failed", "stopped", "interrupted"]);
+export type RunState = Infer<typeof StateSchema>;
+
+const ErrorSchema = s.object({
+  message: s.string(),
+  /** Where it was thrown, when it is a file of the project: its path, line and column from 1. */
+  path: s.optional(s.string()),
+  line: s.optional(s.number()),
+  column: s.optional(s.number()),
+  /** The calls that led there, with their places in the source. */
+  stack: s.optional(s.string()),
+});
+export type RunError = Infer<typeof ErrorSchema>;
+
+const runFields = {
+  id: s.string({ description: "The run's id" }),
+  file: s.string({ description: "The script, a path in its project" }),
+  /** The version of the project's scripts that ran. */
+  version: s.string(),
+  state: StateSchema,
+  /** When it started and ended (ms). */
+  started: s.number(),
+  ended: s.optional(s.number()),
+  /** Who ran it. */
+  by: s.optional(s.string()),
+  error: s.optional(ErrorSchema),
+};
+const RunSchema = s.object(runFields);
+/** A run as a list shows it. */
+export type ScriptRun = Infer<typeof RunSchema>;
+
+const LineSchema = s.object({
+  at: s.number(),
+  level: s.enum(["debug", "info", "warn", "error"]),
+  text: s.string(),
+});
+export type LogLine = Infer<typeof LineSchema>;
+
+const RunDetailsSchema = s.object({
+  ...runFields,
+  /** What it was given and what it answered, as JSON; absent for nothing. */
+  input: s.optional(s.string()),
+  answer: s.optional(s.string()),
+  log: s.array(LineSchema),
+  /** How many lines its log had beyond those kept. */
+  dropped: Count,
+});
+/** A run whole: its input, its answer and its log. */
+export type ScriptRunDetails = Infer<typeof RunDetailsSchema>;
+
+const ScriptSchema = s.object({
+  file: s.string({ description: "A path in the project" }),
+  uri: s.string(),
+  last: s.optional(RunSchema),
+});
+export type Script = Infer<typeof ScriptSchema>;
+
+const project = s.optional(
+  s.string({
+    minLength: 1,
+    maxLength: 2048,
+    description:
+      "A project's name or its folder's URI (resource://…); by default the one the caller works in",
+  }),
+);
+const file = s.string({
+  minLength: 1,
+  maxLength: 1024,
+  description: 'The script, a path in its project ("digest.ts")',
+});
+const run = s.string({ minLength: 1, maxLength: 100, description: "The run's id" });
+
+/** A project the caller does not see, or that does not exist, or that has no scripts to run. */
+const notFound = s.object({ project: s.string() }, { description: 'No project "{project}"' });
+const noRun = s.object({ run: s.string() }, { description: 'No run "{run}"' });
+
+/** The scripts of a project, each with its last run, and whether they run on this host. */
+export const ListScripts = command("list", {
+  title: "Scripts: List",
+  description: "Lists the scripts of a project, each with its last run.",
+  categories: ["Scripts"],
+  tags: ["scripts.inspect"],
+  access: "read",
+  input: { project },
+  output: s.object({
+    project: s.string({ description: "The project's folder" }),
+    name: s.string(),
+    host: HostSchema,
+    /** The version in use; absent before the first good build. */
+    version: s.optional(s.string()),
+    /** When it was built (ms). */
+    built: s.optional(s.number()),
+    scripts: s.array(ScriptSchema),
+  }),
+  errors: { "not-found": notFound },
+});
+
+/** Runs a script of the version in use with `input`, and waits for its end. */
+export const RunScript = command("run", {
+  title: "Scripts: Run",
+  description:
+    "Runs a script of a project with the input given, and answers its result, its log and its error.",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: {
+    project,
+    file,
+    input: s.optional(s.unknown({ description: "What the script is given" })),
+  },
+  output: RunDetailsSchema,
+  errors: {
+    "not-found": notFound,
+    "not-built": s.object(
+      { project: s.string() },
+      { description: 'The scripts of "{project}" are not built yet: see Problems' },
+    ),
+    "no-script": s.object(
+      { file: s.string() },
+      { description: 'No script "{file}": a script is a file with a default export' },
+    ),
+    off: s.object(
+      {},
+      {
+        description:
+          "Scripts are off on this server, because here they could read its files and its environment. Its operator turns them on",
+      },
+    ),
+    none: s.object({}, { description: "Scripts do not run on this host: it loads no Worker" }),
+  },
+});
+
+/** Runs the script in front of the caller, with no input, and shows it. */
+export const RunFile = command("run-file", {
+  title: "Run Script",
+  access: "write",
+  input: { uri: s.optional(s.string({ description: "The file; by default the one in front" })) },
+  output: s.object({ surfaceId: s.string() }),
+  errors: {
+    "no-script": s.object(
+      { file: s.string() },
+      { description: 'No script "{file}": a script is a file with a default export' },
+    ),
+  },
+});
+
+/** The runs of a project's scripts, or of one, the last first. */
+export const ListRuns = command("runs", {
+  title: "Scripts: Runs",
+  description: "Lists the runs of a project's scripts, the last first.",
+  categories: ["Scripts"],
+  tags: ["scripts.inspect"],
+  access: "read",
+  input: {
+    project,
+    file: s.optional(file),
+    limit: s.optional(
+      s.integer({ minimum: 1, maximum: MAX_RUNS, description: `At most ${MAX_RUNS} (50)` }),
+    ),
+  },
+  output: s.object({ runs: s.array(RunSchema) }),
+  errors: { "not-found": notFound },
+});
+
+/** A run with its input, its answer and its log. */
+export const ReadRun = command("read-run", {
+  title: "Scripts: Read a Run",
+  description: "Reads a run of a script: its input, its answer, its log and its error.",
+  categories: ["Scripts"],
+  tags: ["scripts.inspect"],
+  access: "read",
+  input: { project, run },
+  output: RunDetailsSchema,
+  errors: { "not-found": notFound, "no-run": noRun },
+});
+
+/** Stops a run; one that has ended stays as it is. */
+export const StopRun = command("stop", {
+  title: "Scripts: Stop",
+  description: "Stops a run of a script.",
+  categories: ["Scripts"],
+  tags: ["scripts.run"],
+  access: "write",
+  input: { project, run },
+  output: RunDetailsSchema,
+  errors: { "not-found": notFound, "no-run": noRun },
+});
+
+/** Opens the caller's Scripts view, on a script when `file` is given. */
+export const ShowScripts = command("show", {
+  title: "Scripts",
+  access: "read",
+  input: { project, file: s.optional(file) },
+  output: s.object({ surfaceId: s.string() }),
+});
+
+/** A project's scripts as they stand. */
+export interface ScriptsState {
+  host: ScriptsHost;
+  version?: string;
+  built?: number;
+  files: string[];
+  /** The last run of each file, by its path. */
+  last: Record<string, ScriptRun>;
+}
+
+/** One project's scripts, in an instance of their own: their versions and their runs. */
+export interface ProjectScripts {
+  state(): Promise<ScriptsState>;
+  /** Starts a run and answers it as it starts; `wait` for its end. */
+  start(
+    file: string,
+    input: string | undefined,
+    seconds: number,
+  ): Promise<
+    | ScriptRunDetails
+    | Failed<"not-built", Record<string, never>>
+    | Failed<"no-script", { file: string }>
+    | Failed<"off" | "none", Record<string, never>>
+  >;
+  wait(run: string): Promise<ScriptRunDetails | null>;
+  runs(file: string | undefined, limit: number): Promise<ScriptRun[]>;
+  run(run: string): Promise<ScriptRunDetails | null>;
+  stop(run: string): Promise<ScriptRunDetails | null>;
+}
+
+/** Something moved in the scripts of `project`: a version came in use, a run started, wrote its log
+ * or ended. */
+export const ScriptsChanged = change<{ project: string }>("scripts-changed");
+
+/** The Scripts view: a member's (`params.user`), read as that member. */
+export const SCRIPTS_PANEL = "ScriptsPanel";
+export const SCRIPTS_TYPE = viewObject("scripts").type;
+export const SCRIPTS_VIEW_PREFIX = "scripts-";
+export const scriptsView = (user: string) =>
+  `${SCRIPTS_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
+
+/** The fragment's gateway to its server part: the scripts of the project whose folder is `uri`, as
+ * the caller. Whether they may is asked before (src/commands.ts). */
+export interface ScriptsApi {
+  of(uri: string): Promise<ProjectScripts>;
+}
+export const Scripts = adapter<ScriptsApi>("scripts");

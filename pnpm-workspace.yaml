@@ -6,6 +6,10 @@ packages:
   - ".claude/skills/create-fragment/template"
 
 catalog:
+  # Scripts (fragments/org.statewalker.scripts): counting the steps of a script where the host can't end
+  # it, and the place in the source of an error thrown in a bundle.
+  acorn: ^8.19.2
+  "@jridgewell/trace-mapping": ^0.3.31
   "@changesets/cli": "^3.2.0"
   # The fragment declaration API (statewalker/statewalker-root#1004): contracts written in Valibot (or
   # any Standard JSON Schema library), turned into plain JSON Schema 2020-12, checked by
