@@ -203,6 +203,32 @@ test("the owner changes the list; an agent looks and proposes", async () => {
   expect(await m.dismissProposal({ id: B })).toEqual({ proposals: [] });
 }, 60_000);
 
+test("the owner alone sets the repositories, also an editor's setting of the same name counts for nothing", async () => {
+  const { app, m } = await setUp();
+  const [own, theirs] = [`${SHELF}/own`, `${SHELF}/theirs`];
+  await m.addRepository({ uri: own });
+  const as = async (user: string, id: string, args: object) => {
+    const res = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${await app.host.login(user)}` },
+        body: JSON.stringify({ name: RT, args: [id, args] }),
+      }),
+    );
+    return res.status;
+  };
+  await app.call("share", "bob", "write");
+  await app.call("share", "carol", "admin");
+  for (const scope of ["workspace", "user"])
+    expect(await as("carol", api.AddRepository.id, { uri: theirs, scope })).toBe(403);
+  expect(await as("carol", api.RemoveRepository.id, { uri: own })).toBe(403);
+  const key = `${api.ID}/${api.REPOSITORIES}`;
+  await as("bob", "system.workbench/set-setting", { key, value: [theirs] });
+  expect(await m.listRepositories({})).toEqual({
+    repositories: [{ uri: own, scope: "workspace" }],
+  });
+});
+
 test("a stable version is copied to another folder as it is, history and tag too", async () => {
   const { root, m } = await setUp();
   const dir = await release(root, "one", { id: C, version: "1.0.0" }, { id: C, version: "1.1.0" });

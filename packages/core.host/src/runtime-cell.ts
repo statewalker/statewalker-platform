@@ -359,6 +359,10 @@ const usedArchive = (id: string, { archive, origin }: Omit<ResolvedFragment, "pr
   ...(origin ? { drop: true } : {}),
 });
 
+/** Those of an installed fragment: the one it runs, and the one before its last update. */
+const archivesOf = (id: string, now: ResolvedFragment | undefined): UsedArchive[] =>
+  [now, now?.previous].flatMap((r) => (r ? [usedArchive(id, r)] : []));
+
 /** Brings a stored document (a configuration, an export) to this platform's format. */
 function migrate<T extends { formatVersion?: number }>(doc: T, what: string): T {
   const version = doc.formatVersion ?? 0;
@@ -1177,8 +1181,21 @@ export class RuntimeCell {
 
   /** Reads the user's mounts once a wake (before anything uses the workspace). */
   async #ready(): Promise<void> {
+    if (!this.#resumed) await this.#resume();
     if (!this.#mounts) await this.#refreshMounts();
     if (!this.#indexChecked) await this.#backfillIndex();
+  }
+
+  /** Whether this wake asked the supervisor for its code, or need not. */
+  #resumed = false;
+
+  /** A host that stopped before the code a change asked for had started kept the change, not the
+   * request: once, on a wake, it is asked for again. */
+  async #resume() {
+    const pending = this.kv.get<PendingChange>("pending");
+    if (pending) await this.#askFor(pending.config);
+    else if (this.kv.get("leaving")) await this.#reload();
+    this.#resumed = true;
   }
 
   #indexChecked = false;
@@ -1796,13 +1813,14 @@ export class RuntimeCell {
   async #askFor({ owner, resolved }: RuntimeConfig) {
     const supervisor = this.#repository;
     if (!supervisor) return;
+    this.#resumed = true;
     const views = this.#hubObject;
     await supervisor.reload({ owner, resolved: resolved ?? {} }, !!views?.acting);
     void (async () => {
       await views?.idle();
       await new Promise((sent) => setTimeout(sent, 100)); // the action's answer, to its page
       await supervisor.apply();
-    })().catch(() => {}); // the next call starts it
+    })().catch(() => {}); // the end of a call starts it, or the next wake asks again
   }
 
   /** Records why the change that waited did not apply: whoever asked in a view's action is gone. */
@@ -1829,6 +1847,41 @@ export class RuntimeCell {
    * is asked to go back to the code of the runtime's repository, and the error is thrown.
    */
   async settle(running?: Repository): Promise<string[] | undefined> {
+    this.#resumed = true;
+    try {
+      return await this.#settlePending(running);
+    } finally {
+      await this.#releaseLeaving(running);
+    }
+  }
+
+  /** Releases the archives of what was removed, once the runtime's code (`running`) does without
+   * them: until then the supervisor may have to load them again. Never throws: what is left stays
+   * for the next code. */
+  async #releaseLeaving(running?: Repository) {
+    const leaving = this.kv.get<UsedArchive[]>("leaving");
+    if (!leaving) return;
+    const { owner, resolved = {} } = this.config;
+    const has = (r: ResolvedFragment | undefined, archive: string) =>
+      r?.archive === archive || r?.previous?.archive === archive;
+    const gone: UsedArchive[] = [];
+    for (const a of leaving) {
+      if (has(running?.resolved[a.id], a.archive)) continue;
+      try {
+        // installed again meanwhile: it is in use
+        if (!has(resolved[a.id], a.archive)) await this.#releaseAll(owner, [a]);
+        gone.push(a);
+      } catch (e) {
+        console.warn(`${this.config.id}: ${a.id}@${a.archive} was not released:`, e);
+      }
+    }
+    const same = (a: UsedArchive) => (b: UsedArchive) => a.id === b.id && a.archive === b.archive;
+    const left = (this.kv.get<UsedArchive[]>("leaving") ?? []).filter((a) => !gone.some(same(a)));
+    if (left.length) this.kv.put("leaving", left);
+    else this.kv.delete("leaving");
+  }
+
+  async #settlePending(running?: Repository): Promise<string[] | undefined> {
     const pending = this.kv.get<PendingChange>("pending");
     if (!pending) return undefined;
     this.kv.delete("pending");
@@ -2003,15 +2056,11 @@ export class RuntimeCell {
     this.kv.put("config", { ...config, resolved });
     // after the write: a failed release leaves an archive marked used (removing it is refused),
     // never one in use unmarked
-    // the runtime's code follows its repository (a supervised host)
+    const archives = left.flatMap((f) => archivesOf(f, config.resolved?.[f]));
+    if (!this.#repository) return this.#releaseAll(config.owner, archives);
+    // the runtime's code follows its repository (a supervised host), and holds them until then
+    this.kv.put("leaving", [...(this.kv.get<UsedArchive[]>("leaving") ?? []), ...archives]);
     await this.#reload();
-    await this.#releaseAll(
-      config.owner,
-      left.flatMap((f) => {
-        const now = config.resolved?.[f];
-        return [now, now?.previous].flatMap((r) => (r ? [usedArchive(f, r)] : []));
-      }),
-    );
   }
 
   /** The fragments `id` names: itself, or a feature's own includes (its features' too). */
@@ -2396,9 +2445,11 @@ export class RuntimeCell {
     for (const who of [config.owner, ...Object.keys(config.access ?? {})])
       await this.#index(who, false);
     // its archives in the store are no longer used by it (statewalker-root#980)
-    const store = this.#store();
-    for (const [f, r] of Object.entries(config.resolved ?? {}))
-      await store?.call("release", [config.owner, config.id, f, r.archive]);
+    await this.#releaseAll(config.owner, [
+      ...Object.entries(config.resolved ?? {}).flatMap(([f, r]) => archivesOf(f, r)),
+      ...(this.kv.get<PendingChange>("pending")?.revert ?? []),
+      ...(this.kv.get<UsedArchive[]>("leaving") ?? []),
+    ]);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
     this.#jobIndex = undefined;
@@ -3345,6 +3396,7 @@ export class RuntimeCell {
     };
     return {
       platform: PLATFORM_VERSION,
+      checkOwner: (o) => owns("change the fragments", o?.caller),
       installs: !!this.#repository && !!this.#env.STORE,
       list: async (o) => {
         member(o?.caller);
@@ -3432,7 +3484,9 @@ export class RuntimeCell {
         const { id, hash } = at;
         const kept = (await store.call("get", [owner, id, hash, []])) as StoredArchive | undefined;
         if (!kept) throw new Error(`No archive ${id}@${hash} in the store`);
-        if (this.#catalog.fragments.has(id) && !this.config.resolved?.[id])
+        // one just removed is in the code that runs until the next starts
+        const left = this.kv.get<UsedArchive[]>("leaving")?.some((l) => l.id === id);
+        if (this.#catalog.fragments.has(id) && !this.config.resolved?.[id] && !left)
           throw new Error(`"${id}" is one of the host's own fragments: no release replaces it`);
         const data = kept.manifest.manifest?.dataVersion ?? 1;
         if (data < this.#dataOf(id))

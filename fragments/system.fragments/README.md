@@ -52,7 +52,7 @@ made.
 
 **Halves**
 
-- Server part (its fragment instance): `shelf`, `file`, `publish`, `store`, `stored`, `commit`, `release`, `forget`, `proposals`, `propose`, `dismiss`.
+- Server part (its fragment instance): `shelf`, `file`, `publish`, `store`, `stored`, `commit`, `release`, `forget`, `places`, `addPlace`, `removePlace`, `proposals`, `propose`, `dismiss`.
 
 **Requires**
 
@@ -127,6 +127,9 @@ application comes with are the default of its setting:
 ```ts
 settings: { "system.fragments/repositories": ["https://git.example.org/fragments.git"] },
 ```
+
+The owner's own list is that setting in their profile. The workspace's list is no setting, since an
+editor may write those: the owner alone changes it, with `add-repository` and `remove-repository`.
 
 ## Test
 

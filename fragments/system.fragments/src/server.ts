@@ -44,6 +44,7 @@ async function inTurn<T>(uri: string, work: () => Promise<T>): Promise<Outcome<T
 }
 
 const state = {
+  repositories: s.json<string[]>({ type: "array" }, { default: [] }),
   proposals: s.json<Proposal[]>({ type: "array" }, { default: [] }),
 };
 
@@ -79,6 +80,15 @@ const methods = {
     inTurn(uri, () => tagBuild(lent(ask, token), source, { by, at: Date.now() })),
   forget: async ({ files }, uri) => {
     await inTurn(uri, async () => forget(await files(STORAGE), uri));
+  },
+  places: ({ state }) => state.get("repositories"),
+  addPlace: ({ state }, uri, first) => {
+    const others = state.get("repositories").filter((u) => u !== uri);
+    state.put("repositories", first ? [uri, ...others] : [...others, uri]);
+  },
+  removePlace: ({ state }, uri) => {
+    const others = state.get("repositories").filter((u) => u !== uri);
+    state.put("repositories", others);
   },
   proposals: ({ state }) => state.get("proposals"),
   propose: ({ state }, proposal) => {

@@ -154,17 +154,26 @@ async function setUp({ supervised = true } = {}) {
         : undefined,
     );
   let cell = start([]);
+  let running: string[] = [];
+  /** The host stops before the code asked for starts, and wakes on the code it had. */
+  const crash = async (token: string, op: string, ...args: unknown[]) => {
+    await cell.entry(token, RT, "run", [Do.id, { op, args }]);
+    wanted = undefined;
+    cell = start(running);
+  };
   /** A call as the supervisor makes it: the new code starts once it returned. */
   const run = async (token: string, op: string, ...args: unknown[]) => {
     const reply = (await cell.entry(token, RT, "run", [Do.id, { op, args }])) as Json;
     if (wanted) {
       const now = wanted;
-      cell = start(Object.keys(now.resolved));
+      running = Object.keys(now.resolved);
+      cell = start(running);
       wanted = undefined;
       try {
         await cell.settle(now);
       } catch (e) {
-        cell = start(Object.keys((wanted as Repository | undefined)?.resolved ?? {}));
+        running = Object.keys((wanted as Repository | undefined)?.resolved ?? {});
+        cell = start(running);
         wanted = undefined;
         return { error: (e as Error).message };
       }
@@ -183,7 +192,14 @@ async function setUp({ supervised = true } = {}) {
   const stored = () =>
     (store.list("alice") as ArchiveEntry[]).map((a) => `${a.id}@${a.version}`).sort();
   const describe = async () => cell.describe();
-  return { run, describe, installed, stored, share: (...a: [string, never]) => cell.share(...a) };
+  return {
+    run,
+    crash,
+    describe,
+    installed,
+    stored,
+    share: (...a: [string, never]) => cell.share(...a),
+  };
 }
 
 test("releases are installed as one change, each with where it came from", async () => {
@@ -245,6 +261,31 @@ test("an update keeps what it replaced, to go back to while the data allows it",
   await run(alice, "remove", id);
   expect(stored()).toEqual([]);
   expect(await older()).toMatch(/cannot read the data/);
+});
+
+test("a change that a stop of the host cut off is made on the next wake", async () => {
+  const { run, crash, installed, stored } = await setUp();
+  const id = "org.example.b";
+  const one = await release(id, "1.0.0");
+  await crash(alice, "install", [one]);
+  // the first call after it asks for the code again
+  await run(alice, "list");
+  expect(Object.keys(await installed())).toEqual([id]);
+
+  // the code that runs until then has the fragment still, so its archive stays
+  await crash(alice, "remove", id);
+  expect(stored()).toEqual([`${id}@1.0.0`]);
+  await run(alice, "list");
+  expect(stored()).toEqual([]);
+  expect(await installed()).toEqual({});
+  expect((await run(alice, "install", [one])).error).toBeUndefined();
+
+  // removed, and installed again before its archive went
+  await crash(alice, "remove", id);
+  await crash(alice, "install", [one]);
+  await run(alice, "list");
+  expect(Object.keys(await installed())).toEqual([id]);
+  expect(stored()).toEqual([`${id}@1.0.0`]);
 });
 
 test("only the owner's own token changes them", async () => {

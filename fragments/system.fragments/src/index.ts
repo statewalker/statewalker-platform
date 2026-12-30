@@ -101,6 +101,7 @@ export default defineFragment({
     }),
     command(ListRepositories, async (ctx) => ({ repositories: await placesOf(ctx) })),
     command(AddRepository, async (ctx, { uri: given, scope, first = false }) => {
+      ctx.get(Fragments).checkOwner(callerOf(ctx));
       const uri = given.replace(/\/+$/, "");
       if (isRemote(uri)) {
         const { username, password } = new URL(uri);
@@ -115,6 +116,7 @@ export default defineFragment({
       return { repositories };
     }),
     command(RemoveRepository, async (ctx, { uri }) => {
+      ctx.get(Fragments).checkOwner(callerOf(ctx));
       const repositories = await removePlace(ctx, uri);
       tell(ctx);
       return { repositories };

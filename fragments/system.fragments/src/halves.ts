@@ -37,6 +37,11 @@ export interface RepositoriesApi {
   ): Promise<Outcome<Release>>;
   /** Forgets what was brought from the repository `uri`. */
   forget(uri: string): Promise<void>;
+  /** The workspace's own list. Not a setting: an editor may write those. */
+  places(): Promise<string[]>;
+  /** Adds `uri` to it, or moves it there. */
+  addPlace(uri: string, first: boolean): Promise<void>;
+  removePlace(uri: string): Promise<void>;
   proposals(): Promise<Proposal[]>;
   propose(proposal: Proposal): Promise<Proposal[]>;
   dismiss(ids: string[]): Promise<Proposal[]>;

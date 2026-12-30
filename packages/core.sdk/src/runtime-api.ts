@@ -423,6 +423,9 @@ export interface FragmentsApi {
   readonly platform: string;
   /** Whether this host runs fragments that it was not built with. */
   readonly installs: boolean;
+  /** Throws unless the caller is the owner, with their own token: who may make the changes below,
+   * and set what they depend on (where fragments come from). */
+  checkOwner(options?: CallerOptions): void;
   /** The host's own fragments and the installed ones, by id. */
   list(options?: CallerOptions): Promise<HostFragment[]>;
   /** Why the last change did not apply, until the next one: a view's action that asks for a change

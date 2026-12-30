@@ -66,21 +66,30 @@ export function folderOf(ctx: Pick<Ctx, "workspace" | "caller">, uri: string): F
 // ---- which there are -------------------------------------------------------------------------------
 
 const KEY = `${ID}/${REPOSITORIES}`;
-/** The scopes, in the order their repositories are asked. */
-const SCOPES = ["workspace", "user", "application"] as const;
 
 const listed = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((uri): uri is string => typeof uri === "string") : [];
 
+/** In the order they are asked: the workspace's, the owner's, the application's. */
 export async function placesOf(ctx: Ctx): Promise<Place[]> {
-  const values = await ctx.get(Settings).inspect(KEY);
-  const places = SCOPES.flatMap((scope) => listed(values[scope]).map((uri) => ({ uri, scope })));
+  const settings = await ctx.get(Settings).inspect(KEY);
+  const lists = {
+    workspace: await workOf(ctx.workspace).places(),
+    user: listed(settings.user),
+    application: listed(settings.application),
+  };
+  const places = (["workspace", "user", "application"] as const).flatMap((scope) =>
+    lists[scope].map((uri) => ({ uri, scope })),
+  );
   return places.filter(({ uri }, i) => places.findIndex((p) => p.uri === uri) === i);
 }
 
-async function setPlaces(ctx: Ctx, scope: "workspace" | "user", uris: string[]) {
+/** Changes the owner's own list, which holds in all their workspaces. */
+async function setOwners(ctx: Ctx, change: (uris: string[]) => string[]) {
+  const settings = ctx.get(Settings);
+  const uris = change(listed((await settings.inspect(KEY)).user));
   const options = ctx.caller ? { caller: ctx.caller } : {};
-  await ctx.get(Settings).set(KEY, uris.length ? uris : null, scope, options);
+  await settings.set(KEY, uris.length ? uris : null, "user", options);
 }
 
 /** Adds `uri` to its scope's list, or moves it there. */
@@ -90,22 +99,21 @@ export async function addPlace(
   scope: "workspace" | "user",
   first: boolean,
 ): Promise<Place[]> {
-  const values = await ctx.get(Settings).inspect(KEY);
-  const others = listed(values[scope]).filter((u) => u !== uri);
-  await setPlaces(ctx, scope, first ? [uri, ...others] : [...others, uri]);
+  if (scope === "workspace") await workOf(ctx.workspace).addPlace(uri, first);
+  else
+    await setOwners(ctx, (uris) => {
+      const others = uris.filter((u) => u !== uri);
+      return first ? [uri, ...others] : [...others, uri];
+    });
   return placesOf(ctx);
 }
 
 export async function removePlace(ctx: Ctx, uri: string): Promise<Place[]> {
-  const values = await ctx.get(Settings).inspect(KEY);
-  const own = (["workspace", "user"] as const).filter((s) => listed(values[s]).includes(uri));
-  if (!own.length) return fail(RemoveRepository, "not-found", { uri });
-  for (const scope of own)
-    await setPlaces(
-      ctx,
-      scope,
-      listed(values[scope]).filter((u) => u !== uri),
-    );
+  const its = (await placesOf(ctx)).some((p) => p.uri === uri && p.scope !== "application");
+  if (!its) return fail(RemoveRepository, "not-found", { uri });
+  await workOf(ctx.workspace).removePlace(uri);
+  if (listed((await ctx.get(Settings).inspect(KEY)).user).includes(uri))
+    await setOwners(ctx, (uris) => uris.filter((u) => u !== uri));
   await workOf(ctx.workspace).forget(uri);
   recent.get(ctx.workspace)?.delete(uri);
   return placesOf(ctx);
