@@ -46,7 +46,7 @@ test("a project folder inside a mount, named by its URI: its own .git, its own f
   const { dir, site } = workspace();
   const { alice, ok, run } = await start([onDisk(dir)]);
   const status = await ok<Status>(alice, GetStatus, { project: SITE });
-  expect(status.entries).toEqual([{ path: "index.html", state: "modified" }]);
+  expect(status.entries).toEqual([{ path: "index.html", state: "modified", unstaged: "M" }]);
   const { id } = await ok<{ id: string }>(alice, Commit, { project: SITE, message: "v2" });
   expect(git(site, "rev-parse", "HEAD").trim()).toBe(id);
   expect(git(site, "status", "--porcelain")).toBe("");

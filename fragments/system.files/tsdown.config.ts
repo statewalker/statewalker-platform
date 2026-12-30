@@ -5,6 +5,7 @@ export default defineConfig({
     "src/index.ts",
     "src/api.ts",
     "src/addresses.ts",
+    "src/baseline.ts",
     "src/breakpoints.ts",
     "src/breakpoint-gutter.ts",
     "src/cells.ts",

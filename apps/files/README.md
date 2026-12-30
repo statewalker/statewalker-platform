@@ -1,7 +1,7 @@
 # Files
 
 A file manager and editor in the browser: browse every storage in the explorer, S3 buckets among
-them, and open files in the editors for Markdown with its preview, rich text, images, PDF and
+them, keep folders under git (their branch, changes and conflicts show beside the files), and open files in the editors for Markdown with its preview, rich text, images, PDF and
 plain text in CodeMirror. It has the workbench's menus, dialogs, notifications and settings, in
 several languages and in dark mode.
 
@@ -10,7 +10,7 @@ several languages and in dark mode.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.files`, "Files", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.javascript`](../../fragments/org.statewalker.javascript), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.s3`](../../fragments/system.s3), [`org.statewalker.folder-sync`](../../fragments/org.statewalker.folder-sync).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.javascript`](../../fragments/org.statewalker.javascript), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.s3`](../../fragments/system.s3), [`org.statewalker.folder-sync`](../../fragments/org.statewalker.folder-sync), [`org.statewalker.git`](../../fragments/org.statewalker.git).
 
 **Opens on:** `system.explorer/show-explorer`.
 
@@ -27,6 +27,8 @@ Its page opens on the explorer, with a new runtime's first files in it.
 
 - [at start](tests/screenshots/1-start.png): the explorer, a new runtime's first files;
 - [in use](tests/screenshots/2-in-use.png): a note in the Markdown editor, its properties beside;
+- [a folder under git](tests/screenshots/13-git.png): its branch and changes in the explorer, the
+  Git panel, the changed lines in the editor;
 - [an image](tests/screenshots/3-image.png) in its viewer;
 - [at phone width](tests/screenshots/4-phone.png);
 - [rich text](tests/screenshots/5-rich-text.png): a note in the Portable Text editor, its toolbar the kit's Toolbar;
@@ -127,7 +129,7 @@ the application on its first start. Its screenshots go to `data/browser.png`,
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.folder-sync`](../../fragments/org.statewalker.folder-sync), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.javascript`](../../fragments/org.statewalker.javascript), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.l10n`](../../fragments/system.l10n), [`system.peers`](../../fragments/system.peers), [`system.s3`](../../fragments/system.s3), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.folder-sync`](../../fragments/org.statewalker.folder-sync), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.javascript`](../../fragments/org.statewalker.javascript), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.portable-text`](../../fragments/org.statewalker.portable-text), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.l10n`](../../fragments/system.l10n), [`system.peers`](../../fragments/system.peers), [`system.s3`](../../fragments/system.s3), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

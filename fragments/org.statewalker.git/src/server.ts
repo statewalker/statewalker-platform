@@ -13,7 +13,7 @@ import { listedOnce } from "./listing.js";
 import { openRepository } from "./repo.js";
 import { type Served, serving } from "./serve-work.js";
 import { transportsOf } from "./transports.js";
-import { making, operations, type Repo } from "./work.js";
+import { making, operations, type Repo, Wrote } from "./work.js";
 
 /** The instance's storage of the checkpoints: one hidden repository per project, by its URI. */
 export const STORAGE = { backend: "sqlite", root: "checkpoints" } as const;
@@ -42,7 +42,7 @@ function failureOf(e: unknown): Failure {
   return { kind: "refused", reason: e.message };
 }
 
-type Work<On> = (on: On, input: object) => Promise<Done<unknown>>;
+type Work<On> = (on: On, input: object, more?: unknown) => Promise<Done<unknown>>;
 const own = <On>(all: object, name: string) =>
   Object.hasOwn(all, name) ? (all as Record<string, Work<On>>)[name] : undefined;
 
@@ -53,7 +53,10 @@ const methods = {
     const files = filesOf(ask);
     try {
       const make = own<typeof files>(making, operation);
-      if (make) return await make(files, input);
+      if (make) {
+        const options = { transports: transportsOf(lent.mesh, ask) };
+        return await make(files, input, { project, options });
+      }
       const onCheckpoints = own<Parameters<typeof checkpoints.takeCheckpoint>[0]>(
         checkpoints,
         operation,
@@ -89,6 +92,7 @@ const methods = {
         await git.close?.();
       }
     } catch (e) {
+      if (e instanceof Wrote) return { failure: failureOf(e.why), changed: e.changed };
       return { failure: failureOf(e) };
     }
   },

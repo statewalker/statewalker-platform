@@ -134,6 +134,35 @@ test("its tools: Undo and Redo as there is something to undo, and an editing fra
   editor.dispose();
 });
 
+test("the lines that differ from the file's base version are marked, as they are typed", async () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const base = { text: "one\r\ntwo\r\nthree\r\nfour\r\nfive" as string | undefined };
+  const editor = createCodeEditor(
+    parent,
+    "one\n2\nthree\nfour\nfive",
+    languageOf("a.txt"),
+    { onChange: () => undefined },
+    { baseline: async () => base.text },
+  );
+  const bars = () =>
+    [...parent.querySelectorAll(".cm-changes .cm-change")].map((e) =>
+      e.className.replace(/.*cm-change-(\S+).*/, "$1"),
+    );
+  await vi.waitFor(() => expect(bars()).toEqual(["changed"]), 5_000);
+  const { view } = editor;
+  view.dispatch({ changes: { from: view.state.doc.length, insert: "\nsix" } });
+  expect(bars()).toEqual(["changed", "added"]);
+  const four = view.state.doc.line(4);
+  view.dispatch({ changes: { from: four.from, to: four.to + 1 } });
+  expect(bars()).toEqual(["changed", "removed", "added"]);
+  // a commit moved the base
+  base.text = view.state.doc.toString();
+  editor.rebase();
+  await vi.waitFor(() => expect(bars()).toEqual([]));
+  editor.dispose();
+});
+
 test("the status bar follows the cursor once it rests; an act runs by its menu and its key", async () => {
   const told: (readonly EditorTool[])[] = [];
   const act = vi.fn();
