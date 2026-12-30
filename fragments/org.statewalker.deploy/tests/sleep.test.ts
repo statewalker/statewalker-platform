@@ -21,7 +21,11 @@ inWorkerd("a schedule that is on in the project is on there, and survives a rest
   await scripts.setSchedule({ project: LIVE, file: "count.ts", on: true });
   const { id } = await scripts.runScript({ project: LIVE, file: "count.ts" });
   const before = await schedules();
+  const { url = "" } = await on.setVisitors({ deployment: LIVE, visitors: "everyone" });
   await app.sleep();
+  // the first to come is a visitor
+  expect((await app.host.fetch(new Request(`${url}/`))).status).toBe(404);
+  expect(await (await app.host.fetch(new Request(`${url}/`))).text()).toBe("Nothing is here");
   expect(await schedules()).toEqual(before);
   expect(await scripts.readRun({ project: LIVE, run: id })).toMatchObject({ state: "ok" });
 });

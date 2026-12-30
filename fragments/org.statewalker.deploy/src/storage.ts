@@ -9,6 +9,7 @@ import { type FilesSpec, StorageTypes } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { ID, type Release } from "./api.js";
+import type { Opened } from "./server.js";
 
 export const BACKEND = "deployment";
 
@@ -32,7 +33,12 @@ export const deployed = (workspace: Workspace) =>
 /** What the runtime asks of a deployment's instance: no command reaches it. */
 export interface InstanceApi {
   rpc(release: string, method: keyof FilesRpc, args: unknown[]): Promise<unknown>;
-  read(): Promise<{ project: string; releases: Release[] }>;
+  read(): Promise<{ project: string; releases: Release[]; opened: Opened }>;
+  open(opened: Opened): Promise<void>;
+  visited(
+    release: string,
+    paths: string[],
+  ): Promise<{ opened: Opened; file?: { path: string; size: number } }>;
   next(): Promise<string>;
   add(project: string, release: Release, scripts?: ScriptsBundle): Promise<void>;
   scripts(release: string): Promise<ScriptsBundle | null>;

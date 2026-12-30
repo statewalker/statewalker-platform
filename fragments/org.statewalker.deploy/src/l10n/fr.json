@@ -33,5 +33,22 @@
   "export.help": "Vide ou pas encore créé",
   "export.data": "Avec ce que ses scripts conservent : tables et blobs",
   "export.ok": "Exporter",
-  "view.export": "Exporter…"
+  "view.export": "Exporter…",
+  "error.no-addresses": "Cet hôte n’a pas d’adresses publiques",
+  "error.address-taken": "L’adresse « {address} » est prise : donnez-en une autre",
+  "error.has-address": "Son adresse est {url}, et elle reste",
+  "visitors.title": "Qui peut ouvrir {name} ?",
+  "visitors.message": "Les visiteurs n’ont pas besoin de compte. Ils reçoivent ses pages, les fichiers de données à côté et les réponses de ses scripts, et rien d’autre de cette application. Son adresse est à lui seul, et elle reste.",
+  "visitors.who": "Visiteurs",
+  "visitors.everyone": "Tout le monde",
+  "visitors.link": "Les personnes qui ont un lien secret",
+  "visitors.nobody": "Personne",
+  "visitors.new": "Créer un nouveau lien secret : l’ancien ne marche plus",
+  "visitors.address": "Son nom dans l’adresse",
+  "visitors.help": "Minuscules, chiffres et -. Par défaut {name}",
+  "visitors.ok": "Enregistrer",
+  "view.visitors": "Visiteurs…",
+  "view.everyone": "Ouvert à tout le monde : {url}",
+  "view.nobody": "Fermé aux visiteurs : {url}",
+  "view.link": "Ouvert à qui a le lien : {url}"
 }

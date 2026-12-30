@@ -4,7 +4,7 @@
 // its own with the input given. Each run is kept: its answer, its log, its error with the place in
 // the source.
 
-import type { Failed } from "@statewalker/core.sdk";
+import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ScriptGrant } from "./grant.js";
@@ -41,6 +41,8 @@ export const MAX_BODY = 10_000_000;
  * a time. */
 export const KEPT_REQUESTS = 500;
 export const AT_A_TIME = 6;
+/** How many requests of visitors wait for that at most; the next are turned away. */
+export const MAX_WAITING = 100;
 /** The entries of a folder that a script is told of, and how often a run may write or call. */
 export const MAX_LISTED = 1000;
 export const MAX_ACTS = 1000;
@@ -1155,6 +1157,9 @@ export interface ReleasesApi {
   /** Puts a bundle in use in the project at `uri`, of `BUILT_NATURE`: its data, variables, grant and
    * runs stay. A schedule it had not is turned on, as `by`'s, where the bundle says so. */
   put(uri: string, bundle: ScriptsBundle, by?: string): Promise<void>;
+  /** What its page, or a data file its scripts make, answers a visitor who has no account; undefined
+   * when no script is for that request. Why one failed is not told: its run says so. */
+  answer(uri: string, request: VisitRequest): Promise<VisitAnswer | undefined>;
   /** What the project at `uri` keeps. */
   kept(uri: string): Promise<{
     version?: string;

@@ -3,7 +3,7 @@
 
 import { type Ctx, Projects, Vault, type Workspace } from "@statewalker/core.sdk";
 import type { ReleasesApi } from "./api.js";
-import { nowOf } from "./following.js";
+import { nowOf, visited } from "./following.js";
 import { secretKey } from "./platform.js";
 import { Building } from "./scripts.js";
 import { standalone } from "./standalone/index.js";
@@ -25,6 +25,7 @@ export const releases = (workspace: Workspace): ReleasesApi => {
         await nowOf(workspace, uri),
         options,
       ),
+    answer: (uri, request) => visited(workspace, uri, request),
     kept: (uri) => building().kept(uri),
     erase: async (uri, options = {}) => {
       const at: Pick<Ctx, "workspace"> = { workspace };
