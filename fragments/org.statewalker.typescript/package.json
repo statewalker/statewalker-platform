@@ -73,9 +73,6 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@codemirror/autocomplete": "catalog:",
-    "@codemirror/lint": "catalog:",
-    "@codemirror/state": "catalog:",
     "@codemirror/view": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
@@ -98,6 +95,7 @@
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
+    "vscode-languageserver-types": "catalog:",
     "workerd": "catalog:"
   },
   "sideEffects": false
