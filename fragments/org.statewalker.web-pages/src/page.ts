@@ -43,6 +43,23 @@ const line = (text: unknown) =>
     ? text.replace(/\s+/g, " ").trim().slice(0, 300) || undefined
     : undefined;
 
+/** The longest attribute the parsers below look at, in letters; a link may be longer. */
+const ATTRIBUTE = 1000;
+
+/** Shortens what an element says of itself: Readability and linkedom look at it with expressions
+ * that take minutes over a long value made for that. The addresses of pictures are not kept. */
+function shorten(element: Element): void {
+  for (const { name, value } of [...element.attributes]) {
+    if (/srcset$/i.test(name)) {
+      element.removeAttribute(name);
+      continue;
+    }
+    const said = value.replace(/\s+/g, " ");
+    const short = name === "href" ? said : said.slice(0, ATTRIBUTE);
+    if (short !== value) element.setAttribute(name, short);
+  }
+}
+
 /** What the page `html`, read at `address`, says; undefined for one that says next to nothing
  * until a browser runs its scripts. Throws `Unreadable` for one larger than a document may be. */
 export function pageText(html: string, address: string): PageText | undefined {
@@ -55,7 +72,10 @@ export function pageText(html: string, address: string): PageText | undefined {
   const own = line(document.querySelector("title")?.textContent);
   let items = itemsOf(html, { budget: new Budget(), base: base ?? address, main: true });
   let article: ReturnType<Readability["parse"]> | undefined;
-  if (document.getElementsByTagName("*").length <= ELEMENTS) {
+  // (linkedom's getElementsByTagName("*") of a document finds none)
+  const elements = document.querySelectorAll("*");
+  if (elements.length <= ELEMENTS) {
+    for (const element of [...elements]) shorten(element as unknown as Element);
     try {
       article = new Readability(document as unknown as Document, { charThreshold: 200 }).parse();
     } catch {

@@ -139,21 +139,26 @@ function apart(span: Span): Span[] {
 
 /** `spans` without the spaces around them, and one alone where several met. */
 function trimmed(spans: readonly Span[]): Span[] {
-  const out: Span[] = [];
+  // (each text in its pieces until the end: joined at every step, many short ones take minutes)
+  const joined: (Omit<Span, "text"> & { pieces: string[] })[] = [];
   let ends = "\n";
   for (const { text, marks, href } of spans.flatMap(apart)) {
     const own =
       text === "\n" ? text : /\s$/.test(ends) && text.startsWith(" ") ? text.slice(1) : text;
     if (!own) continue;
-    const last = out.at(-1);
+    const last = joined.at(-1);
     // a space or a line end before a line end says nothing
-    if (own === "\n" && last) last.text = last.text.replace(/ $/, "");
+    if (own === "\n" && last && ends.endsWith(" "))
+      last.pieces[last.pieces.length - 1] = ends.slice(0, -1);
     ends = own;
-    if (last && last.href === href && last.marks.join() === marks.join()) last.text += own;
-    else out.push({ text: own, marks, ...(href ? { href } : {}) });
+    if (last && last.href === href && last.marks.join() === marks.join()) last.pieces.push(own);
+    else joined.push({ pieces: [own], marks, ...(href ? { href } : {}) });
   }
-  while (out[0] && !out[0].text.trim()) out.shift();
-  while (out.length && !out.at(-1)?.text.trim()) out.pop();
+  const said = joined.map(({ pieces, ...span }): Span => ({ ...span, text: pieces.join("") }));
+  const out = said.slice(
+    said.findIndex(({ text }) => text.trim()),
+    said.findLastIndex(({ text }) => text.trim()) + 1,
+  );
   const [first, last] = [out[0], out.at(-1)];
   if (first) first.text = first.text.trimStart();
   if (last) last.text = last.text.trimEnd();
