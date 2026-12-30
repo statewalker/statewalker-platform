@@ -156,6 +156,7 @@ async function report(name: string, way: Way, run: Run) {
       Math.round(mean(rows.map((r) => r.tried.tokens))),
       mean(rows.map((r) => r.tried.requests)).toFixed(1),
       told.length ? `${told.filter((r) => r.right).length} of ${told.length}` : "",
+      told.length ? `${told.filter((r) => r.tried.answer?.includes("[[")).length}` : "",
     ].join(" | ")} |`,
   );
 }
@@ -189,8 +190,10 @@ await withFiles(async (run) => {
     process.env.MODEL ?? "any",
     process.env.MODEL_KEY ?? "no-real-key-7f3a",
   );
-  console.log(`| Way | Found | ${kinds.join(" | ")} | Tokens | Requests | Answers right |`);
-  console.log(`| --- |${" --- |".repeat(kinds.length + 4)}`);
+  console.log(
+    `| Way | Found | ${kinds.join(" | ")} | Tokens | Requests | Answers right | With a citation |`,
+  );
+  console.log(`| --- |${" --- |".repeat(kinds.length + 5)}`);
   const ways = asked.length
     ? Object.entries({ ...ANSWERS, ...WITH_MODEL }).filter(([name]) => asked.includes(name))
     : [...Object.entries(SEARCHES), ["what `ask` reads", ANSWERS.ask as Way] as const];

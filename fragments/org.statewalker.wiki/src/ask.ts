@@ -35,6 +35,11 @@ export const INSTRUCTIONS =
   "is written before it, like [[/guide.md#setup]]. If the sources do not answer the question, " +
   "say so.";
 
+/** Told after the sources: with a long list between, a small model forgets to cite. */
+const CITE =
+  "In your answer, write after each statement the citation of the source it comes from, in its double " +
+  "square brackets.";
+
 /** Told too while it may search again. */
 export const SEARCH_AGAIN =
   'If the sources do not answer the question, or only a part of it, do not answer yet: call "search" ' +
@@ -156,7 +161,12 @@ export async function ask(
   for (let search = 1; ; search++) {
     const last = search >= SEARCHES;
     tell({ step: "read", search, sections: found.length });
-    const system = [INSTRUCTIONS, ...(last ? [] : [SEARCH_AGAIN]), sourcesOf(found)].join("\n\n");
+    const system = [
+      INSTRUCTIONS,
+      ...(last ? [] : [SEARCH_AGAIN]),
+      sourcesOf(found),
+      ...(found.length ? [CITE] : []),
+    ].join("\n\n");
     const answer = await model
       .step(
         {
