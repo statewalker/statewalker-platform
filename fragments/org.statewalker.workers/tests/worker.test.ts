@@ -4,8 +4,9 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { Build } from "@statewalker/fragment.build/api";
-import { Rename } from "@statewalker/system.files/api";
+import { ReadFile, Rename } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
+import { webApp } from "../src/web-app.js";
 import { MAIN, SITE, settings, start } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
@@ -302,4 +303,27 @@ inWorkerd("the view shows the Worker its member works on", async () => {
     objects: [{ text: "Counter a" }],
     log: [{ text: expect.stringContaining("GET /add 200"), places: [] }, { places: [{}] }],
   });
+});
+
+inWorkerd("a new web app: its pages, its Worker and what it keeps", async () => {
+  const { app, make, ask, on } = await start(webApp("shop"));
+  expect(await make()).toEqual([]);
+  const read = async (path: string) =>
+    (await app.run(ReadFile, { uri: `${SITE}/build/${path}` })).text;
+  expect(await read("index.html")).toContain("<h1>Guest book</h1>");
+  expect(await read("main.js")).toContain('fetch("/api/messages")');
+  await expect(read("server/worker.js")).rejects.toBeTruthy();
+  const sign = (text: string) =>
+    ask(
+      "/api/messages",
+      { method: "POST", body: new URLSearchParams({ text }) },
+      "server/worker.ts",
+    );
+  expect((await sign(" ")).status).toBe(400);
+  await sign("Hello\n there");
+  expect(await (await sign("Second")).json()).toMatchObject([
+    { text: "Second" },
+    { text: "Hello there" },
+  ]);
+  expect((await on.readWorker({})).objects).toMatchObject([{ class: "GuestBook", name: "main" }]);
 });

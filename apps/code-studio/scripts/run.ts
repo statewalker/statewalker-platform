@@ -14,6 +14,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
+import { webApp } from "@statewalker/fragment.workers/web-app";
 import type { FrameLocator, Page } from "playwright-core";
 import { app } from "./build.ts";
 import {
@@ -831,6 +832,33 @@ else if (command === "browser" || command === "node") {
           .waitFor({ timeout: 60_000 });
         await run("org.statewalker.deploy/show", {});
         await page.getByText("Release 1 ·").waitFor();
+        await page.waitForTimeout(1000);
+      },
+    },
+    // a web app from its template: its page in the preview, its Worker's log beside it
+    {
+      name: "14-web-app",
+      act: async (page) => {
+        const run = commandOn(page);
+        const at = "resource://notes/guests";
+        for (const [path, text] of Object.entries(webApp("guests")).reverse())
+          await run("system.files/write", { uri: `${at}/${path}`, text });
+        await run("org.statewalker.build/build", { project: at });
+        await run("system.files/open", { uri: `${at}/server/guest-book.ts` });
+        await run("org.statewalker.preview/show", { project: at });
+        const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+        // each build that ends loads the page again: wait until it has read the messages for the last time
+        for (let seen = -1, now = 0; !now || now !== seen; await page.waitForTimeout(2000)) {
+          seen = now;
+          now = (await run("org.statewalker.workers/log", { project: at })).lines.length;
+        }
+        for (const text of ["Lovely place!", "We will come back"]) {
+          await site.getByLabel("Your message").fill(text);
+          await site.getByLabel("Your message").press("Enter");
+          await site.getByRole("listitem").filter({ hasText: text }).waitFor({ timeout: 60_000 });
+        }
+        await run("org.statewalker.workers/show", { project: at });
+        await page.getByText("signed We will come back").waitFor();
         await page.waitForTimeout(1000);
       },
     },

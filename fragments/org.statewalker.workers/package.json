@@ -37,6 +37,12 @@
       "import": "./dist/server.js",
       "default": "./dist/server.js"
     },
+    "./web-app": {
+      "source": "./src/web-app.ts",
+      "types": "./dist/web-app.d.ts",
+      "import": "./dist/web-app.js",
+      "default": "./dist/web-app.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",
@@ -78,6 +84,7 @@
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/fragment.build-modules": "workspace:^",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

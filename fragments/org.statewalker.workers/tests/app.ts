@@ -9,6 +9,8 @@ import { server as buildServer } from "@statewalker/fragment.build/server";
 import bundle from "@statewalker/fragment.build-bundle";
 import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
 import { server as bundleServer } from "@statewalker/fragment.build-bundle/server";
+import modules from "@statewalker/fragment.build-modules";
+import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
 import preview from "@statewalker/fragment.preview";
 import { askPage } from "@statewalker/fragment.preview/pages";
 import files from "@statewalker/system.files";
@@ -48,6 +50,7 @@ export async function start(sources: Record<string, string>) {
       withServer(files, filesServer),
       withServer(build, buildServer),
       withServer(bundle, bundleServer),
+      withServer(modules, modulesServer),
       preview,
       await fragmentPackage(new URL("..", import.meta.url)),
     ],
@@ -68,7 +71,7 @@ export async function start(sources: Record<string, string>) {
   /** What the holder of a token is answered by the project's page. */
   const as =
     (token: string) =>
-    (path: string, init?: RequestInit): Promise<Response> =>
+    (path: string, init?: RequestInit, main = MAIN): Promise<Response> =>
       askPage(
         (to, { method, headers, body }) =>
           app.host.fetch(
@@ -78,7 +81,7 @@ export async function start(sources: Record<string, string>) {
               body: body as BodyInit,
             }),
           ),
-        { project: SITE, file: `${SITE}/${MAIN}` },
+        { project: SITE, file: `${SITE}/${main}` },
         new Request(`http://ps-x.localhost${path}`, init),
       );
   return { app, write, make, problems, on: commandsOf(app, api), as, ask: as(token) };
