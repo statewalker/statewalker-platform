@@ -4,10 +4,14 @@
 
 import { type Ctx, fail, isFail, type Workspace } from "@statewalker/core.sdk";
 import { MAX_WITHIN, MAX_WITHIN_LETTERS } from "@statewalker/core.sdk/access";
-import { GetCollection } from "@statewalker/fragment.collections/api";
+import { GetCollection, SUFFIX } from "@statewalker/fragment.collections/api";
 import { Chats, type NewSession, type RestOn, type Rests, type SendMessage } from "./api.js";
 
 type OfDocuments = typeof NewSession | typeof RestOn | typeof SendMessage;
+
+/** No agent held to a collection reaches a collection's file, whatever its own one takes: it would
+ * choose there what its next turn is held to. */
+const NO_COLLECTIONS = `!**/*${SUFFIX}`;
 
 /** Fails `token` the same way for each: they declare the same errors. */
 const refuse = (token: OfDocuments, collection?: string): never =>
@@ -24,7 +28,7 @@ export async function heldOn(
   if (!ctx.workspace.registry.command(GetCollection.id)) return refuse(token, collection);
   try {
     const { title, files } = await ctx.runtime.run(GetCollection, { collection });
-    const within = [...files, ...without.map((path) => `!${path}`)];
+    const within = [...files, ...without.map((path) => `!${path}`), NO_COLLECTIONS];
     if (within.length > MAX_WITHIN || JSON.stringify(within).length > MAX_WITHIN_LETTERS)
       return refuse(token);
     return { title, within };
