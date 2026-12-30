@@ -44,6 +44,7 @@ import wikiTexts from "@statewalker/fragment.wiki/l10n";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
 import { server as wikiServer } from "@statewalker/fragment.wiki/server";
 import agentsRuntime from "@statewalker/system.agents";
+import agentsTexts from "@statewalker/system.agents/l10n";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import explorer from "@statewalker/system.explorer";
@@ -114,6 +115,7 @@ export const catalog = newCatalog(
     workbench,
     help,
     members,
+    agentsTexts,
     chatTexts,
     imageTexts,
     officeTexts,
