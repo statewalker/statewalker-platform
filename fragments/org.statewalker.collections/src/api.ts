@@ -164,6 +164,19 @@ export const ChangeCollection = command("change", {
   },
 });
 
+/** The folder a collection keeps documents of its own in, beside its file and named as it is
+ * ("papers" of papers.collection.json): made when there is none, and taken by the collection. */
+export const OwnFolder = command("own-folder", {
+  title: "Folder of a Collection",
+  input: { collection: Uri },
+  output: s.object({ folder: s.string({ description: "Its address (a URI)" }) }),
+  errors: {
+    "not-found": NotFound,
+    "not-a-collection": NotOne,
+    "too-many": TooMany,
+  },
+});
+
 /** Opens the Collections view. */
 export const ShowCollections = command("show", {
   title: "Collections",

@@ -19,6 +19,8 @@ Each line of a collection is a path, the project first:
 
 Open a collection to see its documents and whether the search has read each. A document that can't be read says why: it is scanned, protected by a password, too large, or holds no text.
 
+Files that you drop on an open collection, or add there, go to its own folder, beside its file. So do web pages and pasted text that you add there.
+
 A collection is a small file in the folder \`collections\` of a project. Whoever may read that file sees the collection, and in it only the documents they may read.`,
       keywords: ["collection", "documents", "sources", "folder", "mask", "scope", "subject"],
       views: [COLLECTIONS_TYPE, COLLECTION_TYPE],

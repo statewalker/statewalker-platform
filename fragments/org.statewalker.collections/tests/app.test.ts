@@ -74,6 +74,23 @@ test("a collection is made as a file, listed, changed, and gone with its file", 
   expect(await c.listCollections({})).toEqual({ collections: [] });
 }, 60_000);
 
+test("a collection's own folder is made once, beside its file, and taken", async () => {
+  const { app, write, c } = await start();
+  await c.makeCollection({ title: "My Papers", files: ["notes/**/*.pdf"] });
+  const folder = `${N}/collections/my-papers`;
+  expect(await c.ownFolder({ collection: PAPERS })).toEqual({ folder });
+  await write("collections/my-papers/new.md", "# New");
+  expect(await c.ownFolder({ collection: PAPERS })).toEqual({ folder });
+  const { collection, documents } = await c.listDocuments({ collection: PAPERS });
+  expect(collection.files).toEqual(["notes/**/*.pdf", "notes/collections/my-papers"]);
+  expect(pathsOf({ documents })).toEqual([
+    "notes/collections/my-papers/new.md",
+    "notes/papers/b.pdf",
+  ]);
+  await app.call("share", "bob", "viewer");
+  await expect(app.runAs("bob", api.OwnFolder, { collection: PAPERS })).rejects.toThrow();
+}, 60_000);
+
 test("what is refused", async () => {
   const { app, write, c } = await start();
   const make = (files: string[], title = "x") => c.makeCollection({ title, files });

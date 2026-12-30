@@ -2498,6 +2498,12 @@ importers:
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
+      '@statewalker/fragment.web-pages':
+        specifier: workspace:^
+        version: link:../org.statewalker.web-pages
+      '@statewalker/system.explorer':
+        specifier: workspace:^
+        version: link:../system.explorer
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files

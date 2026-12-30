@@ -2,8 +2,9 @@
 // fragment's commands: who may not read a collection's file has no such collection, and a document
 // they may not read is not named to them.
 
-import { type Ctx, childUri, command, fail, isFail, Views } from "@statewalker/core.sdk";
-import { FindFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import { type Ctx, childUri, command, fail, isFail, parentUri, Views } from "@statewalker/core.sdk";
+import { chosen } from "@statewalker/core.sdk/access";
+import { FindFiles, NewFolder, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import {
   ChangeCollection,
   COLLECTIONS_TYPE,
@@ -15,6 +16,7 @@ import {
   ListDocuments,
   MAX_FILES,
   MakeCollection,
+  OwnFolder,
   ShowCollections,
   SUFFIX,
 } from "./api.js";
@@ -42,7 +44,7 @@ async function readOne(
 
 const theOne = async (
   ctx: Ctx,
-  token: typeof GetCollection | typeof ListDocuments | typeof ChangeCollection,
+  token: typeof GetCollection | typeof ListDocuments | typeof ChangeCollection | typeof OwnFolder,
   collection: string,
 ): Promise<Collection> => {
   const one = await readOne(ctx, collection);
@@ -118,6 +120,23 @@ export const commands = () => [
     const next = { title: title?.trim() ?? now.title, files };
     await write(ctx, uri, next);
     return { uri, ...next };
+  }),
+
+  command(OwnFolder, async (ctx, { collection: uri }) => {
+    const { uri: _, ...now } = await theOne(ctx, OwnFolder, uri);
+    const folder = uri.slice(0, -SUFFIX.length);
+    const path = pathOf(folder) as string;
+    // what is taken already: the folder itself, not some of its files alone
+    const taken = chosen(now.files, `/${path}`);
+    if (!taken && now.files.length >= MAX_FILES)
+      return fail(OwnFolder, "too-many", { most: MAX_FILES });
+    if (!(await ctx.runtime.run(StatFile, { uri: folder })).exists)
+      await ctx.runtime.run(NewFolder, {
+        uri: parentUri(folder),
+        name: path.split("/").at(-1) as string,
+      });
+    if (!taken) await write(ctx, uri, { ...now, files: [...now.files, path] });
+    return { folder };
   }),
 
   command(
