@@ -543,41 +543,9 @@ export const ReadGuide = command("guide", {
   output: s.object({ guide: s.string({ description: "Markdown" }) }),
 });
 
-/** Makes a project of scripts that runs: a page, a script with a schedule and the table they share. */
-export const NewProject = command("new-project", {
-  title: "New Scripts Project…",
-  description:
-    "Makes a project of scripts from a template: a page, a script with a schedule (paused) and the table they share. The name is asked for when it is not given.",
-  categories: ["Scripts"],
-  tags: ["scripts.run"],
-  keywords: ["create", "template", "sample", "example", "start"],
-  access: "write",
-  ...tools,
-  input: {
-    uri: s.optional(
-      s.string({
-        maxLength: 2048,
-        description:
-          "The folder it is made in (resource://<storage>/<path>); by default the one in view",
-      }),
-    ),
-    name: s.optional(
-      s.string({
-        maxLength: 200,
-        description: "The project's name, and its folder's; asked in a dialog when absent",
-      }),
-    ),
-  },
-  output: s.union([
-    s.object({ project: s.string({ description: "The project's folder" }) }),
-    s.object({ cancelled: s.boolean() }),
-  ]),
-  errors: {
-    "not-a-name": s.object({ name: s.string() }, { description: 'Not a name: "{name}"' }),
-    exists: s.object({ uri: s.string() }, { description: "{uri} exists already" }),
-    "no-storage": s.object({}, { description: "There is no storage to make a project in" }),
-  },
-});
+/** The template of a project of scripts: a page, a script with a schedule and the table they share
+ * (`NewProject` of `org.statewalker.build`). */
+export const NOTES_TEMPLATE = keyOf("scripts");
 
 /** Opens the caller's Scripts view, on a script when `file` is given. */
 export const ShowScripts = command("show", {

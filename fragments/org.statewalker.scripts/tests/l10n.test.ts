@@ -13,7 +13,6 @@ const KEYS = [
   `menus.view.${api.ShowData.id}`,
   `menus.view.${api.ShowAccess.id}`,
   `menus.run.${api.RunFile.id}`,
-  `menus.file.${api.NewProject.id}`,
   ...[
     "not-found",
     "not-built",
@@ -31,8 +30,12 @@ const KEYS = [
     "no-blob",
     ...["locked", "still-locked", "too-many", "no-variable", "bad-folder", "not-offered"],
     ...["bad-source", "many-sources", "no-source"],
-    ...["not-a-name", "exists", "no-storage", "has-data"],
+    "has-data",
   ].map((c) => `error.${c}`),
+  ...["scripts", "api"].flatMap((name) => [
+    `template.${name}.title`,
+    `template.${name}.description`,
+  ]),
   "views.scripts",
   "views.data",
   "views.access",

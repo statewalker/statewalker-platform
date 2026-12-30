@@ -15,7 +15,7 @@ const commands = Object.values(api).filter(
 
 test("the fragment is its api's ID; every command is under it; which ones agents have", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands).toHaveLength(33);
+  expect(commands).toHaveLength(32);
   for (const c of commands) expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
   // a person's alone: the grant, the variables, erasing all data, and what a view does
   const people = commands.filter((c) => !c.expose).map((c) => c.id.slice(api.ID.length + 1));
@@ -46,7 +46,6 @@ test("the fragment is its api's ID; every command is under it; which ones agents
     api.DeleteBlob,
     api.CopyData,
     api.EraseData,
-    api.NewProject,
     api.UseVersion,
     api.SetDeploy,
     api.SetPage,
@@ -69,6 +68,8 @@ test("the runtime half stands alone; the package pairs it with its server part",
   expect(runtimeHalf.server).toBeUndefined();
   expect(fragment.bindings).toMatchObject({ loader: true });
   expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
+    "adapter",
+    "adapter",
     "adapter",
     "adapter",
     "adapter",

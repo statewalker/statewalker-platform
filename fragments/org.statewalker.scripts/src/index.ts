@@ -13,7 +13,7 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { AgentPlugin } from "@statewalker/fragment.assistant/api";
-import { Builder, ProblemSource } from "@statewalker/fragment.build/api";
+import { Builder, ProblemSource, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
 import { PreviewSource } from "@statewalker/fragment.preview/api";
 import { FileMoves, Nature, ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
@@ -45,6 +45,7 @@ import { pipeline } from "./pipeline.js";
 import { releases } from "./releases.js";
 import { Building, type BuildingApi, dataKey, deployOf } from "./scripts.js";
 import type { server } from "./server.js";
+import { TEMPLATES } from "./templates.js";
 import { counting, views } from "./views.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
@@ -183,6 +184,9 @@ export default defineFragment({
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => scriptsHelp }) }),
     provide(Nature, { level: "workspace", facts: NATURE, create: () => NATURE }),
     provide(Nature, { level: "workspace", facts: BUILT, create: () => BUILT }),
+    ...TEMPLATES.map((template) =>
+      provide(ProjectTemplate, { level: "workspace", create: () => template }),
+    ),
     provide(Releases, { level: "workspace", create: releases }),
     provide(ProblemSource, {
       level: "workspace",
