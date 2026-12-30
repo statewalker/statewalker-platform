@@ -101,7 +101,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
       // the main one's, over the others
       ...["eraseOf", "copyOf", "keyOf", "moved", "used", "load", "notMade"],
       // a release's
-      ...["eraseAll", "stopAll", "take", "install"],
+      ...["eraseAll", "stopAll", "take", "portable", "install"],
       ...["export", "import"],
     ].sort(),
   );

@@ -187,7 +187,13 @@ inWorkerd("the view: what is deployed, and its buttons", async () => {
     title: "tools",
     detail: expect.stringMatching(/^Release 2 · .* · alice$/),
   });
-  expect(row()?.buttons.map((b) => b.label)).toEqual(["Open", "Scripts", "Deploy again", "Remove"]);
+  expect(row()?.buttons.map((b) => b.label)).toEqual([
+    "Open",
+    "Scripts",
+    "Deploy again",
+    "Export…",
+    "Remove",
+  ]);
   expect(await tab.act(surfaceId, "go", { go: "use", uri: LIVE, at: "1" })).toEqual({ ok: true });
   await tab.until(() => row()?.detail.startsWith("Release 1"));
 });

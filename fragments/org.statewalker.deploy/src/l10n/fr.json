@@ -24,5 +24,14 @@
   "view.stable": "stable",
   "view.release": "Version {id}",
   "view.from": "Depuis {project}",
-  "view.none": "Rien n’est déployé. « Déployer le projet », dans le menu Exécuter, fait une version du projet où vous travaillez : ses pages et ses scripts tournent ensuite à part."
+  "view.none": "Rien n’est déployé. « Déployer le projet », dans le menu Exécuter, fait une version du projet où vous travaillez : ses pages et ses scripts tournent ensuite à part.",
+  "error.bad-folder": "Aucun dossier ne peut être créé à « {to} »",
+  "error.not-empty": "« {to} » n'est pas vide",
+  "export.title": "Exporter {name}",
+  "export.message": "Écrit la version utilisée dans un dossier qui fonctionne sans cette application, avec wrangler ou CellB : ses pages, ses scripts et un README. Les secrets n'y sont pas.",
+  "export.to": "Dossier",
+  "export.help": "Vide ou pas encore créé",
+  "export.data": "Avec ce que ses scripts conservent : tables et blobs",
+  "export.ok": "Exporter",
+  "view.export": "Exporter…"
 }
