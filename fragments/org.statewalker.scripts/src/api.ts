@@ -22,6 +22,38 @@ export const KEPT_DAYS = 10;
 export const KEPT_VERSIONS = 20;
 /** The most runs `ListRuns` answers. */
 export const MAX_RUNS = 200;
+/** The most rows a query of a person or an agent answers. */
+export const MAX_ROWS = 500;
+/** The largest blob, in bytes. */
+export const MAX_BLOB = 10_000_000;
+
+// ---- what a script is given ----------------------------------------------------------------------
+
+/** A script's second argument: `export default async (input, { sql, blobs }: ScriptContext) => …`. */
+export interface ScriptContext {
+  sql: ScriptSql;
+  blobs: ScriptBlobs;
+}
+type SqlRow = Record<string, unknown>;
+/** The project's SQLite database. A statement and its values (`?`), or a template whose parts are
+ * values: `` sql`select * from notes where id = ${id}` ``. It answers the rows. */
+export interface ScriptSql {
+  <T = SqlRow>(statement: string, ...values: unknown[]): Promise<T[]>;
+  <T = SqlRow>(statement: TemplateStringsArray, ...values: unknown[]): Promise<T[]>;
+  /** Several statements, each with its values, applied whole or not at all; the rows of each. */
+  batch(statements: (string | [statement: string, ...values: unknown[]])[]): Promise<SqlRow[][]>;
+}
+/** The project's blobs: bytes or texts by key. */
+export interface ScriptBlobs {
+  /** The blob as a `Response` (`.text()`, `.json()`, `.arrayBuffer()`), undefined for none. */
+  get(key: string): Promise<Response | undefined>;
+  put(key: string, value: string | ArrayBuffer | ArrayBufferView | Blob | Response): Promise<void>;
+  /** Whether there was one. */
+  delete(key: string): Promise<boolean>;
+  list(prefix?: string): Promise<{ key: string; size: number; at: number }[]>;
+}
+
+// ---- the contract --------------------------------------------------------------------------------
 
 const Count = s.integer({ minimum: 0 });
 
@@ -227,6 +259,135 @@ export const ShowScripts = command("show", {
   output: s.object({ surfaceId: s.string() }),
 });
 
+// ---- the data ------------------------------------------------------------------------------------
+
+const TableSchema = s.object({
+  name: s.string(),
+  columns: s.array(s.string()),
+  rows: Count,
+});
+export type Table = Infer<typeof TableSchema>;
+const BlobSchema = s.object({ key: s.string(), size: Count, at: s.number() });
+export type BlobInfo = Infer<typeof BlobSchema>;
+const RowsSchema = s.object({
+  columns: s.array(s.string()),
+  /** Bytes are told by their length. */
+  rows: s.array(s.record(s.unknown())),
+  /** How many rows there were beyond those answered. */
+  more: Count,
+});
+export type Rows = Infer<typeof RowsSchema>;
+
+const statement = s.string({ minLength: 1, maxLength: 100_000, description: "The SQL (SQLite)" });
+const values = s.optional(s.array(s.unknown(), { description: "The values of its ?" }));
+const key = s.string({ minLength: 1, maxLength: 1024, description: "The blob's key" });
+
+const badSql = s.object({ reason: s.string() }, { description: "The statement failed: {reason}" });
+
+/** What the scripts of a project keep. */
+export const ListData = command("list-data", {
+  title: "Scripts: List Data",
+  description: "Lists the tables and the blobs that a project's scripts keep.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "read",
+  input: { project },
+  output: s.object({ tables: s.array(TableSchema), blobs: s.array(BlobSchema) }),
+  errors: { "not-found": notFound },
+});
+
+/** Reads the project's database; a statement that writes is refused. */
+export const QueryData = command("query-data", {
+  title: "Scripts: Query Data",
+  description:
+    "Runs one SQL statement that reads the database of a project's scripts, and answers its rows.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "read",
+  input: { project, sql: statement, values },
+  output: RowsSchema,
+  errors: {
+    "not-found": notFound,
+    "bad-sql": badSql,
+    writes: s.object(
+      {},
+      { description: "This statement writes: it needs the command that changes the data" },
+    ),
+  },
+});
+
+/** Changes the project's database: several statements are applied whole or not at all. */
+export const ChangeData = command("change-data", {
+  title: "Scripts: Change Data",
+  description:
+    "Runs SQL that may change the database of a project's scripts. Several statements are applied whole or not at all.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "write",
+  input: { project, sql: statement, values },
+  output: RowsSchema,
+  errors: { "not-found": notFound, "bad-sql": badSql },
+});
+
+const noBlob = s.object({ key: s.string() }, { description: 'No blob "{key}"' });
+
+export const ReadBlob = command("read-blob", {
+  title: "Scripts: Read a Blob",
+  description: "Reads a blob that a project's scripts keep, as base64.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "read",
+  input: { project, key },
+  output: s.object({ name: s.string(), base64: s.string() }),
+  errors: { "not-found": notFound, "no-blob": noBlob },
+});
+
+export const DeleteBlob = command("delete-blob", {
+  title: "Scripts: Delete a Blob",
+  description: "Deletes a blob that a project's scripts keep.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "write",
+  input: { project, key },
+  output: s.object({}),
+  errors: { "not-found": notFound, "no-blob": noBlob },
+});
+
+/** Every table and blob, for good. The runs and the versions stay. */
+export const EraseData = command("erase-data", {
+  title: "Scripts: Erase All Data",
+  description: "Erases every table and blob that a project's scripts keep, for good.",
+  categories: ["Scripts"],
+  tags: ["scripts.data"],
+  access: "write",
+  input: { project },
+  output: s.object({}),
+  errors: { "not-found": notFound },
+});
+
+/** Opens the caller's Data view. */
+export const ShowData = command("show-data", {
+  title: "Scripts' Data",
+  access: "read",
+  input: { project },
+  output: s.object({ surfaceId: s.string() }),
+});
+
+/** The data of a project's scripts, in an instance of its own. */
+export interface ProjectData {
+  tables(): Promise<Table[]>;
+  blobs(prefix?: string): Promise<BlobInfo[]>;
+  query(
+    sql: string,
+    values: unknown[],
+    writes: boolean,
+  ): Promise<
+    Rows | Failed<"writes", Record<string, never>> | Failed<"bad-sql", { reason: string }>
+  >;
+  getBlob(key: string): Promise<Uint8Array | null>;
+  deleteBlob(key: string): Promise<boolean>;
+}
+
 /** A project's scripts as they stand. */
 export interface ScriptsState {
   host: ScriptsHost;
@@ -268,9 +429,19 @@ export const SCRIPTS_VIEW_PREFIX = "scripts-";
 export const scriptsView = (user: string) =>
   `${SCRIPTS_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
 
+/** The Data view: a member's, as the Scripts view. */
+export const DATA_PANEL = "ScriptsDataPanel";
+export const DATA_TYPE = viewObject("data").type;
+export const DATA_VIEW_PREFIX = "scripts-data-";
+export const dataView = (user: string) =>
+  `${DATA_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
+
 /** The fragment's gateway to its server part: the scripts of the project whose folder is `uri`, as
  * the caller. Whether they may is asked before (src/commands.ts). */
 export interface ScriptsApi {
   of(uri: string): Promise<ProjectScripts>;
+  /** What they keep. */
+  data(uri: string): Promise<ProjectData>;
+  erase(uri: string): Promise<void>;
 }
 export const Scripts = adapter<ScriptsApi>("scripts");

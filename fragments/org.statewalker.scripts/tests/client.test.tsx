@@ -8,7 +8,8 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, ScriptsPanel } from "../client/client.js";
-import { SCRIPTS_PANEL } from "../src/api.js";
+import { DataPanel } from "../client/data.js";
+import { DATA_PANEL, SCRIPTS_PANEL } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
 
 vi.mock("@statewalker/core.shell.browser", async (original) => ({
@@ -46,13 +47,13 @@ const model = {
   error: "",
 };
 
-function draw(data: object) {
+function draw(data: object, Panel: typeof ScriptsPanel = ScriptsPanel) {
   const client = new ClientStub("test");
   vi.spyOn(client, "model").mockImplementation(((s: string) =>
     s === ID ? data : undefined) as never);
   const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
   const props = { client, surfaceId: ID, props: {}, node: {} } as unknown as ComponentProps;
-  render(<ScriptsPanel {...props} />);
+  render(<Panel {...props} />);
   return run;
 }
 
@@ -61,7 +62,9 @@ test("activate registers the panel and its tab", () => {
   const surface = vi.fn();
   activate({ component, surface } as never);
   expect(component).toHaveBeenCalledWith(SCRIPTS_PANEL, ScriptsPanel);
-  expect(surface.mock.calls[0]?.[0].match(ID)).toBe(true);
+  expect(component).toHaveBeenCalledWith(DATA_PANEL, DataPanel);
+  for (const id of [ID, "scripts-data-alice"])
+    expect(surface.mock.calls.some(([s]) => s.match(id))).toBe(true);
 });
 
 test("a failed run shows its error, a way to its place, and its log", () => {
@@ -86,4 +89,39 @@ test("where scripts are off, Run is disabled and the reason is told; a stale vie
   expect(screen.getByRole("note").textContent).toContain("STATEWALKER_SCRIPTS=on");
   expect((screen.getByLabelText("Exécuter: a.ts") as HTMLButtonElement).disabled).toBe(true);
   expect(JSON.stringify(run.mock.calls)).toContain('"show"');
+});
+
+const kept = {
+  labels: TEXTS,
+  projects: model.projects,
+  project: SITE,
+  tables: [{ name: "notes", columns: ["id", "text"], rows: 2 }],
+  blobs: [{ key: "a/one.txt", size: 1500, at: 1 }],
+  answer: { columns: ["id", "text"], rows: [{ id: 1, text: null }], more: 3 },
+  error: "",
+};
+
+test("the data: a table is read by a click, a query run, a blob deleted", () => {
+  const run = draw(kept, DataPanel);
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  expect(screen.getByText("NULL")).toBeTruthy();
+  expect(screen.getByText("Rows not shown: 3")).toBeTruthy();
+  expect(screen.getByText("1.5 kB")).toBeTruthy();
+  fireEvent.click(screen.getByText("notes"));
+  expect(last()).toContain('select * from \\"notes\\" limit 100');
+  fireEvent.change(screen.getByLabelText("SQL"), { target: { value: "delete from notes" } });
+  fireEvent.click(screen.getByText("Change the data"));
+  expect(last()).toContain('"change"');
+  expect(last()).toContain("delete from notes");
+  fireEvent.click(screen.getByLabelText("Delete: a/one.txt"));
+  expect(last()).toContain('"key":"a/one.txt"');
+});
+
+test("a Data view with nothing yet, and one opened before its data came", () => {
+  draw({ ...kept, tables: null, blobs: null, answer: null }, DataPanel);
+  expect(screen.getByText(/^No tables/)).toBeTruthy();
+  expect(screen.queryByText("Erase all data…")).toBeNull();
+  document.body.innerHTML = "";
+  draw(Object.fromEntries(Object.keys(kept).map((key) => [key, null])), DataPanel);
+  expect(screen.getByText(/^No project with scripts/)).toBeTruthy();
 });

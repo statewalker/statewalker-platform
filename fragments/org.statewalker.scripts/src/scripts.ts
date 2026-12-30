@@ -13,6 +13,10 @@ export async function projectKey(uri: string): Promise<string> {
   return `project-${hex.slice(0, 32)}`;
 }
 
+/** The key of the instance that holds what the scripts of the project of instance `key` keep. */
+export const dataKey = (key: string): string => `data-${key}`;
+export const isDataKey = (key: string | undefined): boolean => !!key?.startsWith("data-");
+
 /** The build's side: no command reaches it. */
 export interface BuildingApi {
   /** Where the engines keep their state. */

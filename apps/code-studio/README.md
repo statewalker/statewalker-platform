@@ -70,6 +70,7 @@ Working in it:
 - [a site of notebooks](tests/screenshots/7-notebooks.png): its text in the Markdown editor, its page with the cells run;
 - [a folder kept the same in another storage](tests/screenshots/5-folder-sync.png): the icon on both folders, and its box;
 - [a project of scripts](tests/screenshots/6-scripts.png): the Scripts view on a run that failed, with its place in the source;
+- [what its scripts keep](tests/screenshots/7-data-of-scripts.png): the Data view with a table's rows and a blob;
 - [at phone width](tests/screenshots/4-phone.png).
 
 Each is drawn by its fragment's client half with the shadcn kit, or as A2UI by the platform's
