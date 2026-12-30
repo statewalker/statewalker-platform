@@ -31,7 +31,7 @@ export const views = () => [
   viewType({
     type: SERVERS_TYPE,
     title: "MCP servers",
-    icon: "plug",
+    icon: "server",
     on: [ServersChanged],
     data: ["labels", "add", "empty", "servers"],
     async load({ data, params }, ctx) {
