@@ -28,12 +28,14 @@ import {
   ConfigureBuilder,
   ListBuilders,
   ListProblems,
+  NewProject,
   outputFolder,
   RebuildProject,
   ShowProblems,
 } from "./api.js";
 import { buildsOf, configured, entryIn } from "./builds.js";
 import { chainOf } from "./chain.js";
+import { newProject } from "./new-project.js";
 import { showProblems } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
@@ -246,6 +248,9 @@ export const commands = () => [
     if (refused) return fail(ConfigureBuilder, refused, {});
     const now = await ctx.get(Projects).of(p.uri, as);
     return { builder: await buildsWith(ctx, spec, now ?? p) };
+  }),
+  command(NewProject, newProject, {
+    menu: { menu: "file", group: "new", order: 3, icon: "folder-plus" },
   }),
   command(ShowProblems, async (ctx) => ({ surfaceId: await showProblems(ctx, whose(ctx)) }), {
     menu: [

@@ -2182,6 +2182,9 @@ importers:
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-builder':
         specifier: 'catalog:'
         version: 0.5.1
@@ -2210,9 +2213,6 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
@@ -2593,12 +2593,18 @@ importers:
         specifier: 'catalog:'
         version: 0.3.1
     devDependencies:
+      '@sqlite.org/sqlite-wasm':
+        specifier: 'catalog:'
+        version: 3.54.1-build1
       '@statewalker/cellb':
         specifier: catalog:platform
         version: 0.33.0(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../../packages/core.host
+      '@statewalker/core.host.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.host.browser
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -2608,6 +2614,9 @@ importers:
       '@statewalker/core.shell.browser':
         specifier: workspace:^
         version: link:../../packages/core.shell.browser
+      '@statewalker/db-sqlite-do':
+        specifier: 'catalog:'
+        version: 0.1.4
       '@statewalker/devkit.app.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app.node
@@ -2617,15 +2626,39 @@ importers:
       '@statewalker/fragment.build-notebooks':
         specifier: workspace:^
         version: link:../org.statewalker.build-notebooks
+      '@statewalker/webrun-files-sqlite':
+        specifier: 'catalog:'
+        version: 0.13.3
+      '@tailwindcss/cli':
+        specifier: 'catalog:'
+        version: 4.3.5
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
       esbuild-wasm:
         specifier: 'catalog:'
         version: 0.28.2
+      playwright-core:
+        specifier: 'catalog:'
+        version: 1.63.0
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)

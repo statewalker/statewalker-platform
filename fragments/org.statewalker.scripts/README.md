@@ -22,7 +22,6 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `remove-schedule` | Scripts: Remove a Schedule | write | agent, mcp | `not-found`, `no-schedule`, `bad-manifest` |
 | `set-page` | Scripts: Set the Page | write | agent, mcp | `not-found`, `no-script`, `bad-manifest` |
 | `show` | Scripts | read |  |  |
-| `new-project` | New Scripts Project… | write | agent, mcp | `not-a-name`, `exists`, `no-storage` |
 | `guide` | Scripts: How to Write One | read | agent, mcp |  |
 | `list-variables` | Scripts: List Variables | read | agent, mcp | `not-found` |
 | `set-variable` | Scripts: Set a Variable | write |  | `not-found`, `still-locked`, `too-many` |
@@ -51,7 +50,6 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 - `run`: Run Script (`run-file`, key `Ctrl+Alt+R`)
 - View: Scripts (`show`); Scripts' Variables and Grant (`show-access`); Scripts' Data (`show-data`)
-- File: New Scripts Project… (`new-project`)
 
 **Adapters and resource views**
 
@@ -64,6 +62,8 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `system.workbench/help-source` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
+| `org.statewalker.build/project-template` | workspace | any |  |
+| `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.scripts/releases` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
@@ -89,7 +89,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 `system.l10n/api` (adapter), `system.files/nature` (adapter), `system.files/project` (adapter), `system.files/manifests` (adapter), `runtime/projects` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
-- **"New Scripts Project…"** in the File menu, or `new-project`, makes a project that runs: a page that keeps notes, a script with a schedule (paused) that tells the new ones, and the table they share.
+- **Two templates** for "New Project…" (File, New; of `org.statewalker.build`). "Scripts" is a page that keeps notes, a script with a schedule (paused) that tells the new ones, and the table they share. "Small API" answers requests with JSON, one route per line, and keeps its rows in a table.
 - **A script** is a `.ts`, `.tsx`, `.js`, `.jsx`, `.mts` or `.mjs` file of the project with a default export, tests, configurations and `.d.ts` files left out. It is `export default async (input) => answer`. The input and the answer are JSON; a `Response` is answered as its status, headers and text. Scripts import the project's other files and packages of the npm registry.
 - **The nature "Scripts"** turns a project into one of scripts: `"natures": ["org.statewalker.scripts"]` in its `.project/manifest.json`, or the kind "Scripts" in its settings. Its files are then built by `org.statewalker.build`; an error of the build is a problem at its line, and the last version that built stays in use.
 - **Packages** come in the version that `package.json` asks for. The first version found for a range is kept for the project, so a script does not change by itself. A package that `package.json` does not name stays at the version of its first build.

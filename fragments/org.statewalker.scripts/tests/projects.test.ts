@@ -4,10 +4,10 @@
 
 import { testHost } from "@statewalker/core.host.node/testing";
 import { instanceName } from "@statewalker/core.sdk";
-import { ListProblems } from "@statewalker/fragment.build/api";
+import { ListProblems, NewProject } from "@statewalker/fragment.build/api";
 import { Duplicate, Move, ReadFile, Rename, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { ID } from "../src/api.js";
+import { ID, NOTES_TEMPLATE } from "../src/api.js";
 import { projectKey } from "../src/scripts.js";
 import { SITE, start } from "./app.js";
 
@@ -24,8 +24,12 @@ const KEEP = `export default async (n, { sql, blobs, vars, files }) => {
 
 inWorkerd("the template makes a project that runs, its schedule paused", async () => {
   const { app, on } = await start({});
-  const made = await on.newProject({ uri: "resource://w", name: "mine" });
-  expect(made).toEqual({ project: "resource://w/mine" });
+  const made = await app.run(NewProject, {
+    uri: "resource://w",
+    name: "mine",
+    template: NOTES_TEMPLATE,
+  });
+  expect(made).toEqual({ project: "resource://w/mine", template: NOTES_TEMPLATE });
   expect(await app.run(ListProblems, { project: "mine" })).toEqual({ problems: [] });
   const listed = await on.listScripts({ project: "mine" });
   expect(listed.scripts.map((s) => s.file)).toEqual(["digest.ts", "main.ts"]);
@@ -38,18 +42,6 @@ inWorkerd("the template makes a project that runs, its schedule paused", async (
   await on.changeData({ project: "mine", sql: "insert into notes values ('tea', 5)" });
   const next = await on.runScript({ project: "mine", file: "digest.ts", input: { lastRunAt: 4 } });
   expect(next.answer).toBe('["tea"]');
-
-  await expect(on.newProject({ uri: "resource://w", name: "mine" })).rejects.toMatchObject({
-    code: "exists",
-  });
-  for (const name of ["", ".git", "a/b"])
-    await expect(on.newProject({ uri: "resource://w", name })).rejects.toMatchObject({
-      code: "not-a-name",
-    });
-  await app.call("share", "carol", "viewer");
-  await expect(
-    app.runAs("carol", `${ID}/new-project`, { uri: "resource://w", name: "hers" }),
-  ).rejects.toMatchObject({ status: 403 });
 });
 
 inWorkerd(

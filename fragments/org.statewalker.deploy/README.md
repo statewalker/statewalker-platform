@@ -32,6 +32,7 @@ there, until someone deploys it again.
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.deploy/instances` | workspace | any |  |
 | `system.files/storage-type` | workspace | any |  |
 | `org.statewalker.deploy/deployments` | workspace | any |  |
@@ -106,6 +107,10 @@ await app.run(UseRelease, { deployment: "tools", release: "1" }); // back
 - `tests/deploy.test.ts` (inside workerd): the project changed and deleted, deployed again, going back;
   a page that answers; what is erased; commits and stable releases; who deploys and what is left out;
   the view.
+- `tests/templates.test.ts` (inside workerd): each template of "New Project…" as it is, built, answering and
+  deployed.
+- `tests/hosts/run.ts <host>`: a dashboard and a small API made from their templates, a data source, two
+  releases and a restart, on workerd, CellB (Node, Bun and a browser tab) and `wrangler dev`.
 - `tests/exported.test.ts` (on Node): an exported folder under `wrangler dev` and CellB, as programs: its
   pages, data, variables, secrets, sources, refusals, and what no request reaches.
 - `tests/alone.test.ts` (inside workerd): an exported deployment, with its data, in an application
