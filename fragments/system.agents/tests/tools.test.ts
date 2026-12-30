@@ -312,6 +312,31 @@ test.each(HOSTS)(
       const all = await said(shell, false);
       expect(all).toMatch(/B-TEXT[\s\S]*C-TEXT/);
       expect(all).not.toContain("new.md");
+      // a turn of another chat of theirs, held to nothing, runs meanwhile: each keeps its own files,
+      // and so does a look at what was said
+      const slow = `CALL bash ${JSON.stringify({ command: "cat /notes/guide/a.md; sleep 3; cat /notes/guide/a.md /notes/other/b.md" })}`;
+      const holding = said(slow);
+      await new Promise((r) => setTimeout(r, 1000));
+      const free = await run(alice, RunTurn, { text: shell, thread: "free" });
+      expect(texts(free.events).join("\n")).toMatch(/B-TEXT/);
+      await run(alice, Approvals, {});
+      const kept = await holding;
+      expect(kept).toMatch(/A-TEXT[\s\S]*A-TEXT/);
+      expect(kept).not.toContain("B-TEXT");
+      // a conversation that read freely, held now: its agent starts anew, without what it read
+      const from = model.requests.length;
+      const { events } = await run(alice, RunTurn, { text: "and now?", thread: "free", within });
+      expect(texts(events).at(-1)).toBe("agent: OK");
+      const asked = JSON.stringify(model.requests.slice(from).map((r) => r.messages));
+      expect(asked).toContain("and now?");
+      expect(asked).not.toMatch(/B-TEXT|C-TEXT/);
+      // held to nothing that is there, it still answers, and finds nothing
+      const nowhere = { text: shell, thread: "free", within: ["elsewhere/x"] };
+      const lost = texts((await run(alice, RunTurn, nowhere)).events)
+        .slice(1)
+        .join("\n");
+      expect(lost).toMatch(/RESULT/);
+      expect(lost).not.toMatch(/[ABC]-TEXT/);
     });
   },
   600_000,

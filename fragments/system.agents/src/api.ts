@@ -144,7 +144,9 @@ export interface AgentsApi {
     host?: AgentTurnHost,
     thread?: string,
   ): Promise<AgentEvent[]>;
-  /** The approvals the member's turns wait on. */
+  /** The approvals the member's turns wait on: not those of a conversation held to chosen files
+   * (`withinFiles`), which only its own turn asks (`host.approve`), so that no answer given later
+   * lets it go on held to nothing. */
   approvals(member: AgentMember): Promise<AgentApproval[]>;
   /** Answers an approval of the member's and follows the turn it continues: its events. */
   answer(

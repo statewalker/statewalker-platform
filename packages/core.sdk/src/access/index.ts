@@ -4,6 +4,6 @@
 // is a host's word for a proven peer, ./access/peer, and how a person signs in, ./access/sign-in.
 export * from "./errors.js";
 export * from "./levels.js";
-export { chosen } from "./masks.js";
+export { chosen, mayHold } from "./masks.js";
 export * from "./paths.js";
 export { agentOf, type Files, type HeldAgent, MAX_WITHIN, MAX_WITHIN_LETTERS } from "./scope.js";

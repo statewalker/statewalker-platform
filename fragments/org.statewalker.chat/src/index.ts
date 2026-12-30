@@ -23,6 +23,7 @@ import { BELOW_FILE } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Chats, ID, PageChat } from "./api.js";
 import { commands, pageOf, threadOf } from "./commands.js";
+import { toldOf } from "./rests.js";
 import { views } from "./views.js";
 
 /** The setting: a chat about the file, under its editor. */
@@ -80,7 +81,18 @@ export default defineFragment({
     // each member's sessions, as the caller
     adapter(
       Chats,
-      forward("list", "search", "create", "find", "rename", "remove", "events", "append", "adopt"),
+      forward(
+        "list",
+        "search",
+        "create",
+        "find",
+        "rename",
+        "rest",
+        "remove",
+        "events",
+        "append",
+        "adopt",
+      ),
     ),
     // how the agent shows a view among its words: in this fragment's sessions, which draw them
     provide(AgentPlugin, {
@@ -99,6 +111,17 @@ export default defineFragment({
         instructions: ({ thread, ...by }) =>
           thread?.startsWith(threadOf(""))
             ? pageOf(workspace, by, thread.slice(threadOf("").length))
+            : undefined,
+      }),
+    }),
+    // which documents a conversation rests on
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: (workspace) => ({
+        name: "documents",
+        instructions: ({ thread, ...by }) =>
+          thread?.startsWith(threadOf(""))
+            ? toldOf(workspace, by, thread.slice(threadOf("").length))
             : undefined,
       }),
     }),

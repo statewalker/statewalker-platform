@@ -45,5 +45,13 @@
   "settings.under-pages.description": "Показывает под редактором файла чат о нём, у каждого читателя свой",
   "error.no-page": "Укажите файл страницы в `about`",
   "fillings.file.below.org.statewalker.chat/page": "Спросите об этой странице",
-  "settingsGroups.chat.title": "Чат"
+  "settingsGroups.chat.title": "Чат",
+  "session.documents": "Документы, на которых основан этот чат",
+  "session.allDocuments": "Все документы",
+  "session.leftOut": "исключено: {count}",
+  "session.noCollections": "Подборок пока нет: создайте её в меню Вид › Подборки.",
+  "session.noDocuments": "В ней нет документов, которые вы можете читать.",
+  "session.notRead": "поиск его не прочитал",
+  "error.no-collection": "Подборка этого чата не читается: {collection}. Выберите другую или все документы",
+  "error.too-many": "Слишком много документов исключено по одному: лучше измените подборку"
 }

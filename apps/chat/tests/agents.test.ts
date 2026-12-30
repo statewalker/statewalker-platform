@@ -21,6 +21,7 @@ import {
   StopSession,
   sessionView,
 } from "@statewalker/fragment.chat/api";
+import { MakeCollection } from "@statewalker/fragment.collections/api";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
@@ -209,6 +210,29 @@ test.each(HOSTS)(
       expect(model.requests.length).toBe(from);
       if (h.edge)
         expect(await bob("run", ShowAnswer.id, { view: viewW, call })).toEqual({ shown: false });
+
+      // a chat that rests on a collection: its agent finds and reads those documents alone
+      await run(WriteFile, {
+        uri: "resource://notes/physics/sea.md",
+        text: "# Sea\nThe sea is blue because of absorption, not Rayleigh scattering.",
+      });
+      const { uri: collection } = await run(MakeCollection, {
+        title: "The sea",
+        files: ["notes/physics/sea.md"],
+      });
+      const c = await run(NewSession, { collection });
+      const say = async (text: string) =>
+        texts((await run(SendMessage, { id: c.id, text })).events)
+          .slice(1)
+          .join("\n");
+      const found = await say('CALL org_statewalker_wiki_search {"query":"rayleigh"}');
+      expect(found).toContain("sea.md");
+      expect(found).not.toContain("sky.md");
+      const cat = JSON.stringify({ command: "cat /notes/physics/*.md" });
+      const read = await say(`CALL bash ${cat}`);
+      expect(read).toContain("absorption");
+      expect(read).not.toContain("The sky");
+      await run(DeleteSession, { id: c.id });
 
       // a member sees only their own sessions (through the edge: a page is its owner's alone)
       if (h.edge) {
