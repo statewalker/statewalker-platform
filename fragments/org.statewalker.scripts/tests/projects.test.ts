@@ -4,7 +4,7 @@
 
 import { testHost } from "@statewalker/core.host.node/testing";
 import { instanceName } from "@statewalker/core.sdk";
-import { ListProblems } from "@statewalker/fragment.build/api";
+import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import {
   Delete,
   Duplicate,
@@ -180,3 +180,29 @@ inWorkerd("a project keeps all, also when it was no project while it was moved",
   await app.run(Rename, { uri: "resource://w/away", name: "tools" });
   await kept(SITE);
 });
+
+inWorkerd(
+  "a project renamed to where a deleted one was keeps its own, and gets nothing",
+  async () => {
+    const { app, make, on } = await start({ "keep.ts": KEEP });
+    await make();
+    await on.setVariable({ name: "WORD", value: "old" });
+    await on.setGrant({ folder: "out" });
+    await on.setSchedule({ file: "keep.ts", every: "1 day" });
+    await on.runScript({ file: "keep.ts", input: 1 });
+    const { uri } = await app.run(Duplicate, { uri: SITE });
+    await app.run(Build, { project: uri });
+    const { version } = await on.listScripts({ project: uri });
+    await app.run(Delete, { uri: SITE, confirm: false });
+    await app.run(Rename, { uri, name: "tools" });
+    const now = await on.listScripts({ project: SITE });
+    expect(now.version).toBe(version);
+    expect(now.schedules).toMatchObject([{ on: false }]);
+    expect(await on.listData({ project: SITE })).toEqual({ tables: [], blobs: [] });
+    expect(await on.listVariables({ project: SITE })).toEqual({ variables: [] });
+    expect((await on.readGrant({ project: SITE })).grant).toEqual({ commands: [] });
+    expect((await on.listRuns({ project: SITE })).runs).toEqual([]);
+    const ran = await on.runScript({ project: SITE, file: "keep.ts", input: 2 });
+    expect(ran.answer).toBe('{"all":[2],"word":null,"wrote":false}');
+  },
+);

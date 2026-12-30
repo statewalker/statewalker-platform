@@ -87,7 +87,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
       // the data instance's
       ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "tablesOf"],
       // the main one's, over the others
-      ...["eraseOf", "copyOf", "keyOf", "moved", "given"],
+      ...["eraseOf", "copyOf", "keyOf", "moved", "used"],
       ...["export", "import"],
     ].sort(),
   );
