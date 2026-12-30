@@ -1,0 +1,259 @@
+// The deployments' work in the runtime: a release made of a project and put in use, another put in
+// use, a deployment ended. What the caller may do is checked here; the rest is the runtime's own work.
+
+import {
+  Access,
+  type Ctx,
+  type Mount,
+  type ProjectData,
+  Projects,
+  type Workspace,
+} from "@statewalker/core.sdk";
+import { AuthError } from "@statewalker/core.sdk/access";
+import { Build, outputFolder } from "@statewalker/fragment.build/api";
+import { GetStatus } from "@statewalker/fragment.git/api";
+import { BUILT_NATURE, Releases } from "@statewalker/fragment.scripts/api";
+import {
+  type Deployment,
+  DeploymentsChanged,
+  type Erased,
+  KEPT_RELEASES,
+  type Release,
+} from "./api.js";
+import { fill, MANIFEST, manifestOf } from "./release.js";
+import {
+  BACKEND,
+  type DeployedSpec,
+  deployed,
+  filesOf,
+  instancesIn,
+  moved,
+  specOf,
+} from "./storage.js";
+
+export const as = ({ caller }: Pick<Ctx, "caller">) => (caller ? { caller } : {});
+export const whose = (ctx: Ctx) =>
+  ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+
+/** A deployment is for a person to make and change, never for an agent, whichever way it came. */
+export function asPerson(ctx: Ctx) {
+  if (ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).agent !== undefined)
+    throw new AuthError(403, "Projects are deployed by people");
+}
+const mayWrite = (ctx: Ctx, uri: string) => {
+  if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
+};
+
+/** The runtimes assembled here, by workspace id: what mounts and unmounts as the runtime's own work,
+ * where a command's scope acts as its caller. */
+const own = new Map<string, Ctx["runtime"]>();
+export function started({ workspace, runtime }: Ctx): () => void {
+  own.set(workspace.id, runtime);
+  return () => {
+    if (own.get(workspace.id) === runtime) own.delete(workspace.id);
+  };
+}
+function runtimeOf({ id }: Workspace) {
+  const runtime = own.get(id);
+  if (!runtime) throw new Error("The deployments of this runtime have not started");
+  return runtime;
+}
+
+const releasesOf = (workspace: Workspace) =>
+  workspace.registry.has(Releases.id) ? workspace.requireFor(Releases, undefined) : undefined;
+
+/** One change of a deployment after the other, by the workspace and the mount point. */
+const turns = new Map<string, Promise<unknown>>();
+export function inTurn<T>({ id }: Workspace, name: string, work: () => Promise<T>): Promise<T> {
+  const key = `${id}/${name}`;
+  const now = (turns.get(key) ?? Promise.resolve()).then(work, work);
+  const settled = now
+    .catch(() => {})
+    .then(() => {
+      if (turns.get(key) === settled) turns.delete(key);
+    });
+  turns.set(key, settled);
+  return now;
+}
+
+export async function infoOf(workspace: Workspace, mount: Mount): Promise<Deployment> {
+  const { deployment, release } = specOf(mount) as DeployedSpec;
+  const { project, releases } = await instancesIn(workspace).of(deployment).read();
+  return { name: mount.title, uri: mount.root, project, release, releases };
+}
+
+/** The deployments that `sees` lets through. */
+export const list = ({ workspace }: Pick<Ctx, "workspace">, sees: (uri: string) => boolean) =>
+  Promise.all(
+    deployed(workspace)
+      .filter(({ mount }) => sees(mount.root))
+      .map(({ mount }) => infoOf(workspace, mount)),
+  );
+/** Whether the caller sees a deployment; the runtime sees all. */
+export function seenBy(
+  { workspace }: Pick<Ctx, "workspace">,
+  caller?: string,
+): (uri: string) => boolean {
+  const access = caller ? workspace.require(Access).of({ caller }) : undefined;
+  return (uri) => access?.(uri) !== "hidden";
+}
+
+/** The deployment that a caller names. */
+export function find(ctx: Ctx, name: string): Mount | undefined {
+  const wanted = name.replace(/\/+$/, "");
+  const sees = seenBy(ctx, ctx.caller);
+  return deployed(ctx.workspace)
+    .map(({ mount }) => mount)
+    .find((m) => (m.root === wanted || m.title === wanted) && sees(m.root));
+}
+
+/** The commit whose files the project's folder holds, all of them and no others. */
+async function commitOf({ workspace, runtime }: Ctx, project: string) {
+  if (!workspace.registry.command(GetStatus.id)) return undefined;
+  // not a repository: no commit
+  const status = await runtime.run(GetStatus, { project }).catch(() => undefined);
+  return status?.clean ? status.head : undefined;
+}
+
+export const nameFor = (project: string) =>
+  project
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63)
+    .replace(/-+$/, "") || "project";
+
+type Refused =
+  | { refused: "not-built" | "nothing" | "uncommitted" }
+  | { refused: "taken"; by: string };
+
+/** Makes a release of `project` and puts it in use. */
+export async function deploy(
+  ctx: Ctx,
+  project: ProjectData,
+  name: string,
+  stable: boolean,
+): Promise<Mount | Refused> {
+  const { workspace, runtime } = ctx;
+  mayWrite(ctx, project.uri);
+  const there = () => deployed(workspace).find(({ mount }) => mount.title === name);
+  const had = there();
+  if (had) {
+    mayWrite(ctx, had.mount.root);
+    const { project: from } = await infoOf(workspace, had.mount);
+    if (from !== project.uri) return { refused: "taken", by: from };
+  }
+  const before = await commitOf(ctx, project.uri);
+  if (stable && !before) return { refused: "uncommitted" };
+  if (workspace.registry.command(Build.id)) {
+    const { builds } = await runtime.run(Build, { project: project.uri });
+    if (builds.some((b) => b.state !== "ok")) return { refused: "not-built" };
+  }
+
+  const key = had?.spec.deployment ?? crypto.randomUUID();
+  const instance = instancesIn(workspace).of(key);
+  const id = await instance.next();
+  const files = filesOf(instance, id);
+  const its = (await workspace.requireFor(Projects, undefined).of(project.uri)) ?? project;
+  const scripts = await releasesOf(workspace)?.take(project.uri);
+  let release: Release;
+  try {
+    const { pages, ...size } = await fill(ctx, its, files);
+    if (!pages && !scripts) return { refused: "nothing" };
+    const manifest = await manifestOf(ctx, name, its.manifest);
+    await files.write(MANIFEST, [new TextEncoder().encode(JSON.stringify(manifest, null, 2))]);
+    // changed while it was copied: it is no commit's
+    const after = before && (await commitOf(ctx, project.uri));
+    const commit = after === before ? before : undefined;
+    if (stable && !commit) return { refused: "uncommitted" };
+    const by = whose(ctx);
+    release = { id, at: Date.now(), ...(by && { by }), ...(commit && { commit }), stable, ...size };
+    await instance.add(project.uri, release, scripts);
+  } finally {
+    // one that was not made leaves nothing
+    if (!(await instance.read()).releases.some((r) => r.id === id))
+      await (had ? instance.drop([id]) : instancesIn(workspace).erase(key));
+  }
+  if (!had) {
+    const spec: DeployedSpec = { backend: BACKEND, type: BACKEND, deployment: key, release: id };
+    await runtimeOf(workspace).addMount({
+      name: `deployed-${name}`,
+      title: name,
+      mountPoint: `deployed/${name}`,
+      ofRuntime: true,
+      files: spec,
+    });
+  }
+  return use(ctx, (there() as { mount: Mount }).mount, id);
+}
+
+/** Puts `release` in use, with its scripts. */
+async function use(ctx: Ctx, { name }: Mount, release: string): Promise<Mount> {
+  const { workspace } = ctx;
+  const { spec, mount: old } = deployed(workspace).find((d) => d.mount.name === name) as {
+    spec: DeployedSpec;
+    mount: Mount;
+  };
+  const instance = instancesIn(workspace).of(spec.deployment);
+  if (spec.release !== release)
+    await runtimeOf(workspace).updateMount(old.name, { files: { ...spec, release } });
+  await instance.using(release);
+  const mount = workspace.mount(name);
+  const project = await workspace.requireFor(Projects, undefined).of(mount.root);
+  moved(workspace, mount, outputFolder(project ?? {}));
+  const scripts = await instance.scripts(release);
+  if (scripts) await releasesOf(workspace)?.put(mount.root, scripts, whose(ctx) || undefined);
+  const { releases } = await instance.read();
+  const past = releases.filter((r) => !r.stable && r.id !== release).slice(KEPT_RELEASES);
+  if (past.length) await instance.drop(past.map((r) => r.id));
+  workspace.publish(DeploymentsChanged, { deployment: mount.title });
+  return mount;
+}
+
+/** Puts another release of a deployment in use; undefined when it has no such one. */
+export async function useRelease(ctx: Ctx, mount: Mount, release: string) {
+  mayWrite(ctx, mount.root);
+  const { releases } = await infoOf(ctx.workspace, mount);
+  return releases.some((r) => r.id === release) ? use(ctx, mount, release) : undefined;
+}
+
+/** What a deployment keeps. */
+export async function keptOf({ workspace }: Ctx, mount: Mount): Promise<Erased> {
+  const { releases } = await infoOf(workspace, mount);
+  const none = { tables: 0, blobs: 0, variables: 0, sources: 0, schedules: 0 };
+  const kept = await releasesOf(workspace)?.kept(mount.root);
+  const { tables, blobs, variables, sources, schedules } = kept ?? none;
+  return { releases: releases.length, tables, blobs, variables, sources, schedules };
+}
+
+/** Ends a deployment and erases all it keeps. */
+export async function remove(ctx: Ctx, mount: Mount): Promise<void> {
+  const { workspace } = ctx;
+  const { deployment } = specOf(mount) as DeployedSpec;
+  await releasesOf(workspace)?.erase(mount.root, as(ctx));
+  await runtimeOf(workspace).removeMount(mount.name);
+  await instancesIn(workspace).erase(deployment);
+  workspace.publish(DeploymentsChanged, { deployment: mount.title });
+}
+
+/** A deployment that an import brought: its files are there now. */
+export async function imported(workspace: Workspace, deployment: string): Promise<void> {
+  for (const { mount, spec } of deployed(workspace))
+    if (spec.deployment === deployment) moved(workspace, mount, "");
+  await restore(workspace);
+}
+
+/** The scripts of the releases in use that an import, or a crash, left without: put in again. */
+export async function restore(workspace: Workspace): Promise<void> {
+  const releases = releasesOf(workspace);
+  if (!releases) return;
+  for (const { mount, spec } of deployed(workspace)) {
+    const scripts = await instancesIn(workspace).of(spec.deployment).scripts(spec.release);
+    if (scripts && (await releases.kept(mount.root)).version !== scripts.version.id)
+      await releases.put(mount.root, scripts);
+  }
+}
+
+/** Whether a project is a deployment: it is not deployed again. */
+export const isDeployed = ({ natures }: ProjectData) => natures.includes(BUILT_NATURE);

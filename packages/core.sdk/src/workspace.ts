@@ -33,6 +33,10 @@ export interface MountDeclaration {
   /** It shows other folders' files, and keeps none of its own (a git version of a folder, a
    * comparison of folders): see `ShownFolders`. */
   shows?: ShownFolders;
+  /** A fragment of this runtime keeps its files (a deployment), so it is the runtime's own, in its
+   * export and not in the owner's profile, whatever its backend. Only a runtime's own work mounts
+   * one, never a caller. */
+  ofRuntime?: true;
   [option: string]: unknown;
 }
 

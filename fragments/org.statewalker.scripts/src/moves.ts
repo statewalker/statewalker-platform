@@ -3,7 +3,7 @@
 
 import { type Ctx, Projects } from "@statewalker/core.sdk";
 import type { FileMove, FileMovesApi } from "@statewalker/system.files/api";
-import { ID } from "./api.js";
+import { hasScripts } from "./commands.js";
 import { followSchedules } from "./following.js";
 import { Building } from "./scripts.js";
 
@@ -34,10 +34,7 @@ export const followMoves: FileMovesApi = {
     if (!moves) return;
     // the runtime's own work: the project is the same, whoever moved it
     const all = await ctx.workspace.requireFor(Projects, undefined).list();
-    const its = projectMoves(
-      moves,
-      all.filter((p) => p.natures.includes(ID)),
-    );
+    const its = projectMoves(moves, all.filter(hasScripts));
     if (!its.length) return;
     await ctx.workspace.requireFor(Building, undefined).moved(its);
     for (const { to } of its) await followSchedules(ctx, to);

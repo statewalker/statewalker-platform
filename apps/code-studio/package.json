@@ -35,6 +35,7 @@
     "@statewalker/fragment.build-tests": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.compare": "workspace:^",
+    "@statewalker/fragment.deploy": "workspace:^",
     "@statewalker/fragment.file-sync": "workspace:^",
     "@statewalker/fragment.folder-sync": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
