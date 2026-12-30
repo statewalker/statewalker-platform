@@ -219,6 +219,12 @@ async function notebooks(page: Page) {
   });
   await frame.getByText("Saved again.").waitFor({ timeout: 30_000 });
   console.log("   the site of notebooks in the preview: its menu opens a page, a save shows there");
+  await page
+    .locator('[data-embed="note.page"]')
+    .frameLocator("iframe")
+    .getByRole("heading", { name: "Weather in Paris" })
+    .waitFor({ timeout: 30_000 });
+  console.log("   a notebook's page beside its text in the editor");
 }
 
 /** What a person sees: the editor's tab, the preview's frame showing the built page. */
@@ -348,7 +354,7 @@ else if (command === "browser" || command === "node") {
         await run("org.statewalker.build/build", { project: "lab" });
         await run("org.statewalker.preview/show", { project: "lab" });
         await run("system.files/open", { uri: `${LAB}/index.md` });
-        const frame = page.frameLocator("iframe").first();
+        const frame = page.locator('[data-embed="note.page"]').frameLocator("iframe");
         await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
         await page.waitForTimeout(2000);
       },

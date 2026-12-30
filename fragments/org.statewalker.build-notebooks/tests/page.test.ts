@@ -2,13 +2,18 @@
 // the prose, what a block says of itself, the outline, and an error's line.
 
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the notebooks' own expressions
+import { decode } from "@jridgewell/sourcemap-codec";
 import { expect, test } from "vitest";
 import { pageOf } from "../src/page.js";
 import { siteOf } from "../src/site.js";
 
 const URLS = { cdn: "https://cdn/", runtime: "/runtime.js" };
 const SITE = siteOf("lab", {}, []);
-const make = (text: string, path = "a.md") => pageOf(path, text, URLS, SITE);
+/** A page, and with it the module that runs its cells. */
+const make = (text: string, path = "a.md") => {
+  const { page: html = "", script, problems } = pageOf(path, text, URLS, SITE);
+  return { html, page: `${html}\n${script?.code ?? ""}`, script, problems };
+};
 const cells = (page = "") => [...page.matchAll(/^define\(/gm)].length;
 const block = (info: string, code: string) => `\`\`\`${info}\n${code}\n\`\`\`\n`;
 
@@ -88,11 +93,13 @@ test("the outline names the page's sections; two of one name have their own ids"
 });
 
 test("a cell can't close the page's script, and a title can't open a tag", () => {
-  const { page = "" } = make(
+  const { html: page } = make(
     `# <img src=x>\n\n${block("js", 'const s = "</script><b>";')}`,
     "x.md",
   );
-  expect(page.match(/<\/script>/g)).toHaveLength(1);
+  expect(page.match(/<script[^>]*>.*<\/script>/g)).toEqual([
+    '<script type="module" src="./x.html.js"></script>',
+  ]);
   expect(page).toContain("<title>&lt;img src=x&gt; | lab</title>");
 });
 
@@ -104,11 +111,30 @@ test("the styles: notebook-kit's for a light and a dark page, or the manifest's 
   expect(own.match(/<link [^>]*>/g)).toEqual(['<link rel="stylesheet" href="/my.css">']);
 });
 
+test("the module of a page's cells names the lines of the notebook they are at", () => {
+  const source = `---\ntitle: T\n---\n# \${x} and\n\${ x +\n  1 }\n\n${block("ts", 'import { a } from "npm:a";\ntype T = number;\nconst x: T = a;\nthrow x;')}\n${block("tex", "x^2\n+ 1")}`;
+  const { script } = make(source, "sub/a.md");
+  const code = script?.code.split("\n") ?? [];
+  const map = JSON.parse(script?.map ?? "{}");
+  expect(map.sources).toEqual(["a.md"]);
+  expect(script?.code).toContain("//# sourceMappingURL=a.html.js.map");
+  const lines = decode(map.mappings);
+  /** The line of the notebook that the script's line with `text` is of. */
+  const lineOf = (text: string) =>
+    (lines[code.findIndex((l) => l.includes(text))]?.[0]?.[2] ?? -2) + 1;
+  const at = (text: string) => source.split("\n").findIndex((l) => l.includes(text)) + 1;
+  expect(lineOf("const x")).toBe(at("const x"));
+  expect(lineOf("throw x")).toBe(at("throw x"));
+  expect(lineOf("x +")).toBe(5);
+  expect(lineOf("+ 1`")).toBe(at("+ 1"));
+  expect(lineOf("define(")).toBe(-1);
+});
+
 test("an html cell holds templates in its expressions, and a mark in its text", () => {
-  const { page = "", problems } = make(
+  const { script, problems } = make(
     block("html cell", "<ul>${[1, 2].map((d) => html`<li>${d}</li>`)}</ul> a ` mark"),
   );
   expect(problems).toEqual([]);
-  expect(page).toContain("html`<li>${d}</li>`");
-  expect(page).toContain("a \\` mark");
+  expect(script?.code).toContain("html`<li>${d}</li>`");
+  expect(script?.code).toContain("a \\` mark");
 });

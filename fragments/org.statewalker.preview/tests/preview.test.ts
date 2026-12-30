@@ -18,7 +18,7 @@ import {
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { serveOutput } from "../client/serve.js";
-import { previewView, ShowPreview, sessionName } from "../src/api.js";
+import { previewView, ShowPage, ShowPreview, sessionName } from "../src/api.js";
 import { RT, start } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
@@ -395,4 +395,42 @@ test("a builder that judges the others (a project's tests) says nothing of the p
   await tab.until(() => (tab.model(surfaceId) as Json)?.built === true);
   await tab.act(surfaceId, "builds");
   expect(tab.model(surfaceId)).toMatchObject({ failed: "", building: false, problems: [] });
+});
+
+test("the page one file becomes, to show beside its text: of a build that makes pages, as the member reads it", async () => {
+  const storage = new MemFilesApi();
+  const pages = defineFragment({
+    id: "org.example.pages",
+    contributes: [
+      provide(Builder, {
+        level: "workspace",
+        create: () => ({
+          id: "org.example.pages",
+          nature: "org.statewalker.build-modules",
+          storage,
+          pipeline: () => [],
+          pageOf: (path) => (path.endsWith(".md") ? path.replace(/\.md$/, ".html") : undefined),
+        }),
+      }),
+    ],
+  });
+  const app = await project([pages]);
+  const note = `${WEB}/notes/a.md`;
+  await app.write(app.alice, note, "# A\n");
+  const page = (token: string, uri: string) =>
+    app.run<{ surfaceId: string }>(token, ShowPage, { uri });
+  const tab = new Subscriber("bob", await app.h.connectWith(app.bob, RT));
+  const { surfaceId } = (await page(app.bob, note)).value ?? { surfaceId: "" };
+  await tab.until(() => !!(tab.model(surfaceId) as Json)?.only);
+  expect(tab.model(surfaceId)).toMatchObject({ project: WEB, only: "/notes/a.html" });
+  // an origin of its own beside the project's preview
+  expect((tab.model(surfaceId) as Json).session).not.toBe(sessionName("bob", WEB));
+  // no page: another kind of file, what a build wrote, a file of no project
+  for (const uri of [`${WEB}/src/main.ts`, `${WEB}/build/x.md`, "resource://w/x.md"])
+    expect(await page(app.bob, uri)).toMatchObject({ status: 422, error: expect.any(String) });
+  // what a member may not read, they do not see as a page either
+  await app.h.api("runtime", RT, "setRules", [
+    { path: `${WEB}/notes`, mode: "hidden", user: "bob" },
+  ]);
+  expect((await page(app.bob, note)).status).toBe(404);
 });

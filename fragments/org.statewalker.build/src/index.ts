@@ -10,7 +10,7 @@
 // typed change the builds announce. Its server part is the package's `./server` entry, imported
 // here as a type only: the host pairs the halves (`withServer`, `fragmentPackage`).
 
-import { adapter, defineFragment, Jobs, setting, Views } from "@statewalker/core.sdk";
+import { adapter, defineFragment, Jobs, provide, setting, Views } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { NOTICE_CHOICES, NOTICES_GROUP } from "@statewalker/system.workbench/api";
@@ -18,6 +18,7 @@ import {
   BuildJobs,
   type BuildJobsApi,
   ID,
+  Pages,
   PROBLEMS_PANEL,
   Products,
   type ProductsApi,
@@ -76,6 +77,10 @@ export default defineFragment({
       put: (texts) => f.asRuntime().server.put(texts),
     })),
     adapter<ProductsApi>(Products, (f) => productsOf(f.workspace, f.caller)),
+    provide(Pages, {
+      level: "workspace",
+      create: (workspace) => ({ of: (uri) => buildsOf(workspace).pageOf(uri) }),
+    }),
     ...commands(),
     ...views(),
     setting({

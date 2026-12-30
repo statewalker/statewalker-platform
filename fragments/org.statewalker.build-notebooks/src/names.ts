@@ -20,6 +20,9 @@ export const isConfig = (path: string) =>
 /** A notebook's page path: its own, with `.html`. */
 export const pagePath = (path: string) => path.replace(/\.(md|markdown|html?)$/i, ".html");
 
+/** The path of the module that runs a page's cells: beside it. */
+export const scriptPath = (page: string) => `${page}.js`;
+
 /** A module's path in the site: its own, with `.js`. */
 export const modulePath = (path: string) => path.replace(/\.([cm]?[jt]s|[jt]sx)$/i, ".js");
 

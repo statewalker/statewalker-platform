@@ -29,5 +29,45 @@
       },
       "required": ["surfaceId"]
     }
+  },
+  "ShowPage": {
+    "kind": "command",
+    "id": "org.statewalker.preview/page",
+    "title": "Preview of a Page",
+    "access": "read",
+    "embed": "at-once",
+    "input": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The file (resource://…) a build makes a page of"
+        }
+      },
+      "required": ["uri"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "description": "The view's id"
+        }
+      },
+      "required": ["surfaceId"]
+    },
+    "errors": {
+      "no-page": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": ["uri"],
+        "description": "No build makes a page of \"{uri}\""
+      }
+    }
   }
 }

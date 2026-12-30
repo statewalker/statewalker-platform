@@ -159,7 +159,7 @@ export interface PageParts {
   outline?: readonly Heading[];
   /** The text, as HTML. */
   main: string;
-  /** The module that runs its cells. */
+  /** The address of the module that runs its cells. */
   script?: string;
 }
 
@@ -197,10 +197,7 @@ export function pageHtml(parts: PageParts, urls: Pick<PageUrls, "cdn" | "styles"
     `<main>\n${main}\n</main>`,
     ...(outline.length ? [`<nav class="outline"><ul>${headings.join("")}</ul></nav>`] : []),
     "</div>",
-    // the page's text can't close the element its code is in
-    ...(script
-      ? [`<script type="module">\n${script.replace(/<\/script/gi, "<\\/script")}\n</script>`]
-      : []),
+    ...(script ? [`<script type="module" src="${escapeHtml(encodeURI(script))}"></script>`] : []),
     "</body>",
     "</html>",
     "",

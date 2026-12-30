@@ -25,11 +25,18 @@ import {
   text,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
-import type { ViewRef } from "@statewalker/core.sdk/views";
-import { BELOW_FILE, FileContent } from "@statewalker/system.files/api";
+import type { ViewRef, ViewSlot } from "@statewalker/core.sdk/views";
+import { BELOW_FILE, BuiltPage, FileContent } from "@statewalker/system.files/api";
 import { baseMayMove, newBase } from "@statewalker/system.files/baseline";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
-import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, MARKDOWN_NOTE, RecentNotes } from "./api.js";
+import {
+  Html,
+  ID as MARKDOWN,
+  MARKDOWN_EDITOR,
+  MARKDOWN_NOTE,
+  PAGE_SLOT,
+  RecentNotes,
+} from "./api.js";
 import { createRenderer, sectionOf } from "./render.js";
 
 const own = declare(MARKDOWN);
@@ -44,6 +51,12 @@ const NOTE = NoteView.id;
 /** A note as HTML: CommonMark and GFM (headings, lists, code, quotes, tables) by the preview's own
  * renderer, raw HTML shown as text and only safe link targets kept (statewalker-platform#358). */
 const toHtml = (md: string, uri: string) => createRenderer(uri)(md);
+
+/** The place of the page a build makes of the note, where there is one. */
+const pageSlot = (options: unknown): Record<string, ViewSlot> => {
+  const call = (options as { page?: ViewSlot["call"] } | undefined)?.page;
+  return call ? { [PAGE_SLOT]: { call } } : {};
+};
 
 export const views = () => [
   provide(HtmlView, {
@@ -130,9 +143,15 @@ export const views = () => [
       if (!object.data.uri) await ctx.get(RecentNotes).opened(resource.uri);
       object.data.uri = resource.uri;
       object.data.title = resource.path;
-      // the rich-text editor's setting: whether a note's cells run as it opens
+      const { registry } = ctx.workspace;
+      const page = registry.has(BuiltPage.id)
+        ? await ctx.workspace.require(BuiltPage).callOf(resource.uri)
+        : undefined;
       object.data.options = {
+        ...(page && { page }),
+        shows: page ? "yes" : "",
         base: newBase(),
+        // the rich-text editor's setting: whether a note's cells run as it opens
         cells: (await ctx.setting(RUN_CELLS)) === true ? "run" : "ask",
       };
       object.data.status ??= "";
@@ -141,8 +160,9 @@ export const views = () => [
     on: [baseMayMove],
     watches: watchesOwn,
     autosave: "save",
-    slots: ({ fields, params }) => ({
+    slots: ({ fields, params, data }) => ({
       ...slotsIn(String(fields.text ?? ""), params.uri),
+      ...pageSlot(data.options),
       [BELOW_FILE]: { many: true },
     }),
     components: (object) => [
@@ -161,6 +181,7 @@ export const views = () => [
         // under `options`: bound to a data field itself, which no page writes, the whole editor
         // would be read-only
         cells: bind("/options/cells"),
+        page: bind("/options/shows"),
       },
       text("status", bind("/status"), "caption"),
       slot("below", BELOW_FILE),

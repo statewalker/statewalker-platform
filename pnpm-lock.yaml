@@ -129,6 +129,9 @@ catalogs:
     '@flue/runtime':
       specifier: 2.3.0
       version: 2.3.0
+    '@jridgewell/sourcemap-codec':
+      specifier: ^1.6.0
+      version: 1.6.0
     '@jridgewell/trace-mapping':
       specifier: ^0.3.31
       version: 0.3.31
@@ -2140,6 +2143,9 @@ importers:
 
   fragments/org.statewalker.build-notebooks:
     dependencies:
+      '@jridgewell/sourcemap-codec':
+        specifier: 'catalog:'
+        version: 1.6.0
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
