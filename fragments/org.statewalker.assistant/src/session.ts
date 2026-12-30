@@ -26,12 +26,14 @@ import {
   type AgentPluginApi,
   type AgentRunHook,
   AgentRunHooks,
+  AskUser,
   argsOf,
   type Decision,
   ID,
   type SessionEvent,
   TurnStreams,
 } from "./api.js";
+import { shellCommands, shellInstructions } from "./shell.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
 
 /** An adapter acting as `scope`'s caller, as a command's `ctx.get` reaches it: the runtime's
@@ -345,7 +347,23 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
       return c ? run(c, args) : { output: noCommand(id), isError: true };
     },
   };
+  /** What a script may run: nothing that waits on the user. */
+  const scripted = () => toolsOf(scope).filter(({ id }) => id !== AskUser.id);
   return {
+    async commands() {
+      return shellCommands({
+        commands: scripted(),
+        async refused({ id, access }) {
+          const decision = await decide(scope, access ?? "write", id);
+          if (decision === "block") return `${id} is blocked by your policy.`;
+          if (decision === "ask")
+            return `the user is asked before ${id} runs, and a line of the shell cannot wait for the answer: call it as a tool.`;
+          return undefined;
+        },
+        run,
+        mounts: () => scope.workspace.mounts(),
+      });
+    },
     async tools() {
       const { given, others } = await offered();
       const tools = given.map(
@@ -415,7 +433,8 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     beforeTools: () => beforeRun(scope, text),
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
-      const all = [...(finding ? [finding] : []), ...(await plugins())];
+      const shell = shellInstructions(scripted());
+      const all = [finding, shell, ...(await plugins())].filter((x) => !!x);
       return all.length ? all.join("\n\n") : undefined;
     },
     approve: (approval) =>
