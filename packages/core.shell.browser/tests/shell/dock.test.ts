@@ -4,6 +4,7 @@
 import { createDockview, type DockviewApi } from "dockview-react";
 import { beforeEach, expect, it } from "vitest";
 import {
+  addBeside,
   columnsTo,
   lastPane,
   opensBehind,
@@ -195,6 +196,28 @@ it("a layout's tab beside a view opened with it goes behind that one, and its co
   open("n1");
   expect(opensBehind(api, "n2", spot("n2"), ["n1", "n2"])).toBe(false);
   expect(api.getPanel("lead")?.group.api.width).toBe(500);
-  columnsTo(api);
+  columnsTo(api, "ltr");
   expect(api.getPanel("lead")?.group.api.width).toBe(300);
+
+  // the one at the start too
+  pageSurfaces.place("start", [{ zone: "side", width: 250 }]);
+  models.start = type("test/start");
+  open("start");
+  columnsTo(api, "ltr");
+  expect(api.getPanel("start")?.group.api.width).toBe(250);
+  expect(api.getPanel("lead")?.group.api.width).toBe(300);
+});
+
+it("a column added later takes its room from the centre: the one at the other side stays as wide", () => {
+  open("n1");
+  open("nav");
+  const nav = api.getPanel("nav");
+  nav?.group.api.setSize({ width: 200 });
+  const add = () => {
+    open("props");
+    return api.getPanel("props") as NonNullable<ReturnType<typeof api.getPanel>>;
+  };
+  const props = addBeside(api, add, { width: 300 }, "ltr");
+  expect(props.group.api.width).toBe(300);
+  expect(nav?.group.api.width).toBe(200);
 });

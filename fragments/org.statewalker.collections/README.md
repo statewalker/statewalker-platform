@@ -80,5 +80,5 @@ An application includes it by listing `org.statewalker.collections` in `Applicat
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.search`](../org.statewalker.search), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`apps/chat`](../../apps/chat).
+- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.reports`](../org.statewalker.reports), [`apps/chat`](../../apps/chat), [`apps/research`](../../apps/research).
 <!-- layer:end -->
