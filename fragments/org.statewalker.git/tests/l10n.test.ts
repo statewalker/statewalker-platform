@@ -18,6 +18,10 @@ const KEYS = [
   "settingsGroups.git.title",
   "settings.checkpoints.title",
   "settings.checkpoints.description",
+  ...["changes", "colors", "branch"].flatMap((what) => [
+    `settings.files-${what}.title`,
+    `settings.files-${what}.description`,
+  ]),
   "views.history",
   ...new Set(
     Object.values(api).flatMap((t) =>

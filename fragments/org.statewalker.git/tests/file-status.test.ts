@@ -8,6 +8,7 @@ import {
   FilesInfo,
   WriteFile,
 } from "@statewalker/system.files/api";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test, vi } from "vitest";
 import { Commit, GetStatus, Init, Restore, type Status, Switch } from "../src/api.js";
 import { RT, start } from "./app.js";
@@ -314,6 +315,30 @@ test("a repository's folder tells its branch and how it stands to its remote", a
   expect((await mark())?.ok).toBeUndefined();
   // an agent, who does not see `.git`, is told nothing
   expect((await shown(t, t.agent, "")).marks("")).toEqual([]);
+});
+
+test("the settings take git's letters, colours and branch out of the lists, not out of a file's information", async () => {
+  const dir = repository();
+  put(dir, "a.txt", "two\n");
+  const t = await opened(dir);
+  const set = (what: string, value: boolean) =>
+    t.ok(t.alice, SetSetting, { key: `org.statewalker.git/files-${what}`, value });
+  const read = async () => {
+    const { files } = await t.ok<{ files: FileInfoEntry[] }>(t.alice, FilesInfo, {
+      uris: [at(), at("a.txt")],
+    });
+    const of = (uri: string) => files.find((f) => f.uri === uri);
+    const [status] = of(at("a.txt"))?.statuses ?? [];
+    return [status?.sign, status?.detail, status?.tone, of(at())?.marks?.[0]?.detail];
+  };
+  expect(await read()).toEqual(["M", undefined, "modified", undefined]);
+  await set("changes", false);
+  expect(await read()).toEqual(["M", true, "modified", undefined]);
+  await set("colors", false);
+  await set("branch", false);
+  expect(await read()).toEqual(["M", true, undefined, true]);
+  await set("changes", true);
+  expect(await read()).toEqual(["M", undefined, undefined, true]);
 });
 
 test("the menu of a file offers what git can do with it, that of a folder in no repository to make one", async () => {

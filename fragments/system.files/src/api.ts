@@ -1346,6 +1346,9 @@ const StatusSchema = s.object({
   sign: s.optional(s.string()),
   /** The colour of the sign and of the file's name in a list. */
   tone: s.optional(s.enum(TONES)),
+  /** Told only where all there is to know of a file is, not in a list's row (its `tone`, if any,
+   * still colours the name there). */
+  detail: s.optional(s.boolean()),
   /** What the person can do about it. */
   run: s.optional(RunSchema),
 });
@@ -1380,6 +1383,8 @@ const MarkSchema = s.object({
   text: s.optional(s.string()),
   /** The text's colour, green: all is well. Muted without it. */
   ok: s.optional(s.boolean()),
+  /** Told only where all there is to know of a file is, not in a list's row. */
+  detail: s.optional(s.boolean()),
   /** The box's lines. */
   lines: s.array(
     s.object({

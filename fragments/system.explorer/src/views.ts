@@ -198,7 +198,7 @@ export const compactDate = (locale: string, time?: number, now = Date.now()) => 
 };
 
 /** apps/files' icons by type (the page draws and colours them: `Icon` of @statewalker/core.ui.view-shadcn). */
-const fileIcon = (name: string) => {
+export const fileIcon = (name: string) => {
   const ext = name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
   if (ext === "md" || ext === "markdown") return "file-type";
   if (ext === "json") return "file-json";

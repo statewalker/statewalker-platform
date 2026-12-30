@@ -10,7 +10,15 @@
 // on no change stream. One reading at a time, with a rest after a long one: whoever asks meanwhile
 // gets the answer before it, and is told to ask again once it is there.
 
-import { Access, type Ctx, childUri, pathIn, provide, type Workspace } from "@statewalker/core.sdk";
+import {
+  Access,
+  type Ctx,
+  childUri,
+  pathIn,
+  provide,
+  Settings,
+  type Workspace,
+} from "@statewalker/core.sdk";
 import { Compare } from "@statewalker/fragment.compare/api";
 import {
   type AskedBy,
@@ -272,6 +280,19 @@ async function sayIn(workspace: Workspace): Promise<Say> {
   return (key, args) => t(key, FILES[key], args);
 }
 
+/** Whether the files panels show it: `ID/files-<what>`, on by default. */
+const shows = async (workspace: Workspace, what: "changes" | "colors" | "branch") =>
+  (await workspace.require(Settings).get(`${ID}/files-${what}`)) !== false;
+
+/** A status as the settings want it in a list: in a file's information it is told whole. */
+const inLists =
+  (changes: boolean, colors: boolean) =>
+  ({ tone, ...status }: FileStatusEntry): FileStatusEntry => ({
+    ...status,
+    ...(tone && colors ? { tone } : {}),
+    ...(changes ? {} : { detail: true }),
+  });
+
 const fileStatuses = () =>
   provide(FileStatus, {
     level: "workspace",
@@ -280,7 +301,11 @@ const fileStatuses = () =>
         const found = await seenBy(workspace, uris, asked);
         const out: Record<string, FileStatusEntry[]> = {};
         if (!found.length) return out;
-        const say = await sayIn(workspace);
+        const [say, changes, colors] = await Promise.all([
+          sayIn(workspace),
+          shows(workspace, "changes"),
+          shows(workspace, "colors"),
+        ]);
         for (const { repository, files } of found) {
           const { project, entries, overview } = repository;
           const states = new Map(entries.map((e) => [e.path, e]));
@@ -345,6 +370,8 @@ const fileStatuses = () =>
             ];
           }
         }
+        for (const [uri, statuses] of Object.entries(out))
+          out[uri] = statuses.map(inLists(changes, colors));
         return out;
       },
     }),
@@ -359,9 +386,11 @@ const fileMarks = () =>
         const found = await seenBy(workspace, uris, asked);
         const out: Record<string, Mark[]> = {};
         if (!found.length) return out;
-        const say = await sayIn(workspace);
+        const [say, listed] = await Promise.all([sayIn(workspace), shows(workspace, "branch")]);
         for (const { repository, files } of found)
-          for (const { uri, at } of files) if (!at) out[uri] = [markOf(repository, say)];
+          for (const { uri, at } of files)
+            if (!at)
+              out[uri] = [{ ...markOf(repository, say), ...(listed ? {} : { detail: true }) }];
         return out;
       },
     }),

@@ -214,5 +214,11 @@
   "version.close": "Diese Version schließen",
   "version.compare": "Mit der aktuellen Datei vergleichen",
   "error.unknown-version": "{project} hat keine Version „{version}“",
-  "error.not-a-version": "{uri} liegt in keiner als Ordner geöffneten Version"
+  "error.not-a-version": "{uri} liegt in keiner als Ordner geöffneten Version",
+  "settings.files-changes.title": "Änderungen in den Dateifenstern",
+  "settings.files-changes.description": "Der Buchstabe einer geänderten, neuen oder in Konflikt stehenden Datei und ihre Anzahl in einem Ordner",
+  "settings.files-colors.title": "Farben der Dateinamen",
+  "settings.files-colors.description": "Geänderte, neue, in Konflikt stehende und ignorierte Dateien haben je eine Farbe",
+  "settings.files-branch.title": "Branch in den Dateifenstern",
+  "settings.files-branch.description": "Der Branch des Ordners eines Repositorys und sein Stand zum entfernten"
 }

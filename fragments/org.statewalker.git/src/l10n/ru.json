@@ -214,5 +214,11 @@
   "version.close": "Закрыть эту версию",
   "version.compare": "Сравнить с текущим файлом",
   "error.unknown-version": "В {project} нет версии «{version}»",
-  "error.not-a-version": "{uri} не относится ни к одной версии, открытой как папка"
+  "error.not-a-version": "{uri} не относится ни к одной версии, открытой как папка",
+  "settings.files-changes.title": "Изменения в панелях файлов",
+  "settings.files-changes.description": "Буква изменённого, нового или конфликтующего файла и их число в папке",
+  "settings.files-colors.title": "Цвета имён файлов",
+  "settings.files-colors.description": "У изменённых, новых, конфликтующих и игнорируемых файлов свой цвет",
+  "settings.files-branch.title": "Ветка в панелях файлов",
+  "settings.files-branch.description": "Ветка папки репозитория и её состояние относительно удалённого"
 }

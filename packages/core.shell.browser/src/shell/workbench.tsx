@@ -223,10 +223,12 @@ export const menuEntries = (
 
 /** A context menu of a view object's `/menu` items that apply to `kind`, in its `/menuGroups`: each runs the object's
  * `run` action with the item's command and the entry's URI. `more` gives items asked for when the
- * menu opens: they come after the others once it answers, and run with their own arguments. */
+ * menu opens: they come after the others once it answers, and run with their own arguments. `own`
+ * does an item in the page instead: whether it did. */
 export function useContextMenu(
   p: Pick<ComponentProps, "client" | "surfaceId">,
   more?: (uri: string, kind: string) => Promise<MenuItem[]>,
+  own?: (item: MenuItem, uri: string) => boolean,
 ) {
   const t = useT();
   const narrow = useNarrow();
@@ -256,7 +258,8 @@ export function useContextMenu(
         ...menuEntries(
           shown,
           narrow ? unfolded(model?.menuGroups) : model?.menuGroups,
-          (item) => runPageItem(item, open.uri) || act(item, { uri: open.uri }),
+          (item) =>
+            own?.(item, open.uri) || runPageItem(item, open.uri) || act(item, { uri: open.uri }),
         ),
         // at the end, as they come late: nothing moves under the pointer
         ...(offered?.at === open
