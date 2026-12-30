@@ -97,4 +97,9 @@ const methods = {
 
 export const server = defineServer(methods, { state });
 
-export type Settings = { provider: string; endpoint: string; model: string };
+export type Settings = {
+  provider: string;
+  endpoint: string;
+  model: string;
+  "fast-model": string;
+};

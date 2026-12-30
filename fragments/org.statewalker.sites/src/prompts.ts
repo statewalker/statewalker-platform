@@ -2,12 +2,13 @@
 // tool call with a schema; nothing in it is taken for true: quotes, numbers and references are
 // checked by code (verify.ts), statements by another request that sees only them and their sources.
 
+import type { JsonSchema } from "@statewalker/core.sdk";
 import type { ModelApi } from "@statewalker/system.agents/api";
+import { askData } from "@statewalker/system.agents/data";
 import type { Proposed, Topic } from "./contents.js";
 import type { Computed, Fact, Statement, Written } from "./page.js";
 
-/** The model answered, but not in the form asked for. */
-export class Unanswered extends Error {}
+export { Unanswered } from "@statewalker/system.agents/data";
 
 interface Asked {
   /** The tool the answer comes in, what it is for, and its fields. */
@@ -20,9 +21,9 @@ interface Asked {
 
 const str = { type: "string" } as const;
 const int = { type: "integer" } as const;
-const list = (items: object) => ({ type: "array", items });
-const object = (properties: Record<string, object>, required = Object.keys(properties)) => ({
-  type: "object",
+const list = (items: JsonSchema) => ({ type: "array" as const, items });
+const object = (properties: Record<string, JsonSchema>, required = Object.keys(properties)) => ({
+  type: "object" as const,
   properties,
   required,
 });
@@ -41,41 +42,30 @@ async function inTime<T>(answer: Promise<T>): Promise<T> {
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
-/** One request; the arguments of the tool it answers with. */
-async function ask(
+/** One request; its answer. Only its first field is asked of it, the list: an answer cut off lacks it,
+ * and a row that cannot be used is left out by who reads it. */
+const ask = (
   model: ModelApi,
   caller: string,
-  asked: Asked,
-): Promise<Record<string, unknown>> {
-  const answer = await inTime(
-    model.step(
+  { tool, system, user, input }: Asked,
+): Promise<Record<string, unknown>> => {
+  const first = input.required[0] as string;
+  return inTime(
+    askData(
+      model,
       {
+        name: tool,
         messages: [
-          { role: "system", text: `${asked.system}\n\nAnswer with one call of "${asked.tool}".` },
-          { role: "user", text: asked.user },
+          { role: "system", text: system },
+          { role: "user", text: user },
         ],
-        tools: [{ name: asked.tool, input: asked.input }],
+        schema: input,
+        accepts: object({ [first]: { type: "array" } }),
       },
       { caller },
     ),
   );
-  let args = answer.toolCalls?.find((c) => c.name === asked.tool)?.args;
-  // some models write the call as text
-  if (args === undefined) {
-    const text = answer.text ?? "";
-    args = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  }
-  if (typeof args === "string")
-    try {
-      args = JSON.parse(args);
-    } catch {
-      args = undefined;
-    }
-  const read = args as Record<string, unknown> | undefined;
-  if (!Array.isArray(read?.[asked.input.required[0] as string]))
-    throw new Unanswered("The model's answer could not be read");
-  return read as Record<string, unknown>;
-}
+};
 
 type Row = Record<string, unknown>;
 const rows = (value: unknown): Row[] =>

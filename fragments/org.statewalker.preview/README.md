@@ -7,9 +7,10 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.preview/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `show` | Preview | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `show` | Preview | read |  |  |
+| `page` | Preview of a Page | read |  | `no-page` |
 
 **View types**
 
@@ -19,6 +20,12 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 
 - View: Preview (`show`)
 - `run`: Run Project (`show`, key `Ctrl+F5`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `system.files/built-page` | workspace | any |  |
 
 **Halves**
 
@@ -32,6 +39,7 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 - `show` (`{ project? }`, a Project's name or folder URI; by default the Project they work in, or the first they see) opens the caller's own preview view, `previewView(user)` (`preview-<user>`, with `params.user`). It is filled as them: the Projects they see, the shown Project's output folder (`output`, the build fragment's `outputFolder`), whether it holds anything they may read (`built`), and its session's name (`sessionName(user, project)`, `pv-<hash>`, stable per member and Project).
 - With no Project named and none the caller sees yet, the view opens empty ("No project to preview.") and its Refresh shows the first Project once one exists, so an application's layout can always include it.
 - `show` is refused with 404 for a Project named that the caller does not see, and for a caller who may not read its output folder; with 403 for an agent, which has no page to frame it.
+- `page` (`{ uri }`) opens the caller's view of the one page a build makes of a file (`Pages` of the build fragment): that page and its Console, without the panel's bar, on a session origin of its own. A file that becomes no page is the error `no-page`; one the caller may not read is a 404. `BuiltPage` of `system.files` gives the call to an editor, which shows the page beside the text: the Markdown editor does.
 - When `ProjectChanges` touches the output folder, the view's `version` moves on, with what changed, and the page takes it: stylesheets alone are replaced in place, anything else loads the page again at the address it was at. A build that fails leaves the last page there, its errors in a banner over it, each opening its file at its line. The view follows the Project its member works in (the workbench's `projectOf`: that of the file in front, or the one chosen last in a view), unless "Stay on this project" is pressed. Its actions (`refresh`, `project` to show another, `pin`, `build` to run the Project's build) run as the member.
 - The client half (`client/client.tsx`): `PreviewPanel`, a Project picker with "Stay on this project", Reload, the page's address, phone width, Open in a new tab and Build around a frame of the session origin. The tab's title ("Preview: <project>", `views.preview`) and icon are the view type's.
 - The Console under the page (`client/frame.ts`, a script the frame's pages are served with, never written to the output) shows what the page logs, its uncaught errors and what it could not load. `client/places.ts` finds the source of each from the source maps, and a click opens it there.
@@ -88,7 +96,7 @@ An application includes it by listing `org.statewalker.preview` in its `Applicat
 
 - `tests/app-catalog.ts` and `tests/app.ts`: the fragment's test application, cross-origin isolated: this fragment, `org.statewalker.build-modules` run by `org.statewalker.build`, and what they require, with alice the owner, bob an editor and carol a viewer.
 - `tests/preview.test.ts` (Node): a member's preview is theirs alone, of a Project they see, its session stable; editing a file builds it again and the preview's version moves on, the session then answering with the new output; the session answers as the member reads, only from the output folder, with COEP and CORP when isolated; the view's actions run as the member; it is refused to a member the output folder is hidden from, and to an agent; with no Project yet it opens saying so, and shows one after Refresh.
-- `tests/client.test.tsx` (jsdom): the panel frames a stand-in session whose handler serves the output; Reload; a page with no session origins; nothing built yet.
+- `tests/client.test.tsx` (jsdom), with a file's own page starting there without the bar: the panel frames a stand-in session whose handler serves the output; Reload; a page with no session origins; nothing built yet.
 - `tests/stops.test.ts`: where a breakpoint goes in a module, with a source map and without.
 - `tests/contract.test.ts`: its id and commands, and a session's name is a stable DNS label. `tests/l10n.test.ts`: its texts with the sidecar.
 - `tests/workerd.test.ts` (under `workerd serve`): a member's preview, the session's answers through the content route as they read it.

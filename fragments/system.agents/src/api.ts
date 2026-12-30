@@ -218,16 +218,32 @@ export interface ModelStep {
 export interface ModelStepAnswer {
   text?: string;
   toolCalls?: { name: string; args?: unknown }[];
+  /** The answer reached the length asked for: it ends where it was cut off. */
+  cut?: true;
+}
+
+/** The most tokens an answer has when a step doesn't say, and the most a step may ask for. */
+export const ANSWER_TOKENS = 4096;
+export const MAX_ANSWER_TOKENS = 32_000;
+
+export interface ModelStepOptions {
+  /** Who the request is for. */
+  caller?: string;
+  /** Which of the owner's models: `strong` (the default) writes and reasons; `fast` is for many
+   * small requests, such as choosing and summing up. The strong one where the owner chose no fast one. */
+  use?: "fast" | "strong";
+  /** The most tokens the answer may have (`ANSWER_TOKENS` when absent, `MAX_ANSWER_TOKENS` at most). */
+  maxTokens?: number;
 }
 
 export interface ModelApi {
   /** Whether the owner chose a model and set its key (no key is read). */
   ready(): Promise<boolean>;
   /** One request through the harness's model gateway on the owner's model and key; the key is
-   * cut out of what it answers. `caller` is who it is for, recorded with its usage. Throws why
+   * cut out of what it answers. `askData` (this package's `/data`) asks for data of a schema. Throws why
    * there is no answer. The fragment's server part makes it, so it works on every host, plain Node
    * too. */
-  step(step: ModelStep, options?: { caller?: string }): Promise<ModelStepAnswer>;
+  step(step: ModelStep, options?: ModelStepOptions): Promise<ModelStepAnswer>;
 }
 
 /** The owner's model for one-shot requests (the wiki's ask, fsm-process's agent steps). */

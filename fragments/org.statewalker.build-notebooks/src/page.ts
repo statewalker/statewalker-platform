@@ -12,8 +12,17 @@ import MarkdownIt from "markdown-it";
 import { ID, type PageUrls, type Rendered } from "./api.js";
 import { type CodeCell, readNotebook } from "./document.js";
 import { PLACEHOLDER } from "./expressions.js";
-import { builtSpecifier, isLocal, isMarkdown, pagePath, scriptsOf } from "./names.js";
+import {
+  builtSpecifier,
+  hrefOf,
+  isLocal,
+  isMarkdown,
+  pagePath,
+  scriptPath,
+  scriptsOf,
+} from "./names.js";
 import { escapeHtml, type Heading, pageHtml, type Site } from "./site.js";
+import { newScript } from "./source-map.js";
 
 type Notebook = Parameters<typeof transpileNotebook>[0];
 
@@ -87,8 +96,9 @@ const INLINE = `const inline = ({root}) => ({
   },
 });`;
 
-function defined(cell: CellDefinition, inline: boolean): string {
-  const { id, body, inputs, outputs, output, autodisplay } = cell;
+/** A cell's call of `define`, as what is before its code and what is after it. */
+function defined(cell: CellDefinition, inline: boolean): [before: string, after: string] {
+  const { id, inputs, outputs, output, autodisplay } = cell;
   const state = `{root: document.getElementById("cell-${id}"), variables: [], expanded: []}`;
   // `viewof x` and `mutable x` give x too: notebook-build does not say so, the names it gives do
   const autoview = output?.startsWith("viewof$");
@@ -104,7 +114,7 @@ function defined(cell: CellDefinition, inline: boolean): string {
   });
   // an expression that calls display() says itself what it shows
   const observer = inline && autodisplay ? ", inline" : "";
-  return `define(${state}, {...${facts}, body: ${body}}${observer});`;
+  return [`define(${state}, {...${facts}, body:`, `}${observer});`];
 }
 
 /** The page of the notebook `path`, whose source is `text`, and its problems. */
@@ -159,16 +169,22 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
     );
     const compiled = new Map(transpileNotebook(notebook, pins).map((cell) => [cell.id, cell]));
 
-    const defines: string[] = [];
-    let inlined = false;
+    const script = newScript();
+    script.add(`import {define} from ${JSON.stringify(urls.runtime)};`);
+    const inlines = parts.some((part) => part.kind === "prose" && part.expressions.length);
+    if (inlines) script.add(INLINE);
+    let runs = false as boolean;
     /** Where a cell shows its result, or why it does not compile. */
     const place = (id: number, tag: "div" | "span") => {
       const cell = compiled.get(id);
       if (!cell || cell.error !== undefined)
         return failed(tag, report(cell?.error ?? "The cell does not compile", lines.get(id)));
       const inline = tag === "span";
-      inlined ||= inline;
-      defines.push(defined(cell, inline));
+      const [before, after] = defined(cell, inline);
+      runs = true;
+      script.add(before);
+      script.addCell(cell.body, cell.map?.mappings, lines.get(id));
+      script.add(after);
       return inline ? `<span id="cell-${id}"></span>` : `<div class="cell" id="cell-${id}"></div>`;
     };
 
@@ -200,18 +216,17 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
         site,
         outline,
         main: main.join("\n"),
-        ...(defines.length && {
-          script: [
-            `import {define} from ${JSON.stringify(urls.runtime)};`,
-            ...(inlined ? [INLINE] : []),
-            ...defines,
-          ].join("\n"),
-        }),
+        ...(runs && { script: hrefOf(`./${scriptPath(page).split("/").pop()}`) }),
       },
       urls,
     );
     const imports = [...specifiers.filter(isLocal), ...scriptsOf(main.join("\n"))];
-    return { page: html, imports: [...new Set(imports)], problems };
+    return {
+      page: html,
+      ...(runs && { script: script.done(scriptPath(page), path, text) }),
+      imports: [...new Set(imports)],
+      problems,
+    };
   } catch (e) {
     report(e);
     return { imports: [], problems };
