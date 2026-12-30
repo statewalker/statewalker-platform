@@ -149,10 +149,14 @@ export type Unresolved = Omit<ResolveProblem, "code"> & {
   reason: string;
 };
 
+const hasViews = ({ files }: FragmentManifest) => files.some((f) => f.role === "client");
+
 /** What a publisher says of a release, one line each, and what the host holds it to. */
-function claimsOf({ permissions: { enforced, declared } }: FragmentManifest): string[] {
+function claimsOf(manifest: FragmentManifest): string[] {
+  const { enforced, declared } = manifest.permissions;
   const all = {
     binding: enforced.bindings,
+    code: hasViews(manifest) ? ["views in your page"] : [],
     network: declared?.network ?? [],
     fragment: declared?.fragments ?? [],
     "admin command": declared?.adminCommands ?? [],
@@ -270,7 +274,7 @@ function shown({ release, manifest, digest, requiredBy, now, development }: Step
     commit: release.commit,
     manifest: digest,
     size: manifest.files.reduce((sum, f) => sum + f.size, 0),
-    permissions: { bindings: [...enforced.bindings], ...declared },
+    permissions: { bindings: [...enforced.bindings], page: hasViews(manifest), ...declared },
     adds: now ? claimsOf(manifest).filter((claim) => !before.includes(claim)) : [],
     ...(development ? { development } : {}),
     signed: false,

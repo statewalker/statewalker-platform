@@ -137,9 +137,9 @@ The sources' own repository, searches, folder synchronization and agents all lea
 2. The owner sees the proposal in the Fragments view, and agrees **once**.
 3. The newest build is installed. From then on, each new build replaces it, and the workspace reloads with its data kept.
 
-The owner's consent covers that repository and the host bindings the first build needs (`permissions.enforced`). A build that needs another one is not taken, and a warning of the build says so: the owner agrees again. What a build adds to its declared permissions, such as network addresses, is not asked about. **Everyone who may change the project, its agents too, then decides what runs in the workspace.**
+The owner's consent covers that repository, the host bindings the first build needs (`permissions.enforced`) and, if it has them, its own views in the page. A build that needs more is not taken, and a warning of the build says so: the owner agrees again. What a build adds to its declared permissions, such as network addresses, is not asked about. **Everyone who may change the project, its agents too, then decides what runs in the workspace.**
 
-A development build has the version of `package.json`, which may stay the same from one to the next. A build that is replaced is removed at once. `rollback` goes back to the release that ran before the builds.
+A development build has the version of `package.json`, which may stay the same from one to the next. A build that is replaced is removed at once. When a build is ready before the one ahead of it has started, it takes its place, so the last one always runs. `rollback` goes back to the release that ran before the builds.
 
 Installing a stable version ends it: new builds are no longer taken.
 
@@ -163,4 +163,4 @@ git --git-dir .git-dist push https://git.example.org/hello.git 'refs/tags/org.ex
 - What a server answered is used again for a minute, so a new release may take that long to appear.
 - Of a folder, the first 1,000 entries are looked at. A file of a release has at most 32 MB, `fragment.json` and `index.json` 4 MB.
 - Repositories with SHA-256 names are not read from bundles.
-- A host that loads no code (Node without a supervisor) lists the repositories, and installs nothing.
+- A host that loads no code (Node without a supervisor) lists the repositories, and installs nothing. So does a CellB server until [its operator allows it](run-time-loading.md#servers-where-installing-is-off).

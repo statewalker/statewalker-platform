@@ -49,7 +49,7 @@ const megabytes = (bytes: number) => `${Math.max(0.01, bytes / 1e6).toFixed(2)} 
 
 /** What the owner reads of one release before it is installed. */
 async function lineOf(ctx: Ctx, r: PlannedRelease) {
-  const { bindings, network, adminCommands, agentCommands, fragments } = r.permissions;
+  const { bindings, page, network, adminCommands, agentCommands, fragments } = r.permissions;
   const some = (names: string[] | undefined) => !!names?.length;
   const names = (all: string[] | undefined) => ({ names: (all ?? []).join(", ") });
   return {
@@ -64,6 +64,12 @@ async function lineOf(ctx: Ctx, r: PlannedRelease) {
     enforced: await ctx.t("plan.enforced", "The host gives it: {names}", {
       names: bindings.length ? bindings.join(", ") : await ctx.t("plan.nothing", "nothing special"),
     }),
+    page: page
+      ? await ctx.t(
+          "plan.page",
+          "Its own views run in your page as you: that code reaches all your workspaces, not only this one.",
+        )
+      : "",
     claims: network
       ? joined(
           await ctx.t("plan.claims", "Its publisher says"),
@@ -113,14 +119,21 @@ export const fragmentsType = viewType({
     const { fragments, installs, failed } = await ctx.command(ListFragments)({});
     const { proposals } = await ctx.command(ListProposals)({});
     const { repositories } = await ctx.command(ListRepositories)({});
-    const may = admin && installs;
+    const may = admin && installs === "on";
     data.labels = await labelsOf(ctx);
-    data.intro = installs
-      ? await ctx.t("view.intro", "What this workspace runs, and what its repositories offer.")
-      : await ctx.t(
+    data.intro = await {
+      on: () => ctx.t("view.intro", "What this workspace runs, and what its repositories offer."),
+      off: () =>
+        ctx.t(
+          "view.off",
+          "Installing is off on this server: a fragment here could read the server's files and keys. The server's operator turns it on with STATEWALKER_INSTALLS=on in its environment.",
+        ),
+      none: () =>
+        ctx.t(
           "view.fixed",
           "This host runs only the fragments it was built with: nothing can be installed here.",
-        );
+        ),
+    }[installs]();
     data.failed = failed
       ? await ctx.t("view.failed", "The last change was not made: {reason}", { reason: failed })
       : "";
@@ -202,6 +215,7 @@ export const fragmentsType = viewType({
       "releaseDetail",
       "releaseAdds",
       "releaseEnforced",
+      "releasePage",
       "releaseClaims",
     ]),
     text("releaseTitle", bind("title")),
@@ -209,6 +223,7 @@ export const fragmentsType = viewType({
     text("releaseDetail", bind("detail"), "caption"),
     text("releaseAdds", bind("adds")),
     text("releaseEnforced", bind("enforced"), "caption"),
+    text("releasePage", bind("page")),
     text("releaseClaims", bind("claims"), "caption"),
     row("answers", ["install", "cancel"]),
     ...act("install", bind("/labels/install"), "install", {}, "primary"),
@@ -286,7 +301,10 @@ export const fragmentsType = viewType({
           description: f.description,
           detail: joined(f.id, f.repository),
           may:
-            may.length && installs && f.version !== f.installed && (f.installed || !known.has(f.id))
+            may.length &&
+            installs === "on" &&
+            f.version !== f.installed &&
+            (f.installed || !known.has(f.id))
               ? [{ id: f.id }]
               : [],
         })),

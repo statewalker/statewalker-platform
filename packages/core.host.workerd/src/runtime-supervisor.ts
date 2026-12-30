@@ -33,6 +33,9 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import {
   type AlarmPort,
   type AnyStub,
+  dropTables,
+  INSTALLS_OFF,
+  installsAllowed,
   isEdgeOnly,
   METHODS,
   type Repository,
@@ -40,6 +43,7 @@ import {
   repositoryVersion,
   STORE_OBJECT,
   type StoredArchive,
+  tablesOf,
 } from "@statewalker/core.host";
 import { type AnyFragment, type Catalog, instanceOf } from "@statewalker/core.sdk";
 import { pinnedArgs } from "./instance-call.js";
@@ -95,6 +99,7 @@ export function runtimeFacet(catalog: Catalog, fragments: AnyFragment[]): Durabl
       };
     },
     repository: ({ ctx, env }): RepositoryPort => ({
+      off: !!(env as FacetEnv).INSTALLS_OFF,
       reload: (repository, acting) =>
         (env as FacetEnv).SUPERVISOR.reload(nameOf(ctx), repository, acting),
       apply: () => (env as FacetEnv).SUPERVISOR.apply(nameOf(ctx)),
@@ -178,6 +183,7 @@ type Entrypoint = (options: { props: Record<string, unknown> }) => unknown;
 interface SupervisorCtx {
   id: { name?: string };
   storage: {
+    sql: Parameters<typeof tablesOf>[0]["sql"];
     kv: {
       get(key: string): unknown;
       put(key: string, value: unknown): void;
@@ -198,6 +204,13 @@ interface SupervisorEnv {
 
 /** The namespaces the runtime's facet reaches, by binding: those the runtime calls. */
 const NAMESPACES = ["FRAGMENT", "PROFILE", "STORE"];
+
+/** Throws where the operator of this server has not turned installing on. What was installed before
+ * they turned it off does not start: neither does its workspace, until they turn it on again. */
+function refuseWhereOff(repository: Repository | undefined) {
+  if (Object.keys(repository?.resolved ?? {}).length && !installsAllowed())
+    throw new Error(INSTALLS_OFF);
+}
 
 /** The methods that create a runtime. */
 const CREATES = ["create", "importRuntime"];
@@ -308,10 +321,11 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       const [gone, repository, scope] = [this.#gone, this.#repository, this.#scope];
       if (!scope && Object.keys(repository?.resolved ?? {}).length)
         throw new Error("This app runtime has installed fragments and no record of its owner");
+      refuseWhereOff(repository);
       const [version, id] = [this.#version, await this.#codeId(repository)];
       // its code may have changed meanwhile: the old one does not come back
       if (gone !== this.#gone || version !== this.#version) return this.#facet();
-      return this.#slot.get(id, async () => {
+      const facet = this.#slot.get(id, async () => {
         // a loaded worker is kept, with its env, under its id: installed code gets one for each
         // runtime and owner, never another user's with the same archives
         const own = scope && `${encodeURIComponent(scope.owner)}/${scope.runtime}/`;
@@ -322,6 +336,27 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
         }));
         return { class: worker.getDurableObjectClass("AppRuntimeDO"), id: this.ctx.id };
       });
+      this.#adopted ??= this.#adopt(facet);
+      try {
+        await this.#adopted;
+      } catch (e) {
+        this.#adopted = undefined;
+        throw e;
+      }
+      return facet;
+    }
+
+    /** That the facet has what this object kept for it. */
+    #adopted: Promise<void> | undefined;
+
+    /** Hands the facet what the runtime stored in this object itself, before its application had a
+     * supervisor. This object's own copy goes once the facet has it. */
+    async #adopt(facet: Facet) {
+      const storage = this.ctx.storage as unknown as Parameters<typeof dropTables>[0];
+      const tables = tablesOf(storage);
+      if (!tables.length) return;
+      await facet.call("adopt", [tables]);
+      dropTables(storage);
     }
 
     /** The installed archives of `repository`, from the host's store: their runtime halves alone. */
@@ -361,6 +396,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       return {
         ...vars,
         ...bindings,
+        ...(installsAllowed() ? {} : { INSTALLS_OFF: "1" }),
         SUPERVISOR: exports.RuntimeSupervision?.({ props: { scope } }) as SupervisionStub,
       };
     }
@@ -575,6 +611,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
      * change records whose facet it is; the archives are that owner's from then on. `acting`: a
      * view's action runs, which asked for it if no call did, and gets its answer first (`apply`). */
     reload(runtime: string, repository: Repository, acting = false) {
+      refuseWhereOff(repository);
       const scope = this.#scope ?? { runtime, owner: repository.owner };
       this.#ctx.storage.kv.put("scope", scope);
       this.#requested = { owner: scope.owner, resolved: { ...repository.resolved } };

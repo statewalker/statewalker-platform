@@ -42,6 +42,7 @@ function supervisor(answers: Record<string, unknown>) {
     {
       id: { name: "alice/a" },
       storage: {
+        sql: { exec: () => ({ toArray: () => [] }) },
         kv: {
           get: (k: string) => kv.get(k),
           put: (k: string, v: unknown) => void kv.set(k, v),
@@ -340,4 +341,24 @@ test("a call that began before the code changed does not bring the old code back
   await settled();
   // the host's own code, then that of each install
   expect(loaded).toHaveLength(3);
+});
+
+test("on a server whose operator did not allow it, no installed code is asked for or started", async () => {
+  vi.stubEnv("STATEWALKER_INSTALLS", "");
+  try {
+    const { object, kv, loaded } = supervisor({ describe: {} });
+    await object.call("describe");
+    expect(loaded).toHaveLength(1);
+    expect(() => object.reload("alice/a", { owner: "alice", resolved })).toThrow(
+      /Installing is off/,
+    );
+    expect(kv.get("scope")).toBeUndefined();
+    // it was installed while it was allowed
+    kv.set("scope", { runtime: "alice/a", owner: "alice" });
+    kv.set("repository", { owner: "alice", resolved });
+    await expect(object.call("describe")).rejects.toThrow(/STATEWALKER_INSTALLS=on/);
+    expect(loaded).toHaveLength(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

@@ -161,10 +161,20 @@ async function setUp({ supervised = true } = {}) {
     wanted = undefined;
     cell = start(running);
   };
-  /** A call as the supervisor makes it: the new code starts once it returned. */
+  /** A call while others run: the code it asked for, which waits for their end. */
+  const during = async (token: string, op: string, ...args: unknown[]) => {
+    await cell.entry(token, RT, "run", [Do.id, { op, args }]);
+    return wanted;
+  };
+  /** A call as the supervisor makes it: the new code starts once it returned; `first`: one asked
+   * for before, whose start was under way. */
   const run = async (token: string, op: string, ...args: unknown[]) => {
     const reply = (await cell.entry(token, RT, "run", [Do.id, { op, args }])) as Json;
-    if (wanted) {
+    return started(reply);
+  };
+  const started = async (reply: Json = {}, first?: Repository) => {
+    wanted = first ?? wanted;
+    while (wanted) {
       const now = wanted;
       running = Object.keys(now.resolved);
       cell = start(running);
@@ -194,6 +204,8 @@ async function setUp({ supervised = true } = {}) {
   const describe = async () => cell.describe();
   return {
     run,
+    during,
+    started,
     crash,
     describe,
     installed,
@@ -204,7 +216,7 @@ async function setUp({ supervised = true } = {}) {
 
 test("releases are installed as one change, each with where it came from", async () => {
   const { run, installed } = await setUp();
-  expect((await run(alice, "installs")).value).toBe(true);
+  expect((await run(alice, "installs")).value).toBe("on");
   expect((await run(alice, "list")).value).toEqual([
     { id: host.id, title: "Host", version: "3.0.0", present: true },
   ]);
@@ -340,6 +352,14 @@ test("the owner agrees once to the builds of a repository, and to no more than t
   const follow = async (r: ReleaseToInstall) => (await run(alice, "follow", [r])).error;
   expect(await follow(await build("4", ["loader"]))).toMatch(/asks the host for more now: loader/);
   expect(await follow(await build("4", [], "resource://q/.git-dist"))).toMatch(/Nobody asked/);
+  const viewed = await build("4");
+  const { manifest, files } = viewed.archive as BuiltArchive;
+  const client = await archiveFile("client", { code: "c", imports: [], optional: [] });
+  viewed.archive = {
+    manifest: { ...manifest, files: [...manifest.files, client] },
+    files: { ...files, "client.js": "c" },
+  };
+  expect(await follow(viewed)).toMatch(/for more now: views of its own/);
   expect(await now()).toMatchObject({ origin: { commit: "3" } });
 
   // the same code as a stable version: from now on nothing follows the builds
@@ -348,6 +368,34 @@ test("the owner agrees once to the builds of a repository, and to no more than t
   await run(alice, "install", [{ ...last, origin: stable }]);
   expect((await now())?.origin).toEqual(stable);
   expect(await follow(await build("4"))).toMatch(/Nobody asked/);
+});
+
+test("a build made while the one before it waits for its start takes its place", async () => {
+  const { run, during, started, installed, stored } = await setUp();
+  const id = "org.example.b";
+  const now = async () => (await installed())[id]?.installed;
+  await run(alice, "install", [await release(id, "0.9.0")]);
+  await run(alice, "install", [await build("1")]);
+  await during(alice, "follow", [await build("2")]);
+  await during(alice, "follow", [await build("3")]);
+  // anything else waits for its own turn
+  await during(alice, "install", [await release("org.example.a", "1.0.0")]);
+  expect(await run(alice, "follow", [await build("4")])).not.toHaveProperty("error");
+  expect(await now()).toMatchObject({ origin: { commit: "4" }, previous: { version: "0.9.0" } });
+  expect(stored()).toEqual([`${id}@0.9.0`, `${id}@1.0.0`]);
+
+  // back to what runs, before the change away from it started
+  await during(alice, "follow", [await build("5")]);
+  await run(alice, "follow", [await build("4")]);
+  expect(await now()).toMatchObject({ origin: { commit: "4" }, previous: { version: "0.9.0" } });
+  expect(stored()).toEqual([`${id}@0.9.0`, `${id}@1.0.0`]);
+
+  // the code of the one before was starting: the last one's comes next
+  const five = await during(alice, "follow", [await build("5")]);
+  await during(alice, "follow", [await build("6")]);
+  await started({}, five);
+  expect(await now()).toMatchObject({ origin: { commit: "6" }, previous: { version: "0.9.0" } });
+  expect(stored()).toEqual([`${id}@0.9.0`, `${id}@1.0.0`]);
 });
 
 test("an application is installed with what it needs, and takes it away again", async () => {
@@ -389,7 +437,7 @@ test("an application is installed with what it needs, and takes it away again", 
 
 test("a host that loads no code says so", async () => {
   const { run } = await setUp({ supervised: false });
-  expect((await run(alice, "installs")).value).toBe(false);
+  expect((await run(alice, "installs")).value).toBe("none");
   expect((await run(alice, "install", [await release("org.example.b", "1.0.0")])).error).toMatch(
     /only the fragments it was built with/,
   );

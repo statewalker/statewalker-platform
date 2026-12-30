@@ -108,8 +108,9 @@ export const commands = [
       let build: BuildInfo;
       let id: string;
       try {
-        if (!ctx.get(Fragments).installs)
-          return no("This host runs only the fragments it was built with");
+        const { installs } = ctx.get(Fragments);
+        if (installs === "none") no("This host runs only the fragments it was built with");
+        if (installs === "off") no("Installing is off on this server: its operator can turn it on");
         build = await built(ctx, given);
         const newest = await ctx.get(FragmentBuilds).newest(buildsOf(ctx, build.project));
         id = newest?.id ?? no("Nothing is built yet");
