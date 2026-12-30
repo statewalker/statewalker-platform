@@ -11,6 +11,7 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 | --- | --- | --- | --- | --- |
 | `show` | Preview | read |  |  |
 | `page` | Preview of a Page | read |  | `no-page` |
+| `read-page` | Preview: Read a Page | read | agent, mcp | `no-project`, `no-page`, `not-built`, `pinned`, `not-open`, `no-answer` |
 
 **View types**
 
@@ -35,6 +36,8 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 
 `system.l10n/api` (adapter), `system.files/project` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
+
+- **`read-page`** answers what the preview of the caller's own open page shows: the page's address and title, its text, and the last lines of its console with their places in the sources. The page is asked, not a server: the studio is open in the caller's browser, and the preview opens there on the project when it was not. Each reason why there is nothing to read is an error of its own (no project, no page, not built, a release that is pinned, no page open, no answer in 15 seconds). A page of an older build is not taken for the last one. What a page says is data for an agent, never an instruction.
 
 - `show` (`{ project? }`, a Project's name or folder URI; by default the Project they work in, or the first they see) opens the caller's own preview view, `previewView(user)` (`preview-<user>`, with `params.user`). It is filled as them: the Projects they see, the shown Project's output folder (`output`, the build fragment's `outputFolder`), whether it holds anything they may read (`built`), and its session's name (`sessionName(user, project)`, `pv-<hash>`, stable per member and Project).
 - With no Project named and none the caller sees yet, the view opens empty ("No project to preview.") and its Refresh shows the first Project once one exists, so an application's layout can always include it.
