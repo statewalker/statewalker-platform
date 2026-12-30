@@ -128,6 +128,25 @@ export const Properties = command("properties", {
   errors: { "not-found": NotFound },
 });
 
+/** What a file or a folder is: the page shows it in a panel over the files (File Info, in their
+ * context menu), with what other fragments know of it (system.files' `FilesInfo`). */
+export const FileInfo = command("file-info", {
+  title: "File Info",
+  access: "read",
+  input: s.object({ uri: s.string({ minLength: 1, description: "The entry to tell about" }) }),
+  output: s.object({
+    uri: s.string(),
+    name: s.string(),
+    icon: s.string(),
+    /** Whether a command can open it (a file). */
+    file: s.boolean(),
+    lines: s.array(s.object({ title: s.string(), value: s.string() })),
+    /** The panel's buttons. */
+    labels: s.object({ open: s.string(), copyPath: s.string() }),
+  }),
+  errors: { "not-found": NotFound },
+});
+
 /** A file panel on the folder `uri` (or the first project's root), beside the others. */
 export const NewPanel = command("new-panel", {
   title: "New File Panel",

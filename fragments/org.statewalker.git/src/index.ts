@@ -20,6 +20,13 @@ import { closingVersions, versionFolders } from "./version-folders.js";
 import { fileBaselines, fileVersions } from "./versions.js";
 import { views } from "./views.js";
 
+const defaults = {
+  checkpoints: true,
+  "files-changes": true,
+  "files-colors": true,
+  "files-branch": true,
+};
+
 export default defineFragment({
   id: ID,
   title: "Git",
@@ -31,7 +38,7 @@ export default defineFragment({
     { path: "resource://**/.git", mode: "hidden", agent: true },
     { path: `resource://**/${CHECKPOINTS}`, mode: "hidden", agent: true },
   ],
-  settings: { checkpoints: true },
+  settings: defaults,
   // its server part does git's work on the files this half lends it
   answer: answerLent,
   // its client half: the history view's panel (client/client.tsx); the view's tab, its title and
@@ -72,6 +79,28 @@ export default defineFragment({
       group: "git",
       title: "Checkpoints",
       description: "A checkpoint of every project before an agent runs",
+      type: "boolean",
+    }),
+    // what the files panels show of git (file-status.ts); all of it stays in a file's information
+    setting({
+      key: "files-changes",
+      group: "git",
+      title: "Changes in the files panels",
+      description: "The letter of a changed, new or conflicting file, and how many a folder has",
+      type: "boolean",
+    }),
+    setting({
+      key: "files-colors",
+      group: "git",
+      title: "Colors of the files' names",
+      description: "Changed, new, conflicting and ignored files have a color each",
+      type: "boolean",
+    }),
+    setting({
+      key: "files-branch",
+      group: "git",
+      title: "Branch in the files panels",
+      description: "The branch of a repository's folder, and how it stands to the remote",
       type: "boolean",
     }),
   ],

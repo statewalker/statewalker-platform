@@ -5,7 +5,7 @@ import type { UploadedArchive } from "./archive.js";
 import type { CommandScope } from "./fragment.js";
 import type { FragmentManifest } from "./manifest.js";
 import type { FilesSpec, ProjectData } from "./storage.js";
-import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
+import { adapterToken, type CommandAccess, type CommandToken, changeToken } from "./tokens.js";
 import type { SlotTarget, View, ViewRef, ViewState, ViewTarget } from "./views.js";
 import type { MountDeclaration, MountPatch } from "./workspace.js";
 
@@ -80,6 +80,9 @@ export const isVaultRef = (value: unknown): value is string =>
 
 /** Settings by scope, at workspace and project level. Keys are "<fragment-id>/<key>". */
 export const Settings = adapterToken<SettingsApi>("runtime/settings");
+/** A setting was set, by its full key (never its value). Every open view reloads by itself then: it
+ * is for what keeps something made with a setting, which must be made anew. */
+export const SettingChanged = changeToken<{ key: string }>("runtime/setting-changed");
 export const Vault = adapterToken<VaultApi>("runtime/vault");
 
 /** A resource's bytes, as the runtime serves them to its clients (the content route,

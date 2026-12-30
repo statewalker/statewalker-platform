@@ -31,10 +31,16 @@ import {
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
+import {
+  dialogsView,
+  SetSetting,
+  ShowWorkbench,
+  WORKBENCH_VIEW,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   Drop,
+  FileInfo,
   FilesRefreshed,
   NewPanel,
   Properties,
@@ -245,6 +251,45 @@ test("a drop's failure reaches its caller as copy-to's or move-to's code, not in
     message: "Cannot put docs inside itself",
   });
 });
+
+test("file info tells a file's and a folder's size, place and storage, and what is not there", async () => {
+  const { run } = await explorerRuntime();
+  const file = await run(FileInfo, { uri: "resource://notes/docs/todo.txt" });
+  const values = (about: Json) =>
+    Object.fromEntries(about.lines.map((l: Json) => [l.title, l.value]));
+  expect(file).toMatchObject({ name: "todo.txt", file: true });
+  expect(values(file)).toMatchObject({
+    Kind: "file",
+    Type: "text/plain",
+    Size: "9 B",
+    Location: "resource://notes/docs/todo.txt",
+  });
+  expect(values(file).Modified).toBeTruthy();
+  const folder = await run(FileInfo, { uri: "resource://notes/docs" });
+  expect(folder).toMatchObject({ name: "docs", file: false });
+  expect(values(folder)).toMatchObject({ Kind: "folder", Contains: "2 items" });
+  expect(values(await run(FileInfo, { uri: "resource://notes" }))).toMatchObject({
+    Kind: "project",
+  });
+  await expect(run(FileInfo, { uri: "resource://notes/none.txt" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+}, 60_000);
+
+test("a setting set makes the pages ask again what is known about files", async () => {
+  const says = defineFragment({
+    id: "test.says",
+    contributes: [
+      provide(FileStatus, { level: "workspace", create: () => ({ read: async () => ({}) }) }),
+    ],
+  });
+  const { run, tab } = await explorerRuntime([says]);
+  const { surfaceId } = await run(ShowExplorer);
+  await tab.until(() => !!tab.model(surfaceId)?.info);
+  const before = tab.model(surfaceId).info;
+  await run(SetSetting, { key: "system.explorer/folders-first", value: false });
+  await tab.until(() => tab.model(surfaceId).info !== before);
+}, 60_000);
 
 test("a context menu's command brings the view it shows to the front, on its page alone", async () => {
   const { run, tab } = await explorerRuntime();

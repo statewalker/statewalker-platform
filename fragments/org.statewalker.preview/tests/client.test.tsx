@@ -199,6 +199,23 @@ test("a new build loads the page again where it is; new styles alone are taken i
   expect(frame().src).toBe(`${origin}/about?x=1`);
 });
 
+test("a page that starts as soon as its frame is there is heard", async () => {
+  const origin = "http://ps-pv-early.localhost";
+  // told in the turn the frame is put in the document, before anything else runs
+  const watch = new MutationObserver(() => {
+    const frame = document.querySelector("iframe");
+    if (!frame) return;
+    watch.disconnect();
+    const data = { [MESSAGE]: { kind: "start", path: "/early" } };
+    dispatchEvent(new MessageEvent("message", { data, origin, source: frame.contentWindow }));
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+  await previewed("early", {});
+  await waitFor(() =>
+    expect((screen.getByLabelText("Address in the site") as HTMLInputElement).value).toBe("/early"),
+  );
+});
+
 test("what the page writes and its errors show in the console, at their place in the sources", async () => {
   const js = "const a = 1;\nthrow new Error('no');\n";
   const { tell, origin } = await previewed(
