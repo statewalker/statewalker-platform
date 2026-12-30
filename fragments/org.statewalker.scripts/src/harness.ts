@@ -32,7 +32,17 @@ export interface Outcome {
 export interface RunCalls {
   /** What it wrote, and how many lines past `MAX_LINES` it left out. */
   log(lines: { at: number; level: string; text: string }[], dropped: number): Promise<void>;
+  /** The project's data: its answer, or why it was refused. As values: an error thrown over RPC is
+   * logged by the hosts it passes. */
+  data(ask: DataAsk): Promise<{ value: unknown } | { refused: string }>;
 }
+
+/** What a script asks of the project's data (data.ts), by the function's name there. */
+export type DataAsk =
+  | ["batch", statements: [sql: string, ...values: unknown[]][]]
+  | ["blobs", prefix?: string]
+  | ["getBlob" | "deleteBlob", key: string]
+  | ["putBlob", key: string, bytes: Uint8Array];
 
 /** The entrypoint's methods. */
 export interface Harness {
@@ -94,6 +104,35 @@ const errorOf = (e, placed) => {
     placed,
   };
 };
+/** What a script is given beside its input. A refusal is thrown anew here, at the script's place. */
+const contextOf = (calls) => {
+  const ask = async (...what) => {
+    const { value, refused } = await calls.data(what);
+    if (refused !== undefined) throw new Error(refused);
+    return value;
+  };
+  const sql = async (statement, ...values) => {
+    const text = typeof statement === "string" ? statement : statement.join("?");
+    return (await ask("batch", [[text, ...values]]))[0];
+  };
+  sql.batch = async (statements) =>
+    await ask("batch", statements.map((s) => (typeof s === "string" ? [s] : s)));
+  const bytesOf = async (value) => {
+    const known = typeof value === "string" || value instanceof ArrayBuffer || ArrayBuffer.isView(value) || value instanceof Blob || value instanceof Response;
+    if (!known) throw new Error("A blob is a text, bytes, a Blob or a Response: use JSON.stringify for anything else");
+    return new Uint8Array(await (value instanceof Response ? value : new Response(value)).arrayBuffer());
+  };
+  const blobs = {
+    get: async (key) => {
+      const bytes = await ask("getBlob", key);
+      return bytes ? new Response(bytes) : undefined;
+    },
+    put: async (key, value) => void (await ask("putBlob", key, await bytesOf(value))),
+    delete: async (key) => await ask("deleteBlob", key),
+    list: async (prefix) => await ask("blobs", prefix),
+  };
+  return { sql, blobs };
+};
 export default class extends WorkerEntrypoint {
   end() {
     end();
@@ -130,7 +169,7 @@ export default class extends WorkerEntrypoint {
       placed = at;
       const { default: script } = await scripts[file]();
       if (typeof script !== "function") throw new Error("The default export of " + file + " is not a function");
-      outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input)));
+      outcome = await answerOf(await script(input === undefined ? undefined : JSON.parse(input), contextOf(calls)));
     } catch (e) {
       outcome = { error: errorOf(e, placed) };
     }
