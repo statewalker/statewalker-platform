@@ -57,7 +57,7 @@ Each build is a commit in the project's hidden folder `.git-dist`, a bare git re
 
 - **`run-here`** asks the workspace's owner to run the project's builds here. The owner agrees once, in the Fragments view, and each new build then replaces the one that runs.
 - **`release`** builds the project and keeps the result as a stable version, tagged `<id>@<version>`. All the sources have to be committed, and the version's manifest names their commit.
-- **It runs the definition alone, and apart.** The built runtime half is loaded in a Worker of its own, with no bindings and no network, which answers what the fragment declares: its commands, what it requires, its admin commands. None of the project's code runs with the host's authority. A definition that fails there fails the build.
+- **It runs the definition alone, and apart.** The built runtime half is loaded in a Worker of its own, with no bindings and no network, which answers what the fragment declares: its commands, what it requires, its admin commands. None of the project's code runs with the host's authority. A definition that fails there, or takes more than 10 s, fails the build, and its Worker is ended. workerd on a server of your own can neither end a Worker nor limit its time: there, a definition with a loop that never ends blocks the process.
 - **It reads the id from the text.** The fragment's id and its client half's `source` have to be strings in `src/index.ts` or `src/api.ts`, or constants set to one, else the build says so.
 - **It installs nothing by itself.** Running the code gives it the runtime's authority, so the runtime's owner decides.
 

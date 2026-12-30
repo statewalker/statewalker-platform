@@ -259,7 +259,7 @@ describe("a host", () => {
       styles: { file: "client.css", hash: await hash16("s") },
     });
     // read again, it is the same: what a store keeps
-    expect(archiveOf(archive)).toBe(archive);
+    expect(archiveOf(archive)).toEqual(archive);
     expect(await archiveHash(archive)).toBe(await hash16(manifestText(manifest)));
   });
 

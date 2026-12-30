@@ -168,6 +168,8 @@ export interface WorkerCode {
   modules: Record<string, WorkerModule>;
   env?: Record<string, unknown>;
   globalOutbound?: unknown;
+  /** How long one request may compute, on a host that limits it (Cloudflare). */
+  limits?: { cpuMs?: number };
 }
 
 /** A Worker Loader (workerd's `worker_loaders`, Cloudflare's Worker Loader, CellB's): Workers
