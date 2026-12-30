@@ -4,6 +4,7 @@
 // the answer and a thrown error into plain text.
 
 import { MAX_ANSWER, MAX_BLOB, MAX_BODY, MAX_LINE } from "./api.js";
+import type { SourceAsk } from "./sources.js";
 import { STEPS_MODULE } from "./steps.js";
 
 export const HARNESS_MODULE = "harness.js";
@@ -60,7 +61,8 @@ export type Answered = { value: unknown } | { refused: string };
 export type PlatformAsk =
   | ["read" | "delete" | "list", path: string]
   | ["write", path: string, bytes: Uint8Array]
-  | ["run", command: string, input?: unknown];
+  | ["run", command: string, input?: unknown]
+  | ["source", name: string, ask: SourceAsk];
 
 /** The project's variables as a run gets them. */
 export interface Given {
@@ -192,7 +194,7 @@ const contextOf = (calls, { values, withheld }) => {
     delete: async (key) => await ask("deleteBlob", key),
     list: async (prefix) => await ask("blobs", prefix),
   };
-  const files = {
+  const filesBy = (act) => ({
     read: async (path) => {
       const bytes = await act("read", path);
       return bytes ? new Response(bytes) : undefined;
@@ -200,7 +202,27 @@ const contextOf = (calls, { values, withheld }) => {
     write: async (path, value) => void (await act("write", path, await bytesOf(value))),
     delete: async (path) => await act("delete", path),
     list: async (folder = "") => await act("list", folder),
+  });
+  const files = filesBy(act);
+  const sourceOf = (name) => {
+    const on = (...what) => act("source", name, what);
+    return {
+      ...filesBy(on),
+      // each part is a value, marked as the database marks one
+      sql: async (statement, ...values) =>
+        await on("sql", typeof statement === "string" ? statement : [...statement], values),
+      fetch: async (path = "", init = {}) => {
+        const { method, headers, body } = new Request("http://source/", init);
+        const { status, headers: told, body: bytes } = await on("fetch", {
+          url: String(path), method, headers: [...headers],
+          ...(body && { body: new Uint8Array(await new Response(body).arrayBuffer()) }),
+        });
+        const none = method === "HEAD" || [101, 204, 205, 304].includes(status);
+        return new Response(none ? null : bytes, { status, headers: told });
+      },
+    };
   };
+  const sources = new Proxy({}, { get: (_, name) => (typeof name === "string" ? sourceOf(name) : undefined) });
   const call = async (command, input) => await act("run", command, input);
   const vars = { ...values };
   for (const name of withheld)
@@ -209,7 +231,7 @@ const contextOf = (calls, { values, withheld }) => {
         throw new Error("The secret " + name + " is given only to a script whose files write its name");
       },
     });
-  return { sql, blobs, files, call, vars: Object.freeze(vars) };
+  return { sql, blobs, files, call, vars: Object.freeze(vars), sources };
 };
 export default class extends WorkerEntrypoint {
   async run(file, input, calls, given, request, makes) {

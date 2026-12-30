@@ -467,6 +467,17 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
   await vault.getByLabel("Vault password").fill("correct horse");
   await vault.getByRole("button", { name: "Create" }).click();
   await page.getByLabel("Remove: API_KEY").waitFor();
+  // a data source of two kinds: the key of the service goes to the same vault
+  const connect = async (name: string, kind: string, address: string, key?: string) => {
+    await page.getByLabel("Name of the source").fill(name);
+    await page.getByLabel("Kind", { exact: true }).selectOption(kind);
+    await page.getByLabel("Address", { exact: true }).fill(address);
+    if (key) await page.getByLabel(/^Key, kept/).fill(key);
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await page.getByLabel(`Remove: ${name}`, { exact: true }).waitFor();
+  };
+  await connect("weather", "service", "https://api.example.org/v1", "k3y-of-weather");
+  await connect("notes", "folder", "resource://notes");
   await page.getByLabel("Write in the folder").fill("out");
   await page.getByLabel(/build\/problems$/).click();
   await page.getByRole("button", { name: "Save the grant" }).click();

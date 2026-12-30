@@ -47,6 +47,8 @@ export const MAX_ACTS = 1000;
 /** The most variables of a project, and the longest value, in characters. */
 export const MAX_VARIABLES = 100;
 export const MAX_VALUE = 20_000;
+/** The most data sources of a project. */
+export const MAX_SOURCES = 50;
 
 // ---- what a script is given ----------------------------------------------------------------------
 
@@ -60,6 +62,22 @@ export interface ScriptContext {
   /** The project's variables, by name; undefined for one that is not set. A secret is given only to
    * a script whose files write its name. */
   vars: Readonly<Record<string, string | undefined>>;
+  /** The project's data sources, by the names its manifest gives them. Each has what its kind has;
+   * one that is not connected refuses. */
+  sources: Readonly<Record<string, ScriptSource>>;
+}
+/** A data source: its key and its address stay on the platform's side. */
+export interface ScriptSource {
+  /** Of a web service: `path` under its address, with its key added. */
+  fetch(path?: string, init?: RequestInit): Promise<Response>;
+  /** Of a database: a statement and its values, or a template whose parts are values, in the
+   * database's own SQL. It answers the rows. */
+  sql: ScriptQuery;
+  /** Of a folder. */
+  read: ScriptFiles["read"];
+  list: ScriptFiles["list"];
+  write: ScriptFiles["write"];
+  delete: ScriptFiles["delete"];
 }
 /** The project's files, by their paths in it ("notes/today.md"); no name that begins with a dot.
  * Writing and deleting take the project's grant. */
@@ -76,11 +94,13 @@ export interface ScriptFiles {
   list(folder?: string): Promise<{ name: string; path: string; folder: boolean; size?: number }[]>;
 }
 type SqlRow = Record<string, unknown>;
-/** The project's SQLite database. A statement and its values (`?`), or a template whose parts are
- * values: `` sql`select * from notes where id = ${id}` ``. It answers the rows. */
-export interface ScriptSql {
+export interface ScriptQuery {
   <T = SqlRow>(statement: string, ...values: unknown[]): Promise<T[]>;
   <T = SqlRow>(statement: TemplateStringsArray, ...values: unknown[]): Promise<T[]>;
+}
+/** The project's SQLite database. A statement and its values (`?`), or a template whose parts are
+ * values: `` sql`select * from notes where id = ${id}` ``. It answers the rows. */
+export interface ScriptSql extends ScriptQuery {
   /** Several statements, each with its values, applied whole or not at all; the rows of each. */
   batch(statements: (string | [statement: string, ...values: unknown[]])[]): Promise<SqlRow[][]>;
 }
@@ -683,6 +703,125 @@ export const SetGrant = command("set-grant", {
   },
 });
 
+// ---- the data sources ------------------------------------------------------------------------------
+
+export const SOURCE_KINDS = ["service", "database", "folder"] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+/** A small letter first: no variable has such a name, nor its secret in the vault. */
+export const SOURCE_NAME = "^[a-z][A-Za-z0-9_]*$";
+const sourceName = s.string({
+  minLength: 1,
+  maxLength: 64,
+  pattern: SOURCE_NAME,
+  description: "Letters, digits and _, a small letter first (weather)",
+});
+/** How a database is asked: `libsql`, libSQL's HTTP (Turso); `d1`, Cloudflare D1's REST API;
+ * `postgres`, Neon's SQL over HTTP. */
+const PROTOCOLS = ["libsql", "d1", "postgres"] as const;
+
+/** What the name of a source stands for here; its key, if it has one, is in the owner's vault. */
+export type Connection =
+  | { kind: "service"; url: string; header?: string; writes: boolean; key: boolean }
+  | { kind: "database"; protocol: (typeof PROTOCOLS)[number]; url?: string; key: boolean }
+  | { kind: "folder"; uri: string; writes: boolean };
+
+const SourceSchema = s.object({
+  name: s.string(),
+  kind: s.enum(SOURCE_KINDS),
+  /** Whether an administrator connected it here; a copied project has none that is. */
+  connected: s.boolean(),
+  /** What it is connected to, told to administrators alone. */
+  to: s.optional(s.json<Connection>({ type: "object" })),
+});
+/** A data source of a project's scripts. */
+export type NamedSource = Infer<typeof SourceSchema>;
+
+export const ListSources = command("list-sources", {
+  title: "Scripts: List Data Sources",
+  description:
+    "Lists the data sources that a project's scripts use by name, with their kinds, and whether each is connected.",
+  categories: ["Scripts"],
+  tags: ["scripts.access"],
+  access: "read",
+  ...tools,
+  input: { project },
+  output: s.object({ sources: s.array(SourceSchema) }),
+  errors: { "not-found": notFound },
+});
+
+/** Names a source in the project's manifest and connects it here; its key goes to the owner's vault. */
+export const SetSource = command("set-source", {
+  title: "Scripts: Connect a Data Source",
+  description:
+    "Gives a project's scripts a web service, a SQL database or a folder of a storage, by a name. A key is kept in the owner's vault.",
+  categories: ["Scripts"],
+  tags: ["scripts.access"],
+  access: "admin",
+  input: {
+    project,
+    name: sourceName,
+    kind: s.enum(SOURCE_KINDS, {
+      description: "A web service, a SQL database over HTTP, or a folder of a storage mounted here",
+    }),
+    address: s.optional(
+      s.string({
+        maxLength: 2048,
+        description:
+          "The service's or the database's https:// address (none for Postgres), or the folder's URI (resource://…)",
+      }),
+    ),
+    protocol: s.optional(s.enum(PROTOCOLS, { description: "A database's: libsql by default" })),
+    header: s.optional(
+      s.string({
+        maxLength: 100,
+        pattern: "^[A-Za-z0-9-]+$",
+        description:
+          "The header that has a service's key as it is; by default Authorization: Bearer",
+      }),
+    ),
+    key: s.optional(
+      s.string({
+        maxLength: MAX_VALUE,
+        description:
+          "Its key, or a Postgres connection string; by default the one it has, an empty one takes it away",
+      }),
+    ),
+    writes: s.optional(
+      s.boolean({
+        description:
+          "Scripts may send to the service, or write in the folder; by default they read",
+      }),
+    ),
+  },
+  output: SourceSchema,
+  errors: {
+    "not-found": notFound,
+    "still-locked": stillLocked,
+    "bad-source": s.object({ reason: s.string() }, { description: "{reason}" }),
+    "bad-manifest": badManifest,
+    "many-sources": s.object(
+      {},
+      { description: `A project has at most ${MAX_SOURCES} data sources` },
+    ),
+  },
+});
+
+/** Disconnects a source and takes its name out of the project's manifest. */
+export const RemoveSource = command("remove-source", {
+  title: "Scripts: Remove a Data Source",
+  description: "Takes a data source from a project's scripts; its key leaves the owner's vault.",
+  categories: ["Scripts"],
+  tags: ["scripts.access"],
+  access: "admin",
+  input: { project, name: sourceName },
+  output: s.object({}),
+  errors: {
+    "not-found": notFound,
+    "bad-manifest": badManifest,
+    "no-source": s.object({ name: s.string() }, { description: 'No data source "{name}"' }),
+  },
+});
+
 /** Starts the scheduled runs that wait for a secret; the owner's page may ask for the vault's
  * password. */
 export const ResumeRuns = command("resume", {
@@ -912,6 +1051,9 @@ export interface ProjectScripts {
   /** Keeps a variable; a secret without its value, which the vault has. False: there are too many. */
   setVariable(variable: Variable): Promise<boolean>;
   removeVariable(name: string): Promise<void>;
+  sources(): Promise<Record<string, Connection>>;
+  /** Connects a source, or none any more. False: there are too many. */
+  setSource(name: string, to: Connection | undefined): Promise<boolean>;
   grant(): Promise<ScriptGrant>;
   setGrant(grant: ScriptGrant): Promise<void>;
   /** Starts the runs that wait for a secret, waiting for a person to unlock the vault. */
