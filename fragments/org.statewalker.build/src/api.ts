@@ -364,7 +364,7 @@ export const NewProject = command("new-project", {
   title: "New Project…",
   description:
     "Makes a project from a template (a dashboard, a report, a small API…) and builds it. The name and the template are asked for when no name is given. Of an unknown template, the error lists those there are.",
-  categories: ["Build", "Files"],
+  categories: ["Build", "Projects"],
   tags: ["build.run"],
   keywords: ["create", "template", "sample", "example", "start", "dashboard", "report", "api"],
   access: "write",
