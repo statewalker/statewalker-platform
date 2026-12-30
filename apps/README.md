@@ -33,6 +33,7 @@ checks every folder.
 | [files](files) | the explorer over every storage (S3 among them), the editors, the workbench; most of the platform's end-to-end tests run on it | the S3 step on every host; the page by clicks, phones and the old app's data in the browser |
 | [notes](notes) | the files, Markdown and PDF, quick notes | the platform's model on notes runtimes on every host; attach in two tabs |
 | [chat](chat) | agent chats over the files, and wikis the agent searches | its layout in the browser |
+| [research](research) | the documents of a subject in one collection, chats held to it, and pages made from it whose every statement cites a document | a collection, a table made from it, a changed source and a chat, in the browser |
 | [assistant](assistant) | todos, a tally, agent sessions under the user's policy on statewalker-ai's agents | its layout in the browser, on a desk and a phone |
 | [sandbox](sandbox) | a script in a random-origin iframe behind a broker | the iframe and the broker in Chromium |
 | [file-sync](file-sync) | peers share folders and keep them in sync by git over HTTPeers | two peers' pages on Node hosts on one mesh, in Chromium; two tabs on one mesh in the browser |

@@ -219,14 +219,56 @@ export function opensBehind(
   );
 }
 
-/** The column at the end as wide as the application's layout says, once the centre has its first
- * view: until then it had the centre's place too. */
-export function columnsTo(api: DockviewApi) {
-  for (const panel of api.panels) {
-    if (zoneOf(panel) !== "aside" || panel.group.api.location.type !== "grid") continue;
-    const width = pageSurfaces.layoutPlaces(viewIn(panel))?.find((p) => "zone" in p)?.width;
-    if (width) panel.group.api.setSize({ width });
-  }
+/** Gives columns at the sides their widths. The last one of a row takes what the others leave when
+ * they are sized: from the left to the right, so that the centre does. */
+function sizeColumns(columns: { panel: IDockviewPanel; width: number }[], dir: TextDirection) {
+  const first = dir === "ltr" ? "side" : "aside";
+  const at = ({ panel }: { panel: IDockviewPanel }) => (zoneOf(panel) === first ? 0 : 1);
+  for (const { panel, width } of columns.sort((a, b) => at(a) - at(b)))
+    panel.group.api.setSize({ width });
+}
+const columnsOf = (api: DockviewApi) =>
+  api.panels.filter(
+    (p) => p.group.api.location.type === "grid" && ["side", "aside"].includes(zoneOf(p) ?? ""),
+  );
+
+/** The columns at the sides as wide as the application's layout says, once the centre has its
+ * first view: until then they had the centre's place too. */
+export function columnsTo(api: DockviewApi, dir: TextDirection) {
+  sizeColumns(
+    columnsOf(api).flatMap((panel) => {
+      const width = pageSurfaces.layoutPlaces(viewIn(panel))?.find((p) => "zone" in p)?.width;
+      return width ? [{ panel, width }] : [];
+    }),
+    dir,
+  );
+}
+
+/** Whether the centre holds a view already, editors aside. */
+export const centreHasView = (api: DockviewApi) =>
+  api.panels.some(
+    (p) => p.group.api.location.type === "grid" && zoneOf(p) === "main" && !isEditor(viewIn(p)),
+  );
+
+/** Adds a panel with `add`; a new column (`width`, when its spot asks for one) takes its room from
+ * the centre, not from the columns that are there. */
+export function addBeside(
+  api: DockviewApi,
+  add: () => IDockviewPanel,
+  spot: Pick<Spot, "floating" | "width" | "height">,
+  dir: TextDirection,
+): IDockviewPanel {
+  const centre = api.panels.some(
+    (p) => p.group.api.location.type === "grid" && zoneOf(p) === "main",
+  );
+  const groups = new Map(columnsOf(api).map((panel) => [panel.group, panel]));
+  const columns = [...groups.values()].map((panel) => ({ panel, width: panel.group.api.width }));
+  const panel = add();
+  sizeTo(panel, spot);
+  const alone = panel.group.api.location.type === "grid" && panel.group.panels.length === 1;
+  if (centre && alone && columnsOf(api).includes(panel))
+    sizeColumns([...columns, { panel, width: panel.group.api.width }], dir);
+  return panel;
 }
 
 /** Moves an open panel to `spot`. It is never removed, so its view doesn't close. */

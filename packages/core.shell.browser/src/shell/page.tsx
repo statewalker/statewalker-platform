@@ -123,6 +123,8 @@ import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import {
+  addBeside,
+  centreHasView,
   chosenFor,
   columnsTo,
   followMoves,
@@ -136,7 +138,6 @@ import {
   placingOrder,
   rememberChoice,
   type Spot,
-  sizeTo,
   spotFor,
   spotOpposite,
   viewIn,
@@ -810,29 +811,35 @@ function Dock({
       else if (beside) spot.position = { referencePanel: beside.id, direction: "within" };
       revealAt(api, spot, dir);
       const half = halfOf(api, surfaceId, spot);
-      api.addPanel({
-        id,
-        ...(half ? { initialWidth: half } : {}),
-        ...(opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
-        component: "surface",
-        title: titleOf(surfaceId, t, client),
-        tabComponent: "surface",
-        params: { surfaceId, ...(spot.zone ? { zone: spot.zone } : {}) },
-        // an embedded page loads again when its element moves in the document: it stays put instead
-        ...(pageSurfaces.info(surfaceId)?.embeds ? { renderer: "always" as const } : {}),
-        ...(spot.floating
-          ? { floating: spot.floating }
-          : spot.position
-            ? { position: spot.position }
-            : {}),
-      });
+      const first = !centreHasView(api);
+      const added = addBeside(
+        api,
+        () =>
+          api.addPanel({
+            id,
+            ...(half ? { initialWidth: half } : {}),
+            ...(opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
+            component: "surface",
+            title: titleOf(surfaceId, t, client),
+            tabComponent: "surface",
+            params: { surfaceId, ...(spot.zone ? { zone: spot.zone } : {}) },
+            // an embedded page loads again when its element moves in the document: it stays put instead
+            ...(pageSurfaces.info(surfaceId)?.embeds ? { renderer: "always" as const } : {}),
+            ...(spot.floating
+              ? { floating: spot.floating }
+              : spot.position
+                ? { position: spot.position }
+                : {}),
+          }),
+        spot,
+        dir,
+      );
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
       const homePanel = homeId ? api.getPanel(homeId) : undefined;
       if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
         homePanel?.group.api.setSize({ width: homeWidth });
-      sizeTo(api.getPanel(id), spot);
-      const added = api.getPanel(id);
-      if (added && !spot.editor && zoneOf(added) === "main") columnsTo(api);
+      // later, the columns are as wide as the person made them
+      if (first && !spot.editor && zoneOf(added) === "main") columnsTo(api, dir);
     }
     for (const panel of api.panels)
       if (!ids.includes(panel.id)) {

@@ -1,0 +1,134 @@
+// What the Research application's hosts can run: the application, every fragment it names (and
+// those it offers to add while it runs), with their languages (one translation sidecar per
+// fragment, with every locale), bundled with the Worker.
+import { newCatalog, withServer } from "@statewalker/core.sdk";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import buildRuntime from "@statewalker/fragment.build";
+import buildTexts from "@statewalker/fragment.build/l10n";
+import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import charts from "@statewalker/fragment.charts";
+import chartsTexts from "@statewalker/fragment.charts/l10n";
+import chatRuntime from "@statewalker/fragment.chat";
+import chatTexts from "@statewalker/fragment.chat/l10n";
+import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
+import { server as chatServer } from "@statewalker/fragment.chat/server";
+import collections from "@statewalker/fragment.collections";
+import collectionsTexts from "@statewalker/fragment.collections/l10n";
+import image from "@statewalker/fragment.image";
+import imageTexts from "@statewalker/fragment.image/l10n";
+import markdownRuntime from "@statewalker/fragment.markdown";
+import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import ocrRuntime from "@statewalker/fragment.ocr";
+import ocrTexts from "@statewalker/fragment.ocr/l10n";
+import ocrPackage from "@statewalker/fragment.ocr/package.json" with { type: "json" };
+import { server as ocrServer } from "@statewalker/fragment.ocr/server";
+import office from "@statewalker/fragment.office";
+import officeTexts from "@statewalker/fragment.office/l10n";
+import pdfRuntime from "@statewalker/fragment.pdf";
+import pdfTexts from "@statewalker/fragment.pdf/l10n";
+import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
+import { server as pdfServer } from "@statewalker/fragment.pdf/server";
+import reportsRuntime from "@statewalker/fragment.reports";
+import reportsTexts from "@statewalker/fragment.reports/l10n";
+import reportsPackage from "@statewalker/fragment.reports/package.json" with { type: "json" };
+import { server as reportsServer } from "@statewalker/fragment.reports/server";
+import searchRuntime from "@statewalker/fragment.search";
+import searchTexts from "@statewalker/fragment.search/l10n";
+import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
+import { server as searchServer } from "@statewalker/fragment.search/server";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsTexts from "@statewalker/system.agents/l10n";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
+import explorer from "@statewalker/system.explorer";
+import explorerTexts from "@statewalker/system.explorer/l10n";
+import filesRuntime from "@statewalker/system.files";
+import filesTexts from "@statewalker/system.files/l10n";
+import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
+import { server as filesServer } from "@statewalker/system.files/server";
+import helpRuntime from "@statewalker/system.help";
+import helpTexts from "@statewalker/system.help/l10n";
+import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
+import { server as helpServer } from "@statewalker/system.help/server";
+import jobs from "@statewalker/system.jobs";
+import jobsTexts from "@statewalker/system.jobs/l10n";
+import l10n from "@statewalker/system.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
+import members from "@statewalker/system.members";
+import membersTexts from "@statewalker/system.members/l10n";
+import workbench from "@statewalker/system.workbench";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
+import { researchApp } from "./application.ts";
+
+// the fragments built in halves (a runtime half, a `./server` entry), paired
+const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+// the PDF fragment's server part reads a PDF in a Worker of its own
+const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const ocr = withServer(ocrRuntime, ocrServer, { version: ocrPackage.version });
+const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
+// the assistant's and the chat's halves are built apart: each runtime half, its server part, its
+// version
+const assistant = withServer(assistantRuntime, assistantServer, {
+  version: assistantPackage.version,
+});
+const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
+// the chain and the reports, whose Workflows run as jobs
+const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const reports = withServer(reportsRuntime, reportsServer, { version: reportsPackage.version });
+
+// markdown's halves are built apart: its runtime half, its server part, its package's version
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
+// so are the help's
+const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
+
+export const catalog = newCatalog(
+  [researchApp],
+  [
+    agents,
+    assistant,
+    build,
+    chat,
+    collections,
+    reports,
+    image,
+    markdown,
+    office,
+    pdf,
+    charts,
+    ocr,
+    search,
+    explorer,
+    files,
+    jobs,
+    l10n,
+    workbench,
+    help,
+    members,
+    agentsTexts,
+    chatTexts,
+    collectionsTexts,
+    reportsTexts,
+    imageTexts,
+    officeTexts,
+    ocrTexts,
+    pdfTexts,
+    chartsTexts,
+    markdownTexts,
+    searchTexts,
+    buildTexts,
+    jobsTexts,
+    explorerTexts,
+    filesTexts,
+    l10nTexts,
+    workbenchTexts,
+    helpTexts,
+    membersTexts,
+  ],
+);
