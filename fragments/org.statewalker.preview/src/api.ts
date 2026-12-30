@@ -54,13 +54,14 @@ export const ShowPreview = command("show", {
   output: s.object({ surfaceId: s.string({ description: "The preview view's id" }) }),
 });
 
-/** The page a fragment answers itself for a project, shown in place of its build output. */
+/** The page a fragment answers itself for a project: it gets each request that the project's build
+ * output has no file for, and all that send something. With no output, it is the whole page. */
 export interface PreviewPage {
   /** The URI of the file that answers: a member it is hidden from has no page. */
   file: string;
   /** What answers now: another one, and the open previews load the page again. */
   version: string;
-  /** Why it can't answer, in the interface language: shown in its place. */
+  /** Why it can't answer, in the interface language: shown in its place when there is no output. */
   problem?: string;
 }
 

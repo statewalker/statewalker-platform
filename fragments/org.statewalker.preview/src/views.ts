@@ -155,8 +155,8 @@ export async function dataOf(
     projects,
     output,
     built: stat.exists,
-    // two frames of one page can't answer for one origin: a file's own page has its own
     page,
+    // two frames of one page can't answer for one origin: a file's own page has its own
     session: sessionName(user, file ?? project.uri),
     error: "",
     ...(await buildsOf(ctx, project.uri)),
