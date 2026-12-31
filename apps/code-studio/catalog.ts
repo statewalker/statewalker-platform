@@ -79,6 +79,7 @@ import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
 import { server as peershareServer } from "@statewalker/fragment.peershare/server";
+import portableText from "@statewalker/fragment.portable-text";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
 import scriptsRuntime from "@statewalker/fragment.scripts";
@@ -211,6 +212,7 @@ export const catalog = newCatalog(
     folderSync,
     typescript,
     markdown,
+    portableText,
     build,
     buildBundle,
     buildFragment,

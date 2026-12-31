@@ -3,20 +3,59 @@
 // per app runtime), so the view survives the runtime's sleep. The session itself is the
 // harness's (system.agents). `user` is whose session ("": the runtime's own work); a member never
 // reaches another's (#324). It announces each change of a transcript as `TranscriptChanged`, and
-// the Chat views reload.
+// the Chat views reload. It keeps too the calls that wait for a member's review
+// (statewalker/statewalker-root#1241) and the files its agent changed in a draft (#1243), and
+// announces both as `WaitingChanged`.
 
 import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import { EventSchema, type SessionEvent, TranscriptChanged, type TranscriptsApi } from "./api.js";
+import {
+  type DecidedChange,
+  type DraftEntry,
+  type DraftsApi,
+  EventSchema,
+  isFolderEntry,
+  type KeptCall,
+  linesOf,
+  MAX_DECIDED,
+  MAX_DRAFT,
+  MAX_DRAFT_ENTRIES,
+  MAX_WAITING,
+  type SessionEvent,
+  TranscriptChanged,
+  type TranscriptsApi,
+  type WaitingCallsApi,
+  WaitingChanged,
+} from "./api.js";
 
 /** The events kept, the newest. */
 const KEEP = 200;
+
+/** The longest words kept of a decided change (characters). */
+const MAX_ABOUT = 500;
 
 const Events = s.array(EventSchema, { default: [] });
 
 /** Its stored state: each member's transcript (`events/<user>`), and the runtime's own work's
  * (`own`; before typed state, the key `events`, which a family's name now holds). */
-const state = { events: s.map(Events), own: Events };
+const Call = s.object({
+  id: s.string(),
+  thread: s.string(),
+  command: s.string(),
+  args: s.string(),
+  within: s.array(s.array(s.string())),
+  changes: s.optional(s.string()),
+  at: s.number(),
+  state: s.enum(["waiting", "failed", "done", "discarded"]),
+  said: s.optional(s.string()),
+});
+const state = {
+  events: s.map(Events),
+  own: Events,
+  // each member's calls that wait for their review (`calls/<user>/<id>`), and the last id's number
+  calls: s.map(Call),
+  next: s.integer({ default: 0 }),
+};
 type Ctx = ServerContext<typeof state>;
 
 const read = ({ state }: Ctx, user: string): SessionEvent[] =>
@@ -24,7 +63,179 @@ const read = ({ state }: Ctx, user: string): SessionEvent[] =>
 const write = ({ state }: Ctx, user: string, events: SessionEvent[]) =>
   user ? state.map("events").put(user, events) : state.put("own", events);
 
+/** A member's calls are under their name, whatever is in it. */
+const callsOf = (user: string) => `${encodeURIComponent(user)}/`;
+const mine = ({ state }: Ctx, user: string) =>
+  state
+    .map("calls")
+    .list(callsOf(user))
+    .map(([, call]) => call);
+const isDecided = ({ state }: KeptCall) => state === "done" || state === "discarded";
+/** Forgets those of the member's calls that `gone` says; whether there were any. */
+const forget = (ctx: Ctx, user: string, gone: (call: KeptCall) => boolean) => {
+  const all = mine(ctx, user).filter(gone);
+  for (const { id } of all) ctx.state.map("calls").delete(callsOf(user) + id);
+  return all.length > 0;
+};
+
+/** Drafts are files: in tables of their own, their bytes in parts. */
+const PART = 1_000_000;
+const ready = new WeakSet<object>();
+function drafts({ storage }: Ctx) {
+  const sql = (query: string, ...values: unknown[]) => storage.sql.exec(query, ...values).toArray();
+  if (!ready.has(storage)) {
+    sql(`CREATE TABLE IF NOT EXISTS draft (user TEXT NOT NULL, thread TEXT NOT NULL,
+      path TEXT NOT NULL, uri TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL,
+      base TEXT NOT NULL, within TEXT NOT NULL, state TEXT NOT NULL, failed TEXT,
+      PRIMARY KEY (user, thread, path))`);
+    sql(`CREATE TABLE IF NOT EXISTS draft_part (user TEXT NOT NULL, thread TEXT NOT NULL,
+      path TEXT NOT NULL, n INTEGER NOT NULL, bytes BLOB NOT NULL,
+      PRIMARY KEY (user, thread, path, n))`);
+    // what each member decided lately, of files and calls
+    sql(`CREATE TABLE IF NOT EXISTS decided (n INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL,
+      thread TEXT NOT NULL, command TEXT, about TEXT NOT NULL, accepted INTEGER NOT NULL,
+      at INTEGER NOT NULL)`);
+    ready.add(storage);
+  }
+  return sql;
+}
+const AT = "user = ? AND thread = ? AND path = ?";
+type Sql = ReturnType<typeof drafts>;
+const dropParts = (sql: Sql, user: string, thread: string, path: string) =>
+  sql(`DELETE FROM draft_part WHERE ${AT}`, user, thread, path);
+const waitingChanged = (ctx: Ctx, user: string) => ctx.emit(changed(WaitingChanged, { user }));
+
+/** Remembers what a member decided, among the latest. */
+const remember = (
+  sql: Sql,
+  user: string,
+  { thread, command, about, accepted, at }: DecidedChange,
+) => {
+  sql(
+    "INSERT INTO decided (user, thread, command, about, accepted, at) VALUES (?, ?, ?, ?, ?, ?)",
+    ...[user, thread, command ?? null, about.slice(0, MAX_ABOUT), accepted ? 1 : 0, at],
+  );
+  sql(
+    `DELETE FROM decided WHERE user = ? AND n NOT IN
+     (SELECT n FROM decided WHERE user = ? ORDER BY n DESC LIMIT ?)`,
+    ...[user, user, MAX_DECIDED],
+  );
+};
+
 const methods = {
+  lately: (ctx, user: string): DecidedChange[] =>
+    drafts(ctx)("SELECT * FROM decided WHERE user = ? ORDER BY n DESC", user).map((r) => ({
+      thread: String(r.thread),
+      ...(r.command === null ? {} : { command: String(r.command) }),
+      about: String(r.about),
+      accepted: !!r.accepted,
+      at: Number(r.at),
+    })),
+  entries: (ctx, user: string, thread?: string): DraftEntry[] => {
+    const sql = drafts(ctx);
+    const rows =
+      thread === undefined
+        ? sql("SELECT * FROM draft WHERE user = ? ORDER BY thread, path", user)
+        : sql("SELECT * FROM draft WHERE user = ? AND thread = ? ORDER BY path", user, thread);
+    return rows.map((r) => ({
+      thread: String(r.thread),
+      path: String(r.path),
+      uri: String(r.uri),
+      kind: r.kind as DraftEntry["kind"],
+      size: Number(r.size),
+      at: Number(r.at),
+      base: String(r.base),
+      within: JSON.parse(String(r.within)),
+      state: r.state as DraftEntry["state"],
+      ...(r.failed === null ? {} : { failed: String(r.failed) }),
+    }));
+  },
+  content: (ctx, user: string, thread: string, path: string): Uint8Array | null => {
+    const sql = drafts(ctx);
+    const [row] = sql(`SELECT size FROM draft WHERE ${AT} AND kind = 'file'`, user, thread, path);
+    if (!row) return null;
+    const bytes = new Uint8Array(Number(row.size));
+    let at = 0;
+    for (const r of sql(
+      `SELECT bytes FROM draft_part WHERE ${AT} ORDER BY n`,
+      user,
+      thread,
+      path,
+    )) {
+      const part = new Uint8Array(r.bytes as ArrayBuffer);
+      bytes.set(part, at);
+      at += part.length;
+    }
+    return at === bytes.length ? bytes : null;
+  },
+  put: (ctx, user: string, entry: DraftEntry, content?: Uint8Array): boolean => {
+    const { thread, path, uri, kind, size, at, base, within, state } = entry;
+    const sql = drafts(ctx);
+    const [kept] = sql(
+      `SELECT count(*) AS n, coalesce(sum(size), 0) AS size FROM draft
+       WHERE user = ? AND thread = ? AND path <> ? AND state = 'waiting'`,
+      user,
+      thread,
+      path,
+    );
+    if (Number(kept?.n) >= MAX_DRAFT_ENTRIES || Number(kept?.size) + size > MAX_DRAFT) return false;
+    // (nothing is awaited in between: they are kept together, or not at all)
+    dropParts(sql, user, thread, path);
+    sql(
+      `INSERT OR REPLACE INTO draft (user, thread, path, uri, kind, size, at, base, within, state)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ...[user, thread, path, uri, kind, size, at, base, JSON.stringify(within), state],
+    );
+    for (let n = 0; content && n * PART < content.length; n++) {
+      const part = content.slice(n * PART, (n + 1) * PART);
+      sql("INSERT INTO draft_part VALUES (?, ?, ?, ?, ?)", user, thread, path, n, part);
+    }
+    waitingChanged(ctx, user);
+    return true;
+  },
+  undraft: (ctx, user: string, thread: string, paths: string[]): void => {
+    const sql = drafts(ctx);
+    for (const path of paths) {
+      dropParts(sql, user, thread, path);
+      sql(`DELETE FROM draft WHERE ${AT}`, user, thread, path);
+    }
+    waitingChanged(ctx, user);
+  },
+  decide: (
+    ctx,
+    user: string,
+    thread: string,
+    entries: Pick<DraftEntry, "path" | "at" | "state" | "failed">[],
+  ): void => {
+    const sql = drafts(ctx);
+    for (const { path, at, state, failed } of entries) {
+      const row = sql(
+        `UPDATE draft SET state = ?, failed = ?${state === "waiting" ? "" : ", size = 0"}
+         WHERE ${AT} AND at = ? RETURNING uri, kind, base`,
+        ...[state, failed ?? null, user, thread, path, at],
+      );
+      if (!row[0] || state === "waiting") continue;
+      dropParts(sql, user, thread, path);
+      const { uri, kind, base } = row[0] as unknown as DraftEntry;
+      // a folder that went with its files is not told apart
+      if (!isFolderEntry({ kind, base }))
+        remember(sql, user, {
+          ...{ thread, about: uri, accepted: state === "accepted", at: Date.now() },
+        });
+    }
+    waitingChanged(ctx, user);
+  },
+  told: (ctx, user: string, thread: string, paths: string[]): void => {
+    const sql = drafts(ctx);
+    for (const path of paths)
+      sql(`DELETE FROM draft WHERE ${AT} AND state <> 'waiting'`, user, thread, path);
+  },
+  dropDraft: (ctx, user: string, thread: string): void => {
+    const sql = drafts(ctx);
+    for (const table of ["draft_part", "draft", "decided"])
+      sql(`DELETE FROM ${table} WHERE user = ? AND thread = ?`, user, thread);
+    waitingChanged(ctx, user);
+  },
   events: (ctx, user: string): SessionEvent[] => read(ctx, user),
   append: (ctx, user: string, added: SessionEvent[]): SessionEvent[] => {
     const events = [...read(ctx, user), ...added].slice(-KEEP);
@@ -46,6 +257,58 @@ const methods = {
     emit(changed(TranscriptChanged, { user }));
     return [];
   },
-} satisfies ServerOf<TranscriptsApi, typeof state>; // the gateway's methods, each with its context
+  keep: (ctx, user: string, call: Omit<KeptCall, "id" | "state" | "said">): boolean => {
+    const there = mine(ctx, user);
+    if (there.filter((c) => !isDecided(c)).length >= MAX_WAITING) return false;
+    // outcomes nobody was told: their conversations did not go on
+    const old = new Set(
+      there
+        .filter(isDecided)
+        .slice(0, -MAX_WAITING)
+        .map((c) => c.id),
+    );
+    if (old.size) forget(ctx, user, ({ id }) => old.has(id));
+    const n = ctx.state.get("next") + 1;
+    ctx.state.put("next", n);
+    // listed by their keys: in the order they were made
+    const id = `c${String(n).padStart(10, "0")}`;
+    ctx.state.map("calls").put(callsOf(user) + id, { ...call, id, state: "waiting" });
+    ctx.emit(changed(WaitingChanged, { user }));
+    return true;
+  },
+  calls: (ctx, user: string, thread?: string): KeptCall[] =>
+    mine(ctx, user).filter((c) => thread === undefined || c.thread === thread),
+  take: (ctx, user: string, id: string): KeptCall | null => {
+    const call = ctx.state.map("calls").get(callsOf(user) + id);
+    if (!call || isDecided(call)) return null;
+    // not announced: it is over in a moment, unless the runtime stops
+    ctx.state.map("calls").put(callsOf(user) + id, { ...call, state: "failed", said: "" });
+    return call;
+  },
+  settle: (
+    ctx,
+    user: string,
+    id: string,
+    became: Pick<KeptCall, "state" | "said" | "changes">,
+  ): void => {
+    const call = ctx.state.map("calls").get(callsOf(user) + id);
+    if (!call) return; // its conversation was deleted meanwhile
+    const { said: _, ...bare } = call;
+    ctx.state.map("calls").put(callsOf(user) + id, { ...bare, ...became });
+    const { thread, command, args } = call;
+    if (became.state === "done" || became.state === "discarded")
+      remember(drafts(ctx), user, {
+        ...{ thread, command, about: linesOf(JSON.parse(args)).split("\n")[0] ?? "" },
+        ...{ accepted: became.state === "done", at: Date.now() },
+      });
+    ctx.emit(changed(WaitingChanged, { user }));
+  },
+  forget: (ctx, user: string, ids: string[]): void => {
+    forget(ctx, user, (c) => isDecided(c) && ids.includes(c.id));
+  },
+  dropCalls: (ctx, user: string, thread: string): void => {
+    if (forget(ctx, user, (c) => c.thread === thread)) ctx.emit(changed(WaitingChanged, { user }));
+  },
+} satisfies ServerOf<TranscriptsApi & WaitingCallsApi & DraftsApi, typeof state>; // the gateway's methods, each with its context
 
 export const server = defineServer(methods, { state });

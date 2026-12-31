@@ -96,7 +96,8 @@ export default defineFragment({
       level: "workspace",
       create: () => ({
         async before(run) {
-          seen.runs.push(run);
+          // not the run's caller: a token stays out of what a command answers
+          seen.runs.push({ text: run.text, ...(run.user ? { user: run.user } : {}) });
           if (refuse) throw new Error("PROBE: no checkpoint");
         },
       }),

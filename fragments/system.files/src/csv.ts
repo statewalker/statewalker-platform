@@ -15,7 +15,7 @@ export function decodeText(bytes: Uint8Array): string {
  * The separator: the candidate found most often in the first line, outside quotes. Commas that all
  * stand between digits, on a line with another candidate, are decimal marks ("1,5;2,5").
  */
-function separatorOf(text: string): string {
+export function separatorOf(text: string): string {
   const counts = new Map([",", ";", "\t", "|"].map((c) => [c, 0]));
   let quoted = false;
   let decimal = true;

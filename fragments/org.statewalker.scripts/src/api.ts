@@ -553,20 +553,6 @@ export const SetPage = command("set-page", {
   },
 });
 
-/** How a script is written: what an agent reads before it writes one. */
-export const ReadGuide = command("guide", {
-  title: "Scripts: How to Write One",
-  description:
-    "Tells how a script is written, built, run and corrected, and what it can use. To be read before writing one.",
-  categories: ["Scripts"],
-  tags: ["scripts.inspect"],
-  keywords: ["automation", "schedule", "cron", "code", "webhook", "page", "help"],
-  access: "read",
-  ...tools,
-  input: {},
-  output: s.object({ guide: s.string({ description: "Markdown" }) }),
-});
-
 /** The template of a project of scripts: a page, a script with a schedule and the table they share
  * (`NewProject` of `org.statewalker.build`). */
 export const NOTES_TEMPLATE = keyOf("scripts");

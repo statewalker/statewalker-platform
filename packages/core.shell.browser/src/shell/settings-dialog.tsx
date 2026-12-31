@@ -168,7 +168,7 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
       >
         <div
           className={cn(
-            "flex w-60 shrink-0 flex-col gap-3 bg-sidebar p-3 max-md:w-full",
+            "sw-bar flex w-60 shrink-0 flex-col gap-3 p-3 max-md:w-full",
             q ? "max-md:pb-0" : opened ? "max-md:hidden" : "max-md:min-h-0 max-md:flex-1",
           )}
         >

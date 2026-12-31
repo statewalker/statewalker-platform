@@ -496,6 +496,8 @@ export interface StoredSection {
   title: string;
   level: number;
   place: SectionPlace;
+  /** Its Markdown is one block of code, or data, and the section has no heading. */
+  code?: boolean;
   markdown: string;
 }
 
@@ -507,6 +509,8 @@ export interface DocumentPiece {
   title: string;
   /** Where its section is in the file. */
   place: SectionPlace;
+  /** Of a block of code or data (`StoredSection.code`): the first piece opens it, the last closes it. */
+  code?: boolean;
   text: string;
 }
 

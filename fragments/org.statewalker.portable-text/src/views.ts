@@ -1,10 +1,18 @@
-// The rich-text editor of Markdown files: an "editor" view for text/markdown at priority -5
-// (after the Markdown editor, before the text editor; the setting "Markdown editor" or Open With
-// picks it), and its view object, the same shape as the Markdown editor's: the Markdown is a
+// The rich-text editor of Markdown files: an "editor" view for text/markdown at priority 5
+// (before the Markdown editor and the text editor; the setting "Markdown editor" or Open With
+// picks another), and its view object, the same shape as the Markdown editor's: the Markdown is a
 // draft field every connection shares, a pause in typing (or Save, in the File menu) writes it, a
 // write from anywhere reloads it.
 
-import { Access, declare, nameOf, provide, type View, viewType } from "@statewalker/core.sdk";
+import {
+  Access,
+  declare,
+  nameOf,
+  provide,
+  Settings,
+  type View,
+  viewType,
+} from "@statewalker/core.sdk";
 import {
   bind,
   column,
@@ -15,24 +23,41 @@ import {
   text,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
-import type { ViewRef } from "@statewalker/core.sdk/views";
-import { BELOW_FILE, FileContent } from "@statewalker/system.files/api";
+import type { ViewRef, ViewSlot } from "@statewalker/core.sdk/views";
+import {
+  BELOW_FILE,
+  BuiltPage,
+  FileContent,
+  MARKDOWN_EDITOR_SETTING,
+} from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
-import { LINKS_FROM_TOP, ID as PORTABLE_TEXT, RICH_TEXT_EDITOR, RUN_CELLS } from "./api.js";
+import {
+  LINKS_FROM_TOP,
+  PAGE_SLOT,
+  ID as PORTABLE_TEXT,
+  RICH_TEXT_EDITOR,
+  RUN_CELLS,
+} from "./api.js";
 
 const RichText = declare(PORTABLE_TEXT).adapter<View<ViewRef>>("editor");
 export const EDITOR = RichText.id;
 /** org.statewalker.markdown's editor of the same files. */
 const MARKDOWN_EDITOR = "org.statewalker.markdown/editor";
 
+/** The place of the page a build makes of the note, where there is one. */
+const pageSlot = (options: unknown): Record<string, ViewSlot> => {
+  const call = (options as { page?: ViewSlot["call"] } | undefined)?.page;
+  return call ? { [PAGE_SLOT]: { call } } : {};
+};
+
 export const views = () => [
   provide(RichText, {
     level: "resource",
     mime: ["text/markdown"],
     extensions: [".md", ".markdown"],
-    title: "Rich Text (Portable Text)",
+    title: "Rich Text",
     view: Editor,
-    priority: -5,
+    priority: 5,
     create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
   }),
   viewType({
@@ -56,7 +81,16 @@ export const views = () => [
       object.data.status ??= "";
       // a client half's component is given texts and numbers only; bound to a datum itself, not to
       // a part of one, it would be read-only
+      const page = ctx.workspace.registry.has(BuiltPage.id)
+        ? await ctx.workspace.require(BuiltPage).callOf(resource.uri)
+        : undefined;
       object.data.options = {
+        ...(page && { page }),
+        shows: page ? "yes" : "",
+        first:
+          (await ctx.workspace.require(Settings).get(MARKDOWN_EDITOR_SETTING)) === EDITOR
+            ? "yes"
+            : "",
         fromTop: (await ctx.setting<boolean>(LINKS_FROM_TOP)) ? "yes" : "",
         source: ctx.workspace.registry.has(MARKDOWN_EDITOR) ? MARKDOWN_EDITOR : "",
         cells: (await ctx.setting<boolean>(RUN_CELLS)) ? "" : "ask",
@@ -66,8 +100,9 @@ export const views = () => [
     watches: watchesOwn,
     autosave: "save",
     // its `view` blocks and the files it shows (a note in it is drawn by the page)
-    slots: ({ fields, params }) => ({
+    slots: ({ data, fields, params }) => ({
       ...slotsIn(String(fields.text ?? ""), params.uri),
+      ...pageSlot(data.options),
       [BELOW_FILE]: { many: true },
     }),
     components: (object) => [
@@ -83,6 +118,8 @@ export const views = () => [
         fromTop: bind("/options/fromTop"),
         cells: bind("/options/cells"),
         source: bind("/options/source"),
+        first: bind("/options/first"),
+        page: bind("/options/shows"),
       },
       text("status", bind("/status"), "caption"),
       slot("below", BELOW_FILE),

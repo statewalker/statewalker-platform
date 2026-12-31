@@ -13,6 +13,7 @@ import {
   COLLECTIONS_TYPE,
   ShowCollections,
 } from "@statewalker/fragment.collections/api";
+import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as OCR } from "@statewalker/fragment.ocr/api";
@@ -49,6 +50,8 @@ export const researchApp: Application = {
     OFFICE,
     PDF,
     CHARTS,
+    // a file an agent wants to change, beside the file as it is
+    COMPARE,
     OCR,
     // and web pages, pasted text and e-books
     WEB_PAGES,

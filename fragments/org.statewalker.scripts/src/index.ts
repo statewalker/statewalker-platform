@@ -27,7 +27,6 @@ import {
   DEFAULT_LIMITS,
   ID,
   type Limits,
-  ReadGuide,
   Releases,
   SCRIPTS_PANEL,
   Scripts,
@@ -37,7 +36,7 @@ import { commands } from "./commands.js";
 import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
 import { ASKED, answerAsked, following } from "./following.js";
-import { INSTRUCTIONS } from "./guide.js";
+import { SKILL } from "./guide.js";
 import { scriptsHelp } from "./help.js";
 import { followMoves } from "./moves.js";
 import { notMade, previewSource } from "./page.js";
@@ -207,7 +206,7 @@ export default defineFragment({
     // where agents work: how they come to write scripts
     provide(AgentPlugin, {
       level: "workspace",
-      create: () => ({ name: "scripts", instructions: INSTRUCTIONS, tools: [ReadGuide.id] }),
+      create: () => ({ name: "scripts", skills: [SKILL] }),
     }),
     ...commands(),
     ...views(),

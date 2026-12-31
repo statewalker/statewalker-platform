@@ -27,6 +27,7 @@ import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
+import { ID as PORTABLE_TEXT } from "@statewalker/fragment.portable-text/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
@@ -58,9 +59,11 @@ export const codeStudioApp: Application = {
     FRAGMENTS,
     // folders kept the same between storages (statewalker-platform#788)
     FOLDER_SYNC,
-    // editors: TypeScript and JavaScript on the language service, Markdown beside its preview
+    // editors: TypeScript and JavaScript on the language service, Markdown as rich text, or beside
+    // its preview
     TYPESCRIPT,
     MARKDOWN,
+    PORTABLE_TEXT,
     // builders and the previewer (statewalker/statewalker-root#859)
     BUILD,
     BUILD_BUNDLE,

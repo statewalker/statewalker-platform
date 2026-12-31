@@ -17,7 +17,7 @@ const commands = Object.values(api).filter(
 
 test("the fragment is its api's ID; every command is under it; which ones agents have", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands).toHaveLength(32);
+  expect(commands).toHaveLength(31);
   for (const c of commands) expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
   // a person's alone: the grant, the variables, erasing all data, and what a view does
   const people = commands.filter((c) => !c.expose).map((c) => c.id.slice(api.ID.length + 1));

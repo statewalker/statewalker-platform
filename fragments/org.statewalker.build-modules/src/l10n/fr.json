@@ -1,1 +1,5 @@
-{ "builder.title": "Modules client" }
+{
+  "builder.title": "Modules client",
+  "template.app.title": "Application",
+  "template.app.description": "une page en React qui garde ses données dans une table"
+}

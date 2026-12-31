@@ -5,7 +5,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
 import { EditContents, ReadSite, ShowContents, SiteStatus, websiteView } from "../src/api.js";
-import { type Json, ROOT, SITE, setup } from "./app.js";
+import { CONTENTS, type Json, ROOT, SITE, SOURCES, setup } from "./app.js";
 import { reset } from "./model.js";
 
 beforeEach(reset);
@@ -35,6 +35,19 @@ async function page(a: App, user = "alice") {
     },
   };
 }
+
+test("a mask that leaves out a folder leaves out, and counts, all it holds", async () => {
+  const a = await setup(CONTENTS.replace("!**/drafts/**", "!src/n*"), {
+    ...SOURCES,
+    "src/notes/2026/may.md": "Nothing.\n",
+  });
+  const p = await page(a);
+  await p.tab.until(() => p.now().sources[0]?.files);
+  expect(p.now().sources).toMatchObject([
+    { files: "Files: 5" },
+    { source: "!src/n*", files: "Files left out: 2" },
+  ]);
+});
 
 test("the tree, the files and the button; each change shows, and is in the page's text", async () => {
   const a = await setup();

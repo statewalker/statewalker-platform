@@ -77,6 +77,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - Its code files are re-read only when the change stream says the project changed, and then only the files whose size or time moved.
   - Each caller's service gets only the files the caller may read under their path rules, an agent's included. A hidden file is neither in their program nor named in an answer, and it is refused (404) exactly as a missing file is.
   - One service is kept per caller and project, for the last eight.
+- Help for code inside another file, such as a cell of a note: `lsp` takes a `language` with the `text`, and reads it as a module beside the file. Its client half gives system.files' `./code-help` completions, types and problems from it, asked with the code that runs around the piece (`typeScriptHelp`).
 - An `Editor` for `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs`, ranked above the files fragment's text editor. It is the view type `org.statewalker.typescript/editor`, drawn by `TypeScriptEditor`.
   - It works like the text editor: the text is a shared draft, and Save (or a pause in typing) writes it through `FileContent`. Save is refused to a member who may only read.
 - Client half (`client/client.ts`): `TypeScriptEditor` is the files fragment's CodeMirror (`./code-editor`) with this service as its language server (`./language-server` of the files fragment):

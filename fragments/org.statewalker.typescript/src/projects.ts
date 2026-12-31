@@ -154,8 +154,14 @@ export interface ProjectFile {
 }
 
 /** The file `uri` for the caller. A file they may not read is a 404 (403 for one they see but may
- * not read), naming nothing. `text`: the file as an editor has it, unsaved. */
-export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<ProjectFile> {
+ * not read), naming nothing. `text`: the file as an editor has it, unsaved. `language`:
+ * the text is code that stands inside the file, which is no code itself. */
+export async function fileFor(
+  ctx: Ctx,
+  uri: string,
+  text?: string,
+  language?: "javascript" | "typescript",
+): Promise<ProjectFile> {
   const { workspace, caller } = ctx;
   const access = ctx.get(Access);
   if (caller) access.assert(uri, "read", { caller });
@@ -163,10 +169,15 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
   if (!(await workspace.resource(uri).require(FileContent).exists()))
     throw new AuthError(404, `No ${uri}`);
   const { root, built } = await rootOf(ctx, uri);
-  const path = workspace
+  const own = workspace
     .resource(uri)
     .path.slice(workspace.resource(root).path.length)
     .replace(/^\/+/, "");
+  // a module of its own beside the file, which only this text is in
+  const path =
+    language && text !== undefined && !READ.test(own)
+      ? `${own}.${language === "typescript" ? "ts" : "js"}`
+      : own;
   const snapshot = await snapshotOf(ctx, root);
   const may = caller ? access.of({ caller }) : undefined;
   const visible = new Map<string, string>();

@@ -39,7 +39,7 @@ import {
   newFilesRpcClient,
   newFilesRpcServer,
 } from "@statewalker/webrun-files-rpc";
-import { type AgentShellRun, type AgentTurnHost, ID } from "./api.js";
+import { type AgentShellRun, type AgentTurnHost, DRAFT_MODE, ID } from "./api.js";
 
 /** The roles of the harness, by the platform's levels. */
 export type HarnessRole = "owner" | "editor" | "reader";
@@ -134,13 +134,67 @@ function grantOf(workspace: string): MemberGrant {
   return grant;
 }
 
+/** What the turn of a harness session is given: its own while it runs here, else that of the
+ * member's latest turn (one that goes on from an approval, a session's own MCP endpoint). */
+const turnOf = (workspace: string, session: unknown): AgentTurnHost | undefined => {
+  const { turn } = grantOf(workspace);
+  return registry().turns.get(sessionKey(workspace, String(session))) ?? turn;
+};
+
+/** `files`, to read only. */
+function readOnly(files: FilesApi): FilesApi {
+  const no = async () => {
+    throw coded(
+      "EACCES",
+      "files are not changed in this conversation now: how the person reviews changes was switched while it ran. Stop, and tell them to send their message again",
+    );
+  };
+  return new Proxy(files, {
+    get(target, key) {
+      if (WRITES.has(key)) return no;
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+const WRITES = new Set<string | symbol>([
+  ...["write", "createExclusive", "mkdir", "remove", "move", "copy"],
+]);
+const locked = new WeakMap<FilesApi, FilesApi>();
+
+/** The files of a workspace, or of one session of it: as its turn has them, and only its own. The
+ * harness's mode is the member's, one for all their sessions: while it is `DRAFT_MODE`, where no
+ * change is asked about, a session that keeps none apart writes nothing. */
+const drafted = new WeakMap<AgentTurnHost, { base: FilesApi; files: Promise<FilesApi> }>();
+async function filesOf(workspace: string, session: unknown): Promise<FilesApi> {
+  const { files: base, turn: latest } = grantOf(workspace);
+  const turn =
+    session === undefined
+      ? undefined
+      : registry().turns.get(sessionKey(workspace, String(session)));
+  if (session !== undefined && !turn)
+    throw coded("EAGAIN", "the application runtime does not follow this conversation's turn now");
+  if (latest?.mode === DRAFT_MODE && turn?.mode !== DRAFT_MODE) {
+    const kept = locked.get(base) ?? readOnly(base);
+    locked.set(base, kept);
+    return kept;
+  }
+  if (!turn?.files) return base;
+  let known = drafted.get(turn);
+  if (known?.base !== base) {
+    known = { base, files: turn.files(base) };
+    drafted.set(turn, known);
+  }
+  return known.files;
+}
+
 /** A tool as the harness is told of it (its `run` stays in the runtime). */
 type ToolInfo = Omit<EmbeddingHostTool, "execute">;
 
 /** The runtime's half: each call back of the harness's objects, answered from the registry of the
  * runtime's realm (`f.answer`). */
 export async function answers(op: string, args: unknown[]): Promise<unknown> {
-  const [a, b, c] = args;
+  const [a, b, c, d] = args;
   const workspace = String(a);
   switch (op) {
     case "identify": {
@@ -160,7 +214,7 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
     case "secrets":
       return grantOf(workspace).secrets ?? {};
     case "files": {
-      const { files } = grantOf(workspace);
+      const files = await filesOf(workspace, d);
       const { servers } = registry();
       let server = servers.get(files);
       if (!server) {
@@ -173,7 +227,7 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
       );
     }
     case "tools": {
-      const tools = (await grantOf(workspace).turn?.tools?.()) ?? [];
+      const tools = (await turnOf(workspace, b)?.tools?.()) ?? [];
       return tools.map(
         (t): ToolInfo => ({
           name: t.name,
@@ -184,33 +238,30 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
       );
     }
     case "tool": {
-      const tools = (await grantOf(workspace).turn?.tools?.()) ?? [];
-      const tool = tools.find((t) => t.name === String(b));
-      if (!tool) return { output: `${String(b)} is not a tool here`, isError: true };
+      const tools = (await turnOf(workspace, b)?.tools?.()) ?? [];
+      const tool = tools.find((t) => t.name === String(c));
+      if (!tool) return { output: `${String(c)} is not a tool here`, isError: true };
       // the call's signal stays with the harness (statewalker-platform#490)
-      return tool.run((c ?? {}) as Record<string, unknown>, new AbortController().signal);
+      return tool.run((d ?? {}) as Record<string, unknown>, new AbortController().signal);
     }
     // the shell's commands, by name, and one run of one (statewalker/statewalker-root#1190)
     case "commands":
-      return ((await grantOf(workspace).turn?.commands?.()) ?? []).map(({ name }) => name);
+      return ((await turnOf(workspace, b)?.commands?.()) ?? []).map(({ name }) => name);
     case "command": {
-      const commands = (await grantOf(workspace).turn?.commands?.()) ?? [];
-      const command = commands.find(({ name }) => name === String(b));
-      if (!command) return { stderr: `${String(b)}: not a command here\n`, exitCode: 127 };
-      return command.run(c as AgentShellRun);
+      const commands = (await turnOf(workspace, b)?.commands?.()) ?? [];
+      const command = commands.find(({ name }) => name === String(c));
+      if (!command) return { stderr: `${String(c)}: not a command here\n`, exitCode: 127 };
+      return command.run(d as AgentShellRun);
     }
     case "gate":
-      return grantOf(workspace).turn?.gate?.(
-        b as { tool: string; kind: string; args: Record<string, unknown> },
+      return turnOf(workspace, b)?.gate?.(
+        c as { tool: string; kind: string; args: Record<string, unknown> },
       );
     case "beforeTools":
-      return grantOf(workspace).turn?.beforeTools?.();
-    case "instructions": {
-      const { turn } = grantOf(workspace);
-      // the session's own: they may be about it alone (the page a chat is in)
-      const own = registry().turns.get(sessionKey(workspace, String(b))) ?? turn;
-      return own?.instructions?.();
-    }
+      // the turn that calls the tools, whichever of the member's began last
+      return turnOf(workspace, b)?.beforeTools?.();
+    case "instructions":
+      return turnOf(workspace, b)?.instructions?.();
     default:
       throw new Error(`${ID}: no call back "${op}"`);
   }
@@ -252,13 +303,18 @@ export const remoteHost: EmbeddingHost = {
     if (runtime === undefined) throw coded("EAUTH", "not a token of this application's");
     return (await callRuntime(env, runtime, "identify", [token])) as HostCaller;
   },
-  async files(workspace, env) {
+  async files(workspace, env, session) {
     const runtime = runtimeOfWorkspace(workspace);
     const rpc = new Proxy({} as FilesRpc, {
       get:
         (_, method) =>
         (...args: unknown[]) =>
-          callRuntime(env, runtime, "files", [workspace, String(method), args]),
+          callRuntime(env, runtime, "files", [
+            workspace,
+            String(method),
+            args,
+            ...(session === undefined ? [] : [session]),
+          ]),
     });
     return newFilesRpcClient({ rpc });
   },
@@ -278,11 +334,19 @@ export const remoteHost: EmbeddingHost = {
   },
   async tools(session, env) {
     const runtime = runtimeOfWorkspace(session.workspace);
-    const tools = (await callRuntime(env, runtime, "tools", [session.workspace])) as ToolInfo[];
+    const tools = (await callRuntime(env, runtime, "tools", [
+      session.workspace,
+      session.session,
+    ])) as ToolInfo[];
     return tools.map((t) => ({
       ...t,
       execute: async (args) =>
-        (await callRuntime(env, runtime, "tool", [session.workspace, t.name, args])) as {
+        (await callRuntime(env, runtime, "tool", [
+          session.workspace,
+          session.session,
+          t.name,
+          args,
+        ])) as {
           output: string;
           isError?: boolean;
         },
@@ -291,11 +355,15 @@ export const remoteHost: EmbeddingHost = {
   async gate(call, env) {
     return (await callRuntime(env, runtimeOfWorkspace(call.workspace), "gate", [
       call.workspace,
+      call.session,
       { tool: call.tool, kind: call.kind, args: call.args },
     ])) as HostGateAnswer | undefined;
   },
   async beforeTools(turn, env) {
-    await callRuntime(env, runtimeOfWorkspace(turn.workspace), "beforeTools", [turn.workspace]);
+    await callRuntime(env, runtimeOfWorkspace(turn.workspace), "beforeTools", [
+      turn.workspace,
+      turn.session,
+    ]);
   },
   async instructions(session, env) {
     return (await callRuntime(env, runtimeOfWorkspace(session.workspace), "instructions", [
@@ -305,12 +373,16 @@ export const remoteHost: EmbeddingHost = {
   },
   async commands(session, env) {
     const runtime = runtimeOfWorkspace(session.workspace);
-    const names = (await callRuntime(env, runtime, "commands", [session.workspace])) as string[];
+    const names = (await callRuntime(env, runtime, "commands", [
+      session.workspace,
+      session.session,
+    ])) as string[];
     return names.map((name) => ({
       name,
       run: async ({ args, stdin, cwd }) =>
         (await callRuntime(env, runtime, "command", [
           session.workspace,
+          session.session,
           name,
           { args, cwd, ...(stdin === undefined ? {} : { stdin }) },
         ])) as { stdout?: string; stderr?: string; exitCode?: number },

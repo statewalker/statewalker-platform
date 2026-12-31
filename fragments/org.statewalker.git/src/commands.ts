@@ -236,16 +236,23 @@ export const commands = () => [
     });
   }),
   // without what the caller may not see
-  command(GetStatus, async (scope, { project }) =>
+  command(GetStatus, async (scope, { project, ignored }) =>
     withRepo(
       scope,
       project,
       "read",
       async (repo) => {
-        const status = await repo.run("status", {});
+        const status = await repo.run("status", ignored ? { ignored } : {});
         const told = await Promise.all(status.entries.map((e) => repo.tells(e.path)));
         const entries = status.entries.filter((_, i) => told[i]);
-        return { ...status, clean: entries.length === 0, entries };
+        const others = status.ignored ?? [];
+        const ours = await Promise.all(others.map((path) => repo.tells(path)));
+        return {
+          ...status,
+          clean: entries.length === 0,
+          entries,
+          ...(ignored && { ignored: others.filter((_, i) => ours[i]) }),
+        };
       },
       OPEN,
     ),

@@ -138,7 +138,10 @@ test("the links and pictures of a shown note are read from where it is", async (
   await click("the plan");
   expect(open).toHaveBeenLastCalledWith(at("rooms/plan.md"), { newTab: false });
   await click("top");
-  expect(open).toHaveBeenLastCalledWith(at("rooms/roof.md"), { newTab: false });
+  expect(open).toHaveBeenLastCalledWith(at("rooms/roof.md"), {
+    newTab: false,
+    place: { section: "x" },
+  });
   await click("roof");
   expect(open).toHaveBeenLastCalledWith(at("rooms/roof.md"), { newTab: false });
 });

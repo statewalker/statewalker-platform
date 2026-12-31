@@ -1,14 +1,15 @@
 // What a note gives its cells (client/cells/note.ts): which blocks are cells, the tables by their
 // headings, the properties by what they are.
 
+import { cellOf, saidCell } from "@statewalker/system.files/cells";
 import { expect, test } from "vitest";
-import { cellOf, givenBy, typed } from "../client/cells/note.js";
+import { givenBy, typed } from "../client/cells/note.js";
 import { frontMatter, isProperties, readDocument } from "../client/document.js";
 
 test("only a block marked as a cell is one", () => {
-  expect(cellOf("js cell")).toEqual({ mode: "js", echo: false });
-  expect(cellOf("TypeScript cell echo")).toEqual({ mode: "ts", echo: true });
-  expect(cellOf("html cell")).toEqual({ mode: "html", echo: false });
+  expect(cellOf("js cell")).toEqual({ mode: "js", echo: false, hidden: false });
+  expect(cellOf("TypeScript cell echo")).toEqual({ mode: "ts", echo: true, hidden: false });
+  expect(cellOf("html cell")).toEqual({ mode: "html", echo: false, hidden: false });
   for (const language of [
     "",
     "js",
@@ -91,4 +92,11 @@ test("a heading or a key named as a part of every object is only a name", () => 
   const { values } = givenBy(blocks, frontMatter(blocks.find(isProperties)));
   expect(Object.keys(values.tables)).toEqual(["constructor"]);
   expect(Object.keys(values.properties)).toEqual(["__proto__"]);
+});
+
+test("a cell is pinned or hidden by a word after it, its language staying as it is written", () => {
+  expect(cellOf("js cell echo hidden")).toEqual({ mode: "js", echo: true, hidden: true });
+  expect(saidCell("javascript cell", { echo: true })).toBe("javascript cell echo");
+  expect(saidCell("ts cell echo", { echo: false, hidden: true })).toBe("ts cell hidden");
+  expect(saidCell("js", { echo: true })).toBe("js");
 });

@@ -16,7 +16,7 @@ import { OFFICE, officeText } from "./office.js";
 
 /** The bytes of a side; undefined when there is no such file, or was none. */
 async function bytesOf(
-  { workspace, caller }: CommandScope,
+  { workspace, caller, runtime }: CommandScope,
   side: Side,
 ): Promise<Uint8Array | undefined> {
   // first the caller's access: a hidden file is a 404 whatever a source would say of it
@@ -28,7 +28,11 @@ async function bytesOf(
     .find(({ id }) => id === side.source);
   if (!source) return fail(ReadSide, "unknown-source", { source: side.source ?? "" });
   try {
-    return await source.read(side.uri, side.version, caller ? { caller } : {});
+    const agent = caller && runtime.principal({ caller }).agent;
+    return await source.read(side.uri, side.version, {
+      ...(caller ? { caller } : {}),
+      ...(agent ? { agent } : {}),
+    });
   } catch (e) {
     // a failure the source's own commands declare is told as this one's; a refusal stays one
     if (e instanceof CommandFailure) return fail(ReadSide, "unreadable", { reason: e.message });

@@ -344,13 +344,19 @@ export const FormatText = command("format", {
 
 /** A request of the Language Server Protocol about one file: how an editor that speaks it (the
  * page's, by `commandTransport` of system.files/language-server) works with this service. It keeps
- * nothing between two requests: each brings the text it is about. ./lsp.ts says which it answers. */
+ * nothing between two requests: each brings the text it is about. With `language`, the text is code
+ * that stands inside a file of another kind (a block of a note): it is read as a module beside it. ./lsp.ts says which it answers. */
 export const LanguageServerRequest = command("lsp", {
   title: "Language Server Request",
   access: "read",
   input: {
     ...FileInput,
     method: s.string({ description: "The protocol's method: textDocument/hover" }),
+    language: s.optional(
+      s.enum(["javascript", "typescript"], {
+        description: "What `text` is written in, when it is code inside a file of another kind",
+      }),
+    ),
     params: s.optional(s.unknown({ description: "The method's parameters" })),
   },
   output: s.object({
