@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { CompletionContext, type CompletionSource } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { unsavedEdits } from "@statewalker/core.shell.browser";
 import { StatFile } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -53,7 +54,7 @@ vi.mock("../client/engine.js", async (original) => {
       });
     }
     async save(sql: string, format: "csv") {
-      return this.#db?.save(sql, format, { time: 10_000 });
+      return this.#db?.save(sql, format, { time: 10_000, size: 1e8 });
     }
     stop() {}
     close() {}
@@ -238,6 +239,51 @@ test("a query's file is written when saved, and a change elsewhere asks whose st
   await waitFor(() => expect(editor().state.doc.toString()).toBe("select 3"));
   // the data file was read once
   expect(opened.length).toBe(1);
+});
+
+test("a save over a change not heard of yet asks first; the file keeps its line endings", async () => {
+  const query = "resource://notes/win.sql";
+  const held = () => new TextDecoder().decode(files[query]);
+  const hold = (text: string) => {
+    files[query] = new TextEncoder().encode(text);
+  };
+  hold("select city\r\nfrom cities\r\n");
+  draw({ uri: query, query, sources: [{ ...wanted("cities.csv"), tables: undefined }] });
+  await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });
+  const save = () => screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  expect(save().disabled).toBe(true);
+  write("select 1\nas one");
+  await waitFor(() => expect(save().disabled).toBe(false));
+  hold("select 2\r\n");
+  fireEvent.click(save());
+  await screen.findByRole("button", { name: "Keep Mine" });
+  // what works on the file is told that it does not hold the text
+  expect(await unsavedEdits.save(query)).toBe(false);
+  expect(held()).toBe("select 2\r\n");
+  fireEvent.click(screen.getByRole("button", { name: "Keep Mine" }));
+  await waitFor(() => expect(held()).toBe("select 1\r\nas one"));
+  await waitFor(() => expect(save().disabled).toBe(true));
+});
+
+test("a file changed and changed back while it is read leaves the tables ready", async () => {
+  const uri = "resource://notes/cities.csv";
+  const change = draw({ uri });
+  await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });
+  const before = files[uri] as Uint8Array;
+  content.read.mockImplementationOnce(async (at: string) => {
+    const bytes = files[at];
+    await new Promise((next) => setTimeout(next, 300));
+    return bytes;
+  });
+  files[uri] = new TextEncoder().encode("city\nRome\n");
+  change({ rev: 2 });
+  await screen.findByText(TEXTS["view.reading"]);
+  files[uri] = before;
+  change({ rev: 3 });
+  await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/^Rows: 4/));
+  await new Promise((next) => setTimeout(next, 400));
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/^Rows: 4/));
 });
 
 test("an answer is saved beside its file, and shown as a chart", async () => {

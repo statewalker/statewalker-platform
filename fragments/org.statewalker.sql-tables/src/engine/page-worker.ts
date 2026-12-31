@@ -1,6 +1,7 @@
 // The page's engine: DuckDB in a worker, over the bytes it is given. It hears `stop` between two parts
 // of a query, as the server part does; a query that hears nothing is ended with its worker (client/).
 
+import { PAGE_BYTES } from "../api.js";
 import { Database, type Format, SqlError, type TableFile } from "./database.js";
 import { fetchDuckDb } from "./parts.js";
 
@@ -44,6 +45,7 @@ export function servePage(scope: Scope): void {
     if ("save" in asked && database)
       return database.save(asked.save.sql, asked.save.format, {
         time: Number.POSITIVE_INFINITY,
+        size: PAGE_BYTES,
         stopped: () => stopped,
       });
     return undefined;

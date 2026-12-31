@@ -3,7 +3,7 @@
 // Object. A query runs in parts of a tenth of a second, and between two of them it can be stopped and
 // the host does its other work.
 
-import { arrowStream } from "./arrow.js";
+import { arrowStream, type Room } from "./arrow.js";
 import { type Kind, kindOf } from "./kinds.js";
 import type { DuckDbParts } from "./parts.js";
 import type { ExtensionName } from "./realm.js";
@@ -12,7 +12,15 @@ import { type ArrowColumn, type ArrowType, typeName, valueAt } from "./values.js
 
 /** What a query does not return: why, in a word, and what DuckDB says. */
 export class SqlError extends Error {
-  readonly code: "sql" | "time" | "stopped" | "memory" | "unreadable" | "old-excel" | "kind";
+  readonly code:
+    | "sql"
+    | "time"
+    | "stopped"
+    | "memory"
+    | "unreadable"
+    | "old-excel"
+    | "kind"
+    | "large";
   constructor(code: SqlError["code"], message: string) {
     super(message);
     this.code = code;
@@ -67,7 +75,8 @@ export interface Limits {
   size?: number;
   /** The longest it runs, in milliseconds. */
   time: number;
-  /** Asked between two parts of it. */
+  /** Asked between two parts of it; `ended` too, which says why it is to end. */
+  ended?: () => SqlError | undefined;
   stopped?: () => boolean;
 }
 
@@ -88,6 +97,7 @@ interface Bindings {
     options: { name: string; schema: string; create: boolean },
   ): void;
   copyFileToBuffer(name: string): Uint8Array;
+  globFiles(path: string): { fileSize?: number }[];
   cancelPendingQuery(connection: number): boolean;
   fetchQueryResults(connection: number): Uint8Array | null;
 }
@@ -132,12 +142,18 @@ const SAVED: Record<Format, { path: string; options: string }> = {
 };
 /** The most memory DuckDB takes for its tables and its work. */
 const MEMORY = "512MB";
+/** The most bytes that the columns of compressed Arrow files take once out: no more of them would
+ * fit into DuckDB's memory. */
+const UNPACKED = 400_000_000;
 /** The longest a file is read. */
 const LOADING = 60_000;
 
 /** What may stand before a statement: spaces, comments, and an `explain` of it. */
-const LEADING =
-  /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|explain\b(?:\s+analyze\b|\s*\([^)]*\))?)*/i;
+const GAP = String.raw`(?:\s|--[^\n]*(?:\n|$)|/\*[\s\S]*?\*/)*`;
+const LEADING = new RegExp(
+  String.raw`^${GAP}(?:explain\b${GAP}(?:analyze\b${GAP})?(?:\([^)]*\)${GAP})?)?`,
+  "i",
+);
 /** The statements that read: `copy` writes a file, `commit` ends the transaction they run in. */
 const READS =
   /^(?:\(|(?:select|from|with|values|table|describe|desc|show|summarize|pivot|unpivot)\b)/i;
@@ -238,6 +254,15 @@ export class Database {
     const wanted = new Set(kinds.flatMap((k) => (k === "none" ? [] : EXTENSIONS[k])));
     // an answer is saved as Parquet, whatever it is of
     for (const name of wanted.add("parquet")) await run(`load '/${name}.duckdb_extension.wasm'`);
+    const until = Date.now() + LOADING;
+    const room: Room = {
+      left: UNPACKED,
+      async pause() {
+        await pause();
+        const code = stopped?.() ? "stopped" : Date.now() > until ? "time" : undefined;
+        if (code) throw new SqlError(code, code);
+      },
+    };
     const paths = files.map((_, i) => `f${i}.${kinds[i]}`);
     files.forEach(({ bytes }, i) => {
       if (bytes && kinds[i] !== "none" && kinds[i] !== "arrow")
@@ -255,7 +280,8 @@ export class Database {
       if (!problem)
         try {
           if (kind === "xlsx") await this.#sheets(file, paths[i] as string, run);
-          else await this.#whole(file, kind as Exclude<Kind, "xlsx">, paths[i] as string, run);
+          else
+            await this.#whole(file, kind as Exclude<Kind, "xlsx">, paths[i] as string, run, room);
         } catch (e) {
           if (e instanceof SqlError && e.code !== "sql") throw e;
           problem = said(e);
@@ -279,8 +305,10 @@ export class Database {
     kind: Exclude<Kind, "xlsx">,
     path: string,
     run: (sql: string) => Promise<Answer>,
+    room: Room,
   ) {
-    const name = this.#free(file.tables?.[0]?.name ?? stem(file.name));
+    const [first, ...others] = file.tables ?? [{ name: stem(file.name) }];
+    const name = this.#free(first?.name ?? stem(file.name));
     const bytes = file.bytes as Uint8Array;
     // Parquet is read as it is asked, and in parts; a text once
     if (kind === "parquet")
@@ -288,10 +316,13 @@ export class Database {
     else if (kind === "arrow") {
       try {
         const options = { name, schema: "main", create: true };
-        this.#db.insertArrowFromIPCStream(this.#connection, arrowStream(bytes), options);
+        const stream = await arrowStream(bytes, room);
+        this.#db.insertArrowFromIPCStream(this.#connection, stream, options);
       } catch (e) {
         throw this.#problem(e);
       }
+      // it says nothing of a stream it makes no table of
+      await run(`from ${quoted(name)} limit 0`);
     } else {
       const make = (options: string) =>
         run(
@@ -306,6 +337,12 @@ export class Database {
       });
     }
     this.tables.push({ name, columns: [], rows: 0 });
+    // the same table by its other names
+    for (const other of others) {
+      const as = this.#free(other.name);
+      await run(`create view ${quoted(as)} as from ${quoted(name)}`);
+      this.tables.push({ name: as, columns: [], rows: 0 });
+    }
   }
 
   async #sheets(file: TableFile, path: string, run: (sql: string) => Promise<Answer>) {
@@ -405,8 +442,13 @@ export class Database {
     return this.#reading(sql, () => this.#run(sql, limits));
   }
 
-  /** All rows of one statement as a file. */
-  save(sql: string, format: Format, limits: Omit<Limits, "rows">): Promise<Uint8Array> {
+  /** All rows of one statement as a file, of at most `size` bytes. A larger one is refused, and the
+   * database ends with it: the memory it took is not given back otherwise. */
+  save(
+    sql: string,
+    format: Format,
+    limits: Omit<Limits, "rows"> & { size: number },
+  ): Promise<Uint8Array> {
     const { path, options } = SAVED[format];
     return this.#reading(sql, async () => {
       this.#db.registerFileBuffer(path, new Uint8Array());
@@ -414,7 +456,16 @@ export class Database {
         // the statement is one, and whole: a comment at its end stays on its line
         const one = sql.replace(/[\s;]+$/, "");
         const copy = `copy (${one}\n) to ${text(path)} (${options}, use_tmp_file false)`;
-        await this.#run(copy, { ...limits, rows: 1 });
+        const large = () => {
+          const [file] = this.#db.globFiles(path);
+          if ((file?.fileSize ?? 0) <= limits.size) return undefined;
+          this.#broken = true;
+          return new SqlError("large", "");
+        };
+        const { time, stopped } = limits;
+        await this.#run(copy, { rows: 1, time, ended: large, ...(stopped && { stopped }) });
+        const why = large();
+        if (why) throw why;
         return this.#db.copyFileToBuffer(path);
       } finally {
         if (!this.#broken) this.#db.dropFile(path);
@@ -424,17 +475,24 @@ export class Database {
 
   /** `act` on a statement that reads, alone, while no table can change. */
   async #reading<T>(sql: string, act: () => Promise<T>): Promise<T> {
-    if (!READS.test(sql.replace(LEADING, "")))
-      throw new SqlError("sql", "Only a query is run here: select, from, with, describe, pivot…");
+    const only = new SqlError(
+      "sql",
+      "Only a query is run here: select, from, with, describe, pivot…",
+    );
+    const own = sql.replace(LEADING, "");
+    if (!READS.test(own)) throw only;
     const whole = { rows: 1, time: Number.POSITIVE_INFINITY };
     await this.#run("begin transaction read only", whole);
     try {
       // DuckDB itself says when there is more than one statement, of which one might end this
       // transaction
+      this.#prepare(sql);
+      // and that it is one which answers rows, as only those stand in parentheses: what comes before
+      // it was read by us, not by DuckDB
       try {
-        this.#db.closePrepared(this.#connection, this.#db.createPrepared(this.#connection, sql));
+        this.#prepare(`from (${own.replace(/[\s;]+$/, "")}\n)`);
       } catch (e) {
-        throw this.#problem(e);
+        throw this.#broken ? e : only;
       }
       return await act();
     } finally {
@@ -442,6 +500,15 @@ export class Database {
         await this.#run("rollback", whole).catch(() => {
           this.#broken = true;
         });
+    }
+  }
+
+  /** Throws what is wrong with `sql`, which is not run. */
+  #prepare(sql: string) {
+    try {
+      this.#db.closePrepared(this.#connection, this.#db.createPrepared(this.#connection, sql));
+    } catch (e) {
+      throw this.#problem(e);
     }
   }
 
@@ -455,9 +522,10 @@ export class Database {
         : Date.now() - started > limits.time
           ? "time"
           : undefined;
-      if (!code) return;
+      const why = code ? new SqlError(code, code) : limits.ended?.();
+      if (!why) return;
       db.cancelPendingQuery(connection);
-      throw new SqlError(code, code);
+      throw why;
     };
     try {
       let head = db.startPendingQuery(connection, sql, true);

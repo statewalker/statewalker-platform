@@ -60,7 +60,7 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 - **A query only reads, and only its files.** They are read with the caller's rights first; the engine then has their bytes and nothing else: no address, no other file, no extension to load, and one statement that reads: `select`, `from`, `with`, `describe`, `summarize`, `pivot` and the like, with `explain` before it or not.
 - **A query ends between two of its steps.** One expression over one enormous value (a pattern sought in a text of 40 MB, say) is a single step: until it is done neither the limit nor `stop` ends it, and on the host others wait. In the page, **Stop** ends it all the same.
 - Whole numbers and decimals that a JavaScript number would round are answered as their digits, dates and times as text (`2026-12-31`, `2026-12-31 10:20:30`).
-- Arrow files are read with their columns plain or compressed (LZ4, as pandas writes Feather, or Zstandard). The first version of Feather is refused.
+- Arrow files are read with their columns plain or compressed (LZ4, as pandas writes Feather, or Zstandard), up to 400 MB once out. The first version of Feather is refused.
 - Old Excel files (`.xls`) and protected ones are refused, with what to do instead.
 
 ## Requires

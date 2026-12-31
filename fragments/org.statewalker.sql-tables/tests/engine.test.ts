@@ -4,6 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeAll, expect, test, vi } from "vitest";
+import { arrowStream, unlz4, unzstd } from "../src/engine/arrow.js";
 import { Database, type TableFile } from "../src/engine/database.js";
 import { nodeDuckDb } from "../src/engine/node.js";
 import { type Asked, servePage, type Told } from "../src/engine/page-worker.js";
@@ -217,7 +218,7 @@ test("tables of several files, named as wanted; one that can't be read says why"
       ...(await file("book.xlsx")),
       id: "b",
       tables: [
-        { name: "costs", sheet: "Costs" },
+        { name: "costs", sheet: "Budget 2026" },
         { name: "lost", sheet: "No such tab" },
       ],
     },
@@ -239,14 +240,107 @@ test("an answer as a file is read again as the same table", async () => {
   const db = await open(await file("small.csv"));
   const before = await db.query(TOTAL, LIMITS);
   for (const format of ["csv", "parquet"] as const) {
-    const bytes = await db.save(`${TOTAL}; -- all`.replace(";", ""), format, { time: 20_000 });
+    const bytes = await db.save(`${TOTAL}; -- all`.replace(";", ""), format, {
+      time: 20_000,
+      size: 1e8,
+    });
     const again = await open({ name: `small.${format}`, bytes });
     expect((await again.query("from small", LIMITS)).rows).toEqual(before.rows);
   }
   await expect(
-    db.save("select 1) to 'answer.csv'; copy (select 2", "csv", { time: 1000 }),
+    db.save("select 1) to 'answer.csv'; copy (select 2", "csv", { time: 1000, size: 1e8 }),
   ).rejects.toMatchObject({ code: "sql" });
   await expect(db.query("copy (select 1) to 'answer.csv'", LIMITS)).rejects.toMatchObject({
     code: "sql",
   });
+});
+
+test("one file under two names is two tables; one cut short leaves the others", async () => {
+  const twice = [{ name: "one" }, { name: "two" }];
+  for (const name of ["small.csv", "small.parquet", "small.feather"]) {
+    const db = await open({ ...(await file(name)), tables: twice });
+    expect(db.tables.map((t) => [t.name, t.rows, t.columns.length])).toEqual([
+      ["one", 1000, 5],
+      ["two", 1000, 5],
+    ]);
+  }
+  const whole = await file("small.arrows");
+  const cut = [
+    { name: "half.arrows", bytes: whole.bytes.slice(0, whole.bytes.length / 2) },
+    { name: "empty.arrow", bytes: new Uint8Array() },
+    { name: "bare.arrow", bytes: new TextEncoder().encode("ARROW1\0\0") },
+  ];
+  const db = await open(await file("small.csv"), ...cut);
+  expect(db.tables.map((t) => !!t.problem)).toEqual([false, true, true, true]);
+  expect((await db.query("select count(*) from small", LIMITS)).rows).toEqual([[1000]]);
+  for (const one of cut) await expect(open(one)).rejects.toMatchObject({ code: "unreadable" });
+});
+
+test("compressed columns take no more than there is room for", async () => {
+  // 64 KB of zeros as LZ4: one zero, copied, 255 more for each byte of 0xff
+  const plain = 65_536;
+  const block = [0x1f, 0, 1, 0, ...Array(Math.floor((plain - 20) / 255)).fill(255)];
+  block.push((plain - 20) % 255, 0);
+  const frame = new Uint8Array(7 + 4 + block.length + 4);
+  frame.set([0x04, 0x22, 0x4d, 0x18, 0x40, 0x70, 0]);
+  new DataView(frame.buffer).setUint32(7, block.length, true);
+  frame.set(block, 11);
+  const out = await unlz4(frame, plain, async () => {});
+  expect([out.length, out.every((b) => b === 0)]).toEqual([plain, true]);
+  await expect(unlz4(frame, plain / 2, async () => {})).rejects.toThrow("broken");
+  // a Zstandard frame that does not say how large it is, of one plain block: "abc"
+  const said = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 0, 0, 0x19, 0, 0, 97, 98, 99]);
+  expect(new TextDecoder().decode(unzstd(said, 3))).toBe("abc");
+  expect(() => unzstd(said, 2)).toThrow("broken");
+  // room for some of the file's columns, not for all
+  for (const name of ["small.feather", "zstd.arrow"]) {
+    const { bytes } = await file(name);
+    const room = (left: number) => ({ left, pause: async () => {} });
+    await expect(arrowStream(bytes, room(10_000))).rejects.toThrow("too large");
+    const stops = {
+      left: 1e9,
+      pause: () => Promise.reject(new Error("stopped")),
+    };
+    await expect(arrowStream(bytes, stops)).rejects.toThrow("stopped");
+  }
+});
+
+test("an answer too large to save is ended while it is written", async () => {
+  const db = await open(await file("small.csv"));
+  const large = "select repeat('x', 1000) as a, range as b from range(1000000000)";
+  const from = Date.now();
+  await expect(db.save(large, "csv", { time: 20_000, size: 30e6 })).rejects.toMatchObject({
+    code: "large",
+  });
+  expect(Date.now() - from).toBeLessThan(10_000);
+  expect(db.broken).toBe(true);
+});
+
+test("what is no query is found behind comments, explain and its options", async () => {
+  const db = await open(await file("small.parquet"));
+  const copy = "copy (select 'evil' as city) to 'f0.parquet' (format parquet, use_tmp_file false)";
+  for (const sql of [
+    `explain /**/ (analyze) ${copy}`,
+    `explain analyze (format json) ${copy}`,
+    `explain (analyze) ${copy}`,
+    `/* /* */ select 1 */ ${copy}`,
+    `/* /* */ explain select 1 */ ${copy}`,
+    `explain /* ( */ analyze ${copy}`,
+  ])
+    await expect(db.query(sql, LIMITS), sql).rejects.toMatchObject({ code: "sql" });
+  expect((await db.query("select count(*) from small", LIMITS)).rows).toEqual([[1000]]);
+  for (const sql of [
+    "explain /* how */ select 1",
+    "explain analyze select 1",
+    "explain (format json) select 1",
+    "(select 1) union (select 2) -- both",
+    "pivot small on city using sum(amount)",
+    "summarize small",
+    "describe small",
+    "show tables",
+    "with a as (select 1 as x, 2 as x) from a;",
+    "values (1, 2)",
+    "table small",
+  ])
+    expect((await db.query(sql, LIMITS)).rows.length, sql).toBeGreaterThan(0);
 });

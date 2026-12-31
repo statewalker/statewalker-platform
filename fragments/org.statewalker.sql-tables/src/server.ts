@@ -191,8 +191,7 @@ export const methods = {
   ) => on(memoryOf(ctx), key, owner, (db, stopped) => db.query(sql, { ...limits, stopped })),
   save: (ctx: Ctx, key: string, owner: string, sql: string, format: Format, time: number) =>
     on(memoryOf(ctx), key, owner, async (db, stopped) => {
-      const bytes = await db.save(sql, format, { time, stopped });
-      return bytes.length > MAX_SAVED ? { problem: "large", message: "" } : { bytes };
+      return { bytes: await db.save(sql, format, { time, stopped, size: MAX_SAVED }) };
     }),
   stop: (ctx: Ctx, owner: string) => {
     const its = [...memoryOf(ctx).running].filter((r) => r.owner === owner && !r.stopped);

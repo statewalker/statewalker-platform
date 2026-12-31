@@ -92,7 +92,7 @@ export default function SqlPanel(props: ComponentProps) {
   const sayRef = useRef(say);
   sayRef.current = say;
   const [sql, setSql] = useViewState(surfaceId, "sql", "");
-  /** The text of the query's file as it was read or saved last. */
+  /** The text of the query's file as it was read or saved last, its lines ended as the editor's. */
   const [base, setBase] = useViewState(surfaceId, "base", "");
   const [theirs, setTheirs] = useState<string>();
   const [ranges, setRanges] = useViewState<Record<string, string>>(surfaceId, "ranges", {});
@@ -141,12 +141,29 @@ export default function SqlPanel(props: ComponentProps) {
   const runRef = useRef(run);
   runRef.current = run;
 
-  /** Writes the query into its file, over what the file holds now. */
-  const keep = async () => {
+  /** Whether the query's file ends its lines as Windows does. */
+  const windows = useRef(false);
+  /** The text of the query's file now. */
+  const held = useCallback(async (from: string) => {
+    const bytes = await readFile(from).catch(() => undefined);
+    if (!bytes) return undefined;
+    const now = new TextDecoder().decode(bytes);
+    windows.current = now.includes("\r\n");
+    return now.replace(/\r\n?/g, "\n");
+  }, []);
+  /** Writes the query into its file; when the file was changed elsewhere, only `over` that once the
+   * person said so. Whether the file holds it now. */
+  const keep = async (over = false) => {
     if (!query) return false;
     const now = text.current;
     try {
-      await writeFile(query, new TextEncoder().encode(now));
+      const there = await held(query);
+      if (!over && there !== undefined && there !== baseRef.current && there !== now) {
+        setTheirs(there);
+        return false;
+      }
+      const lines = windows.current ? now.replace(/\n/g, "\r\n") : now;
+      await writeFile(query, new TextEncoder().encode(lines));
     } catch (e) {
       setRefused(say("save.failed", { reason: (e as Error).message }));
       return false;
@@ -212,16 +229,15 @@ export default function SqlPanel(props: ComponentProps) {
   // the query's file: its text, unless what is written here is not saved yet
   const takeText = useCallback(
     async (from: string) => {
-      const bytes = await readFile(from).catch(() => undefined);
-      if (!bytes) throw new Error(sayRef.current("view.unread"));
-      const now = new TextDecoder().decode(bytes);
+      const now = await held(from);
+      if (now === undefined) throw new Error(sayRef.current("view.unread"));
       if (now === baseRef.current) return;
       if (text.current !== baseRef.current && text.current !== now) return setTheirs(now);
       setBase(now);
       setTheirs(undefined);
       if (text.current !== now) write(now);
     },
-    [setBase, write],
+    [setBase, write, held],
   );
 
   // the tables, read again when a file changes, one comes or goes, or a range is corrected
@@ -243,7 +259,8 @@ export default function SqlPanel(props: ComponentProps) {
       if (stats.reduce((sum, s) => sum + (s?.size ?? 0), 0) > PAGE_BYTES)
         throw new Error(sayRef.current("view.large", { megabytes: PAGE_BYTES / 1e6 }));
       const of = JSON.stringify([its, cells, stats.map((s) => s?.stamp), tries]);
-      if (engine.current && read.current.of === of) return;
+      // the tables that are open are these; one that was to replace them is not needed any more
+      if (engine.current && read.current.of === of) return setReading(false);
       setReading(true);
       const keys = its.map((s, i) => `${stats[i]?.stamp} ${s.uri}`);
       const files = await Promise.all(
@@ -266,6 +283,8 @@ export default function SqlPanel(props: ComponentProps) {
       engine.current?.close();
       const next = new PageEngine();
       engine.current = next;
+      // none are open until they are read, whatever happens meanwhile
+      read.current.of = "";
       setRunning(false);
       const got = await next.open(files);
       if (!live()) return next.close();
@@ -352,7 +371,7 @@ export default function SqlPanel(props: ComponentProps) {
         <Alert className="rounded-none border-x-0 border-t-0">
           <AlertDescription className="flex items-center gap-2">
             <span className="min-w-0 flex-1">{say("query.changed")}</span>
-            <Button size="xs" variant="outline" onClick={() => void keep()}>
+            <Button size="xs" variant="outline" onClick={() => void keep(true)}>
               {say("query.mine")}
             </Button>
             <Button
@@ -421,7 +440,14 @@ export default function SqlPanel(props: ComponentProps) {
               variant="ghost"
               className="m-1"
               onClick={() =>
-                chooseFile(say, new Set(changing ? [] : [uri]), (file) => void add(file))
+                chooseFile(
+                  say,
+                  new Set(
+                    // an Excel file may have tabs that are no tables yet
+                    (sources ?? []).filter((s) => kindOf(s.name) !== "xlsx").map((s) => s.uri),
+                  ),
+                  (file) => void add(file),
+                )
               }
             >
               <Icon name="plus" plain />

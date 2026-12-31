@@ -1,8 +1,6 @@
 // The public contract of the SQL fragment: data files as tables, asked in SQL.
 
-import type { View } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
-import type { ViewRef } from "@statewalker/core.sdk/views";
 
 export const ID = "org.statewalker.sql-tables";
 const { command, adapter, key } = declare(ID);
@@ -357,6 +355,3 @@ export interface SqlEngineApi {
   stop(owner: string): Promise<number>;
 }
 export const SqlEngine = adapter<SqlEngineApi>("engine");
-
-/** What opens a database's file. */
-export const SqlEditor = adapter<View<ViewRef>>("editor");

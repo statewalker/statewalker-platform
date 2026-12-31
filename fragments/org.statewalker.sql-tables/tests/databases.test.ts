@@ -99,6 +99,11 @@ inHost("what a database refuses says why", async () => {
     change({ rename: { mayors: "people" } }),
   ]);
   expect(Object.keys((await text(app)).tables)).toEqual(["towns", "people"]);
+  // two made at once are two
+  const two = await Promise.all(
+    ["towns", "people"].map(() => app.run(MakeDatabase, { files: [uri("data/cities.csv")] })),
+  );
+  expect(new Set(two.map((made) => made.uri)).size).toBe(2);
   await write("bad.database.json", '{ "tables": { "a": 1 } }');
   const files = [uri("bad.database.json")];
   await expect(app.run(ListTables, { files })).rejects.toMatchObject({ code: "not-a-database" });

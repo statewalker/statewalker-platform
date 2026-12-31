@@ -69,27 +69,7 @@ async function withFiles(ctx: Ctx, tables: Entries, uris: readonly string[]): Pr
 
 const answer = (uri: string, tables: Entries) => ({ uri, tables: Object.keys(tables) });
 
-const makeDatabase = command(MakeDatabase, (ctx, { files, name, folder, open }) =>
-  refusing(MakeDatabase, async () => {
-    const tables = await withFiles(ctx, {}, files);
-    if (Object.keys(tables).length > MAX_TABLES)
-      throw new Refused("too-many", { most: MAX_TABLES });
-    const first = files[0] as string;
-    const into = (folder ?? first.slice(0, first.lastIndexOf("/"))).replace(/\/+$/, "");
-    const own = name?.trim() || nameIn(into) || "data";
-    let uri = "";
-    for (let n = 1; ; n++) {
-      uri = childUri(into, fileName(n === 1 ? own : `${own} ${n}`));
-      const { files: at, path } = ctx.workspace.resource(uri).require(FileContent);
-      if (!(await at.exists(path))) break;
-    }
-    await ctx.runtime.run(WriteFile, { uri, text: written(tables) });
-    if (open) await showSql(ctx, uri);
-    return answer(uri, tables);
-  }),
-);
-
-/** The changes of a database, one after the other: each reads what the one before wrote. */
+/** The changes of a database, one after the other: each finds what the one before wrote. */
 const changing = new WeakMap<Workspace, Promise<unknown>>();
 function inTurn<T>({ workspace }: Ctx, act: () => Promise<T>): Promise<T> {
   const next = (changing.get(workspace) ?? Promise.resolve()).then(act);
@@ -99,6 +79,28 @@ function inTurn<T>({ workspace }: Ctx, act: () => Promise<T>): Promise<T> {
   );
   return next;
 }
+
+const makeDatabase = command(MakeDatabase, (ctx, { files, name, folder, open }) =>
+  refusing(MakeDatabase, async () => {
+    const tables = await withFiles(ctx, {}, files);
+    if (Object.keys(tables).length > MAX_TABLES)
+      throw new Refused("too-many", { most: MAX_TABLES });
+    const first = files[0] as string;
+    const into = (folder ?? first.slice(0, first.lastIndexOf("/"))).replace(/\/+$/, "");
+    const own = name?.trim() || nameIn(into) || "data";
+    const uri = await inTurn(ctx, async () => {
+      for (let n = 1; ; n++) {
+        const free = childUri(into, fileName(n === 1 ? own : `${own} ${n}`));
+        const { files: at, path } = ctx.workspace.resource(free).require(FileContent);
+        if (await at.exists(path)) continue;
+        await ctx.runtime.run(WriteFile, { uri: free, text: written(tables) });
+        return free;
+      }
+    });
+    if (open) await showSql(ctx, uri);
+    return answer(uri, tables);
+  }),
+);
 
 const changeDatabase = command(
   ChangeDatabase,

@@ -91,6 +91,7 @@ inHost("what is refused says why", async () => {
     "commit; update cities set amount = 0",
     "commit",
     "explain analyze copy cities to 'f0.csv'",
+    "explain /**/ (analyze) copy cities to 'f0.csv'",
     "/* a query */ copy cities to 'f0.csv'",
     "update cities set amount = 0",
   ])
