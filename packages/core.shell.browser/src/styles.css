@@ -661,6 +661,13 @@ button.h-7.justify-start {
 .sw-pt-cell[data-open] .sw-pt-cell-tools {
   opacity: 1;
 }
+/* The pin waits for the cell to be worked in: a short cell has no room for two buttons. */
+.sw-pt-cell:not(:hover, :focus-within, [data-open]) .sw-pt-cell-tools > :nth-child(2) {
+  visibility: hidden;
+}
+.sw-pt-cell:is(:hover, :focus-within) .sw-pt-cell-tools {
+  z-index: 1;
+}
 /* The button of a shown view (./nodes.tsx). */
 .sw-pt-cell-code {
   position: absolute;

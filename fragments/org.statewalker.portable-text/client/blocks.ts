@@ -308,6 +308,25 @@ function ofCallout(editor: Editor, path: Path, kind: string) {
 export function moveBlock(editor: Editor, path: Path, to: "up" | "down") {
   send(editor, [{ type: `move.block ${to}`, at: at(path) } as BehaviorEvent]);
 }
+/** What puts `blocks` before or after the block at `path`, as they are; one step for Undo. */
+export const movedTo = (
+  blocks: readonly { node: unknown; path: unknown }[],
+  path: Path,
+  edge: "start" | "end",
+) => {
+  // each goes right beside the block: the last one first after it
+  const order = edge === "end" ? blocks.toReversed() : blocks;
+  const events = [
+    ...blocks.map((block) => ({ type: "unset", at: block.path })),
+    ...order.map(({ node }) => ({
+      type: "insert",
+      at: path,
+      value: node,
+      position: edge === "end" ? "after" : "before",
+    })),
+  ];
+  return [raise({ type: STEP, events } as never)];
+};
 export function duplicate(editor: Editor, path: Path) {
   const block = blockAt(editor, path);
   if (block) send(editor, [insertAfter(path, fresh(block), "start")]);

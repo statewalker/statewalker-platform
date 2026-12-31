@@ -4,11 +4,17 @@
 
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import type { EditorTool } from "@statewalker/core.sdk/client";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import { formatting } from "../../org.statewalker.markdown/src/formatting.js";
 import { readDocument, writeDocument } from "../client/document.js";
 import { opened } from "./opened.js";
+
+/** The Markdown editor's tools: read from its fragment, which exports none. */
+const FORMATTING = new URL("../../org.statewalker.markdown/src/formatting.ts", import.meta.url);
+const { formatting } = (await import(FORMATTING.pathname)) as {
+  formatting(view: () => EditorView): EditorTool[];
+};
 
 /** What is done in either editor: a tool used, or words typed where the cursor is then. */
 type Step = { use: string } | { type: string } | { select: number };
@@ -186,4 +192,48 @@ test("a block is moved, copied and taken away by its tools", async () => {
   await note.becomes("# Roof\n\ntwo\n\ntwo\n\none\n");
   await note.use("delete-block");
   await note.becomes("# Roof\n\ntwo\n\none\n");
+});
+
+test("a dragged block lands between blocks as it was written, within a special block too", async () => {
+  // the list is written as this editor would not
+  const note = await opened("# Roof\n\n* one\n\n> [!TIP]\n> Inside\n\nlast\n");
+  const point = (...keys: string[]) => ({
+    path: [{ _key: keys[0] }, "children", { _key: keys[1] }],
+    offset: 2,
+  });
+  const at = (text: string) => {
+    const find = (blocks: readonly unknown[]): { path: unknown[]; offset: number } | undefined => {
+      for (const block of blocks as Record<string, never>[]) {
+        const {
+          _key,
+          children = [],
+          content = [],
+        } = block as never as {
+          _key: string;
+          children: { _key: string; text: string }[];
+          content: unknown[];
+        };
+        const child = children.find((c) => c.text === text);
+        if (child) return point(_key, child._key);
+        const within = find(content);
+        if (within) return { ...within, path: [{ _key }, "content", ...within.path] };
+      }
+      return undefined;
+    };
+    const found = find(note.value());
+    return { anchor: found, focus: found };
+  };
+  const drop = (from: string, to: string, block: "start" | "end") =>
+    note.send({
+      type: "drag.drop",
+      originEvent: { dataTransfer: new Map() },
+      dragOrigin: { selection: at(from) },
+      position: { block, isEditor: false, isContainer: false, selection: at(to) },
+    } as never);
+  await drop("one", "Roof", "start");
+  await note.becomes("* one\n\n# Roof\n\n> [!TIP]\n> Inside\n\nlast\n");
+  await drop("last", "Inside", "end");
+  await note.becomes("* one\n\n# Roof\n\n> [!TIP]\n> Inside\n>\n> last\n");
+  await note.use("undo");
+  await note.becomes("* one\n\n# Roof\n\n> [!TIP]\n> Inside\n\nlast\n");
 });

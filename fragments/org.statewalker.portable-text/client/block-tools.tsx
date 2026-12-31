@@ -14,13 +14,11 @@ import {
 import { defineBehavior, effect, forward } from "@portabletext/editor/behaviors";
 import {
   getFocusBlock,
-  type getFocusTextBlock,
   getSelectedBlocks,
   isSelectingEntireBlocks,
   isSelectionCollapsed,
   isSelectionExpanded,
 } from "@portabletext/editor/selectors";
-import { getBlockEndPoint, getBlockStartPoint } from "@portabletext/editor/utils";
 import type { EditorTool } from "@statewalker/core.sdk/client";
 import { Button, Icon } from "@statewalker/core.ui.view-shadcn";
 import { cellOf } from "@statewalker/system.files/cells";
@@ -41,12 +39,14 @@ import {
   duplicate,
   KINDS,
   moveBlock,
+  movedTo,
   type Path,
   setCell,
   TONES,
   toneOf,
   turnInto,
 } from "./blocks.js";
+import { IN_CALLOUT } from "./document.js";
 import { t } from "./i18n.js";
 import { str } from "./static.js";
 import { Beside } from "./suggest.js";
@@ -79,8 +79,8 @@ const watchLanding = (changed: () => void) => {
   return () => void lines.delete(changed);
 };
 
-/** Whole blocks that are dragged land before or after a block, never within its words; a line says
- * where. */
+/** Whole blocks that are dragged land before or after a block, never within its words, and as they
+ * are: what nobody wrote again stays as it was in the file. A line says where. */
 export const dragging = [
   ...(["drag.dragover", "drag.drop"] as const).map((on) =>
     defineBehavior({
@@ -94,25 +94,27 @@ export const dragging = [
         });
         const dragged = from(dragOrigin.selection);
         if (!isSelectionCollapsed(dragged) && !isSelectingEntireBlocks(dragged)) return false;
+        const blocks = getSelectedBlocks(dragged);
         const over = getFocusBlock(from(position.selection));
-        if (!over) return false;
-        const at = JSON.stringify(over.path);
-        const own = JSON.stringify(getFocusBlock(dragged)?.path);
-        const line = at === own ? undefined : { at, edge: position.block };
-        if (over.node._type !== "block") return { line, position };
-        const { context } = snapshot;
-        const block = over as NonNullable<ReturnType<typeof getFocusTextBlock>>;
-        const point =
-          position.block === "start"
-            ? getBlockStartPoint({ context, block })
-            : getBlockEndPoint({ context, block });
-        return { line, position: { ...position, selection: { anchor: point, focus: point } } };
+        if (!over || !blocks.length) return false;
+        const { value } = snapshot.context;
+        const top = value.find((b) => b._key === (over.path[0] as { _key?: string })._key);
+        // a special block takes text and code; a table, and anything else, stands as it is
+        const within =
+          top?._type === "callout" && blocks.every(({ node }) => IN_CALLOUT.has(node._type));
+        const path = within ? (over.path as Path) : [{ _key: top?._key }];
+        const at = JSON.stringify(path);
+        const own = blocks.some((b) => at.startsWith(JSON.stringify(b.path).slice(0, -1)));
+        return { blocks, path, landing: own ? undefined : { at, edge: position.block } };
       },
       actions: [
-        ({ event }, { position, line }) => [
-          effect(() => land(on === "drag.drop" ? undefined : line)),
-          forward({ ...event, position }),
-        ],
+        ({ event }, { blocks, path, landing }) =>
+          on === "drag.dragover"
+            ? [effect(() => land(landing))]
+            : [
+                effect(() => land(undefined)),
+                ...(landing ? movedTo(blocks, path, event.position.block) : []),
+              ],
       ],
     }),
   ),
@@ -391,7 +393,12 @@ export function SelectionBar({
     const frame = requestAnimationFrame(place);
     const scrolled = () => setRect(undefined);
     document.addEventListener("scroll", scrolled, true);
+    // code that closes above moves the words
+    const text = root.current?.querySelector(".sw-pt");
+    const moved = new ResizeObserver(place);
+    if (text) moved.observe(text);
     return () => {
+      moved.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener("scroll", scrolled, true);
     };
