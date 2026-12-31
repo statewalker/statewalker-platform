@@ -3,9 +3,39 @@
 // apart from the page) and says so here; another's preview asks for it, and shows the code where
 // there is none.
 
-/** Whether a code block's language marks a live cell: a sample of code in a document never runs. */
-export const isCell = (language: string | undefined): boolean =>
-  /^\s*(js|javascript|ts|typescript|ojs|html)\s+cell(\s+echo)?\s*$/i.test(language ?? "");
+/** What a code block's language says of a live cell. */
+export interface CellSaid {
+  /** What its code is written in: "js", "ts", "ojs" or "html". */
+  mode: string;
+  /** Its code stays in view (it is pinned). */
+  echo: boolean;
+  /** It runs for the other cells: nothing it gives is shown. */
+  hidden: boolean;
+}
+
+const CELL = /^\s*(js|javascript|ts|typescript|ojs|html)\s+cell((?:\s+(?:echo|hidden))*)\s*$/i;
+const MODES: Record<string, string> = { javascript: "js", typescript: "ts" };
+
+/** What `language` says when it marks a live cell (`js cell`, `ts cell echo`, `js cell hidden`):
+ * nothing for any other code, for a sample of code in a document never runs. */
+export function cellOf(language: string | undefined): CellSaid | undefined {
+  const [, name, said = ""] = CELL.exec(language ?? "") ?? [];
+  if (!name) return undefined;
+  const mode = name.toLowerCase();
+  return { mode: MODES[mode] ?? mode, echo: /echo/i.test(said), hidden: /hidden/i.test(said) };
+}
+
+/** Whether a code block's language marks a live cell. */
+export const isCell = (language: string | undefined): boolean => !!cellOf(language);
+
+/** `language` with its cell pinned or not, hidden or not. */
+export function saidCell(language: string, now: Partial<Pick<CellSaid, "echo" | "hidden">>) {
+  const was = cellOf(language);
+  if (!was) return language;
+  const { echo, hidden } = { ...was, ...now };
+  const name = language.trim().split(/\s+/)[0];
+  return [name, "cell", ...(echo ? ["echo"] : []), ...(hidden ? ["hidden"] : [])].join(" ");
+}
 
 /** The cells of one text, drawn. */
 export interface DrawnCells {

@@ -137,7 +137,7 @@ test("a pattern finds lines, with their numbers as they are in the file", async 
   expect(partial).toBe(false);
   expect(lines.map((l: Json) => [l.path, l.key, l.line ?? `page ${l.page}`])).toEqual([
     ["a.md", "first", 9],
-    ["code.ts", "p1", 4],
+    ["code.ts", "text", 4],
     ["deck.pages", "page-2", "page 2"],
     ["long.txt", "p1", 1],
   ]);
@@ -155,6 +155,10 @@ test("a pattern finds lines, with their numbers as they are in the file", async 
   expect(shown(await find("FIXME", { under: SITE, ignoreCase: true }))).toEqual([
     ["a.md", 12, "fixme(1)"],
   ]);
+  // a file of code is found by its symbols, each with its lines and without a fence
+  const { results } = await ok(alice, Search, { query: "later", under: SITE, text: true });
+  expect(results).toMatchObject([{ key: "text", title: "text", startLine: 4, endLine: 7 }]);
+  expect(results[0].text).toBe("// TODO later\nconst text = `\n```\n`;");
   const one = await find("TODO", { limit: 1 });
   expect(one.lines).toHaveLength(1);
   expect(one.partial).toBe(true);

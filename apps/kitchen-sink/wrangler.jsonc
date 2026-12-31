@@ -19,7 +19,8 @@
       { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
       { "name": "FRAGMENT", "class_name": "FragmentDO" },
       { "name": "PROFILE", "class_name": "ProfileDO" },
-      { "name": "STORE", "class_name": "ArchiveStoreDO" }
+      { "name": "STORE", "class_name": "ArchiveStoreDO" },
+      { "name": "ADDRESSES", "class_name": "AddressesDO" }
     ]
   },
   // the Workflows of installed fragments: one class for all of them
@@ -32,6 +33,7 @@
   ],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] },
-    { "tag": "v2", "new_sqlite_classes": ["ArchiveStoreDO"] }
+    { "tag": "v2", "new_sqlite_classes": ["ArchiveStoreDO"] },
+    { "tag": "v3", "new_sqlite_classes": ["AddressesDO"] }
   ]
 }

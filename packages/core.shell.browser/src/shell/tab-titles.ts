@@ -20,8 +20,12 @@ function partsOf(surfaceId: string) {
 }
 
 /** The title of the file's tab `surfaceId` among the open ones `open`; undefined for a view that is
- * no file's. */
-export function fileTitle(surfaceId: string, open: readonly string[]): string | undefined {
+ * no file's. `called` is its editor's own name. */
+export function fileTitle(
+  surfaceId: string,
+  open: readonly string[],
+  called?: string,
+): string | undefined {
   const own = partsOf(surfaceId);
   if (!own) return undefined;
   const alike = [...new Set(open)]
@@ -32,7 +36,7 @@ export function fileTitle(surfaceId: string, open: readonly string[]): string | 
   const more = [
     alike.length > same.length && own.folder,
     same.some((other) => other.project !== own.project) && own.project,
-    same.some((other) => other.project === own.project) && own.editor,
+    same.some((other) => other.project === own.project) && own.editor && (called ?? own.editor),
   ].filter(Boolean);
   return [own.name, ...more].join(" · ");
 }

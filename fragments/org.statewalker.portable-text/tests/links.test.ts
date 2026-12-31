@@ -2,9 +2,10 @@
 // is typed, how their addresses are written, and what a preview holds.
 
 import type { InstanceContext } from "@statewalker/core.sdk/client";
+import { best, slugsOf } from "@statewalker/system.files/addresses";
 import { expect, test, vi } from "vitest";
 import { readDocument } from "../client/document.js";
-import { best, headingsIn, Links, slugsOf } from "../client/links.js";
+import { headingsIn, Links } from "../client/links.js";
 
 const FILES: Record<string, string> = {
   "Home.md": "# Home\n",
@@ -110,6 +111,20 @@ test("a note someone made meanwhile is opened, not written over", async () => {
   await links.create(place);
   expect(written).toEqual({});
   expect(run).toHaveBeenLastCalledWith("system.files/open", { uri: place.uri });
+});
+
+test("a link opens a file at the heading or the lines it names", async () => {
+  const run = vi.fn(async () => ({ projects: [{ uri: "resource://home/", paths: [] }] }));
+  const open = vi.fn(async () => undefined);
+  const context = { run, open } as unknown as InstanceContext;
+  const links = new Links(context, "resource://home/a.md", false, () => []);
+  for (const href of ["a.ts#L4-L9", "a.ts#L4", "b.md#costs", "b.md"]) await links.follow(href);
+  expect(open.mock.calls).toEqual([
+    ["resource://home/a.ts", { newTab: false, place: { startLine: 4, endLine: 9 } }],
+    ["resource://home/a.ts", { newTab: false, place: { startLine: 4 } }],
+    ["resource://home/b.md", { newTab: false, place: { section: "costs" } }],
+    ["resource://home/b.md", { newTab: false }],
+  ]);
 });
 
 test("the ids of headings are GitHub's", () => {

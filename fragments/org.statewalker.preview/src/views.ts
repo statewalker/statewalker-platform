@@ -94,19 +94,21 @@ const SHOWN = 5;
 
 /** Where the project's builds stand, read as the caller: one runs, or failed, and its errors. */
 async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unknown>> {
-  const none = { building: false, failed: "", problems: [] };
+  const none = { building: false, ended: false, failed: "", problems: [] };
   if (!project || !ctx.workspace.registry.command(BuildStatus.id)) return none;
   const all = await ctx.runtime.run(BuildStatus, { project }).catch(() => ({ builds: [] }));
   // what is shown is what the builders wrote: tests that run or fail after them say nothing of it
   const builds = all.builds.filter((b) => !b.last);
   const building = builds.some((b) => b.state === "queued" || b.state === "running");
   const failed = builds.filter((b) => b.state === "failed");
-  if (!failed.length) return { ...none, building };
+  const ended = builds.length > 0 && builds.every((b) => b.state === "ok");
+  if (!failed.length) return { ...none, building, ended };
   const { problems } = await ctx.runtime
     .run(ListProblems, { project })
     .catch(() => ({ problems: [] }));
   return {
     building,
+    ended,
     failed: failed.map((b) => b.error).find(Boolean) ?? "failed",
     problems: problems
       .filter((p) => p.severity === "error" && builds.some((b) => b.builder === p.builder))
@@ -148,12 +150,22 @@ export async function pageOf(
   return null;
 }
 
-/** The view's data for `user`'s preview of `project`, read as the scope's caller. */
+/** The page that the file `uri` becomes, by its address in its project's site. */
+async function pageAt(ctx: Ctx, uri: string) {
+  const found = await ctx.workspace.require(Pages).of(uri);
+  if (!found) return undefined;
+  const only = `/${found.page.split("/").map(encodeURIComponent).join("/")}`;
+  return { project: await projectFor(ctx, found.project), only };
+}
+
+/** The view's data for `user`'s preview of `project`, read as the scope's caller; for a view of one
+ * `file`, with its address (`only`). */
 export async function dataOf(
   ctx: Ctx,
   user: string,
   project: ProjectData,
   file?: string,
+  only = "",
 ): Promise<Record<string, unknown>> {
   const output = childUri(project.uri, outputFolder(project));
   // a file's own page is the output's, whoever answers for the project
@@ -173,6 +185,7 @@ export async function dataOf(
     built: stat.exists,
     page,
     // two frames of one page can't answer for one origin: a file's own page has its own
+    only,
     session: sessionName(ctx.workspace.id, user, file ?? project.uri),
     error: "",
     ...(await buildsOf(ctx, project.uri)),
@@ -259,10 +272,10 @@ export async function showPreview(ctx: Ctx, user: string, name?: string) {
 /** Opens the caller's view of the page that the file `uri` becomes; undefined when it becomes none. */
 export async function showPage(ctx: Ctx, user: string, uri: string): Promise<string | undefined> {
   if (ctx.caller) ctx.get(Access).assert(uri, "read", { caller: ctx.caller });
-  const found = await ctx.workspace.require(Pages).of(uri);
+  const found = await pageAt(ctx, uri);
   if (!found) return undefined;
-  const project = await projectFor(ctx, found.project);
-  const data = await dataOf(ctx, user, project, uri);
+  const { project, only } = found;
+  const data = await dataOf(ctx, user, project, uri, only);
   const views = ctx.get(Views);
   const surfaceId = await views.open({
     id: pageView(user, uri),
@@ -270,11 +283,7 @@ export async function showPage(ctx: Ctx, user: string, uri: string): Promise<str
     params: { ...(user ? { user } : {}), file: uri },
   });
   // it stays on the project of its file
-  await views.update(surfaceId, {
-    ...data,
-    only: `/${found.page.split("/").map(encodeURIComponent).join("/")}`,
-    pinned: project.uri,
-  });
+  await views.update(surfaceId, { ...data, pinned: project.uri });
   watch(ctx.workspace, surfaceId, String(data.output));
   return surfaceId;
 }
@@ -312,8 +321,10 @@ export const views = () => {
       let error = "";
       try {
         await fn(ctx, name, given);
-        const project = await projectFor(ctx, name);
-        const data = await dataOf(ctx, userOf(object), project, fileOf(object));
+        const file = fileOf(object);
+        const at = file ? await pageAt(ctx, file) : undefined;
+        const project = at?.project ?? (await projectFor(ctx, name));
+        const data = await dataOf(ctx, userOf(object), project, file, at?.only);
         Object.assign(object.data, data);
         watch(ctx.workspace, object.id, String(data.output));
       } catch (e) {
@@ -324,8 +335,11 @@ export const views = () => {
   const shows = acting(async () => {});
   /** Shows the project the view follows, read as its member. */
   const follow = async ({ object, ctx }: Pick<ActionContext, "object" | "ctx">) => {
+    // a file's own view shows its page, whatever its member works in
+    const file = fileOf(object);
+    const page = file ? await pageAt(ctx, file) : undefined;
     const at = { pinned: object.fields.pinned, shown: object.data.project };
-    const shown = await followed(ctx, userOf(object), at);
+    const shown = page?.project ?? (await followed(ctx, userOf(object), at));
     const none = {
       project: "",
       name: "",
@@ -335,7 +349,7 @@ export const views = () => {
       page: null,
       error: "",
     };
-    const data = shown ? await dataOf(ctx, userOf(object), shown, fileOf(object)) : none;
+    const data = shown ? await dataOf(ctx, userOf(object), shown, file, page?.only) : none;
     Object.assign(object.data, data);
     watch(ctx.workspace, object.id, String(data.output));
   };
@@ -366,6 +380,7 @@ export const views = () => {
         "styles",
         "builds",
         "building",
+        "ended",
         "failed",
         "problems",
         "stale",
@@ -394,7 +409,7 @@ export const views = () => {
           const { project } = object.data;
           const shown = (await visible(ctx)).find((p) => p.uri === project);
           Object.assign(object.data, await buildsOf(ctx, String(project ?? "")), {
-            page: await pageOf(ctx, shown),
+            page: fileOf(object) ? null : await pageOf(ctx, shown),
           });
         },
         /** The projects changed: the list again, and another project where the one shown is gone. */

@@ -27,5 +27,6 @@ export * from "./storage.js";
 export * from "./tokens.js";
 export * from "./typed-path.js";
 export * from "./uris.js";
+export * from "./visits.js";
 export * from "./workflows.js";
 export * from "./workspace.js";

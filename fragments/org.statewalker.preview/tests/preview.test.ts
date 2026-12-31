@@ -423,6 +423,11 @@ test("the page one file becomes, to show beside its text: of a build that makes 
   const { surfaceId } = (await page(app.bob, note)).value ?? { surfaceId: "" };
   await tab.until(() => !!(tab.model(surfaceId) as Json)?.only);
   expect(tab.model(surfaceId)).toMatchObject({ project: WEB, only: "/notes/a.html" });
+  // the panel follows as soon as it is there: it stays at its page
+  await tab.act(surfaceId, "follow", {});
+  await tab.act(surfaceId, "builds", {});
+  expect(tab.model(surfaceId)).toMatchObject({ project: WEB, only: "/notes/a.html" });
+  expect((tab.model(surfaceId) as Json).page ?? null).toBeNull();
   // an origin of its own beside the project's preview
   expect((tab.model(surfaceId) as Json).session).not.toBe(sessionName(RT, "bob", WEB));
   // its address holds, whatever its name

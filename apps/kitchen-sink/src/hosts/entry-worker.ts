@@ -21,6 +21,7 @@ export const {
   FragmentWorkflow,
   ProfileDO,
   ArchiveStoreDO,
+  AddressesDO,
   RuntimeEntrypoint,
   LoaderForward,
   workflows,

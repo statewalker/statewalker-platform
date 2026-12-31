@@ -38,6 +38,7 @@ Runs state-machine processes in an application: people and agents start a proces
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.fsm-process/engine` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 

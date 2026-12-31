@@ -84,7 +84,12 @@ export const TEXTS = {
   "branches.switch": "Switch to {name}",
   "branches.new": "New branch",
   "branches.create": "Create",
+  "branches.becomes": "It will be named {name}.",
+  "branches.wrong":
+    "A branch's name can't have ~ ^ : ? * [ \\ or two dots, nor end in a dot or a slash.",
+  "branches.exists": "{name} exists already: choose it below.",
   "branches.merge": "Merge {name} into {current}",
+  "branches.mergeShort": "Merge",
   "branches.delete": "Delete {name}",
   "branches.remote": "On the remote",
   // remotes
@@ -227,6 +232,11 @@ export const CONFIRM = {
   "resolve.message":
     "The whole file becomes that side's version. What you edited in it to resolve the conflict is lost.",
   "resolve.ok": "Keep this side",
+  "marks.title": "Mark {name} as resolved? It still holds conflict marks",
+  "marks.titleAll": "Mark {count} files as resolved? They still hold conflict marks",
+  "marks.message":
+    "Both versions are still in the text, between <<<<<<< and >>>>>>>. Open the file, keep what is right and delete the marks.",
+  "marks.ok": "Mark as resolved anyway",
   "branch.title": "Delete the branch {name}?",
   "branch.message": "It has commits no other branch has: they are lost with it.",
   "branch.ok": "Delete branch",

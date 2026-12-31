@@ -4,9 +4,11 @@
 import {
   Access,
   type Ctx,
+  isPublicName,
   type Mount,
   type ProjectData,
   Projects,
+  PublicAddresses,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
@@ -17,8 +19,10 @@ import {
   type Deployment,
   DeploymentsChanged,
   type Erased,
+  ID,
   KEPT_RELEASES,
   type Release,
+  type Visitors,
 } from "./api.js";
 import { fill, MANIFEST, manifestOf } from "./release.js";
 import {
@@ -30,6 +34,7 @@ import {
   moved,
   specOf,
 } from "./storage.js";
+import { LINK } from "./visits.js";
 
 export const as = ({ caller }: Pick<Ctx, "caller">) => (caller ? { caller } : {});
 export const whose = (ctx: Ctx) =>
@@ -63,6 +68,13 @@ function runtimeOf({ id }: Workspace) {
 const releasesOf = (workspace: Workspace) =>
   workspace.registry.has(Releases.id) ? workspace.requireFor(Releases, undefined) : undefined;
 
+/** The host's public addresses; undefined on a host without any. */
+export function addressesOf(workspace: Workspace) {
+  if (!workspace.registry.has(PublicAddresses.id)) return undefined;
+  const addresses = workspace.requireFor(PublicAddresses, undefined);
+  return addresses.url("a") ? addresses : undefined;
+}
+
 /** One change of a deployment after the other, by the workspace and the mount point. */
 const turns = new Map<string, Promise<unknown>>();
 export function inTurn<T>({ id }: Workspace, name: string, work: () => Promise<T>): Promise<T> {
@@ -79,8 +91,10 @@ export function inTurn<T>({ id }: Workspace, name: string, work: () => Promise<T
 
 export async function infoOf(workspace: Workspace, mount: Mount): Promise<Deployment> {
   const { deployment, release } = specOf(mount) as DeployedSpec;
-  const { project, releases } = await instancesIn(workspace).of(deployment).read();
-  return { name: mount.title, uri: mount.root, project, release, releases };
+  const { project, releases, opened } = await instancesIn(workspace).of(deployment).read();
+  const url = opened.address && addressesOf(workspace)?.url(opened.address);
+  const address = url ? { address: { url, visitors: opened.visitors } } : {};
+  return { name: mount.title, uri: mount.root, project, release, releases, ...address };
 }
 
 /** The deployments that `sees` lets through. */
@@ -108,12 +122,14 @@ export function find(ctx: Ctx, name: string): Mount | undefined {
     .find((m) => (m.root === wanted || m.title === wanted) && sees(m.root));
 }
 
-/** The commit whose files the project's folder holds, all of them and no others. */
-async function commitOf({ workspace, runtime }: Ctx, project: string) {
+/** The last commit of the project, and how many files are changed since: 0, its folder holds the
+ * commit's files, all of them and no others. */
+async function stateOf({ workspace, runtime }: Ctx, project: string) {
   if (!workspace.registry.command(GetStatus.id)) return undefined;
   // not a repository: no commit
   const status = await runtime.run(GetStatus, { project }).catch(() => undefined);
-  return status?.clean ? status.head : undefined;
+  if (!status?.head) return undefined;
+  return { commit: status.head, changed: status.clean ? 0 : status.entries.length };
 }
 
 export const nameFor = (project: string) =>
@@ -126,7 +142,8 @@ export const nameFor = (project: string) =>
     .replace(/-+$/, "") || "project";
 
 type Refused =
-  | { refused: "not-built" | "nothing" | "uncommitted" }
+  | { refused: "nothing" | "uncommitted" }
+  | { refused: "not-built"; builders: string }
   | { refused: "hidden"; uri: string }
   | { refused: "taken"; by: string };
 
@@ -149,11 +166,12 @@ export async function deploy(
   const uri = `resource://deployed/${name}`;
   // whoever sees the deployment reads the release
   if (workspace.require(Access).hides?.(project.uri, uri)) return { refused: "hidden", uri };
-  const before = await commitOf(ctx, project.uri);
-  if (stable && !before) return { refused: "uncommitted" };
+  const before = await stateOf(ctx, project.uri);
+  if (stable && (!before || before.changed)) return { refused: "uncommitted" };
   if (workspace.registry.command(Build.id)) {
     const { builds } = await runtime.run(Build, { project: project.uri });
-    if (builds.some((b) => b.state !== "ok")) return { refused: "not-built" };
+    const failed = builds.filter((b) => b.state !== "ok").map((b) => b.title);
+    if (failed.length) return { refused: "not-built", builders: failed.join(", ") };
   }
 
   const key = had?.spec.deployment ?? crypto.randomUUID();
@@ -169,11 +187,21 @@ export async function deploy(
     const manifest = await manifestOf(ctx, name, its.manifest);
     await files.write(MANIFEST, [new TextEncoder().encode(JSON.stringify(manifest, null, 2))]);
     // changed while it was copied, or an earlier version of the scripts in use: it is no commit's
-    const after = before && (await commitOf(ctx, project.uri));
-    const commit = after === before && scripts?.newest !== false ? before : undefined;
+    const after = before && (await stateOf(ctx, project.uri));
+    const same = !!before && !before.changed && !after?.changed && after?.commit === before.commit;
+    const commit = same && scripts?.newest !== false ? before.commit : undefined;
+    const since = !commit && after?.changed ? after : undefined;
     if (stable && !commit) return { refused: "uncommitted" };
     const by = whose(ctx);
-    release = { id, at: Date.now(), ...(by && { by }), ...(commit && { commit }), stable, ...size };
+    release = {
+      id,
+      at: Date.now(),
+      ...(by && { by }),
+      ...(commit && { commit }),
+      ...(since && { since }),
+      stable,
+      ...size,
+    };
     await instance.add(project.uri, release, scripts);
   } finally {
     // one that was not made leaves nothing
@@ -233,11 +261,59 @@ export async function keptOf({ workspace }: Ctx, mount: Mount): Promise<Erased> 
   return { releases: releases.length, tables, blobs, variables, sources, schedules };
 }
 
+const random = (bytes: number) =>
+  [...crypto.getRandomValues(new Uint8Array(bytes))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+/** Gives it an address of its own; undefined when `wanted` is taken. */
+async function addressFor(workspace: Workspace, mount: Mount, wanted?: string) {
+  const { deployment } = specOf(mount) as DeployedSpec;
+  const own = isPublicName(mount.title) ? mount.title : `site-${mount.title}`.slice(0, 63);
+  const another = () => `${own.slice(0, 54).replace(/-+$/, "")}-${random(4)}`;
+  for (const name of wanted ? [wanted] : [own, another(), another()])
+    if (await addressesOf(workspace)?.take(ID, deployment, name)) return name;
+  return undefined;
+}
+
+/** Says who may open a deployment without an account. */
+export async function openTo(
+  { workspace }: Ctx,
+  mount: Mount,
+  visitors: Visitors,
+  { address: wanted, newLink }: { address?: string; newLink?: boolean },
+): Promise<undefined | { refused: "address-taken" | "has-address" }> {
+  const instance = instancesIn(workspace).of((specOf(mount) as DeployedSpec).deployment);
+  const { opened } = await instance.read();
+  let { address, key } = opened;
+  if (address && wanted && wanted !== address) return { refused: "has-address" };
+  if (!address && visitors !== "nobody") {
+    const given = await addressFor(workspace, mount, wanted);
+    if (!given) return { refused: "address-taken" };
+    address = given;
+  }
+  if (newLink || (visitors === "link" && !key)) key = random(16);
+  await instance.open({ address, visitors, key });
+  workspace.publish(DeploymentsChanged, { deployment: mount.title });
+  return undefined;
+}
+
+/** The secret link of a deployment that is open to who has it. For its administrators alone. */
+export async function linkOf(workspace: Workspace, mount: Mount): Promise<string | undefined> {
+  const instance = instancesIn(workspace).of((specOf(mount) as DeployedSpec).deployment);
+  const { address, visitors, key } = (await instance.read()).opened;
+  const url = visitors === "link" && addressesOf(workspace)?.url(address);
+  return url ? `${url}/?${LINK}=${key}` : undefined;
+}
+
 /** Ends a deployment and erases all it keeps. */
 export async function remove(ctx: Ctx, mount: Mount): Promise<void> {
   const { workspace } = ctx;
   const { deployment } = specOf(mount) as DeployedSpec;
   await releasesOf(workspace)?.erase(mount.root, as(ctx));
+  const { address } = (await instancesIn(workspace).of(deployment).read()).opened;
+  // nothing answers there any more; it stays this runtime's
+  if (address) await addressesOf(workspace)?.free(address);
   await runtimeOf(workspace).removeMount(mount.name);
   await instancesIn(workspace).erase(deployment);
   workspace.publish(DeploymentsChanged, { deployment: mount.title });

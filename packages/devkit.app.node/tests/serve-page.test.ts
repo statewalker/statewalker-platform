@@ -4,6 +4,7 @@
 // `fetch`, nothing outside `web/`.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { type AddressInfo, connect as connectTcp, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,6 +51,46 @@ test("serves web/: the page at /, its build with its type", async () => {
   expect((await fetch(`${base}/build/none.js`)).status).toBe(404);
 });
 
+test("a public address is the host's alone: none of the page's files, paths or headers", async () => {
+  const { base, seen } = await app(undefined, {
+    sites: { origin: "http://{name}.sites.localhost" },
+  });
+  const port = Number(new URL(base).port);
+  for (const path of ["/", "/build/app.js", "/none"]) {
+    const res = await get(port, `tools.sites.localhost:${port}`, path);
+    expect([res.status, res.body], path).toEqual([200, '{"ok":true}']);
+    expect(Object.keys(res.headers).filter((h) => /policy|cross-origin/.test(h))).toEqual([]);
+  }
+  expect(seen).toEqual(["GET / ", "GET /build/app.js ", "GET /none "]);
+  expect((await get(port, `localhost:${port}`, "/")).body).toContain("<title>t</title>");
+});
+
+test("the target of a request never chooses its host", async () => {
+  const hosts: string[] = [];
+  const { base } = await app(undefined, {
+    sites: { origin: "http://{name}.sites.localhost" },
+    fetch: async (req) => {
+      hosts.push(new URL(req.url).hostname);
+      return new Response("the host's");
+    },
+  });
+  const at = (host: string, path: string) => get(Number(new URL(base).port), host, path);
+  // a link to the page that names a site: what is there would run on the page's own origin
+  for (const path of [
+    "//tools.sites.localhost/api/x",
+    "/\\tools.sites.localhost/api/x",
+    "http://tools.sites.localhost/api/x",
+  ])
+    expect((await at("app.localhost", path)).body, path).not.toBe("the host's");
+  expect(hosts).toEqual([]);
+  // and a site's address that names the page's host
+  for (const path of ["//app.localhost/.well-known/host.json", "/\\app.localhost/api/x"])
+    await at("tools.sites.localhost", path);
+  expect((await at("tools.sites.localhost", "http://app.localhost/api/x")).status).toBe(400);
+  expect(hosts).toEqual(["tools.sites.localhost", "tools.sites.localhost"]);
+  for (const path of ["//", "//:x/"]) expect((await at("app.localhost", path)).status).toBe(404);
+});
+
 test("the origins untrusted code runs on get files under a policy, and no API or login", async () => {
   const { base, seen } = await app();
   const at = (path: string, host: string) => get(Number(new URL(base).port), host, path);
@@ -72,6 +113,8 @@ test("on a domain of its own for sessions, their shell, and the page told where 
   const { base, seen } = await app(undefined, {
     hosts: [{ match: /^ps-[a-z0-9-]+\.localhost$/, root: shell }],
     sessionZone: "s.example.org",
+    // public addresses that would take the zone's names too: they stay the sessions'
+    sites: { origin: "https://{name}.s.example.org", own: "example.org" },
   });
   const at = (host: string, path: string) => get(Number(new URL(base).port), host, path);
   expect((await at("abc.s.example.org", "/relay.html")).body).toBe("the shell");
@@ -165,7 +208,6 @@ test("a connection at the runtime's prefix is bridged by connect", async () => {
     asked.push(`${name} ${kind} ${token}`);
     throw Object.assign(new Error("refused"), { status: 403 });
   });
-  const { request } = await import("node:http");
   await new Promise<void>((resolve) => {
     const req = request(`${base}/runtimes/alice/my%20x/ws/events?token=t`, {
       headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13" },
@@ -191,7 +233,6 @@ test("a connection to a malformed name is refused, and the server keeps serving 
   const { base } = await app(async () => {
     throw new Error("not reached");
   });
-  const { request } = await import("node:http");
   const status = await new Promise<string>((resolve) => {
     const req = request(`${base}/ws/runtime/%E0%A4%A`, {
       headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13" },
@@ -224,7 +265,6 @@ test("a host the page names is served from its own folder, at its root (a sessio
   });
   closing.push(server);
   const port = (server.address() as AddressInfo).port;
-  const { request } = await import("node:http");
   const get = (host: string, path: string) =>
     new Promise<{ status: number; type: string; body: string }>((resolve, reject) => {
       const req = request({ host: "127.0.0.1", port, path, headers: { host } }, (res) => {
@@ -297,23 +337,21 @@ test("an application's hosting needs: COOP and COEP on the page, COEP and CORP o
 });
 
 /** A GET with its own Host header (fetch does not let one set it). */
-function get(port: number, host: string, path: string) {
-  return new Promise<{
-    status: number;
-    headers: Record<string, string | string[] | undefined>;
-    body: string;
-  }>((resolve, reject) => {
-    import("node:http").then(({ request }) =>
-      request({ port, host: "127.0.0.1", path, headers: { host } }, (res) => {
-        let body = "";
-        res.on("data", (c) => (body += c));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
-      })
-        .on("error", reject)
-        .end(),
-    );
-  });
+interface Got {
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  body: string;
 }
+const get = (port: number, host: string, path: string) =>
+  new Promise<Got>((resolve, reject) => {
+    request({ port, host: "127.0.0.1", path, headers: { host } }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+    })
+      .on("error", reject)
+      .end();
+  });
 
 test("with no host fetch (the runtime in the tab), the page without ?host= goes to ?host=browser", async () => {
   const root = mkdtempSync(join(tmpdir(), "serve-page-"));
@@ -364,8 +402,10 @@ test("no request ends the server: a broken address, a client that leaves half wa
   });
   const upgrade =
     "Host: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: a\r\n\r\n";
-  expect(await raw(base, "GET // HTTP/1.1\r\nHost: x\r\n\r\n")).toContain("400");
-  expect(await raw(base, `GET // HTTP/1.1\r\n${upgrade}`)).toContain("400");
+  expect(await raw(base, "GET / HTTP/1.1\r\nHost: x:y\r\n\r\n")).toContain("400");
+  const broken = upgrade.replace("Host: x", "Host: x:y");
+  expect(await raw(base, `GET / HTTP/1.1\r\n${broken}`)).toContain("400");
+  expect(await raw(base, `GET // HTTP/1.1\r\n${upgrade}`)).toContain("404");
   await raw(base, "POST /auth/x HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nabc", true);
   await raw(base, `GET /runtimes/alice/x/ws/runtime?token=t HTTP/1.1\r\n${upgrade}`, true);
   await new Promise((r) => setTimeout(r, 200));

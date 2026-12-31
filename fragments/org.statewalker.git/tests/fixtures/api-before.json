@@ -431,6 +431,10 @@
           "type": "string",
           "minLength": 1,
           "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
+        },
+        "ignored": {
+          "type": "boolean",
+          "description": "Also what .gitignore leaves out"
         }
       },
       "required": ["project"],
@@ -476,6 +480,12 @@
               }
             },
             "required": ["path", "state"]
+          }
+        },
+        "ignored": {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
         "upstream": {
@@ -546,7 +556,7 @@
     "kind": "command",
     "id": "org.statewalker.git/init",
     "title": "Git: Init",
-    "description": "Makes a project a git repository.",
+    "description": "Makes a project a git repository. Without a .gitignore, it gets one that leaves out what its builds write.",
     "categories": ["Git"],
     "tags": ["git.commit"],
     "keywords": ["repository", "create", "version control"],

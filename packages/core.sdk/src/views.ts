@@ -90,7 +90,8 @@ export interface ViewSlot {
    * one before. */
   many?: boolean;
   /** The call whose view it shows, named by the view's own content (a `view` block of a text). It
-   * runs once a page draws the slot, as that page's member (`ViewsApi.fill`). */
+   * runs once a page draws the slot, as that page's member (`ViewsApi.fill`), and again each time
+   * the shown view's data has a new `outdated` (what it was read from changed since). */
   call?: { readonly command: string; readonly args: unknown };
   /** The part of its view it is in, where the view goes on growing (a message of a chat): each part
    * has its own limit of views shown in it, not the view one for all. */

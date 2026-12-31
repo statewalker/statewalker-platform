@@ -61,6 +61,12 @@ export const DrawChart = command("chart", {
     by: s.optional(s.string()),
     stack: s.optional(s.boolean()),
     title: s.optional(s.string()),
+    source: s.optional(
+      s.object(
+        { uri: s.string(), at: s.optional(s.number()) },
+        { description: "The file it was read from, and when that was last changed (ms)" },
+      ),
+    ),
   }),
   errors: {
     // what reading the file is refused with (system.files' `storage` errors), said as it says it
