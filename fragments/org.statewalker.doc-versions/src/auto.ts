@@ -83,8 +83,8 @@ async function take(workspace: Workspace, versions: VersionStore, uri: string, k
     if (mine === (await blobId(bytes))) return;
   }
   const parts = await doc.format.decompose(bytes);
-  const user = workspace.require(ProjectChanges).writer(uri);
-  const author = user ? authorNamed(user) : AUTO;
+  const writer = workspace.require(ProjectChanges).writer(uri);
+  const author = writer ? authorNamed(writer) : AUTO;
   await withVersions(versions, doc, (store) => store.save(parts, CHANGED, author, { keep }));
   announce(doc);
 }

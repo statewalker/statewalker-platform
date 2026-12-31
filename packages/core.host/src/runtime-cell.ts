@@ -82,6 +82,7 @@ import type {
   ForwardedResponse,
   InstallProposal,
   ResourceAccess,
+  Writer,
 } from "@statewalker/core.sdk";
 import {
   Access,
@@ -833,7 +834,7 @@ export class RuntimeCell {
   #compiled = new Map<string, (uri: string) => ResourceAccess>();
   /** Callers' tokens verified lately: their user and teams, until `until` (then verified again). */
   /** Who was let write a resource last, until its change is told (`AccessApi.writer`). */
-  #writing = new Map<string, { user: string; at: number }>();
+  #writing = new Map<string, Writer & { at: number }>();
   /** The peer the entry proved for a token lately (HTTPeers): what that token runs in process is
    * authorized with it as the entry authorized it (a grant narrowed to a peer, #345). */
   #peerOf = new Map<string, string>();
@@ -2972,7 +2973,7 @@ export class RuntimeCell {
         const need = method === "writeContent" ? "write" : "read";
         for (const uri of urisIn(named)) this.#check(access, uri, need, who.user);
       }
-      if (method === "writeContent") this.#writes(String(args[0]), who.user);
+      if (method === "writeContent") this.#writes(String(args[0]), who);
       // a forwarded request: the URIs its query names, as a command's arguments (its reply is
       // the server half's bytes, which it filters itself for the envelope's principal)
       if (method === "forward" && this.kv.get("config")) {
@@ -3243,12 +3244,12 @@ export class RuntimeCell {
   }
 
   /** Notes who writes `uri` now; notes of writes that came to nothing are let go. */
-  #writes(uri: string, user: string) {
+  #writes(uri: string, { user, agent }: Writer) {
     const now = Date.now();
     if (this.#writing.size >= MAX_WRITING)
       for (const [other, { at }] of this.#writing)
         if (now - at >= WRITING_MS) this.#writing.delete(other);
-    this.#writing.set(uri, { user, at: now });
+    this.#writing.set(uri, { user, ...(agent !== undefined ? { agent } : {}), at: now });
   }
 
   /** An instance's batched `access/check` (`ServerContext.access`): what the envelope's principal
@@ -4672,13 +4673,14 @@ export class RuntimeCell {
       assert: (uri, need, { caller }) => {
         if (!caller) return;
         this.#check(this.#callerAccess(caller), uri, need);
-        const user = need === "write" ? access.who?.({ caller })?.user : undefined;
-        if (user) this.#writes(uri, user);
+        if (need === "write" && access.who?.({ caller })) this.#writes(uri, this.principal(caller));
       },
       writer: (uri) => {
         const note = this.#writing.get(uri);
         this.#writing.delete(uri);
-        return note && Date.now() - note.at < WRITING_MS ? note.user : undefined;
+        if (!note || Date.now() - note.at >= WRITING_MS) return undefined;
+        const { at: _, ...writer } = note;
+        return writer;
       },
       covers: (from, to) =>
         shownSources(this.#shown(), from).every((uri) =>

@@ -3,6 +3,8 @@
 // half decides what a caller may do, takes a document apart and puts it together again, and
 // reaches the server part through `VersionStorage` (src/repository.ts), as the runtime.
 
+import type { Writer } from "@statewalker/core.sdk";
+
 /** A part as a version holds it: its git blob id and its size. */
 export interface Stored {
   id: string;
@@ -35,10 +37,10 @@ export interface Author {
 
 /** Who saves the versions the change stream takes (the runtime's own work). */
 export const AUTO: Author = { name: "auto", email: "auto@users.noreply.statewalker" };
-/** A user as the author of a version (an address of no mailbox). */
-export const authorNamed = (name: string): Author => ({
-  name,
-  email: `${name}@users.noreply.statewalker`,
+/** A user as the author of a version (an address of no mailbox), with the agent that wrote for them. */
+export const authorNamed = ({ user, agent }: Writer): Author => ({
+  name: agent === undefined ? user : `${user} (${agent})`,
+  email: `${user}@users.noreply.statewalker`,
 });
 /** The message of the versions the change stream takes. */
 export const CHANGED = "Changed";

@@ -15,6 +15,7 @@ import {
   provide,
   Settings,
   Vault,
+  type Writer,
 } from "@statewalker/core.sdk";
 import { Storage, servedHere, storageOf } from "./adapters.js";
 import {
@@ -64,7 +65,7 @@ class Stream implements ProjectChangesApi {
   #outsideNow = new Set<string>();
   #written = new Map<string, number>();
   /** Who wrote each last, where it was a member. */
-  #writers = new Map<string, string>();
+  #writers = new Map<string, Writer>();
   #watches = new Map<string, Promise<Watch>>();
 
   constructor(ws: Workspace) {
@@ -77,12 +78,12 @@ class Stream implements ProjectChangesApi {
     });
   }
 
-  #wrote(uri: string, user: string | undefined) {
-    if (user) this.#writers.set(uri, user);
+  #wrote(uri: string, who: Writer | undefined) {
+    if (who) this.#writers.set(uri, who);
     else this.#writers.delete(uri);
   }
 
-  writer(uri: string): string | undefined {
+  writer(uri: string): Writer | undefined {
     return this.#writers.get(uri);
   }
 

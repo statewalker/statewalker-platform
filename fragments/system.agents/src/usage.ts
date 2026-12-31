@@ -71,7 +71,7 @@ const section = (id: string) => [
 export const usageType = viewType({
   type: USAGE_TYPE,
   title: "Model usage",
-  icon: "chart-column",
+  icon: "gauge",
   on: [UsageChanged, changeWhen(SettingChanged, ({ key }) => key === LIMIT)],
   data: ["labels", "month", "total", "cached", "problem", "chart", "members", "askers", "models"],
   async load({ data, params }, ctx) {
