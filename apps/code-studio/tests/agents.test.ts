@@ -391,7 +391,8 @@ test.each(HOSTS)(
       await run(Init, { project: RAIN });
       const committed = said(runs(Commit.id, { project: RAIN, message: "The rain" }));
       await page.until(() => asked()?.message?.includes(Commit.id), 30_000);
-      expect(asked().changes).toContain("    The rain\n\n? .project/");
+      // Init left out what the builds write
+      expect(asked().changes).toMatch(/ {4}The rain\n\n\? \.gitignore\n(.*\n)*\? \.project\//);
       expect((await run(Log, { project: RAIN })).commits).toEqual([]);
       await page.act(dialogs, "answer", { id: asked().id, choice: "allow" });
       await committed;
