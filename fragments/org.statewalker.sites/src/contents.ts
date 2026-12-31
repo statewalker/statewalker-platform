@@ -18,6 +18,11 @@ export const CONTENTS = "contents.md";
 export const REPORT = "verification.md";
 /** How much of its files it uses (coverage.ts). */
 export const COVERAGE = "coverage-report.md";
+/** What a check of its health proposes (health.ts), and what was done with it (log.ts). */
+export const HEALTH = "health-report.md";
+export const LOG = "site-log.md";
+/** The files of a site's folder that are no page of it. */
+export const OWN: readonly string[] = [CONTENTS, REPORT, COVERAGE, HEALTH, LOG];
 
 /** Something to write about: a page, or a section of one. */
 export interface Topic {
@@ -95,7 +100,7 @@ export function pageFile(href: string): string | undefined {
   }
   name = name.replace(/^\.\//, "").normalize();
   if (!/^[^/\\:#?]+\.md$/i.test(name) || name.startsWith(".")) return undefined;
-  return [CONTENTS, REPORT, COVERAGE].includes(name.toLowerCase()) ? undefined : name;
+  return OWN.includes(name.toLowerCase()) ? undefined : name;
 }
 
 /** An item's title, its page's address if it links one, and what follows. */

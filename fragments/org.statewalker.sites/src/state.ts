@@ -4,6 +4,7 @@
 // member may have changed the file: what does not read as it should is as if it were not there.
 
 import { WEB } from "./addresses.js";
+import type { Also } from "./also.js";
 import type { PageCharts } from "./charts.js";
 import type { PageFlow } from "./diagrams.js";
 import type { Fact, Statement, Written } from "./page.js";
@@ -59,6 +60,8 @@ export interface PageRecord {
   /** A page added with its text (`add-page`): its blocks as they were added, which the page gives
    * up when it is asked to be written from the site's files. */
   given?: { blocks: string[]; sources: string };
+  /** The other pages it leads to. */
+  also?: Also;
 }
 
 /** Two statements of the site that cannot both be true. */
@@ -211,6 +214,7 @@ const pageShape = has({
   changes,
   unsupported: changes,
   given: maybe(has({ blocks: each(str), sources: str })),
+  also: maybe(has({ files: each(str), line: str })),
   flow: maybe(
     has({
       topic: str,

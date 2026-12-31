@@ -159,6 +159,53 @@ export const AddFacts = command("add-facts", {
   },
 });
 
+/** Looks for what the site could have and lacks: a topic for files nothing in it rests on, links
+ * between pages about the same things, statements a newer file contradicts. */
+export const CheckSite = command("check", {
+  title: "Check the Health of a Site",
+  description:
+    "Looks for what a site (a wiki) lacks and proposes it: new topics for files it does not use, links between its pages, statements a newer file contradicts. Changes no page: `status` lists the proposals, `decide` settles them.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "health", "lint", "orphan", "stale", "contradiction", "maintain"],
+  expose: ["agent", "mcp"],
+  input: s.strict({ uri: Site }),
+  output: s.object({ job: s.string({ description: "The job that checks it" }) }),
+  errors: { "no-site": NoSite, "read-only": ReadOnly, "no-model": NoModel, busy: Busy },
+});
+
+const Ids = (description: string) => s.optional(s.array(s.string(), { description }));
+/** Does what is accepted of the proposals, and never proposes again what is refused. With neither,
+ * those ticked in `health-report.md` are accepted once the person agrees. */
+export const DecideProposals = command("decide", {
+  title: "Decide on the Proposals for a Site",
+  description:
+    "Does the proposals of a site's health check that are accepted: adds the topic, links the pages, or writes the page again. Those refused are not proposed again.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "accept", "refuse", "proposal", "topic", "link"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: Site,
+    accept: Ids("The proposals to do, by the `id` that `status` gives them"),
+    refuse: Ids("Those not to do, now or later"),
+  }),
+  output: s.object({
+    cancelled: s.optional(s.literal(true)),
+    job: s.optional(s.string({ description: "The job that writes the pages that need it" })),
+  }),
+  errors: {
+    "no-site": NoSite,
+    "read-only": ReadOnly,
+    none: s.object({}, { description: "Nothing is proposed for this site" }),
+    gone: s.object(
+      { id: s.string() },
+      { description: "{id} is no proposal, or no longer: read the status again" },
+    ),
+    many: s.object({}, { description: "The site has as many topics as it can" }),
+  },
+});
+
 /** Makes the site a project of notebooks, or follows its contents, and builds it. */
 export const BuildSite = command("build", {
   title: "Build as a Notebook Site",
@@ -220,6 +267,14 @@ export const SiteStatus = command("status", {
         description: s.string({ description: "What should go in it" }),
         page: s.optional(s.string({ description: "Its page's URI; a section without" })),
       }),
+    ),
+    proposals: s.array(
+      s.object({
+        id: s.string({ description: "Names it in `decide`" }),
+        kind: s.enum(["topic", "link", "claim"]),
+        text: s.string({ description: "What would be done" }),
+      }),
+      { description: "What a check of its health, or new files, had proposed" },
     ),
   }),
   errors: { "no-site": NoSite },
@@ -395,6 +450,7 @@ export const SITE_STATES = [
   /** The assistant writes its pages now. */
   "writing",
   "measuring",
+  "checking",
   /** Pages were not written: the model did not answer. */
   "failed",
   /** Its contents page has a line that cannot be followed. */
@@ -443,11 +499,11 @@ export const sitesView = (user: string) => `sites:${encodeURIComponent(user)}`;
 /** A site was made, moved on, or went. */
 export const SitesChanged = change("sites-changed");
 
-/** What a job does with a site: "write" its pages, only "mark" those its files changed, or
- * "measure" what it uses of its files. */
+/** What a job does with a site: "write" its pages, only "mark" those its files changed,
+ * "measure" what it uses of its files, or check its "health". */
 export interface WriteParams {
   site: string;
-  mode: "write" | "mark" | "measure";
+  mode: "write" | "mark" | "measure" | "health";
   /** Only this page's file, written even when it is current. */
   only?: string;
   remark?: string;
