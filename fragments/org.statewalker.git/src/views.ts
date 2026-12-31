@@ -436,7 +436,7 @@ export const views = () => {
           object.data.chosen = folder;
         },
         stage: acting((ctx, project, { paths }) =>
-          ctx.runtime.run(Stage, { project, paths: strings(paths) }),
+          ctx.runtime.run(Stage, { project, paths: strings(paths), ask: true }),
         ),
         unstage: acting((ctx, project, { paths }) =>
           ctx.runtime.run(Unstage, { project, paths: strings(paths) }),

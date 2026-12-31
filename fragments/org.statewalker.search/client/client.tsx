@@ -23,8 +23,17 @@ import {
   type UnreadFiles,
 } from "../src/api.js";
 import { IndexesPanel } from "./indexes.js";
-import { Lines, SearchLines } from "./lines.js";
-import { asMember, fill, type Labels, LeftOut, placeOf, startAsking } from "./shared.js";
+import { Lines, marked, SearchLines } from "./lines.js";
+import {
+  asMember,
+  fill,
+  type Labels,
+  LeftOut,
+  placeOf,
+  readyPatterns,
+  startAsking,
+  wordsPattern,
+} from "./shared.js";
 
 export { SearchLines };
 
@@ -71,7 +80,7 @@ function ReadingItem({
 }) {
   const name = item.project.replace(/^resource:\/\//, "");
   const read = item.indexed
-    ? `${fill(labels.read, { count: item.documents })} · ${fill(labels.checked, { when: new Date(item.indexed).toLocaleString() })}`
+    ? `${fill(labels.read, { count: item.documents })} · ${fill(labels.checked, { when: new Date(item.indexed).toLocaleString(document.documentElement.lang || undefined) })}`
     : labels.notYet;
   const progress = preparing(item)
     ? ` · ${fill(labels.meaning, { count: item.meaning, total: item.documents })}`
@@ -105,55 +114,72 @@ function ReadingItem({
   );
 }
 
-/** What a search found, each opening its document at its place. */
-function Hits({ results, labels, reader }: { results: Hit[]; labels: Labels; reader: boolean }) {
+/** What a search found, each opening its document at its place, the words searched marked. */
+function Hits({
+  results,
+  query,
+  labels,
+  reader,
+}: {
+  results: Hit[];
+  query: string;
+  labels: Labels;
+  reader: boolean;
+}) {
   const ways = results.some((hit) => hit.by?.some((by) => by !== "words"));
   const several = new Set(results.map((hit) => hit.project)).size > 1;
   return (
     <ul className="flex flex-col">
-      {results.map((hit) => (
-        <li key={`${hit.uri}#${hit.key}`}>
-          <button
-            type="button"
-            // no editor opens for a member who only reads: what was found is here
-            disabled={reader}
-            className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start text-sm enabled:hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-            aria-label={`${labels.open} ${hit.path}: ${hit.summary ? labels.summary : hit.title}`}
-            onClick={(e) =>
-              void openFile(hit.uri, {
-                // a summary is of all of it
-                ...(hit.summary ? {} : { place: { ...hit, section: hit.key } }),
-                newTab: e.ctrlKey || e.metaKey,
-              })
-            }
-          >
-            <span className="truncate font-medium">{hit.summary ? labels.summary : hit.title}</span>
-            <span className="truncate text-xs text-muted-foreground" title={hit.uri}>
-              {[
-                // the project only where the results are of several
-                several ? hit.uri.replace(/^resource:\/\//, "") : hit.path,
-                ...placeOf(hit, labels),
-                // said only where there are several ways to find
-                ...(ways
-                  ? [
-                      hit.by
-                        .map(
-                          (by) =>
-                            ({
-                              words: labels.byWords,
-                              parts: labels.byParts,
-                              meaning: labels.byMeaning,
-                            })[by],
-                        )
-                        .join(" + "),
-                    ]
-                  : []),
-              ].join(" · ")}
-            </span>
-            <span className="line-clamp-3 break-words text-muted-foreground">{hit.snippet}</span>
-          </button>
-        </li>
-      ))}
+      {results.map((hit) => {
+        const words = wordsPattern(query, hit.by?.includes("parts"));
+        return (
+          <li key={`${hit.uri}#${hit.key}`}>
+            <button
+              type="button"
+              // no editor opens for a member who only reads: what was found is here
+              disabled={reader}
+              className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start text-sm enabled:hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+              aria-label={`${labels.open} ${hit.path}: ${hit.summary ? labels.summary : hit.title}`}
+              onClick={(e) =>
+                void openFile(hit.uri, {
+                  // a summary is of all of it
+                  ...(hit.summary ? {} : { place: { ...hit, section: hit.key } }),
+                  newTab: e.ctrlKey || e.metaKey,
+                })
+              }
+            >
+              <span className="truncate font-medium">
+                {hit.summary ? labels.summary : marked(hit.title, words)}
+              </span>
+              <span className="truncate text-xs text-muted-foreground" title={hit.uri}>
+                {[
+                  // the project only where the results are of several
+                  several ? hit.uri.replace(/^resource:\/\//, "") : hit.path,
+                  ...placeOf(hit, labels),
+                  // said only where there are several ways to find
+                  ...(ways
+                    ? [
+                        hit.by
+                          .map(
+                            (by) =>
+                              ({
+                                words: labels.byWords,
+                                parts: labels.byParts,
+                                meaning: labels.byMeaning,
+                              })[by],
+                          )
+                          .join(" + "),
+                      ]
+                    : []),
+                ].join(" · ")}
+              </span>
+              <span className="line-clamp-3 break-words text-muted-foreground">
+                {marked(hit.snippet, words)}
+              </span>
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -164,7 +190,8 @@ export function SearchHits({ client, surfaceId }: ComponentProps) {
   const labels = (model.labels ?? {}) as Labels;
   const results = (model.result as { results?: Hit[] } | undefined)?.results ?? [];
   if (!results.length) return <p className="text-sm text-muted-foreground">{labels.none}</p>;
-  return <Hits results={results} labels={labels} reader={model.reader === true} />;
+  const query = String((model.args as { query?: string } | undefined)?.query ?? "");
+  return <Hits results={results} query={query} labels={labels} reader={model.reader === true} />;
 }
 
 export function SearchPanel({ client, surfaceId }: ComponentProps) {
@@ -321,6 +348,24 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
             {byPattern ? labels.patternHint : labels.empty}
           </p>
         )}
+        {byPattern && idle && !busy && (
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(readyPatterns(document.documentElement.lang)).map(([id, pattern]) => (
+              <Button
+                key={id}
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setQuery(pattern);
+                  run("search", { query: pattern, under, byPattern, matchCase });
+                }}
+              >
+                {labels[`ready.${id}`]}
+              </Button>
+            ))}
+          </div>
+        )}
         {idle && reading && reading.length > 0 && (
           <section aria-label={labels.reading} className="flex flex-col gap-2">
             <h2 className="text-sm font-medium">{labels.reading}</h2>
@@ -337,10 +382,12 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
           </section>
         )}
         {!idle && results?.length === 0 && (
-          <p className="text-sm text-muted-foreground">{labels.none}</p>
+          <p className="text-sm text-muted-foreground">
+            {labels.none} {labels.noneHint}
+          </p>
         )}
         {!idle && results && results.length > 0 && (
-          <Hits results={results} labels={labels} reader={reader} />
+          <Hits results={results} query={asks.query} labels={labels} reader={reader} />
         )}
         {!idle && lines && (
           <Lines

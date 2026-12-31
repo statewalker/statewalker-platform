@@ -146,6 +146,7 @@ import {
 } from "./dock.js";
 import { refuseStrayFiles } from "./dropped.js";
 import { useEditorMenu } from "./editor-menu.js";
+import { pressOnEnter } from "./enter.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
@@ -256,14 +257,21 @@ const modelOf = (surfaceId: string, client?: ClientStub): unknown => {
   return { ...(model as object), ...(client?.model(own) as object) };
 };
 
-/** A tab's title: what the surface's client half says, else an editor's file (tab-titles.ts). */
-const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) =>
-  pageSurfaces.title(surfaceId, modelOf(surfaceId, client), t) ??
-  fileTitle(
-    surfaceId,
-    pageTabs.all().map((tab) => tab.surfaceId),
-  ) ??
-  surfaceId;
+/** A tab's title: what the surface's client half says, else an editor's file (tab-titles.ts), with
+ * the editor's own name for itself where it says one: `editor` in its data. */
+const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
+  const model = modelOf(surfaceId, client);
+  const { editor } = (model ?? {}) as { editor?: unknown };
+  return (
+    pageSurfaces.title(surfaceId, model, t) ??
+    fileTitle(
+      surfaceId,
+      pageTabs.all().map((tab) => tab.surfaceId),
+      typeof editor === "string" && editor ? editor : undefined,
+    ) ??
+    surfaceId
+  );
+};
 
 /** A tab's icon: what its client half says, else its view type's (sent with the surface), else
  * its file's type. */
@@ -1756,7 +1764,8 @@ function Workspace({ client, registry }: AppProps) {
         {/* fixed and clipped: the dock rounds its size to whole pixels, so at a fractional scale it
             is a fraction larger than the window. In the document's flow that gave the page a
             scrollbar, which resized the dock, which took the scrollbar away, without end. */}
-        <div className="fixed inset-0 flex flex-col overflow-hidden">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys of the fields in it */}
+        <div className="fixed inset-0 flex flex-col overflow-hidden" onKeyDown={pressOnEnter}>
           <Header>
             {mirror && client.surface(WORKBENCH) ? (
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />

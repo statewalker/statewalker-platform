@@ -38,6 +38,7 @@ test("a file is read from the page that names it, or by its whole address", asyn
   // what is not drawn is not answered
   expect(drawn).toEqual({
     ...how,
+    source: { uri: "resource://notes/data/costs.csv", at: expect.any(Number) },
     rows: [
       { month: "2027-01", room: "Kitchen", cost: "40" },
       { month: "2027-01", room: "Bath", cost: "25" },
@@ -130,6 +131,13 @@ test("a page shows it in the slot of its block, as each reader sees the file", a
       .find((m) => m?.surface?.in?.view === page);
   await tab.until(() => shown()?.result);
   expect(shown()).toMatchObject({ title: "Costs", result: { x: "month", title: "Costs" } });
+  // the file changes: the chart says that it is of before, until it is asked for again
+  expect(shown()?.outdated ?? null).toBeNull();
+  await write("data/costs.csv", "month,cost\n2027-03,90\n");
+  await tab.until(() => shown()?.outdated);
+  await tab.act(dialogsView("alice"), "fill", { view: page, slot, go: true });
+  await tab.until(() => shown()?.result?.rows?.length === 1 && !shown()?.outdated);
+  expect(shown()?.result.rows).toEqual([{ month: "2027-03", cost: "90" }]);
 }, 60_000);
 
 test("a chart is made of a table by choosing its columns, and put into a page", async () => {

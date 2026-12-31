@@ -214,6 +214,23 @@ test("the panel gives the page the repository's commands for its toolbox and its
   await screen.findByLabelText("Switch to topic");
 });
 
+test("a new branch's name: words get dashes, a wrong one is told as it is typed", async () => {
+  const { props, run } = clientWith(model);
+  render(<GitPanel {...props} />);
+  act(() => tool("branches")?.run());
+  const field = await screen.findByLabelText("New branch");
+  const create = () => screen.getByRole("button", { name: "Create" }) as HTMLButtonElement;
+  fireEvent.change(field, { target: { value: "what?" } });
+  expect(screen.getByText(/can't have/)).toBeTruthy();
+  expect(create().disabled).toBe(true);
+  fireEvent.change(field, { target: { value: "topic" } });
+  expect(screen.getByText("topic exists already: choose it below.")).toBeTruthy();
+  fireEvent.change(field, { target: { value: "warm greeting" } });
+  expect(screen.getByText("It will be named warm-greeting.")).toBeTruthy();
+  await act(async () => fireEvent.click(create()));
+  expect(run).toHaveBeenLastCalledWith(...ran("branch", { name: "warm-greeting" }));
+});
+
 test("no repository: its commands make one or bring one", async () => {
   const { props, run } = clientWith({ ...model, repository: false, status: null });
   render(<GitPanel {...props} />);

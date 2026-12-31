@@ -13,6 +13,9 @@ it("a file's tab is its name; more only where two are alike", () => {
   const rich = `${a}#org.statewalker.portable-text/rich-text`;
   expect(fileTitle(rich, [rich])).toBe("plan.md");
   expect(fileTitle(rich, [a, rich])).toBe("plan.md · rich-text");
+  // as the editor calls itself
+  expect(fileTitle(rich, [a, rich], "Rich Text")).toBe("plan.md · Rich Text");
+  expect(fileTitle(a, [a, rich], "Code")).toBe("plan.md");
   expect(fileTitle("explorer", [a])).toBeUndefined();
 });
 

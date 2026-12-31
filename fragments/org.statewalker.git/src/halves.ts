@@ -78,3 +78,7 @@ export interface MeshAnswer {
   headers: [string, string][];
   body: boolean;
 }
+
+/** What git said without its advice for a command line ("hint: use -f…"). */
+export const withoutHints = (message: string) =>
+  message.replace(/\s*\bhint:[\s\S]*$/, "").trim() || message;

@@ -15,13 +15,14 @@ export const TEXTS = {
   "status.failed.text":
     "Files that could not be copied: {count}. They are tried again at the next check.",
   "status.conflicts": "Conflicts: {count}",
-  "status.conflicts.text": "Files changed in both folders, to choose a version of: {count}.",
+  "status.conflicts.text":
+    "Files that differ between the folders, to choose a version of: {count}.",
   "status.deleted": "Deleted: {count}",
   "status.deleted.text":
     "Files deleted together in one of the folders: {count}. They are kept in the other until you choose.",
   "status.left.text": "Files not copied, because fewer people may read them: {count}.",
   "file.conflict": "Conflict",
-  "file.conflict.text": "It changed here and in {folder}. Choose a version.",
+  "file.conflict.text": "It is not the same here and in {folder}. Choose a version.",
   "file.kinds.text": "It is a file in one folder and a folder in the other. Rename one of them.",
   "file.failed": "Not copied",
   "action.with": "Synchronize With…",
@@ -29,6 +30,7 @@ export const TEXTS = {
   "action.now": "Synchronize Now",
   "action.stop.with": "Stop Synchronizing with {folder}",
   "action.show": "Synchronized Folders",
+  "action.compare": "Compare the Two Versions",
   "action.keep.this": "Keep This Version",
   "action.keep.other": "Keep the Other Version",
   // the dialog
@@ -52,7 +54,10 @@ export const TEXTS = {
   "view.attention": "Files the same: {files}",
   "view.now": "Synchronize Now",
   "view.stop": "Stop",
-  "view.conflict": "{path} changed in both folders",
+  "view.conflict": "{path} is not the same in the two folders",
+  "view.compare": "Compare",
+  "view.version": "{folder}: {date}, {size}",
+  "view.version.newer": "{folder}: {date}, {size}, the newer one",
   "view.kinds": "{path} is a file in one folder and a folder in the other",
   "view.more": "And {count} more: they are marked in the explorer.",
   "view.keep": "Keep the One in {folder}",
@@ -62,7 +67,9 @@ export const TEXTS = {
   "view.failed": "{path}: {error}",
   // the notifications
   "notice.error": "{a} and {b} are not synchronized: {error}",
-  "notice.conflicts": "{a} and {b}: files changed in both, to choose a version of: {count}",
+  "notice.conflicts": "{a} and {b}: files that differ, to choose a version of: {count}",
+  "notice.same": "{a} and {b} are the same now, and are kept so. Files: {count}",
+  "notice.stopped": "{a} and {b} are no longer synchronized. Both keep their files.",
   "notice.deleted": "{a} and {b}: files deleted together, waiting for your choice: {count}",
   "notice.failed": "{a} and {b}: files that could not be copied: {count}",
   "notice.show": "Show",

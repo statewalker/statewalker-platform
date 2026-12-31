@@ -1,6 +1,6 @@
 {
   "editor.body": "Текст",
-  "editor.saved": "{uri} сохранён",
+  "editor.saved": "{name} сохранён",
   "settingsGroups.files.title": "Файлы",
   "settingsGroups.files.editors.title": "Редакторы",
   "settingsGroups.files.editors.description": "Какой редактор открывает файл",
@@ -34,9 +34,12 @@
   "openFile.open": "Открыть",
   "defaultEditor.title": "Редактор по умолчанию для «{pattern}»",
   "newFile.title": "Новый файл",
+  "newFile.ending": "Без расширения это страница (.md). Для другого файла укажите расширение: data.csv.",
+  "newFile.untitled": "Без названия",
   "newFolder.title": "Новая папка",
   "error.rename-root": "Корень проекта не переименовывается",
   "rename.title": "Переименовать {name}",
+  "rename.ending": "Без расширения «{ending}» этот файл откроется как простой текст. Нажмите OK ещё раз, чтобы так его назвать.",
   "delete.title": "Удалить {name}?",
   "delete.titleMany.one": "Удалить {count} элемент?",
   "delete.titleMany.few": "Удалить {count} элемента?",
@@ -150,5 +153,8 @@
   "noViewer.kind": "Файлы {kind} здесь ничто не может показать",
   "noViewer.file": "Этот файл здесь ничто не может показать",
   "noViewer.hint": "Это не текст. Скачайте его, чтобы открыть программой на своём компьютере.",
-  "noViewer.download": "Скачать"
+  "noViewer.download": "Скачать",
+  "settings.markdown-editor.title": "Редактор Markdown",
+  "settings.markdown-editor.description": "Чем открывается файл Markdown (остальные есть в «Открыть с помощью»)",
+  "name.in": "В папке {folder}"
 }

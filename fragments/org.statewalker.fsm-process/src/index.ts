@@ -9,9 +9,9 @@
 // #1023): its `Engine` adapter (link.ts) is the only gateway to its server part, every view
 // reloads on the typed change `RunsChanged`, and its contributions are data (an array).
 
-import { defineFragment, setting, Views } from "@statewalker/core.sdk";
+import { defineFragment, provide, setting, Views } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
-import { NOTICE_CHOICES, NOTICES_GROUP } from "@statewalker/system.workbench/api";
+import { HelpSource, NOTICE_CHOICES, NOTICES_GROUP } from "@statewalker/system.workbench/api";
 import {
   DEBUG_COMPONENT,
   DEBUGGER_PANELS,
@@ -23,6 +23,7 @@ import {
 import { commands } from "./commands.js";
 import { debugView } from "./debug-view.js";
 import { debuggerViews } from "./debugger.js";
+import { processesHelp } from "./help.js";
 import { startJobs } from "./jobs.js";
 import { engine, type Settings } from "./link.js";
 import { startAgents } from "./model.js";
@@ -62,6 +63,7 @@ export default defineFragment<typeof server, Settings>({
       type: "choice",
       choices: NOTICE_CHOICES,
     }),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => processesHelp }) }),
   ],
   // its runs in the runtime's Jobs views (jobs.ts), where the runtime has a job index; its runs'
   // open requests as their addressees' views, announced by a notification (requests.ts); its

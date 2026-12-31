@@ -70,12 +70,17 @@ export const deploymentsType = viewType({
       ctx.t("view.use", "Use it"),
       ctx.t("view.stable", "stable"),
     ]);
-    const line = async ({ id, at, by, commit, stable: kept }: Release) =>
+    const line = async ({ id, at, by, commit, since, stable: kept }: Release) =>
       [
         await ctx.t("view.release", "Release {id}", { id }),
         when(at),
         by,
         commit?.slice(0, 7),
+        since &&
+          (await ctx.t("view.since", "{commit} and changes not committed (files: {count})", {
+            commit: since.commit.slice(0, 7),
+            count: since.changed,
+          })),
         kept && stable,
       ]
         .filter(Boolean)

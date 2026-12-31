@@ -110,3 +110,12 @@ export function clashOf(
   }
   return undefined;
 }
+
+/** What `Compare` takes to show the two versions of a file of the pair: `first`'s on the left. */
+export const comparedOf = (ws: Workspace, pair: Pair, path: string, first: Side = "a") => {
+  const side = (at: Side) => ({
+    uri: uriOf(ws, pair[at], path) as string,
+    label: titleOf(ws, pair[at]),
+  });
+  return { before: side(first), after: side(otherSide(first)) };
+};

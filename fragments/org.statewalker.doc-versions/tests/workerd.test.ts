@@ -190,7 +190,7 @@ test("on workerd: versions in the fragment instance's Durable Object, compared, 
     await new Promise((r) => setTimeout(r, 50));
   const two = await versionsOf(alice);
   expect(two.map((v) => [v.number, v.message, v.author])).toEqual([
-    [2, "Changed", "auto"],
+    [2, "Changed", "alice"],
     [1, "first", "alice"],
   ]);
   const { changes } = await ok<{ changes: PartChange[] }>(alice, CompareVersions, {

@@ -250,7 +250,8 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
                   {[
                     v.name ? t("versions.number", { n: v.number }) : undefined,
                     when(v.at),
-                    v.kind === "auto" ? undefined : v.author,
+                    // (the runtime's own work names nobody)
+                    v.author === "auto" ? undefined : v.author,
                     originOf(v, t),
                   ]
                     .filter(Boolean)

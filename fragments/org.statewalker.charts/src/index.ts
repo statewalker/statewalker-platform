@@ -5,6 +5,7 @@
 
 import { command, defineFragment, fail, provide, resultView, Views } from "@statewalker/core.sdk";
 import { bind, chart, chartData, MAX_SERIES } from "@statewalker/core.sdk/a2ui";
+import { StatFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { DrawChart, ID, MAX_DRAWN } from "./api.js";
@@ -19,8 +20,10 @@ export default defineFragment({
   requires: [L10n, Views],
   contributes: [
     command(DrawChart, async (ctx, { file, rows: given, page, ...how }) => {
-      const rows =
-        file === undefined ? (given as Row[] | undefined) : await rowsAt(ctx, file, page);
+      const { rows, source } =
+        file === undefined
+          ? { rows: given as Row[] | undefined, source: undefined }
+          : await rowsAt(ctx, file, page);
       if (!rows) return fail(DrawChart, "nothing-given", {});
       if (tooLarge(rows)) return fail(DrawChart, "too-large", LARGE);
       const read = chartData({ ...how, rows });
@@ -40,15 +43,23 @@ export default defineFragment({
         ...how,
         x,
         rows: rows.map((row) => Object.fromEntries(kept.map((c) => [c, row[c]]))),
+        ...(source ? { source } : {}),
       };
       if (JSON.stringify(answer).length > MAX_DRAWN) return fail(DrawChart, "too-large", LARGE);
       return answer;
     }),
     resultView(DrawChart, {
       icon: "chart-column",
-      data: [],
-      load(object, _ctx, { result }) {
+      data: ["outdated"],
+      // its file changed: the page it stands in asks for it again, as its reader
+      watches: ({ params }, uri) =>
+        (params as { result?: { source?: { uri: string } } }).result?.source?.uri === uri,
+      async load(object, ctx, { result }) {
         if (result.title) object.data.title = result.title;
+        const { uri, at } = result.source ?? {};
+        if (!uri || at === undefined) return;
+        const now = await ctx.runtime.run(StatFile, { uri }).catch(() => undefined);
+        object.data.outdated = now?.exists && now.mtime !== at ? (now.mtime ?? null) : null;
       },
       components: () => [chart("root", bind("/result"))],
     }),

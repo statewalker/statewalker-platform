@@ -138,6 +138,89 @@ inWorkerd("texts, bytes and answers of the network are the file as they are", as
   expect((await read("gone.json")).text).toContain("status 503");
 });
 
+inWorkerd("the data is made again once a file that its script read has changed", async () => {
+  const its = await site({
+    "data/t.csv": "-33",
+    "data/m.json.ts": `export default async (_, { files }) => ({
+  t: await (await files.read("data/t.csv")).text(),
+  all: (await files.list("notes")).length,
+});
+`,
+    "notes/a.txt": "a",
+  });
+  const { read, write, runs } = its;
+  const now = async () => JSON.parse((await read("data/m.json")).text);
+  expect(await now()).toEqual({ t: "-33", all: 1 });
+  await write("other.txt", "x");
+  await new Promise((done) => setTimeout(done, 500));
+  expect(await now()).toEqual({ t: "-33", all: 1 });
+  expect(await runs()).toHaveLength(1);
+  await write("data/t.csv", "-44");
+  await vi.waitFor(async () => expect(await now()).toEqual({ t: "-44", all: 1 }), WAIT);
+  // a new file of a folder it listed
+  await write("notes/b.txt", "b");
+  await vi.waitFor(async () => expect(await now()).toEqual({ t: "-44", all: 2 }), WAIT);
+  expect(await runs()).toHaveLength(3);
+});
+const WAIT = { timeout: 10_000, interval: 200 };
+
+inWorkerd("what a script writes itself, in a folder it lists, makes nothing old", async () => {
+  const { read, write, runs, on } = await site({
+    "data/m.json.ts": `export default async (_, { files }) => {
+  await files.write("out/summary.txt", "same");
+  return (await files.list("out")).length;
+};
+`,
+  });
+  await on.setGrant({ folder: "/" });
+  for (let n = 0; n < 3; n++) {
+    expect((await read("data/m.json")).text).toBe("1");
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  expect(await runs()).toHaveLength(1);
+  // another file of that folder does
+  await write("out/other.txt", "x");
+  await vi.waitFor(async () => expect((await read("data/m.json")).text).toBe("2"), WAIT);
+});
+
+inWorkerd("the open page is another one once a file its data is made of changed", async () => {
+  const its = await site({
+    "data/t.csv": "-33",
+    "data/m.json.ts": `export default async (_, { files }) => (await files.read("data/t.csv")).text();
+`,
+    "data/log.json.ts": `export default async (_, { files }) => {
+  await files.write("data/log.txt", String(Date.now()));
+  return 1;
+};
+`,
+    "data/logged.json.ts": `export default async (_, { files }) => (await files.list("data")).length;
+`,
+  });
+  const { app, on, read, write } = its;
+  await on.setGrant({ folder: "/" });
+  const { surfaceId } = await app.run(ShowPreview, { project: "tools" });
+  const tab = new Subscriber("page", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.page?.version);
+  await read("data/m.json");
+  await read("data/logged.json");
+  const builds = async () => {
+    await tab.act(surfaceId, "builds", {});
+    return tab.model(surfaceId).page.version as string;
+  };
+  const before = await builds();
+  // a script's own writes load no page again: one that writes at each request would for ever
+  expect((await read("data/log.json")).text).toBe("1");
+  await new Promise((done) => setTimeout(done, 600));
+  expect(await builds()).toBe(before);
+  await write("data/t.csv", "-44");
+  await vi.waitFor(async () => expect(await builds()).not.toBe(before), WAIT);
+  const after = await builds();
+  expect((await read("data/m.json")).text).toBe("-44");
+  // made again, it is the same page
+  await new Promise((done) => setTimeout(done, 600));
+  expect(await builds()).toBe(after);
+});
+
 inWorkerd("a failure keeps the last good data and is a problem; new code runs again", async () => {
   const its = await site({
     "w.json.ts": "export default () => 1;\n",

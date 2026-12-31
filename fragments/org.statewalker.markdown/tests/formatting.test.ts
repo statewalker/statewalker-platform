@@ -22,7 +22,9 @@ test("bold and link go around the selection; bold again takes it off", () => {
   run("bold");
   expect(view.state.doc.toString()).toBe("one two");
   run("link");
-  expect(view.state.doc.toString()).toBe("one [two](https://)");
+  expect(view.state.doc.toString()).toBe("one [two]()");
+  // the address is typed, or chosen, there
+  expect(view.state.selection.main.head).toBe("one [two](".length);
   view.destroy();
 });
 
