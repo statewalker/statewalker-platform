@@ -28,3 +28,104 @@
 .sw-pt .pt-plugin-table .sw-pt-block {
   margin: 0;
 }
+
+/* What stands beside a block while the note is written: in the margin, seen when the pointer is on
+   the block. */
+.sw-pt :is(.sw-pt-block, .sw-pt-li, .sw-pt-object, .sw-pt-callout) {
+  position: relative;
+}
+.sw-pt-handle {
+  position: absolute;
+  inset-inline-end: 100%;
+  top: 0;
+  height: 1lh;
+  min-height: 24px;
+  max-height: 2.2em;
+  padding-inline-end: 4px;
+  display: flex;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 1rem;
+  line-height: 1;
+  opacity: 0;
+  user-select: none;
+}
+.sw-pt-li > .sw-pt-handle {
+  inset-inline-end: auto;
+  inset-inline-start: 0;
+  transform: translateX(-100%);
+}
+.sw-pt-li > .sw-pt-handle:dir(rtl) {
+  transform: translateX(100%);
+}
+:hover > .sw-pt-handle {
+  opacity: 0.7;
+}
+.sw-pt-handle > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 4px;
+}
+.sw-pt-handle > :hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.sw-pt-handle > [draggable] {
+  cursor: grab;
+}
+/* A finger has no hover, and a phone no margin: the block's menu is the page's Edit menu there. */
+@media (pointer: coarse), (max-width: 640px) {
+  .sw-pt-handle {
+    display: none;
+  }
+}
+.sw-pt-drop {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 2px solid var(--primary);
+  pointer-events: none;
+}
+.sw-pt-drop[data-edge="start"] {
+  top: -0.4em;
+}
+.sw-pt-drop[data-edge="end"] {
+  bottom: -0.4em;
+}
+/* An empty line one writes on says what can be done there. */
+.sw-pt-block[data-hint]::before {
+  content: attr(data-hint);
+  position: absolute;
+  color: var(--muted-foreground);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.sw-pt > :only-child[data-hint]::before {
+  content: none;
+}
+/* The note, and the page a build makes of it beside it: under it where there is no room. */
+.sw-pt-panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.sw-pt-note {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.sw-pt-page {
+  display: none;
+  min-width: 0;
+  overflow: hidden;
+  container-type: size;
+}
+.sw-pt-panes[data-page="yes"] > .sw-pt-page {
+  display: block;
+}

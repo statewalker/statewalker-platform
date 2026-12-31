@@ -80,6 +80,7 @@
     "@statewalker/fragment.build": "workspace:^",
     "@statewalker/fragment.build-notebooks": "workspace:^",
     "@statewalker/fragment.charts": "workspace:^",
+    "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.peershare": "workspace:^",
     "@statewalker/fragment.preview": "workspace:^",

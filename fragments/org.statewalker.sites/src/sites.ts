@@ -11,6 +11,7 @@ import {
   Settings,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { chosen } from "@statewalker/core.sdk/access";
 import { Products } from "@statewalker/fragment.build/api";
 import { MAX_BYTES } from "@statewalker/fragment.charts/api";
 import { rowsOf, tooLarge } from "@statewalker/fragment.charts/rows";
@@ -27,17 +28,18 @@ import {
   type WriteParams,
 } from "./api.js";
 import { type DataFolder, followTables } from "./charts.js";
+import { commitOf, type Runs } from "./commits.js";
 import { CONTENTS, type Contents, parseContents, REPORT, type SitePage } from "./contents.js";
 import {
   addressOf,
   type Corpus,
+  codeOf,
   corpusOf,
   type SitePlace,
   siteAt,
   sitesIn,
   textAt,
 } from "./corpus.js";
-import { chosen } from "./masks.js";
 import { Measuring, type SiteNow } from "./measuring.js";
 import { asNotebooks, isNotebooks, readersIn } from "./notebooks.js";
 import { blockHashes, type PageTexts, withoutCode } from "./page.js";
@@ -88,6 +90,8 @@ export const pageTexts = (say: Say): PageTexts => ({
   sources: say("page.sources"),
   nothing: say("page.nothing"),
   data: (file) => say("page.data", { file }),
+  modules: say("page.modules"),
+  flow: (sources) => say("page.flow", { sources }),
   place(p) {
     if (p.page !== undefined) return say("place.page", { page: p.page });
     if (p.slide !== undefined) return say("place.slide", { slide: p.slide });
@@ -96,7 +100,9 @@ export const pageTexts = (say: Say): PageTexts => ({
         ? p.sheet
         : say("place.sheet", { sheet: p.sheet, from: p.startRow, to: p.endRow ?? p.startRow });
     if (p.startLine !== undefined)
-      return say("place.lines", { from: p.startLine, to: p.endLine ?? p.startLine });
+      return p.endLine === undefined || p.endLine === p.startLine
+        ? say("place.line", { from: p.startLine })
+        : say("place.lines", { from: p.startLine, to: p.endLine });
     return "";
   },
 });
@@ -310,7 +316,9 @@ export class Sites {
     params: WriteParams,
     caller: string | undefined,
     user: string,
-  ): Promise<Worked> => this.#inTurn(params.site, () => this.#work(job, params, caller, user));
+    runtime: Runs,
+  ): Promise<Worked> =>
+    this.#inTurn(params.site, () => this.#work(job, params, caller, user, runtime));
   finish = (job: string, params: WriteParams & { error?: string }) =>
     this.#inTurn(params.site, () => this.#finish(job, params));
 
@@ -393,6 +401,7 @@ export class Sites {
     params: WriteParams,
     caller: string | undefined,
     user: string,
+    runtime: Runs,
   ): Promise<Worked> {
     const log: string[] = [];
     const over = (error?: string): Worked => ({
@@ -428,6 +437,7 @@ export class Sites {
       if (!model) throw new Error("No model answers");
       const at = run.at;
       const corpus = await corpusOf(ws, site, contents.sources);
+      const repository = await codeOf(ws, site, corpus);
       const save = async (file: string, text: string) => {
         const uri = addressOf(`${site.uri}/${file}`);
         if (caller) ws.require(Access).assert(uri, "write", { caller });
@@ -445,6 +455,8 @@ export class Sites {
         limit: Number(limit),
         read: (file) => textAt(ws, `${site.uri}/${file}`),
         save,
+        ...(repository && { repository }),
+        commit: () => commitOf(runtime, ws, site.project),
         ...((await isNotebooks(ws, site)) && { charts: this.#data(site, corpus, save) }),
         chartTitle: ({ x, y, by }) =>
           by ? say("chart.title.by", { x, y, by }) : say("chart.title", { x, y }),
@@ -689,6 +701,11 @@ function forget(record: PageRecord, corpus: Corpus): void {
     if (!corpus.stands(fact)) delete record.facts[id];
   if (record.charts)
     record.charts.dropped = record.charts.dropped.filter((c) => corpus.tables.has(c.path));
+  if (record.flow) {
+    const stands = (s: { facts: string[] }) => s.facts.every((id) => record.facts[id]);
+    record.flow.steps = record.flow.steps.filter(stands);
+    record.flow.dropped = record.flow.dropped.filter(stands);
+  }
   for (const topic of Object.values(record.topics)) {
     topic.seen = topic.seen.filter(corpus.has);
     topic.facts = topic.facts.filter((id) => record.facts[id]);

@@ -18,7 +18,10 @@ const errors = Object.values(api).flatMap((v) =>
   typeof v === "object" && v && "errors" in v ? Object.keys(v.errors ?? {}) : [],
 );
 // and what the settings dialog shows
-const settings = ["title", "description"].map((part) => `settings.package-types.${part}`);
+const settings = [
+  "settingsGroups.org.statewalker.typescript.title",
+  ...["title", "description"].map((part) => `settings.package-types.${part}`),
+];
 const KEYS = [...new Set([...asked, ...errors.map((code) => `error.${code}`), ...settings])].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {

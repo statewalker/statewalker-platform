@@ -155,6 +155,8 @@ export interface PreviewPage {
   version: string;
   /** Why it can't answer, in the interface language: shown in its place when there is no output. */
   problem?: string;
+  /** What it lacks is a first build of the project: the preview offers one beside `problem`. */
+  unbuilt?: boolean;
 }
 
 /** Contributed by a fragment whose server part answers a project's requests (`./pages`): its page,

@@ -219,7 +219,7 @@ function IndexItem({
         <>
           <p className="text-sm text-muted-foreground">
             {row.indexed
-              ? `${fill(labels.files, { count: documents, blocks: row.blocks })} · ${fill(labels.checked, { when: new Date(row.indexed).toLocaleString() })}`
+              ? `${fill(labels.files, { count: documents, blocks: row.blocks })} · ${fill(labels.checked, { when: new Date(row.indexed).toLocaleString(document.documentElement.lang || undefined) })}`
               : labels.waiting}
             {row.working && <span className="animate-pulse"> · {labels.working}</span>}
           </p>

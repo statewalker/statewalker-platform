@@ -5,6 +5,6 @@ import { catalog } from "../../catalog.js";
 import release from "../../workerd/runtime-release.json";
 
 const worker = runtimeWorker(catalog);
-export const { FragmentDO, ProfileDO, ArchiveStoreDO, RuntimeEntrypoint } = worker;
+export const { FragmentDO, ProfileDO, ArchiveStoreDO, AddressesDO, RuntimeEntrypoint } = worker;
 export const { AppRuntimeDO, RuntimeNamespace, RuntimeSupervision } = runtimeSupervisor(release);
 export default worker.default;

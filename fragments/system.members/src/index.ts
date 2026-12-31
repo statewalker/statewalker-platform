@@ -9,11 +9,12 @@ import {
   fail,
   type MemberGrant,
   Members,
+  provide,
   Views,
 } from "@statewalker/core.sdk";
 import { AuthError, levelOf, roleOf } from "@statewalker/core.sdk/access";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import {
   CancelInvitation,
   ID,
@@ -33,6 +34,8 @@ import {
   TEAM_TYPE,
   teamView,
 } from "./api.js";
+import { membersHelp } from "./help.js";
+import { teller } from "./told.js";
 import { invitationsType, teamType } from "./views.js";
 
 const callerOf = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
@@ -99,21 +102,29 @@ export default defineFragment({
   client: { source: "../client/client.tsx", components: [INVITE_BUTTON, INVITATIONS_PANEL] },
   requires: [L10n, Views, Workbench, Members],
   // a change made anywhere (these commands, the runtime's `share`), or a page come or gone
-  start: ({ workspace }) =>
-    workspace.require(Members).onChange(() => void workspace.publish(MembersChanged, {})),
+  start: ({ workspace }) => {
+    const tell = teller(workspace);
+    return workspace.require(Members).onChange(() => {
+      void workspace.publish(MembersChanged, {});
+      void tell().catch((e) => console.error(`${ID}: the team's news was not told:`, e));
+    });
+  },
   contributes: [
     command(ListMembers, async (ctx) => listOf(ctx)),
     command(SetRole, async (ctx, { name: given, role }) => {
       const name = given.trim();
-      changeable(ctx, SetRole, name);
-      try {
-        await ctx.get(Members).set(name, levelOf(role), callerOf(ctx));
-      } catch (e) {
-        // on a host whose people sign in with keys, a name nobody has
-        if (e instanceof AuthError && e.status === 404) return fail(SetRole, "unknown", { name });
-        throw e;
+      // a name is chosen in small letters: "Bob" is bob, where nobody is called Bob
+      for (const as of new Set([name, name.toLowerCase()])) {
+        changeable(ctx, SetRole, as);
+        try {
+          await ctx.get(Members).set(as, levelOf(role), callerOf(ctx));
+          return listOf(ctx);
+        } catch (e) {
+          // on a host whose people sign in with keys, a name nobody has
+          if (!(e instanceof AuthError && e.status === 404)) throw e;
+        }
       }
-      return listOf(ctx);
+      return fail(SetRole, "unknown", { name });
     }),
     command(RemoveMember, async (ctx, { name: given, confirm = true }) => {
       const name = given.trim();
@@ -196,5 +207,6 @@ export default defineFragment({
     }),
     teamType,
     invitationsType,
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => membersHelp }) }),
   ],
 });

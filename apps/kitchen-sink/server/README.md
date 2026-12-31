@@ -34,6 +34,7 @@ docker compose run --rm --entrypoint sh app -c 'sed -i \
 | Setting | Meaning |
 | --- | --- |
 | `SESSION_ZONE` | The domain of the projects' own pages. Empty: no Preview opens |
+| `PUBLIC_ORIGIN` | The addresses of deployments opened to visitors, such as `https://{name}.sites.example.org`, best on another domain. They need a DNS record, a certificate and a block in the Caddyfile, as those of `SESSION_ZONE`. Empty: a deployment opens to nobody but its members |
 | `STATEWALKER_SCRIPTS` | `on`: scripts of projects run here |
 | `STATEWALKER_INSTALLS` | `on`: fragments can be installed from git repositories while it runs |
 | `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server |

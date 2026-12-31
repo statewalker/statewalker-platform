@@ -16,8 +16,9 @@ Each cell is one Durable Object with its own SQLite storage.
 | `FragmentCell` | `<user>/<name>/<fragment id>`, with `:<key>` for a keyed instance | A fragment's server part and its data |
 | `ProfileCell` | `<user>` | What follows a user to all their runtimes: settings, vault, own mounts, list of runtimes, and the public key they sign in with |
 | `ArchiveStoreCell` | `host` | Fragments uploaded to the host. Optional |
+| `AddressesCell` | `host` | Whose each [public address](http-api.md#public-addresses) is. Optional |
 
-`Env` is how they reach each other: the namespaces `RUNTIME`, `FRAGMENT`, `PROFILE` and, optionally, `STORE`, and these variables:
+`Env` is how they reach each other: the namespaces `RUNTIME`, `FRAGMENT`, `PROFILE` and, optionally, `STORE` and `ADDRESSES`, and these variables:
 
 | Variable | Meaning |
 | --- | --- |
@@ -26,6 +27,7 @@ Each cell is one Durable Object with its own SQLite storage.
 | `AUTH_DEV` | `"1"` allows signing in by name, for development. A build for a deployment does not have it: see [`BuildOptions`](devkit.app.node.md) |
 | `AUTH_HOST` | The host people see in their browser's address (`app.example.org`). Without it, people sign in with their key only on `localhost` and `127.0.0.1` |
 | `AUTH_INVITES` | `"1"` lets whoever owns a runtime invite new people to the host. Without it, only the host's keeper does, with `statewalker-invite` |
+| `PUBLIC_ORIGIN` | The [public addresses](http-api.md#public-addresses) of what is opened to visitors, such as `https://{name}.sites.example.org`. Needs `ADDRESSES`. Without it, nothing can be opened |
 | `DEBUG_API` | `"1"` opens the debug routes |
 | `RUNTIME_REMOVAL_DAYS` | How long a removed runtime can be restored: 0 to 30, 30 by default |
 

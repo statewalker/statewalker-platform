@@ -9,6 +9,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, SearchHits, SearchLines, SearchPanel, start } from "../client/client.js";
+import { readyPatterns } from "../client/shared.js";
 import {
   INDEXES_PANEL,
   SEARCH_HITS,
@@ -20,6 +21,7 @@ import {
   Unread,
 } from "../src/api.js";
 import fragment from "../src/index.js";
+import { refusedPattern } from "../src/patterns.js";
 
 let VIEW = searchView("alice");
 
@@ -131,7 +133,8 @@ it("draws the blocks found; one opens its document, at its place", () => {
   const { props } = clientWith({ labels, results: [hit], query: "vector" });
   render(<SearchPanel {...props} />);
   const item = screen.getByRole("listitem");
-  expect(within(item).getByText("Vector index")).toBeTruthy();
+  // (the words searched are marked in it)
+  expect(item.textContent).toContain("Vector index");
   expect(within(item).getByText("guide/setup.md · lines 4–6")).toBeTruthy();
   expect(within(item).getByText(/persists embeddings/)).toBeTruthy();
   fireEvent.click(within(item).getByRole("button", { name: "Open guide/setup.md: Vector index" }));
@@ -413,4 +416,57 @@ it("searches the project worked in alone, or everywhere again", () => {
     name: "search",
     context: { query: "plan", under: "" },
   });
+});
+
+it("marks the words searched, and says what to try when nothing is found", () => {
+  const hit = {
+    project: "resource://notes",
+    path: "a.md",
+    uri: "resource://notes/a.md",
+    key: "",
+    title: "Windows",
+    snippet: "Two windows of the loft",
+    by: ["words"],
+  };
+  const { props } = clientWith({ query: "the window", results: [hit], labels });
+  const { container } = render(<SearchPanel {...props} />);
+  expect([...container.querySelectorAll("mark")].map((m) => m.textContent)).toEqual([
+    "Windows",
+    "windows",
+  ]);
+  document.body.innerHTML = "";
+  const none = clientWith({
+    query: "xyzzyq",
+    results: [],
+    labels: { ...labels, noneHint: "Try fewer words." },
+  });
+  render(<SearchPanel {...none.props} />);
+  expect(screen.getByText("Nothing matches. Try fewer words.")).toBeTruthy();
+});
+
+it("offers patterns ready to use, which the search takes", () => {
+  for (const language of ["en", "de", "fr", "ru"])
+    for (const pattern of Object.values(readyPatterns(language)))
+      expect(refusedPattern(pattern), `${language} ${pattern}`).toBeUndefined();
+  const finds = (id: "date" | "amount" | "email", text: string, language = "en") =>
+    new RegExp(readyPatterns(language)[id], "i").test(text);
+  expect(finds("date", "on 14 March")).toBe(true);
+  expect(finds("date", "2026-03-14")).toBe(true);
+  expect(finds("date", "am 14. März", "de")).toBe(true);
+  expect(finds("date", "14 rooms")).toBe(false);
+  expect(finds("amount", "costs 1,200 €")).toBe(true);
+  expect(finds("email", "ask bob.m@example.org")).toBe(true);
+  const { props, run } = clientWith({
+    byPattern: true,
+    labels: { ...labels, "ready.email": "An e-mail address" },
+  });
+  render(<SearchPanel {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "An e-mail address" }));
+  expect(run).toHaveBeenCalledWith(
+    VIEW,
+    expect.objectContaining({
+      name: "search",
+      context: expect.objectContaining({ query: readyPatterns().email, byPattern: true }),
+    }),
+  );
 });

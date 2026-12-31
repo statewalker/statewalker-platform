@@ -12,6 +12,7 @@ import {
 import type { FilesApi } from "@statewalker/webrun-files";
 import type * as Esbuild from "esbuild-wasm";
 import type { TestsConfig } from "./api.js";
+import { MODULE } from "./places.js";
 import { API } from "./report.js";
 
 /** What Vitest exports that a test file imports by name. */
@@ -78,6 +79,23 @@ export interface TestBundle {
 export function projectPath(file: string | undefined): string | undefined {
   const path = /^(?:webrun:)?~\/(.+)$/.exec(file ?? "")?.[1];
   return path?.split("/").includes("node_modules") ? undefined : path;
+}
+
+/** The module `code` as a host prints it again that bundles what it runs (CellB on a server's process):
+ * the source map to the module's own lines, and the line there of its first statement, `mark`. */
+export async function printedAgain(code: string, mark: string) {
+  const { transform } = await esbuild();
+  const out = await transform(code, {
+    format: "esm",
+    platform: "neutral",
+    target: "es2022",
+    sourcemap: "external",
+    sourcefile: MODULE,
+    logLevel: "silent",
+  });
+  const { sources, mappings } = JSON.parse(out.map) as { sources: string[]; mappings: string };
+  const first = out.code.split("\n").findIndex((line) => line.includes(mark)) + 1;
+  return { map: { sources, mappings }, first };
 }
 
 /** The test file `path` as a module whose `load()` runs it. */

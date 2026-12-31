@@ -390,5 +390,7 @@ test("a project that is no fragment is told where its manifest is and what it la
   const p = await project({ "a.txt": "a" });
   await p.write(".project/manifest.json", JSON.stringify({ name: "hello" }));
   const r = await p.run(p.alice, Release, { project: "hello" });
-  expect(r.error).toMatch(/\.project\/manifest\.json has to say "builders"/);
+  expect(r.error).toMatch(
+    /^The project hello is no fragment.*\.project\/manifest\.json has to say "builders"/,
+  );
 });

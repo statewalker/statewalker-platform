@@ -68,5 +68,8 @@
   "menus.system.explorer/context.org.statewalker.chat/ask-about": "Zu dieser Datei fragen",
   "error.not-a-file": "Geben Sie eine Datei an",
   "session.greeting": "Womit kann ich helfen?",
-  "menus.system.workbench/start.org.statewalker.chat/start": "Neuer Chat"
+  "menus.system.workbench/start.org.statewalker.chat/start": "Neuer Chat",
+  "help.chats.title": "Den Assistenten zu Ihren Dateien fragen",
+  "help.chats.text": "**Datei › Neuer Chat** öffnet ein Gespräch mit dem Assistenten. Er durchsucht Ihre Dateien, liest, was er findet, und antwortet. Er kann auch für Sie arbeiten: eine Seite schreiben, eine Datei ändern, einen Build starten.\n\n- Tippen Sie **@** und einen Teil des Namens, um in der Frage eine Datei oder einen Ordner zu nennen.\n- Ein Rechtsklick auf eine Datei bietet an, nach ihr zu fragen.\n- Über dem Eingabefeld wählen Sie die Dokumente, auf die sich der Chat stützt: alle oder die einer Sammlung.\n- Was er nachgesehen oder ausgeführt hat, steht als eine Zeile in der Antwort. Ein Klick auf die Zeile zeigt das Ergebnis.\n- **Stoppen** beendet eine Antwort. Was Sie inzwischen senden, wartet, bis es dran ist.\n\n**Ansicht › Chats** zeigt Ihre Gespräche und findet Wörter darin. Sie gehören Ihnen allein: Niemand sonst im Arbeitsbereich sieht sie.\n\nEr kann sich irren: Öffnen Sie die genannten Dateien, bevor Sie sich auf eine Antwort verlassen. Sagt er, dass kein Modell gewählt ist, hilft [Ein Modell wählen und seinen Schlüssel angeben](help:system.agents/model).",
+  "help.chats.keywords": "chat, assistent, fragen, frage, antwort, ki, gespräch, agent"
 }

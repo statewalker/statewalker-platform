@@ -13,6 +13,7 @@ import {
   fail,
   parentUri,
   type ResultOf,
+  shownPath,
 } from "@statewalker/core.sdk";
 import {
   FileSelection,
@@ -146,17 +147,24 @@ const pageFile = (page: ReadPage) =>
     page.markdown,
   );
 
+/** Where a dialog says the new file goes. */
+const inFolder = (ctx: Ctx, folder: string) =>
+  ctx.t("into", "In {folder}", { folder: shownPath(folder) });
+
 /** Asks for the address of a page until one is read; undefined when the person gave up. */
-async function askedPage(ctx: Ctx): Promise<ReadPage | undefined> {
+async function askedPage(ctx: Ctx, folder: string): Promise<ReadPage | undefined> {
   let address = "";
   let problem: string | undefined;
   for (;;) {
     const answer = await ask(ctx, {
       title: await ctx.t("page.title", "Add a Web Page"),
-      message: await ctx.t(
-        "page.message",
-        "The page's main text is kept as a Markdown file, with its address and the date.",
-      ),
+      message: [
+        await ctx.t(
+          "page.message",
+          "The page's main text is kept as a Markdown file, with its address and the date.",
+        ),
+        await inFolder(ctx, folder),
+      ].join("\n\n"),
       ...(problem ? { problem } : {}),
       inputs: [
         {
@@ -197,7 +205,7 @@ export const commands = () => [
     AddPage,
     answering(AddPage, async (ctx, { address, folder }) => {
       const into = await folderFor(ctx, folder);
-      const page = address === undefined ? await askedPage(ctx) : await reading(ctx, address);
+      const page = address === undefined ? await askedPage(ctx, into) : await reading(ctx, address);
       if (!page) return cancelled;
       const uri = await placeFor(ctx, into, page.title, page.address);
       await ctx.command(WriteFile)({ uri, text: pageFile(page) });
@@ -216,6 +224,7 @@ export const commands = () => [
       if (text === undefined) {
         const answer = await ask(ctx, {
           title: await ctx.t("text.title", "Add Pasted Text"),
+          message: await inFolder(ctx, into),
           inputs: [
             {
               name: "text",

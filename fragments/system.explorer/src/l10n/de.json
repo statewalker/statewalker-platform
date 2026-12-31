@@ -148,5 +148,9 @@
   "info.contains": "Enthält",
   "info.location": "Ort",
   "info.storage": "Speicher",
-  "info.opensIn": "Öffnet mit"
+  "info.opensIn": "Öffnet mit",
+  "menus.file.system.explorer/new-explorer": "Neuer Explorer",
+  "menus.system.explorer/context.system.explorer/new-explorer": "In neuem Explorer öffnen",
+  "settingsGroups.files.mounts.title": "Speicher",
+  "settingsGroups.files.mounts.description": "Jeder Speicher und der Ordner des Baums, in dem er liegt. Binden Sie einen weiteren ein, ändern Sie einen oder verbinden Sie ihn neu."
 }

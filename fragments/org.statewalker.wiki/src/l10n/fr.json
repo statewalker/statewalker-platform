@@ -1,5 +1,7 @@
 {
   "ask.nothing": "Rien dans les wikis ne répond à cette question.",
+  "ask.nothingHere": "Rien dans la collection ne répond à cette question.",
+  "error.no-collection": "Pas de collection {collection}",
   "error.no-query": "Rien à chercher",
   "error.no-question": "Rien à demander",
   "error.no-questions": "Un rapport demande une question",
@@ -30,6 +32,7 @@
   "viewer.reindex": "Réindexer",
   "viewer.report": "Rapport",
   "viewer.save": "Enregistrer",
+  "viewer.kept": "Enregistrée : elle est sous « Enregistrés »",
   "viewer.saved": "Enregistrés",
   "viewer.show": "Afficher",
   "viewer.sources": "Sources",

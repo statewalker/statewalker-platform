@@ -195,7 +195,7 @@ test("a URI no mount holds is a declared error: its code, its data, its message"
   await expect(run(Reveal, { uri })).rejects.toMatchObject({
     code: "not-found",
     data: { uri },
-    message: `"${uri}" is in no mount of this workspace`,
+    message: `"/nowhere/a.md" is in no mount of this workspace`,
   });
   await expect(run(NewPanel, { uri })).rejects.toMatchObject({ code: "not-found" });
 }, 60_000);

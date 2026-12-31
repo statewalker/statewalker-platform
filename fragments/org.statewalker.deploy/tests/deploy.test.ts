@@ -158,6 +158,8 @@ inWorkerd("a release names its commit; a stable one needs all of it committed", 
   await expect(on.deploy({ stable: true })).rejects.toMatchObject({ code: "uncommitted" });
   const { releases } = (await on.deploy({})).deployment;
   expect(releases[0]?.commit).toBeUndefined();
+  // but of which commit's files, and how many are changed since
+  expect(releases[0]?.since).toEqual({ commit, changed: 1 });
   // the stable one is kept, however many follow
   for (let n = 0; n < 11; n++) await on.deploy({});
   const last = (await on.deploy({})).deployment.releases;
@@ -217,7 +219,10 @@ inWorkerd("who deploys, and what is left out", async () => {
   ).rejects.toThrow();
   // a build that fails deploys nothing
   await write("count.ts", "export default (");
-  await expect(on.deploy({})).rejects.toMatchObject({ code: "not-built" });
+  await expect(on.deploy({})).rejects.toMatchObject({
+    code: "not-built",
+    message: expect.stringMatching(/was not deployed.*\(.+\)/),
+  });
   expect((await on.listDeployments({})).deployments[0]?.release).toBe("1");
 });
 
@@ -269,6 +274,7 @@ inWorkerd("the view: what is deployed, and its buttons", async () => {
     "Open",
     "Scripts",
     "Deploy again",
+    "Visitors…",
     "Export…",
     "Remove",
   ]);

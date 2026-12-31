@@ -289,6 +289,8 @@ describe("the import rules between fragments", () => {
       ...exported("storage.ts"),
       // the jobs' data types (JobInfo, JobDetail, …: statewalker/statewalker-root#880)
       ...exported("jobs.ts"),
+      // what a visitor asks and is answered (statewalker/statewalker-root#1166)
+      ...exported("visits.ts"),
       // core.sdk's own schema API (research 08), its builders `s` included
       ...exported("schema.ts"),
       // a server method's declared error across RPC (failed(), research 09; the ADR's amendment)

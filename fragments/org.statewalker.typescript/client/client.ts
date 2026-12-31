@@ -17,6 +17,7 @@ import {
   labelOf,
   languageOf,
 } from "@statewalker/system.files/code-editor";
+import { type CodeHelpOptions, provideCodeHelp } from "@statewalker/system.files/code-help";
 import {
   commandTransport,
   languageServer,
@@ -41,6 +42,58 @@ export const typeScriptServer = (run: Run) =>
     return result;
   });
 
+type Position = { line: number; character: number };
+
+/** An answer with every line counted from `lines` further up, without what stands outside of the
+ * `count` lines from there: the code around the one that was asked about. */
+function above(answer: unknown, lines: number, count: number): unknown {
+  if (Array.isArray(answer))
+    return answer
+      .filter((item) => {
+        const line = (item as { range?: { start: Position } } | null)?.range?.start.line;
+        return line === undefined || (line >= lines && line < lines + count);
+      })
+      .map((item) => above(item, lines, count));
+  if (!answer || typeof answer !== "object") return answer;
+  const { line, character } = answer as Partial<Position>;
+  if (typeof line === "number" && typeof character === "number")
+    return { line: Math.max(0, line - lines), character };
+  return Object.fromEntries(
+    Object.entries(answer).map(([name, value]) => [name, above(value, lines, count)]),
+  );
+}
+
+/** The fragment's service for code inside another file, between the code that runs with it. */
+export const typeScriptHelp = ({ uri, language, around, run, failed }: CodeHelpOptions) => {
+  const { completionProvider, hoverProvider, signatureHelpProvider, diagnosticProvider } =
+    CAPABILITIES;
+  const transport = commandTransport(
+    { completionProvider, hoverProvider, signatureHelpProvider, diagnosticProvider },
+    async ({ text, method, params }) => {
+      const { before, after } = around();
+      const lines = before.split("\n").length;
+      const asked = params as { position?: Position };
+      const { position } = asked;
+      const { result } = (await run(LanguageServerRequest.id, {
+        uri,
+        language,
+        method,
+        // a line of its own, which ends what stands before it
+        text: `${before}\n${text}\n;${after}`,
+        params: position
+          ? { ...asked, position: { ...position, line: position.line + lines } }
+          : asked,
+      }).catch((e: unknown) => {
+        failed?.();
+        throw e;
+      })) as { result?: unknown };
+      return above(result, lines, text.split("\n").length);
+    },
+  );
+  const { extensions, dispose } = languageServer({ uri, languageId: language, transport });
+  return { extensions, dispose };
+};
+
 /** Lists the places that name a symbol, to go to one. */
 const listReferences = (places: ServerPlace[]) =>
   openPicker({
@@ -60,6 +113,7 @@ const listReferences = (places: ServerPlace[]) =>
 const pathOf = (uri: string) => decodeURIComponent(uri.replace(/^\w+:\/\/[^/]*\//, ""));
 
 export function activate(renderer: ClientRenderer): void {
+  provideCodeHelp(typeScriptHelp);
   renderer.define(
     TYPESCRIPT_EDITOR,
     (props: TypeScriptEditorProps, context) => {

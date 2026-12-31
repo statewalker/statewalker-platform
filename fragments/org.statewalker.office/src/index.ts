@@ -1,8 +1,9 @@
 // Office files: Word documents, Excel workbooks, CSV tables and PowerPoint presentations, each
 // opened in a viewer that the client half (client/client.tsx) draws; and the content of Word, Excel,
 // PowerPoint and OpenDocument files as documents, read in the runtime. A Word document is edited in
-// its viewer; the runtime checks each save and keeps a version before it. Word, Excel and PowerPoint
-// files are made from Markdown (`new-document`). No server half.
+// its viewer; the runtime checks each save and keeps a version before it. Word, Excel, CSV and
+// PowerPoint files are changed by `edit-document`, and made from Markdown by `new-document`. No
+// server half.
 
 import { Access, defineFragment, provide } from "@statewalker/core.sdk";
 import {
@@ -17,9 +18,12 @@ import { HelpSource } from "@statewalker/system.workbench/api";
 import { DOCUMENT_VIEWER, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
 import { commands, keepVersion } from "./commands.js";
 import { OFFICE_EXTENSIONS, officeDocument } from "./content/index.js";
+import { editCsv } from "./csv/edit.js";
+import { editExcel } from "./excel/edit.js";
 import { officeHelp } from "./help.js";
 import { makeExcel } from "./make/excel.js";
 import { makePowerPoint } from "./make/powerpoint.js";
+import { editPowerPoint } from "./powerpoint/edit.js";
 import { views } from "./views.js";
 import { editWord, makeWord } from "./word/edit.js";
 
@@ -60,16 +64,35 @@ export default defineFragment({
         };
       },
     }),
-    // workbooks and presentations are made, and not changed
+    // a workbook with macros is changed, and not made
     provide(DocumentEditor, {
       level: "resource",
-      extensions: [".xlsx"],
-      create: () => ({ make: async (markdown: string) => makeExcel(markdown) }),
+      extensions: [".xlsx", ".xlsm"],
+      create: (resource) => ({
+        edit: async (bytes, edits) => editExcel(bytes, edits),
+        ...(/\.xlsx$/i.test(resource.path)
+          ? { make: async (markdown: string) => makeExcel(markdown) }
+          : {}),
+        keep: (run) => keepVersion(resource, run),
+      }),
     }),
     provide(DocumentEditor, {
       level: "resource",
-      extensions: [".pptx"],
-      create: () => ({ make: makePowerPoint }),
+      extensions: [".pptx", ".pptm"],
+      create: (resource) => ({
+        edit: async (bytes, edits) => editPowerPoint(resource.path, bytes, edits),
+        ...(/\.pptx$/i.test(resource.path) ? { make: makePowerPoint } : {}),
+        keep: (run) => keepVersion(resource, run),
+      }),
+    }),
+    // a table as a text: its cells are named as a workbook's are
+    provide(DocumentEditor, {
+      level: "resource",
+      extensions: [".csv", ".tsv"],
+      create: (resource) => ({
+        edit: async (bytes, edits) => editCsv(resource.path, bytes, edits),
+        keep: (run) => keepVersion(resource, run),
+      }),
     }),
   ],
   client: {

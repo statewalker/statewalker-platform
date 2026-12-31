@@ -72,6 +72,11 @@ const Report = s.object({
   running: s.boolean({
     description: "Tests still run or wait for a build: some results are from before the last edit",
   }),
+  waits: s.optional(
+    s.boolean({
+      description: "The build failed since, so the tests did not run: these results are older",
+    }),
+  ),
 });
 export type TestReport = Infer<typeof Report>;
 const notFound = s.object({ project: s.string() }, { description: 'No project "{project}"' });

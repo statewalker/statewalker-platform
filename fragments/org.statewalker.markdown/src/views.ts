@@ -6,6 +6,7 @@
 import {
   Access,
   declare,
+  nameOf,
   provide,
   type Rendition,
   Settings,
@@ -26,7 +27,12 @@ import {
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef, ViewSlot } from "@statewalker/core.sdk/views";
-import { BELOW_FILE, BuiltPage, FileContent } from "@statewalker/system.files/api";
+import {
+  BELOW_FILE,
+  BuiltPage,
+  FileContent,
+  MARKDOWN_EDITOR_SETTING,
+} from "@statewalker/system.files/api";
 import { baseMayMove, newBase } from "@statewalker/system.files/baseline";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import {
@@ -43,9 +49,11 @@ const own = declare(MARKDOWN);
 const HtmlView = own.adapter<View<Rendition>>("html");
 /** org.statewalker.portable-text's setting; unknown, and so not on, without that fragment. */
 const RUN_CELLS = "org.statewalker.portable-text/run-cells";
+/** Its editor of the same files. */
+const RICH_TEXT = "org.statewalker.portable-text/editor";
 const EditorView = own.adapter<View<ViewRef>>("editor");
 const NoteView = own.adapter<View<ViewRef>>("note");
-const EDITOR = EditorView.id;
+export const EDITOR = EditorView.id;
 const NOTE = NoteView.id;
 
 /** A note as HTML: CommonMark and GFM (headings, lists, code, quotes, tables) by the preview's own
@@ -151,6 +159,11 @@ export const views = () => [
       object.data.options = {
         ...(page && { page }),
         shows: page ? "yes" : "",
+        rich: registry.has(RICH_TEXT) ? RICH_TEXT : "",
+        first:
+          (await ctx.workspace.require(Settings).get(MARKDOWN_EDITOR_SETTING)) === EDITOR
+            ? "yes"
+            : "",
         base: newBase(),
         // the rich-text editor's setting: whether a note's cells run as it opens
         cells: (await ctx.setting(RUN_CELLS)) === true ? "run" : "ask",
@@ -183,6 +196,8 @@ export const views = () => [
         // would be read-only
         cells: bind("/options/cells"),
         page: bind("/options/shows"),
+        rich: bind("/options/rich"),
+        first: bind("/options/first"),
       },
       text("status", bind("/status"), "caption"),
       slot("below", BELOW_FILE),
@@ -192,7 +207,9 @@ export const views = () => [
         ctx.get(Access).assert(object.params.uri, "write", ctx);
         const resource = ctx.workspace.resource(object.params.uri);
         await resource.require(FileContent).write(object.fields.text);
-        object.data.status = await ctx.t("editor.saved", "Saved {uri}", { uri: resource.uri });
+        object.data.status = await ctx.t("editor.saved", "Saved {name}", {
+          name: nameOf(resource.uri),
+        });
       },
     },
   }),

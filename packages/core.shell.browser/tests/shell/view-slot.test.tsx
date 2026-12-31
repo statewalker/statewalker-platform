@@ -177,6 +177,24 @@ it("draws what is there without asking; Refresh and Show run it again, as the pa
   }
 });
 
+it("asks again for what says that it is outdated, once for each change", () => {
+  vi.stubGlobal("IntersectionObserver", Sees);
+  run.mockClear();
+  try {
+    models.shown = { ...at("host", "call x"), outdated: null };
+    const { rerender, unmount } = render(embed("call x"));
+    expect(run).not.toHaveBeenCalled();
+    models.shown = { ...at("host", "call x"), outdated: 5 };
+    rerender(embed("call x"));
+    rerender(embed("call x"));
+    expect(run.mock.calls).toEqual([filled(true)]);
+    unmount();
+  } finally {
+    vi.unstubAllGlobals();
+    delete models.shown;
+  }
+});
+
 it("shows under a title what a fragment shows in the slot, and nothing where there is nothing", () => {
   vi.stubGlobal("IntersectionObserver", Sees);
   run.mockClear();

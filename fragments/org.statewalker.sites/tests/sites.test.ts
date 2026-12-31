@@ -244,6 +244,15 @@ test("one page written again with a remark; a second writer is told of the first
   expect(model.asked.some((x) => x.includes("Budget"))).toBe(false);
 }, 60_000);
 
+test("a new site whose contents the model did not propose says so, and leaves nothing", async () => {
+  const a = await start();
+  model.fails = (tool) => tool === "contents";
+  await expect(
+    a.run(NewSite, { from: `${ROOT}/src`, name: "Works", write: false }),
+  ).rejects.toMatchObject({ code: "unanswered" });
+  expect(await a.read("Works/contents.md")).toBeUndefined();
+});
+
 test("a new site: its contents proposed from the files, then written", async () => {
   const a = await start("");
   const made = await a.run(NewSite, { from: `${ROOT}/src`, name: "Works", write: true });

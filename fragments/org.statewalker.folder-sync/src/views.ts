@@ -4,6 +4,8 @@
 
 import { Access, type Ctx, childUri, viewType } from "@statewalker/core.sdk";
 import { act, bind, type Component, column, list, text } from "@statewalker/core.sdk/a2ui";
+import { Compare } from "@statewalker/fragment.compare/api";
+import { L10n } from "@statewalker/system.l10n/api";
 import {
   PAIRS_TYPE,
   type Pair,
@@ -17,7 +19,7 @@ import {
 import { shown } from "./commands.js";
 import { otherSide, type PendingFile, SIDES } from "./engine.js";
 import { type PairStatus, pairsOf, sayIn } from "./pairs.js";
-import { titleOf } from "./places.js";
+import { comparedOf, filesOf, titleOf } from "./places.js";
 import { changesPair, type May, seesPair } from "./rights.js";
 import type { Say } from "./texts.js";
 
@@ -50,7 +52,53 @@ interface Line {
   buttons: { label: string; go: string; pair: string; at: string }[];
 }
 
-function linesOf(ctx: Ctx, say: Say, status: PairStatus, info: PairInfo, acts: boolean): Line[] {
+/** The two versions of a file, each with when it was changed and its size. */
+async function versionsOf(ctx: Ctx, say: Say, { pair }: PairStatus, path: string) {
+  const { workspace } = ctx;
+  const locale = workspace.registry.has(L10n.id) ? await workspace.require(L10n).locale() : "en";
+  const stats = await Promise.all(
+    SIDES.map((side) =>
+      Promise.resolve(
+        filesOf(workspace, pair[side])
+          ?.stats(`/${path}`)
+          .then((x) => (x?.kind === "file" ? x : undefined)),
+      ).catch(() => undefined),
+    ),
+  );
+  const newest = Math.max(...stats.map((x) => x?.lastModified ?? 0));
+  const alike = stats.every((x) => x?.lastModified === stats[0]?.lastModified);
+  return SIDES.flatMap((side, i) => {
+    const { lastModified: at = 0, size = 0 } = stats[i] ?? {};
+    if (!at) return [];
+    return say(at === newest && !alike ? "view.version.newer" : "view.version", {
+      folder: titleOf(workspace, pair[side]),
+      date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at),
+      size: sizeOf(locale, size),
+    });
+  });
+}
+const sizeOf = (locale: string, bytes: number) => {
+  const [value, unit] =
+    bytes < 1024
+      ? [bytes, "byte"]
+      : bytes < 1048576
+        ? [bytes / 1024, "kilobyte"]
+        : [bytes / 1048576, "megabyte"];
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit,
+    unitDisplay: "short",
+    maximumFractionDigits: 1,
+  }).format(value);
+};
+
+async function linesOf(
+  ctx: Ctx,
+  say: Say,
+  status: PairStatus,
+  info: PairInfo,
+  acts: boolean,
+): Promise<Line[]> {
   const { pair, uris, pending } = status;
   const title = (side: "a" | "b") => titleOf(ctx.workspace, pair[side]);
   const button = (label: string, go: string, at = "") => ({ label, go, pair: pair.id, at });
@@ -70,11 +118,18 @@ function linesOf(ctx: Ctx, say: Say, status: PairStatus, info: PairInfo, acts: b
   }
   const seen = new Set(info.conflicts);
   const files: PendingFile[] = pending.filter((p) => seen.has(p.path));
-  for (const { path, state } of files.slice(0, SHOWN))
+  const compares = !!ctx.workspace.registry.command(Compare.id);
+  for (const { path, state } of files.slice(0, SHOWN)) {
+    if (state === "kinds") {
+      lines.push({ text: say("view.kinds", { path }), buttons: [] });
+      continue;
+    }
+    const versions = await versionsOf(ctx, say, status, path);
     lines.push({
-      text: say(state === "kinds" ? "view.kinds" : "view.conflict", { path }),
-      buttons:
-        acts && state === "conflict"
+      text: [say("view.conflict", { path }), ...versions].join("\n\n"),
+      buttons: [
+        ...(compares && acts ? [button(say("view.compare"), "compare", path)] : []),
+        ...(acts
           ? SIDES.map((side) =>
               button(
                 say("view.keep", { folder: title(side) }),
@@ -82,8 +137,10 @@ function linesOf(ctx: Ctx, say: Say, status: PairStatus, info: PairInfo, acts: b
                 childUri(uris[side] ?? "", path),
               ),
             )
-          : [],
+          : []),
+      ],
     });
+  }
   for (const { path, error } of info.failed.slice(0, SHOWN))
     lines.push({ text: say("view.failed", { path, error }), buttons: [] });
   const more = [files, info.failed].reduce((n, x) => n + Math.max(0, x.length - SHOWN), 0);
@@ -124,7 +181,7 @@ export const pairsType = viewType({
         return {
           title: `${titleOf(workspace, pair.a)} ⇄ ${titleOf(workspace, pair.b)}`,
           detail: detailOf(say, info),
-          lines: linesOf(ctx, say, status, info, changes),
+          lines: await linesOf(ctx, say, status, info, changes),
           buttons: changes
             ? [button(say("view.now"), "now"), button(say("view.stop"), "stop")]
             : [],
@@ -161,6 +218,10 @@ export const pairsType = viewType({
           }
           case "stop":
             return ctx.command(UnpairFolders).settle({ id });
+          case "compare": {
+            const pair = await pairsOf(ctx.workspace).get(id);
+            return ctx.command(Compare).settle(comparedOf(ctx.workspace, pair as Pair, at));
+          }
           case "keep":
             return ctx.command(ResolveConflict).settle({ uri: at, keep: "this", pair: id });
           default:

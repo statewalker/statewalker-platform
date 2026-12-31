@@ -30,6 +30,7 @@ The detail behind [`@statewalker/core.host.workerd`](../../packages/core.host.wo
 | `SHIPPED` | The application's [shipped files](core.sdk.md#shipped-files): a static assets binding, or a disk on workerd |
 | `SHIPPED_URL` | Where they are served instead, for a page that runs in the tab |
 | `STORE` | The archive store, when fragments are installed at run time |
+| `ADDRESSES` | The class `AddressesDO`, on a host with [public addresses](http-api.md#public-addresses) |
 
 The other variables are in [the core.host reference](core.host.md#the-cells).
 

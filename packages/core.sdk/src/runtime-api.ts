@@ -281,6 +281,12 @@ export interface Principal {
 /** What a principal may do at a URI: `hidden`, or a level (path rules narrow the level). */
 export type ResourceAccess = "hidden" | CommandAccess;
 
+/** Who wrote something: a member, and the agent that did it for them, if one did. */
+export interface Writer {
+  user: string;
+  agent?: string;
+}
+
 /** The runtime's access list and path rules, for fragments acting for a caller. Enforcement is
  * the runtime's (at its entry, over every reply and view frame); this is for code that walks
  * storages for a caller (a recursive copy, a search), so that hidden paths are never read and
@@ -305,6 +311,9 @@ export interface AccessApi {
    * For code that writes a resource's content itself (a save) rather than through a storage the
    * runtime guards. */
   assert(uri: string, need: "read" | "write", options: CallerOptions): void;
+  /** Whoever was last let write `uri` (by `assert`, or by a page that writes its content), once: whom
+   * the change told next is by. Undefined for the runtime's own work, and where no runtime checks. */
+  writer?(uri: string): Writer | undefined;
   /** Whether whoever may read something under `to` may read `from` too, for every member and
    * agent under the runtime's path rules (core.sdk/access `covers`, conservative): what the runtime's
    * own work may copy from `from` into `to` (a build's output, statewalker/statewalker-root#859)
