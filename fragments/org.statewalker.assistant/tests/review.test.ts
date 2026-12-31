@@ -32,7 +32,7 @@ import {
   WAITS,
 } from "../src/api.js";
 import texts from "../src/l10n/index.js";
-import { commandSetting, toolName, turnHost } from "../src/session.js";
+import { commandSetting, stopTurn, toolName, turnHost } from "../src/session.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -63,6 +63,7 @@ async function setUp(policy: string | undefined = "review") {
   const lines: Line[] = [];
   let shown = "before";
   const slow = new Map<string, () => void>();
+  let workspace: unknown;
   const example = defineFragment({
     id: ID,
     contributes: [
@@ -90,6 +91,7 @@ async function setUp(policy: string | undefined = "review") {
         create: () => ({ command: Edit.id, changes: async () => shown }),
       }),
       command(Turn, async (ctx, { calls = [], thread, within, fails, answering, plan }: Json) => {
+        workspace = ctx.workspace;
         const held = within && ctx.caller ? withinFiles(ctx.caller, within) : ctx.caller;
         const caller = plan && held ? onlyReading(held) : held;
         const host = turnHost({ ...ctx, caller, runtime: ctx.runtime } as never, "", thread, {
@@ -121,7 +123,16 @@ async function setUp(policy: string | undefined = "review") {
   if (policy) await rule("policy-write", policy);
   const waiting = async (thread?: string) =>
     (await run(ListWaiting, thread === undefined ? {} : { thread })).calls;
-  return { app, run, rule, lines, waiting, slow, show: (text: string) => (shown = text) };
+  return {
+    app,
+    run,
+    rule,
+    lines,
+    waiting,
+    slow,
+    scope: () => ({ workspace }) as never,
+    show: (text: string) => (shown = text),
+  };
 }
 const add = (text: string) => [Add, { text }];
 
@@ -174,6 +185,25 @@ test("a turn that is stopped ends the call that runs in it, and none of another 
   expect(await Promise.race([b, new Promise((r) => setTimeout(r, 50, "runs"))])).toBe("runs");
   slow.get("b")?.();
   await b;
+});
+
+test("while a turn is being stopped its next call is refused, and not once it is", async () => {
+  const { run, lines, scope } = await setUp("allow");
+  await run(Turn, {});
+  const next = (thread: string) => run(Turn, { calls: [add(thread)], thread });
+  let refused: Json;
+  // the harness answers the stop only after the next call
+  await stopTurn(scope(), { user: "alice", thread: "a" }, async () => {
+    refused = await next("a");
+    await next("b");
+  });
+  expect(refused.got[0]).toMatchObject({
+    isError: true,
+    output: expect.stringContaining("stopped"),
+  });
+  expect(lines.map((l) => l.text)).toEqual(["b"]);
+  await next("a");
+  expect(lines).toHaveLength(2);
 });
 
 test("accepted twice at once, a call runs once", async () => {

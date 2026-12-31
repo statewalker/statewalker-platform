@@ -514,13 +514,29 @@ interface RunningCall {
   args: Record<string, unknown>;
 }
 const running = new WeakMap<object, Set<RunningCall>>();
-/** Ends the calls of the turn that `user` stopped in `thread`, where their fragment can (`CallStop`):
- * the harness ends the turn alone, and a call goes on. */
-export function stopCalls({ workspace: ws }: CommandScope, user: string, thread?: string) {
+/** The turns being stopped now. */
+const stopping = new WeakMap<object, Set<Pick<RunningCall, "user" | "thread">>>();
+/** Has `stop` stop the turn of `user` in `thread`, and ends its calls, where their fragment can
+ * (`CallStop`): the harness ends the turn alone, and a call goes on. Until it has, the turn's next
+ * calls are refused. */
+export async function stopTurn<T>(
+  { workspace: ws }: CommandScope,
+  { user, thread }: { user: string; thread?: string },
+  stop: () => Promise<T>,
+): Promise<T> {
+  const turns = stopping.get(ws) ?? new Set();
+  stopping.set(ws, turns);
+  const turn = { user, thread };
+  turns.add(turn);
   const stops = ws.registry.match(ws, CallStop.id).map((p) => p.create(ws) as CallStopApi);
   for (const call of running.get(ws) ?? [])
     if (call.user === user && (call.thread === null || call.thread === thread))
       for (const s of stops) if (s.command === call.command) s.stop(call.args, { user });
+  try {
+    return await stop();
+  } finally {
+    turns.delete(turn);
+  }
 }
 
 /** What a member's turn on the harness gets from the runtime (statewalker/statewalker-root#941):
@@ -629,6 +645,9 @@ export function turnHost(
       running.set(scope.workspace, calls);
       const conversation = answering ? null : thread;
       const now = { user: turnsUser(scope) ?? "", thread: conversation, command: c.id, args };
+      for (const turn of stopping.get(scope.workspace) ?? [])
+        if (turn.user === now.user && (conversation === null || turn.thread === conversation))
+          return { output: `${c.id} was not run: the person stopped this turn.`, isError: true };
       calls.add(now);
       const result = await acting()
         .runtime.run(

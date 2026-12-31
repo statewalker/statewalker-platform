@@ -41,7 +41,7 @@ import {
   WaitingCalls,
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
-import { hookOf, progressOf, stopCalls, turnHost, withCommands } from "./session.js";
+import { hookOf, progressOf, stopTurn, turnHost, withCommands } from "./session.js";
 import { GIVEN } from "./tools.js";
 
 /** Whose session a command works on: its caller's. The runtime's own work (no caller: an
@@ -138,10 +138,12 @@ export const commands = () => [
     return { events };
   }),
   command(StopTurn, async (ctx, { thread }) => {
-    if (ctx.caller) stopCalls(ctx, whose(ctx), thread);
-    const { agents } = await agentsOf(ctx);
-    if (!agents || !ctx.caller) return { stopped: false };
-    return { stopped: await agents.stop(memberOf(ctx), thread) };
+    if (!ctx.caller) return { stopped: false };
+    const stopped = await stopTurn(ctx, { user: whose(ctx), thread }, async () => {
+      const { agents } = await agentsOf(ctx);
+      return agents ? agents.stop(memberOf(ctx), thread) : false;
+    });
+    return { stopped };
   }),
   command(AskUser, async (ctx, { title, question, fields }) => {
     const names = fields?.length ? fields : ["answer"];
