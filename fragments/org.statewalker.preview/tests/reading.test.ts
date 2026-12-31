@@ -3,8 +3,11 @@
 // last build; nobody else's does; and each reason why there is none is said.
 
 import { Subscriber } from "@statewalker/core.host/testing";
+import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
 import { asAgent, onlyReading } from "@statewalker/core.sdk/access/tokens";
+import { s } from "@statewalker/core.sdk/schema";
 import { Build } from "@statewalker/fragment.build/api";
+import { CallStop, type CallStopApi } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { type PageStep, previewView, ReadPage, ShowPreview, UsePage } from "../src/api.js";
 import { STEP_TEXTS, stepLine } from "../src/steps.js";
@@ -16,8 +19,27 @@ type Json = any;
 const WEB = "resource://w/web";
 const REPORT = { path: "/", title: "web", text: "one", errors: 0, console: [] };
 
+/** As the assistant ends the calls of a turn that its person stopped. */
+const EndSteps = commandToken("test.stops/end", {
+  title: "End",
+  input: s.json<{ steps: PageStep[] }>({ type: "object" }),
+  output: s.json<object>({}),
+});
+const stops = defineFragment({
+  id: "test.stops",
+  contributes: [
+    command(EndSteps, async ({ workspace }, args) => {
+      for (const p of workspace.registry.match(workspace, CallStop.id)) {
+        const { command, stop } = p.create(workspace) as CallStopApi;
+        if (command === UsePage.id) stop({ ...args }, { user: "alice" });
+      }
+      return {};
+    }),
+  ],
+});
+
 async function project() {
-  const app = await start(["w"]);
+  const app = await start(["w"], [stops]);
   const { alice, write } = app;
   await write(alice, `${WEB}/.project/manifest.json`, JSON.stringify({ name: "web" }));
   await write(alice, `${WEB}/index.html`, '<script type="module" src="./src/main.js"></script>\n');
@@ -175,6 +197,18 @@ test("an agent uses its user's page: one of their pages does it, and the user ca
   await tab.until(() => !!model()?.asked);
   await tab.act(view, "told", { id: model().asked.id, ...USED });
   expect((await third).status).toBe(200);
+
+  // the turn of the agent is stopped: its steps end, those that wait too, and later ones may run
+  const other = [{ do: "click", name: "Other" }];
+  const calls = [use(), use(), app.run<Json>(app.agent, UsePage, { project: "web", steps: other })];
+  await tab.until(() => !!model()?.asked?.steps);
+  await app.ok(app.alice, EndSteps, { steps });
+  expect((await calls[0])?.error).toContain("The user stopped you");
+  expect((await calls[1])?.error).toContain("The user stopped you");
+  await tab.until(() => model()?.asked?.steps?.[0].name === "Other");
+  expect(model().barred).toBeFalsy();
+  await tab.act(view, "told", { id: model().asked.id, ...USED });
+  expect((await calls[2])?.status).toBe(200);
 }, 30_000);
 
 test("the person who is asked reads the steps in words", async () => {

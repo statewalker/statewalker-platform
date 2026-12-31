@@ -93,6 +93,26 @@ export function stopped(workspace: Workspace, view: string) {
     }
 }
 
+/** The calls of agents that use a page, also those that wait for their turn. */
+interface Using {
+  view: string;
+  steps: string;
+  /** Its turn was stopped: it does nothing more. */
+  over?: true;
+  /** Ends it, while a page has its steps. */
+  end?(): void;
+}
+const using = new WeakMap<Workspace, Set<Using>>();
+/** Ends the calls of `user`'s agent for these steps: its turn was stopped. Others may follow. */
+export function endSteps(workspace: Workspace, user: string, steps: PageStep[]) {
+  const asked = JSON.stringify(steps);
+  for (const call of using.get(workspace) ?? [])
+    if (call.view === previewView(user) && call.steps === asked) {
+      call.over = true;
+      call.end?.();
+    }
+}
+
 /** The requests of one view come one after another: it holds one at a time. */
 const asking = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
 function inTurn<T>(workspace: Workspace, view: string, run: () => Promise<T>): Promise<T> {
@@ -148,11 +168,21 @@ async function assertAllowed({ workspace }: Ctx, user: string) {
 }
 
 /** Has the user's preview carry out `steps` on the page of a project. */
-export const usePage = (
+export async function usePage(
   ctx: Ctx,
   user: string,
   { steps, ...given }: { project?: string; steps: PageStep[] },
-) => onPage(ctx, UsePage, user, given, { steps }) as Promise<PageUsed>;
+): Promise<PageUsed> {
+  const calls = using.get(ctx.workspace) ?? new Set<Using>();
+  using.set(ctx.workspace, calls);
+  const call: Using = { view: previewView(user), steps: JSON.stringify(steps) };
+  calls.add(call);
+  try {
+    return (await onPage(ctx, UsePage, user, given, { steps }, call)) as PageUsed;
+  } finally {
+    calls.delete(call);
+  }
+}
 
 /** Asks for the page of a project, or the one a file becomes, once it is sure that it shows nothing
  * hidden from the caller. */
@@ -162,6 +192,7 @@ async function onPage(
   user: string,
   given: { project?: string; uri?: string },
   more: { controls?: true; steps?: PageStep[] },
+  call?: Using,
 ): Promise<Told> {
   const { workspace, caller } = ctx;
   let path: string | undefined;
@@ -192,7 +223,7 @@ async function onPage(
     return fail(command, "not-built", { project: project.name });
   await assertAllSeen(ctx, command, user, project, output);
   const report = await inTurn(workspace, previewView(user), () =>
-    told(ctx, command, user, project, { ...(path ? { path } : {}), ...more }),
+    told(ctx, command, user, project, { ...(path ? { path } : {}), ...more }, call),
   );
   // a build may have written meanwhile
   await assertAllSeen(ctx, command, user, project, output);
@@ -206,6 +237,7 @@ async function told(
   user: string,
   project: ProjectData,
   more: { path?: string; controls?: true; steps?: PageStep[] },
+  call?: Using,
 ): Promise<Told> {
   const { workspace } = ctx;
   const views = ctx.get(Views);
@@ -221,20 +253,22 @@ async function told(
     await views.open({ id: view, type: PREVIEW_TYPE, params: user ? { user } : {} });
     watch(workspace, view, "");
   }
+  if (call?.over) return fail(UsePage, "stopped", {});
   const id = crypto.randomUUID();
   const all = waitingOf(workspace);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const answer = new Promise<Told | "stopped" | undefined>((done) => {
       all.set(id, { view, command, answer: done });
+      if (call) call.end = () => done("stopped");
       timer = setTimeout(() => done(undefined), more.steps ? WAIT_STEPS : WAIT);
     });
     await views.update(view, { asked: { id, project: project.uri, ...more } });
     const report = await answer;
-    if (report === "stopped") return fail(UsePage, "stopped", {});
-    if (report) return report;
-    // no page is to answer it later
+    if (report && report !== "stopped") return report;
+    // no page is to go on with it, or to answer it later
     await views.update(view, { asked: null }).catch(() => {});
+    if (report) return fail(UsePage, "stopped", {});
     return fail(command, "no-answer", {});
   } finally {
     clearTimeout(timer);

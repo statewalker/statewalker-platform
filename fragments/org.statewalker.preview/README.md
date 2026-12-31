@@ -27,6 +27,7 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `system.workbench/call-stop` | workspace | any |  |
 | `system.workbench/call-preview` | workspace | any |  |
 | `system.files/built-page` | workspace | any |  |
 

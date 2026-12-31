@@ -215,6 +215,12 @@ export function hidesWithin(
   );
 }
 
+/** What a subject may do at most where no rule applies: its user's level, or reading for an agent that
+ * only reads (`onlyReading`). The rules for a role are still its user's (`Subject.level`): what is
+ * hidden from an editor is hidden from an editor's agent that reads. */
+export const reachOf = ({ level, agent }: Subject): Level =>
+  agentOf(agent ?? "").reads ? "read" : level;
+
 /**
  * The rules compiled for one subject: what it may do at a URI (a view URI is its resource's).
  *
@@ -245,7 +251,7 @@ export function pathAccess(
   defaults: readonly PathRule[] = [],
 ): (uri: string) => Access {
   const role = roleOf(subject.level);
-  const level = agentOf(subject.agent ?? "").reads ? lower(subject.level, "read") : subject.level;
+  const level = reachOf(subject);
   const principals = principalsOf(subject);
   const applies = (r: PathRule) =>
     (r.role === undefined || r.role === role) && (!r.agent || !!subject.agent);

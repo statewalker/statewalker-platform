@@ -25,7 +25,13 @@ import { s } from "@statewalker/core.sdk/schema";
 import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { DRAFT_MODE } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { CallPreview, type CallPreviewApi, Workbench } from "@statewalker/system.workbench/api";
+import {
+  CallPreview,
+  type CallPreviewApi,
+  CallStop,
+  type CallStopApi,
+  Workbench,
+} from "@statewalker/system.workbench/api";
 import {
   AGENT,
   AgentCommands,
@@ -139,6 +145,10 @@ export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/
  * there is to it, so it asks. */
 export async function decide(scope: CommandScope, level: string, id?: string): Promise<Decision> {
   if (level !== "read" && isPlanning(scope)) return "block";
+  return chosenPolicy(scope, level, id);
+}
+/** The same, whether the turn plans or not. */
+async function chosenPolicy(scope: CommandScope, level: string, id?: string): Promise<Decision> {
   const settings = use(scope, SettingsApi);
   const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS>;
   const byLevel = await settings.inspect(`${ID}/${key}`);
@@ -492,6 +502,27 @@ export async function instructions(scope: CommandScope): Promise<string> {
 /** What an agent is told of its files under Review. */
 const DRAFTED = `Your file tools and the shell write to a draft of this conversation: you read your own changes back, and the person's files stay as they are until they accept them. The application's commands do not see the draft: they work on the files as they are. Go on with your work, and say in your answer which files wait for the person's review.`;
 
+/** The same, where the turn is a plan. */
+const DRAFT_READ = `What you changed before with your file tools and the shell waits in a draft of this conversation until the person accepts it: you read it with these tools as if it were done. The application's commands do not see the draft. Do not plan again what is there already.`;
+
+/** The calls that run now for the agents of a workspace's members, to end them with their turn. */
+interface RunningCall {
+  user: string;
+  /** Not known where the turn goes on from an approval answered alone. */
+  thread: string | undefined | null;
+  command: string;
+  args: Record<string, unknown>;
+}
+const running = new WeakMap<object, Set<RunningCall>>();
+/** Ends the calls of the turn that `user` stopped in `thread`, where their fragment can (`CallStop`):
+ * the harness ends the turn alone, and a call goes on. */
+export function stopCalls({ workspace: ws }: CommandScope, user: string, thread?: string) {
+  const stops = ws.registry.match(ws, CallStop.id).map((p) => p.create(ws) as CallStopApi);
+  for (const call of running.get(ws) ?? [])
+    if (call.user === user && (call.thread === null || call.thread === thread))
+      for (const s of stops) if (s.command === call.command) s.stop(call.args, { user });
+}
+
 /** What a member's turn on the harness gets from the runtime (statewalker/statewalker-root#941):
  * the commands exposed to agents as its tools, run as the member's agent; the policy as its gate
  * (a command by its level; a file tool only when reads are allowed, and one that may change files
@@ -519,6 +550,12 @@ export function turnHost(
   /** What the turn's file changes do: decided once, for its mode and its files must agree. */
   let writes: Promise<Decision> | undefined;
   const writesAre = () => (writes ??= policy("write"));
+  /** Whether the agent's files are its draft over the person's. A plan reads the draft that its
+   * conversation has, and adds nothing to it: its token writes no file. */
+  let drafts: Promise<boolean> | undefined;
+  const isDrafting = () =>
+    (drafts ??= (async () =>
+      (isPlanning(scope) ? await chosenPolicy(scope, "write") : await writesAre()) === "review")());
   /** What the hooks made ready, once for the turn: the harness asks again after each approval. */
   let told: Promise<Told[]> | undefined;
   /** What became of the calls the member reviewed since the last turn: read once a turn, and
@@ -588,10 +625,17 @@ export function turnHost(
           return { output: changedSince(c.id), isError: true };
       }
       allow(scope, c.id, args);
-      const result = await acting().runtime.run(
-        commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
-        args,
-      );
+      const calls = running.get(scope.workspace) ?? new Set<RunningCall>();
+      running.set(scope.workspace, calls);
+      const conversation = answering ? null : thread;
+      const now = { user: turnsUser(scope) ?? "", thread: conversation, command: c.id, args };
+      calls.add(now);
+      const result = await acting()
+        .runtime.run(
+          commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
+          args,
+        )
+        .finally(() => calls.delete(now));
       return { output: JSON.stringify(result ?? null) };
     } catch (e) {
       return { output: String((e as Error).message ?? e), isError: true };
@@ -714,7 +758,7 @@ export function turnHost(
       return decision === "allow" ? "acceptEdits" : decision === "review" ? DRAFT_MODE : "default";
     },
     async files(base) {
-      return (await writesAre()) === "review"
+      return (await isDrafting())
         ? draftFiles(acting(), turnsUser(scope) ?? "", thread ?? "", base)
         : base;
     },
@@ -746,7 +790,7 @@ export function turnHost(
         shell,
         ...(await plugins()),
         (await decided)?.text,
-        (await writesAre()) === "review" ? DRAFTED : "",
+        (await isDrafting()) ? (isPlanning(scope) ? DRAFT_READ : DRAFTED) : "",
       ].filter((x) => !!x);
       return all.length ? all.join("\n\n") : undefined;
     },

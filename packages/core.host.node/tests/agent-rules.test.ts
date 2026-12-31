@@ -147,3 +147,22 @@ test("an agent that only reads runs nothing that writes, also from within a comm
   expect(await at(reading, "resource://notes/a.md")).toMatchObject({ access: "read" });
   expect(await at(reading, "resource://notes/.git/HEAD")).toMatchObject({ access: "hidden" });
 });
+
+test("the rules for a role hold for an agent that only reads as for its user: it sees what they see, and no more", async () => {
+  const { h, alice, agent, call, at } = await setUp();
+  await call(alice, "share", ["bob", "write"]);
+  const bob = asAgent(await h.login("bob"), "assistant");
+  await h.api("runtime", RT, "setRules", [
+    { path: "resource://hr", mode: "hidden", role: "editor" },
+    { path: "resource://drafts", mode: "hidden", role: "viewer" },
+  ]);
+  const seen = async (token: string) =>
+    Promise.all(
+      ["hr", "drafts", "p"].map(
+        async (m) => ((await at(token, `resource://${m}/a.md`)) as { access: string }).access,
+      ),
+    );
+  expect(await seen(bob)).toEqual(["hidden", "write", "write"]);
+  expect(await seen(onlyReading(bob))).toEqual(["hidden", "read", "read"]);
+  expect(await seen(onlyReading(agent))).toEqual(["read", "read", "read"]);
+});

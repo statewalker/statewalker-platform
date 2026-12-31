@@ -313,6 +313,17 @@ test.each(HOSTS)(
       await turn(bash("echo other > /notes/b.md"), false, "other");
       expect(await slow).toContain("A-TEXT");
       expect(await now()).toBe("A-TEXT\n".length);
+      // and the first plan of a chat takes nothing from one that builds meanwhile
+      expect(await said("hello", false)).toBe("agent: OK");
+      await turn("hello", false, "third");
+      const builds = turn(
+        bash("sleep 3; echo built > /notes/c.md && cat /notes/c.md"),
+        false,
+        "other",
+      );
+      await new Promise((r) => setTimeout(r, 1000));
+      await turn("what would you do?", true, "third");
+      expect(texts(await builds).join("\n")).toContain("answered: built");
       // built, by the same conversation, which knows the plan
       const from = model.requests.length;
       expect(await said(bash("echo it is built > /notes/a.md"), false)).not.toMatch(

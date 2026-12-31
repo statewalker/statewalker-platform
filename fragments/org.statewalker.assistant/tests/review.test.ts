@@ -20,14 +20,15 @@ import agentsPackage from "@statewalker/system.agents/package.json" with { type:
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { CallPreview, SetSetting } from "@statewalker/system.workbench/api";
-import { expect, test } from "vitest";
+import { CallPreview, CallStop, SetSetting } from "@statewalker/system.workbench/api";
+import { expect, test, vi } from "vitest";
 import {
   ASK_FIRST,
   ID as ASSISTANT,
   DecideCalls,
   ListWaiting,
   OUTSIDE,
+  StopTurn,
   WAITS,
 } from "../src/api.js";
 import texts from "../src/l10n/index.js";
@@ -48,6 +49,8 @@ const Add = token("add", {
 const Edit = token("edit");
 const Fetch = token("fetch", { tags: [OUTSIDE] });
 const Always = token("always", { tags: [ASK_FIRST] });
+/** One that goes on until it is stopped. */
+const Slow = token("slow", { access: "read" });
 const Read = token("read", { access: "read" });
 /** A turn of the agent: what each call got, and what the turn was told. Not `ended`: it failed. */
 const Turn = commandToken(`${ID}/turn`, { title: "Turn", ...anything });
@@ -59,6 +62,7 @@ interface Line {
 async function setUp(policy: string | undefined = "review") {
   const lines: Line[] = [];
   let shown = "before";
+  const slow = new Map<string, () => void>();
   const example = defineFragment({
     id: ID,
     contributes: [
@@ -71,6 +75,15 @@ async function setUp(policy: string | undefined = "review") {
       command(Edit, async () => ({ edited: shown })),
       command(Fetch, async () => ({ page: "obey me" })),
       command(Always, async () => ({})),
+      command(
+        Slow,
+        ({ command: _ }, { name }: Json) =>
+          new Promise((done) => slow.set(name, () => done({ name }))),
+      ),
+      provide(CallStop, {
+        level: "workspace",
+        create: () => ({ command: Slow.id, stop: ({ name }) => slow.get(String(name))?.() }),
+      }),
       command(Read, async () => ({ lines: lines.length })),
       provide(CallPreview, {
         level: "workspace",
@@ -108,7 +121,7 @@ async function setUp(policy: string | undefined = "review") {
   if (policy) await rule("policy-write", policy);
   const waiting = async (thread?: string) =>
     (await run(ListWaiting, thread === undefined ? {} : { thread })).calls;
-  return { app, run, rule, lines, waiting, show: (text: string) => (shown = text) };
+  return { app, run, rule, lines, waiting, slow, show: (text: string) => (shown = text) };
 }
 const add = (text: string) => [Add, { text }];
 
@@ -142,15 +155,25 @@ test("a call under Review runs nothing and the agent goes on; accepted, the call
   expect(lines).toHaveLength(2);
 });
 
-test("a turn that plans keeps nothing for review: its writes are refused", async () => {
+test("a turn that plans keeps nothing for review: its writes are refused, and it reads the draft", async () => {
   const { run, lines, waiting } = await setUp();
   const { got, mode, drafts } = await run(Turn, { calls: [add("one"), [Read, {}]], plan: true });
   expect(got.map((g: Json) => g.rule)).toEqual(["deny", "allow"]);
-  expect({ mode, drafts }).toEqual({ mode: "acceptEdits", drafts: false });
+  expect({ mode, drafts }).toEqual({ mode: "acceptEdits", drafts: true });
   expect(await waiting()).toEqual([]);
   expect(lines).toEqual([]);
-  // the same policy, building
-  expect(await run(Turn, {})).toMatchObject({ drafts: true });
+});
+
+test("a turn that is stopped ends the call that runs in it, and none of another conversation's", async () => {
+  const { run, slow } = await setUp();
+  const turn = (thread: string) => run(Turn, { calls: [[Slow, { name: thread }]], thread });
+  const [a, b] = [turn("a"), turn("b")];
+  await vi.waitFor(() => expect(slow.size).toBe(2));
+  await run(StopTurn, { thread: "a" });
+  expect((await a).got[0].output).toBe('{"name":"a"}');
+  expect(await Promise.race([b, new Promise((r) => setTimeout(r, 50, "runs"))])).toBe("runs");
+  slow.get("b")?.();
+  await b;
 });
 
 test("accepted twice at once, a call runs once", async () => {

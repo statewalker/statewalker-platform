@@ -403,6 +403,13 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     return { token: mint(member.user, ws), project: projects[0] as string, ws };
   }
 
+  /** A token to read what the member's own workspace holds. Their grant there stays as it is: a turn of
+   * another conversation, which may write, may run with it now. */
+  async function toRead(member: AgentMember): Promise<string> {
+    const ws = workspaceOf(await server.runtime(), member.user);
+    return registry().grants.has(ws) ? mint(member.user, ws) : (await grant(member)).token;
+  }
+
   async function startSession(token: string, project: string) {
     const session = await ok<{ id: string }>({
       method: "POST",
@@ -628,7 +635,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       const { within, reads } = agentOf(member.agent ?? "");
       const place = await placeOf(member.user, thread, within, reads);
       const before = place.moves
-        ? saidBefore(await heldBy((await grant(member)).token, place.moves).catch(() => []))
+        ? saidBefore(await heldBy(await toRead(member), place.moves).catch(() => []))
         : "";
       const by: Followed & { project: string } = await ready(member, host, place.own);
       const { token, project, ws } = by;

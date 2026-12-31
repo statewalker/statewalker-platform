@@ -18,9 +18,9 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import { Pages } from "@statewalker/fragment.build/api";
 import { BuiltPage, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { CallPreview } from "@statewalker/system.workbench/api";
+import { CallPreview, CallStop } from "@statewalker/system.workbench/api";
 import { ID, PREVIEW_PANEL, ReadPage, ShowPage, ShowPreview, UsePage } from "./api.js";
-import { readPage, usePage } from "./reading.js";
+import { endSteps, readPage, usePage } from "./reading.js";
 import { STEP_TEXTS, stepLine } from "./steps.js";
 import { showPage, showPreview, views } from "./views.js";
 
@@ -59,6 +59,13 @@ export default defineFragment({
     // for agents, which have no page: their user's tells
     command(ReadPage, (ctx, given) => readPage(ctx, whose(ctx), given)),
     command(UsePage, (ctx, given) => usePage(ctx, whose(ctx), given)),
+    provide(CallStop, {
+      level: "workspace",
+      create: (workspace) => ({
+        command: UsePage.id,
+        stop: (args, { user }) => endSteps(workspace, user, (args as ArgsOf<typeof UsePage>).steps),
+      }),
+    }),
     // the person who is asked reads the steps in words
     provide(CallPreview, {
       level: "workspace",
