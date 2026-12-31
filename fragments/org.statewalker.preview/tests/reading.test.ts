@@ -64,6 +64,38 @@ test("an agent reads what its user's page shows of the last build", async () => 
   await until(async () => !model().asked);
 });
 
+test("pages asked for at once are read one after the other", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "web" });
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
+  const view = previewView("alice");
+  const model = () => tab.model(view) as Json;
+  const reads = [1, 2].map(() => app.run<Json>(app.agent, ReadPage, { project: "web" }));
+  const ids: string[] = [];
+  for (const text of ["first", "second"]) {
+    await tab.until(() => !!model()?.asked && !ids.includes(model().asked.id));
+    const { asked, version } = model();
+    ids.push(asked.id);
+    await tab.act(view, "told", { id: asked.id, version, ...REPORT, text });
+  }
+  expect((await Promise.all(reads)).map((r) => r.value?.text)).toEqual(["first", "second"]);
+});
+
+test("a page that may show a file hidden from agents is not read to one", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "web" });
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
+  const [page] = (
+    await app.ok<Json>(app.alice, { id: "system.files/list" }, { uri: `${WEB}/build` })
+  ).entries;
+  await app.h.api("runtime", RT, "setRules", [{ path: page.uri, mode: "hidden", agent: true }]);
+  const refused = await app.run(app.agent, ReadPage, { project: "web" });
+  expect(refused.error).toContain('The page of "web" may show files that are hidden from you');
+  expect(refused.error).not.toContain(page.uri);
+  // nobody was asked
+  expect((tab.model(previewView("alice")) as Json)?.asked).toBeFalsy();
+});
+
 test("why there is nothing to read is said", async () => {
   const app = await project();
   const error = async (args: object, token = app.agent) =>
