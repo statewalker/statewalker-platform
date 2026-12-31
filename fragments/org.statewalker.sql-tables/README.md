@@ -39,8 +39,9 @@ Data files asked in SQL: a CSV, TSV, Parquet or Excel file opens as tables, with
 - **Query with SQL** (`open`) is in the menu of a `.csv`, `.tsv`, `.parquet` or `.xlsx` file. The view, one per member and file, shows the tables with their columns beside the editor, and at most 10,000 rows of an answer. **Run** or Ctrl+Enter runs the query, **Stop** ends it. It is asked in the page, in a worker, up to 1 GB a file; when the file changes it is read again.
 - `query` answers `{ columns, rows, more, took }`, each row a list of values in the order of the columns: 100 rows unless `rows` says otherwise, at most 1,000, and 250,000 characters. It runs on the host for 20 s unless `seconds` says otherwise, at most 120. `tables` tells the tables, their columns and how many rows they have. `stop` ends the caller's own queries.
 - **A file is one table**, named as the file without its extension. **An Excel file has one for each tab**, named as the tab. A name that is taken gets a number: `cities 2`.
-- **The table of a tab is found** below a title, a date or a note. Where it is not, its cells are given: `ranges: { "Costs": "A3:F120" }`, or beside **Cells** in the view. A tab whose columns mix numbers and words is read as texts (`asText`). A formula saved without its result, by a program that does not calculate, reads as `NULL`, and the table tells how many there are (`unsaved`).
-- **A query only reads, and only its files.** They are read with the caller's rights first; the engine then has their bytes and nothing else: no address, no other file, no extension to load, and no statement that changes a table.
+- **The table of a tab is found** below a title, a date or a note. Where it is not, its cells are given: `ranges: { "Costs": "A3:F120" }`, or beside **Cells** in the view. A column that holds values of several kinds is read as texts (`asText` names it), the others by their kind. A formula saved without its result, by a program that does not calculate, reads as `NULL`, and the table tells how many there are (`unsaved`).
+- **A query only reads, and only its files.** They are read with the caller's rights first; the engine then has their bytes and nothing else: no address, no other file, no extension to load, and one statement that reads: `select`, `from`, `with`, `describe`, `summarize`, `pivot` and the like, with `explain` before it or not.
+- **A query ends between two of its steps.** One expression over one enormous value (a pattern sought in a text of 40 MB, say) is a single step: until it is done neither the limit nor `stop` ends it, and on the host others wait. In the page, **Stop** ends it all the same.
 - Whole numbers and decimals that a JavaScript number would round are answered as their digits, dates and times as text (`2026-12-31`, `2026-12-31 10:20:30`).
 - Old Excel files (`.xls`) and protected ones are refused, with what to do instead.
 
@@ -79,13 +80,14 @@ const { rows } = await app.run(QuerySql, {
 
 - `src/engine/` is DuckDB with its files as tables (`database.ts`), the same code in the page's worker (`page-worker.ts`) and in the server part (`server.ts`). It finds the tables of an Excel file (`sheets.ts`) and writes values as JSON (`values.ts`).
 - `scripts/engine.ts` makes `src/generated/` from the `@duckdb/duckdb-wasm` package when this package is built: DuckDB's WebAssembly, its Parquet, Excel and JSON extensions, checked and kept as files, and its code changed so that nothing is compiled or downloaded at run time, which a Durable Object may not do.
-- The server part keeps at most three databases in memory, each for a minute after its last question, and stores nothing. A query gives the thread back ten times a second, so that its limit and `stop` work and the host answers others meanwhile.
+- The server part keeps at most three databases in memory, each for a minute after its last question, and stores nothing. A question on a file that is just being read waits for it, and one more file waits until one of the three is free. A query gives the thread back ten times a second, so that its limit and `stop` work and the host answers others meanwhile.
 - `client/` is the view: the panel, its editor's completion, and the rows, of which only those in sight are drawn. The file comes through the page's content route, as its member.
 
 ## Test
 
 - `tests/commands.test.ts` (Node and inside workerd): tables and answers, two files in one query, the limits of an answer, each refusal, a query ended by its limit and by its owner, a stranger refused.
 - `tests/engine.test.ts`: one answer from CSV, from Parquet and from the page's worker; Stop in the page; the tabs of an Excel file; every kind of value as JSON.
+- `tests/server.test.ts`: a file that comes slowly is read whole, by everyone who asks for it meanwhile.
 - `tests/sheets.test.ts`: where a table stands in a tab, and formulas without results.
 - `tests/view.test.ts`, `tests/client.test.tsx`: the action on a file, the view and its texts, the panel: its tables, a query, its error, corrected cells, completion.
 - `tests/contract.test.ts`, `tests/l10n.test.ts`: the commands' contracts; every text in German, French and Russian.

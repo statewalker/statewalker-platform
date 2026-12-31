@@ -41,7 +41,11 @@ const TableSchema = s.object({
   rows: s.integer(),
   sheet: s.optional(s.string()),
   range: s.optional(s.string()),
-  asText: s.optional(s.boolean()),
+  asText: s.optional(
+    s.array(s.string(), {
+      description: "Its columns read as texts, as they hold values of several kinds",
+    }),
+  ),
   unsaved: s.optional(
     s.integer({
       description:
@@ -189,10 +193,13 @@ export type EngineProblem = { problem: string; message: string };
 /** The engine, in the fragment's server part. The fragment's own: whoever may read a file asks the
  * commands, which check it. */
 export interface SqlEngineApi {
-  /** The database of `key`, whose files' content it names, for a query of `owner`. `missing`: its
-   * files are to be `put`, then `load`ed. */
-  open(key: string, owner: string, files: EngineFile[]): Promise<"ready" | "missing" | "none">;
-  put(key: string, file: number, offset: number, bytes: Uint8Array): Promise<"gone" | "kept">;
+  /** The database of `key`, whose files' content it names. `missing`: its files are to be `put` by
+   * this caller, with the number answered; others who ask for it wait until they are there. */
+  open(key: string, files: EngineFile[]): Promise<"ready" | "none" | { missing: number }>;
+  /** The next bytes of a file; "gone" where they are not waited for any more. */
+  put(key: string, load: number, file: number, bytes: Uint8Array): Promise<"gone" | "kept">;
+  /** Its files can't be read: whoever waits for them tries itself. */
+  forget(key: string, load: number): Promise<void>;
   tables(key: string, owner: string): Promise<{ tables: TableInfo[] } | EngineProblem | "gone">;
   query(
     key: string,

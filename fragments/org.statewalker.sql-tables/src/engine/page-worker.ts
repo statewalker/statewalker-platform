@@ -21,6 +21,8 @@ interface Scope {
 export function servePage(scope: Scope): void {
   let database: Database | undefined;
   let stopped = false;
+  /** One at a time: a connection holds one query. */
+  let last: Promise<unknown> = Promise.resolve();
   const act = async (asked: Asked): Promise<unknown> => {
     if ("open" in asked) {
       const { files, urls } = asked.open;
@@ -45,9 +47,13 @@ export function servePage(scope: Scope): void {
       stopped = true;
       return;
     }
-    stopped = false;
     const { id } = asked;
-    act(asked).then(
+    const work = last.then(() => {
+      stopped = false;
+      return act(asked);
+    });
+    last = work.catch(() => {});
+    work.then(
       (value) => scope.postMessage({ id, value }),
       (e: Error) =>
         scope.postMessage({

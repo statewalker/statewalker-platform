@@ -7,7 +7,7 @@ import { type Kind, kindOf } from "./kinds.js";
 import type { DuckDbParts } from "./parts.js";
 import type { ExtensionName } from "./realm.js";
 import { sheetsOf } from "./sheets.js";
-import { type ArrowType, plain, typeName } from "./values.js";
+import { type ArrowColumn, type ArrowType, typeName, valueAt } from "./values.js";
 
 /** What a query does not return: why, in a word, and what DuckDB says. */
 export class SqlError extends Error {
@@ -33,8 +33,8 @@ export interface Table {
   /** The tab it is, and its cells there. */
   sheet?: string;
   range?: string;
-  /** Its values are all texts: a column holds values of several kinds. */
-  asText?: true;
+  /** The columns read as texts, as they hold values of several kinds. */
+  asText?: string[];
   /** How many formulas its file holds without their results: they read as NULL. */
   unsaved?: number;
   /** Why there is no such table: the tab is empty, or can't be read. */
@@ -69,14 +69,15 @@ interface Bindings {
   registerFileBuffer(name: string, bytes: Uint8Array): void;
   dropFile(name: string): void;
   startPendingQuery(connection: number, sql: string, stream: boolean): Uint8Array | null;
+  createPrepared(connection: number, sql: string): number;
+  closePrepared(connection: number, statement: number): void;
   pollPendingQuery(connection: number): Uint8Array | null;
   cancelPendingQuery(connection: number): boolean;
   fetchQueryResults(connection: number): Uint8Array | null;
 }
 interface ArrowTable {
   schema: { fields: { name: string; type: ArrowType }[] };
-  numRows: number;
-  getChildAt(i: number): { get(row: number): unknown } | null;
+  batches: { numRows: number; getChildAt(i: number): ArrowColumn | null }[];
 }
 interface Engine {
   realm: typeof import("./realm.js");
@@ -109,6 +110,13 @@ const EXTENSIONS: Record<Kind, ExtensionName[]> = {
 const MEMORY = "512MB";
 /** The longest a file is read. */
 const LOADING = 60_000;
+
+/** What may stand before a statement: spaces, comments, and an `explain` of it. */
+const LEADING =
+  /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|explain\b(?:\s+analyze\b|\s*\([^)]*\))?)*/i;
+/** The statements that read: `copy` writes a file, `commit` ends the transaction they run in. */
+const READS =
+  /^(?:\(|(?:select|from|with|values|table|describe|desc|show|summarize|pivot|unpivot)\b)/i;
 
 const pause = () => new Promise<void>((next) => setTimeout(next, 0));
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
@@ -212,7 +220,13 @@ export class Database {
             kinds[i] === "parquet"
               ? `create view ${quoted(name)} as select * from read_parquet(${text(path)})`
               : `create table ${quoted(name)} as select * from read_csv(${text(path)}, sample_size = 100000)`,
-          );
+          ).catch((e) => {
+            if (kinds[i] !== "csv" || !(e instanceof SqlError) || e.code !== "sql") throw e;
+            // a column holds something else further down: its type is found from all its rows
+            return run(
+              `create table ${quoted(name)} as select * from read_csv(${text(path)}, sample_size = -1)`,
+            );
+          });
           this.tables.push({ name, columns: [], rows: 0 });
         }
       } catch (e) {
@@ -226,10 +240,9 @@ export class Database {
   }
 
   async #sheets(file: TableFile, path: string, run: (sql: string) => Promise<Answer>) {
-    for (const sheet of await sheetsOf(file.bytes)) {
+    for (const sheet of await sheetsOf(file.bytes, file.ranges)) {
       const name = this.#free(sheet.name);
-      const given = file.ranges?.[sheet.name];
-      const range = given ?? sheet.range;
+      const { range, header, unsaved } = sheet;
       const table: Table = { name, columns: [], rows: 0, sheet: sheet.name };
       this.tables.push(table);
       if (!range) {
@@ -237,23 +250,61 @@ export class Database {
         continue;
       }
       table.range = range;
-      if (sheet.unsaved) table.unsaved = sheet.unsaved;
-      const read = (more: string) =>
-        run(
-          `create table ${quoted(name)} as select * from read_xlsx(${text(path)}, sheet = ${text(sheet.name)}, range = ${text(range)}${sheet.header && !given ? ", header = true" : ""}${more})`,
-        );
+      if (unsaved) table.unsaved = unsaved;
+      const read = (more = "") =>
+        `from read_xlsx(${text(path)}, sheet = ${text(sheet.name)}, range = ${text(range)}${header === undefined ? "" : `, header = ${header}`}${more})`;
       try {
-        await read("");
+        await run(`create table ${quoted(name)} as ${read()}`);
       } catch (e) {
         if (e instanceof SqlError && e.code !== "sql") throw e;
-        // a column of numbers with a word in it: as texts, which lose nothing
         try {
-          await read(", all_varchar = true");
-          table.asText = true;
-        } catch {
+          table.asText = await this.#mixed(name, read, run);
+        } catch (e) {
+          if (e instanceof SqlError && e.code !== "sql") throw e;
           table.problem = said(e);
         }
       }
+    }
+  }
+
+  /** The table of a tab where a column holds values of several kinds: that one as texts, which lose
+   * nothing, the others by their kind. Answers the names of the columns read as texts. */
+  async #mixed(
+    name: string,
+    read: (more?: string) => string,
+    run: (sql: string) => Promise<Answer>,
+  ): Promise<string[]> {
+    await run(`create temp table typed as ${read(", ignore_errors = true")}`);
+    await run(`create temp table words as ${read(", all_varchar = true")}`);
+    try {
+      const { rows } = await run(
+        "select column_name, data_type from duckdb_columns() where table_name = 'typed' order by column_index",
+      );
+      const columns = rows.map(([column, type]) => ({
+        column: quoted(String(column)),
+        own: String(column),
+        dated: /^(DATE|TIME)/.test(String(type)),
+      }));
+      // what is no value of its column's kind is NULL there, and a word here
+      const { rows: lost } = await run(
+        `select ${columns.map(({ column }) => `count(words.${column}) > count(typed.${column})`).join(", ")} from typed positional join words`,
+      );
+      const mixed = columns.filter((_, i) => lost[0]?.[i]);
+      const chosen = columns.map((c) =>
+        !mixed.includes(c)
+          ? `typed.${c.column}`
+          : // a date's own cell holds the number of its day
+            c.dated
+            ? `coalesce(typed.${c.column}::varchar, words.${c.column}) as ${c.column}`
+            : `words.${c.column}`,
+      );
+      await run(
+        `create table ${quoted(name)} as select ${chosen.join(", ")} from typed positional join words`,
+      );
+      return mixed.map((c) => c.own);
+    } finally {
+      await run("drop table if exists typed");
+      await run("drop table if exists words");
     }
   }
 
@@ -282,13 +333,24 @@ export class Database {
 
   /** Runs one statement, which reads and changes no table, and answers its first rows. */
   async query(sql: string, limits: Limits): Promise<Answer> {
+    if (!READS.test(sql.replace(LEADING, "")))
+      throw new SqlError("sql", "Only a query is run here: select, from, with, describe, pivot…");
     const whole = { rows: 1, time: Number.POSITIVE_INFINITY };
     await this.#run("begin transaction read only", whole);
     try {
+      // DuckDB itself says when there is more than one statement, of which one might end this
+      // transaction
+      try {
+        this.#db.closePrepared(this.#connection, this.#db.createPrepared(this.#connection, sql));
+      } catch (e) {
+        throw this.#problem(e);
+      }
       return await this.#run(sql, limits);
     } finally {
-      // none is left where the statement ended it itself, or DuckDB is broken
-      if (!this.#broken) await this.#run("rollback", whole).catch(() => {});
+      if (!this.#broken)
+        await this.#run("rollback", whole).catch(() => {
+          this.#broken = true;
+        });
     }
   }
 
@@ -327,31 +389,33 @@ export class Database {
         if (!part) continue;
         if (!part.length) break;
         const table = this.#tableFromIPC(joined(head, part));
-        const { fields } = table.schema;
-        const columns = fields.map((_, i) => table.getChildAt(i));
-        for (let row = 0; row < table.numRows; row++) {
-          const values = fields.map(({ type }, i) => plain(columns[i]?.get(row), type));
-          size += limits.size ? JSON.stringify(values).length : 0;
-          if (answer.rows.length >= limits.rows || size > (limits.size ?? Infinity)) {
-            answer.more = true;
-            break;
+        for (const batch of table.batches) {
+          const columns = table.schema.fields.map((_, i) => batch.getChildAt(i) as ArrowColumn);
+          for (let row = 0; row < batch.numRows && !answer.more; row++) {
+            const values = columns.map((column) => valueAt(column, row));
+            size += limits.size ? JSON.stringify(values).length : 0;
+            answer.more = answer.rows.length >= limits.rows || size > (limits.size ?? Infinity);
+            if (!answer.more) answer.rows.push(values);
           }
-          answer.rows.push(values);
         }
       }
       if (answer.more) db.cancelPendingQuery(connection);
       answer.took = Date.now() - started;
       return answer;
     } catch (e) {
-      if (e instanceof SqlError) throw e;
-      const message = said(e);
-      // the WebAssembly ended: what is left of it can't be trusted
-      if (e instanceof WebAssembly.RuntimeError || /Aborted|memory access/.test(message)) {
-        this.#broken = true;
-        throw new SqlError("memory", message);
-      }
-      throw new SqlError(/Out of Memory/i.test(message) ? "memory" : "sql", message);
+      throw this.#problem(e);
     }
+  }
+
+  #problem(e: unknown): SqlError {
+    if (e instanceof SqlError) return e;
+    const message = said(e);
+    // the WebAssembly ended: what is left of it can't be trusted
+    if (e instanceof WebAssembly.RuntimeError || /Aborted|memory access/.test(message)) {
+      this.#broken = true;
+      return new SqlError("memory", message);
+    }
+    return new SqlError(/Out of Memory/i.test(message) ? "memory" : "sql", message);
   }
 }
 

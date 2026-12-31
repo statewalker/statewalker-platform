@@ -24,7 +24,7 @@
   "query.stop": "Stopp",
   "query.stopped": "Sie wurde beendet.",
   "query.title": "SQL",
-  "tables.astext": "Alle Werte sind Texte: Eine Spalte enthält Werte verschiedener Art.",
+  "tables.astext": "Als Texte gelesen, weil sie Werte verschiedener Art enthalten: {columns}.",
   "tables.empty": "Dieses Blatt ist leer.",
   "tables.range": "Zellen",
   "tables.range.hint": "Die Zellen der Tabelle dieses Blatts, zum Beispiel A3:F120",

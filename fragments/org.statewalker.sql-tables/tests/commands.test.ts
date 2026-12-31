@@ -87,6 +87,10 @@ inHost("what is refused says why", async () => {
     "set enable_external_access = true",
     // nor the tables, which the next question finds as the file has them
     "drop table cities",
+    "commit; update cities set amount = 0",
+    "commit",
+    "explain analyze copy cities to 'f0.csv'",
+    "/* a query */ copy cities to 'f0.csv'",
     "update cities set amount = 0",
   ])
     await refused({ sql }, { code: "sql" });
@@ -96,6 +100,21 @@ inHost("what is refused says why", async () => {
   ]);
   await app.run(Delete, { uri: files[0] as string, confirm: false });
   await refused({}, { code: "not-found" });
+});
+
+inHost("many questions at a time, on one file and on several, are each answered", async () => {
+  const { app, write } = await start();
+  const names = Array.from({ length: 7 }, (_, i) => uri(`data/n${i}.csv`));
+  await Promise.all(names.map((_, i) => write(`data/n${i}.csv`, `n\n${i}\n`)));
+  const asked = [...names, ...names, ...names].map((name) =>
+    app.run(QuerySql, { files: [name], sql: `select n from ${/n\d/.exec(name)?.[0]}` }),
+  );
+  const numbers = [0, 1, 2, 3, 4, 5, 6];
+  expect((await Promise.all(asked)).map((a) => a.rows[0]?.[0])).toEqual([
+    ...numbers,
+    ...numbers,
+    ...numbers,
+  ]);
 });
 
 inHost("a query is ended by its limit, and by who asked it alone", async () => {

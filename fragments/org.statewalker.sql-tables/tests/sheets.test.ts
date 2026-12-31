@@ -41,7 +41,7 @@ test("the table starts under a title, a date and an empty row, and may stand asi
   ].join("");
   expect(await sheetsOf(book({ "Costs &amp; more": data, Empty: "" }))).toEqual([
     { name: "Costs & more", range: "B4:D6", header: true, unsaved: 0 },
-    { name: "Empty", header: false, unsaved: 0 },
+    { name: "Empty", unsaved: 0 },
   ]);
 });
 
@@ -50,6 +50,26 @@ test("a tab of numbers alone has no names of columns", async () => {
   expect(await sheetsOf(book({ N: data }))).toEqual([
     { name: "N", range: "A1:B2", header: false, unsaved: 0 },
   ]);
+});
+
+test("years name columns above numbers, and are data above years", async () => {
+  const costs = row(1, { A: "Item", B: 2025, C: 2026 }) + row(2, { A: "Roof", B: 10, C: 20 });
+  const born = row(1, { A: "Ann", B: 1990 }) + row(2, { A: "Bob", B: 1985 });
+  const found = await sheetsOf(book({ costs, born, told: costs }), { told: "$b$1:c2" });
+  expect(found.map(({ range, header }) => [range, header])).toEqual([
+    ["A1:C2", true],
+    ["A1:B2", false],
+    // without the words the years might be data
+    ["B1:C2", false],
+  ]);
+});
+
+test("a column that is filled far down only is of the table", async () => {
+  const rows = Array.from({ length: 200 }, (_, i) =>
+    row(i + 2, { A: "a", B: i, ...(i === 150 ? { D: "late" } : {}) }),
+  );
+  const [sheet] = await sheetsOf(book({ L: row(1, { A: "x", B: "y" }) + rows.join("") }));
+  expect(sheet?.range).toBe("A1:D201");
 });
 
 test("formulas without a result are counted; one whose result is the empty text has it", async () => {

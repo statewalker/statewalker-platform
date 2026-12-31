@@ -24,7 +24,7 @@ export default defineFragment({
   title: "SQL",
   requires: [L10n, Views],
   contributes: [
-    adapter(SqlEngine, forward("open", "put", "tables", "query", "stop")),
+    adapter(SqlEngine, forward("open", "put", "forget", "tables", "query", "stop")),
     command(QuerySql, (ctx, { files, sql, ranges, rows = 100, seconds = SECONDS }) =>
       refusing(QuerySql, () =>
         onEngine(ctx, files, ranges, seconds, (engine, key, owner) =>

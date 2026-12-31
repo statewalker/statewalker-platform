@@ -79,11 +79,17 @@ export async function onEngine<T extends object>(
   const told = files.map(
     ({ name, size }): EngineFile => ({ name, size, ...(ranges && { ranges }) }),
   );
-  // twice: the engine may have let go of the files between two calls
-  for (let tries = 0; tries < 2; tries++) {
-    const state = await engine.open(key, owner, told);
+  // again: the engine may have let go of the files between two calls
+  for (let tries = 0; tries < 3; tries++) {
+    const state = await engine.open(key, told);
     if (state === "none") throw new Refused("no-engine");
-    if (state === "missing") await bring(engine, key, files);
+    if (typeof state === "object")
+      try {
+        await bring(engine, key, state.missing, files);
+      } catch (e) {
+        await engine.forget(key, state.missing);
+        throw e;
+      }
     const answer = await ask(engine, key, owner);
     if (answer === "gone") continue;
     if ("problem" in answer) throw refusalOf(answer, files[0]?.name ?? "", seconds);
@@ -96,6 +102,7 @@ export async function onEngine<T extends object>(
 async function bring(
   engine: Engine,
   key: string,
+  load: number,
   files: Awaited<ReturnType<typeof fileAt>>[],
 ): Promise<void> {
   for (const [i, { content, size }] of files.entries()) {
@@ -104,7 +111,7 @@ async function bring(
     let filled = 0;
     const send = async () => {
       if (!filled) return;
-      await engine.put(key, i, at, part.subarray(0, filled));
+      await engine.put(key, load, i, part.subarray(0, filled));
       at += filled;
       part = new Uint8Array(Math.min(PART, Math.max(size - at, 0)));
       filled = 0;
@@ -121,5 +128,7 @@ async function bring(
       }
     }
     await send();
+    // less than it had: it is written just now, and none waits for the rest
+    if (at < size) return engine.forget(key, load);
   }
 }

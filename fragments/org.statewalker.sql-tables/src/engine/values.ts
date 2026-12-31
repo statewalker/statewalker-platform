@@ -53,8 +53,8 @@ const clock = (micros: number) => {
   return text.replace(/\.000$/, "");
 };
 
-/** `value` of an Arrow column as JSON. */
-export function plain(value: unknown, type: ArrowType): unknown {
+/** A value without parts, of an Arrow column, as JSON. */
+function plain(value: unknown, type: ArrowType): unknown {
   if (value === null || value === undefined) return null;
   switch (type.typeId) {
     case 7:
@@ -72,25 +72,84 @@ export function plain(value: unknown, type: ArrowType): unknown {
   }
 }
 
+/** A value that has no parts, or whose parts have no type of their own. */
 function json(value: unknown): unknown {
   if (value === null || value === undefined) return null;
   if (typeof value === "bigint") return whole(value);
   if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
   if (value instanceof Uint8Array)
     return `\\x${Array.from(value.subarray(0, 64), (b) => b.toString(16).padStart(2, "0")).join("")}${value.length > 64 ? "…" : ""}`;
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value !== "object") return value;
-  // a list (an Arrow vector), a record or a map (rows), and the parts of an interval
-  const { toJSON } = value as { toJSON?: () => unknown };
-  const at = ArrayBuffer.isView(value)
-    ? Array.from(value as unknown as Iterable<unknown>)
-    : typeof toJSON === "function"
-      ? toJSON.call(value)
-      : value;
-  if (Array.isArray(at)) return at.map(json);
-  return at && typeof at === "object" && at !== value
-    ? Object.fromEntries(Object.entries(at).map(([k, v]) => [k, json(v)]))
-    : at === value
-      ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, json(v)]))
-      : json(at);
+  return typeof value === "object" ? JSON.parse(JSON.stringify(value)) : value;
+}
+
+/** An Arrow column of one batch, as far as it is read here. */
+export interface ArrowColumn {
+  type: ArrowType;
+  get(row: number): unknown;
+  getChildAt(i: number): ArrowColumn | null;
+  data: readonly { values?: ArrayLike<number>; valueOffsets?: ArrayLike<number> }[];
+}
+
+const count = (n: number, one: string) => (n ? [`${n} ${one}${Math.abs(n) === 1 ? "" : "s"}`] : []);
+
+/** An interval in DuckDB's own words: `1 year 2 months 3 days 02:00:00`. */
+function interval(values: ArrayLike<number>, row: number): string {
+  const [months = 0, days = 0, low = 0, high = 0] = Array.from(
+    { length: 4 },
+    (_, i) => values[row * 4 + i],
+  );
+  const nanos = (BigInt(high) << 32n) | BigInt(low >>> 0);
+  const micros = Number((nanos < 0n ? -nanos : nanos) / 1000n);
+  const [hours, rest] = [Math.floor(micros / 3.6e9), micros % 3.6e9];
+  const time = `${nanos < 0n ? "-" : ""}${String(hours).padStart(2, "0")}:${clock(rest).slice(3)}`;
+  const parts = [
+    ...count(Math.trunc(months / 12), "year"),
+    ...count(months % 12, "month"),
+    ...count(days, "day"),
+    ...(micros ? [time] : []),
+  ];
+  return parts.join(" ") || "00:00:00";
+}
+
+/** The value at `row` of `column` as JSON; what is in a list, a record or a map by its own type. */
+export function valueAt(column: ArrowColumn, row: number): unknown {
+  const value = column.get(row);
+  if (value === null || value === undefined) return null;
+  const { type } = column;
+  const { values, valueOffsets } = column.data[0] ?? {};
+  const child = (i: number) => column.getChildAt(i) as ArrowColumn;
+  const range = <T>(get: (i: number) => T): T[] => {
+    const size = (value as { length?: number; size?: number }).length ?? 0;
+    const from = valueOffsets ? (valueOffsets[row] as number) : row * size;
+    const to = valueOffsets ? (valueOffsets[row + 1] as number) : from + size;
+    return Array.from({ length: to - from }, (_, i) => get(from + i));
+  };
+  switch (type.typeId) {
+    case 11:
+      return values ? interval(values, row) : null;
+    case 12:
+    case 16: {
+      const items = child(0);
+      return range((i) => valueAt(items, i));
+    }
+    case 13:
+      return Object.fromEntries(
+        (type.children ?? []).map(({ name }, i) => [name, valueAt(child(i), row)]),
+      );
+    case 17: {
+      const entries = child(0);
+      const [keys, items] = [entries.getChildAt(0), entries.getChildAt(1)] as ArrowColumn[];
+      return Object.fromEntries(
+        range((i) => {
+          const key = valueAt(keys as ArrowColumn, i);
+          return [
+            typeof key === "object" ? JSON.stringify(key) : String(key),
+            valueAt(items as ArrowColumn, i),
+          ];
+        }),
+      );
+    }
+    default:
+      return plain(value, type);
+  }
 }

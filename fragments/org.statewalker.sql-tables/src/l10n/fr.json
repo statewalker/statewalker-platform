@@ -24,7 +24,7 @@
   "query.stop": "Arrêter",
   "query.stopped": "Elle a été arrêtée.",
   "query.title": "SQL",
-  "tables.astext": "Toutes ses valeurs sont des textes : une colonne contient des valeurs de plusieurs sortes.",
+  "tables.astext": "Lues comme des textes, car leurs valeurs sont de plusieurs sortes : {columns}.",
   "tables.empty": "Cet onglet est vide.",
   "tables.range": "Cellules",
   "tables.range.hint": "Les cellules du tableau de cet onglet, par exemple A3:F120",

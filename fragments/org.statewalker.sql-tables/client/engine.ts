@@ -38,6 +38,8 @@ export class PageEngine {
   #worker: Worker | undefined;
   #waiting = new Map<number, { done(value: unknown): void; failed(e: Error): void }>();
   #last = 0;
+  #turn = 0;
+  #querying: Promise<unknown> | undefined;
   #given: GivenFile | undefined;
 
   /** The tables of `file`. */
@@ -57,17 +59,32 @@ export class PageEngine {
     return this.#ask({ open: { files: [file], urls: URLS } }) as Promise<Opened>;
   }
 
-  query(sql: string, rows: number): Promise<SqlAnswer> {
-    return this.#ask({ query: { sql, rows } }) as Promise<SqlAnswer>;
+  /** The rows of a query; one that still runs is ended for it. */
+  async query(sql: string, rows: number): Promise<SqlAnswer> {
+    const turn = ++this.#turn;
+    await this.stop();
+    // another was asked meanwhile
+    if (turn !== this.#turn) throw new EngineProblem("stopped", "");
+    const answer = this.#ask({ query: { sql, rows } }) as Promise<SqlAnswer>;
+    this.#querying = answer;
+    return answer;
   }
 
   /** Ends what runs: asked to, then with its worker, whose tables are read again. */
   async stop(): Promise<void> {
-    const running = this.#last;
-    if (!this.#waiting.has(running)) return;
+    const running = this.#querying;
+    if (!running) return;
     this.#worker?.postMessage({ stop: true } satisfies Asked);
-    await new Promise((next) => setTimeout(next, HEARS));
-    if (this.#waiting.has(running) && this.#given) {
+    let ended = false;
+    await Promise.race([
+      running.then(
+        () => (ended = true),
+        () => (ended = true),
+      ),
+      new Promise((next) => setTimeout(next, HEARS)),
+    ]);
+    if (this.#querying === running) this.#querying = undefined;
+    if (!ended && this.#given) {
       this.#fail(new EngineProblem("stopped", ""));
       await this.open(this.#given);
     }

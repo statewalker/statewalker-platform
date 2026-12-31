@@ -35,6 +35,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "adapter",
   ]);
   expect(Object.keys(fragment.server ?? {}).sort()).toEqual([
+    "forget",
     "open",
     "put",
     "query",

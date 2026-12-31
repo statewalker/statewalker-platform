@@ -10,18 +10,25 @@ import { duckDbParts, hasDuckDb } from "./engine/parts.js";
 /** The most databases at a time, and how long one waits for the next question (ms). */
 const MOST = 3;
 const IDLE = 60_000;
+/** How long the next bytes of a file are waited for, and a question by who has just opened (ms). */
+const COMING = 20_000;
+const ASKED = 5_000;
 
 type Ctx = ServerContext;
 
 interface Held {
   files: EngineFile[];
-  /** The files while they come. */
-  bytes: Uint8Array[] | undefined;
+  /** The files while they come: their bytes, how many are there, and whose load it is. */
+  coming?: { load: number; bytes: Uint8Array[]; there: number[] } | undefined;
+  /** The files, all there, until the first question makes the database of them. */
+  bytes?: Uint8Array[] | undefined;
   database?: Promise<Database>;
   /** The last of what is asked of it: one query at a time. */
   last: Promise<unknown>;
   busy: number;
   used: number;
+  /** Until when it is kept for who opened it. */
+  kept: number;
   timer?: ReturnType<typeof setTimeout>;
 }
 /** What an instance holds: never another's, as a Worker's objects may not wait for each other. */
@@ -44,14 +51,23 @@ const drop = ({ held }: Memory, key: string) => {
 function touch(m: Memory, key: string, at: Held) {
   at.used = Date.now();
   clearTimeout(at.timer);
-  at.timer = setTimeout(() => (at.busy ? touch(m, key, at) : drop(m, key)), IDLE);
+  at.timer = setTimeout(
+    () => (at.busy ? touch(m, key, at) : drop(m, key)),
+    at.coming ? COMING : IDLE,
+  );
 }
-/** Room for one more: the one used longest ago goes, one at work only once it is done. */
-function makeRoom(m: Memory) {
+/** Whether there is room for one more: the one used longest ago goes, unless it is at work, comes,
+ * or was just opened. */
+function madeRoom(m: Memory): boolean {
   const { held } = m;
-  const waiting = [...held].filter(([, h]) => !h.busy).sort(([, a], [, b]) => a.used - b.used);
-  while (held.size >= MOST && waiting.length) drop(m, (waiting.shift() as [string, Held])[0]);
+  if (held.size < MOST) return true;
+  const [oldest] = [...held]
+    .filter(([, h]) => !h.busy && !h.coming && h.kept < Date.now())
+    .sort(([, a], [, b]) => a.used - b.used);
+  if (oldest) drop(m, oldest[0]);
+  return !!oldest;
 }
+let loads = 0;
 
 const problemOf = (e: unknown): EngineProblem => ({
   problem: e instanceof SqlError ? e.code : "unreadable",
@@ -74,6 +90,7 @@ async function on<T>(
   const run = { owner, stopped: false };
   running.add(run);
   at.busy++;
+  at.kept = 0;
   const stopped = () => run.stopped;
   const work = at.last.then(async (): Promise<T | EngineProblem> => {
     try {
@@ -109,30 +126,60 @@ async function on<T>(
   }
 }
 
-const methods = {
-  open: (ctx: Ctx, key: string, _owner: string, files: EngineFile[]) => {
+/** Takes the files as they are once every byte is there. */
+function arrived(at: Held) {
+  if (!at.coming?.bytes.every((b, i) => b.length === at.coming?.there[i])) return;
+  at.bytes = at.coming.bytes;
+  at.coming = undefined;
+  at.kept = Date.now() + ASKED;
+}
+
+export const methods = {
+  open: async (ctx: Ctx, key: string, files: EngineFile[]) => {
     if (!hasDuckDb()) return "none" as const;
     const m = memoryOf(ctx);
-    const at = m.held.get(key);
-    if (at?.database) return "ready" as const;
-    if (!at) makeRoom(m);
+    // its files come for another question, or there is no room yet: both end by themselves, as
+    // every query has its limit and a load that stands still is dropped
+    for (;;) {
+      const at = m.held.get(key);
+      if (at?.database || at?.bytes) {
+        at.kept = Date.now() + ASKED;
+        touch(m, key, at);
+        return "ready" as const;
+      }
+      if (!at && madeRoom(m)) break;
+      await new Promise((next) => setTimeout(next, 20));
+    }
+    const load = ++loads;
     const fresh: Held = {
       files,
-      bytes: files.map((f) => new Uint8Array(f.size)),
+      coming: { load, bytes: files.map((f) => new Uint8Array(f.size)), there: files.map(() => 0) },
       last: Promise.resolve(),
       busy: 0,
       used: 0,
+      kept: 0,
     };
-    drop(m, key);
     m.held.set(key, fresh);
+    arrived(fresh);
     touch(m, key, fresh);
-    return "missing" as const;
+    return fresh.coming ? { missing: load } : ("ready" as const);
   },
-  put: (ctx: Ctx, key: string, file: number, offset: number, bytes: Uint8Array) => {
-    const to = memoryOf(ctx).held.get(key)?.bytes?.[file];
-    if (!to || offset + bytes.length > to.length) return "gone" as const;
+  put: (ctx: Ctx, key: string, load: number, file: number, bytes: Uint8Array) => {
+    const m = memoryOf(ctx);
+    const at = m.held.get(key);
+    const to = at?.coming?.bytes[file];
+    if (!at?.coming || at.coming.load !== load || !to) return "gone" as const;
+    const offset = at.coming.there[file] as number;
+    if (offset + bytes.length > to.length) return "gone" as const;
     to.set(bytes, offset);
+    at.coming.there[file] = offset + bytes.length;
+    arrived(at);
+    touch(m, key, at);
     return "kept" as const;
+  },
+  forget: (ctx: Ctx, key: string, load: number) => {
+    const m = memoryOf(ctx);
+    if (m.held.get(key)?.coming?.load === load) drop(m, key);
   },
   tables: (ctx: Ctx, key: string, owner: string) =>
     on(memoryOf(ctx), key, owner, async (db) => ({ tables: db.tables })),

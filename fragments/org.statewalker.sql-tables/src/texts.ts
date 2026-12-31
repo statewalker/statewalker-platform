@@ -10,7 +10,7 @@ export const TEXTS = {
   "view.again": "Try Again",
   "tables.title": "Tables",
   "tables.empty": "This tab is empty.",
-  "tables.astext": "All its values are texts: a column holds values of several kinds.",
+  "tables.astext": "Read as texts, as they hold values of several kinds: {columns}.",
   "tables.unsaved":
     "Formulas saved without their results: {count}. They read as NULL; Excel writes the results when it saves the file.",
   "tables.range": "Cells",

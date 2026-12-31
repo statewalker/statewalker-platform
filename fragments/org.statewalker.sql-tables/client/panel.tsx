@@ -86,7 +86,11 @@ function Tables(p: {
                   {t.problem === "empty" ? say("tables.empty") : t.problem}
                 </p>
               ) : null}
-              {t.asText ? <p className="text-muted-foreground">{say("tables.astext")}</p> : null}
+              {t.asText ? (
+                <p className="text-muted-foreground">
+                  {say("tables.astext", { columns: t.asText.join(", ") })}
+                </p>
+              ) : null}
               {t.unsaved ? (
                 <p className="text-muted-foreground">
                   {say("tables.unsaved", { count: t.unsaved.toLocaleString() })}
@@ -168,18 +172,21 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
   const [completing] = useState(() => new Compartment());
   const state = useInstanceState(surfaceId);
   const text = useRef(sql);
+  const turns = useRef(0);
 
   const run = useCallback(async (asked?: string) => {
     const now = (asked ?? text.current).trim().replace(/;$/, "");
     if (!engine.current || !now) return;
+    // the answer of a query asked before is not shown any more
+    const turn = ++turns.current;
     setRunning(true);
     setProblem("");
     const at = engine.current;
     try {
       const got = await at.query(now, MAX_ROWS);
-      if (engine.current === at) setAnswer(got);
+      if (engine.current === at && turn === turns.current) setAnswer(got);
     } catch (e) {
-      if (engine.current !== at) return;
+      if (engine.current !== at || turn !== turns.current) return;
       const { code, message } = e as EngineProblem;
       setAnswer(undefined);
       setProblem(
@@ -190,7 +197,7 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
             : message,
       );
     } finally {
-      if (engine.current === at) setRunning(false);
+      if (engine.current === at && turn === turns.current) setRunning(false);
     }
   }, []);
   const runRef = useRef(run);

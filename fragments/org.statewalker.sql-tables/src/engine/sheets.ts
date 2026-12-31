@@ -8,8 +8,8 @@ export interface Sheet {
   name: string;
   /** The table's cells, `A3:F120`; absent when the tab is empty. */
   range?: string;
-  /** Whether its first row are the names of its columns. */
-  header: boolean;
+  /** Whether its first row are the names of its columns; absent where that is not known. */
+  header?: boolean;
   /** How many of its cells are formulas saved without their results, which read as empty. */
   unsaved: number;
 }
@@ -36,9 +36,8 @@ const lettersOf = (n: number): string =>
 
 interface Row {
   at: number;
-  /** The columns that hold something, in order, and which of them a text. */
-  filled: number[];
-  texts: number;
+  /** The columns that hold something, in order. A year may name a column, as a text does. */
+  filled: { column: number; kind: "text" | "year" | "other" }[];
 }
 
 /** How many rows are looked at to find the table's first. */
@@ -62,6 +61,9 @@ function unsavedOf(cells: string): number {
 class Rows {
   first: Row[] = [];
   last = 0;
+  /** The first and the last column that hold something below the rows of `first`. */
+  left = Number.POSITIVE_INFINITY;
+  right = 0;
   unsaved = 0;
   #rest = "";
   #at = 0;
@@ -77,49 +79,81 @@ class Rows {
       this.unsaved += unsavedOf(cells);
       if (!/<(?:\w+:)?(v|t)[\s>]/.test(cells)) continue;
       this.last = this.#at;
-      if (this.first.length < LOOKED) this.first.push(rowOf(this.#at, cells));
+      const row = rowOf(this.#at, cells);
+      if (this.first.length < LOOKED) this.first.push(row);
+      else if (row.filled.length) {
+        this.left = Math.min(this.left, row.filled[0]?.column as number);
+        this.right = Math.max(this.right, row.filled.at(-1)?.column as number);
+      }
     }
     this.#rest = text.slice(end);
   }
 }
 
 function rowOf(at: number, cells: string): Row {
-  const filled: number[] = [];
-  let texts = 0;
+  const filled: Row["filled"] = [];
   let column = 0;
   CELL.lastIndex = 0;
   for (let m = CELL.exec(cells); m; m = CELL.exec(cells)) {
     const place = /^[A-Z]+/.exec(attribute(m[1] ?? "", "r") ?? "")?.[0];
     column = place ? columnOf(place) : column + 1;
     if (!/<(?:\w+:)?(?:v|t)(?:\s[^>]*)?>[^<]/.test(m[2] ?? "")) continue;
-    filled.push(column);
-    if (/^(s|str|inlineStr)$/.test(attribute(m[1] ?? "", "t") ?? "")) texts++;
+    const text = /^(s|str|inlineStr)$/.test(attribute(m[1] ?? "", "t") ?? "");
+    const year = /<(?:\w+:)?v>(?:19|20)\d\d</.test(m[2] ?? "");
+    filled.push({ column, kind: text ? "text" : year ? "year" : "other" });
   }
-  return { at, filled, texts };
+  return { at, filled };
+}
+
+/** Whether `rows` start with the names of their columns: words, some of them years perhaps
+ * ("Item, 2025, 2026"), above a row that is not of the same kind. */
+function named([names, next]: readonly Row[]): boolean {
+  if (!names || !next) return false;
+  const how = (row: Row, kind: string) => row.filled.filter((c) => c.kind === kind).length;
+  const [texts, years] = [how(names, "text"), how(names, "year")];
+  if (!years) return texts > names.filled.length / 2;
+  const alike = how(next, "text") === texts && how(next, "year") === years;
+  return texts > 0 && texts + years > names.filled.length / 2 && !alike;
 }
 
 /** The table among a tab's rows: it starts at the first row nearly as wide as the widest (a title, a
- * date and a note above it fill a cell or two). */
-export function tableAt({
-  first,
-  last,
-}: Pick<Rows, "first" | "last">): Omit<Sheet, "name" | "unsaved"> {
+ * date and a note above it fill a cell or two). `range` says its cells instead. */
+export function tableAt(
+  { first, last, left, right }: Pick<Rows, "first" | "last" | "left" | "right">,
+  range?: string,
+): Omit<Sheet, "name" | "unsaved"> {
   const rows = first.filter((r) => r.filled.length);
+  const given = /([A-Z]+)(\d+):([A-Z]+)\d+/.exec(range?.replaceAll("$", "").toUpperCase() ?? "");
+  if (range && given) {
+    const [from, to] = [columnOf(given[1] as string), columnOf(given[3] as string)];
+    const inside = rows
+      .filter((r) => r.at >= Number(given[2]))
+      .map((r) => ({
+        at: r.at,
+        filled: r.filled.filter((c) => c.column >= from && c.column <= to),
+      }))
+      .filter((r) => r.filled.length);
+    // further down than was looked at: DuckDB finds out
+    if (!inside.length) return { range: given[0] };
+    return { range: given[0], header: inside[0]?.at === Number(given[2]) && named(inside) };
+  }
   const widest = Math.max(0, ...rows.map((r) => r.filled.length));
   const start = rows.find((r) => r.filled.length >= Math.max(1, Math.ceil(widest * 0.6)));
-  if (!start) return { header: false };
+  if (!start) return {};
   const from = rows.slice(rows.indexOf(start));
-  const left = Math.min(...from.map((r) => r.filled[0] as number));
-  const right = Math.max(...from.map((r) => r.filled.at(-1) as number));
+  const first_ = Math.min(left, ...from.map((r) => r.filled[0]?.column as number));
+  const last_ = Math.max(right, ...from.map((r) => r.filled.at(-1)?.column as number));
   return {
-    range: `${lettersOf(left)}${start.at}:${lettersOf(right)}${Math.max(last, start.at)}`,
-    // names, one of them a year perhaps
-    header: from.length > 1 && start.texts > start.filled.length / 2,
+    range: `${lettersOf(first_)}${start.at}:${lettersOf(last_)}${Math.max(last, start.at)}`,
+    header: named(from),
   };
 }
 
-/** The tabs of the file, in its order. */
-export async function sheetsOf(file: Uint8Array): Promise<Sheet[]> {
+/** The tabs of the file, in its order; the cells of a tab's table as `ranges` say, where they do. */
+export async function sheetsOf(
+  file: Uint8Array,
+  ranges: Readonly<Record<string, string>> = {},
+): Promise<Sheet[]> {
   const small = unzipSync(file, {
     filter: ({ name }) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels)$/.test(name),
   });
@@ -154,5 +188,5 @@ export async function sheetsOf(file: Uint8Array): Promise<Sheet[]> {
   }
   return tabs
     .filter((t) => /worksheets\//.test(t.path))
-    .map(({ name, rows }) => ({ name, unsaved: rows.unsaved, ...tableAt(rows) }));
+    .map(({ name, rows }) => ({ name, unsaved: rows.unsaved, ...tableAt(rows, ranges[name]) }));
 }
