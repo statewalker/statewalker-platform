@@ -3,8 +3,18 @@
 // page's member: a document they may not read is not named to them.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { openFile, useModel, useViewState } from "@statewalker/core.shell.browser";
-import { Button, Icon, Input, ScrollArea, Textarea } from "@statewalker/core.ui.view-shadcn";
+import {
+  type Dropped,
+  droppedFiles,
+  openFile,
+  useDrop,
+  useModel,
+  useViewState,
+} from "@statewalker/core.shell.browser";
+import { Button, cn, Icon, Input, ScrollArea, Textarea } from "@statewalker/core.ui.view-shadcn";
+import { AddPage, AddText } from "@statewalker/fragment.web-pages/api";
+import { sendFiles } from "@statewalker/system.explorer/drop-files";
+import { type FileAction, FileActionsFor } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -16,6 +26,7 @@ import {
   ListCollections,
   ListDocuments,
   MakeCollection,
+  OwnFolder,
 } from "../src/api.js";
 
 type Labels = Record<string, string>;
@@ -236,6 +247,44 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     setDraft(null);
     reload();
   };
+  const [adding, setAdding] = useState(false);
+  const [refused, setRefused] = useState("");
+  /** Runs `add` with the collection's own folder, and shows what it takes then. */
+  const add = async (into: (folder: string) => Promise<unknown>) => {
+    setAdding(true);
+    setRefused("");
+    try {
+      const own = (await run?.(OwnFolder.id, { collection })) as { folder: string } | undefined;
+      if (own) await into(own.folder);
+    } catch (e) {
+      setRefused(messageOf(e));
+    } finally {
+      setAdding(false);
+      reload();
+    }
+  };
+  const send = (files: Dropped) =>
+    add((folder) =>
+      sendFiles(files, folder, (count) =>
+        String(labels.sending ?? "").replace("{count}", String(count)),
+      ),
+    );
+  const { over, props: dropped } = useDrop(
+    { client, surfaceId },
+    collection || undefined,
+    (files) => {
+      const read = droppedFiles(files); // now, in the drop
+      void read.then(send, (e) => setRefused(messageOf(e)));
+    },
+    true,
+  );
+  const chooser = useRef<HTMLInputElement>(null);
+  // what other fragments add to a folder: a web page, a pasted text
+  const offered = useAnswer<{ actions: FileAction[] }>(
+    FileActionsFor.id,
+    { uris: [collection.replace(/\/[^/]*$/, "")] },
+    0,
+  ).answer?.actions.filter(({ command }) => command === AddPage.id || command === AddText.id);
   if (!answer)
     return failed ? (
       <Alert>{failed}</Alert>
@@ -244,7 +293,10 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     );
   const { title, files } = answer.collection;
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      className={cn("flex min-h-full flex-col gap-3 rounded-md", over && "bg-accent")}
+      {...dropped}
+    >
       {draft ? (
         <Form
           draft={draft}
@@ -277,7 +329,44 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
           </div>
         </div>
       )}
-      <Alert>{failed}</Alert>
+      <div className="flex flex-wrap items-center gap-1">
+        <input
+          ref={chooser}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])].map((file) => ({ path: file.name, file }));
+            e.target.value = "";
+            if (files.length) void send({ files, folders: [] });
+          }}
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={adding}
+          onClick={() => chooser.current?.click()}
+        >
+          <Icon name="upload" plain />
+          {labels.addFiles}
+        </Button>
+        {offered?.map(({ command, title, icon }) => (
+          <Button
+            key={command}
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={adding}
+            onClick={() => void add((folder) => Promise.resolve(run?.(command, { folder })))}
+          >
+            {icon && <Icon name={icon} plain />}
+            {title}
+          </Button>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground">{labels.drop}</p>
+      <Alert>{refused || failed}</Alert>
       <p className="text-sm text-muted-foreground">
         {answer.documents.length
           ? labels.documents?.replace("{count}", String(answer.documents.length))

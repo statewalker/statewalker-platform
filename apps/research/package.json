@@ -38,6 +38,7 @@
     "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/fragment.reports": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
+    "@statewalker/fragment.web-pages": "workspace:^",
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",

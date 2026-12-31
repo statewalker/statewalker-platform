@@ -92,6 +92,9 @@ export const views = () => [
         : 0;
       object.data.labels = {
         ...(await formLabels(ctx)),
+        addFiles: await ctx.t("view.addFiles", "Add files"),
+        drop: await ctx.t("view.drop", "Files dropped here go to the collection's own folder."),
+        sending: await ctx.t("view.sending", "Uploading {count} files…"),
         edit: await ctx.t("view.edit", "Change"),
         again: await ctx.t("view.again", "Refresh"),
         loading: await ctx.t("view.loading", "Loading…"),
