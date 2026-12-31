@@ -381,7 +381,13 @@ export const UndoRun = command("undo-run", {
   }),
   errors: {
     "unknown-run": unknownRun,
-    "nothing-to-undo": s.object({}, { description: "These files are as they were before" }),
+    "nothing-to-undo": s.object(
+      {},
+      {
+        description:
+          "Nothing was put back: these files are as they were before, or something else stands in their place",
+      },
+    ),
   },
 });
 /** Opens what a turn changed in one of its files: before it and after it, side by side. */
@@ -597,7 +603,8 @@ export interface DraftsApi {
   lately(user: string): Promise<DecidedChange[]>;
   /** The entries of one conversation, or of all; without their bytes. */
   entries(user: string, thread?: string): Promise<DraftEntry[]>;
-  content(user: string, thread: string, path: string): Promise<Uint8Array | null>;
+  /** A file's bytes; with `at`, only those kept then: none when the agent changed it since. */
+  content(user: string, thread: string, path: string, at?: number): Promise<Uint8Array | null>;
   /** Keeps an entry in place of the one at its path; false when the draft would be too large. */
   put(user: string, entry: DraftEntry, content?: Uint8Array): Promise<boolean>;
   /** Forgets entries: nothing waits there any more. */
@@ -797,13 +804,62 @@ export interface AllowedCallsApi {
 }
 export const AllowedCalls = adapter<AllowedCallsApi>("allowed-calls");
 
+/** What an agent reads before a kind of work, and only then: it is told the name and the
+ * description of each at every turn, and reads the text with `ReadSkill`. */
+export interface AgentSkill {
+  /** Lower-case words joined by "-"; one of a name in an application. */
+  name: string;
+  /** One line: what it is for, and when to use it. */
+  description: string;
+  /** Markdown. */
+  text: string;
+}
+
+/** The longest text of a skill, in letters: a longer one is read as the file it is. */
+export const MAX_SKILL = 50_000;
+
+/** Reads a skill: one a fragment gives (`AgentPluginApi.skills`), or one of a project's own
+ * (`.agents/skills/<name>/SKILL.md`), as its caller's agent may read it. */
+export const ReadSkill = command("read-skill", {
+  title: "Read a Skill",
+  description:
+    "Reads a skill: how some kind of work is done here. To be read before you begin work that its line fits.",
+  categories: ["Commands"],
+  tags: ["commands.inspect"],
+  keywords: ["guide", "how", "instructions", "learn", "procedure"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {
+    skill: s.string({
+      description:
+        "Its name, as you were told; for a project's own, its file's URI (<project>/.agents/skills/<name>/SKILL.md)",
+    }),
+  },
+  output: s.object({
+    skill: s.string({ description: "Its name" }),
+    text: s.string({ description: "Markdown" }),
+    partial: s.optional(
+      s.boolean({ description: "Only its beginning: read the file for the rest" }),
+    ),
+    files: s.optional(
+      s.array(s.string(), { description: "What lies beside it, that its text may name (URIs)" }),
+    ),
+  }),
+  errors: {
+    "no-skill": s.object(
+      { skill: s.string(), known: s.string() },
+      { description: 'No skill "{skill}". There are: {known}' },
+    ),
+  },
+});
+
 /** An agent plugin a fragment carries (A6): instructions every session gets (as a function, those
  * for the turns of `thread`, `RunTurn`'s: none for the others), the ids of the commands those tell it
- * to call (each a tool of its own, even where the agent finds the others: tools.ts), the skills it
- * names. A fragment provides one on the workspace; it joins while the fragment is installed. */
+ * to call (each a tool of its own, even where the agent finds the others: tools.ts), and skills: what
+ * it needs for some work only, which costs a line at every turn and not its text. A fragment provides one on the workspace; it joins while the fragment is installed. */
 export interface AgentPluginApi {
   name: string;
-  instructions:
+  instructions?:
     | string
     | ((turn: {
         thread?: string;
@@ -812,8 +868,7 @@ export interface AgentPluginApi {
         caller?: string;
       }) => string | undefined | Promise<string | undefined>);
   tools?: string[];
-  skills?: string[];
-  agents?: string[];
+  skills?: AgentSkill[];
 }
 export const AgentPlugin = adapter<AgentPluginApi>("plugin");
 
@@ -823,7 +878,8 @@ export const AgentPlugin = adapter<AgentPluginApi>("plugin");
  * fragment takes a checkpoint there. A hook that throws stops the turn's calls; the turn says
  * why.
  *
- * What `before` answers, if anything, is called once the turn has ended: it tells the files the turn
+ * What `before` answers, if anything, is called once the turn has ended, or failed (and nothing is
+ * told then): it tells the files the turn
  * changed, as far as the turn's `caller` may write them. A hook that tells them has `undo` too, and
  * may have `show`. */
 export interface AgentRunHook {

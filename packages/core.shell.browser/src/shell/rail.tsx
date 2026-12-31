@@ -67,7 +67,7 @@ const Button = ({ button }: { button: RailButton }) => (
       aria-label={button.title}
       aria-pressed={button.pressed}
       className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none",
+        "flex size-9 shrink-0 items-center justify-center rounded-row text-muted-foreground outline-none",
         "hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
         button.pressed && "bg-selected text-primary hover:bg-selected hover:text-primary",
       )}
@@ -99,7 +99,7 @@ export const Rail = ({
 }): ReactNode => (
   <nav
     aria-label={label}
-    className="flex w-11 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-e bg-sidebar py-1 [scrollbar-width:none]"
+    className="sw-bar flex w-11 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-e py-1 [scrollbar-width:none]"
   >
     {views.map((button) => (
       <Button key={button.id} button={button} />

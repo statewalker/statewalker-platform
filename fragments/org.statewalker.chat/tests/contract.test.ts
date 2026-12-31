@@ -67,7 +67,7 @@ test("its menu items and key", () => {
       "messages-square",
       undefined,
     ],
-    ["view", "Changes to Review", api.ShowReviews.id, "assistant", "list-checks", undefined],
+    ["view", "Changes to Review", api.ShowReviews.id, "assistant", "shield-check", undefined],
     ["view", "Chats", api.ShowSessions.id, "assistant", "messages-square", undefined],
   ]);
 });

@@ -248,7 +248,7 @@ export const views = () => [
   viewType({
     type: REVIEWS_TYPE,
     title: "Changes to Review",
-    icon: "list-checks",
+    icon: "shield-check",
     on: [ChatsChanged, WaitingChanged],
     data: ["groups", "lately", "labels"],
     async load(object, ctx) {

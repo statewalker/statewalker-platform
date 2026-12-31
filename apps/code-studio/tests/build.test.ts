@@ -26,7 +26,7 @@ test("builds the Worker for each host and the page", { timeout: 240_000 }, async
     expect(existsSync(join(root, file)), file).toBe(true);
   // the Worker exports the Durable Object classes wrangler.jsonc binds
   const worker = readFileSync(join(root, "workerd/worker-node.js"), "utf8");
-  for (const name of ["AppRuntimeDO", "FragmentDO", "ProfileDO", "ArchiveStoreDO"])
+  for (const name of ["AppRuntimeDO", "FragmentDO", "ProfileDO", "ArchiveStoreDO", "AddressesDO"])
     expect(worker).toContain(name);
   // the app runtime's code, which it loads by itself, holds no server part: TypeScript is one's
   expect(statSync(join(root, "workerd/runtime-release.json")).size).toBeLessThan(8_000_000);

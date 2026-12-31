@@ -150,10 +150,15 @@ const methods = {
       ...(r.failed === null ? {} : { failed: String(r.failed) }),
     }));
   },
-  content: (ctx, user: string, thread: string, path: string): Uint8Array | null => {
+  content: (ctx, user: string, thread: string, path: string, kept?: number): Uint8Array | null => {
     const sql = drafts(ctx);
-    const [row] = sql(`SELECT size FROM draft WHERE ${AT} AND kind = 'file'`, user, thread, path);
-    if (!row) return null;
+    const [row] = sql(
+      `SELECT size, at FROM draft WHERE ${AT} AND kind = 'file'`,
+      user,
+      thread,
+      path,
+    );
+    if (!row || (kept !== undefined && Number(row.at) !== kept)) return null;
     const bytes = new Uint8Array(Number(row.size));
     let at = 0;
     for (const r of sql(
@@ -169,8 +174,11 @@ const methods = {
     return at === bytes.length ? bytes : null;
   },
   put: (ctx, user: string, entry: DraftEntry, content?: Uint8Array): boolean => {
-    const { thread, path, uri, kind, size, at, base, within, state } = entry;
+    const { thread, path, uri, kind, size, base, within, state } = entry;
     const sql = drafts(ctx);
+    // two versions of one file never have the same time: it is what tells them apart
+    const [before] = sql(`SELECT at FROM draft WHERE ${AT}`, user, thread, path);
+    const at = Math.max(entry.at, before ? Number(before.at) + 1 : 0);
     const [kept] = sql(
       `SELECT count(*) AS n, coalesce(sum(size), 0) AS size FROM draft
        WHERE user = ? AND thread = ? AND path <> ? AND state = 'waiting'`,

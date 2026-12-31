@@ -13,3 +13,6 @@ apps/*/shipped/
 
 # research measurements (packages/*/tests/*.measure.ts)
 .measure/
+
+# DuckDB as every host runs it, made by the package's build (fragments/org.statewalker.sql-tables/scripts)
+fragments/org.statewalker.sql-tables/src/generated*/

@@ -33,7 +33,7 @@ import {
   type WriteParams,
 } from "./api.js";
 import { commands } from "./commands.js";
-import { INSTRUCTIONS, TOOLS } from "./guide.js";
+import { INSTRUCTIONS, SKILL, TOOLS } from "./guide.js";
 import { sitesHelp } from "./help.js";
 import { fileActions, fileStatus } from "./info.js";
 import type { server } from "./server.js";
@@ -46,8 +46,8 @@ export default defineFragment({
   requires: [L10n, Model, Products, ProjectFiles, Views, Workbench],
   steps: {
     begin: ({ workspace, job }, params: WriteParams) => sitesOf(workspace).begin(job.id, params),
-    work: ({ workspace, job, caller }, params: WriteParams) =>
-      sitesOf(workspace).work(job.id, params, caller, job.starter),
+    work: ({ workspace, runtime, job, caller }, params: WriteParams) =>
+      sitesOf(workspace).work(job.id, params, caller, job.starter, runtime),
     finish: ({ workspace, job }, params: WriteParams & { error?: string }) =>
       sitesOf(workspace).finish(job.id, params),
   },
@@ -67,7 +67,7 @@ export default defineFragment({
     // where agents work: how they keep a wiki
     provide(AgentPlugin, {
       level: "workspace",
-      create: () => ({ name: "sites", instructions: INSTRUCTIONS, tools: TOOLS }),
+      create: () => ({ name: "sites", instructions: INSTRUCTIONS, tools: TOOLS, skills: [SKILL] }),
     }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => sitesHelp }) }),
     fileStatus(),

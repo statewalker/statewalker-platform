@@ -36,6 +36,7 @@ import {
   mint,
   registry,
   sessionKey,
+  tellMode,
   workspaceOf,
 } from "./host.js";
 import type { HarnessAnswer, HarnessApi, HarnessCall } from "./server.js";
@@ -431,13 +432,11 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     await settle(member.user, granted.token, own);
     const why = await server.refusal(limit);
     if (why) throw unavailable(why);
-    if (host?.mode)
-      await ok({
-        method: "PUT",
-        path: "/v1/me/mode",
-        token: granted.token,
-        body: { mode: host.mode },
-      });
+    const mode = host?.mode;
+    if (mode)
+      await tellMode(granted.ws, mode, () =>
+        ok({ method: "PUT", path: "/v1/me/mode", token: granted.token, body: { mode } }),
+      );
     return {
       ...granted,
       model: model.model,

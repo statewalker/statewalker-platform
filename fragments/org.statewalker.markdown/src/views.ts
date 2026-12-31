@@ -27,7 +27,12 @@ import {
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef, ViewSlot } from "@statewalker/core.sdk/views";
-import { BELOW_FILE, BuiltPage, FileContent } from "@statewalker/system.files/api";
+import {
+  BELOW_FILE,
+  BuiltPage,
+  FileContent,
+  MARKDOWN_EDITOR_SETTING,
+} from "@statewalker/system.files/api";
 import { baseMayMove, newBase } from "@statewalker/system.files/baseline";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import {
@@ -155,6 +160,10 @@ export const views = () => [
         ...(page && { page }),
         shows: page ? "yes" : "",
         rich: registry.has(RICH_TEXT) ? RICH_TEXT : "",
+        first:
+          (await ctx.workspace.require(Settings).get(MARKDOWN_EDITOR_SETTING)) === EDITOR
+            ? "yes"
+            : "",
         base: newBase(),
         // the rich-text editor's setting: whether a note's cells run as it opens
         cells: (await ctx.setting(RUN_CELLS)) === true ? "run" : "ask",
@@ -188,6 +197,7 @@ export const views = () => [
         cells: bind("/options/cells"),
         page: bind("/options/shows"),
         rich: bind("/options/rich"),
+        first: bind("/options/first"),
       },
       text("status", bind("/status"), "caption"),
       slot("below", BELOW_FILE),

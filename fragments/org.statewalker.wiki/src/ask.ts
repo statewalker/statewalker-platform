@@ -10,6 +10,7 @@
 import { type Ctx, fail } from "@statewalker/core.sdk";
 import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
 import { type Answer, Ask, type Citation, ID, type SearchResult } from "./api.js";
+import { type Collected, collected, findIn, howMany } from "./collected.js";
 import { find, wikisFor } from "./find.js";
 import { parseCitations } from "./index-core.js";
 import { statsOf } from "./indexer.js";
@@ -81,14 +82,13 @@ function searchesOf(calls: ModelStepAnswer["toolCalls"], made: ReadonlySet<strin
 /** What several searches found, the best of each first, without the texts found before: a long section
  * found again gives another part of itself, where the new words are. */
 async function more(
-  ctx: Ctx,
   words: readonly string[],
-  wiki: string | undefined,
+  search: (words: string, limit: number, size: number) => Promise<Source[]>,
   before: readonly Source[],
 ): Promise<Source[]> {
   const limit = Math.ceil(SOURCES / words.length);
   const size = Math.floor(SOURCES_SIZE / words.length);
-  const lists = await Promise.all(words.map((w) => find(ctx, w, wiki, limit, size)));
+  const lists = await Promise.all(words.map((w) => search(w, limit, size)));
   const found: Source[] = [];
   for (let i = 0; i < limit; i++)
     for (const s of lists.flatMap((list) => list[i] ?? [])) {
@@ -120,35 +120,43 @@ export function verify(
   return { text: cleaned, citations: [...kept.values()] };
 }
 
-/** Answers `question`; `tell` is told each step. */
+/** Answers `question` from one wiki, from a collection, or from all wikis; `tell` is told each step. */
 export async function ask(
   ctx: Ctx,
   question: string,
-  wiki?: string,
+  { wiki, collection }: { wiki?: string | undefined; collection?: string | undefined } = {},
   tell: (step: AskStep) => void = () => {},
 ): Promise<Answer> {
   const asked = question.trim();
   if (!asked) fail(Ask, "no-question", {});
+  const held: Collected | undefined = collection ? await collected(ctx, collection) : undefined;
+  const search = (words: string, limit: number, size: number) =>
+    held ? findIn(ctx, held, words, limit, size) : find(ctx, words, wiki, limit, size);
   tell({ step: "search", search: 1, words: [asked] });
-  let found = await find(ctx, asked, wiki, SOURCES, SOURCES_SIZE);
+  let found = await search(asked, SOURCES, SOURCES_SIZE);
   // after the search, which brings the index up to date
-  const stats = await statsOf(ctx, await wikisFor(ctx, wiki));
-  const unread = stats.reduce((n, w) => n + w.unread, 0);
+  const { documents, unread } = held
+    ? await howMany(ctx, held)
+    : (await statsOf(ctx, await wikisFor(ctx, wiki))).reduce(
+        (all, w) => ({ documents: all.documents + w.documents, unread: all.unread + w.unread }),
+        { documents: 0, unread: 0 },
+      );
   const base = {
     question: asked,
-    ...(wiki ? { wiki } : {}),
+    ...(held ? { collection: held.uri } : wiki ? { wiki } : {}),
     ...(unread ? { unread } : {}),
     at: Date.now(),
   };
   const nothing = async (): Promise<Answer> => ({
     ...base,
-    text: await ctx.t("ask.nothing", "Nothing in the wikis matches this question."),
+    text: held
+      ? await ctx.t("ask.nothingHere", "Nothing in the collection matches this question.")
+      : await ctx.t("ask.nothing", "Nothing in the wikis matches this question."),
     citations: [],
     mode: "extractive",
   });
   // no document at all: no other words would find one
-  const some = stats.some((w) => w.documents > 0);
-  const model = some ? await provider(ctx) : undefined;
+  const model = documents ? await provider(ctx) : undefined;
   if (!model) {
     if (!found.length) return nothing();
     const quoted = found.slice(0, QUOTED);
@@ -160,9 +168,9 @@ export async function ask(
   }
   const caller = ctx.caller ? (ctx.runtime.principal().user ?? "") : "";
   const made = new Set([asked]);
-  for (let search = 1; ; search++) {
-    const last = search >= SEARCHES;
-    tell({ step: "read", search, sections: found.length });
+  for (let time = 1; ; time++) {
+    const last = time >= SEARCHES;
+    tell({ step: "read", search: time, sections: found.length });
     const system = [
       INSTRUCTIONS,
       last ? SAY_SO : SEARCH_AGAIN,
@@ -190,12 +198,12 @@ export async function ask(
     }
     if (words.length) {
       for (const w of words) made.add(w);
-      tell({ step: "search", search: search + 1, words });
-      const added = await more(ctx, words, wiki, found);
+      tell({ step: "search", search: time + 1, words });
+      const added = await more(words, search, found);
       found = [...found, ...added];
       if (added.length) continue;
     }
     // nothing more is there: it answers from what it has
-    search = SEARCHES - 1;
+    time = SEARCHES - 1;
   }
 }

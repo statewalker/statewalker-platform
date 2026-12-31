@@ -4,12 +4,16 @@
 
 import { type AnyFragment, command, defineFragment } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
-import { AgentPlugin } from "@statewalker/fragment.assistant/api";
+import {
+  AgentPlugin,
+  type AgentPluginApi,
+  type AgentSkill,
+} from "@statewalker/fragment.assistant/api";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { ReadFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { ID, ReadGuide } from "../src/api.js";
-import { EXAMPLE, EXAMPLE_DATA, INSTRUCTIONS } from "../src/guide.js";
+import { ID } from "../src/api.js";
+import { EXAMPLE, EXAMPLE_DATA, SKILL } from "../src/guide.js";
 import { start } from "./app.js";
 
 const RAIN = "resource://w/rain";
@@ -17,7 +21,7 @@ const RAIN = "resource://w/rain";
 const Told = declare("test.probe").command("told", {
   title: "Told",
   input: {},
-  output: s.object({ told: s.array(s.string()) }),
+  output: s.object({ told: s.array(s.json<AgentSkill>({ type: "object" })) }),
 });
 const probe: AnyFragment = defineFragment({
   id: "test.probe",
@@ -25,17 +29,16 @@ const probe: AnyFragment = defineFragment({
     command(Told, async ({ workspace }) => ({
       told: workspace.registry
         .match(workspace, AgentPlugin.id)
-        .map((p) => String((p.create(workspace) as { instructions: unknown }).instructions)),
+        .flatMap((p) => (p.create(workspace) as AgentPluginApi).skills ?? []),
     })),
   ],
 });
 
-test("an agent is told of the guide, and reads it", async () => {
+test("the guide is a skill of the agents", async () => {
   const app = await start(["w"], [probe]);
-  expect((await app.ok<{ told: string[] }>(app.alice, Told, {})).told).toEqual([INSTRUCTIONS]);
-  const { guide } = await app.ok<{ guide: string }>(app.agent, ReadGuide, {});
-  expect(guide).toContain(EXAMPLE);
-  expect(guide).toContain(EXAMPLE_DATA);
+  expect((await app.ok<{ told: AgentSkill[] }>(app.alice, Told, {})).told).toEqual([SKILL]);
+  expect(SKILL.text).toContain(EXAMPLE);
+  expect(SKILL.text).toContain(EXAMPLE_DATA);
 });
 
 test("the guide's example builds, and its cells read each other", async () => {

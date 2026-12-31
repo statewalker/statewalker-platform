@@ -419,3 +419,16 @@ test("a file somebody saves while the checkpoint is made is not replaced", async
   expect(await text("a.md")).toBe("mine");
   expect(await waiting()).toMatchObject([{ uri: at("a.md") }]);
 });
+
+test("what the agent writes while the checkpoint is made is not written: it was not looked at", async () => {
+  const { run, text, write, waiting, accept, during } = await setUp();
+  await write("a.md", "one");
+  await run(Turn, { write: { "a.md": "looked at" } });
+  during(() => run(Turn, { write: { "a.md": "not looked at" } }));
+  expect((await accept(["a.md"])).files).toMatchObject([
+    { failed: expect.stringContaining("changed it again") },
+  ]);
+  expect(await text("a.md")).toBe("one");
+  await accept(["a.md"]);
+  expect([await text("a.md"), await waiting()]).toEqual(["not looked at", []]);
+});

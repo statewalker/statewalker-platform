@@ -528,7 +528,9 @@ const fixShot = async (page: Page) => {
     run("system.files/write", { uri: `${folder}/${path}`, text });
   const check = () => run("org.statewalker.developer/check", { project: "rain" });
   // the example of the guide that agents read, out of the guide
-  const { guide } = await run("org.statewalker.build-notebooks/guide");
+  const { text: guide } = await run("org.statewalker.assistant/read-skill", {
+    skill: "notebooks",
+  });
   const [EXAMPLE = "", EXAMPLE_DATA = ""] = [...guide.matchAll(/~~~~\w+\n([\s\S]*?)~~~~/g)].map(
     (m) => m[1],
   );
@@ -800,7 +802,7 @@ else if (command === "browser" || command === "node") {
         await page.waitForTimeout(1000);
       },
     },
-    // a site of notebooks: its text in the Markdown editor, its page with the cells run (they load
+    // a site of notebooks: its text in the editor, its page with the cells run (they load
     // notebook-kit's runtime from its CDN)
     { name: "7-notebooks", act: notebooksShot },
     // a build that fails, handed to the assistant: its chat with the message written

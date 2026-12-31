@@ -9,15 +9,17 @@ import { Workbench } from "@statewalker/system.workbench/api";
 import {
   DEPLOYMENTS_TYPE,
   Deploy,
+  type Deployment,
   DeploymentsChanged,
   deploymentsView,
   ExportDeployment,
   OpenDeployment,
   type Release,
   RemoveDeployment,
+  SetVisitors,
   UseRelease,
 } from "./api.js";
-import { list as deployments, whose } from "./deployments.js";
+import { addressesOf, list as deployments, linkOf, whose } from "./deployments.js";
 
 /** The earlier releases shown of each. */
 const SHOWN = 5;
@@ -41,6 +43,19 @@ function rightsOf(ctx: Ctx, user: string) {
   }
 }
 
+/** Where it is open and to whom; the link itself for an administrator. */
+async function whoOf(
+  ctx: Ctx,
+  uri: string,
+  { url, visitors }: NonNullable<Deployment["address"]>,
+  admin: boolean,
+): Promise<string> {
+  if (visitors === "everyone") return ctx.t("view.everyone", "Open to everyone: {url}", { url });
+  if (visitors === "nobody") return ctx.t("view.nobody", "Closed to visitors: {url}", { url });
+  const link = admin ? await linkOf(ctx.workspace, ctx.workspace.resource(uri).mount) : undefined;
+  return ctx.t("view.link", "Open to who has the link: {url}", { url: link ?? url });
+}
+
 const when = (at: number) => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 const row = (id: string): Component => ({
@@ -61,7 +76,7 @@ export const deploymentsType = viewType({
     const rights = rightsOf(ctx, String(params?.user ?? ""));
     const all = rights ? await deployments(ctx, (uri) => rights.may(uri) !== "hidden") : [];
     const { registry } = ctx.workspace;
-    const [open, scripts, again, exporting, remove, use, stable] = await Promise.all([
+    const [open, scripts, again, exporting, remove, use, stable, visitors] = await Promise.all([
       ctx.t("view.open", "Open"),
       ctx.t("view.scripts", "Scripts"),
       ctx.t("view.again", "Deploy again"),
@@ -69,7 +84,9 @@ export const deploymentsType = viewType({
       ctx.t("view.remove", "Remove"),
       ctx.t("view.use", "Use it"),
       ctx.t("view.stable", "stable"),
+      ctx.t("view.visitors", "Visitors…"),
     ]);
+    const opens = addressesOf(ctx.workspace) !== undefined;
     const line = async ({ id, at, by, commit, since, stable: kept }: Release) =>
       [
         await ctx.t("view.release", "Release {id}", { id }),
@@ -86,7 +103,7 @@ export const deploymentsType = viewType({
         .filter(Boolean)
         .join(" · ");
     data.deployments = await Promise.all(
-      all.map(async ({ name, uri, project, release, releases }) => {
+      all.map(async ({ name, uri, project, release, releases, address }) => {
         const writes = ["write", "admin"].includes(String(rights?.may(uri)));
         const button = (label: string, go: string, at = "") => ({ label, go, uri, at });
         const now = releases.find((r) => r.id === release);
@@ -100,9 +117,14 @@ export const deploymentsType = viewType({
             ...(registry.command(ShowScripts.id) ? [button(scripts, "scripts")] : []),
             ...(writes ? [button(again, "again", project)] : []),
             ...(rights?.level === "admin"
-              ? [button(exporting, "export"), button(remove, "remove")]
+              ? [
+                  ...(opens ? [button(visitors, "visitors")] : []),
+                  button(exporting, "export"),
+                  button(remove, "remove"),
+                ]
               : []),
           ],
+          address: address ? await whoOf(ctx, uri, address, rights?.level === "admin") : "",
           releases: await Promise.all(
             others.map(async (r) => ({
               text: await line(r),
@@ -118,12 +140,16 @@ export const deploymentsType = viewType({
           "view.none",
           "Nothing is deployed. Run, Deploy Project makes a release of the project you work in: its pages and scripts then run apart from it.",
         );
-    data.who = all.length
-      ? await ctx.t(
+    const who = opens
+      ? ctx.t(
+          "view.who-visits",
+          "The members of this workspace open these. Visitors… opens one to people with no account, at an address of its own. Export… writes one to run elsewhere.",
+        )
+      : ctx.t(
           "view.who",
           "The members of this workspace open these, and nobody else: they have no public address. Export… writes one to run elsewhere.",
-        )
-      : "";
+        );
+    data.who = all.length ? await who : "";
     data.status ??= "";
   },
   components: () => [
@@ -131,10 +157,11 @@ export const deploymentsType = viewType({
     text("none", bind("/none"), "caption"),
     text("who", bind("/who"), "caption"),
     list("deployments", "deployment", "/deployments"),
-    column("deployment", ["title", "detail", "from", "buttons", "releases"]),
+    column("deployment", ["title", "detail", "from", "address", "buttons", "releases"]),
     text("title", bind("title"), "h5"),
     text("detail", bind("detail"), "caption"),
     text("from", bind("from"), "caption"),
+    text("address", bind("address"), "caption"),
     row("buttons"),
     list("releases", "release", "releases"),
     column("release", ["release.text", "release.buttons"]),
@@ -156,6 +183,8 @@ export const deploymentsType = viewType({
             return ctx.command(UseRelease).settle({ deployment, release: at });
           case "export":
             return ctx.command(ExportDeployment).settle({ deployment });
+          case "visitors":
+            return ctx.command(SetVisitors).settle({ deployment });
           case "remove":
             return ctx.command(RemoveDeployment).settle({ deployment });
           default:

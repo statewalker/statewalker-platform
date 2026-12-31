@@ -37,7 +37,7 @@ export interface DraftOptions {
   /** Where the entries are kept, for one member and one conversation. */
   kept: {
     entries(): Promise<DraftEntry[]>;
-    content(path: string): Promise<Uint8Array | null>;
+    content(path: string, at?: number): Promise<Uint8Array | null>;
     put(entry: Omit<DraftEntry, "thread" | "uri">, content?: Uint8Array): Promise<boolean>;
     drop(paths: string[]): Promise<void>;
   };
@@ -295,7 +295,7 @@ const keptOf = (scope: CommandScope, user: string, thread: string): DraftOptions
   const drafts = scope.workspace.requireFor(Drafts, scope.caller);
   return {
     entries: () => drafts.entries(user, thread),
-    content: (path) => drafts.content(user, thread, path),
+    content: (path, at) => drafts.content(user, thread, path, at),
     async put(entry, content) {
       const uri = placeOf(scope.workspace, entry.path)?.uri ?? "";
       const done = await drafts.put(user, { ...entry, thread, uri }, content);
@@ -355,6 +355,8 @@ export function chosenEntries(
 
 /** Why a file was not written: somebody changed it while the others were (review.ts words it). */
 export const CHANGED_NOW = "changed-now";
+/** Or the agent did: what it wrote now was not looked at. */
+export const AGAIN_NOW = "again-now";
 
 /** Accepted files, written where they belong. */
 export interface DraftWrites {
@@ -389,8 +391,9 @@ export function draftWrites(
     const { files, path } = reached(entry);
     if (entry.kind === "folder") return files.mkdir(path);
     if (entry.kind === "file") {
-      const content = await kept.content(entry.path);
-      if (!content) throw new Error(`${entry.path}: its text is no longer here`);
+      // the bytes that were accepted, and none the agent wrote since
+      const content = await kept.content(entry.path, entry.at);
+      if (!content) throw new Error(AGAIN_NOW);
       // where a folder was, once nothing is in it any more
       if ((await files.stats(path))?.kind === "directory") {
         for await (const _ of files.list(path))

@@ -131,8 +131,14 @@ test("installed, copied and restored: the same person asks the same question", {
   expect(answer.citations).toHaveLength(1);
 
   // what anybody may send leaves nothing behind: a name that nobody took, an address that is none
-  const stored = () => readdirSync(join(home, "data"), { recursive: true }).length;
+  // (the objects of ann's own fragments aside: one may still start, for the file just written)
+  const stored = () =>
+    readdirSync(join(home, "data"), { recursive: true })
+      .map(String)
+      .filter((file) => file.endsWith(".sqlite") && !file.startsWith("chat-FragmentDO/"))
+      .sort();
   const before = stored();
+  expect(before.some((file) => file.startsWith("chat-ProfileDO/"))).toBe(true);
   for (const [path, subject] of [
     ["sign-in", "nobody-0"],
     ["devices", "nobody-0"],
@@ -150,7 +156,7 @@ test("installed, copied and restored: the same person asks the same question", {
       await expect(
         at.post(`/auth/link/${path}`, { name: `nobody-${i}`, ticket: "x", ...more }),
       ).rejects.toThrow(/410/);
-  expect(stored()).toBe(before);
+  expect(stored()).toEqual(before);
 
   // a running server is neither copied nor started twice
   expect(() => server("backup", home, file)).toThrow(/in use/);

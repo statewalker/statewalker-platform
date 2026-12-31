@@ -30,6 +30,8 @@ export interface MarkdownEditorProps {
   page?: string;
   /** The editor that shows the same file as rich text, where there is one. */
   rich?: string;
+  /** "yes" when Markdown files open in this editor. */
+  first?: string;
 }
 
 /** The slot of the editor that holds the page a build makes of its note. */

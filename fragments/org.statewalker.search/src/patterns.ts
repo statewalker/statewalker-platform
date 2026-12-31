@@ -76,8 +76,8 @@ export function* linesOf(
 ): Generator<{ section: StoredSection; line?: number; text: string } | undefined> {
   let looked = 0;
   for (const section of sections) {
-    const { key, markdown, place } = section;
-    for (const [i, whole] of unfenced(key, markdown).split("\n").entries()) {
+    const { place } = section;
+    for (const [i, whole] of unfenced(section).split("\n").entries()) {
       const line = whole.slice(0, LINE_READ);
       looked += line.length ** 2;
       if (looked >= WITHOUT_PAUSE) {

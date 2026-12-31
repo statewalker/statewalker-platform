@@ -31,6 +31,15 @@ export function sectionIn(href: string): string | undefined {
   }
 }
 
+/** Where a link leads in a file: a section, or lines of it as "#L4-L9" names them. */
+export function placeAt(
+  section: string,
+): { section: string } | { startLine: number; endLine?: number } {
+  const [, from, to] = /^L(\d+)(?:-L?(\d+))?$/.exec(section) ?? [];
+  if (!from) return { section };
+  return { startLine: Number(from), ...(to && { endLine: Number(to) }) };
+}
+
 /** The path an address in the file `from` leads to, in the project whose address is `root`
  * ("resource://notes"); undefined when it leaves the project (the web),
  * or stays in the file (`#part`). */

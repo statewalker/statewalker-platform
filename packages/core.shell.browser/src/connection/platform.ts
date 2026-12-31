@@ -30,6 +30,7 @@ import type { ClientContext } from "@statewalker/core.sdk/client";
 import type { Closed } from "./link.js";
 import { narrower } from "./narrow.js";
 import { personAt, type SignedIn } from "./person.js";
+import { responseOf } from "./worker-answer.js";
 import { workerUrl } from "./worker-url.js";
 
 const params = new URLSearchParams(location.search);
@@ -65,13 +66,7 @@ function workerTransport() {
     worker.addEventListener("message", ({ data }) => {
       if (data.ready) resolve();
       if (data.failed) reject(new Error(data.failed));
-      if (data.id !== undefined)
-        pending.get(data.id)?.(
-          new Response(data.body, {
-            status: data.status,
-            headers: data.headers ?? (data.type ? { "content-type": data.type } : {}),
-          }),
-        );
+      if (data.id !== undefined) pending.get(data.id)?.(responseOf(data));
     });
   });
   const send: Send = async (path, { method, body, headers }) => {

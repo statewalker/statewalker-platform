@@ -2,6 +2,10 @@
 //   `node scripts/run.ts node|workerd|cellb|browser`  its fragments used together
 //            (scripts/scenario.ts); in the browser, then its page (scripts/page.ts): a new
 //            workspace's samples, each opened in its viewer
+//   `node scripts/run.ts views [write]`  every view and dialog of its menus, looked at on a desktop
+//            and a phone (scripts/views.ts)
+//   `node scripts/run.ts users [cellb|workerd]`  three users at once, each in an application of
+//            their own, everything named the same (scripts/users.ts)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/
@@ -13,9 +17,11 @@ import {
   runOnHost,
   serve,
 } from "@statewalker/devkit.app.node/hosts";
-import { app } from "./build.ts";
+import { app, root } from "./build.ts";
 import { pageChecks, SHOTS } from "./page.ts";
 import { kitchenSinkSteps } from "./scenario.ts";
+import { usersScenario } from "./users.ts";
+import { viewsRun } from "./views.ts";
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if ((HOSTS as readonly string[]).includes(command)) {
@@ -26,6 +32,19 @@ if ((HOSTS as readonly string[]).includes(command)) {
     if (run.page) await pageChecks(run.page);
   });
   console.log("\nOK: every step passed");
+} else if (command === "users") {
+  process.env.STATEWALKER_SCRIPTS = "on";
+  const host = process.argv[3] ?? "cellb";
+  if (host !== "cellb" && host !== "workerd") throw new Error(`Not on "${host}": cellb or workerd`);
+  await runOnHost(app, host, (run) => usersScenario(run, `${root}data/${host}`));
+  console.log("\nOK: every step passed");
 } else if (command === "serve") await serve(app, kind, Number(port));
-else if (command === "screenshots") await pageScreenshots(app, SHOTS);
-else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);
+else if (command === "views") {
+  await viewsRun(app, kind === "write");
+  // the local host's timers would keep the process
+  process.exit();
+} else if (command === "screenshots") await pageScreenshots(app, SHOTS);
+else
+  throw new Error(
+    `Unknown command "${command}": ${HOSTS.join(", ")}, users, views, serve or screenshots`,
+  );

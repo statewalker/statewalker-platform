@@ -8,7 +8,6 @@ import { OpenResource, ReadFile, Rename, WriteFile } from "@statewalker/system.f
 import {
   dialogsView,
   PageTabs,
-  SetSetting,
   ShowWorkbench,
   WORKBENCH_VIEW,
 } from "@statewalker/system.workbench/api";
@@ -20,7 +19,6 @@ type Json = any;
 
 const RT = "ann/files";
 const NOTE = "resource://notes/a.md";
-const RICH = "org.statewalker.portable-text/editor";
 
 async function start() {
   const h = localHost(catalog);
@@ -67,7 +65,6 @@ test("a file opens on the page that asked; on every page of its member when none
 test("a renamed file's tab is told where it went, before its old editor closes", async () => {
   const { run, token, page } = await start();
   const tab = await page("page-1");
-  await run(SetSetting, { key: "system.files/markdown-editor", value: RICH, scope: "workspace" });
   const { surfaceId } = await run(OpenResource, { uri: NOTE }, token);
   const { surfaceId: other } = await run(
     OpenResource,

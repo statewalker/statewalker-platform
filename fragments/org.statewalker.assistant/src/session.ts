@@ -36,8 +36,6 @@ import {
   AGENT,
   AgentCommands,
   type AgentCommandsApi,
-  AgentPlugin,
-  type AgentPluginApi,
   type AgentRunHook,
   AgentRunHooks,
   type AllowedCallsApi,
@@ -50,6 +48,7 @@ import {
   MAX_CALL,
   MAX_WAITING,
   OUTSIDE,
+  ReadSkill,
   type RunChanges,
   type SessionEvent,
   TurnStreams,
@@ -59,6 +58,7 @@ import {
 import { draftFiles } from "./drafts.js";
 import { type Outcomes, outcomes } from "./outcomes.js";
 import { shellCommands, shellInstructions } from "./shell.js";
+import { pluginsOf, skillsInstructions } from "./skills.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
 
 /** An adapter acting as `scope`'s caller, as a command's `ctx.get` reaches it: the runtime's
@@ -122,14 +122,6 @@ async function commandsReady({ workspace }: Turn): Promise<void> {
       }),
     ),
   );
-}
-
-/** The agent plugins the runtime's fragments carry (A6), with the fragment of each. */
-export function pluginsOf(scope: CommandScope): (AgentPluginApi & { source: string })[] {
-  const ws = scope.workspace;
-  return ws.registry
-    .match(ws, AgentPlugin.id)
-    .map((p) => ({ ...(p.create(ws) as AgentPluginApi), source: p.source }));
 }
 
 const STRICTNESS: Decision[] = ["allow", "review", "ask", "block"];
@@ -357,6 +349,11 @@ export async function changesOf(told: readonly Told[]): Promise<RunChanges | und
   return undefined;
 }
 
+/** Tells the hooks of a run that failed that it is over. */
+export async function overOf(told: readonly Told[]): Promise<void> {
+  for (const tell of told) await tell().catch(() => {});
+}
+
 /** The turn's progress, to the listeners of `stream` (`TurnStreams`) of the turn's own member;
  * nothing without one (another member's key included). */
 export function progressOf(scope: CommandScope, stream?: string) {
@@ -496,7 +493,11 @@ A command that opens a view, or an error "unavailable: no page", needs a page of
 /** What an outside agent (an MCP client) is told before its first call: how addresses, projects and
  * approvals work here, then the agent plugins' instructions. */
 export async function instructions(scope: CommandScope): Promise<string> {
-  return [OUTSIDE_AGENT, ...(await pluginInstructions(scope))].join("\n\n");
+  const [skills, plugins] = await Promise.all([
+    skillsInstructions(scope),
+    pluginInstructions(scope),
+  ]);
+  return [OUTSIDE_AGENT, ...(skills ? [skills] : []), ...plugins].join("\n\n");
 }
 
 /** What an agent is told of its files under Review. */
@@ -556,6 +557,8 @@ export function turnHost(
   modeNow(): Promise<string>;
   /** The turn's events once it ended, the last with the files it changed. */
   ended(events: SessionEvent[]): Promise<SessionEvent[]>;
+  /** The turn failed: the hooks are told that it is over. */
+  failed(): Promise<void>;
 } {
   /** The policy for a call of this turn. What waits for review is told in its conversation: a turn that
    * goes on from an approval alone does not say which one it is in, so it asks. */
@@ -579,15 +582,19 @@ export function turnHost(
   let decided: Promise<Outcomes> | undefined;
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   const plugins = () => pluginInstructions(scope, thread);
+  let known: Promise<string | undefined> | undefined;
+  /** What the agent is told of its skills, the same for the whole turn. */
+  const skills = () => {
+    known ??= skillsInstructions(scope);
+    return known;
+  };
   const offered = async () => {
     await commandsReady(scope);
     const choice = await use(scope, SettingsApi).get(`${ID}/${TOOLS}`);
-    return turnTools(
-      scope,
-      [...commands().values()],
-      choice === "all" ? "all" : "find",
-      pluginsOf(scope).flatMap((p) => p.tools ?? []),
-    );
+    return turnTools(scope, [...commands().values()], choice === "all" ? "all" : "find", [
+      ...((await skills()) ? [ReadSkill.id] : []),
+      ...pluginsOf(scope).flatMap((p) => p.tools ?? []),
+    ]);
   };
   const wrong = (c: Command, args: unknown) => {
     const errors = c.input ? validate(c.input, args) : [];
@@ -791,13 +798,18 @@ export function turnHost(
         throw e;
       });
     },
+    async failed() {
+      await overOf((await told?.catch(() => [])) ?? []);
+    },
     async ended(events) {
-      await (await decided)?.told();
       const last = events.at(-1);
-      if (last?.role === "agent" && isPlanning(scope))
+      if (last?.role === "agent" && isPlanning(scope)) {
+        await (await decided)?.told();
         return [...events.slice(0, -1), { ...last, plan: true }];
-      const changes = last && told && (await changesOf(await told));
-      return changes ? [...events.slice(0, -1), { ...last, changes }] : events;
+      }
+      const changes = told && (await changesOf(await told));
+      await (await decided)?.told();
+      return last && changes ? [...events.slice(0, -1), { ...last, changes }] : events;
     },
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
@@ -807,6 +819,7 @@ export function turnHost(
         isPlanning(scope) ? PLAN : "",
         finding,
         shell,
+        await skills(),
         ...(await plugins()),
         (await decided)?.text,
         (await isDrafting()) ? (isPlanning(scope) ? DRAFT_READ : DRAFTED) : "",

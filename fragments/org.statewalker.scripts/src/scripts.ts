@@ -1,7 +1,12 @@
 // The runtime half's gateway to a project's instance of the server part: as the caller for what a
 // person or an agent does (src/api.ts `Scripts`), as the runtime for the build (`Building`).
 
-import { adapterToken, type ProjectManifest } from "@statewalker/core.sdk";
+import {
+  adapterToken,
+  type ProjectManifest,
+  type VisitAnswer,
+  type VisitRequest,
+} from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
   type Connection,
@@ -15,6 +20,7 @@ import {
 } from "./api.js";
 import type { DataExport } from "./data.js";
 import type { Made, MadeProblem } from "./loaders.js";
+import type { Answering } from "./page.js";
 import type { BuildScripts } from "./pipeline.js";
 import type { Trigger } from "./schedules.js";
 
@@ -97,6 +103,8 @@ export interface BuildingApi {
   tables(uri: string): Promise<DataExport>;
   blobs(uri: string): Promise<string[]>;
   blob(uri: string, key: string): Promise<Uint8Array | null>;
+  /** The answer of the script `by.file` to a request. */
+  answer(uri: string, request: VisitRequest, by: Answering): Promise<VisitAnswer>;
   kept: ReleasesApi["kept"];
   /** The names of what is in the vault. */
   secrets(uri: string): Promise<string[]>;
