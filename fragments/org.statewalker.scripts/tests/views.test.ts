@@ -3,10 +3,11 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
+import { WriteFile } from "@statewalker/system.files/api";
 import { dialogsView } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { RunFile, ShowData, ShowScripts } from "../src/api.js";
-import { SITE, start } from "./app.js";
+import { ID, RunFile, ShowAccess, ShowData, ShowScripts } from "../src/api.js";
+import { SITE, start, WorkOn } from "./app.js";
 
 test.runIf(testHost === "workerd")("a script run from the view, its input typed", async () => {
   const { app, make } = await start({
@@ -120,5 +121,43 @@ test.runIf(testHost === "workerd")(
     await tab.until(() => /have errors/.test(tab.model(surfaceId).error));
     await again("2");
     expect(await make()).not.toEqual([]);
+  },
+);
+
+test.runIf(testHost === "workerd")(
+  "the three views follow the project their member works in, and move nobody else's",
+  async () => {
+    const { app, make } = await start({ "one.ts": "export default () => 1;\n" });
+    await make();
+    const OTHER = "resource://w/site";
+    const manifest = JSON.stringify({ name: "site", natures: [ID] });
+    await app.run(WriteFile, { uri: `${OTHER}/.project/manifest.json`, text: manifest });
+    const workOn = (project: string, user = "alice") => app.run(WorkOn, { user, project });
+    const tab = new Subscriber("tab", await app.connect());
+    const ids: string[] = [];
+    for (const show of [ShowScripts, ShowData, ShowAccess])
+      ids.push((await app.run(show, { project: "tools" })).surfaceId);
+    for (const id of ids) await tab.until(() => tab.model(id)?.project === SITE);
+    // the panel asks for this once `current` is no longer what it was read on
+    const follow = async () => {
+      for (const id of ids) {
+        await tab.until(() => tab.model(id).current !== tab.model(id).seen);
+        await tab.act(id, "show", { follow: true });
+      }
+    };
+    await workOn(OTHER);
+    await follow();
+    for (const id of ids) expect(tab.model(id)).toMatchObject({ project: OTHER, seen: OTHER });
+    // one without scripts: they stay
+    await workOn("resource://w/plain");
+    await follow();
+    for (const id of ids) expect(tab.model(id).project).toBe(OTHER);
+    // another member's choice is theirs
+    await workOn(SITE, "bob");
+    // picking a project in one of them makes it the one worked in
+    await tab.act(ids[1] as string, "show", { project: SITE });
+    expect(await app.run(WorkOn, { user: "alice" })).toEqual({ project: SITE });
+    await tab.until(() => tab.model(ids[0] as string).current === SITE);
+    expect(tab.model(ids[1] as string)).toMatchObject({ project: SITE, seen: SITE });
   },
 );

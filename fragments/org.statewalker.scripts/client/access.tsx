@@ -17,6 +17,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useId, useState } from "react";
 import type { NamedSource, OfferedCommand, Variable } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
+import { useFollowing } from "./following.js";
 import { TITLE } from "./styles.js";
 
 interface Model {
@@ -33,6 +34,9 @@ interface Model {
   grants?: boolean | null;
   error?: string | null;
   stale?: number | null;
+  /** The project the member works in, and the one they did when this was read. */
+  current?: string | null;
+  seen?: string | null;
 }
 
 const FIELD = "h-7 min-w-28 flex-1 rounded-none font-mono text-xs";
@@ -61,6 +65,7 @@ export function AccessPanel({ client, surfaceId }: ComponentProps) {
   useEffect(() => {
     if (m.stale) runOn(client, surfaceId, "show", {});
   }, [m.stale, client, surfaceId]);
+  useFollowing(client, surfaceId, m);
 
   return (
     <div className="flex h-full flex-col overflow-auto text-xs">

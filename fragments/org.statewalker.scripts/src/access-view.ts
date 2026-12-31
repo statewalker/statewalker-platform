@@ -2,6 +2,7 @@
 // are given and what they may do. A member's, read as that member, as the Data view is.
 
 import { type Contribution, type Ctx, Views, viewType } from "@statewalker/core.sdk";
+import { ProjectChosen } from "@statewalker/system.workbench/api";
 import {
   ACCESS_PANEL,
   ACCESS_TYPE,
@@ -18,7 +19,15 @@ import {
   type SourceKind,
 } from "./api.js";
 import { scriptProjects } from "./commands.js";
-import { type ActionContext, labelsOf, movesOf, word } from "./views.js";
+import {
+  type ActionContext,
+  currentOf,
+  labelsOf,
+  memberOf,
+  movesOf,
+  turned,
+  word,
+} from "./views.js";
 
 /** The variables and the grant of a project, read as the caller. */
 async function read(ctx: Ctx, wanted?: string): Promise<Record<string, unknown>> {
@@ -41,7 +50,11 @@ export async function showAccess(ctx: Ctx, user: string, project?: string): Prom
   const views = ctx.get(Views);
   const id = accessView(user);
   const surfaceId = await views.open({ id, type: ACCESS_TYPE, params: user ? { user } : {} });
-  await views.update(id, { ...(await read(ctx, project)), error: "" });
+  await views.update(id, {
+    ...(await read(ctx, project)),
+    error: "",
+    seen: currentOf(ctx, user),
+  });
   return surfaceId;
 }
 
@@ -52,21 +65,24 @@ export const accessViews = (): Contribution[] => {
     async ({ object, input, ctx }: ActionContext) => {
       const { data } = object;
       const given = (input ?? {}) as Record<string, unknown>;
-      const project = word(given.project) ?? word(data.project) ?? "";
+      const project = (await turned(ctx, memberOf(object), given, data.project)) ?? "";
       let error = "";
       try {
         await act(ctx, project, given);
       } catch (e) {
         error = String((e as Error)?.message ?? e);
       }
-      Object.assign(data, await read(ctx, project), { error });
+      Object.assign(data, await read(ctx, project), {
+        error,
+        seen: currentOf(ctx, memberOf(object)),
+      });
     };
   return [
     viewType({
       type: ACCESS_TYPE,
       title: "Scripts' variables and grant",
       icon: "lock",
-      on: [ScriptsChanged],
+      on: [ScriptsChanged, ProjectChosen],
       data: [
         "title",
         "labels",
@@ -80,16 +96,19 @@ export const accessViews = (): Contribution[] => {
         "grants",
         "error",
         "stale",
+        "current",
+        "seen",
       ],
       async load(object, ctx) {
         const labels = await labelsOf(ctx);
         object.data.labels = labels;
         object.data.title = labels["access.title"];
         object.data.stale = movesOf(ctx.workspace);
+        object.data.current = currentOf(ctx, memberOf(object));
       },
       components: () => [{ id: "root", component: ACCESS_PANEL }],
       actions: {
-        /** Reads the view again, on the project given. */
+        /** Reads the view again, on the project given, or (`follow`) the one worked in now. */
         show: acting(async () => {}),
         set: acting((ctx, project, { name, value, secret }) =>
           ctx.runtime.run(SetVariable, {

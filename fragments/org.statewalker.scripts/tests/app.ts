@@ -18,6 +18,7 @@ import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { Workbench } from "@statewalker/system.workbench/api";
 import * as api from "../src/api.js";
 import { Building } from "../src/scripts.js";
 
@@ -31,9 +32,21 @@ export const KeptCommits = declare(TESTS).command("kept-commits", {
   input: {},
   output: s.object({ commits: s.array(s.string()) }),
 });
+/** Makes `project` the one `user` works in, as a view of another fragment does; answers it. */
+export const WorkOn = declare(TESTS).command("work-on", {
+  title: "Work On",
+  access: "read",
+  input: { user: s.string(), project: s.optional(s.string()) },
+  output: s.object({ project: s.optional(s.string()) }),
+});
 const probe = defineFragment({
   id: TESTS,
   contributes: [
+    command(WorkOn, async (ctx, { user, project }) => {
+      const bench = ctx.workspace.require(Workbench);
+      if (project) bench.workOn(project, user);
+      return { project: bench.projectOf(user) };
+    }),
     command(KeptCommits, async (ctx) => {
       const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);
       return { commits: versions.map((v) => v.commit ?? "") };
