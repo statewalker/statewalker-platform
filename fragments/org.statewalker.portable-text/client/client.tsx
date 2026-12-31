@@ -224,12 +224,15 @@ function RichText({
     pending.current = setTimeout(write, 150);
   };
   leaving.flush = () => pending.current !== undefined && write();
+  /** The blocks that came with the text; the others were begun here. */
+  const came = useRef(new Set(shown.document.blocks.map((block) => block._key)));
   leaving.take = (next, written) => {
     const at = editor.current;
     if (!at || !ready.current || gone.current) return undefined;
     const { value: live } = at.getSnapshot().context;
     const own = written.blocks.filter((block) => !isProperties(block));
-    const taken = takeIn(next, live, own, front.current);
+    const taken = takeIn(next, live, own, front.current, (key) => !came.current.has(key));
+    for (const block of next.blocks) came.current.add(block._key);
     held.current = taken.document;
     front.current = taken.document.blocks.find(isProperties);
     setProperties(frontMatter(front.current));

@@ -132,6 +132,9 @@ export function takeIn(
   written: readonly PortableTextBlock[],
   /** The front matter as it is held beside the editor. */
   front?: PortableTextBlock,
+  /** Whether a block was begun here, as by Enter: Undo takes it back whole. What others wrote in one
+   * is a block of its own then, which it leaves. */
+  begun: (key: string) => boolean = () => false,
 ): { document: MarkdownDocument; value: PortableTextBlock[]; patches: Patch[] } {
   const coming = next.blocks.filter((block) => !isProperties(block));
   const said = coming.map(saying);
@@ -150,7 +153,8 @@ export function takeIn(
     full.forEach((i, k) => {
       const was = live[i] as PortableTextBlock;
       const j = b[k] as number;
-      const same = mates ? changed(was, coming[j] as PortableTextBlock) : undefined;
+      const same =
+        mates && !begun(was._key) ? changed(was, coming[j] as PortableTextBlock) : undefined;
       if (same) {
         blocks.set(j, same.block);
         patches.push(...same.patches);

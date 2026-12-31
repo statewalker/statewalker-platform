@@ -75,6 +75,20 @@ test("Undo of words in a paragraph that somebody else made anew leaves theirs, a
   expect(note.snapshot().selection).toBeTruthy();
 });
 
+test.each(["Theirs new", "Theirs *new*"])(
+  "Undo of the Enter that began a paragraph leaves what somebody else wrote there: %s",
+  async (theirs) => {
+    const note = await opened(NOTE);
+    await cursorIn(note, "The nights");
+    await note.type(" Wood.\nGas.");
+    await note.becomes(NOTE.replace("cold.", "cold. Wood.\n\nGas."));
+    await other(note, "Gas.", theirs);
+    await undo(note, 9);
+    await later(400);
+    expect(note.page.textContent).toContain("Theirs new");
+  },
+);
+
 test("the cursor stays in its words when a block comes above it, or is taken away", async () => {
   const note = await opened(NOTE);
   await cursorIn(note, "The nights", 3);
