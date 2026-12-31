@@ -22,6 +22,7 @@ import {
   childUri,
   fail,
   type Mount,
+  Projects,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
@@ -94,6 +95,21 @@ export function projectOf(at: { workspace: Workspace }, name: string): GitProjec
     if (e instanceof AuthError || e instanceof CommandFailure) throw e;
     return fail(GetStatus, "unknown-project", { project: name });
   }
+}
+
+/** What a command names a project by, as `projectOf` takes it: a project's own name ("web", as its
+ * manifest or its folder gives it, and as the builds and the scripts take it) is its folder's URI,
+ * among the projects its caller sees. A mount's name and an address stay as they are, and so does a
+ * name that no project has, or several. */
+export async function projectNamed(
+  { workspace, caller }: Pick<CommandScope, "workspace" | "caller">,
+  name: string,
+): Promise<string> {
+  if (/^resource:\/\//.test(name) || workspace.mounts().some((m) => m.name === name)) return name;
+  if (!workspace.registry.has(Projects.id)) return name;
+  const all = await workspace.require(Projects).list(caller ? { caller } : {});
+  const [found, ...others] = all.filter((p) => p.name === name);
+  return found && !others.length ? found.uri : name;
 }
 
 function projectIn(workspace: Workspace, name: string): GitProject {

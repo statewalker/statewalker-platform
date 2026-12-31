@@ -582,6 +582,7 @@ const NEEDS: Record<string, Level> = {
   describe: "read",
   commands: "read",
   tools: "read",
+  instructions: "read",
   clientModules: "read",
   clientHalf: "read",
   readContent: "read",
@@ -2945,9 +2946,11 @@ export class RuntimeCell {
             ? [args[0], args[1], token]
             : method === "openapi"
               ? [name, token, peer]
-              : method === "recordInvite" || method === "cancelInvite"
-                ? [args[0], who.user]
-                : args;
+              : method === "instructions"
+                ? [token]
+                : method === "recordInvite" || method === "cancelInvite"
+                  ? [args[0], who.user]
+                  : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -3864,6 +3867,15 @@ export class RuntimeCell {
         ...(output ? { outputSchema: output.schema } : {}),
       };
     });
+  }
+
+  /** What an agent is told of this runtime before its first call (`AgentGate`), as `caller`; "" when
+   * nothing here says anything. */
+  async instructions(caller?: string): Promise<string> {
+    await this.#ready();
+    if (!this.kv.get("config") || !this.#ws.registry.has(AgentGate.id)) return "";
+    const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller);
+    return (await this.#ws.require(AgentGate).instructions?.(scope)) ?? "";
   }
 
   /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if

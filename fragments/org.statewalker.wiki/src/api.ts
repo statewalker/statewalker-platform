@@ -229,7 +229,8 @@ export const Reindex = command("reindex", {
  * when the first do not answer it. `steps`: a key its steps are told to (src/steps.ts). */
 export const Ask = command("ask", {
   title: "Ask the Wikis",
-  description: "Answers a question from the documents of the wikis, with citations.",
+  description:
+    "Answers a question from the documents of the wikis, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
   categories: ["Wikis"],
   tags: ["wikis.ask"],
   keywords: ["question", "documents", "knowledge", "answer", "source"],

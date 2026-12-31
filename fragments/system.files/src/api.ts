@@ -1071,7 +1071,10 @@ export const Delete = command("delete", {
   input: s.strict({
     uri: Target("The entry; the selection's when absent"),
     uris: s.optional(Uris),
-    confirm: optional(s.boolean(), "false: no dialog (an agent with no page)"),
+    confirm: optional(
+      s.boolean(),
+      "false: does not ask once more, for an agent whose call was approved already",
+    ),
   }),
   output: s.union([s.object({ deleted: s.array(s.string()) }), Cancelled]),
   errors: {
@@ -1215,7 +1218,10 @@ export const Unmount = command("unmount", {
   input: s.strict({
     name: optional(s.string(), "The mount's project name"),
     uri: optional(s.string(), "A resource of the mount (its root, say)"),
-    confirm: optional(s.boolean(), "false: no dialog (an agent with no page)"),
+    confirm: optional(
+      s.boolean(),
+      "false: does not ask once more, for an agent whose call was approved already",
+    ),
   }),
   output: Names,
   errors: { ...asking, "bad-uri": BadUri, "no-mount": NoMount },

@@ -477,6 +477,9 @@ export interface AgentGateApi {
     command: { id: string; access: CommandAccess },
     args: unknown,
   ): Promise<void>;
+  /** What an agent is told of the runtime before its first call, as the scope's caller may read it:
+   * an MCP client gets it with the server's name (`server/discover`). */
+  instructions?(scope: CommandScope): Promise<string>;
 }
 
 export const AgentGate = adapterToken<AgentGateApi>("runtime/agent-gate");

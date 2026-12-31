@@ -37,7 +37,7 @@ import {
 } from "./api.js";
 import { commands } from "./commands.js";
 import { commandPolicies, DECISIONS, GROUP, LEVELS } from "./policy.js";
-import { allowedCalls, gate, type Settings } from "./session.js";
+import { allowedCalls, gate, instructions, type Settings } from "./session.js";
 import { TOOLS } from "./tools.js";
 
 const policy = (level: keyof typeof LEVELS) =>
@@ -108,8 +108,9 @@ export default defineFragment({
     }),
     // … and one per command, once the runtime knows them
     provide(MoreSettings, { level: "workspace", create: commandPolicies }),
-    // every MCP tool call passes the user's policy (approvals asked in band, as input requests)
-    provide(AgentGate, { level: "workspace", create: () => ({ pass: gate }) }),
+    // every MCP tool call passes the user's policy (approvals asked in band, as input requests), and
+    // an MCP client is told how things work here
+    provide(AgentGate, { level: "workspace", create: () => ({ pass: gate, instructions }) }),
     // the calls it let through, for the commands that run for an agent only then
     provide(AllowedCalls, { level: "workspace", create: allowedCalls }),
   ],

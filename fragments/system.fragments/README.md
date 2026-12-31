@@ -13,18 +13,18 @@ made.
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `list` | Fragments | read | agent |  |
-| `repositories` | Repositories | read | agent |  |
+| `list` | Fragments | read | agent, mcp |  |
+| `repositories` | Repositories | read | agent, mcp |  |
 | `add-repository` | Add a repository | admin |  | `refused` |
 | `remove-repository` | Remove a repository | admin |  | `not-found` |
-| `search` | Search for fragments | read | agent |  |
-| `plan` | What an install brings | read | agent | `unresolved` |
+| `search` | Search for fragments | read | agent, mcp |  |
+| `plan` | What an install brings | read | agent, mcp | `unresolved` |
 | `install` | Install fragments | admin |  | `unresolved`, `changed`, `refused` |
 | `remove` | Remove a fragment | admin |  | `refused` |
 | `rollback` | Go back to the previous version | admin |  | `refused` |
 | `block` | Block a fragment | admin |  | `refused` |
-| `propose` | Propose a fragment | write | agent |  |
-| `proposals` | Proposed fragments | read | agent |  |
+| `propose` | Propose a fragment | write | agent, mcp |  |
+| `proposals` | Proposed fragments | read | agent, mcp |  |
 | `dismiss` | Dismiss a proposal | admin |  |  |
 | `publish` | Publish a version to a folder | write |  | `refused` |
 | `show` | Fragments | read |  |  |

@@ -9,11 +9,13 @@
 import {
   type AdapterToken,
   type Command,
+  CommandFailure,
   type CommandScope,
   commandToken,
   isUnderTag,
   jsonSchemaOf,
   Settings as SettingsApi,
+  Views,
   validate,
   withCaller,
 } from "@statewalker/core.sdk";
@@ -255,18 +257,37 @@ async function approve(scope: CommandScope, id: string, args: unknown): Promise<
   return true;
 }
 
-/** The policy as the runtime's `AgentGate`: a blocked level, or an approval asked and denied,
- * refuses the call (the reason reaches the agent). */
+/** May anyone answer an approval of this call now: its client, in band, or a page of the turn's
+ * user that is open. */
+const reachable = (scope: CommandScope) =>
+  !!scope.ask || scope.workspace.require(Views).connections(turnsUser(scope)) > 0;
+
+/** The policy as the runtime's `AgentGate`: a blocked level, an approval nobody is there to give,
+ * or one asked and denied, refuses the call. The reason and its code reach the agent, so that it
+ * tells a person who said no from one who was never asked. */
 export async function gate(
   scope: CommandScope,
   command: { id: string; access: string },
   args: unknown,
 ): Promise<void> {
-  const decision = await decide(scope, command.access, command.id);
-  if (decision === "block") throw new Error(`${command.id} is blocked by your policy.`);
-  if (decision === "ask" && !(await approve(scope, command.id, args)))
-    throw new Error(`You denied ${command.id}.`);
-  allow(scope, command.id, args);
+  const { id } = command;
+  const refuse = (code: string, message: string) => new CommandFailure(id, { code, message });
+  const decision = await decide(scope, command.access, id);
+  if (decision === "block")
+    throw refuse(
+      "blocked",
+      `${id} is blocked by the policy in the assistant's settings. Nothing ran.`,
+    );
+  if (decision === "ask") {
+    if (!reachable(scope))
+      throw refuse(
+        "nobody-to-ask",
+        `${id} needs a person's approval, and nobody could be asked: no page of the application is open, and this client takes no questions. Nothing ran. Ask the person to open the application and call it again, or to allow this command in the assistant's settings.`,
+      );
+    if (!(await approve(scope, id, args)))
+      throw refuse("denied", `The person denied ${id}. Nothing ran.`);
+  }
+  allow(scope, id, args);
 }
 
 /** Every `AgentRunHooks` of the runtime's fragments, in order, before a run's first tool call. */
@@ -389,6 +410,36 @@ async function ask(
   return answer.choice === "allow" || answer.choice === "conversation";
 }
 
+/** The agent plugins' instructions for a turn of `thread`, or for an agent with no conversation
+ * here. */
+async function pluginInstructions(scope: CommandScope, thread?: string): Promise<string[]> {
+  const { caller } = scope;
+  const turn = {
+    user: caller ? (scope.runtime.principal().user ?? "") : "",
+    ...(caller ? { caller } : {}),
+    ...(thread === undefined ? {} : { thread }),
+  };
+  const all = await Promise.all(
+    pluginsOf(scope).map(async ({ name, instructions }) => {
+      const own = typeof instructions === "function" ? await instructions(turn) : instructions;
+      return own ? [`${name}: ${own}`] : [];
+    }),
+  );
+  return all.flat();
+}
+
+/** What an agent from outside must know that no tool's description says. */
+const OUTSIDE_AGENT = `These tools are the commands of the application a person works in, on that person's own files. Texts here name a command by its id; its tool has the same name with "_" for "." and "__" for "/": org.example.notes/add is org_example_notes__add.
+Files are at resource://<storage>/<path>. List a folder to learn the storages and what is in them. A project is a folder with a manifest; commands take its name or its folder's address.
+A command that changes something may ask the person first: you get their question to pass on. An answer with the code nobody-to-ask means that nobody was asked and nothing ran; denied means that the person said no: don't call it again for the same thing.
+A command that opens a view, or an error "unavailable: no page", needs a page of the application open in the person's browser.`;
+
+/** What an outside agent (an MCP client) is told before its first call: how addresses, projects and
+ * approvals work here, then the agent plugins' instructions. */
+export async function instructions(scope: CommandScope): Promise<string> {
+  return [OUTSIDE_AGENT, ...(await pluginInstructions(scope))].join("\n\n");
+}
+
 /** What a member's turn on the harness gets from the runtime (statewalker/statewalker-root#941):
  * the commands exposed to agents as its tools, run as the member's agent; the policy as its gate
  * (a command by its level; a file tool only when reads are allowed, and one that may change files
@@ -396,21 +447,7 @@ async function ask(
  * first tool call; the agent plugins' instructions; and its approvals asked of the member. */
 export function turnHost(scope: CommandScope, text: string, thread?: string): AgentTurnHost {
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
-  const plugins = async () => {
-    const { caller } = scope;
-    const turn = {
-      user: caller ? (scope.runtime.principal().user ?? "") : "",
-      ...(caller ? { caller } : {}),
-      ...(thread === undefined ? {} : { thread }),
-    };
-    const all = await Promise.all(
-      pluginsOf(scope).map(async ({ name, instructions }) => {
-        const own = typeof instructions === "function" ? await instructions(turn) : instructions;
-        return own ? [`${name}: ${own}`] : [];
-      }),
-    );
-    return all.flat();
-  };
+  const plugins = () => pluginInstructions(scope, thread);
   const offered = async () => {
     await commandsReady(scope);
     const choice = await use(scope, SettingsApi).get(`${ID}/${TOOLS}`);
