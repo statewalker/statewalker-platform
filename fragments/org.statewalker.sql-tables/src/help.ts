@@ -21,6 +21,8 @@ The rows are below, 10,000 of them at the most: the line over them says when the
 
 When a tab has a title or notes above its table, the table is found by itself. If it is not found right, write its cells beside **Cells** under the tab's name, for example A3:F120.
 
+**The assistant** asks them too. Ask it in your own words, “Which city sold the most in March?”: it finds the files, answers, and shows the query with its rows, so that you can check it. A conversation about chosen documents asks those files only. A project's scripts can ask as well, also on a schedule, once an administrator grants them the command “Query Files with SQL”.
+
 A query only reads, and only these files: it can't change them, nor reach another file or an address.
 
 Old Excel files (.xls) and protected ones are not read: save them in Excel as .xlsx, without a password.`,
@@ -38,6 +40,7 @@ Old Excel files (.xls) and protected ones are not read: save them in Excel as .x
         "join",
         "script",
         "database",
+        "assistant",
       ],
       commands: [OpenSql.id, MakeDatabase.id],
       order: 82,

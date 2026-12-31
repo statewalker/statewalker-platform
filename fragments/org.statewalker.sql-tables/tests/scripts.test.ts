@@ -7,7 +7,7 @@ import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ListRuns, RunScript, SetGrant } from "@statewalker/fragment.scripts/api";
 import { FileActionsFor, Move, ReadFile } from "@statewalker/system.files/api";
 import { beforeAll, expect, test, vi } from "vitest";
-import { ListTables, MakeDatabase, OpenSql, QuerySql } from "../src/api.js";
+import { ListDatabases, ListTables, MakeDatabase, OpenSql, QuerySql } from "../src/api.js";
 import { madeName } from "../src/engine/kinds.js";
 import { CITIES, startWithScripts, uri, withEngine } from "./app.js";
 
@@ -174,6 +174,9 @@ inWorkerd("an agent asks the data as it is, told how old it is, and runs no scri
 
 inWorkerd("who may not read the script's project gets nothing", async () => {
   const { app } = await lab();
+  // it is found as a file is; one that makes no table, or is of no project of scripts, is not
+  const { files } = await app.run(ListDatabases, { under: uri("lab") });
+  expect(files).toEqual([uri("lab/data/cities.csv"), script]);
   const { uri: database } = await app.run(MakeDatabase, { files: [script], folder: uri("") });
   await sum(app);
   await app.call("share", "carol", "viewer");
@@ -185,6 +188,7 @@ inWorkerd("who may not read the script's project gets nothing", async () => {
     { name: "totals", columns: [], rows: 0, problem: "not-found" },
   ]);
   await expect(carols([script])).rejects.toThrow();
+  expect(JSON.stringify(await app.runAs("carol", ListDatabases, {}))).not.toContain("totals.json");
   await expect(app.runAs("mallory", ListTables, { files: [script] })).rejects.toThrow();
 });
 

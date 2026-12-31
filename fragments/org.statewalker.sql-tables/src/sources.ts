@@ -7,7 +7,7 @@ import { Access, type Ctx, childUri, plainUri } from "@statewalker/core.sdk";
 import { MadeData } from "@statewalker/fragment.scripts/api";
 import { FileContent } from "@statewalker/system.files/api";
 import { MAX_TABLES } from "./api.js";
-import { DATABASE, isDatabase, isQuery, kindOf, madeName, nameIn } from "./engine/kinds.js";
+import { DATABASE, isDatabase, isDataFile, isQuery, madeName, nameIn } from "./engine/kinds.js";
 import type { Wanted } from "./engine/sheets.js";
 import { Refused } from "./refused.js";
 
@@ -132,6 +132,18 @@ export async function sourceOf(ctx: Pick<Ctx, "workspace">, source: Source): Pro
   return its ? { ...source, name, made: { project: its.project, file: its.file } } : source;
 }
 
+/** Whether the file `other`, new or gone, may change what a query in the folder of `uri` asks. */
+export function mayBeAsked(uri: string, other: string, database: boolean): boolean {
+  const folder = uri.slice(0, uri.lastIndexOf("/") + 1);
+  const name = nameIn(other);
+  return (
+    other.slice(0, other.lastIndexOf("/") + 1) === folder &&
+    !name.startsWith(".") &&
+    // data files count where there is no database
+    (isDatabase(name) || (!database && isDataFile(madeName(name) ?? name)))
+  );
+}
+
 /** The database that a query in the folder of `uri` asks: the first one there, by name, else the
  * folder's data files, JSON's aside, which are most often something else. */
 async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
@@ -146,16 +158,13 @@ async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
     .filter((f) => may(f.uri));
   const database = its.find((f) => isDatabase(f.name));
   if (database) return sourcesOf(ctx, [database.uri], may);
-  const kinds = ["csv", "parquet", "xlsx", "arrow"];
-  const isData = (name: string) =>
-    kinds.includes(kindOf(name) ?? "") || /\.(ndjson|jsonl)$/i.test(name);
   // a script's data, unless the file is there
   const made = its.filter((f) => {
     const name = madeName(f.name);
-    return name && isData(name) && !names.includes(name);
+    return name && isDataFile(name) && !names.includes(name);
   });
   const scripts = await Promise.all(made.map((f) => sourceOf(ctx, f)));
-  const data = [...its.filter((f) => isData(f.name)), ...scripts.filter((s) => s.made)];
+  const data = [...its.filter((f) => isDataFile(f.name)), ...scripts.filter((s) => s.made)];
   return { sources: data.slice(0, MAX_TABLES) };
 }
 

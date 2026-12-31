@@ -73,11 +73,11 @@
       "import": "./dist/statements.js",
       "default": "./dist/statements.js"
     },
-    "./client": {
-      "source": "./client/index.ts",
-      "types": "./dist/client/index.d.ts",
-      "import": "./dist/client/index.js",
-      "default": "./dist/client/index.js"
+    "./page-engine": {
+      "source": "./client/page-engine.ts",
+      "types": "./dist/client/page-engine.d.ts",
+      "import": "./dist/client/page-engine.js",
+      "default": "./dist/client/page-engine.js"
     },
     "./duckdb.wasm": "./src/generated/duckdb.wasm",
     "./package.json": "./package.json"
@@ -105,6 +105,7 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
+    "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.scripts": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",

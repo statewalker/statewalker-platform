@@ -18,6 +18,7 @@ import { chartOf } from "../client/chart.js";
 import { activate, start } from "../client/client.js";
 import { completes } from "../client/completion.js";
 import SqlPanel from "../client/panel.js";
+import SqlResult from "../client/result.js";
 import { ChangeDatabase, SQL_PANEL } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
 
@@ -425,4 +426,29 @@ test("the editor completes tables, columns and functions, quoted where they need
   const own = await offered('select "Budget 2026".I');
   expect(own).toContain("Item");
   expect(own).not.toContain("Paid");
+});
+
+test("what a call of the query answered: the query, its files, its rows", async () => {
+  const client = new ClientStub("test");
+  let data: object = {
+    labels: TEXTS,
+    args: { files: ["resource://notes/data/a%20b.csv"], sql: "select city from cities" },
+    result: { columns: [{ name: "city", type: "text" }], rows: [["Oslo"]], more: true, took: 1 },
+  };
+  vi.spyOn(client, "model").mockImplementation(() => data as never);
+  const props = { client, surfaceId: "r", props: {}, node: {} } as unknown as ComponentProps;
+  const shown = render(<SqlResult {...props} />);
+  expect(screen.getByText("select city from cities")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "a b.csv" })).toBeTruthy();
+  expect(screen.getByText("The first 1 rows; there are more")).toBeTruthy();
+  expect(screen.getByRole("table", { name: "Rows" })).toBeTruthy();
+  // of a query kept in a file, with nothing found
+  data = {
+    args: { files: ["resource://notes/top.sql"] },
+    result: { columns: [], rows: [], more: false, took: 1, sql: "from kept" },
+  };
+  shown.rerender(<SqlResult {...props} />);
+  expect(screen.getByText("from kept")).toBeTruthy();
+  expect(screen.getByText("No rows.")).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
 });

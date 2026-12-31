@@ -4,10 +4,13 @@
 // its own with the input given. Each run is kept: its answer, its log, its error with the place in
 // the source.
 
-import type { Ctx, Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
+import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ScriptGrant } from "./grant.js";
+import type { MadeDataApi } from "./made-data.js";
+
+export type { MadeDataApi };
 
 export const ID = "org.statewalker.scripts";
 const { key: keyOf, command, adapter, change, viewObject } = declare(ID);
@@ -1125,16 +1128,6 @@ export interface MadeFile {
   old: boolean;
   /** Why the script failed since: this is the data before. */
   failed?: string;
-}
-export interface MadeDataApi {
-  /** The script at `uri`, when its name says that it makes a data file, and that file's path in its
-   * project. Whether the caller sees it is not asked. */
-  script(uri: string): Promise<{ project: string; file: string; makes: string } | undefined>;
-  /** The data that the script at `uri` makes, as the caller of `ctx` may read it; undefined for
-   * another file, and for a caller who may not read the script and its project. For a person it is made
-   * anew when it is old. An agent, and the runtime's own work, get what is there: no agent runs a
-   * script unseen, and a script would wait for itself. `refused`: why there is none. */
-  read(ctx: Ctx, uri: string): Promise<MadeFile | { refused: string } | undefined>;
 }
 export const MadeData = adapter<MadeDataApi>("made-data");
 

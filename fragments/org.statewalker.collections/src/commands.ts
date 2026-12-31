@@ -13,7 +13,8 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { chosen } from "@statewalker/core.sdk/access";
-import { FindFiles, NewFolder, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import { NewFolder, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import { projectPaths } from "@statewalker/system.files/project-paths";
 import {
   ChangeCollection,
   COLLECTIONS_TYPE,
@@ -107,7 +108,7 @@ export const commands = () => [
   }),
 
   command(ListCollections, async (ctx) => {
-    const { projects } = await ctx.runtime.run(FindFiles, {});
+    const projects = await projectPaths(ctx);
     const files = projects.flatMap(({ uri, paths }) =>
       paths.filter((path) => path.endsWith(SUFFIX)).map((path) => childUri(uri, path)),
     );

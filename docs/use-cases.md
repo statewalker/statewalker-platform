@@ -87,11 +87,12 @@ Fragments: `org.statewalker.office`, `org.statewalker.doc-versions`, `org.statew
 2. Open `data/temperatures.csv` as a table, then as a chart of the days and nights.
 3. Ask the budget in SQL what was planned for the items that cost more than 1,000 so far.
    Add the temperatures as a table beside it, and save an answer as a file.
-4. Put that chart into `cabin/diary.md`, so that it follows the table.
-5. Change one number of the table and look at the chart again.
+4. Show `documents/budget.sql` as a page and choose one work: its numbers and its chart follow.
+5. Put the chart of the temperatures into `cabin/diary.md`, so that it follows the table.
+6. Change one number of the table and look at the chart again.
 
 **Done when** the diary shows the chart, with the changed number.
-Fragments: `org.statewalker.office`, `org.statewalker.charts`, `org.statewalker.sql-tables`, `org.statewalker.markdown`.
+Fragments: `org.statewalker.office`, `org.statewalker.charts`, `org.statewalker.sql-tables`, `org.statewalker.sql-pages`, `org.statewalker.markdown`.
 
 #### D3. Write a page (Alice)
 
@@ -361,6 +362,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.scripts`](../fragments/org.statewalker.scripts) | M4 |
 | [`org.statewalker.search`](../fragments/org.statewalker.search) | F1 |
 | [`org.statewalker.sites`](../fragments/org.statewalker.sites) | F3 |
+| [`org.statewalker.sql-pages`](../fragments/org.statewalker.sql-pages) | D2 |
 | [`org.statewalker.sql-tables`](../fragments/org.statewalker.sql-tables) | D2 |
 | [`org.statewalker.summaries`](../fragments/org.statewalker.summaries) | F2 |
 | [`org.statewalker.todos`](../fragments/org.statewalker.todos) | D5 |

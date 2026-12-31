@@ -5,7 +5,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef } from "react";
 import type { SqlAnswer } from "../src/api.js";
 
-const HEIGHT = 26;
+/** The height of a row (px). */
+export const HEIGHT = 26;
 
 const textOf = (value: unknown) =>
   value === null || value === undefined

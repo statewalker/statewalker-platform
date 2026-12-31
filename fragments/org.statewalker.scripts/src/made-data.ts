@@ -2,10 +2,21 @@
 // (statewalker/statewalker-root#1228): read as whoever asks, and made anew for a person alone.
 
 import { Access, type Ctx, Projects, pathIn, type Workspace } from "@statewalker/core.sdk";
-import { type MadeDataApi, Scripts } from "./api.js";
+import { type MadeFile, Scripts } from "./api.js";
 import { hasScripts } from "./commands.js";
 import { limitsNow } from "./following.js";
 import { madeBy } from "./loaders.js";
+
+export interface MadeDataApi {
+  /** The script at `uri`, when its name says that it makes a data file, and that file's path in its
+   * project. Whether the caller sees it is not asked. */
+  script(uri: string): Promise<{ project: string; file: string; makes: string } | undefined>;
+  /** The data that the script at `uri` makes, as the caller of `ctx` may read it; undefined for
+   * another file, and for a caller who may not read the script and its project. For a person it is made
+   * anew when it is old. An agent, and the runtime's own work, get what is there: no agent runs a
+   * script unseen, and a script would wait for itself. `refused`: why there is none. */
+  read(ctx: Ctx, uri: string): Promise<MadeFile | { refused: string } | undefined>;
+}
 
 /** Whether the caller is a person, not an agent of theirs nor the runtime's own work. */
 const isPerson = ({ caller, runtime }: Ctx) =>

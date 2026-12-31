@@ -1,6 +1,8 @@
 // Every text of the view, by key, in English: its data model carries them translated (`labels`), and
 // the sidecar has the other languages under the same keys.
 
+import type { Ctx } from "@statewalker/core.sdk";
+
 export const TEXTS = {
   "view.title": "SQL: {name}",
   "view.reading": "Reading the files…",
@@ -72,3 +74,9 @@ export const TEXTS = {
   "answer.took": "{time} ms",
 } as const;
 export type TextKey = keyof typeof TEXTS;
+
+/** The texts of `keys` in the language of who reads. */
+export const labelsOf = async (ctx: Ctx, keys: readonly TextKey[]) =>
+  Object.fromEntries(
+    await Promise.all(keys.map(async (key) => [key, await ctx.t(key, TEXTS[key])] as const)),
+  );

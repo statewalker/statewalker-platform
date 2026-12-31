@@ -29,6 +29,13 @@ export function madeName(name: string): string | undefined {
   return made && isTable(made) ? made : undefined;
 }
 
+/** Whether a file is most likely data: a table, .json files aside, which are most often something
+ * else. */
+export function isDataFile(name: string): boolean {
+  const kind = kindOf(name);
+  return !!kind && kind !== "xls" && (kind !== "json" || !/\.json$/i.test(name));
+}
+
 /** The name of the file at `uri`. */
 export function nameIn(uri: string): string {
   const last = uri.split("/").at(-1) ?? uri;
