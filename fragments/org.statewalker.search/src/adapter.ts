@@ -26,6 +26,7 @@ import { type CommandQuery, commandText, type FoundCommand } from "./commands-in
 import { type Indexes, indexesOf, type ProjectScope } from "./indexing.js";
 import { addressOf } from "./names.js";
 import { around } from "./parts.js";
+import { passage, shares } from "./passages.js";
 import { linesOf, wordsIn } from "./patterns.js";
 import type { FoundSection, Scope, SearchOptions, server, Ways } from "./server.js";
 import { IndexStore, type IndexStoreApi } from "./steps.js";
@@ -34,11 +35,11 @@ export interface SearchIndexApi {
   /** Which of `uris` the caller may read. */
   visible(uris: string[]): Promise<string[]>;
   /** The sections matching `query` best in `scopes`, only those the caller may read; `text`: with
-   * their text. */
+   * their text; `size`: with their texts cut to so many characters together. */
   search(
     scopes: Scope[],
     query: string,
-    options: Omit<SearchOptions, "ways"> & { text?: boolean },
+    options: Omit<SearchOptions, "ways"> & { text?: boolean; size?: number },
   ): Promise<Hit[]>;
   /** The documents nearest in meaning to a text, or to a document or its section, which is not
    * among them; why there are none otherwise. */
@@ -176,16 +177,19 @@ export const searchIndex = () =>
       );
     };
     /** What the chain has of the sections found: their snippets and texts. */
-    const filled = async (found: FoundSection[], withText: boolean): Promise<Hit[]> => {
+    const filled = async (
+      found: FoundSection[],
+      texts?: { query: string; size?: number },
+    ): Promise<Hit[]> => {
       const read = new Map<string, ReturnType<typeof piecesOf>>();
       const piecesOf = async ({ project, path }: FoundSection) =>
         textsOf((await products().pieces(project, path)) ?? []);
-      return Promise.all(
-        found.map(async (hit) => {
+      const filled = await Promise.all(
+        found.map(async (hit): Promise<{ hit: Hit; near?: string }> => {
           const { piece, part, ...rest } = hit;
           const cells = (snippet: string) => untabled(snippet, hit.sheet !== undefined);
-          if (rest.snippet !== undefined && !withText)
-            return { ...rest, snippet: cells(rest.snippet) };
+          if (rest.snippet !== undefined && !texts)
+            return { hit: { ...rest, snippet: cells(rest.snippet) } };
           const pieces = read.get(hit.uri) ?? piecesOf(hit);
           read.set(hit.uri, pieces);
           const text =
@@ -194,23 +198,36 @@ export const searchIndex = () =>
             rest.snippet ??
               ((part && around(text, part)?.replace(/\s+/g, " ").trim()) || startOf(text)),
           );
-          if (!withText) return { ...rest, snippet };
+          if (!texts) return { hit: { ...rest, snippet } };
           const section = (await products().sections(hit.project, hit.path))?.find(
             (s) => s.key === hit.key,
           );
-          return { ...rest, snippet, text: section ? sectionText(section, text) : text };
+          const whole = section ? sectionText(section, text) : text;
+          return { hit: { ...rest, snippet, text: whole }, near: text };
         }),
       );
+      if (texts?.size === undefined) return filled.map(({ hit }) => hit);
+      const { query, size } = texts;
+      const share = shares(
+        filled.map(({ hit }) => hit.text?.length ?? 0),
+        size,
+      );
+      return filled.map(({ hit, near }) => ({
+        ...hit,
+        text: passage(hit.text ?? "", share, query, near),
+      }));
     };
     return {
       visible: (uris) => f.server.visible(uris),
-      search: async (scopes, query, { text, ...options }) =>
+      search: async (scopes, query, { text, size, ...options }) =>
         filled(
           await f.server.search(await searched(scopes), query, {
             ...options,
             ways: await waysOf(f),
           }),
-          !!text,
+          text || size !== undefined
+            ? { query, ...(size === undefined ? {} : { size }) }
+            : undefined,
         ),
       similar: async (scopes, to, limit) => {
         let text = "text" in to ? to.text : "";
@@ -226,7 +243,7 @@ export const searchIndex = () =>
         const options = { limit, ways: await waysOf(f) };
         const from = text.slice(0, COMPARED);
         const found = await f.server.similar(await searched(scopes), from, options, except);
-        return found ? filled(found, false) : "no-meaning";
+        return found ? filled(found) : "no-meaning";
       },
       lines: async (scopes, pattern, { limit, ignoreCase, extensions }) => {
         const words = wordsIn(pattern);

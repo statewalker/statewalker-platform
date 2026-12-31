@@ -391,8 +391,12 @@ test("the documents that could not be read are counted, listed with why, and sai
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await run(ShowWiki);
   await tab.until(() => tab.model(surfaceId)?.labels);
+  // which step it is at, while it searches
+  const searching = tab.until(() => tab.model(surfaceId).step === "Searching the wikis…");
   await tab.act(surfaceId, "ask", { question: "warranty" });
+  await searching;
   await tab.until(() => tab.model(surfaceId).answer?.unread === 2);
+  expect(tab.model(surfaceId).step).toBe("");
   expect(tab.model(surfaceId).wikis[0].unread).toBe(2);
   // the names of those files are not in it
   expect(JSON.stringify(tab.model(surfaceId))).not.toContain("locked.pdf");

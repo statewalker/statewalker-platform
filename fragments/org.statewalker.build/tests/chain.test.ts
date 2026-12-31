@@ -105,6 +105,7 @@ test("each file is read through its adapter, cut into pieces, and given to the n
     "c.txt": "\u0000x",
     ".hidden/d.md": "# no\n",
     "node_modules/m/e.md": "# no\n",
+    "build/_npm/esm.sh/d3.js": "export {};\n",
   });
   await ready(a);
   expect(await rows(a, CONTENT)).toEqual({
