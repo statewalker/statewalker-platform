@@ -518,20 +518,19 @@ function useTabsOf(client: ClientStub) {
 const KEYS_WITHIN = 5000;
 
 /** Calls `show` with each view the runtime brings to the front (the workbench's `focus`: a view this
- * page's menu shows), from now on; a file's editor gets a tab, given to
- * `onFile`. `keys`: the view takes the
- * keys, as a command run here asked for it. */
+ * page's menu shows), from now on; a file's editor gets a tab, given to `onFile`. `keys`: the view
+ * takes the keys, as a command run here asked for it. */
 function useFocus(
   client: ClientStub,
   show: (id: string, keys: boolean) => void,
   onFile: (tab: string, keys: boolean) => void,
 ) {
-  const latest = useRef<(asked: string) => void>(() => {});
-  latest.current = (asked) => {
+  const latest = useRef<(asked: string, model: unknown) => void>(() => {});
+  latest.current = (asked, model) => {
     // a view in a slot comes to the front with the view it is in
     const id = pageSurfaces.outermost(asked, (s) => client.model(s));
-    if (!isEditor(id)) return show(id, takesKeys());
-    onFile(pageTabs.show(id), takesKeys());
+    if (!isEditor(id)) return show(id, takesKeys(model));
+    onFile(pageTabs.show(id), takesKeys(model));
   };
   useEffect(() => {
     // what was asked before this page showed anything is not asked of it
@@ -539,7 +538,7 @@ function useFocus(
     return client.onChange((id) => {
       const own = id.startsWith(DIALOGS_VIEW_PREFIX);
       const view = own || id === WORKBENCH ? focusRequest(client.model(id), own) : undefined;
-      if (view) latest.current(view);
+      if (view) latest.current(view, client.model(id));
     });
   }, [client]);
 }

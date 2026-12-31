@@ -491,7 +491,8 @@ export async function scenario({
     const uri = `resource://${name}/journal/today.md`;
     await run(WriteFile, { uri, text: "" });
     await run(OpenResource, { uri });
-    await tab.until(() => tab.model(`editor:${uri}`));
+    // with its data: a write of a text says which version it is made over
+    await tab.until(() => tab.model(`editor:${uri}`)?.meta);
     await ok(tab.write(`editor:${uri}`, "/text", `# Today on ${m.backend}\n`));
     await ok(tab.act(`editor:${uri}`, "save"));
     await tab.until(() => rowsOf(tab).includes(uri));

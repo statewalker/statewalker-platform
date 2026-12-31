@@ -141,9 +141,11 @@ function follows() {
     for (const type of ["keydown", "pointerdown"]) addEventListener(type, stays, true);
   });
 }
-/** Whether the view that comes to the front now takes the keys: a command run here asked for it, once.
- * Never on a touch screen, where a field that takes them opens the keyboard. */
-export function takesKeys(): boolean {
+/** Whether the view that comes to the front now, as `model` asks, takes the keys: a command run here
+ * asked for it, once (`ran`). One that comes from elsewhere meanwhile (a file clicked just before the
+ * command) does not. Never on a touch screen, where a field that takes them opens the keyboard. */
+export function takesKeys(model: unknown): boolean {
+  if (!(model as Json)?.focus?.ran) return false;
   const takes = Date.now() < followsUntil && !matchMedia("(pointer: coarse)").matches;
   stays();
   return takes;
