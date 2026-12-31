@@ -255,7 +255,10 @@ A key in `fields` is written by subscribers: the `TextField` bound to `/name` wr
 back as `setData`, and every other connection sees it. Each field has a write policy:
 
 - **`draft`** (the default): last writer wins, and only the kind of value is checked while it is
-  being typed. Hello's name and every editor's text are drafts.
+  being typed. Hello's name is a draft.
+- **a text several people write in place** (an editor's document): name the field in the view type's
+  `texts` too. A write made over a text that someone else changed since is refused `stale`, and
+  `draftText` of `@statewalker/core.sdk/client` puts both changes together and writes again.
 - **`versioned`**: the first write against a version wins. A write names the object version it saw
   (`base`) and is refused `stale` when someone else changed a versioned field since.
 - **`continuous`**: one value written whole (a map's centre and zoom), checked against its full

@@ -149,3 +149,35 @@ test("an approval shows the lines before and after, and nobody is asked about wh
   await expect(t.run(Shown, { old: "c" })).rejects.toThrow();
   expect((await t.run(ReadFile, { uri })).text).toBe("a = 1\nb = 2\nb = 2\n");
 });
+
+test("an approval of a file written whole shows the lines that change, not the text", async () => {
+  const Shown = declare("test.probe").command("shown", {
+    title: "Shown",
+    input: { uri: s.string(), text: s.string() },
+    output: s.object({ changes: s.string() }),
+  });
+  const probe = defineFragment({
+    id: "test.probe",
+    contributes: [
+      command(Shown, async ({ workspace, caller }, args) => {
+        const [preview] = workspace.registry
+          .match(workspace, CallPreview.id)
+          // biome-ignore lint/suspicious/noExplicitAny: an adapter as its provider makes it
+          .map((p) => p.create(workspace) as any)
+          .filter((p) => p.command === WriteFile.id);
+        return { changes: await preview.changes(args, { caller }) };
+      }),
+    ],
+  });
+  const t = await testRuntime({ fragments: [probe] });
+  const shown = async (text: string, at = uri) => (await t.run(Shown, { uri: at, text })).changes;
+  await t.run(WriteFile, { uri, text: "# Diary\n\nMonday\nTuesday\nFriday\n" });
+  expect(await shown("# Diary\n\nMonday\nWednesday\nFriday\nSunday\n")).toBe(
+    `${uri}\n\nReplaces the file\n\nLine 4\n- Tuesday\n+ Wednesday\n\nLine 6\n+ Sunday`,
+  );
+  expect(await shown("# Diary\n")).toContain("- Monday\n- Tuesday\n- Friday");
+  expect(await shown("# Diary\n\nMonday\nTuesday\nFriday\n")).toContain("stays as it is");
+  expect(await shown("Hello", "resource://notes/new.md")).toBe(
+    "resource://notes/new.md\n\nMakes a new file\n\nIts text\n+ Hello",
+  );
+});

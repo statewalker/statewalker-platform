@@ -1,6 +1,7 @@
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import * as React from "react";
 import { cn } from "../cn.js";
+import { RememberFocus, useFocusReturn } from "../focus-return.js";
 import { useFragmentScope } from "../fragment-scope.js";
 import { buttonVariants } from "./button.js";
 
@@ -26,8 +27,9 @@ AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName;
 export const AlertDialogContent = React.forwardRef<
   React.ComponentRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className, ...props }, ref) => {
+>(({ className, children, ...props }, ref) => {
   const scope = useFragmentScope();
+  const { before, onCloseAutoFocus } = useFocusReturn(props.onCloseAutoFocus);
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
@@ -39,7 +41,11 @@ export const AlertDialogContent = React.forwardRef<
           className,
         )}
         {...props}
-      />
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <RememberFocus before={before} />
+        {children}
+      </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
   );
 });

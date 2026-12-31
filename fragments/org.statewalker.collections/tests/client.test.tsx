@@ -185,3 +185,21 @@ it("files dropped or chosen, and a web page, go to the collection's own folder",
   fireEvent.click(screen.getByText("Page…"));
   await waitFor(() => expect(run).toHaveBeenCalledWith(AddPage.id, { folder }));
 });
+
+it("tells what the documents are about, where there are summaries", async () => {
+  const documents = ["a", "b"].map((name) => ({ uri: `resource://notes/${name}.md`, path: name }));
+  const { props } = page(
+    { uri, rev: 1 },
+    {
+      [ListDocuments.id]: { collection, documents, partial: false },
+      "org.statewalker.summaries/overview": {
+        state: "ready",
+        summary: "Papers on roofs",
+        entries: [{ uri: documents[1]?.uri, summary: "A red roof" }],
+      },
+    },
+  );
+  render(<CollectionPanel {...props} />);
+  expect(await screen.findByText("Papers on roofs")).toBeTruthy();
+  expect(screen.getByText("A red roof").closest("button")?.textContent).toContain("b");
+});

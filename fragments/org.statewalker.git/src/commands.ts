@@ -35,15 +35,16 @@ import {
   Restore,
   ShowHistory,
   Stage,
-  type StatusEntry,
   Switch,
   Unstage,
 } from "./api.js";
+import { visibleDiff } from "./diff-text.js";
 import { accessOf, type GitProject, projectOf, serial, tellWritten } from "./project.js";
 import { perform, withRepo } from "./repositories.js";
 import { CONFIRM } from "./texts.js";
 import { compareInCommit, compareWithHead } from "./versions.js";
 import { showHistory } from "./views.js";
+import type { Change } from "./work.js";
 
 /** The caller's user; none for the runtime's own work. */
 const whose = (scope: Ctx) =>
@@ -51,17 +52,8 @@ const whose = (scope: Ctx) =>
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
 const clean = (path: string) => path.replace(/^\/+/, "");
-
-/** Unified diff text split by file, without the files the caller may not see. */
-export function visibleDiff(text: string, visible: (path: string) => boolean): string {
-  const parts = text.split(/(?=^diff --git )/m);
-  return parts
-    .filter((part) => {
-      const m = /^diff --git a\/(.+?) b\/(.+)$/m.exec(part);
-      return !m || (visible(m[1] ?? "") && visible(m[2] ?? ""));
-    })
-    .join("");
-}
+/** A text that can't begin a line of its own. */
+const oneLine = (text: string) => text.replace(/[\r\n\u2028\u2029]+/g, " ");
 
 /** Who authors a commit: the arguments, else the caller's user (an address of no mailbox). */
 function authorOf(scope: CommandScope, author?: string, email?: string) {
@@ -79,16 +71,19 @@ const allowed = (scope: Ctx, args: { amend?: boolean }) =>
   scope.workspace.registry.has(AllowedCalls.id) &&
   scope.workspace.require(AllowedCalls).take(Commit.id, args, whose(scope));
 
-/** The entries of a status that a commit records: what is staged, and the changes at `paths` (all
+/** What a commit is asked to record, told in one way for its question and for the commit itself. */
+const which = ({ paths, staged }: { paths?: readonly string[]; staged?: boolean }) => {
+  const named = strings(paths).map(clean);
+  return { paths: named, staged: !!staged && !named.length };
+};
+
+/** The changes that a commit records: what is staged, and the changes at `paths` (all
  * without them). Of a path that may be a pattern, every change is told. */
-const recorded = (
-  entries: readonly StatusEntry[],
-  { paths, staged }: { paths?: readonly string[]; staged?: boolean },
-) => {
-  const named = strings(paths).map((p) => clean(p).replace(/\/+$/, ""));
+const recorded = (entries: readonly Change[], { paths, staged }: ReturnType<typeof which>) => {
+  const named = paths.map((p) => p.replace(/\/+$/, ""));
   if (!named.length) return staged ? entries.filter((e) => e.staged) : entries;
   if (named.some((p) => !p || /[*?[\\:]|(^|\/)\.{1,2}(\/|$)|\/\//.test(p))) return entries;
-  // (a new folder is one entry, "docs/")
+  // (a new folder that is a repository of its own is one entry, "docs/")
   return entries.filter(
     ({ path, staged: ready }) =>
       ready ||
@@ -96,6 +91,8 @@ const recorded = (
         (p) =>
           path === p ||
           path.startsWith(`${p}/`) ||
+          // (a file that became a folder: recording what is in it removes the file)
+          p.startsWith(`${path}/`) ||
           (path.endsWith("/") && `${p}/`.startsWith(path)),
       ),
   );
@@ -210,19 +207,27 @@ export const commands = () => [
   ),
   // a message of some text: the input's schema says so
   command(Commit, async (scope, args) => {
-    const { project, message, paths, staged, amend, author, email } = args;
+    const { project, message, amend, author, email } = args;
     return withRepo(
       scope,
       project,
       "tree",
-      (repo) =>
-        repo.run("commit", {
+      async (repo) => {
+        // an agent's commit records what its question named, and git's side sees to it
+        const agent = scope.caller && scope.runtime.principal({ caller: scope.caller }).agent;
+        const only = agent
+          ? recorded((await repo.run("changes", {})).changes, which(args)).flatMap(
+              ({ path, from }) => [path, ...(from ? [from] : [])],
+            )
+          : undefined;
+        return repo.run("commit", {
           message: message.trim(),
-          paths: strings(paths).map(clean),
-          staged: !!staged && !paths?.length,
+          ...which(args),
+          ...(only ? { only } : {}),
           amend: !!amend,
           ...authorOf(scope, author, email),
-        }),
+        });
+      },
       { open: allowed(scope, args) },
     );
   }),
@@ -232,29 +237,43 @@ export const commands = () => [
     create: (workspace) => ({
       command: Commit.id,
       async changes(args, { caller }) {
-        const { project, message, amend, author, email, ...which } = args as ArgsOf<typeof Commit>;
+        const asked = args as ArgsOf<typeof Commit>;
+        const { project, message, amend, author, email } = asked;
         const { entries, merging, unseen } = await withRepo(
           { workspace, caller },
           project,
           "read",
           async (repo) => {
-            const status = await repo.run("status", {});
-            const all = recorded(status.entries, which);
-            const told = await Promise.all(all.map((e) => repo.tells(e.path)));
+            // each file of a new folder too: they are what is allowed
+            const { changes, merging } = await repo.run("changes", {});
+            const all = recorded(changes, which(asked));
+            const told = await Promise.all(
+              all.map(
+                async ({ path, from }) =>
+                  (await repo.tells(path)) && (!from || (await repo.tells(from))),
+              ),
+            );
             const entries = all.filter((_, i) => told[i]);
-            return { entries, merging: status.merging, unseen: all.length - entries.length };
+            return { entries, merging, unseen: all.length - entries.length };
           },
           OPEN,
         );
-        const by = [author, email && `<${email}>`].filter(Boolean).join(" ");
+        const by = oneLine([author, email && `<${email}>`].filter(Boolean).join(" "));
         return [
           `${amend ? "Replaces the last commit" : "A commit"} in ${project}`,
           ...(merging ? [`It ends the merge of ${merging}`] : []),
           ...(by ? [`Author: ${by}`] : []),
           "",
-          message.trim(),
+          // indented as in a log: no line of it reads as a file's
+          ...message
+            .trim()
+            .split(/\r\n|[\r\n\u2028\u2029]/)
+            .map((line) => `    ${line}`),
           "",
-          ...entries.map((e) => `${e.unstaged ?? e.staged ?? "?"} ${e.path}`),
+          ...entries.map(({ path, from, staged, unstaged }) => {
+            const letter = (which(asked).staged ? staged : unstaged) ?? staged ?? "?";
+            return `${letter} ${from ? `${oneLine(from)} -> ` : ""}${oneLine(path)}`;
+          }),
           ...(unseen ? [`and ${unseen} more, hidden from the agent`] : []),
           ...(entries.length || unseen ? [] : ["No file is changed."]),
         ].join("\n");
@@ -332,8 +351,11 @@ export const commands = () => [
       scope,
       project,
       "read",
-      (repo) =>
-        repo.run("log", { max, ...(path ? { path: clean(path) } : {}), incoming: !!incoming }),
+      async (repo) =>
+        // which commits changed a file is told to who sees it
+        path && !repo.visible(clean(path))
+          ? { commits: [] }
+          : repo.run("log", { max, ...(path ? { path: clean(path) } : {}), incoming: !!incoming }),
       OPEN,
     ),
   ),

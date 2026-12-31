@@ -53,6 +53,7 @@ const hitLabels = async (ctx: Ctx) => ({
   byWords: await ctx.t("view.byWords", "Words"),
   byParts: await ctx.t("view.byParts", "Parts"),
   byMeaning: await ctx.t("view.byMeaning", "Meaning"),
+  summary: await ctx.t("view.summary", "Summary"),
 });
 
 /** The texts of a list of the lines found (`SEARCH_LINES`). */

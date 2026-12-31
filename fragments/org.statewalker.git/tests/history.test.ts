@@ -241,6 +241,33 @@ describe("access", () => {
     expect(bobs.entries.map((e) => e.path)).toEqual(["a.txt", "new.txt"]);
     expect((await run(bob, Commit, { project: "p", message: "x" })).status).toBe(403);
     expect((await run(bob, Restore, { project: "p", paths: ["a.txt"] })).status).toBe(403);
+    // a diff says the same whatever the repository's configuration
+    put(dir, "secret/key.txt", "HIDDEN\n");
+    put(dir, "a.txt", "SHOWN\n");
+    const settings = [
+      ["diff.srcPrefix=a/pub/", "diff.dstPrefix=b/pub/"],
+      ["diff.noprefix=true"],
+      ["diff.mnemonicPrefix=true"],
+      ["color.ui=always"],
+      ["diff.submodule=log"],
+    ];
+    await ok(alice, Commit, { project: "p", message: "both", paths: ["secret"] });
+    put(dir, "secret/key.txt", "HIDDEN too\n");
+    for (const its of settings) {
+      const each = its.map((one) => one.split("="));
+      for (const [key = "", value = ""] of each) git(dir, "config", key, value);
+      const { text } = await ok<{ text: string }>(bob, Diff, { project: "p" });
+      expect(text, String(its)).toContain("+SHOWN");
+      expect(text, String(its)).not.toMatch(/HIDDEN|secret/);
+      for (const [key = ""] of each) git(dir, "config", "--unset", key);
+    }
+    git(dir, "checkout", "-q", "--", ".");
+    // which commits changed a hidden file is not told either
+    await ok(alice, Commit, { project: "p", message: "third" });
+    const log = async (who: string) =>
+      (await ok<{ commits: CommitInfo[] }>(who, Log, { project: "p", path: "secret/key.txt" }))
+        .commits.length;
+    expect([await log(alice), await log(bob)]).toEqual([1, 0]);
   });
 
   test("a viewer reads the history and changes nothing", async () => {

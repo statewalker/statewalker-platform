@@ -4,7 +4,7 @@
 // this test that runs the assistant's run hooks as the assistant does before a run's first tool
 // call (on CellB with a model: fragments/system.agents/tests/tools.test.ts).
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import {
   AgentGate,
@@ -242,7 +242,7 @@ describe("an agent run", () => {
     const call = (answer: boolean, given: object = args) =>
       t.ok<Asked>(t.alice, AsAgent, { args: given, answer });
     const denied = await call(false);
-    expect(denied.question).toContain("A commit in p\n\nBy an agent\n\nA c.txt\n? new/");
+    expect(denied.question).toContain("A commit in p\n\n    By an agent\n\nA c.txt\n? new/b.txt");
     expect(denied.question).not.toContain("a.txt");
     expect(denied.error).toMatch(/denied/);
     expect(commits()).toEqual(["first"]);
@@ -256,6 +256,67 @@ describe("an agent run", () => {
     const amended = await call(true, { ...args, amend: true });
     expect(amended.error).toMatch(/^No resource/);
     expect(commits()).toEqual(["By an agent", "first"]);
+  });
+
+  test("the question names every file the commit records", async () => {
+    const dir = project();
+    put(dir, "c.txt", "c\n");
+    git(dir, "add", "c.txt");
+    put(dir, "docs/a.md", "a\n");
+    put(dir, "docs/deep/b.md", "b\n");
+    const t = await start([onDisk(dir)], [agents, assistant, asking as never]);
+    const call = (more: object) =>
+      t.ok<Asked>(t.alice, AsAgent, {
+        args: { project: "p", message: "All\nM fake.txt", author: "Me\nA fake.txt", ...more },
+        answer: true,
+      });
+    const files = (question: string) =>
+      question
+        .split("    M fake.txt\n\n")[1]
+        ?.split("\n")
+        .map((line) => line.slice(2));
+    const last = () => git(dir, "show", "--name-only", "--format=").trim().split("\n");
+    // a path of nothing is no path: what is staged, and no more
+    const staged = await call({ staged: true, paths: [""] });
+    expect(staged.error).toBeUndefined();
+    expect(staged.question).toContain(
+      "Author: Me A fake.txt\n\n    All\n    M fake.txt\n\nA c.txt",
+    );
+    expect([files(staged.question), last()]).toEqual([["c.txt"], ["c.txt"]]);
+    const all = await call({ staged: true, paths: ["."] });
+    expect(all.error).toBeUndefined();
+    expect(last()).toContain("docs/deep/b.md");
+    expect(files(all.question)).toEqual(last());
+  });
+
+  test("a commit records no file its question did not name, through a link or a change of name", async () => {
+    const dir = project();
+    put(dir, ".gitignore", "build/\n");
+    put(dir, "b.txt", "one\ntwo\nthree\n");
+    git(dir, "add", ".gitignore", "b.txt");
+    git(dir, "commit", "-q", "-m", "second");
+    put(dir, "build/.env", "KEY=1\n");
+    symlinkSync("build", join(dir, "ln"));
+    symlinkSync(".git", join(dir, "at"));
+    const before = git(dir, "diff", "--cached", "--name-only");
+    const t = await start([onDisk(dir)], [agents, assistant, asking as never]);
+    const call = (more: object) =>
+      t.ok<Asked>(t.alice, AsAgent, {
+        args: { project: "p", message: "Linked", ...more },
+        answer: true,
+      });
+    for (const paths of [["ln/.env"], ["a.txt", "ln/.env"], ["l*/.env"], ["at/config"]]) {
+      const its = await call({ paths });
+      expect(its.question).not.toContain(".env");
+      expect(its.error, String(paths)).toBeTruthy();
+    }
+    expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("second");
+    // and nothing stays staged of what was refused
+    expect(git(dir, "diff", "--cached", "--name-only")).toBe(before);
+    git(dir, "mv", "b.txt", "c.txt");
+    const moved = await call({ staged: true });
+    expect(moved.error).toBeUndefined();
+    expect(moved.question).toContain("R b.txt -> c.txt");
   });
 
   test("an agent sees neither .git nor the checkpoints, and cannot reach them through tools", async () => {
