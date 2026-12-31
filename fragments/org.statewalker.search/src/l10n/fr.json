@@ -25,7 +25,7 @@
   "indexes.on": "Index",
   "indexes.only": "Ne prend que : {list}",
   "indexes.parts": "Parties de mots",
-  "indexes.progress": "{count} fichiers sur {total}",
+  "indexes.progress": "Fichiers : {count} sur {total}",
   "indexes.refresh": "Mettre à jour",
   "indexes.save": "Enregistrer",
   "indexes.waiting": "Pas encore rempli",

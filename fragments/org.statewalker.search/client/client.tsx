@@ -80,7 +80,7 @@ function ReadingItem({
 }) {
   const name = item.project.replace(/^resource:\/\//, "");
   const read = item.indexed
-    ? `${fill(labels.read, { count: item.documents })} · ${fill(labels.checked, { when: new Date(item.indexed).toLocaleString() })}`
+    ? `${fill(labels.read, { count: item.documents })} · ${fill(labels.checked, { when: new Date(item.indexed).toLocaleString(document.documentElement.lang || undefined) })}`
     : labels.notYet;
   const progress = preparing(item)
     ? ` · ${fill(labels.meaning, { count: item.meaning, total: item.documents })}`

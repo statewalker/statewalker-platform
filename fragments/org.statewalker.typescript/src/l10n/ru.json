@@ -10,5 +10,6 @@
   "error.changed": "{file} тем временем изменился, и ничего не переименовано: попробуйте ещё раз",
   "editor.newName": "Новое имя",
   "settings.package-types.title": "Получать типы пакетов npm",
-  "settings.package-types.description": "Берёт типы пакетов, которые проект импортирует и не содержит, из реестра npm, который так узнаёт их имена"
+  "settings.package-types.description": "Берёт типы пакетов, которые проект импортирует и не содержит, из реестра npm, который так узнаёт их имена",
+  "settingsGroups.org.statewalker.typescript.title": "TypeScript"
 }

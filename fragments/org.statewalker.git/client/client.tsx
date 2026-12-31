@@ -106,7 +106,10 @@ type Act = (name: string, input?: Record<string, unknown>) => Promise<unknown>;
 
 const short = (id: string) => id.slice(0, 7);
 const when = (at: number) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  new Date(at).toLocaleString(document.documentElement.lang || undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 
 /** The colour of git's letters, as the explorer has them. */
 const COLOURS: Record<string, string> = {

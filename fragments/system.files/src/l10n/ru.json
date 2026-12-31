@@ -153,5 +153,7 @@
   "noViewer.kind": "Файлы {kind} здесь ничто не может показать",
   "noViewer.file": "Этот файл здесь ничто не может показать",
   "noViewer.hint": "Это не текст. Скачайте его, чтобы открыть программой на своём компьютере.",
-  "noViewer.download": "Скачать"
+  "noViewer.download": "Скачать",
+  "settings.markdown-editor.title": "Редактор Markdown",
+  "settings.markdown-editor.description": "Чем открывается файл Markdown (остальные есть в «Открыть с помощью»)"
 }

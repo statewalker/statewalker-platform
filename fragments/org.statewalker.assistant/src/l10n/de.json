@@ -23,5 +23,13 @@
   "settings.policy-admin.choices.block": "Blockieren",
   "help.approvals.title": "Was der Assistent ändern darf",
   "help.approvals.text": "Der Assistent arbeitet als Sie: Er erreicht, was Sie erreichen, und nichts, was Ihnen verborgen ist. Zunächst liest er frei, fragt, bevor er etwas ändert, und tut nie, was nur ein Eigentümer darf.\n\nWenn er fragt, sagt ein Dialog, welchen Befehl er ausführen will und was sich ändern würde:\n\n- **Erlauben** führt ihn dieses eine Mal aus.\n- **In dieser Unterhaltung erlauben** führt ihn aus und fragt in diesem Chat nicht noch einmal nach demselben Befehl.\n- **Ablehnen** lässt alles, wie es ist. Der Assistent erfährt es und macht ohne ihn weiter.\n\nDie Regeln stehen in **Datei › Einstellungen…** › Regeln für Agenten: erlauben, fragen oder sperren, für Lesen, Schreiben und Verwaltung, und darunter für jeden Befehl einzeln. Die Wahl für einen Befehl geht vor.\n\nRückgängig machen: Wo die Anwendung Git hat, halten die **Prüfpunkte** des Projekts in der Git-Ansicht seine Dateien, wie sie vor jedem Lauf waren, und dort lassen sie sich wiederherstellen.",
-  "help.approvals.keywords": "freigabe, erlauben, ablehnen, sperren, rechte, regeln, agent, rückgängig, sicher"
+  "help.approvals.keywords": "freigabe, erlauben, ablehnen, sperren, rechte, regeln, agent, rückgängig, sicher",
+  "settingsGroups.agent-policy.description": "Was Agenten ausführen dürfen. Die Wahl für einen Befehl geht der für seine Stufe vor. Eine Wahl für alle hier kann nur strenger sein als die eigene des Eigentümers.",
+  "settings.policy-read.description": "Was geschieht, wenn ein Agent einen lesenden Befehl aufruft",
+  "settings.policy-write.description": "Was geschieht, wenn ein Agent einen schreibenden Befehl aufruft",
+  "settings.policy-admin.description": "Was geschieht, wenn ein Agent einen verwaltenden Befehl aufruft",
+  "settings.tools.title": "Befehle für den Assistenten",
+  "settings.tools.description": "Er sucht für jede Anfrage die Befehle, die er braucht, oder bekommt jedes Mal alle, was jede Anfrage größer macht. Bei wenigen Befehlen bekommt er immer alle.",
+  "settings.tools.choices.find": "Die er findet",
+  "settings.tools.choices.all": "Alle"
 }

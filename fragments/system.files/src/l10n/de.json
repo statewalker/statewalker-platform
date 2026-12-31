@@ -145,5 +145,7 @@
   "noViewer.kind": "Dateien der Art {kind} kann hier nichts anzeigen",
   "noViewer.file": "Diese Datei kann hier nichts anzeigen",
   "noViewer.hint": "Sie ist kein Text. Laden Sie sie herunter, um sie mit einem Programm Ihres Computers zu öffnen.",
-  "noViewer.download": "Herunterladen"
+  "noViewer.download": "Herunterladen",
+  "settings.markdown-editor.title": "Markdown-Editor",
+  "settings.markdown-editor.description": "Womit eine Markdown-Datei geöffnet wird (die anderen bietet „Öffnen mit“ an)"
 }

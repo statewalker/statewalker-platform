@@ -23,5 +23,13 @@
   "settings.policy-admin.choices.block": "Bloquer",
   "help.approvals.title": "Ce que l’assistant peut changer",
   "help.approvals.text": "L’assistant travaille en votre nom : il atteint ce que vous atteignez, et rien de ce qui vous est caché. Au départ, il lit librement, demande avant de changer quoi que ce soit, et ne fait jamais ce qui est réservé à un propriétaire.\n\nQuand il demande, un dialogue dit quelle commande il veut exécuter et ce qui changerait :\n\n- **Autoriser** l’exécute cette fois seulement.\n- **Autoriser dans cette conversation** l’exécute, et ne demande plus pour la même commande dans ce chat.\n- **Refuser** laisse tout en l’état. L’assistant le sait et continue sans elle.\n\nLes règles sont dans **Fichier › Paramètres… › Règles des agents** : autoriser, demander ou bloquer, pour les lectures, les écritures et l’administration, puis pour chaque commande. Le choix fait pour une commande l’emporte.\n\nPour revenir en arrière : si l’application a git, les **points de reprise** du projet, dans la vue Git, gardent ses fichiers tels qu’ils étaient avant chaque exécution, et permettent de les restaurer.",
-  "help.approvals.keywords": "approbation, autoriser, refuser, bloquer, droits, règles, agent, annuler, revenir, sûr"
+  "help.approvals.keywords": "approbation, autoriser, refuser, bloquer, droits, règles, agent, annuler, revenir, sûr",
+  "settingsGroups.agent-policy.description": "Ce que les agents peuvent exécuter. Le choix fait pour une commande l’emporte sur celui de son niveau. Un choix pour tous ici ne peut être que plus strict que celui du propriétaire.",
+  "settings.policy-read.description": "Ce qui se passe quand un agent appelle une commande qui lit",
+  "settings.policy-write.description": "Ce qui se passe quand un agent appelle une commande qui écrit",
+  "settings.policy-admin.description": "Ce qui se passe quand un agent appelle une commande d’administration",
+  "settings.tools.title": "Commandes données à l’assistant",
+  "settings.tools.description": "Il cherche les commandes nécessaires à chaque demande, ou les reçoit toutes à chaque fois, ce qui alourdit chaque demande. S’il y en a peu, il les reçoit toujours toutes.",
+  "settings.tools.choices.find": "Celles qu’il trouve",
+  "settings.tools.choices.all": "Toutes"
 }

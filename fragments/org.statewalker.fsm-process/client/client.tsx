@@ -544,7 +544,8 @@ function answerInWords(q: AskedQuestion, labels: Labels): string {
 /** A run's story: how it ended and what it gave, then each question, its answer, who gave it and
  * when, or whom it waits for. */
 function History({ history, labels }: { history: RunHistory; labels: Labels }) {
-  const when = (at: number | undefined) => (at === undefined ? "" : new Date(at).toLocaleString());
+  const when = (at: number | undefined) =>
+    at === undefined ? "" : new Date(at).toLocaleString(document.documentElement.lang || undefined);
   const results = Object.entries(history.results ?? {}).flatMap(([name, value]) =>
     value && typeof value === "object" && !Array.isArray(value)
       ? Object.entries(value).map(([k, v]) => [k, v] as const)
