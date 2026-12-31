@@ -43,8 +43,12 @@
   "cancel.message": "Работа остановится. Уже сделанное сохранится.",
   "cancel.yes": "Отменить задачу",
   "cancel.no": "Оставить",
-  "settings.notify.title": "Запущенное вами задание завершилось",
+  "settings.notify.title": "Запущенное вами задание завершилось ошибкой или отменено",
   "settings.notify.choices.toast": "Показывать и сохранять в списке",
   "settings.notify.choices.bell": "Только в списке",
-  "settings.notify.choices.off": "Выключено"
+  "settings.notify.choices.off": "Выключено",
+  "settings.notify-done.title": "Запущенное вами задание выполнено",
+  "settings.notify-done.choices.toast": "Показывать и сохранять в списке",
+  "settings.notify-done.choices.bell": "Только в списке",
+  "settings.notify-done.choices.off": "Выключено"
 }

@@ -392,8 +392,9 @@ which the first that can be met is used.
 ```
 
 - **`{ zone }`**: `main`, the centre, with the editors; `side`, the column at its start; `aside`,
-  the column at its end; `floating`, a window over the dock, in a `corner` (`top-start`, `top-end`,
-  the default, `bottom-start`, `bottom-end`).
+  the column at its end; `below`, under the centre; `floating`, a window over the dock, in a
+  `corner` (`top-start`, `top-end`, the default, `bottom-start`, `bottom-end`). A side shows one
+  view at a time: each has its icon in the bar at the page's start.
 - **`{ beside, side }`**: next to an open view of the type `beside` names, at its `start`, `end`,
   `above`, `below`, or as a `tab` of its group. Of several, the last one in front. The wish can't be
   met while no view of the type is open.
@@ -402,7 +403,9 @@ which the first that can be met is used.
 Start and end are the reading direction's: the page mirrors them under a right-to-left locale.
 What the person last chose for the type (the tab's menu) goes first, then an application's layout
 (an entry's `zone`, or a `place` of its own, written as here),
-then `place`, then a client half's `zone`, and the centre is last. A place is where a view opens the first time: a saved arrangement brings it back where the
+then `place`, then a client half's `zone`, and the centre is last. What a layout
+opens at the end and below starts closed, behind its icon in the bar; what a person or a command
+opens there shows at once. A place is where a view opens the first time: a saved arrangement brings it back where the
 person left it. A phone shows one view at a time, so nothing is placed there.
 
 Choose the place by what the view is for:
@@ -412,6 +415,7 @@ Choose the place by what the view is for:
 | is worked in: an editor, a document, a conversation | none: the centre | Notes, Wiki, a chat, Preview |
 | finds or picks what the centre shows | `side`, or a tab of the explorer | Git, Search |
 | follows or describes the work | `aside` | Jobs, Todos, Tally, Versions |
+| lists what a check found | `below` | Problems, Tests |
 | details another view | `beside` it, then a zone | a job under Jobs, Exports under Notes |
 
 A type that opens one view per object (a job, a document's versions) first asks to be a tab of its

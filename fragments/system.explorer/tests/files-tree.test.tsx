@@ -121,8 +121,6 @@ it("draws its tools as one row of icons and the others in the … menu", async (
   expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
     "New File…",
     "New Folder…",
-    "Sort",
-    "Follow the open file",
     "Collapse All",
     "More options",
   ]);
@@ -132,23 +130,27 @@ it("draws its tools as one row of icons and the others in the … menu", async (
     run.mock.calls
       .map(([, a]) => a as unknown as { name: string; context: object })
       .filter((a) => a.name !== "scroll");
-  fireEvent.click(buttons[3] as HTMLElement);
-  expect(buttons[3]?.getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(buttons[5] as HTMLElement);
+  const more = buttons[3] as HTMLElement;
+  fireEvent.click(more);
   const entries = await screen.findAllByRole("menuitem");
   expect(entries.map((e) => e.textContent)).toEqual([
     "Tree✓",
     "List",
+    "Sort",
+    "Follow the open file✓",
     "No icon",
     "Refresh",
     "Add S3",
   ]);
-  fireEvent.click(entries[4] as HTMLElement);
-  fireEvent.click(buttons[2] as HTMLElement);
+  fireEvent.click(entries[6] as HTMLElement);
+  fireEvent.click(more);
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^Follow the open file/ }));
+  fireEvent.click(more);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Sort" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "New to old" }));
   expect(sent()).toMatchObject([
-    { name: "follow", context: { on: false } },
     { name: "run", context: { command: "s3/add" } },
+    { name: "follow", context: { on: false } },
     { name: "sort", context: { by: "modified", desc: true } },
   ]);
 });

@@ -70,10 +70,10 @@ it("mirrors the zones under right-to-left: side right of the editors, aside left
     referencePanel: "editor:a",
     direction: "left",
   });
-  // a second side view still goes below the last one, in either direction
+  // a second side view is a tab of the last one, in either direction
   expect(placeOf("outline", "side", undefined, panels, "explorer", "rtl")).toEqual({
     referencePanel: "explorer",
-    direction: "below",
+    direction: "within",
   });
   // a main view with no editor open: at home's end
   expect(placeOf("editor:a", "main", undefined, [panels[0] as never], "explorer", "rtl")).toEqual({
@@ -82,17 +82,22 @@ it("mirrors the zones under right-to-left: side right of the editors, aside left
   });
 });
 
-it("keeps the views at the end in one column: the second below the first, the next its tabs", () => {
+it("keeps the views of a side in one place, one at a time, and those below under the editors", () => {
   const one = [...panels, { id: "outline", zone: "aside" as const }];
   expect(placeOf("props", "aside", undefined, one, "explorer")).toEqual({
     referencePanel: "outline",
-    direction: "below",
-  });
-  const two = [...one, { id: "props", zone: "aside" as const }];
-  expect(placeOf("links", "aside", undefined, two, "explorer")).toEqual({
-    referencePanel: "props",
     direction: "within",
   });
+  expect(placeOf("problems", "below", undefined, one, "explorer")).toEqual({
+    referencePanel: "editor:a",
+    direction: "below",
+  });
+  const two = [...one, { id: "problems", zone: "below" as const }];
+  expect(placeOf("tests", "below", undefined, two, "explorer")).toEqual({
+    referencePanel: "problems",
+    direction: "within",
+  });
+  expect(edgeOf("below", [])).toEqual({ direction: "below" });
 });
 
 it("splits a group at the end, the left under right-to-left; below stays below", () => {

@@ -31,7 +31,7 @@ The application's `branding` applies without a build:
 | --- | --- |
 | `title` | The header and the tab's title |
 | `logo` | The mark in the header, one file or `{ light, dark }`. Without it, a mark in the `accent` colour |
-| `accent` | The brand's colour, also `--sw-brand-accent` |
+| `accent` | The brand's colour, also `--sw-brand-accent`: the page's one accent, on what is chosen, on the main button of a dialog and on the focus |
 | `favicon` | The tab's icon |
 | `tokens` | shadcn/ui's theme variables, for light and dark |
 | `fonts` | `sans`, `mono` and the stylesheets that load them |
@@ -56,15 +56,15 @@ The tabs are kept in `sessionStorage` for the window, so a page loaded again has
 
 On a desktop and a tablet the views are panels in DockView; on a phone the files are a stack of tabs, and the views of the sides are in drawers (`phonePlace` in `src/shell/phone.tsx`: a view's own wish, else its layout's zone, else its client half's). The arrangement, with the sides folded (`src/shell/sides.ts`), is kept in this browser, separately for each runtime, kind of device and text direction. After a reload, only views that are still open come back.
 
-A view opens in its area: the one the layout names (an area, or a `place` as a view type gives one: beside another view, floating, with a size), otherwise the one its component asks for, otherwise `main`. A view in the main area can ask to open beside the editors (`"end"`) or `"below"`.
+A view opens in its area: the one the layout names (an area, or a `place` as a view type gives one: beside another view, floating, with a size), otherwise the one its component asks for, otherwise `main`. The areas are `main`, the centre; `side`, at its start; `aside`, at its end; `below`, under it. Outside the centre an area shows one view at a time, and each of its views has an icon in the bar at the page's start. The views the layout opens in `aside` and `below` start closed. The centre is always there: with no document open it says what shows in it, and the sides keep their sizes. A view in the main area can ask to open beside the editors (`"end"`) or `"below"`.
 
 A view opens where the person last moved the views of its type, else where the application's layout puts it, else where its view type would like it (`place`: a zone, a floating window or a side of another view), else in its client half's zone, else in the centre. When several views of a layout share a place, the first is in front and the others are tabs behind it. `place` is explained in the guide's [views chapter](../guide/05-views-and-a2ui.md#where-a-view-opens).
 
-A tab's menu moves its view: to the left, the centre or the right, into a floating window, or back to where it would open by itself (Reset location). It opens by the tab's button, a right click, or the menu key or Shift+F10 on the tab. The choice is kept in this browser, per runtime, view type and device mode; an editor's isn't, since moving one file is no wish for the others. Moving a view never closes it.
+A tab's menu moves its view: to the left, the centre or the right, below, into a floating window, or back to where it would open by itself (Reset location). It opens by the tab's button, a right click on the tab or on the view's icon in the bar, or the menu key or Shift+F10 on the tab. The choice is kept in this browser, per runtime, view type and device mode; an editor's isn't, since moving one file is no wish for the others. Moving a view never closes it.
 
 Two views may be a pair, side by side (`opposite` in their `SurfaceInfo`: the file panes). A file opened from one (`openOpposite`) shows over the other, in place of the file opened from it before, and the keys stay where they were; Escape in the file goes back to the view it was opened from. When the other is closed, the centre splits on its side. A file opened from elsewhere goes opposite the one of the pair last used. On a phone, Back in such a file returns to that view.
 
-A person can also take a view out of the dock into a floating window by dragging its tab with Shift held, and drag its tab back into the dock. Floating windows stay inside the dock, under dialogs and menus, and come back after a reload. A view that shows an embedded page says so (`embeds` in its `SurfaceInfo`), so the page is not loaded again when the view moves.
+A person can also take a view out of the dock into a floating window by dragging its tab with Shift held, and drag its tab back into the dock. A window is moved by its title row, whose button puts it back in the page. Floating windows stay inside the dock, under dialogs and menus, and come back after a reload. A view that shows an embedded page says so (`embeds` in its `SurfaceInfo`), so the page is not loaded again when the view moves.
 
 ## Languages and direction
 
@@ -87,6 +87,7 @@ A notification shows for six seconds, then stays in the list behind the bell in 
 | `useContextMenu`, `MenuItem` | Opens a resource's menu |
 | `useDrop`, `dragProps`, `DRAG_TYPE` | Drags files between views; with `onFiles`, a view takes files of the computer too |
 | `droppedFiles` | The files and folders of a drop from the computer, each file with its path. The page refuses such a drop where no view takes it, or the browser would open the file in its place |
+| `TitleTools` | Draws a view's own buttons in the title row of its side, or where it stands when its row shows tabs |
 | `useNarrow`, `useCoarse` | Whether the view is small, and whether the pointer is a finger |
 | `CopyValue` | Draws a value with its Copy button, as A2UI's `CopyText` does |
 | `pageRegistry` | Registers components, from a client half's `activate` |

@@ -68,7 +68,8 @@ async function moveJobs(page: Page) {
     .locator(".dv-tab")
     .filter({ hasText: /^Jobs$/ })
     .first();
-  const left = async () => (await tab.boundingBox())?.x ?? Number.NaN;
+  // the side it is at, whichever it is
+  const place = () => tab.evaluate((e) => e.closest("[data-place]")?.getAttribute("data-place"));
   const pick = async (entry: string) => {
     await tab.focus();
     await page.keyboard.press("Shift+F10");
@@ -78,10 +79,9 @@ async function moveJobs(page: Page) {
     await item.waitFor({ state: "detached" });
     await page.waitForFunction(() => document.activeElement?.matches(".dv-tab"));
   };
-  const start = await left();
+  const start = await place();
   await pick("Move to the left");
-  if ((await left()) !== 0) throw new Error(`Jobs did not move to the left: ${await left()}`);
-  // at a side the tab is its icon: the view closes from its menu
+  if ((await place()) !== "start") throw new Error(`Jobs did not move left: ${await place()}`);
   await tab.focus();
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Close", exact: true }).press("Enter");
@@ -89,9 +89,10 @@ async function moveJobs(page: Page) {
   await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByRole("menuitem", { name: "Jobs", exact: true }).click();
   await tab.waitFor();
-  if ((await left()) !== 0) throw new Error(`Jobs opened again at ${await left()}, not the left`);
+  if ((await place()) !== "start") throw new Error(`Jobs opened again at the ${await place()}`);
   await pick("Reset location");
-  if (!(start > 0 && (await left()) > 0)) throw new Error("Reset location left Jobs at the left");
+  if (start !== "end" || (await place()) !== "end")
+    throw new Error(`Reset location left Jobs at the ${await place()}, not the ${start}`);
 }
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
@@ -109,12 +110,16 @@ if ((HOSTS as readonly string[]).includes(command)) {
       console.log(
         "   the Hello view, its tab named by its view type (no client half, statewalker-root#1007)",
       );
+      const jobs = run.page.page
+        .locator("[data-rail]")
+        .and(run.page.page.getByRole("button", { name: "Jobs", exact: true }));
+      await jobs.click();
       await run.page.page
         .locator(".dv-tab")
         .filter({ hasText: /^Jobs$/ })
         .first()
         .waitFor();
-      console.log("   and alice's Jobs list beside it (system.jobs)");
+      console.log("   and, from its icon in the bar, alice's Jobs list beside it (system.jobs)");
       await moveJobs(run.page.page);
       console.log(
         "   moved by its tab's menu with the keyboard, and opened again where it was moved",
