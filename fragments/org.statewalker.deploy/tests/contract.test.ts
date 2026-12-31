@@ -23,6 +23,8 @@ test("the fragment is its api's ID; every command is under it; agents list, and 
   for (const c of [api.Deploy, api.UseRelease]) expect(c.tags).toContain(ASK_FIRST);
   // it erases
   expect(api.RemoveDeployment.access).toBe("admin");
+  // it opens a door to people with no account
+  expect(api.SetVisitors.access).toBe("admin");
 });
 
 test("every command declares its title, its output and descriptions", () => {
@@ -37,11 +39,24 @@ test("its tokens are plain data", () => {
 test("the runtime half stands alone; the package pairs it with its server part", () => {
   expect(runtimeHalf.server).toBeUndefined();
   expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
-    ...["adapter", "adapter", "adapter"],
-    ...["command", "command", "command", "command", "command", "command", "command"],
+    ...["adapter", "adapter", "adapter", "adapter"],
+    ...["command", "command", "command", "command", "command", "command", "command", "command"],
     ...["adapter", "viewType"],
   ]);
   expect(Object.keys(fragment.server ?? {})).toEqual([
-    ...["rpc", "read", "next", "add", "scripts", "drop", "using", "erase", "export", "import"],
+    ...[
+      "rpc",
+      "read",
+      "open",
+      "visited",
+      "next",
+      "add",
+      "scripts",
+      "drop",
+      "using",
+      "erase",
+      "export",
+      "import",
+    ],
   ]);
 });

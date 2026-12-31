@@ -1,4 +1,4 @@
-// The commands that change and make documents that are no text (Word), each by the `DocumentEditor`
+// The commands that change and make documents that are no text (Word, Excel, PowerPoint), each by the `DocumentEditor`
 // of the file's type: what it answers is written here, after a version of the file as it was is
 // kept, and only when nobody else changed the file meanwhile.
 
@@ -277,8 +277,16 @@ const previews = () => [
       changes: (args, { caller }) =>
         asCall(EditDocument, async () => {
           const { uri, edits } = args as ArgsOf<typeof EditDocument>;
-          const { places, left } = await edited({ workspace, caller }, uri, edits);
-          return changeLines(uri, places) + left.map((what) => `\nLeft out: ${what}`).join("");
+          const { places, left, stale } = await edited({ workspace, caller }, uri, edits);
+          return [
+            changeLines(uri, places),
+            ...left.map((what) => `Left out: ${what}`),
+            ...(stale
+              ? [
+                  `${stale === 1 ? "1 formula depends" : `${stale} formulas depend`} on these cells: worked out again when the file is opened`,
+                ]
+              : []),
+          ].join("\n");
         }),
     }),
   }),
@@ -302,7 +310,7 @@ export const documents = () => [
     EditDocument,
     refusing(EditDocument, (ctx, { uri, edits }) =>
       inTurn(ctx, uri, async () => {
-        const { resource, editor, before, read, bytes, places, left } = await edited(
+        const { resource, editor, before, read, bytes, places, left, stale } = await edited(
           ctx,
           uri,
           edits,
@@ -317,7 +325,14 @@ export const documents = () => [
         }
         if (!same(before, await read())) return fail(EditDocument, "changed-meanwhile", { uri });
         await resource.require(FileContent).write(bytes);
-        return { uri, size: bytes.length, changed: places.length, version, ...leftOf(left) };
+        return {
+          uri,
+          size: bytes.length,
+          changed: places.length,
+          version,
+          ...leftOf(left),
+          ...(stale ? { stale } : {}),
+        };
       }),
     ),
   ),

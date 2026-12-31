@@ -2,7 +2,7 @@
 // `help.*`.
 
 import type { HelpContribution } from "@statewalker/system.workbench/api";
-import { DEPLOYMENTS_TYPE, Deploy, ExportDeployment, ShowDeployments } from "./api.js";
+import { DEPLOYMENTS_TYPE, Deploy, ExportDeployment, SetVisitors, ShowDeployments } from "./api.js";
 
 export const deployHelp: HelpContribution = {
   groups: [{ id: "deployments", title: "Deployments", order: 26 }],
@@ -19,10 +19,10 @@ export const deployHelp: HelpContribution = {
 - **Use it** goes back to an earlier release, on the same data.
 - **Remove** stops it and erases what it kept, for good. The project stays.
 
-The members of this workspace open it, and nobody else: it has no public address.`,
+The members of this workspace open it, and at first nobody else. **Visitors…** gives it a public address of its own, where people with no account open it: everyone, or whoever has its secret link.`,
       keywords: ["publish", "release", "production", "version", "rollback", "dashboard", "app"],
       views: [DEPLOYMENTS_TYPE],
-      commands: [Deploy.id, ShowDeployments.id],
+      commands: [Deploy.id, SetVisitors.id, ShowDeployments.id],
     },
     {
       id: "export",

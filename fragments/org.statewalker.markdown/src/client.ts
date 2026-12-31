@@ -71,6 +71,13 @@ const IMAGE_TYPES: Record<string, string> = {
   svg: "image/svg+xml",
 };
 
+/** Where a link leads in a file: a section, or lines of it as "#L4-L9" names them. */
+function placeAt(section: string) {
+  const [, from, to] = /^L(\d+)(?:-L?(\d+))?$/.exec(section) ?? [];
+  if (!from) return { section };
+  return { startLine: Number(from), ...(to && { endLine: Number(to) }) };
+}
+
 /** github-like heading slugs, so `[x](#getting-started)` finds its heading. */
 const slug = (text: string) =>
   text
@@ -192,7 +199,7 @@ function preview(
       if (context.open)
         void context.open(uri, {
           newTab: e.ctrlKey || e.metaKey,
-          ...(section ? { place: { section } } : {}),
+          ...(section ? { place: placeAt(section) } : {}),
         });
       else void context.run(OpenResource.id, { uri });
     } else if (a.getAttribute("href")?.startsWith("#")) {

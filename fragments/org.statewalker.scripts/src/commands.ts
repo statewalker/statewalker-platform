@@ -41,7 +41,6 @@ import {
   QueryData,
   ReadBlob,
   ReadGrant,
-  ReadGuide,
   ReadRun,
   RemoveSchedule,
   RemoveSource,
@@ -70,7 +69,6 @@ import { lookForCommit } from "./commits.js";
 import { showData } from "./data-view.js";
 import { followSchedules, limits } from "./following.js";
 import { folderOf, type ScriptGrant } from "./grant.js";
-import { GUIDE } from "./guide.js";
 import { madeBy } from "./loaders.js";
 import { pageOf, withPage } from "./page.js";
 import { offeredCommands, secretKey } from "./platform.js";
@@ -302,7 +300,8 @@ function connectionOf(
 /** The data file that a script makes, as a list shows it. */
 const makesOf = (file: string, made: ScriptsState["made"][string] = { failed: false }) => {
   const path = madeBy(file);
-  return path ? { makes: { path, ...made } } : {};
+  const { moved: _, ...told } = made;
+  return path ? { makes: { path, ...told } } : {};
 };
 
 export const commands = (): Contribution[] => [
@@ -453,7 +452,6 @@ export const commands = (): Contribution[] => [
     },
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
   ),
-  command(ReadGuide, async () => ({ guide: GUIDE })),
   command(ListVariables, async (ctx, { project }) => {
     const { scripts } = await scriptsOf(ctx, ListVariables, project);
     return { variables: await scripts.variables() };

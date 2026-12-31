@@ -48,7 +48,10 @@ const StatusSchema = s.object({
   /** HEAD's commit; absent before the first commit. */
   head: s.optional(s.string()),
   clean: s.boolean(),
+  /** A new folder is one entry, named with a "/" at its end. */
   entries: s.array(StatusEntrySchema),
+  /** Asked for: the files and folders the ignore rules leave out, a folder as one. */
+  ignored: s.optional(s.array(s.string())),
   /** The remote's branch this one follows ("origin/main"), as last fetched, and how many commits
    * each has that the other has not. `gone`: the remote has no such branch (yet, or any more). */
   upstream: s.optional(
@@ -202,7 +205,7 @@ export const GetStatus = command("status", {
   keywords: ["changes", "modified", "version control"],
   access: "read",
   ...tools,
-  input: { project },
+  input: { project, ignored: flag("Also what .gitignore leaves out") },
   output: StatusSchema,
   errors: onRepo,
 });

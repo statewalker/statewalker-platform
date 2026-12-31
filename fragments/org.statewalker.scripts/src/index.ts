@@ -27,7 +27,6 @@ import {
   DEFAULT_LIMITS,
   ID,
   type Limits,
-  ReadGuide,
   Releases,
   SCRIPTS_PANEL,
   Scripts,
@@ -37,7 +36,7 @@ import { commands } from "./commands.js";
 import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
 import { ASKED, answerAsked, following } from "./following.js";
-import { INSTRUCTIONS } from "./guide.js";
+import { SKILL } from "./guide.js";
 import { scriptsHelp } from "./help.js";
 import { followMoves } from "./moves.js";
 import { notMade, previewSource } from "./page.js";
@@ -142,6 +141,10 @@ export default defineFragment({
         blobs: async (uri) =>
           (await runtime.instance(dataKey(await key(uri))).server.blobs("")).map((b) => b.key),
         blob: async (uri, blob) => runtime.instance(dataKey(await key(uri))).server.getBlob(blob),
+        answer: async (uri, request, by) => {
+          const its = await of(uri);
+          return by.makes ? its.load(by) : its.answer(request, by);
+        },
         kept: async (uri) => {
           const [its, data] = [await of(uri), runtime.instance(dataKey(await key(uri))).server];
           const { version, schedules } = await its.state();
@@ -203,7 +206,7 @@ export default defineFragment({
     // where agents work: how they come to write scripts
     provide(AgentPlugin, {
       level: "workspace",
-      create: () => ({ name: "scripts", instructions: INSTRUCTIONS, tools: [ReadGuide.id] }),
+      create: () => ({ name: "scripts", skills: [SKILL] }),
     }),
     ...commands(),
     ...views(),

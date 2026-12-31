@@ -78,6 +78,13 @@ test("a note shown inside another keeps its views while its text changes, and le
   note.update?.({ title: "A", uri: HERE, text: `two\n\n${TEXT}` });
   expect(embed).toHaveBeenCalledTimes(5);
   expect(places.every((place) => note.element.contains(place))).toBe(true);
+  note.update?.({ title: "A", uri: HERE, text: "[a](a.ts#L4-L9) [b](a.ts#L4) [c](a.ts#l4)" });
+  for (const a of note.element.querySelectorAll("a")) a.click();
+  expect(open.mock.calls.slice(1).map((call: unknown[]) => call[1])).toEqual([
+    { newTab: false, place: { startLine: 4, endLine: 9 } },
+    { newTab: false, place: { startLine: 4 } },
+    { newTab: false, place: { section: "l4" } },
+  ]);
   note.update?.({ title: "A", uri: HERE, text: "three" });
   expect(stop).toHaveBeenCalledTimes(5);
   note.dispose?.();

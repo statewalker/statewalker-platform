@@ -8,7 +8,10 @@ import { COUNT, LIVE, SITE, start } from "./app.js";
 const inWorkerd = test.runIf(testHost === "workerd");
 
 inWorkerd("a schedule that is on in the project is on there, and survives a restart", async () => {
-  const { app, on, scripts } = await start({ "count.ts": COUNT("one") });
+  const { app, on, scripts } = await start(
+    { "count.ts": COUNT("one"), "page.ts": 'export default () => new Response("here");' },
+    { triggers: [{ file: "page.ts", on: "http" }] },
+  );
   await on.deploy({});
   await scripts.setSchedule({ project: SITE, file: "count.ts", every: "1 hour" });
   await on.deploy({});
@@ -32,7 +35,10 @@ inWorkerd("a schedule that is on in the project is on there, and survives a rest
   ]);
   const { id } = await scripts.runScript({ project: LIVE, file: "count.ts" });
   const before = await schedules();
+  const { url = "" } = await on.setVisitors({ deployment: LIVE, visitors: "everyone" });
   await app.sleep();
+  // the first to come is a visitor
+  expect(await (await app.host.fetch(new Request(`${url}/`))).text()).toBe("here");
   expect(await schedules()).toEqual(before);
   expect(await scripts.readRun({ project: LIVE, run: id })).toMatchObject({ state: "ok" });
 });

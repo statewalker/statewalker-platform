@@ -39,8 +39,8 @@ export const commands = () => [
     for (const w of await wikisFor(ctx, wiki)) reports.push(await refresh(ctx, w, !!force));
     return { wikis: reports };
   }),
-  command(Ask, async (ctx, { question, wiki, steps }) =>
-    ask(ctx, String(question ?? ""), wiki, (step) => {
+  command(Ask, async (ctx, { question, wiki, collection, steps }) =>
+    ask(ctx, String(question ?? ""), { wiki, collection }, (step) => {
       if (steps) tellStep(ctx.workspace, whose(ctx), steps, step);
     }),
   ),
@@ -60,7 +60,7 @@ export const commands = () => [
       .filter(Boolean);
     if (!asked.length) fail(RunReport, "no-questions", {});
     const answers: Answer[] = [];
-    for (const q of asked) answers.push(await ask(ctx, q, wiki));
+    for (const q of asked) answers.push(await ask(ctx, q, { wiki }));
     const name = String(title ?? "").trim() || asked[0] || "";
     return ctx.get(WikiStore).saveSnapshot(whose(ctx), "report", name, answers);
   }),

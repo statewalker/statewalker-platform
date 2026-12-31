@@ -113,8 +113,8 @@ export const views = () => {
       type: JOBS_TYPE,
       title: "Jobs",
       icon: "list",
-      // right of the work: its progress is followed, not worked in
-      place: { zone: "aside", width: 360 },
+      // under the work: its progress is followed, not worked in
+      place: { zone: "below", height: 240 },
       on: [JobsChanged],
       data: ["labels", "jobs", "member", "error", "stale"],
       async load(object, ctx) {
@@ -140,11 +140,11 @@ export const views = () => {
       type: JOB_TYPE,
       title: "Job",
       icon: "list",
-      // with the jobs already open, else under the list it is chosen from
+      // with the jobs already open, else right of the list it is chosen from
       place: [
         { beside: JOB_TYPE, side: "tab" },
-        { beside: JOBS_TYPE, side: "below" },
-        { zone: "aside", width: 360 },
+        { beside: JOBS_TYPE, side: "end" },
+        { zone: "below", height: 240 },
       ],
       on: [JobsChanged],
       data: ["labels", "job", "error", "stale", "seen"],

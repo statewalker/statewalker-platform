@@ -115,11 +115,12 @@ export function documentOf(
     return { source, i };
   };
   return {
-    sections: sources.map(({ key, title, level, place }) => ({
+    sections: sources.map(({ key, title, level, place, code }) => ({
       key,
       title: title.slice(0, MAX_TITLE),
       level,
       place,
+      ...(code ? { code } : {}),
     })),
     blocks(section) {
       if (section === undefined) return sources.flatMap(blocksOf);
