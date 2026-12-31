@@ -138,6 +138,24 @@ async function differing(at: Checkpointed, git: Git, from: string, to: string): 
 const foldersOf = (path: string): string[] =>
   path.split("/").map((_, i, names) => names.slice(0, i).join("/"));
 
+/** The most files in the place of one that are looked at: with more of them it stays as it is. */
+const MOST_IN_PLACE = 1000;
+/** The files that stand where the file `path` was: those of a folder of its name, or a file of the
+ * name of a folder above it. Undefined when one of them is in no checkpoint, as what git ignores: it
+ * would be lost. */
+async function inPlaceOf(at: Checkpointed, git: Git, path: string, now: string) {
+  const found: string[] = [];
+  for (const folder of foldersOf(path).slice(1))
+    if ((await at.files.stats(`/${folder}`))?.kind === "file") found.push(folder);
+  if ((await at.files.stats(`/${path}`))?.kind === "directory")
+    for await (const file of at.files.list(`/${path}`, { recursive: true })) {
+      if (file.kind === "file") found.push(file.path.replace(/^\/+/, ""));
+      if (found.length > MOST_IN_PLACE) return undefined;
+    }
+  for (const file of found) if ((await textIn(at, git, file, now)) === undefined) return undefined;
+  return found;
+}
+
 /** The operations on a project's checkpoints. */
 export const checkpoints = {
   takeCheckpoint: async (at: Checkpointed, { message }: { message: string }) => ({
@@ -184,7 +202,9 @@ export const checkpoints = {
   /** Puts back, of the files at `paths`, those that differ between the checkpoints `from` and `to` as
    * `from` holds them, after a checkpoint of the present state. A file that is no longer as `to` holds
    * it, or is among `shared`, is put back only when it is among `over`: `since` names those in neither `over` nor `leave`,
-   * and then nothing is done, as with `dry`. No value: a checkpoint is not known. */
+   * and then nothing is done, as with `dry`. So it is with what stands in the place of a file now (a
+   * folder's files, or a file named as its folder): they go only when they are among `over`, and the
+   * file is not put back otherwise, nor ever over one among `locked` or in no checkpoint. No value: a checkpoint is not known. */
   undoCheckpoints: async (
     at: Checkpointed,
     {
@@ -199,6 +219,7 @@ export const checkpoints = {
       shared: string[];
       over: string[];
       leave: string[];
+      locked: string[];
       dry: boolean;
     },
   ): Promise<
@@ -218,23 +239,40 @@ export const checkpoints = {
       for (const path of given.shared) later.add(path);
       const over = new Set(given.over);
       const leave = new Set(given.leave);
-      const since = open.filter((path) => later.has(path) && !over.has(path) && !leave.has(path));
-      const paths = open.filter((path) => !later.has(path) || over.has(path));
+      const asked = new Set(
+        open.filter((path) => later.has(path) && !over.has(path) && !leave.has(path)),
+      );
+      const ready = open.filter((path) => !later.has(path) || over.has(path));
+      // what goes first: where a file became a folder, the file has its place again
+      const gone: string[] = [];
+      const back: string[] = [];
+      for (const path of ready)
+        ((await textIn(at, git, path, from)) === undefined ? gone : back).push(path);
+      const going = new Set([...gone, ...over]);
+      const locked = new Set(given.locked);
+      const put: string[] = [];
+      const replaced: string[] = [];
+      for (const path of back) {
+        const there = await inPlaceOf(at, git, path, now.id);
+        if (!there || there.some((file) => locked.has(file))) continue;
+        const theirs = there.filter((file) => !going.has(file));
+        for (const file of theirs) if (!leave.has(file)) asked.add(file);
+        if (theirs.length) continue;
+        put.push(path);
+        replaced.push(...there);
+      }
+      const since = [...asked].sort();
+      const paths = [...gone, ...put].sort();
       const value = { since, paths, before: now.id, after: now.id };
       if (dry || since.length || !paths.length) return { value };
-      // what goes first: where a file became a folder, the file has its place again
-      const has = await Promise.all(paths.map((path) => textIn(at, git, path, from)));
-      for (const some of [
-        paths.filter((_, i) => has[i] === undefined),
-        paths.filter((_, i) => has[i] !== undefined),
-      ]) {
+      for (const some of [gone, put]) {
         if (!some.length) continue;
         const restore = git.restore().setSource(from).setStaged(true).setWorktree(true);
         for (const path of some) restore.addPath(`:(literal)${path}`);
         await restore.call();
       }
       const after = await commit(git, `Undid ${to.slice(0, 12)}`);
-      return { value: { ...value, after }, changed: paths };
+      return { value: { ...value, after }, changed: [...new Set([...paths, ...replaced])] };
     }),
 
   /** Gives the bytes of `path` as a checkpoint holds it; whether it does. */

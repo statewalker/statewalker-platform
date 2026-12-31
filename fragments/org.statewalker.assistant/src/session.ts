@@ -472,6 +472,8 @@ export function turnHost(
 ): AgentTurnHost & {
   /** The turn's events once it ended, the last with the files it changed. */
   ended(events: SessionEvent[]): Promise<SessionEvent[]>;
+  /** The turn failed: the hooks are told that it is over. */
+  failed(): Promise<void>;
 } {
   /** What the hooks made ready, once for the turn: the harness asks again after each approval. */
   let told: Promise<Told[]> | undefined;
@@ -631,15 +633,18 @@ export function turnHost(
         throw e;
       });
     },
+    async failed() {
+      for (const tell of (await told?.catch(() => [])) ?? []) await tell().catch(() => {});
+    },
     async ended(events) {
       const last = events.at(-1);
-      for (const tell of (last && (await told)) || []) {
+      for (const tell of (await told) ?? []) {
         // the turn did its work, whatever can be told of it
         const changes = await tell().catch((e: unknown) => {
           console.error("What the turn changed is not known:", e);
           return undefined;
         });
-        if (changes) return [...events.slice(0, -1), { ...(last as SessionEvent), changes }];
+        if (last && changes) return [...events.slice(0, -1), { ...last, changes }];
       }
       return events;
     },

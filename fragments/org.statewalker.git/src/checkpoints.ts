@@ -63,7 +63,8 @@ async function checkpointsOf(
 
 /** What a run changed, between the checkpoints before and after it: of each project (a mount's
  * name), the one its undo goes back `to` and the one it goes back `from`; `others`: the paths that
- * somebody else wrote meanwhile, not the run's, and `shared`: those that both wrote. */
+ * somebody else wrote meanwhile, not the run's, and `shared`: those that both wrote, or that another
+ * run may have. */
 interface Marked {
   projects: { name: string; to: string; from: string; others?: string[]; shared?: string[] }[];
   /** They are an undo's: undoing it makes the changes again. */
@@ -190,17 +191,44 @@ function writesOf(workspace: Workspace) {
   return heard;
 }
 
-/** Who wrote the files of a run by `user`'s agent, of the writes heard since `start`: the URIs that
- * only others wrote (their own page is another), and those that both did. A write that no member
- * is known for is the run's. */
-function sinceStart(workspace: Workspace, start: number, user: string | undefined) {
+/** An agent's run, by the counts of the writes heard when it started and ended. */
+interface Run {
+  user: string | undefined;
+  start: number;
+  end?: number;
+}
+/** The runs of each workspace that go on, and those that ended while another did. */
+const runs = new WeakMap<Workspace, Set<Run>>();
+function runsOf(workspace: Workspace) {
+  const all = runs.get(workspace) ?? new Set<Run>();
+  runs.set(workspace, all);
+  return all;
+}
+
+/** Whose the changes of `run` are, by the writes heard while it went on: "others" for what only
+ * others wrote (their own page is another), "shared" for what both did, or what another run may have
+ * written, as nobody can tell two runs of one member apart. A write that no member is known for is
+ * the run's. What is done to a folder (it is moved, or removed) is done to all that is in it. */
+function whose(workspace: Workspace, run: Run): (uri: string) => "others" | "shared" | "run" {
   const { count, last } = writesOf(workspace);
-  const by = { run: new Set<string>(), others: new Set<string>() };
-  for (const { uri, who } of last.slice(Math.max(0, last.length - (count - start))))
-    by[!who || (who.agent !== undefined && who.user === user) ? "run" : "others"].add(uri);
-  return {
-    others: [...by.others].filter((uri) => !by.run.has(uri)),
-    shared: [...by.others].filter((uri) => by.run.has(uri)),
+  const by = { run: new Set<string>(), both: new Set<string>(), others: new Set<string>() };
+  const first = count - last.length;
+  for (const [i, { uri, who }] of last.entries()) {
+    const at = first + i;
+    if (at < run.start) continue;
+    const own = who?.agent !== undefined && who.user === run.user;
+    const another = [...runsOf(workspace)].some(
+      (r) => r !== run && r.start <= at && at < (r.end ?? count) && (!who || r.user === run.user),
+    );
+    by[who && !own ? "others" : another ? "both" : "run"].add(uri);
+  }
+  return (uri) => {
+    const names = uri.split("/");
+    const has = (set: Set<string>) =>
+      names.some((_, i) => set.has(names.slice(0, names.length - i).join("/")));
+    if (has(by.both)) return "shared";
+    if (!has(by.others)) return "run";
+    return has(by.run) ? "shared" : "others";
   };
 }
 
@@ -222,22 +250,43 @@ const agentRuns = (workspace: Workspace): AgentRunHook => {
       if (!(await gitOf(workspace).checkpoints())) return;
       // the prompt stays out: every member who reads the checkpoints sees their messages
       const run = user ? `an agent run of ${user}` : "an agent run";
-      const start = writesOf(workspace).count;
-      const before = await takeAll(`Before ${run}`);
+      const all = runsOf(workspace);
+      const mine: Run = { user, start: writesOf(workspace).count };
+      all.add(mine);
+      /** Forgets the runs once none goes on. */
+      const over = () => {
+        if ([...all].every((r) => r.end !== undefined)) all.clear();
+      };
+      const before = await takeAll(`Before ${run}`).catch((e) => {
+        all.delete(mine);
+        over();
+        throw e;
+      });
       return async () => {
-        const after = await takeAll(`After ${run}`);
-        const wrote = sinceStart(workspace, start, user);
-        const projects = [...before].flatMap(([name, to]) => {
-          const from = after.get(name);
-          if (!from || from === to) return [];
-          const { root } = projectOf({ workspace }, name);
-          const [others, shared] = [wrote.others, wrote.shared].map((uris) =>
-            uris.flatMap((uri) => pathIn(root, uri) || []),
-          );
-          // (a mark is kept with the chat: with that many of others' writes there is no undo)
-          if ((others?.length ?? 0) + (shared?.length ?? 0) > MOST_OTHERS) return [];
-          return [{ name, to, from, others, shared }];
-        });
+        const projects: Marked["projects"] = [];
+        try {
+          const after = await takeAll(`After ${run}`);
+          mine.end = writesOf(workspace).count;
+          const by = whose(workspace, mine);
+          for (const [name, to] of before) {
+            const from = after.get(name);
+            if (!from || from === to) continue;
+            const project = projectOf({ workspace }, name);
+            const changed = await checkpointed(project, "changedCheckpoints", {
+              from: to,
+              to: from,
+            });
+            const of = (one: string) =>
+              changed.filter((path) => by(childUri(project.root, path)) === one);
+            const [others, shared] = [of("others"), of("shared")];
+            // (a mark is kept with the chat: with that many of others' writes there is no undo)
+            if (others.length + shared.length > MOST_OTHERS) continue;
+            projects.push({ name, to, from, others, shared });
+          }
+        } finally {
+          mine.end ??= writesOf(workspace).count;
+          over();
+        }
         return changesOf({ workspace, ...(caller ? { caller } : {}) }, { projects, undone: false });
       };
     },
@@ -254,18 +303,31 @@ const agentRuns = (workspace: Workspace): AgentRunHook => {
         dry: boolean,
       ) => {
         const within = (uris: readonly string[]) =>
-          uris.flatMap((uri) => pathIn(project.root, uri) || []);
+          uris
+            .flatMap((uri) => pathIn(project.root, uri) || [])
+            .filter((path) => access.writable(path));
         const changed = await checkpointed(project, "changedCheckpoints", { from: to, to: from });
-        const done = await checkpointed(project, "undoCheckpoints", {
-          from: to,
-          to: from,
-          paths: changed.filter((path) => access.writable(path) && !others?.includes(path)),
-          shared,
-          over: within(over),
-          leave: within(leave),
-          dry,
-        });
-        const { since, ...did } = done ?? fail(UndoRun, "unknown-run", {});
+        const undo = async (locked: string[]) =>
+          (await checkpointed(project, "undoCheckpoints", {
+            from: to,
+            to: from,
+            paths: changed.filter((path) => access.writable(path) && !others?.includes(path)),
+            shared,
+            over: within(over),
+            leave: within(leave),
+            locked,
+            dry,
+          })) ?? fail(UndoRun, "unknown-run", {});
+        // what stands in a file's place and is not the caller's to write stays, and is not named
+        const locked: string[] = [];
+        let done = await undo(locked);
+        for (;;) {
+          const theirs = done.since.filter((path) => !access.writable(path));
+          if (!theirs.length) break;
+          locked.push(...theirs);
+          done = await undo(locked);
+        }
+        const { since, ...did } = done;
         return { ...did, since: since.map((path) => childUri(project.root, path)) };
       };
       // of several projects none is touched before all can be

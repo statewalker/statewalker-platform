@@ -18,7 +18,7 @@ import { server as assistantServer } from "@statewalker/fragment.assistant/serve
 import compare from "@statewalker/fragment.compare";
 import { ReadSide, type SideText } from "@statewalker/fragment.compare/api";
 import { Agents } from "@statewalker/system.agents/api";
-import { WriteFile } from "@statewalker/system.files/api";
+import { Rename, WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
@@ -49,8 +49,10 @@ async function agentAt() {
           ({
             status: async () => ({ available: true, configured: true }),
             send: async (_: Json, text: string, __: Json, host: Json) => {
+              // (its own work: another turn may begin meanwhile)
+              const mine = work;
               if (text !== "talk") await host.beforeTools();
-              await work();
+              await mine();
               return [
                 { role: "user", text, at: 1 },
                 { role: "agent", text: "Done.", at: 2 },
@@ -208,6 +210,95 @@ test("a file that became a folder is a file again, and a folder that became a fi
   expect([read("a.txt"), read("docs/c.txt")]).toEqual(["a.txt\n", "docs/c.txt\n"]);
   await undo(undone);
   expect([read("a.txt/in.txt"), read("docs")]).toEqual(["agent\n", "agent\n"]);
+});
+
+test("what somebody put in the place of a file is named, and goes only with their yes; what cannot come back never goes", async () => {
+  const { h, alice, bob, ok, p, q, read, turn, undo } = await agentAt();
+  const write = (path: string, text = "theirs\n") => ok(alice, WriteFile, { uri: at(path), text });
+  put(p, ".gitignore", ".env\n");
+  const changes = await turn(
+    () => {
+      for (const path of ["a.txt", "b [1].txt", "own.txt"]) rmSync(join(p, path));
+      put(p, "a.txt/in.txt", "agent\n");
+      rmSync(join(p, "docs"), { recursive: true });
+      put(q, "q.txt", "agent\n");
+    },
+    { as: bob },
+  );
+  await h.api("runtime", RT, "setRules", [
+    { path: "resource://p/own.txt/secret.txt", mode: "read", user: "bob" },
+  ]);
+  await write("a.txt/theirs.txt");
+  await write("docs");
+  // one that bob may not write, and one that no checkpoint holds
+  await write("own.txt/secret.txt");
+  await write("b [1].txt/.env");
+  const since = [at("a.txt/theirs.txt"), at("docs")];
+  expect(await undo(changes, {}, bob)).toEqual({ since });
+  expect(read("q.txt", q)).toBe("agent\n");
+  expect(read("a.txt/in.txt")).toBe("agent\n");
+  // a yes by hand to these is none
+  const over = [...since, at("own.txt/secret.txt"), at("b [1].txt/.env")];
+  const { undone } = await undo(changes, { over }, bob);
+  expect([read("a.txt"), read("docs/c.txt"), read("q.txt", q)]).toEqual([
+    "a.txt\n",
+    "docs/c.txt\n",
+    "q\n",
+  ]);
+  expect([read("own.txt/secret.txt"), read("b [1].txt/.env")]).toEqual(["theirs\n", "theirs\n"]);
+  await undo(undone, {}, bob);
+  expect([read("a.txt/theirs.txt"), read("docs")]).toEqual(["theirs\n", "theirs\n"]);
+});
+
+test("a file whose place somebody took, left as it is, leaves what is there", async () => {
+  const { alice, ok, p, read, turn, undo } = await agentAt();
+  const changes = await turn(() => {
+    rmSync(join(p, "a.txt"));
+    put(p, "own.txt", "agent\n");
+  });
+  await ok(alice, WriteFile, { uri: at("a.txt/theirs.txt"), text: "theirs\n" });
+  const { undone } = await undo(changes, { leave: [at("a.txt/theirs.txt")] });
+  expect(undone).toMatchObject({ files: [at("own.txt")] });
+  expect(read("a.txt/theirs.txt")).toBe("theirs\n");
+});
+
+test("a folder that somebody moved while the turn went on, and what they undid, are not the turn's", async () => {
+  const { agent, bob, ok, p, read, turn, undo } = await agentAt();
+  const his = await turn(() => put(p, "own.txt", "bob's agent\n"), { as: bob });
+  const changes = await turn(async () => {
+    await ok(agent, WriteFile, { uri: at("a.txt"), text: "agent\n" });
+    await ok(bob, Rename, { uri: at("docs"), name: "archive" });
+    await undo(his, {}, bob);
+  });
+  expect(changes).toMatchObject({ count: 1, files: [at("a.txt")] });
+  await undo(changes);
+  expect([read("a.txt"), read("archive/c.txt"), read("own.txt")]).toEqual([
+    "a.txt\n",
+    "docs/c.txt\n",
+    "own.txt\n",
+  ]);
+});
+
+test("of two turns of one member at once, each asks before it undoes what either may have written", async () => {
+  const { agent, ok, read, turn, undo, run, alice } = await agentAt();
+  const write = (path: string) => ok(agent, WriteFile, { uri: at(path), text: "agent\n" });
+  let second: Promise<RunChanges | undefined> | undefined;
+  const first = await turn(async () => {
+    await write("a.txt");
+    second = turn(() => write("own.txt"));
+    await second;
+    await write("docs/c.txt");
+  });
+  expect(first?.count).toBe(3);
+  expect(await undo(first)).toEqual({ since: [at("own.txt")] });
+  expect(await undo(await second)).toEqual({ since: [at("own.txt")] });
+  expect(read("own.txt")).toBe("agent\n");
+  // a turn that failed is over: the next one is alone
+  await expect(turn(() => Promise.reject(new Error("lost")))).rejects.toThrow("500");
+  expect((await run(alice, WriteFile, { uri: at("a.txt"), text: "mine\n" })).status).toBe(200);
+  const third = await turn(() => write("a.txt"));
+  expect((await undo(third)).undone).toMatchObject({ count: 1 });
+  expect(read("a.txt")).toBe("mine\n");
 });
 
 test("what is as it was already is not undone twice", async () => {
