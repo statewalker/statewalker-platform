@@ -49,6 +49,7 @@
   "error.address-taken": "L’adresse « {address} » est prise : donnez-en une autre",
   "error.has-address": "Son adresse est {url}, et elle reste",
   "visitors.title": "Qui peut ouvrir {name} ?",
+  "scripts.off": "Ses scripts ne s’exécutent pas sur ce serveur : les pages qui les interrogent n’ont pas de réponse.",
   "visitors.message": "Les visiteurs n’ont pas besoin de compte. Ils reçoivent ses pages, les fichiers de données à côté et les réponses de ses scripts, et rien d’autre de cette application. Son adresse est à lui seul, et elle reste.",
   "visitors.who": "Visiteurs",
   "visitors.everyone": "Tout le monde",

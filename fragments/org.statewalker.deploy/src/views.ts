@@ -4,7 +4,7 @@
 import { Access, type Ctx, Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, type Component, column, list, text } from "@statewalker/core.sdk/a2ui";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
-import { ScriptsChanged, ShowScripts } from "@statewalker/fragment.scripts/api";
+import { Scripts, ScriptsChanged, ShowScripts } from "@statewalker/fragment.scripts/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   DEPLOYMENTS_TYPE,
@@ -54,6 +54,20 @@ async function whoOf(
   if (visitors === "nobody") return ctx.t("view.nobody", "Closed to visitors: {url}", { url });
   const link = admin ? await linkOf(ctx.workspace, ctx.workspace.resource(uri).mount) : undefined;
   return ctx.t("view.link", "Open to who has the link: {url}", { url: link ?? url });
+}
+
+/** That the scripts of a deployment do not run on this server; "" when they do, or it has none. */
+export async function scriptsOff(ctx: Ctx, uri: string): Promise<string> {
+  const { registry } = ctx.workspace;
+  if (!registry.has(Scripts.id)) return "";
+  const { host, files } = await (
+    await ctx.workspace.requireFor(Scripts, undefined).of(uri)
+  ).state();
+  if (host === "on" || !files.length) return "";
+  return ctx.t(
+    "scripts.off",
+    "Its scripts do not run on this server: pages that ask them get no answer.",
+  );
 }
 
 const when = (at: number) => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
@@ -125,6 +139,7 @@ export const deploymentsType = viewType({
               : []),
           ],
           address: address ? await whoOf(ctx, uri, address, rights?.level === "admin") : "",
+          off: await scriptsOff(ctx, uri),
           releases: await Promise.all(
             others.map(async (r) => ({
               text: await line(r),
@@ -157,10 +172,11 @@ export const deploymentsType = viewType({
     text("none", bind("/none"), "caption"),
     text("who", bind("/who"), "caption"),
     list("deployments", "deployment", "/deployments"),
-    column("deployment", ["title", "detail", "from", "address", "buttons", "releases"]),
+    column("deployment", ["title", "detail", "from", "off", "address", "buttons", "releases"]),
     text("title", bind("title"), "h5"),
     text("detail", bind("detail"), "caption"),
     text("from", bind("from"), "caption"),
+    text("off", bind("off"), "caption"),
     text("address", bind("address"), "caption"),
     row("buttons"),
     list("releases", "release", "releases"),

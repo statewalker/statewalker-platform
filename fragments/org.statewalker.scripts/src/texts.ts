@@ -13,7 +13,9 @@ export const TEXTS = {
   "view.project": "Project",
   "host.off":
     "Scripts are off on this server. Here a script could read the server's files and its environment, its keys among them. The server's operator turns them on with STATEWALKER_SCRIPTS=on in its environment.",
-  "host.none": "Scripts do not run on this host: it loads no Worker.",
+  "host.none":
+    "Scripts do not run on this server: it was started on a host that runs none. Whoever runs the server can start it on one that does: CellB, workerd or Cloudflare.",
+  "schedule.nohost": "Scripts do not run on this server, so it does not start by itself.",
   "script.run": "Run",
   "script.open": "Open the file",
   "script.input": "Input",

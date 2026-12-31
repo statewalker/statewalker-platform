@@ -296,7 +296,13 @@ const notStarted = {
         "Scripts are off on this server, because here they could read its files and its environment. Its operator turns them on",
     },
   ),
-  none: s.object({}, { description: "Scripts do not run on this host: it loads no Worker" }),
+  none: s.object(
+    {},
+    {
+      description:
+        "Scripts do not run on this server: it was started on a host that runs none. Whoever runs the server can start it on one that does: CellB, workerd or Cloudflare",
+    },
+  ),
   locked: s.object(
     { names: s.string(), reason: s.string() },
     { description: "The script needs a secret, {names}, and does not get it: {reason}" },
@@ -514,6 +520,8 @@ export const SetSchedule = command("set-schedule", {
     "no-schedule": noSchedule,
     "bad-schedule": s.object({ reason: s.string() }, { description: "{reason}" }),
     "bad-manifest": badManifest,
+    off: notStarted.off,
+    none: notStarted.none,
   },
 });
 

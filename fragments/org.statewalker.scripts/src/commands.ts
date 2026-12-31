@@ -393,9 +393,11 @@ export const commands = (): Contribution[] => [
   command(SetSchedule, async (ctx, { project: name, file, every, timeZone, on = true }) => {
     const { project, scripts, sees } = await scriptsOf(ctx, SetSchedule, name);
     mayWrite(ctx, project.uri);
-    const { files, schedules } = await scripts.state();
+    const { host, files, schedules } = await scripts.state();
     if (!sees({ file }) || (on && !files.includes(file)))
       return fail(SetSchedule, "no-script", { file });
+    // one that never runs is not promised
+    if (on && host !== "on") return fail(SetSchedule, host, {});
     const had = schedules.find((s) => s.file === file);
     if (every === undefined && !had) return fail(SetSchedule, "no-schedule", { file });
     const zone = timeZone ?? (every === undefined ? had?.timeZone : undefined);

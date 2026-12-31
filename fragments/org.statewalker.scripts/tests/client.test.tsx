@@ -112,7 +112,9 @@ test("a view opened before its data came draws no script", () => {
 
 test("where scripts are off, Run is disabled and the reason is told; a stale view is read again", () => {
   const run = draw({ ...model, host: "off", run: null, runs: null, stale: 4 });
-  expect(screen.getByRole("note").textContent).toContain("STATEWALKER_SCRIPTS=on");
+  const [note, schedule] = screen.getAllByRole("note");
+  expect(note?.textContent).toContain("STATEWALKER_SCRIPTS=on");
+  expect(schedule?.textContent).toContain("does not start by itself");
   expect((screen.getByLabelText("Exécuter: a.ts") as HTMLButtonElement).disabled).toBe(true);
   expect(JSON.stringify(run.mock.calls)).toContain('"show"');
 });

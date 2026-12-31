@@ -49,6 +49,7 @@
   "error.address-taken": "Die Adresse „{address}“ ist vergeben: Geben Sie eine andere an",
   "error.has-address": "Ihre Adresse ist {url} und bleibt",
   "visitors.title": "Wer darf {name} öffnen?",
+  "scripts.off": "Seine Skripte laufen auf diesem Server nicht: Seiten, die sie fragen, bekommen keine Antwort.",
   "visitors.message": "Besucher brauchen kein Konto. Sie bekommen die Seiten, die Datendateien daneben und die Antworten der Skripte, sonst nichts von dieser Anwendung. Die Adresse ist eine eigene und bleibt.",
   "visitors.who": "Besucher",
   "visitors.everyone": "Alle",

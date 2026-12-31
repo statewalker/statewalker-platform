@@ -42,6 +42,7 @@ import {
   type ProjectData,
   type ProjectScripts,
   type RunError,
+  RunScript,
   type RunState,
   RunsWait,
   type Schedule,
@@ -731,12 +732,20 @@ async function keepNow(
  * code: one asked for after a save does not wait for the code before it. */
 const making = new Map<string, Promise<PageAnswer | undefined>>();
 
+/** Why a script did not start, in words: its page shows them, or tells them to who made it. */
+const notStartedFor = ({ code, data }: { code: string; data?: unknown }) => {
+  const why = (RunScript.errors as Record<string, { description?: string }>)[code]?.description;
+  return (why ?? code).replace(/\{(\w+)\}/g, (whole, name) =>
+    String((data as Record<string, unknown> | undefined)?.[name] ?? whole),
+  );
+};
+
 /** Runs the script of a data file; answers why it could not start. */
 async function make(ctx: Ctx, file: string, limits: Limits): Promise<PageAnswer | undefined> {
   const given = await givenTo(ctx, file, true);
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
   const run = begin(ctx, file, undefined, limits, given);
-  if (isFailed(run)) return told(503, run["~failed"].code);
+  if (isFailed(run)) return told(503, notStartedFor(run["~failed"]));
   await running.get(nameOf(ctx, run.id))?.ended;
   return undefined;
 }
@@ -1057,7 +1066,7 @@ async function answer(ctx: Ctx, request: ScriptRequest, by: Answering): Promise<
   const given = await givenTo(ctx, by.file, true);
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
   const run = begin(ctx, by.file, undefined, by.limits, given, { request });
-  if (isFailed(run)) return told(503, run["~failed"].code);
+  if (isFailed(run)) return told(503, notStartedFor(run["~failed"]));
   const now = running.get(nameOf(ctx, run.id));
   const outcome = await now?.its.done;
   if (outcome?.response) return outcome.response;

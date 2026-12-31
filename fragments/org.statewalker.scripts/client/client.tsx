@@ -424,6 +424,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
             of={key}
             surfaceId={surfaceId}
             schedule={schedules.find((s) => s.file === file)}
+            runs={host === "on"}
             say={say}
             act={act}
           />
