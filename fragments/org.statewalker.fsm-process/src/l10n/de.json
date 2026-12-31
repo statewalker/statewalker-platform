@@ -70,5 +70,9 @@
   "run.deadline": "Keine Antwort rechtzeitig",
   "run.by": "von {user}",
   "run.yes": "ja",
-  "run.no": "nein"
+  "run.no": "nein",
+  "help.groups.processes": "Prozesse",
+  "help.processes.title": "Um eine Freigabe bitten oder einen anderen Prozess starten",
+  "help.processes.text": "Ein Prozess ist Arbeit in Schritten, an der mehrere Personen teilnehmen, etwa eine Freigabe: Jemand fragt, jemand anderes antwortet, und der Prozess läuft von selbst weiter, wenn nötig über Tage.\n\n- **Ansicht › Prozesse** zeigt, was Sie starten dürfen. Wählen Sie einen Prozess, füllen Sie sein Formular aus und starten Sie ihn. Ein Feld für eine Person bietet die Mitglieder an, die antworten können.\n- **Ansicht › Läufe** zeigt die gestarteten Prozesse, worauf und auf wen jeder wartet. Öffnen Sie einen, um Fragen, Antworten und Ergebnis zu lesen.\n- Fragt ein Prozess Sie etwas, sagt es Ihnen eine Benachrichtigung. Das Formular öffnet sich rechts: Antworten Sie dort, oder lehnen Sie mit einer Begründung ab.\n- **Lauf abbrechen** beendet im Lauf einen, der nicht mehr gebraucht wird.\n\nDie Seite darf inzwischen geschlossen sein: Der Prozess wartet. Wie er sich meldet, steht in den Einstellungen unter den Benachrichtigungen.",
+  "help.processes.keywords": "prozess, ablauf, freigabe, genehmigung, genehmigen, ablehnen, anfrage, ausführung, formular"
 }

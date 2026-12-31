@@ -72,5 +72,12 @@
   "view.role": "Rolle",
   "view.you": "Sie",
   "views.invitations": "Einladungen",
-  "views.team": "Team"
+  "views.team": "Team",
+  "help.groups.people": "Personen",
+  "help.invite.title": "Jemanden hereinlassen",
+  "help.invite.text": "**Ansicht › Team** zeigt, wer diesen Arbeitsbereich öffnen kann. Nur ein Eigentümer ändert die Liste.\n\n- **Wer sich hier schon angemeldet hat**: Geben Sie den Namen in das Feld am Ende der Liste ein, wählen Sie die Rolle und drücken Sie **Hinzufügen**.\n- **Wer neu ist**: Drücken Sie **Jemanden einladen**, geben Sie Namen und Rolle an und drücken Sie **Link erstellen**. Schicken Sie den Link nur dieser Person: Wer ihn zuerst öffnet, kommt herein. Er wird einmal gezeigt und gilt so viele Tage, wie Sie gewählt haben.\n\n**Einladungen** zeigt die Links, die Sie erstellt haben, und wer geantwortet hat. Ein wartender Link kann dort zurückgezogen werden.\n\nWas jede Rolle darf, steht unter [Rollen, und Zugriff entziehen](help:roles).",
+  "help.invite.keywords": "einladen, einladung, teilen, team, mitglied, personen, benutzer, link, zugriff",
+  "help.roles.title": "Rollen, und Zugriff entziehen",
+  "help.roles.text": "Jede Person hat in einem Arbeitsbereich eine Rolle:\n\n- Ein **Betrachter** liest: Dateien, Seiten, Ergebnisse. Nichts davon ändert sich durch ihn.\n- Ein **Bearbeiter** ändert auch den Inhalt: schreibt Dateien, startet Builds und Skripte.\n- Ein **Eigentümer** entscheidet außerdem, wer hier ist, über die Speicher und was installiert ist.\n\nEin Eigentümer ändert eine Rolle oder entzieht den Zugriff mit **Entfernen** in **Ansicht › Team**. Das gilt sofort, auch auf offenen Seiten, und die Person kann wieder hinzugefügt werden. Was sie gemacht hat, bleibt. Niemand ändert die eigene Rolle: Das tut ein anderer Eigentümer.\n\n**Verlassen** in derselben Ansicht gibt den eigenen Zugriff auf.",
+  "help.roles.keywords": "rolle, eigentümer, besitzer, bearbeiter, betrachter, rechte, nur lesen, entziehen, entfernen, verlassen"
 }

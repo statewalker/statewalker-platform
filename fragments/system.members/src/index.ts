@@ -9,11 +9,12 @@ import {
   fail,
   type MemberGrant,
   Members,
+  provide,
   Views,
 } from "@statewalker/core.sdk";
 import { AuthError, levelOf, roleOf } from "@statewalker/core.sdk/access";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import {
   CancelInvitation,
   ID,
@@ -33,6 +34,7 @@ import {
   TEAM_TYPE,
   teamView,
 } from "./api.js";
+import { membersHelp } from "./help.js";
 import { teller } from "./told.js";
 import { invitationsType, teamType } from "./views.js";
 
@@ -205,5 +207,6 @@ export default defineFragment({
     }),
     teamType,
     invitationsType,
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => membersHelp }) }),
   ],
 });

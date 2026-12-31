@@ -12,12 +12,14 @@ import {
   adapter,
   command,
   defineFragment,
+  provide,
   Settings as SettingsApi,
   setting,
   settingsGroup,
   Vault,
   Views,
 } from "@statewalker/core.sdk";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { agents } from "./agents.js";
 import {
   Agents,
@@ -38,6 +40,7 @@ import {
   type UsageApi,
   usageView,
 } from "./api.js";
+import { agentsHelp } from "./help.js";
 import { answers } from "./host.js";
 import { clearKey, keyType, setKey } from "./key.js";
 import { model, usage } from "./model.js";
@@ -168,5 +171,6 @@ export default defineFragment({
       type: "string",
       order: 5,
     }),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => agentsHelp }) }),
   ],
 });

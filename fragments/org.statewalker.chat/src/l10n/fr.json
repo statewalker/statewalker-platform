@@ -62,5 +62,8 @@
   "session.note": "Enregistrer comme note",
   "session.noted": "Enregistré comme note",
   "menus.system.explorer/context.org.statewalker.chat/ask-about": "Poser une question sur ce fichier",
-  "error.not-a-file": "Indiquez un fichier"
+  "error.not-a-file": "Indiquez un fichier",
+  "help.chats.title": "Interroger l’assistant sur vos fichiers",
+  "help.chats.text": "**Fichier › Nouvelle discussion** ouvre une conversation avec l’assistant. Il cherche dans vos fichiers, lit ce qu’il trouve et répond. Il peut aussi travailler pour vous : écrire une page, changer un fichier, lancer un build.\n\n- Tapez **@** et une partie de son nom pour nommer un fichier ou un dossier dans votre question.\n- Un clic droit sur un fichier propose de poser une question sur lui.\n- Au-dessus du champ de saisie, choisissez les documents sur lesquels le chat s’appuie : tous, ou ceux d’une collection.\n- Ce qu’il a cherché ou exécuté tient en une ligne dans la réponse. Cliquez sur la ligne pour voir le résultat.\n- Le bouton d’arrêt met fin à une réponse. Ce que vous envoyez entre-temps attend son tour.\n\n**Affichage › Discussions** montre vos conversations et y cherche des mots. Elles ne sont qu’à vous : personne d’autre dans l’espace de travail ne les voit.\n\nIl peut se tromper : ouvrez les fichiers qu’il nomme avant de vous fier à une réponse. S’il dit qu’aucun modèle n’est choisi, voyez [Choisir un modèle et donner sa clé](help:system.agents/model).",
+  "help.chats.keywords": "chat, assistant, demander, question, réponse, ia, conversation, agent"
 }

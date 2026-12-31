@@ -20,5 +20,8 @@
   "settings.policy-admin.title": "Administration",
   "settings.policy-admin.choices.allow": "Autoriser",
   "settings.policy-admin.choices.ask": "Demander",
-  "settings.policy-admin.choices.block": "Bloquer"
+  "settings.policy-admin.choices.block": "Bloquer",
+  "help.approvals.title": "Ce que l’assistant peut changer",
+  "help.approvals.text": "L’assistant travaille en votre nom : il atteint ce que vous atteignez, et rien de ce qui vous est caché. Au départ, il lit librement, demande avant de changer quoi que ce soit, et ne fait jamais ce qui est réservé à un propriétaire.\n\nQuand il demande, un dialogue dit quelle commande il veut exécuter et ce qui changerait :\n\n- **Autoriser** l’exécute cette fois seulement.\n- **Autoriser dans cette conversation** l’exécute, et ne demande plus pour la même commande dans ce chat.\n- **Refuser** laisse tout en l’état. L’assistant le sait et continue sans elle.\n\nLes règles sont dans **Fichier › Paramètres… › Règles des agents** : autoriser, demander ou bloquer, pour les lectures, les écritures et l’administration, puis pour chaque commande. Le choix fait pour une commande l’emporte.\n\nPour revenir en arrière : si l’application a git, les **points de reprise** du projet, dans la vue Git, gardent ses fichiers tels qu’ils étaient avant chaque exécution, et permettent de les restaurer.",
+  "help.approvals.keywords": "approbation, autoriser, refuser, bloquer, droits, règles, agent, annuler, revenir, sûr"
 }
