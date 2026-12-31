@@ -1398,6 +1398,9 @@ export interface ProjectChangesApi {
   /** The seq of the last batch that touched `uri` or anything under it (0: none since the
    * runtime woke): a version to key what is derived from a folder by. */
   version(uri: string): number;
+  /** The user who made the last change of `uri` the runtime heard of since it woke; undefined when
+   * it was the runtime's own work, or came from outside. */
+  writer(uri: string): string | undefined;
   /** Watches the storage that holds `uri` for changes from outside until the returned function
    * runs (counted: the last close stops it). How: the host's watcher, else a scan. */
   open(uri: string): Promise<{ close(): void; watching: "watcher" | "scan" }>;

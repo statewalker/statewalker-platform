@@ -1,6 +1,7 @@
 // Versions the change stream takes (statewalker/statewalker-root#863): a document that has
 // versions gets a new one whenever its file changes (system.files' `ProjectChanges`), as the
-// runtime's own work (author `auto`, message "Changed"), unless the setting
+// runtime's own work (message "Changed"; its author is the member who changed the file, else
+// `auto`), unless the setting
 // `org.statewalker.doc-versions/auto` is off. A change that leaves the parts as the newest version
 // has them takes none.
 //
@@ -18,7 +19,7 @@ import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
 import { tryReadFile } from "@statewalker/webrun-files";
 import { DocumentFormat } from "./api.js";
 import { announce, documentOf, keepOf, type VersionStore, withVersions } from "./documents.js";
-import { AUTO } from "./halves.js";
+import { AUTO, authorNamed, CHANGED } from "./halves.js";
 import { blobId } from "./parts.js";
 
 /** How long a burst of changes is waited out (ms). */
@@ -82,6 +83,8 @@ async function take(workspace: Workspace, versions: VersionStore, uri: string, k
     if (mine === (await blobId(bytes))) return;
   }
   const parts = await doc.format.decompose(bytes);
-  await withVersions(versions, doc, (store) => store.save(parts, "Changed", AUTO, { keep }));
+  const user = workspace.require(ProjectChanges).writer(uri);
+  const author = user ? authorNamed(user) : AUTO;
+  await withVersions(versions, doc, (store) => store.save(parts, CHANGED, author, { keep }));
   announce(doc);
 }

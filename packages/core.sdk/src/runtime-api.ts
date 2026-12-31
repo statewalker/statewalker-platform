@@ -305,6 +305,9 @@ export interface AccessApi {
    * For code that writes a resource's content itself (a save) rather than through a storage the
    * runtime guards. */
   assert(uri: string, need: "read" | "write", options: CallerOptions): void;
+  /** The user last let write `uri` (by `assert`, or by a page that writes its content), once: whom
+   * the change told next is by. Undefined for the runtime's own work, and where no runtime checks. */
+  writer?(uri: string): string | undefined;
   /** Whether whoever may read something under `to` may read `from` too, for every member and
    * agent under the runtime's path rules (core.sdk/access `covers`, conservative): what the runtime's
    * own work may copy from `from` into `to` (a build's output, statewalker/statewalker-root#859)

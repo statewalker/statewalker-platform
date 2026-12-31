@@ -35,6 +35,13 @@ export interface Author {
 
 /** Who saves the versions the change stream takes (the runtime's own work). */
 export const AUTO: Author = { name: "auto", email: "auto@users.noreply.statewalker" };
+/** A user as the author of a version (an address of no mailbox). */
+export const authorNamed = (name: string): Author => ({
+  name,
+  email: `${name}@users.noreply.statewalker`,
+});
+/** The message of the versions the change stream takes. */
+export const CHANGED = "Changed";
 
 /** Bytes `at` … `at + length` of a blob. */
 export interface Piece {

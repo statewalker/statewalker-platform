@@ -49,7 +49,7 @@ test("a document with versions gets one once a burst of changes is over; one wit
   await settle();
   const versions = await versionsOf();
   expect(versions.map((v) => [v.number, v.author, v.message])).toEqual([
-    [2, "auto", "Changed"],
+    [2, "alice", "Changed"],
     [1, "alice", "mine"],
   ]);
   expect(await versionsOf("resource://p/other.docx")).toEqual([]);

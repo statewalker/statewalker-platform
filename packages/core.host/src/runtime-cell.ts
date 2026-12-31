@@ -701,6 +701,11 @@ const PATH_PARAM = { name: "path", in: "path", required: true, schema: { type: "
 // the archive store is the host's: only a runtime's owner reaches it through the runtime, until
 // statewalker-root#967 decides who publishes to a host
 const OWNER_ONLY = new Set(["removeRuntime", "restoreRuntime", "uploadArchive", "removeArchive"]);
+/** How long a member's write is waited for its change (ms), and how many are noted before old ones
+ * are let go. */
+const WRITING_MS = 30_000;
+const MAX_WRITING = 1000;
+
 /** The methods whose URIs and replies the caller's path rules apply to. */
 const DATA = new Set(["run", "tool", "httpCommand", "readContent", "writeContent"]);
 /** The methods that run a command: authorized as `run`, with the command's facts. */
@@ -827,6 +832,8 @@ export class RuntimeCell {
   /** Path rules compiled per subject (the rules and the subject are the key). */
   #compiled = new Map<string, (uri: string) => ResourceAccess>();
   /** Callers' tokens verified lately: their user and teams, until `until` (then verified again). */
+  /** Who was let write a resource last, until its change is told (`AccessApi.writer`). */
+  #writing = new Map<string, { user: string; at: number }>();
   /** The peer the entry proved for a token lately (HTTPeers): what that token runs in process is
    * authorized with it as the entry authorized it (a grant narrowed to a peer, #345). */
   #peerOf = new Map<string, string>();
@@ -2965,6 +2972,7 @@ export class RuntimeCell {
         const need = method === "writeContent" ? "write" : "read";
         for (const uri of urisIn(named)) this.#check(access, uri, need, who.user);
       }
+      if (method === "writeContent") this.#writes(String(args[0]), who.user);
       // a forwarded request: the URIs its query names, as a command's arguments (its reply is
       // the server half's bytes, which it filters itself for the envelope's principal)
       if (method === "forward" && this.kv.get("config")) {
@@ -3232,6 +3240,15 @@ export class RuntimeCell {
     if (at === "hidden") throw new AuthError(404, `No ${uri}`, user);
     if (need === "write" && at === "read")
       throw new AuthError(403, `${user ?? "The caller"} may not write ${uri}`, user);
+  }
+
+  /** Notes who writes `uri` now; notes of writes that came to nothing are let go. */
+  #writes(uri: string, user: string) {
+    const now = Date.now();
+    if (this.#writing.size >= MAX_WRITING)
+      for (const [other, { at }] of this.#writing)
+        if (now - at >= WRITING_MS) this.#writing.delete(other);
+    this.#writing.set(uri, { user, at: now });
   }
 
   /** An instance's batched `access/check` (`ServerContext.access`): what the envelope's principal
@@ -4653,7 +4670,15 @@ export class RuntimeCell {
         }
       },
       assert: (uri, need, { caller }) => {
-        if (caller) this.#check(this.#callerAccess(caller), uri, need);
+        if (!caller) return;
+        this.#check(this.#callerAccess(caller), uri, need);
+        const user = need === "write" ? access.who?.({ caller })?.user : undefined;
+        if (user) this.#writes(uri, user);
+      },
+      writer: (uri) => {
+        const note = this.#writing.get(uri);
+        this.#writing.delete(uri);
+        return note && Date.now() - note.at < WRITING_MS ? note.user : undefined;
       },
       covers: (from, to) =>
         shownSources(this.#shown(), from).every((uri) =>
