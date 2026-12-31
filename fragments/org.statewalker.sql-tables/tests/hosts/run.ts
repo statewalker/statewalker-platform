@@ -82,7 +82,7 @@ await runOnHost(app, host, async (run) => {
   assert.ok(joined.rows.length > 1, JSON.stringify(joined));
   say("a CSV file joined with a tab");
   // a database of an Arrow file, a JSON file and tabs, and an answer of it saved and asked again
-  const mayors = '[{"city": "Oslo", "mayor": "Anne"}]';
+  const mayors = '[{"city": "city1", "mayor": "Anne"}]';
   await command(WriteFile, { uri: uri("mayors.json"), text: mayors });
   const files = ["small.feather", "mayors.json", "book.xlsx"].map(uri);
   const made = await command<{ uri: string; tables: string[] }>(MakeDatabase, { files });
@@ -106,7 +106,7 @@ await runOnHost(app, host, async (run) => {
     "load json",
     "attach 'other.db'",
   ])
-    await assert.rejects(ask(["small.csv"], sql), /disabled|locked|Cannot/i, sql);
+    await assert.rejects(ask(["small.csv"], sql), /disabled|locked|Cannot|Only a query/i, sql);
   say("outside addresses and files, writing and unlocking refused");
 
   await assert.rejects(ask(["small.csv"], ENDLESS, { seconds: 1 }), /more than 1 s/);
