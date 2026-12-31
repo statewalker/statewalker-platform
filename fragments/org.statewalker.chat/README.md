@@ -18,7 +18,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | `stop` | Stop the Chat | write |  | `not-found` |
 | `find-files` | Find a File to Name | read |  |  |
 | `history` | Chat History | read |  | `not-found` |
-| `keep-answer` | Save the Answer as a Page | write |  | `not-found`, `no-answer`, `no-project` |
+| `keep-answer` | Save the Answer as a Page | write |  | `not-found`, `no-answer`, `not-for-all`, `no-project` |
 | `rename` | Rename Chat | write |  | `not-found`, `no-title` |
 | `delete` | Delete Chat | write |  | `not-found` |
 | `open` | Open Chat | read |  | `not-found` |
