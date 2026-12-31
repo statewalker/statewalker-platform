@@ -1,7 +1,7 @@
 // The named styles an application's look may start from (`branding.style`, core.sdk): colours for
 // light and dark, fonts and shapes that go together, and how an application's own brand is laid
 // over them. No React, no document: the build reads the fonts' names here (devkit.app.node).
-// Every pair of text and ground is at least 4.5:1 (tests/styles/contrast.test.ts).
+// Every pair of text and ground is at least 4.5:1 (tests/styles/styles.test.ts).
 
 import {
   type Branding,
@@ -34,7 +34,7 @@ export const STYLES: Record<StyleName, Style> = {
     },
     accent: {
       light: {
-        primary: "#b4532f",
+        primary: "#a04525",
         "primary-foreground": "#ffffff",
         ring: "#c97b5c",
       },
@@ -198,7 +198,7 @@ export const STYLES: Record<StyleName, Style> = {
     },
     accent: {
       light: {
-        primary: "#c9400f",
+        primary: "#b2380c",
         "primary-foreground": "#ffffff",
         ring: "#f6821f",
       },
@@ -318,7 +318,7 @@ export const STYLES: Record<StyleName, Style> = {
         message: "var(--muted)",
         "message-foreground": "var(--foreground)",
         ground: "linear-gradient(180deg, #fbfcff 0%, #f1f6ff 45%, #cfe1fd 100%)",
-        canvas: "radial-gradient(90% 55% at 70% 108%, #bcd6fd 0%, #e3eefe 45%, transparent 75%)",
+        canvas: "radial-gradient(90% 55% at 70% 108%, #c6dcfd 0%, #e3eefe 45%, transparent 75%)",
         "composer-shadow": "0 2px 18px rgb(60 120 230 / 0.13)",
         radius: "1rem",
       },
@@ -391,6 +391,9 @@ function barsOf(tokens: BrandTokens): BrandTokens {
   return {
     "sidebar-muted-foreground": mix(75),
     "sidebar-accent": mix(16),
+    "sidebar-selected": "var(--sidebar-accent)",
+    "sidebar-card": mix(14),
+    "sidebar-card-foreground": text,
     "sidebar-accent-foreground": text,
     "sidebar-hover": mix(10),
     "sidebar-hover-foreground": text,
@@ -403,6 +406,8 @@ function barsOf(tokens: BrandTokens): BrandTokens {
     "sidebar-input": mix(30),
     // the names of the open files stand on the documents' ground, not on the bars'
     tabs: "var(--background)",
+    // where the documents are a sheet, the bars are drawn on what is behind it
+    ground: "var(--sidebar)",
   };
 }
 
