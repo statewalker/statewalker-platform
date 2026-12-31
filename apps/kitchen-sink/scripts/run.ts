@@ -5,6 +5,8 @@
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/
+//   `node scripts/run.ts styles`  its page in every named style, light and dark, on a desktop and a
+//            phone, into data/styles/ (not kept), to compare them
 
 import {
   HOSTS,
@@ -12,9 +14,10 @@ import {
   pageScreenshots,
   runOnHost,
   serve,
+  styleShots,
 } from "@statewalker/devkit.app.node/hosts";
 import { app } from "./build.ts";
-import { pageChecks, SHOTS } from "./page.ts";
+import { inStyle, pageChecks, SHOTS } from "./page.ts";
 import { kitchenSinkSteps } from "./scenario.ts";
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
@@ -28,4 +31,9 @@ if ((HOSTS as readonly string[]).includes(command)) {
   console.log("\nOK: every step passed");
 } else if (command === "serve") await serve(app, kind, Number(port));
 else if (command === "screenshots") await pageScreenshots(app, SHOTS);
-else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);
+else if (command === "styles")
+  await pageScreenshots(app, styleShots("alice/welcome", inStyle), `${app.root}data/styles`);
+else
+  throw new Error(
+    `Unknown command "${command}": ${HOSTS.join(", ")}, serve, screenshots or styles`,
+  );

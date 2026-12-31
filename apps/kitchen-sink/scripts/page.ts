@@ -40,6 +40,10 @@ async function welcomed(page: Page) {
     .waitFor({ timeout: 60_000 });
 }
 
+/** What is shown to compare the styles: the page of welcome with its chart. */
+export const inStyle = (page: Page) =>
+  page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor({ timeout: 60_000 });
+
 export async function pageChecks({ page, open }: HostPage) {
   const runtime = "alice/welcome";
   const run = runIn(page, runtime);

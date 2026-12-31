@@ -1,13 +1,15 @@
 // The chat application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views: the
-//            explorer, the wiki and the chats (statewalker-platform#340)
+//            column of names and a new chat (statewalker-platform#340)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/ (statewalker-platform#338)
+//   `node scripts/run.ts styles`  a new chat with a file beside it in every named style, light and
+//            dark, on a desktop and a phone, into data/styles/ (not kept), to compare them
 
 import { servePageFiles } from "@statewalker/core.host/page";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
-import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
+import { pageScreenshots, runOnHost, serve, styleShots } from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
 import { serveModel } from "../tests/served-model.ts";
 import { app } from "./build.ts";
@@ -330,4 +332,20 @@ else if (command === "browser") {
     // at phone width: one view at a time
     { name: "3-phone", viewport: { width: 390, height: 800 } },
   ]);
-else throw new Error(`Unknown command "${command}": browser, serve or screenshots`);
+else if (command === "styles")
+  await pageScreenshots(
+    app,
+    styleShots("alice/chat", async (page, phone) => {
+      for (const title of ["Compare the roof offers", "Packing list for March"])
+        await runIn(page, "org.statewalker.chat/new", { title });
+      await runIn(page, "system.files/write", {
+        uri: "resource://notes/roof.md",
+        text: "# The roof\n\nThree offers, and one *decision* by May:\n\n- zinc, 7400 euros\n- tile, 8300 euros\n",
+      });
+      if (!phone) await runIn(page, "system.files/open", { uri: "resource://notes/roof.md" });
+      await runIn(page, "org.statewalker.chat/start");
+      await page.waitForTimeout(500);
+    }),
+    `${app.root}data/styles`,
+  );
+else throw new Error(`Unknown command "${command}": browser, serve, screenshots or styles`);
