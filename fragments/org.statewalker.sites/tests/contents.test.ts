@@ -5,7 +5,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
 import { EditContents, ReadSite, ShowContents, SiteStatus, websiteView } from "../src/api.js";
-import { type Json, ROOT, SITE, setup } from "./app.js";
+import { CONTENTS, type Json, ROOT, SITE, SOURCES, setup } from "./app.js";
 import { reset } from "./model.js";
 
 beforeEach(reset);
