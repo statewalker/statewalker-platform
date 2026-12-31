@@ -20,11 +20,7 @@
   "the help explains what the View menu opens": [
     "org.statewalker.build-tests/show",
     "org.statewalker.build/show",
-    "org.statewalker.chat/sessions",
     "org.statewalker.folder-sync/show",
-    "org.statewalker.fsm-process/show-debugger",
-    "org.statewalker.fsm-process/show-processes",
-    "org.statewalker.fsm-process/show-runs",
     "org.statewalker.git/show",
     "org.statewalker.mcp-servers/show",
     "org.statewalker.notes-export/show",
@@ -32,15 +28,12 @@
     "org.statewalker.sites/show",
     "org.statewalker.todos/show",
     "org.statewalker.wiki/show",
-    "system.agents/show-usage",
     "system.fragments/show",
     "system.jobs/show",
-    "system.members/show",
     "system.s3/show-storages",
     "system.workbench/outline"
   ],
   "an icon of the View menu names one thing": [
-    "chart-column: org.statewalker.charts/make, system.agents/show-usage",
     "database: org.statewalker.scripts/show-data, org.statewalker.search/show-indexes",
     "library: org.statewalker.collections/show, org.statewalker.sites/show, org.statewalker.wiki/show",
     "link: org.statewalker.notes/show-links, org.statewalker.peershare/guest",
