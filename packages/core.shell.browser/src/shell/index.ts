@@ -15,6 +15,7 @@ export { QrCode } from "./qr-code.js";
 export { recentFiles } from "./recent.js";
 export { pageThumbnails } from "./surfaces.js";
 export { ToolControls, useDocument, usePanelTools, useWorkedFile } from "./tools.js";
+export { unsavedEdits, useUnsaved } from "./unsaved.js";
 export { Embed, Slot, useInSlot } from "./view-slot.js";
 export { useInstanceState, useViewState } from "./view-states.js";
 export {

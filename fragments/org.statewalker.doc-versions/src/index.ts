@@ -16,6 +16,7 @@ import { SETTINGS, type Settings } from "./documents.js";
 import { fileActions, fileFields, fileStatus } from "./file-info.js";
 import { FORMATS } from "./formats.js";
 import { versionsHelp } from "./help.js";
+import { versionMoves } from "./moves.js";
 import { views } from "./views.js";
 
 /** The choices of `keep`. */
@@ -37,6 +38,8 @@ export default defineFragment({
     fileFields(),
     fileStatus(),
     fileActions(),
+    // the versions go with a document that is renamed or moved
+    versionMoves,
     // its versions, for a comparison side by side
     versionSource(),
     // the formats it ships, by MIME type or extension; another fragment adds one the same way

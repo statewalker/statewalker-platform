@@ -10,6 +10,7 @@ import { MAX_DIFF, type Side, type VersionsServerApi } from "./halves.js";
 import {
   bytesOf,
   hasVersions,
+  moveVersions,
   nameVersion,
   openStore,
   partsOfVersion,
@@ -81,6 +82,9 @@ const methods = {
   },
   async name(ctx, uri, version, name, author) {
     await withStore(ctx, uri, false, (store) => nameVersion(store, version, name, author));
+  },
+  async move({ files }, from, to) {
+    await moveVersions(await files(STORAGE), from, to);
   },
   diff: async (ctx, uri, path, older, newer) =>
     (await withStore(ctx, uri, false, async (store) =>
