@@ -38,6 +38,8 @@ export class PageEngine {
   #turn = 0;
   #querying: Promise<unknown> | undefined;
   #given: readonly GivenFile[] | undefined;
+  /** DuckDB ended while it ran, for want of memory: the next question opens the files again. */
+  #broken = false;
 
   /** The tables of `files`. */
   open(files: readonly GivenFile[]): Promise<Opened> {
@@ -45,12 +47,14 @@ export class PageEngine {
     this.close();
     const worker = new Worker(new URL("./engine-worker.js", import.meta.url), { type: "module" });
     this.#worker = worker;
+    this.#broken = false;
     worker.onmessage = ({ data }: MessageEvent<Told>) => {
       const waits = this.#waiting.get(data.id);
       this.#waiting.delete(data.id);
-      if ("problem" in data)
+      if ("problem" in data) {
+        this.#broken ||= !!data.problem.broken;
         waits?.failed(new EngineProblem(data.problem.code, data.problem.message));
-      else waits?.done(data.value);
+      } else waits?.done(data.value);
     };
     worker.onerror = (e) => this.#fail(new EngineProblem("engine", e.message || "worker"));
     return this.#ask({ open: { files: [...files], urls: URLS } }) as Promise<Opened>;
@@ -70,6 +74,7 @@ export class PageEngine {
   async #one(question: Question): Promise<unknown> {
     const turn = ++this.#turn;
     await this.stop();
+    if (turn === this.#turn && this.#broken && this.#given) await this.open(this.#given);
     // another was asked meanwhile
     if (turn !== this.#turn) throw new EngineProblem("stopped", "");
     const answer = this.#ask(question);

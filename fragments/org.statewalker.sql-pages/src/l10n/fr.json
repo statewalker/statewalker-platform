@@ -22,6 +22,7 @@
   "page.column": "La requête du graphique ne renvoie pas de colonne {name}.",
   "page.numbers": "La requête du graphique ne renvoie aucune colonne de nombres.",
   "page.series": "Cela fait plus de séries qu’un graphique n’en distingue : 8 au plus.",
+  "page.time": "Cette requête n’a pas été exécutée : la page a déjà pris ses {seconds} s.",
   "page.queries": "Une page a au plus {count} requêtes : le reste n’est pas affiché.",
   "action.page": "Afficher comme page",
   "error.not-found": "Il n’y a pas de fichier {file}",

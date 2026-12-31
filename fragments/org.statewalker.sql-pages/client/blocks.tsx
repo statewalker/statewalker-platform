@@ -76,13 +76,16 @@ const Titled = ({ title }: { title?: string | undefined }) =>
   title ? <h3 className="font-medium text-sm">{title}</h3> : null;
 
 const NUMBERS = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+// a small one keeps what it says: 0.004 is not 0
+const SMALL = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 });
+const shownNumber = (value: number) => (Math.abs(value) < 1 ? SMALL : NUMBERS).format(value);
 function Num({ title, value, unit, contents }: BlockOf<"number">["numbers"][number]) {
   return (
     <Card className="gap-1 px-4 py-3 shadow-none">
       {title ? <div className="text-muted-foreground text-xs">{title}</div> : null}
       <div className="font-semibold text-2xl tabular-nums tracking-tight [overflow-wrap:anywhere]">
         <span>
-          {typeof value === "number" ? NUMBERS.format(value) : value === null ? "–" : String(value)}
+          {typeof value === "number" ? shownNumber(value) : value === null ? "–" : String(value)}
         </span>
         {unit ? (
           <span className="ms-1 font-normal text-base text-muted-foreground">{unit}</span>

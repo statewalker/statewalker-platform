@@ -120,6 +120,22 @@ export async function entriesAt(ctx: Ctx, uri: string): Promise<Entries> {
   return tables;
 }
 
+const isData = (name: string) =>
+  ["csv", "parquet", "xlsx", "arrow"].includes(kindOf(name) ?? "") ||
+  /\.(ndjson|jsonl)$/i.test(name);
+
+/** Whether the file `other`, new or gone, may change what a query in the folder of `uri` asks. */
+export function mayBeAsked(uri: string, other: string, database: boolean): boolean {
+  const folder = uri.slice(0, uri.lastIndexOf("/") + 1);
+  const name = nameIn(other);
+  return (
+    other.slice(0, other.lastIndexOf("/") + 1) === folder &&
+    !name.startsWith(".") &&
+    // data files count where there is no database
+    (isDatabase(name) || (!database && isData(name)))
+  );
+}
+
 /** The database that a query in the folder of `uri` asks: the first one there, by name, else the
  * folder's data files, JSON's aside, which are most often something else. */
 async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
@@ -134,10 +150,7 @@ async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
     .filter((f) => may(f.uri));
   const database = its.find((f) => isDatabase(f.name));
   if (database) return sourcesOf(ctx, [database.uri], may);
-  const kinds = ["csv", "parquet", "xlsx", "arrow"];
-  const data = its.filter(
-    (f) => kinds.includes(kindOf(f.name) ?? "") || /\.(ndjson|jsonl)$/i.test(f.name),
-  );
+  const data = its.filter((f) => isData(f.name));
   return { sources: data.slice(0, MAX_TABLES) };
 }
 

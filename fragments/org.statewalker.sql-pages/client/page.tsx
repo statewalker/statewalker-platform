@@ -8,6 +8,7 @@ import { OpenSql, PAGE_BYTES } from "@statewalker/fragment.sql-tables/api";
 import {
   EngineProblem,
   OpenFiles,
+  type PageEngine,
   readFile,
   run as runCommand,
 } from "@statewalker/fragment.sql-tables/page-engine";
@@ -41,8 +42,9 @@ export default function SqlPage(props: ComponentProps) {
   const [failed, setFailed] = useState("");
   const [tries, setTries] = useState(0);
   /** The page as it is asked now: its text, and the engine with the answers it gave. */
-  const page = useRef<{ text: string; ask: Ask } | undefined>(undefined);
+  const page = useRef<{ text: string; engine: PageEngine; ask: Ask } | undefined>(undefined);
   const turns = useRef(0);
+  const running = useRef(false);
 
   /** Runs the page's queries; what is there stays until all of them have answered. */
   const run = useCallback(async (first: boolean) => {
@@ -50,6 +52,7 @@ export default function SqlPage(props: ComponentProps) {
     if (!at) return;
     const turn = ++turns.current;
     const live = () => turn === turns.current;
+    running.current = true;
     setBusy("running");
     setFailed("");
     try {
@@ -67,7 +70,10 @@ export default function SqlPage(props: ComponentProps) {
     } catch (e) {
       if (live()) setFailed(why(e as Error, sayRef.current));
     } finally {
-      if (live()) setBusy("");
+      if (live()) {
+        running.current = false;
+        setBusy("");
+      }
     }
   }, []);
 
@@ -88,21 +94,31 @@ export default function SqlPage(props: ComponentProps) {
       const opened = await files.read(JSON.parse(wanted) as Source[], {
         tries,
         reads: () => setBusy("reading"),
+        // what the last engine was asked is asked of the new one, once it has the files
+        replaced: () => {
+          turns.current++;
+          running.current = false;
+          page.current = undefined;
+          setFailed("");
+        },
       });
       const engine = files.engine;
       if (!live() || !opened || !engine) return;
-      const same = opened === "same" && page.current;
-      if (same && page.current?.text === text) return;
+      // an engine opened for a change that another overtook has not been asked yet
+      const same = page.current?.engine === engine ? page.current : undefined;
+      if (same?.text === text) return setBusy(running.current ? "running" : "");
       const ask: Ask = (sql, values) =>
         engine.query(sql, MAX_ROWS, values).catch((e: EngineProblem) => {
           // the engine's own end is the page's; what is wrong with a query is shown in its place
-          throw e.code === "sql" ? new QueryFailed(e.message) : e;
+          if (e.code === "sql") throw new QueryFailed(e.message);
+          throw e.code === "memory" ? new QueryFailed(sayRef.current("view.memory")) : e;
         });
-      page.current = { text, ask: same ? same.ask : remembered(ask) };
+      page.current = { text, engine, ask: same ? same.ask : remembered(ask) };
       await run(true);
     })().catch((e: Error) => {
       if (!live()) return;
       turns.current++;
+      running.current = false;
       files.close();
       page.current = undefined;
       setBlocks(undefined);
@@ -191,7 +207,7 @@ function why(e: Error, say: Say): string {
       return say("view.unread");
     case "stopped":
       return say("view.stopped");
-    case "memory":
+    case "memory": // the files themselves
       return say("view.memory");
     case "engine":
       return say("view.noengine", { reason: e.message });

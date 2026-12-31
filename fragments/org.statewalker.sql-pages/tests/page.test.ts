@@ -1,8 +1,16 @@
 // What a page is made of: the components, a choice's values, and problems in their place.
 
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Block } from "../src/api.js";
-import { type Answer, type Ask, QueryFailed, type Run, remembered, runPage } from "../src/page.js";
+import {
+  type Answer,
+  type Ask,
+  QueryFailed,
+  type Run,
+  remembered,
+  runPage,
+  timed,
+} from "../src/page.js";
 import { sayer } from "../src/texts.js";
 
 /** Rows of objects as an answer. */
@@ -207,4 +215,24 @@ test("a query whose values are the same keeps its answer", async () => {
   expect(asked).toHaveLength(4);
   await run("Roof");
   expect(asked.slice(4)).toEqual([["d $room", { room: "Roof" }]]);
+});
+
+test("the queries of a page share its time; one that comes after it is not run", async () => {
+  vi.useFakeTimers();
+  try {
+    const given: number[] = [];
+    const slow = async (_: string, __: object, seconds: number) => {
+      given.push(seconds);
+      vi.advanceTimersByTime(seconds * 1000);
+      return answer({ n: 1 });
+    };
+    const say = sayer();
+    const ask = timed(slow, { each: 20, total: 50, say });
+    const blocks = await runPage("a; b; c; d; e", { say, ask });
+    expect(given).toEqual([20, 20, 10]);
+    expect(blocks.map((b) => b.type)).toEqual(["table", "table", "table", "problem", "problem"]);
+    expect(blocks[3]).toMatchObject({ message: expect.stringContaining("50 s") });
+  } finally {
+    vi.useRealTimers();
+  }
 });

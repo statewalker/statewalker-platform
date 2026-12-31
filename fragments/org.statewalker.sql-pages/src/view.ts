@@ -13,6 +13,7 @@ import {
   viewType,
 } from "@statewalker/core.sdk";
 import {
+  mayBeAsked,
   mayRead,
   Refused,
   type Source,
@@ -78,6 +79,7 @@ export const pageView = viewType({
   watches: ({ params, data }, uri) =>
     uri === params.uri ||
     uri === data.database ||
+    mayBeAsked(String(params.uri), uri, !!data.database) ||
     ((data.sources as Source[] | undefined) ?? []).some((s) => s.uri === uri),
   components: () => [{ id: "root", component: SQL_PAGE }],
 });

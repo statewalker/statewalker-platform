@@ -282,6 +282,20 @@ export function chartSpec({ columns, rows, x, y, by, kind, stack, title }: Block
   };
 }
 
+/** `ask`, told how long each query may run: at most `each` seconds, and all of them `total`. One that
+ * comes after is not run. */
+export function timed(
+  ask: (sql: string, values: Values, seconds: number) => Promise<Answer>,
+  { each, total, say }: { each: number; total: number; say: Say },
+): Ask {
+  const until = Date.now() + total * 1000;
+  return async (sql, values) => {
+    const left = Math.ceil((until - Date.now()) / 1000);
+    if (left <= 0) throw new QueryFailed(say("page.time", { seconds: total }));
+    return ask(sql, values, Math.min(each, left));
+  };
+}
+
 /** `ask`, whose answers are kept: a query whose values are the same is not run again. */
 export function remembered(ask: Ask): Ask {
   const kept = new Map<string, Answer>();

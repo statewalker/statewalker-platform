@@ -467,7 +467,8 @@ export class Database {
       const value = given.get(name.toLowerCase());
       if (value === undefined) return []; // DuckDB says that it has no value
       this.#set(`asked_${i}`, value);
-      return [`${name} := getvariable('asked_${i}')`];
+      // quoted, as it may be a word of SQL: $from, $to
+      return [`${quoted(name)} := getvariable('asked_${i}')`];
     });
     await this.#run(`prepare asked as ${sql}`, limits);
     return this.#run(`execute asked${values.length ? `(${values.join(", ")})` : ""}`, limits);

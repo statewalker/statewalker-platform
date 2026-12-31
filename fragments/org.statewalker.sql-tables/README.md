@@ -108,7 +108,7 @@ await app.run(SaveAnswer, {
 ## Architecture
 
 - `src/engine/` is DuckDB with its files as tables (`database.ts`), the same code in the page's worker (`page-worker.ts`) and in the server part (`server.ts`). It finds the tables of an Excel file (`sheets.ts`) and writes values as JSON (`values.ts`).
-- `client/files.ts` reads the files as the member and opens the engine over them, for the panel and for other fragments (`client/index.ts`).
+- `client/files.ts` reads the files as the member and opens the engine over them, for the panel and for other fragments (`client/page-engine.ts`).
 - `src/sources.ts` says which files and tables a question is of (a data file, a database, the folder of a `.sql` file), for the commands and for the view; `src/databases.ts` makes, changes and corrects databases. `src/engine/arrow.ts` takes the columns of an Arrow file out of their compression, which DuckDB's build does not.
 - `scripts/engine.ts` makes `src/generated/` from the `@duckdb/duckdb-wasm` package when this package is built: DuckDB's WebAssembly, its Parquet, Excel and JSON extensions, checked and kept as files, and its code changed so that nothing is compiled or downloaded at run time, which a Durable Object may not do.
 - The server part keeps at most three databases in memory, each for a minute after its last question, and stores nothing. A question on a file that is just being read waits for it, and one more file waits until one of the three is free. A query gives the thread back ten times a second, so that its limit and `stop` work and the host answers others meanwhile.

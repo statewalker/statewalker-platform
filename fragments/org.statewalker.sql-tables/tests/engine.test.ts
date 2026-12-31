@@ -372,6 +372,10 @@ test("values for the names of a query are bound, whatever they hold", async () =
     }),
   ).toEqual([["2026", true, true, 2.5, "2025-06-01 10:20:30"]]);
   expect(await rows("select 1", { room: "x" })).toEqual([[1]]);
+  // words of SQL are names like others
+  expect(await rows("select $from, $to, $Group", { from: "a", to: "b", group: 3 })).toEqual([
+    ["a", "b", 3],
+  ]);
   await expect(rows(room, { other: 1 })).rejects.toMatchObject({
     code: "sql",
     message: expect.stringContaining("room"),

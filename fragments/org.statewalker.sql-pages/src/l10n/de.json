@@ -22,6 +22,7 @@
   "page.column": "Die Abfrage des Diagramms liefert keine Spalte {name}.",
   "page.numbers": "Die Abfrage des Diagramms liefert keine Spalte mit Zahlen.",
   "page.series": "Das sind mehr Reihen, als ein Diagramm unterscheidbar zeigt: höchstens 8.",
+  "page.time": "Diese Abfrage lief nicht: Die Seite hat ihre {seconds} s schon verbraucht.",
   "page.queries": "Eine Seite hat höchstens {count} Abfragen: Der Rest wird nicht gezeigt.",
   "action.page": "Als Seite anzeigen",
   "error.not-found": "Es gibt keine Datei {file}",

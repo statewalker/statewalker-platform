@@ -108,8 +108,10 @@ test("a .sql file offers it; its view names the page's files and follows them", 
   const { rev } = tab.model(surfaceId);
   await write("cabin/costs.csv", `${COSTS}2026-03-01,Roof,Nails,5\n`);
   await tab.until(() => tab.model(surfaceId).rev !== rev);
+  // a file that comes beside it is asked too
+  await write("cabin/rooms.csv", "room,size\nRoof,40\n");
+  await tab.until(() => tab.model(surfaceId).sources.length === 2);
   // a database beside it is asked instead, and one that is none is said
   await write("cabin/all.database.json", "no JSON");
-  await write("cabin/costs.sql", "select 1");
   await tab.until(() => tab.model(surfaceId).problem);
 });

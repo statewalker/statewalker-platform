@@ -27,6 +27,7 @@ export const TEXTS = {
   "page.column": "The chart's query answers no column {name}.",
   "page.numbers": "The chart's query answers no column of numbers.",
   "page.series": "These are more series than a chart shows apart, 8 at the most.",
+  "page.time": "This query was not run: the page took its {seconds} s before it.",
   "page.queries": "A page has at most {count} queries: the rest is not shown.",
 } as const;
 export type TextKey = keyof typeof TEXTS;

@@ -10,7 +10,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, MAX_ROWS, ReadPage, ROWS, SECONDS, SQL_PAGE } from "./api.js";
 import { pagesHelp } from "./help.js";
-import { QueryFailed, runPage } from "./page.js";
+import { QueryFailed, runPage, timed } from "./page.js";
 import { sayer } from "./texts.js";
 import { isPage, labelsIn, openPage, pageAction, pageView } from "./view.js";
 
@@ -30,28 +30,29 @@ export default defineFragment({
       const text =
         mayRead(ctx)(file) && (await ctx.workspace.resource(file).require(FileContent).text());
       if (typeof text !== "string") return fail(ReadPage, "not-found", { file: name });
-      const until = Date.now() + SECONDS * 1000;
+      const say = sayer(await labelsIn(ctx));
       const query = ctx.command(QuerySql);
       const content = await runPage(text, {
-        say: sayer(await labelsIn(ctx)),
+        say,
         rows,
         ...(choices && { chosen: choices }),
-        async ask(sql, params) {
-          const left = Math.ceil((until - Date.now()) / 1000);
-          const answer = await query.settle({
-            files: [file],
-            sql,
-            params,
-            rows: MAX_ROWS,
-            // the last ones end at once when the page took its time
-            seconds: Math.max(1, Math.min(EACH, left)),
-          });
-          if ("value" in answer) return answer.value;
-          const { code, message } = answer.error;
-          if (IN_PLACE.includes(code)) throw new QueryFailed(message);
-          if (code === "no-engine") return fail(ReadPage, "no-engine", {});
-          return fail(ReadPage, "unreadable", { reason: message });
-        },
+        ask: timed(
+          async (sql, params, seconds) => {
+            const answer = await query.settle({
+              files: [file],
+              sql,
+              params,
+              rows: MAX_ROWS,
+              seconds,
+            });
+            if ("value" in answer) return answer.value;
+            const { code, message } = answer.error;
+            if (IN_PLACE.includes(code)) throw new QueryFailed(message);
+            if (code === "no-engine") return fail(ReadPage, "no-engine", {});
+            return fail(ReadPage, "unreadable", { reason: message });
+          },
+          { each: EACH, total: SECONDS, say },
+        ),
       });
       // an agent is told that it chose what there is not, rather than shown something else
       for (const [wanted, value] of Object.entries(choices ?? {})) {
