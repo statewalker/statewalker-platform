@@ -185,13 +185,28 @@ export async function start(ctx: Ctx, name: string | undefined, file: string, in
   return fail(RunScript, code, {});
 }
 
+/** How long a run waits for the build of its scripts: one that a restart cut may never
+ * end (under `wrangler dev`), and holds no script back. */
+const BUILT_WITHIN = 30_000;
+
 /** Waits for the build of the scripts as their files are now, and tells whether it holds: a script just
  * written runs as it was written. Where a version is put in use by hand, or the application has no
  * builders (a deployment on its own), the one that is there runs. */
 async function builtNow(ctx: Ctx, { uri, manifest }: ProjectData): Promise<boolean> {
   if (deployOf(manifest) === "hand" || !ctx.workspace.registry.command(Build.id)) return true;
-  const { builds } = await ctx.command(Build)({ project: uri, builder: ID });
-  return builds.every((b) => b.errors === 0 && !b.error);
+  const waited = new AbortController();
+  const late = new Promise<undefined>((r) => {
+    const timer = setTimeout(r, BUILT_WITHIN);
+    waited.signal.addEventListener("abort", () => clearTimeout(timer));
+  });
+  const built = ctx.command(Build)({ project: uri, builder: ID });
+  built.catch(() => {}); // it may fail after nobody waits for it
+  try {
+    const done = await Promise.race([built, late]);
+    return !!done && done.builds.every((b) => b.errors === 0 && !b.error);
+  } finally {
+    waited.abort();
+  }
 }
 
 /** Starts a script that nobody waits for: the call that waits keeps its instance awake. */
