@@ -95,6 +95,10 @@ export const NewSite = command("new", {
     exists: s.object({ uri: s.string() }, { description: "{uri} exists already" }),
     "read-only": ReadOnly,
     "no-model": NoModel,
+    unanswered: s.object(
+      { reason: s.string() },
+      { description: "The model did not propose the contents. Try again. ({reason})" },
+    ),
   },
 });
 

@@ -309,7 +309,10 @@ async function newSite(
       : await checked(input.name, input.sources ?? [inside ? `${inside}/**` : "**"]);
   if (!chosen) return { cancelled: true as const };
   const { name, sources, site, corpus } = chosen;
-  const proposed = await propose(model, whose(ctx), name, await outline(ctx, project, corpus));
+  const files = await outline(ctx, project, corpus);
+  const proposed = await propose(model, whose(ctx), name, files).catch((e) =>
+    fail(NewSite, "unanswered", { reason: e instanceof Error ? e.message : String(e) }),
+  );
   const text = writeContents(name, sources, proposed.length ? proposed : [{ title: name }]);
   const uri = addressOf(`${site.uri}/${CONTENTS}`);
   if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
