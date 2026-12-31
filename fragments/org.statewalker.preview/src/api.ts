@@ -18,11 +18,12 @@ export const PREVIEW_VIEW_PREFIX = "preview-";
 export const previewView = (user: string) =>
   `${PREVIEW_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
 
-/** The session origin's name for a member's preview of a project: a DNS label, stable, so the
- * page frames the same origin for it again (`ps-<name>.localhost` on the loopback). */
-export function sessionName(user: string, project: string): string {
+/** The session origin's name for a member's preview of a project of a workspace: a DNS label,
+ * stable, so the page frames the same origin for it again (`ps-<name>.localhost` on the loopback).
+ * Projects of two workspaces may have one URI: neither reads what the other's page stored. */
+export function sessionName(workspace: string, user: string, project: string): string {
   let h = 0x811c9dc5;
-  for (const c of `${user}\n${project}`) {
+  for (const c of `${workspace}\n${user}\n${project}`) {
     h ^= c.codePointAt(0) ?? 0;
     h = Math.imul(h, 0x01000193);
   }
