@@ -40,7 +40,38 @@ export interface Answering {
   file: string;
   /** It makes a data file, which is the answer. */
   makes?: true;
+  /** Who asks is a visitor with no account: why it failed is not theirs to know. */
+  visitor?: true;
   limits: Limits;
+}
+
+/** What answers a visitor of the project at `uri`: its page, or the script that makes the data file
+ * the request names. `files`: its scripts in use. */
+export async function answeringVisitor(
+  ctx: Ctx,
+  uri: string,
+  files: readonly string[],
+  { url, method }: { url: string; method: string },
+): Promise<Answering | undefined> {
+  const of = async (file: string, makes: boolean): Promise<Answering> => ({
+    file,
+    ...(makes && { makes: true as const }),
+    visitor: true,
+    limits: await limits(ctx),
+  });
+  if (method === "GET" || method === "HEAD") {
+    let path = "";
+    try {
+      path = decodeURIComponent(new URL(url).pathname).slice(1);
+    } catch {
+      // no name of a file
+    }
+    // the first by name of those that make one file
+    const maker = files.find((file) => madeBy(file) === path);
+    if (maker) return of(maker, true);
+  }
+  const file = pageOf((await ctx.workspace.requireFor(Projects, undefined).of(uri))?.manifest);
+  return file && files.includes(file) ? of(file, false) : undefined;
 }
 
 /** What the server part asks: whether the script `file` answers for the project at `uri`, as its page
@@ -103,6 +134,7 @@ export const previewSource = (ctx: Pick<Ctx, "workspace">): PreviewSourceSpec =>
       files: made,
       version,
       ...(why && { problem: t(why, TEXTS[why], { file }) }),
+      ...(why === "page.notbuilt" && { unbuilt: true }),
     };
   },
 });

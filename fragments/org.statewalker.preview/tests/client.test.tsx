@@ -104,11 +104,48 @@ test("a page with no session origins says nothing can be previewed", async () =>
   await waitFor(() => expect(screen.getByText(TEXTS["view.nosessions"])).toBeTruthy());
 });
 
-test("nothing built yet: the panel says so", () => {
+test("nothing built yet: the panel says so where the page will be, and builds it from there", () => {
   setOpener(undefined);
-  const { props } = clientWith("preview-carol", { ...model("pv-3"), built: false });
-  render(<PreviewPanel {...props} />);
+  const { props, run } = clientWith("preview-carol", { ...model("pv-3"), built: false });
+  const { unmount } = render(<PreviewPanel {...props} />);
   expect(screen.getByText(TEXTS["view.nooutput"])).toBeTruthy();
+  fireEvent.click(screen.getByText("Construire"));
+  expect(run).toHaveBeenLastCalledWith("preview-carol", { name: "build", context: {} });
+  unmount();
+  // the page of a fragment that lacks only the build: its words, and the same button
+  const page = {
+    fragment: "x",
+    version: "",
+    problem: "Not built, says its fragment.",
+    unbuilt: true,
+  };
+  const lacks = clientWith("preview-carl", { ...model("pv-3"), built: false, page });
+  const shown = render(<PreviewPanel {...lacks.props} />);
+  expect(screen.getByText(page.problem)).toBeTruthy();
+  expect(screen.getByText("Construire")).toBeTruthy();
+  shown.unmount();
+  // another reason is one no build helps with
+  const off = clientWith("preview-cleo", {
+    ...model("pv-3"),
+    built: false,
+    page: { ...page, unbuilt: undefined },
+  });
+  render(<PreviewPanel {...off.props} />);
+  expect(screen.queryByText("Construire")).toBeNull();
+});
+
+test("while the first build runs, the panel says so where the page will be", () => {
+  setOpener(undefined);
+  const page = { fragment: "x", version: "", problem: "Not built.", unbuilt: true };
+  const { props } = clientWith("preview-cory", {
+    ...model("pv-3"),
+    built: false,
+    building: true,
+    page,
+  });
+  render(<PreviewPanel {...props} />);
+  expect(screen.getByRole("status").textContent).toBe(TEXTS["view.first"]);
+  expect(screen.queryByText("Not built.")).toBeNull();
 });
 
 test("the panel reads the project worked in, unless it stays on one", () => {
@@ -431,6 +468,40 @@ test("a file's own page starts there, without the preview's bar", async () => {
   const frame = (await screen.findByTitle("web")) as HTMLIFrameElement;
   expect(frame.src).toBe("http://ps-pv-9.localhost/notes/a.html");
   expect(screen.getByLabelText("Reload").closest(".hidden")).toBeTruthy();
+});
+
+test("a file's own page told only after its session is where the preview goes", async () => {
+  const { move, frame } = await previewed("late", {});
+  expect(frame().src).toBe("http://ps-pv-late.localhost/");
+  await move({ only: "/notes/a.html" });
+  expect(frame().src).toBe("http://ps-pv-late.localhost/notes/a.html");
+});
+
+test("after an address that answers no page, the next one is loaded by itself", async () => {
+  const { asked, tell, frame, origin } = await previewed("data", {});
+  const address = () => screen.getByLabelText("Address in the site") as HTMLInputElement;
+  const goTo = async (path: string) => {
+    fireEvent.change(address(), { target: { value: path } });
+    await act(async () => void fireEvent.submit(address()));
+  };
+  await tell({ kind: "start", path: "/morning.html" });
+  await goTo("/data/morning.json");
+  expect(asked.mock.calls).toEqual([
+    [{ [MESSAGE]: { do: "go", path: "/data/morning.json" } }, origin],
+  ]);
+  expect(address().value).toBe("/data/morning.json");
+  // it holds no script of ours: nothing would hear a request
+  await goTo("/guests.html");
+  expect(asked).toHaveBeenCalledTimes(1);
+  expect(frame().src).toBe(`${origin}/guests.html`);
+});
+
+test("a project that is built and has no page says that, and offers no build", () => {
+  setOpener(undefined);
+  const { props } = clientWith("preview-cyd", { ...model("pv-3"), built: false, ended: true });
+  render(<PreviewPanel {...props} />);
+  expect(screen.getByText(TEXTS["view.nopage"])).toBeTruthy();
+  expect(screen.queryByText("Construire")).toBeNull();
 });
 
 test("an agent's question is answered by the page of the last build, with its console", async () => {

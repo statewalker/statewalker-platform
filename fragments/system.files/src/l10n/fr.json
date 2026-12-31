@@ -1,6 +1,6 @@
 {
   "editor.body": "Texte",
-  "editor.saved": "{uri} enregistré",
+  "editor.saved": "{name} enregistré",
   "settingsGroups.files.title": "Fichiers",
   "settingsGroups.files.editors.title": "Éditeurs",
   "settingsGroups.files.editors.description": "Quel éditeur ouvre un fichier",
@@ -35,9 +35,12 @@
   "openFile.open": "Ouvrir",
   "defaultEditor.title": "Éditeur par défaut pour « {pattern} »",
   "newFile.title": "Nouveau fichier",
+  "newFile.ending": "Sans extension, c’est une page (.md). Pour un autre fichier, tapez son extension : data.csv.",
+  "newFile.untitled": "Sans titre",
   "newFolder.title": "Nouveau dossier",
   "error.rename-root": "La racine d'un projet ne se renomme pas",
   "rename.title": "Renommer {name}",
+  "rename.ending": "Sans son extension « {ending} », ce fichier s’ouvre en texte brut. Choisissez encore OK pour le renommer ainsi.",
   "delete.title": "Supprimer {name} ?",
   "delete.titleMany": "Supprimer {count} éléments ?",
   "delete.message": "Cette action est irréversible.",
@@ -143,5 +146,8 @@
   "noViewer.kind": "Rien ici ne peut afficher les fichiers {kind}",
   "noViewer.file": "Rien ici ne peut afficher ce fichier",
   "noViewer.hint": "Ce n’est pas du texte. Téléchargez-le pour l’ouvrir avec un programme de votre ordinateur.",
-  "noViewer.download": "Télécharger"
+  "noViewer.download": "Télécharger",
+  "settings.markdown-editor.title": "Éditeur Markdown",
+  "settings.markdown-editor.description": "Ce qui ouvre un fichier Markdown (« Ouvrir avec » propose les autres)",
+  "name.in": "Dans {folder}"
 }

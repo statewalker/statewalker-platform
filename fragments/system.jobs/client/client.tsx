@@ -105,14 +105,15 @@ function JobProgress({ job, l }: { job: JobInfo; l: Labels }) {
   );
 }
 
-const when = (ms: number) => new Date(ms).toLocaleString();
+const when = (ms: number) =>
+  new Date(ms).toLocaleString(document.documentElement.lang || undefined);
 
 /** How long an ended job took, in its largest unit. */
 function took(job: JobInfo): string | undefined {
   if (!job.ended) return undefined;
   const s = Math.max(1, Math.round((job.ended - job.created) / 1000));
   const [value, unit] = s < 60 ? [s, "second"] : s < 3600 ? [s / 60, "minute"] : [s / 3600, "hour"];
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(document.documentElement.lang || undefined, {
     style: "unit",
     unit,
     unitDisplay: "short",
@@ -369,7 +370,9 @@ export function JobView({ client, surfaceId }: ComponentProps) {
                     {job.log.map((line) => (
                       <li key={line.stamp} className="flex gap-3 py-0.5">
                         <span className="shrink-0 text-muted-foreground tabular-nums">
-                          {new Date(line.at).toLocaleTimeString()}
+                          {new Date(line.at).toLocaleTimeString(
+                            document.documentElement.lang || undefined,
+                          )}
                         </span>
                         <span className={WRAP}>{line.text}</span>
                       </li>

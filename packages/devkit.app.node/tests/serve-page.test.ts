@@ -4,6 +4,7 @@
 // `fetch`, nothing outside `web/`.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { type AddressInfo, connect as connectTcp, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,6 +51,20 @@ test("serves web/: the page at /, its build with its type", async () => {
   expect((await fetch(`${base}/build/none.js`)).status).toBe(404);
 });
 
+test("a public address is the host's alone: none of the page's files, paths or headers", async () => {
+  const { base, seen } = await app(undefined, {
+    sites: { origin: "http://{name}.sites.localhost" },
+  });
+  const port = Number(new URL(base).port);
+  for (const path of ["/", "/build/app.js", "/none"]) {
+    const res = await get(port, `tools.sites.localhost:${port}`, path);
+    expect([res.status, res.body], path).toEqual([200, '{"ok":true}']);
+    expect(Object.keys(res.headers).filter((h) => /policy|cross-origin/.test(h))).toEqual([]);
+  }
+  expect(seen).toEqual(["GET / ", "GET /build/app.js ", "GET /none "]);
+  expect((await get(port, `localhost:${port}`, "/")).body).toContain("<title>t</title>");
+});
+
 test("the origins untrusted code runs on get files under a policy, and no API or login", async () => {
   const { base, seen } = await app();
   const at = (path: string, host: string) => get(Number(new URL(base).port), host, path);
@@ -72,6 +87,8 @@ test("on a domain of its own for sessions, their shell, and the page told where 
   const { base, seen } = await app(undefined, {
     hosts: [{ match: /^ps-[a-z0-9-]+\.localhost$/, root: shell }],
     sessionZone: "s.example.org",
+    // public addresses that would take the zone's names too: they stay the sessions'
+    sites: { origin: "https://{name}.s.example.org", own: "example.org" },
   });
   const at = (host: string, path: string) => get(Number(new URL(base).port), host, path);
   expect((await at("abc.s.example.org", "/relay.html")).body).toBe("the shell");
@@ -165,7 +182,6 @@ test("a connection at the runtime's prefix is bridged by connect", async () => {
     asked.push(`${name} ${kind} ${token}`);
     throw Object.assign(new Error("refused"), { status: 403 });
   });
-  const { request } = await import("node:http");
   await new Promise<void>((resolve) => {
     const req = request(`${base}/runtimes/alice/my%20x/ws/events?token=t`, {
       headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13" },
@@ -191,7 +207,6 @@ test("a connection to a malformed name is refused, and the server keeps serving 
   const { base } = await app(async () => {
     throw new Error("not reached");
   });
-  const { request } = await import("node:http");
   const status = await new Promise<string>((resolve) => {
     const req = request(`${base}/ws/runtime/%E0%A4%A`, {
       headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13" },
@@ -224,7 +239,6 @@ test("a host the page names is served from its own folder, at its root (a sessio
   });
   closing.push(server);
   const port = (server.address() as AddressInfo).port;
-  const { request } = await import("node:http");
   const get = (host: string, path: string) =>
     new Promise<{ status: number; type: string; body: string }>((resolve, reject) => {
       const req = request({ host: "127.0.0.1", port, path, headers: { host } }, (res) => {
@@ -297,23 +311,21 @@ test("an application's hosting needs: COOP and COEP on the page, COEP and CORP o
 });
 
 /** A GET with its own Host header (fetch does not let one set it). */
-function get(port: number, host: string, path: string) {
-  return new Promise<{
-    status: number;
-    headers: Record<string, string | string[] | undefined>;
-    body: string;
-  }>((resolve, reject) => {
-    import("node:http").then(({ request }) =>
-      request({ port, host: "127.0.0.1", path, headers: { host } }, (res) => {
-        let body = "";
-        res.on("data", (c) => (body += c));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
-      })
-        .on("error", reject)
-        .end(),
-    );
-  });
+interface Got {
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  body: string;
 }
+const get = (port: number, host: string, path: string) =>
+  new Promise<Got>((resolve, reject) => {
+    request({ port, host: "127.0.0.1", path, headers: { host } }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+    })
+      .on("error", reject)
+      .end();
+  });
 
 test("with no host fetch (the runtime in the tab), the page without ?host= goes to ?host=browser", async () => {
   const root = mkdtempSync(join(tmpdir(), "serve-page-"));

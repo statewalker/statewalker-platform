@@ -15,6 +15,7 @@ import {
   provide,
   Settings,
   Vault,
+  type Writer,
 } from "@statewalker/core.sdk";
 import { Storage, servedHere, storageOf } from "./adapters.js";
 import {
@@ -63,6 +64,8 @@ class Stream implements ProjectChangesApi {
   #scheduled = false;
   #outsideNow = new Set<string>();
   #written = new Map<string, number>();
+  /** Who wrote each last, where it was a member. */
+  #writers = new Map<string, Writer>();
   #watches = new Map<string, Promise<Watch>>();
 
   constructor(ws: Workspace) {
@@ -70,8 +73,18 @@ class Stream implements ProjectChangesApi {
     ws.onChange((uri) => {
       if (this.#outsideNow.has(uri)) return;
       this.#written.set(uri, Date.now());
+      this.#wrote(uri, ws.registry.has(Access.id) ? ws.require(Access).writer?.(uri) : undefined);
       this.#queue("runtime", uri);
     });
+  }
+
+  #wrote(uri: string, who: Writer | undefined) {
+    if (who) this.#writers.set(uri, who);
+    else this.#writers.delete(uri);
+  }
+
+  writer(uri: string): Writer | undefined {
+    return this.#writers.get(uri);
   }
 
   #queue(origin: Origin, uri: string) {
@@ -116,6 +129,7 @@ class Stream implements ProjectChangesApi {
       const uri = uriOf(project, path);
       const written = this.#written.get(uri);
       if (written !== undefined && now - written < ECHO_MS) continue; // the runtime's own write
+      this.#wrote(uri, undefined);
       this.#outsideNow.add(uri);
       try {
         this.#ws.changed(uri);

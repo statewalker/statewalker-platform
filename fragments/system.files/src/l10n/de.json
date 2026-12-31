@@ -1,6 +1,6 @@
 {
   "editor.body": "Text",
-  "editor.saved": "{uri} gespeichert",
+  "editor.saved": "{name} gespeichert",
   "settingsGroups.files.title": "Dateien",
   "settingsGroups.files.editors.title": "Editoren",
   "settingsGroups.files.editors.description": "Welcher Editor eine Datei öffnet",
@@ -35,9 +35,12 @@
   "openFile.open": "Öffnen",
   "defaultEditor.title": "Standardeditor für „{pattern}“",
   "newFile.title": "Neue Datei",
+  "newFile.ending": "Ohne Endung wird es eine Seite (.md). Für eine andere Datei die Endung mittippen: data.csv.",
+  "newFile.untitled": "Unbenannt",
   "newFolder.title": "Neuer Ordner",
   "error.rename-root": "Die Wurzel eines Projekts wird nicht umbenannt",
   "rename.title": "{name} umbenennen",
+  "rename.ending": "Ohne die Endung „{ending}“ öffnet sich diese Datei als reiner Text. Wählen Sie noch einmal OK, um sie so umzubenennen.",
   "delete.title": "{name} löschen?",
   "delete.titleMany": "{count} Elemente löschen?",
   "delete.message": "Das kann nicht rückgängig gemacht werden.",
@@ -143,5 +146,8 @@
   "noViewer.kind": "Dateien der Art {kind} kann hier nichts anzeigen",
   "noViewer.file": "Diese Datei kann hier nichts anzeigen",
   "noViewer.hint": "Sie ist kein Text. Laden Sie sie herunter, um sie mit einem Programm Ihres Computers zu öffnen.",
-  "noViewer.download": "Herunterladen"
+  "noViewer.download": "Herunterladen",
+  "settings.markdown-editor.title": "Markdown-Editor",
+  "settings.markdown-editor.description": "Womit eine Markdown-Datei geöffnet wird (die anderen bietet „Öffnen mit“ an)",
+  "name.in": "In {folder}"
 }

@@ -7,12 +7,20 @@
 
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
-import { type AnyFragment, type Application, newCatalog, withServer } from "@statewalker/core.sdk";
+import {
+  type AnyFragment,
+  type Application,
+  defineFragment,
+  newCatalog,
+  provide,
+  withServer,
+} from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { ModuleTypes } from "../src/api.js";
 import typescriptRuntime from "../src/index.js";
 import { useTypeScriptLibs } from "../src/libs.js";
 import { nodeLibs } from "../src/node.js";
@@ -24,13 +32,33 @@ const typescript = withServer(typescriptRuntime, typescriptServer);
 
 useTypeScriptLibs(nodeLibs);
 
+/** A fragment that tells the types of a module of the platform. */
+const given = defineFragment({
+  id: "test.given",
+  contributes: [
+    provide(ModuleTypes, {
+      level: "workspace",
+      create: () => ({
+        package: "@acme/given",
+        files: () => ({
+          "package.json": JSON.stringify({
+            name: "@acme/given",
+            exports: { "./api": { types: "./api.d.ts" } },
+          }),
+          "api.d.ts": "export interface Given { answer: number }\n",
+        }),
+      }),
+    }),
+  ],
+});
+
 export const typescriptTestApp: Application = {
   id: "org.statewalker.typescript.tests",
   version: "1.0.0",
   title: "TypeScript (tests)",
-  fragments: [l10n.id, workbench.id, files.id, typescript.id],
+  fragments: [l10n.id, workbench.id, files.id, typescript.id, given.id],
 };
-export const fragments: AnyFragment[] = [l10n, workbench, files, typescript];
+export const fragments: AnyFragment[] = [l10n, workbench, files, typescript, given];
 
 export const RT = "alice/ts";
 

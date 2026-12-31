@@ -51,6 +51,7 @@
   "with.title": "{folder} vergleichen",
   "with.message": "Geben Sie den anderen Ordner mit seinem Pfad an. Um die Ordner stattdessen in den Dateien zu wählen, markieren Sie zwei oder drei und öffnen Sie ihr Menü.",
   "with.other": "Vergleichen mit",
+  "with.typed": "Oder den Pfad eines anderen Ordners eingeben",
   "with.base": "Die Version, aus der beide stammen (optional)",
   "with.base.help": "Dann zeigt jede Datei, welche Seite sie geändert hat und welche in Konflikt stehen.",
   "with.missing": "Es gibt keinen Ordner {folder}",

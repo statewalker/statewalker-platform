@@ -9,7 +9,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `new` | Write a Site from Files… | write | agent, mcp | `no-folder`, `no-files`, `not-a-name`, `exists`, `read-only`, `no-model` |
+| `new` | Write a Site from Files… | write | agent, mcp | `no-folder`, `no-files`, `not-a-name`, `exists`, `read-only`, `no-model`, `unanswered` |
 | `write` | Write the Site | write | agent, mcp | `no-site`, `read-only`, `no-model`, `busy` |
 | `rewrite` | Rewrite with a Remark… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
 | `measure` | Measure What It Uses of Its Files… | write |  | `no-site`, `read-only`, `no-model`, `busy` |

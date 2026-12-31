@@ -3,6 +3,10 @@
 
 import { createContext, useContext } from "react";
 
+/** The panel that shows while the centre of the dock is empty (centre.ts). It is no view of the
+ * runtime's. */
+export const CENTRE = "page:centre";
+
 export const PanelId = createContext<string | undefined>(undefined);
 
 /** The panel the component is in; its view's id where there is none (a view placed in another, a

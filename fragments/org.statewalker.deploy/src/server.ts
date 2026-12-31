@@ -16,7 +16,15 @@ import {
   type FilesRpcServer,
   newFilesRpcServer,
 } from "@statewalker/webrun-files-rpc";
-import { DeploymentImported, type Release } from "./api.js";
+import { DeploymentImported, type Release, type Visitors } from "./api.js";
+
+/** A deployment's public address: its name ("" before it has one), who may open it there, and the
+ * secret of its link ("" before there is one). */
+export interface Opened {
+  address: string;
+  visitors: Visitors;
+  key: string;
+}
 
 const state = {
   /** The project it is deployed from. */
@@ -27,6 +35,11 @@ const state = {
   last: s.integer({ default: 0 }),
   /** The release in use, as the mount says: an export takes it alone. */
   using: s.string({ default: "" }),
+  /** Who may open it without an account, and where. No export has it: what is imported is closed. */
+  opened: s.json<Opened>(
+    { type: "object" },
+    { default: { address: "", visitors: "nobody", key: "" } },
+  ),
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -60,7 +73,22 @@ const methods = {
     servers.set(files, rpc);
     return (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
   },
-  read: (ctx: Ctx) => ({ project: ctx.state.get("project"), releases: ctx.state.get("releases") }),
+  read: (ctx: Ctx) => ({
+    project: ctx.state.get("project"),
+    releases: ctx.state.get("releases"),
+    opened: ctx.state.get("opened"),
+  }),
+  open: (ctx: Ctx, opened: Opened) => ctx.state.put("opened", opened),
+  /** For a visitor: who may come, and the first file of a release that is at one of `paths`. */
+  visited: async (ctx: Ctx, release: string, paths: string[]) => {
+    const files = await filesOf(ctx, release);
+    const opened = ctx.state.get("opened");
+    for (const path of paths) {
+      const its = await files.stats(`/${path}`);
+      if (its?.kind === "file") return { opened, file: { path, size: its.size ?? 0 } };
+    }
+    return { opened };
+  },
   /** The number of the next release: what one that did not end left is forgotten. */
   next: async (ctx: Ctx): Promise<string> => {
     const id = String(ctx.state.get("last") + 1);

@@ -56,14 +56,26 @@ export function placesOf(map: { sources: (string | undefined)[]; mappings: strin
   };
 }
 
-/** The places of the bundle that `stack` names, in its order. `start` is a stack of the bundle's
- * first line: a host may put lines of its own before it. */
-export function framesOf(stack: string, start = ""): { line: number; column: number }[] {
-  const frames = (text: string) =>
-    [...text.matchAll(/\btest\.js:(\d+):(\d+)/g)].map((m) => ({
-      line: Number(m[1]),
-      column: Number(m[2]),
-    }));
-  const before = (frames(start)[0]?.line ?? 1) - 1;
-  return frames(stack).map(({ line, column }) => ({ line: line - before, column }));
+/** The module of the bundle in the Worker that runs it. */
+export const MODULE = "test.js";
+
+/** The first place a stack names: the file, its line and column. */
+const FIRST = /(?:^|[/\s(@])([^\s/()@:]+):(\d+):(\d+)/m;
+
+/** The host ran the bundle within a bundle of its own (CellB on a server's process): the stack of the
+ * module's first line, `start`, names another file. */
+export const isRebundled = (start: string) => (FIRST.exec(start)?.[1] ?? MODULE) !== MODULE;
+
+/** The places of the bundle that `stack` names, in its order. `start` is the stack of its first line,
+ * which is the line `first` of what the host runs: a host may put lines of its own before it. */
+export function framesOf(stack: string, start = "", first = 1): { line: number; column: number }[] {
+  const [, file = MODULE, from = "1"] = FIRST.exec(start) ?? [];
+  const before = Number(from) - first;
+  const frame = new RegExp(
+    `(?:^|[/\\s(@])${file.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&")}:(\\d+):(\\d+)`,
+    "g",
+  );
+  return [...stack.matchAll(frame)]
+    .map((m) => ({ line: Number(m[1]) - before, column: Number(m[2]) }))
+    .filter(({ line }) => line > 0);
 }

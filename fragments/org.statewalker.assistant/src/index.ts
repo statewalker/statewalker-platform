@@ -24,7 +24,7 @@ import { Search } from "@statewalker/fragment.search/api";
 import { GUIDE, GUIDE_TOOLS } from "@statewalker/fragment.search/guide";
 import { Agents } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { MoreSettings, Workbench } from "@statewalker/system.workbench/api";
+import { HelpSource, MoreSettings, Workbench } from "@statewalker/system.workbench/api";
 import {
   AgentPlugin,
   AllowedCalls,
@@ -36,6 +36,7 @@ import {
   turnStreams,
 } from "./api.js";
 import { commands } from "./commands.js";
+import { assistantHelp } from "./help.js";
 import { commandPolicies, DECISIONS, GROUP, LEVELS } from "./policy.js";
 import { allowedCalls, gate, instructions, type Settings } from "./session.js";
 import { TOOLS } from "./tools.js";
@@ -87,7 +88,7 @@ export default defineFragment({
       title: "Agent policy",
       icon: "shield-check",
       description:
-        "What agents may run. A choice for one command wins over its level. A choice in Workspace can only be stricter than the owner's in User.",
+        "What agents may run. A choice for one command wins over its level. A choice for everyone here can only be stricter than the owner's own.",
       order: 40,
     }),
     policy("read"),
@@ -113,5 +114,6 @@ export default defineFragment({
     provide(AgentGate, { level: "workspace", create: () => ({ pass: gate, instructions }) }),
     // the calls it let through, for the commands that run for an agent only then
     provide(AllowedCalls, { level: "workspace", create: allowedCalls }),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => assistantHelp }) }),
   ],
 });

@@ -52,7 +52,7 @@ export function TestsPanel({ client, surfaceId }: ComponentProps) {
           <AlertDescription>{m.error}</AlertDescription>
         </Alert>
       ) : null}
-      {projects.map(({ project, name, state }) => {
+      {projects.map(({ project, name, state, waits }) => {
         const files = (m.files ?? []).filter((f) => f.project === project);
         const tests = files.flatMap((f) => f.tests);
         const count = (s: string) => String(tests.filter((x) => x.state === s).length);
@@ -80,9 +80,18 @@ export function TestsPanel({ client, surfaceId }: ComponentProps) {
                 <Icon name="play" plain />
               </Button>
             </h3>
+            {waits && !running && files.length ? (
+              <p className="px-2 pb-1 text-muted-foreground">
+                {t("view.waits", "Not run: the build failed. These are the results before it.")}
+              </p>
+            ) : null}
             {files.map((f) => (
               // a file that failed is open, the others a click away
-              <details key={`${f.path}|${f.state}`} open={f.state === "fail"}>
+              <details
+                key={`${f.path}|${f.state}`}
+                open={f.state === "fail" && !waits}
+                className={cn(waits && "opacity-60")}
+              >
                 <summary className={link}>
                   {mark(f.state)}
                   <span className="[overflow-wrap:anywhere]">{f.path}</span>

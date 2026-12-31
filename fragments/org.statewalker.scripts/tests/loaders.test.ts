@@ -138,6 +138,32 @@ inWorkerd("texts, bytes and answers of the network are the file as they are", as
   expect((await read("gone.json")).text).toContain("status 503");
 });
 
+inWorkerd("the data is made again once a file that its script read has changed", async () => {
+  const its = await site({
+    "data/t.csv": "-33",
+    "data/m.json.ts": `export default async (_, { files }) => ({
+  t: await (await files.read("data/t.csv")).text(),
+  all: (await files.list("notes")).length,
+});
+`,
+    "notes/a.txt": "a",
+  });
+  const { read, write, runs } = its;
+  const now = async () => JSON.parse((await read("data/m.json")).text);
+  expect(await now()).toEqual({ t: "-33", all: 1 });
+  await write("other.txt", "x");
+  await new Promise((done) => setTimeout(done, 500));
+  expect(await now()).toEqual({ t: "-33", all: 1 });
+  expect(await runs()).toHaveLength(1);
+  await write("data/t.csv", "-44");
+  await vi.waitFor(async () => expect(await now()).toEqual({ t: "-44", all: 1 }), WAIT);
+  // a new file of a folder it listed
+  await write("notes/b.txt", "b");
+  await vi.waitFor(async () => expect(await now()).toEqual({ t: "-44", all: 2 }), WAIT);
+  expect(await runs()).toHaveLength(3);
+});
+const WAIT = { timeout: 10_000, interval: 200 };
+
 inWorkerd("a failure keeps the last good data and is a problem; new code runs again", async () => {
   const its = await site({
     "w.json.ts": "export default () => 1;\n",
@@ -187,7 +213,7 @@ inWorkerd("of two scripts that make one file, the first by name does", async () 
 });
 
 inWorkerd("two runs that end together: the data is that of the one started last", async () => {
-  const { read, on } = await site({
+  const { read, on, runs } = await site({
     "a.txt.ts": `export default async ({ until, is } = {}) => {
   const text = (is ?? "-").repeat(5_000_000);
   while (Date.now() < until) await new Promise((r) => setTimeout(r, 1));
@@ -197,9 +223,11 @@ inWorkerd("two runs that end together: the data is that of the one started last"
   });
   await read("a.txt");
   for (const later of [0, 10, 30]) {
-    const until = Date.now() + 2000;
+    const until = Date.now() + 3000;
     const older = on.runScript({ file: "a.txt.ts", input: { until: until + later, is: "o" } });
-    await new Promise((r) => setTimeout(r, 500));
+    // it runs, and the clock of the next one is a later one
+    await vi.waitFor(async () => expect((await runs())[0]?.state).toBe("running"), WAIT);
+    await new Promise((r) => setTimeout(r, 50));
     const newer = on.runScript({ file: "a.txt.ts", input: { until, is: "n" } });
     expect((await Promise.all([older, newer])).map((r) => r.state)).toEqual(["ok", "ok"]);
     expect((await read("a.txt")).text.slice(0, 1)).toBe("n");

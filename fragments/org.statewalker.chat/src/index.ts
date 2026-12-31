@@ -21,8 +21,10 @@ import {
 import { AgentPlugin, RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
 import { BELOW_FILE } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { Chats, ID, PageChat } from "./api.js";
 import { commands, pageOf, threadOf } from "./commands.js";
+import { chatHelp } from "./help.js";
 import { toldOf } from "./rests.js";
 import { views } from "./views.js";
 
@@ -142,5 +144,6 @@ export default defineFragment({
     }),
     ...views(),
     ...commands(),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => chatHelp }) }),
   ],
 });

@@ -18,7 +18,7 @@ import {
   ShowJobs,
 } from "@statewalker/system.jobs/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { AnswerRequest, ID, ListRuns, OpenDebugger, OpenRun, StartRun } from "../src/api.js";
 import { start } from "./jobs/app.js";
 
@@ -212,8 +212,15 @@ test("a run that ends on its timer, while nobody acts on the runtime, tells its 
   await ok(bob, ShowWorkbench);
   const notes = () => ((b.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[];
   const { run: r } = await ok<Json>(bob, StartRun, { process: "nap" });
-  // a second later its timer ends it: nobody calls the runtime meanwhile
-  await b.until(() => notes().length === 1, 15_000);
+  // its timer ends it: nobody calls the runtime meanwhile. By the clock ten seconds go by, for a
+  // job that went well at once is not told (statewalker-platform#940)
+  const now = Date.now.bind(Date);
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + 10_000);
+  try {
+    await b.until(() => notes().length === 1, 15_000);
+  } finally {
+    clock.mockRestore();
+  }
   expect(notes()[0]).toMatchObject({
     level: "success",
     actions: [{ command: OpenJob.id, args: { job: job(r) } }],

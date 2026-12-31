@@ -45,7 +45,7 @@ import {
 import { createPortal } from "react-dom";
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
-import { matches, typing } from "./keys.js";
+import { matches, typesNothing, typing } from "./keys.js";
 import { allowed, memberOf, onRefused, useAllowed, useLevel } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
@@ -488,7 +488,7 @@ const TEXT_EDITS = [
 ] as const;
 
 /** What the Edit menu does with the selection of the text `at`. */
-const textEntries = (at: HTMLElement, t: ReturnType<typeof useT>): BarEntry[] =>
+export const textEntries = (at: HTMLElement, t: ReturnType<typeof useT>): BarEntry[] =>
   TEXT_EDITS.map(([what, label, icon, hint]) => ({
     label: t(`tools.${what}`, label),
     icon,
@@ -545,6 +545,8 @@ function BarEntries({ items }: { items: BarEntry[] }) {
 
 /** Opens the commands' list (Ctrl+P), as a button of the page does; the workbench gives it. */
 export const commandList = { open() {} };
+/** The list of every view the View menu shows, as the icon bar's button opens it. */
+export const viewList = { open() {} };
 
 /** The menu bar: shadcn's Menubar (statewalker-platform#289), one menu per bar menu, its triggers
  * sharing keyboard navigation (arrows between menus), each menu's entries in its groups (`arrange`)
@@ -779,28 +781,6 @@ export function StatusBar({
   );
 }
 
-/** The activity bar at the page's side: the items fragments put in `system.workbench/activitybar`,
- * as icon buttons named by their titles. */
-export function ActivityBar({ items, run }: { items: MenuItem[]; run(item: MenuItem): void }) {
-  if (!items.length) return null;
-  return (
-    <nav className="flex flex-col items-center gap-1 border-e bg-sidebar p-1">
-      {items.map((item) => (
-        <Button
-          key={`${item.command}:${item.title}`}
-          variant="ghost"
-          size="icon"
-          aria-label={item.title}
-          title={item.title}
-          onClick={() => run(item)}
-        >
-          <Icon name={item.icon ?? "app-window"} className="size-4" />
-        </Button>
-      ))}
-    </nav>
-  );
-}
-
 /** The workbench object as the page shows it: the menu bar, the dialog, the toasts; and its keys. */
 const COMMANDS_KEY = "Ctrl+P";
 
@@ -858,6 +838,32 @@ function commandPicker(
   };
 }
 
+/** The View menu's commands that open something, to find by name; beside each, its group. */
+function viewPicker(menu: Json, run: (item: MenuItem) => void) {
+  const groups = (menu?.groups ?? []) as MenuGroupModel[];
+  const rank = (item: MenuItem) => groups.findIndex((g) => g.id === item.group);
+  // how the page looks is no view
+  const views = ((menu?.items ?? []) as MenuItem[])
+    .filter((item) => item.group !== "appearance")
+    .sort((a, b) => rank(a) - rank(b));
+  const items = views.map((item, i): PickerItem => {
+    const detail = groups.find((g) => g.id === item.group)?.title;
+    return {
+      id: `${item.command}:${i}`,
+      label: item.title,
+      ...(detail ? { detail } : {}),
+      icon: item.icon,
+      hint: item.key,
+      choose: () => run(item),
+    };
+  });
+  return {
+    title: ["views.all", "All Views"] as const,
+    placeholder: ["views.find", "Find a view"] as const,
+    items: () => items,
+  };
+}
+
 export function Workbench({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const run = (item: MenuItem) =>
@@ -882,6 +888,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   }, [menus]);
   const dialog = model.dialog;
   const t = useT();
+  const narrow = useNarrow();
   const given = useContext(PageItems);
   // a menu left with nothing goes, unless the page has something for it, or the document (Edit)
   const bar: Json[] = menus.bar.filter(
@@ -901,6 +908,13 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     ],
   };
   useEffect(() => {
+    viewList.open = () =>
+      openPicker(
+        viewPicker(
+          bar.find((m) => m.id === "view"),
+          run,
+        ),
+      );
     commandList.open = () => page.view?.at(-1)?.onSelect();
   });
   useEffect(() => {
@@ -930,7 +944,17 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
         if (!busy) run(about);
         return;
       }
-      if (busy || typing(e.target)) return;
+      if (busy) return;
+      if (typing(e.target)) {
+        // New File… (Alt+N) and the like, which are about nothing in the text
+        const free =
+          e.defaultPrevented || !typesNothing(e)
+            ? undefined
+            : everywhere.find((i) => i.key && matches(i.key, e));
+        if (!free) return;
+        e.preventDefault();
+        return run(free);
+      }
       if (tool) {
         e.preventDefault();
         return tool.run();
@@ -946,7 +970,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   return (
     <>
       <PageItems.Provider value={page}>
-        <MenuBar menus={bar} tools={tools} run={run} hidden={model.menuBar === false} />
+        <MenuBar menus={bar} tools={tools} run={run} hidden={narrow || model.menuBar === false} />
       </PageItems.Provider>
       <PickerDialog
         t={t}

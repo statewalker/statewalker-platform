@@ -33,6 +33,7 @@ An agent session for each member of a runtime, which the chat fragment (`org.sta
 | `system.workbench/more-settings` | workspace | any |  |
 | `runtime/agent-gate` | workspace | any |  |
 | `org.statewalker.assistant/allowed-calls` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 

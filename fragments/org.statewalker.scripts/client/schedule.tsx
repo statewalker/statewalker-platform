@@ -4,6 +4,7 @@
 
 import { useViewState } from "@statewalker/core.shell.browser";
 import { Button, Input } from "@statewalker/core.ui.view-shadcn";
+import { useEffect } from "react";
 import type { Schedule } from "../src/api.js";
 import type { TEXTS } from "../src/texts.js";
 import { TITLE, timeOf } from "./styles.js";
@@ -33,7 +34,6 @@ export function ScheduleOf(props: {
   // eight in the morning is the person's morning, until they say otherwise
   const timeZone = mine.timeZone ?? (schedule ? (schedule.timeZone ?? "") : HERE());
   const type = (more: typeof mine) => setTyped({ ...typed, [of]: { ...mine, ...more } });
-  const done = () => setTyped({ ...typed, [of]: {} });
   const changed =
     every !== (schedule?.every ?? "") || (cron && timeZone !== (schedule?.timeZone ?? ""));
   const save = (on: boolean) => {
@@ -41,8 +41,12 @@ export function ScheduleOf(props: {
       ...(changed && { every: every.trim(), timeZone: cron ? timeZone.trim() : "" }),
       on,
     });
-    done();
   };
+  // what was typed stays until the schedule has it: a refused one is there to be corrected
+  const saved = !!schedule && !changed && (mine.every ?? mine.timeZone) !== undefined;
+  useEffect(() => {
+    if (saved) setTyped({ ...typed, [of]: {} });
+  }, [saved, typed, of, setTyped]);
   const on = schedule?.on ?? false;
   return (
     <section aria-label={say("schedule.title")}>
@@ -81,7 +85,7 @@ export function ScheduleOf(props: {
             variant="ghost"
             onClick={() => {
               act("unschedule");
-              done();
+              setTyped({ ...typed, [of]: {} });
             }}
           >
             {say("schedule.remove")}

@@ -27,6 +27,7 @@ import {
   type JsonSchema,
   type Problem,
   Registry,
+  shownPath,
   Texts,
   validateAsync,
   type Workspace,
@@ -118,7 +119,7 @@ export function checked(command: Command, workspace: () => Workspace | undefined
           const description = typeof schema.description === "string" ? schema.description : e.code;
           throw new CommandFailure(command.id, {
             code: e.code,
-            message: await t(command.source, `error.${e.code}`, description, e.data as object),
+            message: await t(command.source, `error.${e.code}`, description, shownData(e.data)),
             data: e.data,
           });
         }
@@ -161,6 +162,18 @@ export async function inputFailure(
     data: { problems },
   });
 }
+
+/** A failure's data as its message shows it: a file's address, or several, as people read it. The answer's `data`
+ * keeps the address itself. */
+const shownData = (data: unknown) =>
+  data && typeof data === "object"
+    ? Object.fromEntries(
+        Object.entries(data).map(([k, v]) => [
+          k,
+          typeof v === "string" ? v.split(", ").map(shownPath).join(", ") : v,
+        ]),
+      )
+    : undefined;
 
 /** A problem in words: its property (a path below the arguments) and the `description` of the
  * nearest schema on its way that has one, else the validator's message. */

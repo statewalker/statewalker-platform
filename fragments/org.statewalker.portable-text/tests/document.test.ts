@@ -291,3 +291,16 @@ test("a code block's language never ends its fence", () => {
   const blocks = doc.blocks.map((b) => (b._type === "code" ? { ...b, language: "```j`s\n" } : b));
   expect(writeDocument(doc, blocks)).toBe("a\n\n```js\none()\n```\n\n# H\n");
 });
+
+test("a table's empty header and its empty rows are rows as the others", () => {
+  const text = "|  |  |\n| --- | --- |\n|  |  |\n";
+  const doc = readDocument(text);
+  const table = doc.blocks[0] as unknown as {
+    rows: { cells: { value: { children: { text: string }[] }[] }[] }[];
+  };
+  expect(table.rows).toHaveLength(2);
+  const edited = structuredClone(table);
+  const span = edited.rows[0]?.cells[0]?.value[0]?.children[0];
+  if (span) span.text = "Lamp";
+  expect(writeDocument(doc, [edited as never])).toBe("| Lamp |  |\n| --- | --- |\n|  |  |\n");
+});

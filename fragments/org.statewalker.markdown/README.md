@@ -27,6 +27,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 | `org.statewalker.markdown/html` | resource | text/markdown | `html` |
 | `org.statewalker.markdown/editor` | resource | text/markdown, ..md, ..markdown | `editor` |
 | `org.statewalker.markdown/note` | resource | text/markdown, ..md, ..markdown | `inline` |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 
@@ -108,6 +109,6 @@ Its tests pair the halves by its package's entries and take its version from `pa
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.web-pages`](../org.statewalker.web-pages), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/research`](../../apps/research).
 <!-- layer:end -->

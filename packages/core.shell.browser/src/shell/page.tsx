@@ -29,7 +29,6 @@ import {
   isRuntimeEvent,
   type LayoutView,
   type RuntimeLink,
-  shownPath,
 } from "@statewalker/core.sdk";
 import { deviceLinkIn, inviteIn } from "@statewalker/core.sdk/access/sign-in";
 import type { ClientModule } from "@statewalker/core.sdk/client";
@@ -52,6 +51,7 @@ import {
   isEditor,
   KeepViewState,
   OpenViewStates,
+  ShowSettings,
   ShowWorkbench,
 } from "@statewalker/system.workbench/api";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
@@ -63,6 +63,7 @@ import {
 } from "@statewalker/webrun-views-react";
 import {
   type DockviewApi,
+  type DockviewGroupPanel,
   DockviewReact,
   type DockviewReadyEvent,
   type IDockviewHeaderActionsProps,
@@ -120,13 +121,12 @@ import {
 import { pageVault } from "../vault/index.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
+import { keepCentre } from "./centre.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import {
   addBeside,
-  centreHasView,
   chosenFor,
-  columnsTo,
   followMoves,
   homeInPlace,
   isWorkedIn,
@@ -145,6 +145,8 @@ import {
   zoneOf,
 } from "./dock.js";
 import { refuseStrayFiles } from "./dropped.js";
+import { useEditorMenu } from "./editor-menu.js";
+import { pressOnEnter } from "./enter.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
@@ -153,23 +155,26 @@ import { onMayWrite, tellRefused } from "./member.js";
 import type { Placed } from "./menus.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
-import { PanelId } from "./panel.js";
+import { CENTRE, PanelId } from "./panel.js";
 import { focusIn, servePanes } from "./panes.js";
 import { Drawer, type PhoneAction, PhoneBar, type PhoneView, phonePlace } from "./phone.js";
+import { placeOfGroup, Rail, type RailButton, type RailView, railViews } from "./rail.js";
 import { fileOf, opened } from "./recent.js";
 import { refusedHalf } from "./refused-half.js";
-import { foldedIn, pageSides, type Side } from "./sides.js";
+import { type Column, foldedIn, pageSides, SIDES, type Side } from "./sides.js";
 import { SignIn } from "./sign-in.js";
+import { titleRows } from "./slots.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { BACK_KEY, FORWARD_KEY, goIn, TabHistory } from "./tab-history.js";
+import { filePath, fileTitle } from "./tab-titles.js";
 import { keptTabs } from "./tabs.js";
 import { Toolbox } from "./toolbox.js";
 import { pageTools } from "./tools.js";
 import { VaultDialog } from "./vault-dialog.js";
+import type { ChosenZone } from "./view-place.js";
 import { useKeptScroll } from "./view-scroll.js";
 import { viewStates } from "./view-states.js";
 import {
-  ActivityBar,
   argsOf,
   commandList,
   focusRequest,
@@ -189,6 +194,7 @@ import {
   useModel,
   useNarrow,
   useT,
+  viewList,
 } from "./workbench.js";
 
 const WORKBENCH = "workbench";
@@ -220,11 +226,12 @@ let pageClient: ClientStub | undefined;
 const front = {
   id: "",
   listeners: new Set<() => void>(),
-  set(client: ClientStub, id: string) {
-    if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id });
+  set(client: ClientStub, shown: string) {
+    const id = shown === CENTRE ? "" : shown;
+    if (id && client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id });
     // and to their own view, which a member who only reads may use too: the project they work in
     const own = client.surfaceIds().find((one) => one.startsWith(DIALOGS_VIEW_PREFIX));
-    if (own) runOn(client, own, "activate", { id });
+    if (id && own) runOn(client, own, "activate", { id });
     if (id === front.id) return;
     front.id = id;
     const file = fileOf(id);
@@ -250,16 +257,20 @@ const modelOf = (surfaceId: string, client?: ClientStub): unknown => {
   return { ...(model as object), ...(client?.model(own) as object) };
 };
 
-/** A tab's title: what the surface's client half says, else an editor's file
- * ("editor:resource://notes/docs/a.md#system.files/text-editor" -> "docs/a.md · text-editor"). */
+/** A tab's title: what the surface's client half says, else an editor's file (tab-titles.ts), with
+ * the editor's own name for itself where it says one: `editor` in its data. */
 const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
-  const known = pageSurfaces.title(surfaceId, modelOf(surfaceId, client), t);
-  if (known !== undefined) return known;
-  // a file of another project than the home one says which
-  const m = surfaceId.match(/^editor:resource:\/\/([^/]+)\/([^#]+)(?:#.*\/(.*))?$/);
-  return m
-    ? `${shownPath(`resource://${m[2]}`).slice(1)}${m[1] !== HOME_PROJECT ? ` · ${m[1]}` : ""}${m[3] ? ` · ${m[3]}` : ""}`
-    : surfaceId;
+  const model = modelOf(surfaceId, client);
+  const { editor } = (model ?? {}) as { editor?: unknown };
+  return (
+    pageSurfaces.title(surfaceId, model, t) ??
+    fileTitle(
+      surfaceId,
+      pageTabs.all().map((tab) => tab.surfaceId),
+      typeof editor === "string" && editor ? editor : undefined,
+    ) ??
+    surfaceId
+  );
 };
 
 /** A tab's icon: what its client half says, else its view type's (sent with the surface), else
@@ -268,12 +279,12 @@ const iconOf = (surfaceId: string, client?: ClientStub) =>
   pageSurfaces.icon(surfaceId, client?.model(surfaceId)) ??
   fileIconName(surfaceId.replace(/#.*$/, ""));
 
-/** Whether a panel's tab is its icon alone: it is docked at a side. `params`: those the panel was
- * made with, which its `api` gives only once they change. */
-function useAtSide(api: IDockviewPanelHeaderProps["api"], params: object): boolean {
+/** Where the group of a panel is on the page: at a side, in the centre, or in a window of its own. */
+type GroupPlace = Side | "main" | "floating";
+function useGroupPlace(api: DockviewApi, group: () => DockviewGroupPanel): GroupPlace {
   const subscribe = useCallback(
     (cb: () => void) => {
-      const offs = [api.onDidParametersChange(cb), api.onDidLocationChange(cb)];
+      const offs = [api.onDidLayoutChange(cb), api.onDidActivePanelChange(cb)];
       return () => {
         for (const off of offs) off.dispose();
       };
@@ -281,15 +292,19 @@ function useAtSide(api: IDockviewPanelHeaderProps["api"], params: object): boole
     [api],
   );
   return useSyncExternalStore(subscribe, () => {
-    const zone = zoneOf({ id: api.id, params: { ...params, ...api.getParameters() } });
-    return api.location.type === "grid" && (zone === "side" || zone === "aside");
+    const at = group();
+    return at.api.location.type === "grid" ? placeOfGroup(at, pageSides) : "floating";
   });
 }
 
 /** A panel's tab: DockView's default tab (its classes), with the surface's icon and the menu that
  * moves the view, opened by its button, a right click or a long press, or, on the tab, by the menu
  * key or Shift+F10. */
-function SurfaceTab({ api, params: made }: IDockviewPanelHeaderProps<{ surfaceId: string }>) {
+function SurfaceTab({
+  api,
+  containerApi,
+  params: made,
+}: IDockviewPanelHeaderProps<{ surfaceId: string }>) {
   // the tab's header is not drawn again with its panel's parameters
   const surfaceId = useSyncExternalStore(pageTabs.subscribe, () => pageTabs.get(api.id)?.surfaceId);
   const params = { surfaceId: surfaceId ?? made.surfaceId };
@@ -308,35 +323,13 @@ function SurfaceTab({ api, params: made }: IDockviewPanelHeaderProps<{ surfaceId
   }, [params.surfaceId]);
   const t = useT();
   const openMenu = useContext(TabMenu);
-  const atSide = useAtSide(api, made);
-  const active = useSyncExternalStore(
-    (cb) => {
-      const offs = [api.onDidActiveChange(cb), api.onDidVisibilityChange(cb)];
-      return () => {
-        for (const off of offs) off.dispose();
-      };
-    },
-    () => api.isVisible,
-  );
-  if (atSide && icon)
-    return (
-      <div
-        className="dv-default-tab"
-        title={title}
-        data-tab={params.surfaceId}
-        data-panel-id={api.id}
-      >
-        <Icon name={icon} plain className="size-4" />
-        {/* the tab on show says its title too; the others keep it for a pointer and a reader */}
-        <span className={active ? "dv-default-tab-content ms-1.5 max-w-40" : "sr-only"} dir="auto">
-          {title}
-        </span>
-      </div>
-    );
+  const place = useGroupPlace(containerApi, () => api.group);
+  const compact = place !== "main";
+  const path = filePath(params.surfaceId, HOME_PROJECT);
   return (
     <div
       className="dv-default-tab gap-1.5"
-      title={title}
+      title={path ?? title}
       data-tab={params.surfaceId}
       data-panel-id={api.id}
     >
@@ -344,34 +337,38 @@ function SurfaceTab({ api, params: made }: IDockviewPanelHeaderProps<{ surfaceId
       <span className="dv-default-tab-content" dir="auto">
         {title}
       </span>
-      <button
-        type="button"
-        className="dv-default-tab-action"
-        tabIndex={-1}
-        aria-haspopup="menu"
-        aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
-        onPointerDown={(e) => e.preventDefault()}
-        onClick={(e) => {
-          e.preventDefault();
-          const { left, bottom } = e.currentTarget.getBoundingClientRect();
-          openMenu(api.id, { x: left, y: bottom });
-        }}
-      >
-        <Icon name="chevron-down" plain className="size-3.5" />
-      </button>
-      <button
-        type="button"
-        className="dv-default-tab-action"
-        tabIndex={-1}
-        aria-label="Close"
-        onPointerDown={(e) => e.preventDefault()}
-        onClick={(e) => {
-          e.preventDefault();
-          api.close();
-        }}
-      >
-        <Icon name="x" plain className="size-3.5" />
-      </button>
+      {compact ? null : (
+        <>
+          <button
+            type="button"
+            className="dv-default-tab-action"
+            tabIndex={-1}
+            aria-haspopup="menu"
+            aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.preventDefault();
+              const { left, bottom } = e.currentTarget.getBoundingClientRect();
+              openMenu(api.id, { x: left, y: bottom });
+            }}
+          >
+            <Icon name="chevron-down" plain className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className="dv-default-tab-action"
+            tabIndex={-1}
+            aria-label="Close"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.preventDefault();
+              api.close();
+            }}
+          >
+            <Icon name="x" plain className="size-3.5" />
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -465,19 +462,22 @@ function SurfacePanel({ api, params }: IDockviewPanelProps<{ surfaceId: string }
     [api],
   );
   useKeptScroll(root, params.surfaceId, moves);
+  const { menu, onContextMenu } = useEditorMenu(api.id);
   return (
-    <div
-      ref={root}
-      dir={dir}
-      // a file has nearly the whole of its tab
-      className={cn(
-        "h-full overflow-auto bg-background",
-        isEditor(params.surfaceId) ? "p-2" : "p-4",
-      )}
-      data-panel={params.surfaceId}
-      data-panel-id={api.id}
-    >
-      {mirror ? <PanelView mirror={mirror} panelId={api.id} surfaceId={params.surfaceId} /> : null}
+    <div dir={dir} className="flex h-full flex-col bg-background" onContextMenu={onContextMenu}>
+      {menu}
+      <Toolbox panelId={api.id} />
+      <div
+        ref={root}
+        // a file has nearly the whole of its tab
+        className={cn("min-h-0 flex-1 overflow-auto", isEditor(params.surfaceId) ? "p-2" : "p-4")}
+        data-panel={params.surfaceId}
+        data-panel-id={api.id}
+      >
+        {mirror ? (
+          <PanelView mirror={mirror} panelId={api.id} surfaceId={params.surfaceId} />
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -581,9 +581,75 @@ const isFile = (panel: IDockviewPanel | undefined): panel is IDockviewPanel =>
 /** The pane a file's tab was opened from (tabs.ts). */
 const openerOf = (panelId: string) => pageTabs.get(panelId)?.opener;
 
-/** Back and Forward of the tab in front in a group, before its tabs. */
-function GroupHistory({ activePanel }: IDockviewHeaderActionsProps) {
-  return <TabHistory id={activePanel?.id} />;
+/** Before a group's tabs: Back and Forward of the tab in front, or what a window is moved by. */
+function GroupStart({ activePanel, group, containerApi }: IDockviewHeaderActionsProps) {
+  const place = useGroupPlace(containerApi, () => group);
+  // its place, for the page's styles
+  useLayoutEffect(() => {
+    group.element.dataset.place = place;
+  }, [group, place]);
+  return place === "floating" ? (
+    <span aria-hidden className="flex h-full items-center ps-1.5 text-muted-foreground">
+      <Icon name="grip-vertical" plain className="size-3.5" />
+    </span>
+  ) : (
+    <TabHistory id={activePanel?.id} />
+  );
+}
+
+/** Puts a view back in the page, where it would open by itself. */
+const DockBack = createContext<(panelId: string) => void>(() => {});
+
+/** After a group's tabs: at the page's start the buttons of the view shown (`TitleTools`), in a
+ * window those that dock it again and close it. */
+function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsProps) {
+  const t = useT();
+  const place = useGroupPlace(containerApi, () => group);
+  const dockBack = useContext(DockBack);
+  const row = useRef<HTMLDivElement>(null);
+  const id = activePanel?.id;
+  useLayoutEffect(
+    () => (id && place === "start" && row.current ? titleRows.give(id, row.current) : undefined),
+    [id, place],
+  );
+  if (place === "start")
+    return <div ref={row} data-title-tools className="flex h-full items-center pe-1" />;
+  if (place !== "floating" || !activePanel) return null;
+  const button = (icon: string, label: string, onClick: () => void) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-7 text-muted-foreground"
+      aria-label={label}
+      title={label}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={onClick}
+    >
+      <Icon name={icon} plain />
+    </Button>
+  );
+  return (
+    <div className="flex h-full items-center gap-0.5 pe-1">
+      {button("panel-right-close", t("tab.dock", "Put back in the page"), () =>
+        dockBack(activePanel.id),
+      )}
+      {button("x", t("tab.closeView", "Close"), () => activePanel.api.close())}
+    </div>
+  );
+}
+
+/** In the centre while no document is open: how to open one. */
+function EmptyCentre() {
+  const t = useT();
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-muted-foreground text-sm">
+      <p>{t("centre.empty", "Files and views you open are shown here.")}</p>
+      <Button variant="outline" size="sm" onClick={() => commandList.open()}>
+        <Icon name="search" plain />
+        {t("menu.commands", "Find a Command…")}
+      </Button>
+    </div>
+  );
 }
 
 /** The width of a pane, or of a file opened from one, that splits the centre: half of what it
@@ -603,7 +669,16 @@ function revealAt(api: DockviewApi, { position }: Spot, dir: TextDirection) {
   if ("referencePanel" in position)
     pageSides.reveal(api.getPanel(position.referencePanel)?.group.id);
   // in a column of its own at an edge, beside those folded there
+  else if (position.direction === "below") pageSides.unfold("below");
   else pageSides.unfold((position.direction === "left") === (dir === "ltr") ? "start" : "end");
+}
+
+/** The side a view the application's layout opens is folded at: what stands at the end and below
+ * waits for its icon, unless that side is open already. */
+function foldsAt(surfaceId: string, zone: string): "end" | "below" | undefined {
+  if (!pageSurfaces.laidOut().includes(surfaceId)) return undefined;
+  const side = zone === "aside" ? "end" : zone === "below" ? "below" : undefined;
+  return side && (pageSides.isFolded(side) || !pageSides.has(side)) ? side : undefined;
 }
 
 /** The panels brought to the front, the last one first; kept as the dock is drawn again (another
@@ -684,6 +759,22 @@ function Dock({
         ?.focus(),
     );
   };
+  /** Moves a view to a zone, for the views of its type later too; without one, to where it opens by
+   * itself (`where`: at first). */
+  const moveView = (id: string, zone: ChosenZone | undefined, where = zone) => {
+    const panel = api?.getPanel(id);
+    if (!api || !panel) return;
+    const surfaceId = viewIn(panel);
+    rememberChoice(client, RUNTIME, mode, surfaceId, zone);
+    const spot = spotFor(api, client, dir, recent, id, where, surfaceId);
+    revealAt(api, spot, dir);
+    moveTo(api, panel, spot, dir);
+  };
+  const dockBack = (id: string) => {
+    moveView(id, undefined);
+    // it floats by itself: at the end instead
+    if (api?.getPanel(id)?.group.api.location.type === "floating") moveView(id, "aside");
+  };
   const menuItems = (id: string): PointMenuEntry[] => {
     const panel = api?.getPanel(id);
     if (!api || !panel) return [];
@@ -692,21 +783,57 @@ function Dock({
       ...moves.map(({ text, zone }) => ({
         label: t(...text),
         separator: !zone,
-        onSelect() {
-          const surfaceId = viewIn(panel);
-          rememberChoice(client, RUNTIME, mode, surfaceId, zone);
-          const spot = spotFor(api, client, dir, recent, id, zone, surfaceId);
-          revealAt(api, spot, dir);
-          moveTo(api, panel, spot, dir);
-        },
+        onSelect: () => moveView(id, zone),
       })),
       { label: t("tab.closeView", "Close"), separator: true, onSelect: () => panel.api.close() },
     ];
   };
-  // a tab the person drags takes the place it is dropped at
+  // a tab the person drags takes the place it is dropped at, and the centre stays
   useEffect(() => {
-    const off = api && followMoves(api);
-    return () => off?.dispose();
+    if (!api) return;
+    const follows = followMoves(api);
+    const centre = () => {
+      if (restored.current) keepCentre(api, dir);
+    };
+    // once DockView is done with the group it changed
+    const offs = [api.onDidMovePanel, api.onDidRemoveGroup, api.onDidRemovePanel].map((event) =>
+      event(() => queueMicrotask(centre)),
+    );
+    return () => {
+      follows.dispose();
+      for (const off of offs) off.dispose();
+    };
+  }, [api, dir]);
+
+  // the tab in front is whole in its row, however many there are and however narrow a side makes it
+  useEffect(() => {
+    if (!api) return;
+    const front = () => dock.current?.querySelectorAll(".dv-tab.dv-active-tab") ?? [];
+    // its row gives way to the button of the tabs without room, and its title comes with its data
+    const sized =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(() => {
+            for (const tab of front()) whole(tab);
+          });
+    let asked = 0;
+    const show = () => {
+      cancelAnimationFrame(asked);
+      asked = requestAnimationFrame(() => {
+        sized?.disconnect();
+        for (const tab of front()) {
+          whole(tab);
+          sized?.observe(tab);
+          if (tab.parentElement) sized?.observe(tab.parentElement);
+        }
+      });
+    };
+    const offs = [api.onDidLayoutChange(show), api.onDidActivePanelChange(show)];
+    return () => {
+      cancelAnimationFrame(asked);
+      sized?.disconnect();
+      for (const off of offs) off.dispose();
+    };
   }, [api]);
 
   // the panes ask what only the dock knows: what covers the opposite one
@@ -793,8 +920,11 @@ function Dock({
     if (!api) return;
     if (!restored.current && ids.length) {
       restored.current = true;
+      const kept = layouts.load(RUNTIME, mode, dir) as { panels?: object } | undefined;
       const saved = pruneLayout(
-        layouts.load(RUNTIME, mode, dir),
+        // one without the centre's page was kept before there were places to a side: the views open
+        // where they belong instead
+        kept?.panels && CENTRE in kept.panels ? kept : undefined,
         ids,
         (id) => !!pageSurfaces.info(pageTabs.surfaceOf(id))?.embeds,
       );
@@ -810,6 +940,7 @@ function Dock({
         for (const panel of api.panels) panel.api.setTitle(titleOf(viewIn(panel), t, client));
       }
     }
+    keepCentre(api, dir);
     const fresh = ready.filter((id) => ids.includes(id) && !api.getPanel(id));
     for (const id of placingOrder(fresh, client)) {
       const surfaceId = pageTabs.surfaceOf(id);
@@ -830,9 +961,10 @@ function Dock({
       if (paired) spot.position = paired;
       else if (opposite) spot.position = opposite;
       else if (beside) spot.position = { referencePanel: beside.id, direction: "within" };
-      revealAt(api, spot, dir);
+      // what the application opens at the end and below waits there, folded
+      const folds = foldsAt(surfaceId, spot.zone ?? pageSurfaces.zone(surfaceId));
+      if (!folds) revealAt(api, spot, dir);
       const half = halfOf(api, surfaceId, spot);
-      const first = !centreHasView(api);
       const added = addBeside(
         api,
         () =>
@@ -859,14 +991,14 @@ function Dock({
       const homePanel = homeId ? api.getPanel(homeId) : undefined;
       if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
         homePanel?.group.api.setSize({ width: homeWidth });
-      // later, the columns are as wide as the person made them
-      if (first && !spot.editor && zoneOf(added) === "main") columnsTo(api, dir);
+      if (folds) pageSides.foldNew(folds, added.group, folds === "end" ? spot.width : spot.height);
     }
     for (const panel of api.panels)
-      if (!ids.includes(panel.id)) {
+      if (panel.id !== CENTRE && !ids.includes(panel.id)) {
         closing.add(panel.id);
         panel.api.close();
       }
+    keepCentre(api, dir);
     // a tab that shows another file now
     for (const panel of api.panels) {
       const surfaceId = pageTabs.surfaceOf(panel.id);
@@ -875,13 +1007,18 @@ function Dock({
       panel.api.setTitle(titleOf(surfaceId, t, client));
       if (api.activePanel === panel) front.set(client, surfaceId);
     }
+    // two files of one name each say more
+    for (const panel of api.panels) {
+      if (!isEditor(viewIn(panel))) continue;
+      const title = titleOf(viewIn(panel), t, client);
+      if (panel.title !== title) panel.api.setTitle(title);
+    }
     const panel = wanted ? api.getPanel(wanted) : undefined;
     if (panel === undefined) return;
+    // asked for: its side opens, though it is the one last worked in there
+    pageSides.reveal(panel.group.id);
     if (api.activePanel === panel) pageTabs.inFront(panel.id);
-    else {
-      pageSides.reveal(panel.group.id);
-      panel.api.setActive();
-    }
+    else panel.api.setActive();
     const keys = api.getPanel(pageTabs.keysTo(panel.id) ?? "");
     // a pane the file covers after all has no keys to take
     if (!keys || (keys !== panel && keys.group === panel.group)) return;
@@ -940,7 +1077,8 @@ function Dock({
   // explorer only hides).
   useEffect(() => {
     const off = api?.onDidRemovePanel((panel) => {
-      if (closing.delete(panel.id) || pageSurfaces.info(panel.id)?.home) return;
+      if (panel.id === CENTRE || closing.delete(panel.id) || pageSurfaces.info(panel.id)?.home)
+        return;
       if (pageTabs.get(panel.id)) pageTabs.close(panel.id);
       else if (client.surface(panel.id)) void client.run(panel.id, { name: "close" });
     });
@@ -951,17 +1089,30 @@ function Dock({
   // targets, tab reordering and tab overflow break under dir="rtl"); only the zones are mirrored.
   // `isolate`: the floating windows' layers stay inside the dock, under dialogs and menus.
   return (
-    <div ref={dock} dir="ltr" className="isolate min-w-0 flex-1">
-      <TabMenu.Provider value={openMenu}>
-        <DockviewReact
-          floatingGroupBounds="boundedWithinViewport"
-          theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
-          components={{ surface: SurfacePanel }}
-          tabComponents={{ surface: SurfaceTab }}
-          prefixHeaderActionsComponent={GroupHistory}
-          onReady={(e: DockviewReadyEvent) => setApi(e.api)}
-        />
-      </TabMenu.Provider>
+    <>
+      {/* its room is kept from the start: the dock is laid out once, at the width it keeps */}
+      {api ? (
+        <DockRail api={api} client={client} bring={bring} openMenu={openMenu} />
+      ) : (
+        <span className="w-11 shrink-0" />
+      )}
+      <div ref={dock} dir="ltr" className="isolate min-w-0 flex-1">
+        <TabMenu.Provider value={openMenu}>
+          <DockBack.Provider value={dockBack}>
+            <DockviewReact
+              floatingGroupBounds="boundedWithinViewport"
+              // a window has one row: its empty part moves it
+              floatingGroupDragHandle="tabbar"
+              theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
+              components={{ surface: SurfacePanel, centre: EmptyCentre }}
+              tabComponents={{ surface: SurfaceTab, centre: () => <span data-centre /> }}
+              prefixHeaderActionsComponent={GroupStart}
+              rightHeaderActionsComponent={GroupEnd}
+              onReady={(e: DockviewReadyEvent) => setApi(e.api)}
+            />
+          </DockBack.Provider>
+        </TabMenu.Provider>
+      </div>
       {menu ? (
         <PointMenu
           at={menu.at}
@@ -972,7 +1123,110 @@ function Dock({
           onClose={() => closeMenu(menu.id)}
         />
       ) : null}
-    </div>
+    </>
+  );
+}
+
+/** The dock's icon bar (rail.tsx): its views at the sides, then the activity items of fragments,
+ * at the foot every other view and the settings. */
+function DockRail({
+  api,
+  client,
+  bring,
+  openMenu,
+}: {
+  api: DockviewApi;
+  client: ClientStub;
+  bring(id: string): void;
+  openMenu(id: string, at: Point): void;
+}) {
+  const t = useT();
+  const wb = useModel(client, WORKBENCH);
+  const menus = useMenus(client, wb.menus);
+  const known = useRef("");
+  const views = useSyncExternalStore(
+    useCallback(
+      (cb: () => void) => {
+        const hear = () => {
+          const now = JSON.stringify(railViews(api, pageSides));
+          if (now === known.current) return;
+          known.current = now;
+          cb();
+        };
+        const offs = [api.onDidLayoutChange(hear), api.onDidActivePanelChange(hear)];
+        const off = pageSides.subscribe(hear);
+        hear();
+        return () => {
+          off();
+          for (const one of offs) one.dispose();
+        };
+      },
+      [api],
+    ),
+    () => known.current,
+  );
+  const shown = useMemo(() => JSON.parse(views || "[]") as RailView[], [views]);
+  const nameOf = (id: string) => titleOf(pageTabs.surfaceOf(id), t, client);
+  const icon = (id: string) => iconOf(pageTabs.surfaceOf(id), client);
+  // a view's name and icon come with its data
+  useSyncExternalStore(
+    useCallback((cb: () => void) => client.onChange(cb), [client]),
+    () => shown.map(({ id }) => `${nameOf(id)}:${icon(id)}`).join("\n"),
+  );
+  const run = (item: MenuItem) =>
+    runPageItem(item) ||
+    runCommand(client, WORKBENCH, { command: item.command, args: argsOf(item) });
+  const buttons = shown.map(
+    ({ id, side, shown: pressed }, i): RailButton => ({
+      id,
+      title: nameOf(id),
+      icon: icon(id),
+      pressed,
+      apart: i > 0 && side !== shown[i - 1]?.side,
+      onClick: () => (pressed ? pageSides.fold(side) : bring(id)),
+      onMenu: (at) => openMenu(id, at),
+    }),
+  );
+  // a fragment's own button opens a view: one is enough while that is docked here
+  const names = new Set(buttons.map((b) => b.title));
+  const more = (menus.activity as MenuItem[]).filter((item) => !names.has(item.title));
+  const settings = (menus.bar as { items: MenuItem[] }[])
+    .flatMap((m) => m.items)
+    .find((item) => item.command === ShowSettings.id);
+  return (
+    <Rail
+      label={t("views", "Views")}
+      views={[
+        ...buttons,
+        ...more.map(
+          (item, i): RailButton => ({
+            id: item.command,
+            title: item.title,
+            icon: item.icon ?? "app-window",
+            apart: i === 0 && buttons.length > 0,
+            onClick: () => void run(item),
+          }),
+        ),
+      ]}
+      foot={[
+        {
+          id: "views",
+          title: t("views.all", "All Views"),
+          icon: "blocks",
+          onClick: () => viewList.open(),
+        },
+        ...(settings
+          ? [
+              {
+                id: "settings",
+                title: settings.title,
+                icon: settings.icon ?? "settings",
+                onClick: () => void run(settings),
+              },
+            ]
+          : []),
+      ]}
+    />
   );
 }
 
@@ -999,6 +1253,10 @@ function StackPanel({
     </div>
   );
 }
+
+/** Scrolls an element into its row. */
+const whole = (element: Element | null) =>
+  element?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 
 /** Phones: a file at a time, a new one in front; the views of the sides in drawers. While no file
  * is open the page shows them itself, the home view first. */
@@ -1038,14 +1296,15 @@ function Stack({
   );
   // a view's place is known with its data, which may come after it
   const isReady = (id: string) => withModel.includes(pageTabs.surfaceOf(id));
-  const at = (place: "front" | Side) => ids.filter((id) => isReady(id) && places.get(id) === place);
+  const at = (place: "front" | Column) =>
+    ids.filter((id) => isReady(id) && places.get(id) === place);
   const files = at("front");
   const wanted = useSyncExternalStore(pageTabs.subscribe, pageTabs.wanted);
   const home = pageSurfaces.home() ?? "";
   const [file, setFile] = useState("");
   /** The view last shown at each side, and the side whose drawer is open. */
-  const [last, setLast] = useState<Partial<Record<Side, string>>>({});
-  const [drawer, setDrawer] = useState<Side>();
+  const [last, setLast] = useState<Partial<Record<Column, string>>>({});
+  const [drawer, setDrawer] = useState<Column>();
   /** Without a file: the view shown in its place. */
   const [alone, setAlone] = useState(home);
   const active = files.length
@@ -1134,8 +1393,10 @@ function Stack({
   useEffect(() => {
     const at = over ?? active;
     if (at) pageTools.inFront(at, false);
-  }, [over, active]);
-  const sideAction = (side: Side): PhoneAction[] => {
+    // what Close Tab closes, and what the runtime takes for the view worked in
+    front.set(client, pageTabs.surfaceOf(at));
+  }, [over, active, client]);
+  const sideAction = (side: Column): PhoneAction[] => {
     const there = at(side);
     const id = there.find((v) => v === last[side]) ?? there[0];
     if (!id) return [];
@@ -1145,10 +1406,17 @@ function Stack({
         id: side,
         label: isHome ? nameOf(home) : sideLabel(side, dir, t),
         icon: isHome ? iconOf(home, client) : sideIcon(side, dir),
+        ...(isHome ? {} : { short: t("side.more", "More") }),
         pressed: files.length ? drawer === side : active === id,
         run: () => (drawer === side ? setDrawer(undefined) : show(id)),
       },
     ];
+  };
+  const closing = (id: string) => t("tab.closeNamed", "Close {title}", { title: nameOf(id) });
+  /** Closes a file's tab here, another view for everyone, as on a wider page. */
+  const leave = (id: string) => {
+    if (pageTabs.get(id)) pageTabs.close(id);
+    else void client.run(id, { name: "close" });
   };
   // without a file the views of the side shown are in the row, as files are
   const place = places.get(active);
@@ -1173,7 +1441,7 @@ function Stack({
       <main className="relative flex min-h-0 flex-1 flex-col">
         {row.length ? (
           <nav
-            className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted px-2 py-1.5"
+            className="flex shrink-0 gap-1 overflow-x-auto border-b bg-sidebar px-1 py-0.5 [scrollbar-width:none]"
             aria-label={t("views", "Views")}
           >
             {files.length ? (
@@ -1182,15 +1450,38 @@ function Stack({
             {row.map((id) => {
               const short = pageSurfaces.info(pageTabs.surfaceOf(id))?.shortTitle;
               return (
-                <Button
+                <span
                   key={id}
-                  size="sm"
-                  variant={id === active ? "secondary" : "ghost"}
-                  className={cn(id === active && "bg-background shadow-xs")}
-                  onClick={() => show(id)}
+                  // whole in the row, however many there are
+                  ref={id === active ? whole : undefined}
+                  className={cn(
+                    "flex shrink-0 items-center rounded-md",
+                    id === active && "bg-background shadow-xs",
+                  )}
                 >
-                  {short ? t(...short) : nameOf(id)}
-                </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="max-w-56"
+                    aria-current={id === active || undefined}
+                    onClick={() => show(id)}
+                  >
+                    <span className="truncate" dir="auto">
+                      {short ? t(...short) : nameOf(id)}
+                    </span>
+                  </Button>
+                  {id === active && id !== home ? (
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      className="text-muted-foreground"
+                      aria-label={closing(id)}
+                      onClick={() => leave(id)}
+                    >
+                      <Icon name="x" plain />
+                    </Button>
+                  ) : null}
+                </span>
               );
             })}
           </nav>
@@ -1206,6 +1497,7 @@ function Stack({
           <Drawer
             side={drawer}
             title={nameOf(drawn)}
+            leave={drawn === home ? undefined : { label: closing(drawn), run: () => leave(drawn) }}
             closeLabel={t("tab.closeView", "Close")}
             onClose={() => setDrawer(undefined)}
             views={(shown ?? []).map((id) => ({
@@ -1226,6 +1518,10 @@ function Stack({
           </Drawer>
         ) : null}
       </main>
+      <Toolbox
+        panelId={over ?? active}
+        className="flex-nowrap overflow-x-auto border-t border-b-0 [scrollbar-width:none]"
+      />
       <PhoneBar
         label={t("actions", "Actions")}
         actions={[
@@ -1245,29 +1541,30 @@ function Stack({
   );
 }
 
-/** The workbench's status bar or activity bar: the items fragments put there, run as a menu
- * item is. */
-function Bar({ client, kind }: { client: ClientStub; kind: "status" | "activity" }) {
+/** The workbench's status bar: the items fragments put there, run as a menu item is. */
+function Status({ client }: { client: ClientStub }) {
   const wb = useModel(client, WORKBENCH);
   const active = useFront();
-  const items = useMenus(client, wb.menus)[kind] as MenuItem[];
+  const items = useMenus(client, wb.menus).status as MenuItem[];
   const run = (item: MenuItem) =>
     runPageItem(item) ||
     runCommand(client, WORKBENCH, { command: item.command, args: argsOf(item) });
-  return kind === "status" ? (
-    <StatusBar items={items} active={active} run={run} />
-  ) : (
-    <ActivityBar items={items} run={run} />
-  );
+  return <StatusBar items={items} active={active} run={run} />;
 }
 
 /** The name of a side's button, in the page's direction. */
 const sideLabel = (side: Side, dir: TextDirection, t: ReturnType<typeof useT>) =>
-  (side === "start") === (dir === "ltr")
-    ? t("side.left", "Left Side")
-    : t("side.right", "Right Side");
+  side === "below"
+    ? t("side.below", "Below")
+    : (side === "start") === (dir === "ltr")
+      ? t("side.left", "Left Side")
+      : t("side.right", "Right Side");
 const sideIcon = (side: Side, dir: TextDirection) =>
-  (side === "start") === (dir === "ltr") ? "panel-left" : "panel-right";
+  side === "below"
+    ? "panel-bottom"
+    : (side === "start") === (dir === "ltr")
+      ? "panel-left"
+      : "panel-right";
 const useSide = (side: Side) =>
   useSyncExternalStore(pageSides.subscribe, () => pageSides.stateOf(side));
 
@@ -1295,7 +1592,7 @@ function SideButton({ side, className }: { side: Side; className?: string }) {
 
 function Header({ children }: { children: React.ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5">
+    <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5 max-md:flex-nowrap max-md:py-0">
       <SideButton side="start" className="-ms-1.5" />
       <BrandMark brand={BRAND} />
       {children}
@@ -1339,9 +1636,19 @@ function usePageItems(): Record<string, Placed[]> {
           },
         ]
       : [];
+  // the view in front when that is no file (a panel, a window, a phone's drawer): it closes, not the
+  // file behind it. The home view stays: files are opened from it.
+  const inFrontNow = useFront();
+  const beside =
+    inFrontNow && !isEditor(inFrontNow) && inFrontNow !== pageSurfaces.home() && pageClient
+      ? {
+          title: titleOf(inFrontNow, t, pageClient),
+          close: () => void pageClient?.run(inFrontNow, { name: "close" }),
+        }
+      : undefined;
   const dir = textDirection(useContext(PageTexts).locale);
-  const states = { start: useSide("start"), end: useSide("end") };
-  const sides = (["start", "end"] as const).flatMap((side, i): Placed[] =>
+  const states = { start: useSide("start"), end: useSide("end"), below: useSide("below") };
+  const sides = SIDES.flatMap((side, i): Placed[] =>
     states[side]
       ? [
           {
@@ -1364,14 +1671,16 @@ function usePageItems(): Record<string, Placed[]> {
     ],
     file: [
       ...(menus.file ?? []),
-      ...(tab
+      ...(tab || beside
         ? [
             {
-              label: t("tab.close", "Close Tab"),
+              label: beside
+                ? t("tab.closeNamed", "Close {title}", { title: beside.title })
+                : t("tab.close", "Close Tab"),
               icon: "x",
               hint: CLOSE_KEY,
               group: "close",
-              onSelect: () => pageTabs.close(tab.id),
+              onSelect: () => (beside ? beside.close() : tab && pageTabs.close(tab.id)),
             },
           ]
         : []),
@@ -1454,13 +1763,13 @@ function Workspace({ client, registry }: AppProps) {
         {/* fixed and clipped: the dock rounds its size to whole pixels, so at a fractional scale it
             is a fraction larger than the window. In the document's flow that gave the page a
             scrollbar, which resized the dock, which took the scrollbar away, without end. */}
-        <div className="fixed inset-0 flex flex-col overflow-hidden">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys of the fields in it */}
+        <div className="fixed inset-0 flex flex-col overflow-hidden" onKeyDown={pressOnEnter}>
           <Header>
             {mirror && client.surface(WORKBENCH) ? (
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
             ) : null}
           </Header>
-          <Toolbox />
           <LinkToast state={useLink()} onRetry={pageLink.retry} />
           {mirror && client.surface(SETTINGS) ? (
             <ViewsSurface mirror={mirror} surfaceId={SETTINGS} />
@@ -1471,7 +1780,6 @@ function Workspace({ client, registry }: AppProps) {
               <Stack key={dir} mirror={mirror} client={client} dir={dir} />
             ) : (
               <main className="flex min-h-0 flex-1">
-                <Bar client={client} kind="activity" />
                 <Dock
                   key={`${dockKey}:${mode}:${dir}`}
                   mirror={mirror}
@@ -1482,7 +1790,7 @@ function Workspace({ client, registry }: AppProps) {
               </main>
             )
           ) : null}
-          {narrow ? null : <Bar client={client} kind="status" />}
+          {narrow ? null : <Status client={client} />}
           <VaultDialog />
         </div>
       </PageItems.Provider>

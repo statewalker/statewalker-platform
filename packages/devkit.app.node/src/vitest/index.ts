@@ -106,6 +106,7 @@ async function workerdProject(
               ["FRAGMENT", "FragmentDO"],
               ["PROFILE", "ProfileDO"],
               ["STORE", "ArchiveStoreDO"],
+              ["ADDRESSES", "AddressesDO"],
             ].map(([binding, className]) => [binding, { className, useSQLite: true }]),
           ),
           workflows: { WORKFLOW: { name: "test-workflow", className: "TestWorkflow" } },
