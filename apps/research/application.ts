@@ -20,6 +20,7 @@ import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as REPORTS, ShowReports } from "@statewalker/fragment.reports/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
+import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
@@ -48,6 +49,8 @@ export const researchApp: Application = {
     PDF,
     CHARTS,
     OCR,
+    // and web pages, pasted text and e-books
+    WEB_PAGES,
     JOBS,
     BUILD,
     SEARCH,

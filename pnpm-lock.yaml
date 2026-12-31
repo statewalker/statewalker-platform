@@ -168,6 +168,9 @@ catalogs:
     '@modelcontextprotocol/client':
       specifier: ~2.4.0
       version: 2.4.0
+    '@mozilla/readability':
+      specifier: ^0.6.0
+      version: 0.6.0
     '@napi-rs/wasm-runtime':
       specifier: 1.2.7
       version: 1.2.7
@@ -417,6 +420,9 @@ catalogs:
     htl:
       specifier: ^1.0.0
       version: 1.0.0
+    htmlparser2:
+      specifier: ^10.1.0
+      version: 10.1.0
     idb-keyval:
       specifier: ^6.3.0
       version: 6.3.0
@@ -766,6 +772,9 @@ importers:
       '@statewalker/fragment.sites':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.sites
+      '@statewalker/fragment.web-pages':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.web-pages
       '@statewalker/fragment.wiki':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.wiki
@@ -1607,6 +1616,9 @@ importers:
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.search
+      '@statewalker/fragment.web-pages':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.web-pages
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../../fragments/system.agents
@@ -2625,6 +2637,12 @@ importers:
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
+      '@statewalker/fragment.web-pages':
+        specifier: workspace:^
+        version: link:../org.statewalker.web-pages
+      '@statewalker/system.explorer':
+        specifier: workspace:^
+        version: link:../system.explorer
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -5055,6 +5073,70 @@ importers:
       workerd:
         specifier: 'catalog:'
         version: 1.20261217.1
+
+  fragments/org.statewalker.web-pages:
+    dependencies:
+      '@mozilla/readability':
+        specifier: 'catalog:'
+        version: 0.6.0
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../org.statewalker.compare
+      '@statewalker/fragment.markdown':
+        specifier: workspace:^
+        version: link:../org.statewalker.markdown
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+      htmlparser2:
+        specifier: 'catalog:'
+        version: 10.1.0
+      linkedom:
+        specifier: 'catalog:'
+        version: 0.18.15
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.2(@types/node@26.6.4)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/devkit.app.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app.node
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   fragments/org.statewalker.wiki:
     dependencies:
@@ -7615,6 +7697,10 @@ packages:
   '@mongodb-js/zstd@7.0.1':
     resolution: {integrity: sha512-WC52xQvMJf0zOoDjYNhkniiiAMFpZKTLJ4dBEpyuLIdc/Xnkh24ep4DIDipcijr34qfmZIa50Id780dW2FBSqw==}
     engines: {node: '>= 20.19.0'}
+
+  '@mozilla/readability@0.6.0':
+    resolution: {integrity: sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==}
+    engines: {node: '>=14.0.0'}
 
   '@multiformats/dns@1.0.15':
     resolution: {integrity: sha512-W0zAMABtAn+3chgFcPGvllKND7M6GblMAAFcJQTy+iMmGiyFErZYPzAh2b50Y3SFf340iFV7+ckVgZkGfUyxzA==}
@@ -13780,6 +13866,19 @@ snapshots:
       - kerberos
       - utf-8-validate
 
+  '@cloudflare/vitest-plugin@1.13.2(@types/node@26.6.4)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))':
+    dependencies:
+      cjs-module-lexer: 1.2.3
+      esbuild: 0.28.2
+      miniflare: 5.20261217.1(@types/node@26.6.4)
+      vitest: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      zod: 4.6.6
+    transitivePeerDependencies:
+      - '@types/node'
+      - bufferutil
+      - kerberos
+      - utf-8-validate
+
   '@cloudflare/workerd-darwin-64@1.20261208.1':
     optional: true
 
@@ -14909,6 +15008,8 @@ snapshots:
       node-addon-api: 8.9.2
       prebuild-install: 7.1.3
     optional: true
+
+  '@mozilla/readability@0.6.0': {}
 
   '@multiformats/dns@1.0.15':
     dependencies:
@@ -19785,6 +19886,22 @@ snapshots:
       '@cspotcode/source-map-support': 0.8.1
       '@types/ws': 8.5.10
       sharp: 0.35.5(@types/node@24.19.5)
+      undici: 8.13.1
+      workerd: 1.20261217.1
+      ws: 8.23.1
+      youch: 4.1.0-beta.10
+      zod: 4.6.6
+    transitivePeerDependencies:
+      - '@types/node'
+      - bufferutil
+      - utf-8-validate
+
+  miniflare@5.20261217.1(@types/node@26.6.4):
+    dependencies:
+      '@cloudflare/workers-types': 5.20261217.1
+      '@cspotcode/source-map-support': 0.8.1
+      '@types/ws': 8.5.10
+      sharp: 0.35.5(@types/node@26.6.4)
       undici: 8.13.1
       workerd: 1.20261217.1
       ws: 8.23.1

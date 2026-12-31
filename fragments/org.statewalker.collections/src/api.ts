@@ -74,6 +74,13 @@ const TooMany = s.object(
   { most: s.integer() },
   { description: "Too many paths: {most} at most. Name their folders, or use masks" },
 );
+const LeftOut = s.object(
+  { folder: s.string() },
+  {
+    description:
+      "This collection leaves out {folder}, where its own documents are kept: change its paths first",
+  },
+);
 
 /** Makes a collection: a file in the project of its first path, or in `folder`. */
 export const MakeCollection = command("make", {
@@ -161,6 +168,20 @@ export const ChangeCollection = command("change", {
     "not-a-collection": NotOne,
     "not-a-path": NotAPath,
     "too-many": TooMany,
+  },
+});
+
+/** The folder a collection keeps documents of its own in, beside its file and named as it is
+ * ("papers" of papers.collection.json): made when there is none, and taken by the collection. */
+export const OwnFolder = command("own-folder", {
+  title: "Folder of a Collection",
+  input: { collection: Uri },
+  output: s.object({ folder: s.string({ description: "Its address (a URI)" }) }),
+  errors: {
+    "not-found": NotFound,
+    "not-a-collection": NotOne,
+    "too-many": TooMany,
+    "left-out": LeftOut,
   },
 });
 

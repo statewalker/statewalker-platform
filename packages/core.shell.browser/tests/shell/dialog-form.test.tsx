@@ -99,6 +99,21 @@ it("says so where the browser opens no folder", () => {
   expect(screen.getByRole("alert").textContent).toMatch(/cannot open a folder/);
 });
 
+it("takes a text of several lines", () => {
+  const answer = vi.fn();
+  render(
+    <DialogView
+      dialog={{ title: "Keep", inputs: [{ name: "text", label: "Pasted", type: "multiline" }] }}
+      answer={answer}
+    />,
+  );
+  const text = screen.getByLabelText("Pasted");
+  expect(text.tagName).toBe("TEXTAREA");
+  fireEvent.change(text, { target: { value: "one\ntwo" } });
+  click("OK");
+  expect(answer).toHaveBeenLastCalledWith("ok", { text: "one\ntwo" });
+});
+
 it("shows the changes a yes would make, each line with its sign", () => {
   render(
     <DialogView

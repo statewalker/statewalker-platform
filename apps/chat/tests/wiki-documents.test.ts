@@ -1,7 +1,7 @@
 // The wiki's documents beside Markdown and text (statewalker/statewalker-platform#693): a question
-// whose answer is only in a Word file, a workbook or a presentation is answered from it, and the
-// answer cites the heading, the sheet's rows or the slide. This host has no Worker Loader, so it
-// reads no PDF (org.statewalker.pdf's tests/document.test.ts).
+// whose answer is only in a Word file, a workbook, a presentation or an e-book is answered from it,
+// and the answer cites the heading, the sheet's rows, the slide or the chapter. This host has no
+// Worker Loader, so it reads no PDF (org.statewalker.pdf's tests/document.test.ts).
 
 import { localHost } from "@statewalker/core.host.node";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
@@ -100,6 +100,15 @@ async function wiki() {
       ["Scaffolding", "4200 euros"],
     ]),
   );
+  await write(
+    "sea.epub",
+    zip({
+      "META-INF/container.xml": `<container><rootfile full-path="book.opf"/></container>`,
+      "book.opf": `<package><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>`,
+      "a.xhtml":
+        "<html><body><h1>Sails</h1><p>Canvas.</p><h1>Anchors</h1><p>The anchor weighs ninety stones.</p></body></html>",
+    }),
+  );
   await write("kickoff.pptx", pptx("Welcome", "The mascot is an otter"));
   return { alice, bob, call, run, write };
 }
@@ -134,7 +143,11 @@ test("an answer found only in a Word file, a workbook or a slide cites its place
   expect(slide).toMatchObject({ uri: `${GUIDE}/kickoff.pptx`, slide: 2 });
   expect(slide.text).toContain("otter");
 
-  expect((await run(alice, ListWikis)).wikis[0]).toMatchObject({ documents: 3 });
+  const chapter = await cited("How much does the anchor weigh?");
+  expect(chapter).toMatchObject({ uri: `${GUIDE}/sea.epub`, title: "Anchors" });
+  expect(chapter.text).toContain("ninety stones");
+
+  expect((await run(alice, ListWikis)).wikis[0]).toMatchObject({ documents: 4 });
   // a new chat's questions count them, since they can be answered
   await write("2026-Q3.xlsx", xlsx("Figures", [["Revenue"]]));
   expect((await run(alice, FirstQuestions)).questions).toContain("Summarise the Q3 2026 figures");

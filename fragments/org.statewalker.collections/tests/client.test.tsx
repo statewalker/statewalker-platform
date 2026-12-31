@@ -2,12 +2,20 @@
 // The client half: the collections, listed and made; one collection's documents with what the
 // search has of each, asked with commands as the page's member; its paths changed in a form.
 
+import { AddPage } from "@statewalker/fragment.web-pages/api";
+import { FileActionsFor } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CollectionPanel, CollectionsPanel, start } from "../client/client.js";
-import { ChangeCollection, ListCollections, ListDocuments, MakeCollection } from "../src/api.js";
+import {
+  ChangeCollection,
+  ListCollections,
+  ListDocuments,
+  MakeCollection,
+  OwnFolder,
+} from "../src/api.js";
 
 const opened = vi.hoisted(() => vi.fn());
 vi.mock("@statewalker/core.shell.browser", async (original) => ({
@@ -15,9 +23,12 @@ vi.mock("@statewalker/core.shell.browser", async (original) => ({
   openFile: opened,
 }));
 
+const sent = vi.hoisted(() => vi.fn());
+vi.mock("@statewalker/system.explorer/drop-files", () => ({ sendFiles: sent }));
+
 // each label is its key
 const labels = Object.fromEntries(
-  "title files hint save cancel new none loading edit again empty partial read reading waiting unread off kind scanned size protected unreadable failed"
+  "title files hint save cancel new none loading edit again empty partial addFiles drop sending read reading waiting unread off kind scanned size protected unreadable failed"
     .split(" ")
     .map((key) => [key, key]),
 );
@@ -132,4 +143,45 @@ it("shows what the search has of each document, and changes what is taken", asyn
     }),
   );
   await waitFor(() => expect(screen.queryByText("save")).toBeNull());
+});
+
+it("files dropped or chosen, and a web page, go to the collection's own folder", async () => {
+  const folder = "resource://notes/collections/x";
+  const { props, run } = page(
+    { uri, rev: 1 },
+    {
+      [ListDocuments.id]: { collection, documents: [], partial: false },
+      [OwnFolder.id]: { folder },
+      [FileActionsFor.id]: {
+        actions: [
+          { title: "Page…", icon: "globe", command: AddPage.id },
+          { title: "Other", command: "x/other" },
+        ],
+      },
+    },
+  );
+  const { container } = render(<CollectionPanel {...props} />);
+  await screen.findByText("Page…");
+  expect(screen.queryByText("Other")).toBeNull();
+  const file = new File(["a"], "a.txt");
+  const dataTransfer = {
+    types: ["Files"],
+    getData: () => "",
+    items: [{ kind: "file", getAsFile: () => file }],
+  };
+  fireEvent.drop(screen.getByText("drop"), { dataTransfer });
+  const files = { files: [{ path: "a.txt", file }], folders: [] };
+  await waitFor(() => expect(sent).toHaveBeenLastCalledWith(files, folder, expect.anything()));
+  await waitFor(() =>
+    expect((screen.getByText("addFiles") as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.change(container.querySelector("input[type=file]") as Element, {
+    target: { files: [file] },
+  });
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect((screen.getByText("Page…") as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(screen.getByText("Page…"));
+  await waitFor(() => expect(run).toHaveBeenCalledWith(AddPage.id, { folder }));
 });
