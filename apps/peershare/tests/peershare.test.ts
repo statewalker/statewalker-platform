@@ -206,6 +206,8 @@ test("every text PeerShare shows is in each of its languages", async () => {
     const { default: texts } = await import(
       `../../../fragments/org.statewalker.peershare/src/l10n/${locale}.json`
     );
-    expect(Object.keys(texts).sort(), locale).toEqual(keys);
+    // its help page's are checked with every fragment's (tests/help.test.ts)
+    const own = Object.keys(texts).filter((k) => !k.startsWith("help."));
+    expect(own.sort(), locale).toEqual(keys);
   }
 });
