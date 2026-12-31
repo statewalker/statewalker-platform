@@ -124,6 +124,13 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
         await menu.nth(1).waitFor();
       };
       await viewMenu();
+      // as long as it is, it stays on the screen, and scrolls
+      const screen = page.viewportSize() ?? { width: 0, height: 0 };
+      const long = await menu.nth(1).boundingBox();
+      check(
+        !!long && long.y + long.height <= screen.height && long.x + long.width <= screen.width,
+        `the View menu goes off the screen: ${JSON.stringify(long)}`,
+      );
       await touchSized(menu.getByRole("menuitem"), "View menu entries");
       const hints = page.locator('[data-slot="menubar-shortcut"]');
       check((await hints.count()) > 0, "the View menu names no keys");
