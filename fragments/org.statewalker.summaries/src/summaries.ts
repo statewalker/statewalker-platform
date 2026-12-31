@@ -35,13 +35,16 @@ import { describeFile, describeSet } from "./write.js";
 
 /** After a change, how long files rest before they are summed up, and how soon a change is looked at
  * (ms). How long after it stopped the work is tried again when the runtime wakes. How many summaries
- * a step makes at once, and after how many the search is given them. */
+ * a step makes at once, and after how many the search is given them. How often a text is tried that the
+ * model fails on, and how long between (ms). */
 export const LIMITS = {
   restMs: 120_000,
   lookMs: 1000,
   againMs: 3_600_000,
   atOnce: 4,
   given: 100,
+  tries: 3,
+  betweenMs: 5000,
 };
 
 const extensionOf = (path: string) => /[^/]\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
@@ -64,6 +67,9 @@ export class Summaries {
   #started = 0;
   /** Made since the search was given them. */
   #fresh = 0;
+  /** How often the model failed on each, in the job that works now. */
+  #failures = new Map<string, number>();
+  #job = "";
 
   constructor(ws: Workspace) {
     this.#ws = ws;
@@ -232,8 +238,15 @@ export class Summaries {
     }
     const model = await this.model();
     if (!model) throw new Error("No model is chosen, or its key can't be had now");
+    if (this.#job !== scope.job.id) {
+      this.#job = scope.job.id;
+      this.#failures.clear();
+    }
+    // what failed comes after the others
+    const failures = ({ key }: Missing) => this.#failures.get(key) ?? 0;
+    const now = missing.sort((a, b) => failures(a) - failures(b)).slice(0, LIMITS.atOnce);
     const made = await Promise.allSettled(
-      missing.slice(0, LIMITS.atOnce).map(async ({ key, make }): Promise<[string, Kept]> => {
+      now.map(async ({ key, make }): Promise<[string, Kept]> => {
         try {
           return [key, await make(model)];
         } catch (e) {
@@ -244,13 +257,42 @@ export class Summaries {
       }),
     );
     const kept = made.flatMap((m) => (m.status === "fulfilled" ? [m.value] : []));
+    const refused = made.flatMap((m, i) =>
+      m.status === "rejected" ? [{ key: (now[i] as Missing).key, why: m.reason as unknown }] : [],
+    );
+    for (const { key } of refused) this.#failures.set(key, (this.#failures.get(key) ?? 0) + 1);
+    const last = refused.filter(({ key }) => (this.#failures.get(key) ?? 0) >= LIMITS.tries);
+    // the model answers others: these texts are at fault, and hold up nothing else
+    const answers = kept.length > 0 || (last.length > 0 && (await this.#answers(model)));
+    if (answers)
+      for (const { key, why } of last) {
+        console.warn(`${ID}: the model gave no summary of one text:`, why);
+        kept.push([key, { text: "", topics: [], failed: true }]);
+      }
     await this.#store.put(kept);
     this.#fresh += kept.length;
     if (this.#fresh >= LIMITS.given) await this.#give();
     this.#ws.publish(SummariesChanged, {});
-    for (const m of made) if (m.status === "rejected") throw m.reason;
+    if (refused[0] && !kept.length) throw refused[0].why;
     const total = keys.length;
-    return { done: false, made: total - missing.length + kept.length, total };
+    return {
+      done: false,
+      ...(refused.length > last.length ? { wait: LIMITS.betweenMs / 1000 } : {}),
+      made: total - missing.length + kept.length,
+      total,
+    };
+  }
+  /** Whether the model answers at all. */
+  async #answers(model: ModelApi): Promise<boolean> {
+    try {
+      await model.step(
+        { messages: [{ role: "user", text: "Answer with the word yes." }] },
+        { for: ID, use: "fast", maxTokens: 20 },
+      );
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async finish(scope: StepScope, why: string | null): Promise<null> {
@@ -364,8 +406,8 @@ export class Summaries {
   async #over(job: JobInfo, soon: () => void): Promise<void> {
     await this.#store.ended(job.id, null);
     this.#ws.publish(SummariesChanged, {});
-    // what changed while it worked
-    if (this.#touched > this.#started) soon();
+    // what changed while it worked; a person who stopped it stopped that too, until the next change
+    if (job.status !== "cancelled" && this.#touched > this.#started) soon();
   }
 }
 

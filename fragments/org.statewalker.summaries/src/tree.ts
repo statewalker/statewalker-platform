@@ -82,11 +82,16 @@ export function folderIn(folder: Folder, path: string): Folder | undefined {
 }
 
 /** What a folder's summary is made from: its files, and its folders, one without a summary of its
- * own by what it holds. */
+ * own by what it holds. Their paths are those in it: two folders that hold the same have one
+ * summary, and who sees one of them is not told where the other is. */
 export function partsOf(folder: Folder): { path: string; key: string }[] {
   return [
-    ...folder.folders.flatMap((f) => (f.key ? [{ path: `${f.path}/`, key: f.key }] : partsOf(f))),
-    ...folder.files.map((f) => ({ path: f.path, key: fileKey(f.hash) })),
+    ...folder.folders.flatMap((f) =>
+      f.key
+        ? [{ path: `${f.name}/`, key: f.key }]
+        : partsOf(f).map(({ path, key }) => ({ path: `${f.name}/${path}`, key })),
+    ),
+    ...folder.files.map((f) => ({ path: nameIn(f.path), key: fileKey(f.hash) })),
   ];
 }
 

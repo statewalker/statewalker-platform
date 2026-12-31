@@ -356,6 +356,8 @@ interface Found {
   snippet?: string;
   /** The part of a word it was found by. */
   part?: string;
+  /** It is the summary of the file. */
+  summary?: boolean;
 }
 
 /** What the caller may read, asked once per document in one search. */
@@ -377,8 +379,10 @@ const extensionsIn = (extensions: readonly string[] | undefined) =>
     : undefined;
 
 /** The best blocks of `index` that the caller may read, the best first: it is read deeper until
- * `enough` are found or `ask` answers fewer than asked for. */
+ * `enough` are found or `ask` answers fewer than asked for. The summaries among them count for
+ * nothing: short as they are, those of many files stand before the files' own blocks. */
 async function bestOf(
+  { state }: Ctx,
   scope: Scope,
   options: Choosing,
   enough: number,
@@ -387,20 +391,28 @@ async function bestOf(
 ): Promise<Found[]> {
   const inScope = at(scope.prefix);
   const extensions = extensionsIn(options.extensions);
-  for (let depth = Math.max(enough * 4, 40); ; depth = Math.min(depth * 4, MAX_DEPTH)) {
+  const files = state.map("file");
+  const isSummary = ({ path, block }: Omit<Found, "scope">) =>
+    files.get(fileKey(scope.project, path))?.sections[Number(block.split(".")[0])]?.key === SUMMARY;
+  let deepest = MAX_DEPTH;
+  for (let depth = Math.max(enough * 4, 40); ; depth = Math.min(depth * 4, deepest)) {
     const found = await ask(depth, scope.prefix ? [pathOf(scope.prefix)] : undefined);
     const candidates = found.filter(
       (r) => inScope(r.path) && (!extensions || extensions.has(extensionOf(r.path))),
     );
     const uris = candidates.map((r) => uriOf(scope.project, r.path));
     const sees = await may([addressOf(scope.project), ...uris]);
-    const seen = candidates.filter((r) => {
+    const seen = candidates.flatMap((r): Found[] => {
       const uri = uriOf(scope.project, r.path);
-      return uri !== options.except && sees(uri);
+      if (uri === options.except || !sees(uri)) return [];
+      if (!isSummary(r)) return [{ ...r, scope }];
+      return options.summaries === false ? [] : [{ ...r, scope, summary: true }];
     });
-    const count = options.documents ? new Set(seen.map((r) => r.path)).size : seen.length;
-    if (count >= enough || found.length < depth || depth >= MAX_DEPTH)
-      return seen.map((r) => ({ ...r, scope }));
+    const count = options.documents
+      ? new Set(seen.map((r) => r.path)).size
+      : seen.filter((r) => !r.summary).length;
+    deepest = MAX_DEPTH + found.filter(isSummary).length;
+    if (count >= enough || found.length < depth || depth >= deepest) return seen;
   }
 }
 
@@ -438,7 +450,7 @@ async function nearest(
     const index = await vectorsOf(ctx, scope.project);
     if (!index) continue;
     all.push(
-      ...(await bestOf(scope, options, enough, may, async (depth, paths) => {
+      ...(await bestOf(ctx, scope, options, enough, may, async (depth, paths) => {
         const request = { topK: depth, ...(paths ? { paths } : {}) };
         vector.setQuery(request, { embeddings: [embedding], topK: depth });
         const found: Omit<Found, "scope">[] = [];
@@ -508,7 +520,7 @@ async function byWords(
     const index = await wordsOf(ctx, scope.project);
     if (!index) continue;
     all.push(
-      ...(await bestOf(scope, options, enough, may, async (depth, paths) => {
+      ...(await bestOf(ctx, scope, options, enough, may, async (depth, paths) => {
         const request = { topK: depth, ...(paths ? { paths } : {}) };
         text.setQuery(request, { queries: [query], topK: depth });
         const found: Omit<Found, "scope">[] = [];
@@ -551,7 +563,7 @@ async function byParts(
     const found: Omit<Found, "scope">[] = [];
     let asked = 0;
     all.push(
-      ...(await bestOf(scope, options, enough, may, async (depth, paths) => {
+      ...(await bestOf(ctx, scope, options, enough, may, async (depth, paths) => {
         if (depth <= asked) return found.slice(0, depth);
         asked = Math.max(depth, MAX_DEPTH);
         found.length = 0;
@@ -949,12 +961,15 @@ export const server = defineServer(
       ] as const) {
         /** The sections of this list so far: each counts once, by its best piece. */
         const listed = new Set<string>();
+        /** How many sections are before it: a summary moves none of them down. */
+        let rank = 0;
         for (const f of list) {
           const key = `${uriOfFound(f)}#${f.block.split(".")[0]}`;
           if (listed.has(key)) continue;
           // one list alone keeps its own scores
-          const score = several ? rankScore(listed.size) : f.score;
+          const score = several ? rankScore(rank) : f.score;
           listed.add(key);
+          if (!f.summary) rank++;
           const other = best.get(key);
           best.set(
             key,
@@ -980,7 +995,7 @@ export const server = defineServer(
       }
       // a summary takes no section's place, and tells nothing new of a file that is found anyway
       const files = new Set(hits.flatMap((h) => (h.summary ? [] : [h.uri])));
-      let left = options.summaries === false ? 0 : Math.min(limit, BESIDE);
+      let left = Math.min(limit, BESIDE);
       return hits.filter((h) => !h.summary || (!files.has(h.uri) && left-- > 0));
     },
     /** The documents nearest in meaning to `text`, each by its nearest section, only those the

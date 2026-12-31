@@ -17,6 +17,9 @@ export const model = {
   /** Texts it has no answer for, and why it answers nothing at all. */
   dumb: "",
   broken: "",
+  /** Texts the provider refuses. */
+  refused: "",
+  refusals: 0,
   /** The owner's limit, reached or not. */
   used: { month: "2030-01", tokens: 0, lines: [] } as {
     month: string;
@@ -32,6 +35,8 @@ export function reset(): void {
     asked: [],
     dumb: "",
     broken: "",
+    refused: "",
+    refusals: 0,
     used: { month: "2030-01", tokens: 0, lines: [] },
     gate: Promise.resolve(),
   });
@@ -50,6 +55,10 @@ export default defineFragment({
           const user = said("user");
           await model.gate;
           if (model.broken) throw new Error(model.broken);
+          if (model.refused && user.includes(model.refused)) {
+            model.refusals++;
+            throw new Error("400: the text is refused");
+          }
           model.asked.push({ rules: said("system"), user, options });
           if (model.dumb && user.includes(model.dumb)) return { text: "I would rather not" };
           const names = [...user.matchAll(/<file path="([^"]+)">/g)].map((m) => m[1]);

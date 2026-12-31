@@ -80,13 +80,13 @@ An application includes it by listing `org.statewalker.summaries` in `Applicatio
 
 A summary is kept under a fingerprint of what it was made from. An unchanged file costs nothing, nor does one that was moved, copied or renamed; what is no longer used is dropped. A changed file is summed up again, with the folders and the collections around it.
 
-The work is one job for the whole workspace, a few summaries in each step, so it goes on after a restart and can be followed and stopped. After a change it waits until the files have rested for two minutes. It stops when the model fails or the month's tokens are used up, the view says why, and it goes on with the next change, with `update`, or when the application wakes at least an hour later.
+The work is one job for the whole workspace, a few summaries in each step, so it goes on after a restart and can be followed and stopped. After a change it waits until the files have rested for two minutes. A text the model fails on three times, while it answers others, is left without a summary and told as such in the view. Cancelling the job stops it until a file changes again. It stops when the model answers nothing or the month's tokens are used up, the view says why, and it goes on with the next change, with `update`, or when the application wakes at least an hour later.
 
 A summary is a model's own words. It can be wrong or miss what matters: it tells where to look, and no more.
 
 ## Test
 
-- `tests/app.test.ts`, on its own test application with the search and a model that follows rules: nothing is asked before an owner turns it on; the overviews; what is asked again after a change, a copy and a removal; a file found by its summary and what turning off takes back; a file hidden from a reader; an agent held to some files; a model without an answer, one that fails, and a limit that is reached; files that still change; the view.
+- `tests/app.test.ts`, on its own test application with the search and a model that follows rules: nothing is asked before an owner turns it on; the overviews; what is asked again after a change, a copy and a removal; a file found by its summary and what turning off takes back; a file hidden from a reader; an agent held to some files; a model without an answer, one that refuses a text, one that fails, and a limit that is reached; two hundred files, whose own words are still found; a job stopped by hand; files that still change; the view.
 - `tests/contract.test.ts`: the contract, the folders, and how long texts and large sets are read. `tests/l10n.test.ts`: every text in German, French and Russian.
 - `apps/chat/tests/questions/run.ts summaries` measures, with a real model, what the summaries add to the search.
 

@@ -25,7 +25,7 @@ test("a folder's summary is of exactly the files it holds; one that holds little
   expect(foldersOf(tree).map((f) => f.path)).toEqual(["a/b", "a", ""]);
   expect(partsOf(tree).map((p) => p.path)).toEqual(["a/", "5.md"]);
   // of a folder without a summary, what it holds
-  expect(partsOf(tree.folders[0] as typeof tree).map((p) => p.path)).toEqual(["a/b/", "a/c/4.md"]);
+  expect(partsOf(tree.folders[0] as typeof tree).map((p) => p.path)).toEqual(["b/", "c/4.md"]);
   const less = treeOf(files(["a/b/1.md", "a/b/2.md", "a/b/3.md", "5.md"]));
   expect(less.key).not.toBe(tree.key);
   expect(treeOf(files(["a/b/3.md", "a/b/2.md", "5.md", "a/b/1.md"])).key).toBe(less.key);

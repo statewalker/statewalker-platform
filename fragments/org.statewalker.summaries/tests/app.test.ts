@@ -4,7 +4,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { commandsOf, withServer } from "@statewalker/core.sdk";
+import { commandsOf, type JobInfo, withServer } from "@statewalker/core.sdk";
 import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import buildRuntime from "@statewalker/fragment.build";
 import { server as buildServer } from "@statewalker/fragment.build/server";
@@ -17,6 +17,7 @@ import filesRuntime from "@statewalker/system.files";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import jobs from "@statewalker/system.jobs";
+import { CancelJob, ListJobs } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -50,7 +51,7 @@ const headings = () => model.asked.flatMap((a) => /^# (.*)$/m.exec(a.user)?.[1] 
 
 beforeEach(() => {
   reset();
-  Object.assign(LIMITS, { restMs: 0, lookMs: 20 });
+  Object.assign(LIMITS, { restMs: 0, lookMs: 20, betweenMs: 50 });
 });
 
 async function start(files: Record<string, string> = FILES) {
@@ -133,7 +134,7 @@ test("an overview: the folders and the files, each with what it is about", async
     summary: "A set: house/, trips/lisbon.md, list.txt",
   });
   expect(top.entries.map((e) => [e.path, e.files, e.summary])).toEqual([
-    ["house/", 3, "A set: house/costs/a.md, house/garden.md, house/roof.md"],
+    ["house/", 3, "A set: costs/a.md, garden.md, roof.md"],
     ["trips/", 1, undefined],
     ["list.txt", undefined, "Milk, bread and 12 eggs."],
   ]);
@@ -280,6 +281,61 @@ test("a model without an answer is not asked again until told so; one that fails
   await rested();
   expect((await c.overview({ uri: `${N}/last.md` })).summary).toContain("very last");
 }, 120_000);
+
+test("a text the provider refuses holds up neither the others nor the folders", async () => {
+  const { c, on, mine, write } = await start();
+  model.refused = "Roof repairs";
+  await on();
+  expect(await mine()).toMatchObject({ waiting: 0, failed: 1 });
+  expect(model.refusals).toBe(3);
+  expect((await c.overview({ uri: `${N}` })).state).toBe("ready");
+  // alone, it is told from a model that answers nothing
+  await write("house/roof.md", long("Roof repairs in autumn"));
+  await vi.waitFor(async () => expect(model.refusals).toBe(6), { timeout: 60_000, interval: 100 });
+  await vi.waitFor(async () => {
+    expect((await c.status({})).working).toBe(false);
+    expect(await mine()).toMatchObject({ waiting: 0, failed: 1 });
+  }, 20_000);
+}, 120_000);
+
+test("two folders that hold the same: who sees one is not told where the other is", async () => {
+  const { app, c, on, write } = await start();
+  for (const folder of ["buyout/x", "public/x"])
+    for (const name of ["a", "b", "c"]) await write(`${folder}/${name}.md`, long(`Text ${name}`));
+  await app.call("share", "bob", "viewer");
+  await app.call("setRules", [{ path: `${N}/buyout`, mode: "hidden", user: "bob" }]);
+  await on();
+  const { summary } = await app.runAs("bob", api.Overview, { uri: `${N}/public/x` });
+  expect(summary).toBe("A set: a.md, b.md, c.md");
+  expect((await c.overview({ uri: `${N}/buyout/x` })).summary).toBe(summary);
+}, 60_000);
+
+test("among the summaries of hundreds of files the search still finds the files' own words", async () => {
+  const { on, write, find } = await start();
+  for (let i = 0; i < 200; i++)
+    await write(`bills/${i}.md`, `# Invoice number ${i}\n\n${`Paid by post ${i}. `.repeat(40)}\n`);
+  await on();
+  const own = async (more: object) =>
+    (await find("invoice", more)).filter((h: Hit) => !h.summary).length;
+  // the search has the summaries
+  await vi.waitFor(async () => expect(await find("Invoiceology")).not.toEqual([]), 30_000);
+  expect(await own({ limit: 50 })).toBe(50);
+  expect(await own({ limit: 10, summaries: false })).toBe(10);
+}, 120_000);
+
+test("a job stopped while files rest does not start again by itself", async () => {
+  const { app, c, on, write } = await start();
+  await on();
+  LIMITS.restMs = 60_000;
+  model.asked = [];
+  await write("late.md", long("Late"));
+  await vi.waitFor(async () => expect((await c.status({})).working).toBe(true), 10_000);
+  const { jobs } = await app.run(ListJobs, {});
+  await app.run(CancelJob, { job: jobs.find((j: JobInfo) => !j.ended)?.id ?? "" });
+  await vi.waitFor(async () => expect((await c.status({})).working).toBe(false), 10_000);
+  await new Promise((r) => setTimeout(r, 500));
+  expect([(await c.status({})).working, model.asked]).toEqual([false, []]);
+}, 60_000);
 
 test("files that still change are waited for", async () => {
   const { c, on, write, rested } = await start();
