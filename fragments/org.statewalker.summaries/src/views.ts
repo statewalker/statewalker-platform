@@ -50,7 +50,7 @@ async function lineOf(ctx: Ctx, p: ProjectSummaries) {
 export const summariesType = viewType({
   type: SUMMARIES_TYPE,
   title: "Summaries",
-  icon: "text-quote",
+  icon: "align-left",
   on: [SummariesChanged],
   data: ["labels", "intro", "on", "off", "standing", "again", "status"],
   async load({ data, params }, ctx) {

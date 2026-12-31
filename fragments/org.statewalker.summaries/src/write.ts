@@ -39,6 +39,20 @@ const ACCEPTS: JsonSchema = {
 };
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+/** A short Markdown text as words on one line: no marks of headings, lists, code and tables. */
+export const plainLine = (text: string) =>
+  oneLine(
+    text
+      .split("\n")
+      .filter((line) => !/^\s*(```.*|\|?[\s:|-]*---[\s:|-]*)$/.test(line))
+      .map((line) =>
+        line
+          .replace(/^\s*(#{1,6}|>|[-*+])\s+/, "")
+          .replace(/^\s*\||\|\s*$/g, "")
+          .replace(/\s*\|\s*/g, ", "),
+      )
+      .join("\n"),
+  );
 
 async function ask(model: ModelApi, rules: string, text: string): Promise<Kept> {
   const answer = await askData<{ summary: string; topics?: unknown }>(
@@ -98,7 +112,11 @@ export function chosenOf(count: number): number[] {
 export async function describeFile(model: ModelApi, pieces: readonly DocumentPiece[]) {
   const [only] = pieces;
   if (only && pieces.length === 1 && only.text.length <= SHORT)
-    return { text: oneLine(only.text), topics: [], own: true } satisfies Kept;
+    return {
+      text: plainLine(only.text) || oneLine(only.text),
+      topics: [],
+      own: true,
+    } satisfies Kept;
   const chosen = chosenOf(pieces.length).map((i) => (pieces[i] as DocumentPiece).text);
   const partly = chosen.length < pieces.length;
   const parts: string[] = [];

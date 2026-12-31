@@ -126,6 +126,6 @@ export const commands = () => [
         .open({ id: summariesView(user), type: SUMMARIES_TYPE, params: { user } });
       return { surfaceId };
     },
-    { menu: { menu: "view", group: "files", order: 5, icon: "text-quote" } },
+    { menu: { menu: "view", group: "files", order: 5, icon: "align-left" } },
   ),
 ];

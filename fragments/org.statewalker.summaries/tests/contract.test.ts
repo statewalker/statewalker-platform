@@ -8,7 +8,7 @@ import type { ModelStep } from "@statewalker/system.agents/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import { collectionKey, foldersOf, partsOf, type TextFile, treeOf } from "../src/tree.js";
-import { chosenOf, describeFile, describeSet, PIECES, REQUESTS } from "../src/write.js";
+import { chosenOf, describeFile, describeSet, PIECES, plainLine, REQUESTS } from "../src/write.js";
 
 test("the fragment is its api's ID, its summaries made by its Workflow's steps", async () => {
   const fragment = await fragmentPackage(new URL("..", import.meta.url));
@@ -72,6 +72,10 @@ test("a long text is read in parts; of a very long one, pieces from all over it"
   expect(model.asked.at(-1)).toContain("Part 6\n<file>\ns6 x");
   const short = await describeFile(model, [piece("Milk and\nbread")]);
   expect(short).toEqual({ text: "Milk and bread", topics: [], own: true });
+  // as words, without the marks of Markdown
+  const table = "# Offers\n\n| Offer | Euros |\n| --- | --- |\n| A | 9200 |\n\n- by *post*\n";
+  expect(plainLine(table)).toBe("Offers Offer, Euros A, 9200 by *post*");
+  expect(plainLine("```md\n# Milk\n```")).toBe("Milk");
 });
 
 test("of a large set each has its share, and the last ones are only named", async () => {
