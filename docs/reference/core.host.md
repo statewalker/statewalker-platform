@@ -119,7 +119,7 @@ Two questions come before an application moves from one host to another.
 | Kind | Why |
 | --- | --- |
 | `permission` | This person may not bring it |
-| `address` | They have an application at this address there |
+| `address` | An application is at this address there already, theirs or a teammate's |
 | `version` | The application or a fragment is missing there, or older than the one that wrote the data |
 | `storage` | Files that stay behind: a folder of this computer or browser, a mount of the person's own, a kind of storage that can't be opened there |
 | `objects` | A fragment's data listed under `unlisted` |

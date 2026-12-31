@@ -43,7 +43,7 @@ export interface RuntimeParts {
 
 /** Why a host can't take an application. */
 export interface TakeReason {
-  /** `permission`: this person may not bring it; `address`: they have one there already;
+  /** `permission`: this person may not bring it; `address`: there is one at this address already;
    * `version`: the application, a fragment or an archive is missing or older; `storage`: files
    * that stay where they are; `objects`: data the platform can't list; `room`: not enough space. */
   kind: "permission" | "address" | "version" | "storage" | "objects" | "room";
@@ -70,7 +70,7 @@ const ofMachine = (backend: string) => MACHINE.has(backend) || backend.startsWit
 
 /** What the target knows of itself and of the person the runtime comes with. */
 export interface TakingHost {
-  /** The runtimes the owner has there. */
+  /** The runtimes there that the owner can reach, and those under the address's team. */
   runtimes: readonly string[];
   /** The mounts of the owner's profile there. */
   mounts: ReadonlySet<string>;
@@ -162,6 +162,9 @@ export function checkedParts(given: unknown): RuntimeParts | undefined {
     list(p.fragments, "id") &&
     list(p.storages, "name", "backend") &&
     list(p.unlisted, "fragment") &&
+    (p.fragments as { version?: unknown }[]).every((f) =>
+      ["string", "undefined"].includes(typeof f.version),
+    ) &&
     Number.isFinite(p.bytes)
     ? (p as RuntimeParts)
     : undefined;

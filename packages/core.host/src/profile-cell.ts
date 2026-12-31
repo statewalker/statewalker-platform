@@ -96,6 +96,20 @@ export class ProfileCell {
     this.kv.delete(`runtime/${id}`);
   }
 
+  /** The addresses under this name whose runtimes are owned by someone else: a team's members'.
+   * No list to show: only what `canTake` asks. */
+  addresses(): string[] {
+    return this.kv.list("address/").map(([k]) => k.slice("address/".length));
+  }
+
+  takeAddress(id: string) {
+    this.kv.put(`address/${id}`, true);
+  }
+
+  freeAddress(id: string) {
+    this.kv.delete(`address/${id}`);
+  }
+
   settings() {
     return Object.fromEntries(this.kv.list("setting/").map(([k, v]) => [k.slice(8), v]));
   }

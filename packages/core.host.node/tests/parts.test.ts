@@ -18,6 +18,7 @@ import {
   workflowNameOf,
   workflowScopeOf,
 } from "@statewalker/core.sdk";
+import { issueToken } from "@statewalker/core.sdk/access/tokens";
 import { registerHostRoom } from "@statewalker/core.sdk/files";
 import { s } from "@statewalker/core.sdk/schema";
 import { afterEach, expect, test } from "vitest";
@@ -165,6 +166,39 @@ test("a person who may not bring it, or has one there, is told so", async () => 
   // what an application is made of is its owner's to know
   await from.api("runtime", "alice/one", "share", "bob", "admin");
   expect((await http(from, "bob", "alice/one", "parts")).status).toBe(403);
+});
+
+test("an address of a team that another member's application has is taken, until its purge", async () => {
+  const from = host(catalog);
+  await create(from, "team/x");
+  const parts = { ...(await partsOf(from, "team/x")), owner: "bob" };
+  const to = host(catalog, { env: { RUNTIME_REMOVAL_DAYS: "0" } });
+  await to.ready;
+  const bob = issueToken(to.env.AUTH_SECRET_KEY as string, "bob", { teams: ["team"] });
+  const ask = async () => {
+    const res = await to.fetch(
+      new Request("http://local/runtimes/team/x/api/canTake", {
+        method: "POST",
+        headers: { authorization: `Bearer ${bob}` },
+        body: JSON.stringify({ args: [parts] }),
+      }),
+    );
+    return kinds(((await res.json()) as { value: TakeAnswer }).value);
+  };
+  expect(await ask()).toEqual([]);
+  const bring = () =>
+    to.api("runtime", "team/x", "create", { id: "team/x", owner: "alice", application: app().id });
+  await bring();
+  const put = () => to.api("runtime", "team/x", "run", Put.id, { key: "k1" });
+  await put();
+  expect(await ask()).toEqual([["address", undefined]]);
+  await to.api("runtime", "team/x", "removeRuntime");
+  await to.runAlarms(Date.now() + 1);
+  expect(await ask()).toEqual([]);
+  // made anew while its object is still awake, it records its instances again
+  await bring();
+  await put();
+  expect((await partsOf(to, "team/x")).objects).toHaveLength(3);
 });
 
 test("missing and older versions are reasons, newer ones are not", async () => {

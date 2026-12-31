@@ -922,6 +922,7 @@ export class RuntimeCell {
     };
     this.#commit(config);
     await this.#index(owner, true);
+    await this.#takeAddress(true);
     this.kv.put("indexed", true);
     return config;
   }
@@ -932,6 +933,18 @@ export class RuntimeCell {
     const id = this.kv.get<RuntimeConfig>("config")?.id;
     if (!id) return;
     await this.#env.PROFILE.getByName(who).call(listed ? "listRuntime" : "unlistRuntime", [id]);
+  }
+
+  /** Records that this runtime's address is taken (or free again) with the team it is under, whose
+   * other members can't know it otherwise: its owner's own list has the rest (`canTake`). */
+  async #takeAddress(taken: boolean) {
+    const config = this.kv.get<RuntimeConfig>("config");
+    const under = config?.id.split("/")[0];
+    if (!config || !under || under === config.owner) return;
+    await this.#env.PROFILE.getByName(under).call(taken ? "takeAddress" : "freeAddress", [
+      config.id,
+    ]);
+    if (taken) this.kv.put("addressed", true);
   }
 
   get config(): RuntimeConfig {
@@ -1249,6 +1262,7 @@ export class RuntimeCell {
   async #backfillIndex() {
     this.#indexChecked = true;
     const config = this.kv.get<RuntimeConfig>("config");
+    if (config && !this.kv.get("addressed")) await this.#takeAddress(true);
     if (!config || this.kv.get("indexed")) return;
     for (const who of [config.owner, ...Object.keys(config.access ?? {})])
       await this.#index(who, true);
@@ -2573,6 +2587,7 @@ export class RuntimeCell {
       await this.#env.FRAGMENT.getByName(`${config.id}/${id}`).call("purge", []);
     for (const who of [config.owner, ...Object.keys(config.access ?? {})])
       await this.#index(who, false);
+    await this.#takeAddress(false);
     // its archives in the store are no longer used by it (statewalker-root#980)
     await this.#releaseAll(config.owner, [
       ...Object.entries(config.resolved ?? {}).flatMap(([f, r]) => archivesOf(f, r)),
@@ -2581,6 +2596,8 @@ export class RuntimeCell {
     ]);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
+    // a runtime made anew here records its instances again
+    for (const id of Object.keys(this.links)) delete this.links[id];
     this.#jobIndex = undefined;
     this.#deactivate(this.#active);
     this.#active = undefined;
@@ -2677,6 +2694,7 @@ export class RuntimeCell {
         );
       }
     await this.#index(owner, true);
+    await this.#takeAddress(true);
     this.kv.put("indexed", true);
     return config;
   }
@@ -2758,8 +2776,10 @@ export class RuntimeCell {
    * Asked of `arrivalsOf` its address, of a person `entry` let bring it. */
   async canTake(parts: RuntimeParts): Promise<TakeAnswer> {
     const profile = this.#env.PROFILE.getByName(parts.owner);
-    const [runtimes, mounts] = await Promise.all([
+    const under = parts.id.split("/")[0] ?? "";
+    const [runtimes, addresses, mounts] = await Promise.all([
       profile.call("runtimes", []),
+      this.#env.PROFILE.getByName(under).call("addresses", []),
       profile.call("getSetting", [USER_MOUNTS]),
     ]);
     const store = this.#store();
@@ -2768,7 +2788,7 @@ export class RuntimeCell {
       if (archive && (await store?.call("get", [parts.owner, id, archive, []])))
         archives.add(`${id}@${archive}`);
     const reasons = reasonsNot(parts, {
-      runtimes,
+      runtimes: [...runtimes, ...addresses],
       mounts: new Set(((mounts ?? []) as MountDeclaration[]).map((m) => m.name)),
       archives,
       catalog: this.#catalog,
