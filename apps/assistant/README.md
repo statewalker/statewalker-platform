@@ -1,7 +1,7 @@
 # Assistant
 
 A personal assistant: a todo list, a tally, and a chat with an agent that can read and change
-them. The agent runs each command under the user's Allow/Ask/Block policy and calls the model
+them. The agent runs each command under the user's Allow/Review/Ask/Block policy and calls the model
 provider the user configured, with the key kept in the user's vault.
 
 ## Provides

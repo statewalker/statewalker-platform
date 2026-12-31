@@ -3,6 +3,7 @@
 // drag and drop, the page's breakpoints, a value to copy.
 
 export { makeInvite, mayInvite } from "../connection/index.js";
+export { Chart } from "./chart.js";
 export { useInColumn } from "./column.js";
 export { pageRegistry } from "./components.js";
 export { CopyValue, type CopyValueProps } from "./copy-value.js";

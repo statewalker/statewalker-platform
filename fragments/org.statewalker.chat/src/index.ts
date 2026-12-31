@@ -78,7 +78,10 @@ export default defineFragment({
   title: "Chat",
   settings: { [UNDER_PAGES]: false },
   requires: [L10n, Views, RunTurn, StopTurn],
-  client: { source: "../client/client.tsx", components: ["ChatSession", "ChatSessions"] },
+  client: {
+    source: "../client/client.tsx",
+    components: ["ChatSession", "ChatSessions", "ChatReviews"],
+  },
   contributes: [
     // each member's sessions, as the caller
     adapter(
@@ -94,6 +97,7 @@ export default defineFragment({
         "events",
         "append",
         "adopt",
+        "turned",
       ),
     ),
     // how the agent shows a view among its words: in this fragment's sessions, which draw them

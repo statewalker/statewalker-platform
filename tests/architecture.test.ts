@@ -184,8 +184,8 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
       : "";
     const errors: string[] = [];
     for (const [subpath, entry] of Object.entries<unknown>(pkg.exports ?? {})) {
-      // A stylesheet, or a JSON Schema, is exported as its path.
-      if (typeof entry === "string" && /\.(css|schema\.json)$/.test(entry)) {
+      // A stylesheet, a JSON Schema or a WASM module is exported as its path.
+      if (typeof entry === "string" && /\.(css|schema\.json|wasm)$/.test(entry)) {
         if (!existsSync(join(ROOT, m.dir, entry))) errors.push(`${subpath}: ${entry} is missing`);
         continue;
       }

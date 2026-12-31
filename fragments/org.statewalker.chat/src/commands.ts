@@ -18,12 +18,16 @@ import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import {
   answerOf,
   argsOf,
+  DecideCalls,
+  Drafts,
   FirstQuestions,
   RunTurn,
   type SessionEvent,
   StopTurn,
   stepsOf,
   Transcripts,
+  UndoRun,
+  WaitingCalls,
 } from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
@@ -46,18 +50,23 @@ import {
   OpenSession,
   PageChat,
   pageChatView,
+  REVIEWS_TYPE,
   RenameSession,
   RestOn,
+  ReviewChanges,
+  reviewsView,
   SESSION_TYPE,
   SESSIONS_TYPE,
   SendMessage,
   SessionHistory,
   ShowAnswer,
+  ShowReviews,
   ShowSessions,
   StartChat,
   StopSession,
   sessionsView,
   sessionView,
+  UndoTurn,
 } from "./api.js";
 import { ANSWERS, filesNamed, pageName, pageOfAnswer, titleOf } from "./keep.js";
 import { entriesOf, matching, type NamedFile } from "./mentions.js";
@@ -81,7 +90,7 @@ export const threadOf = (id: string) => `${ID}/${id}`;
 
 /** The thread a session's turns run in. The one that took over the assistant's conversation goes on
  * in the member's own session there, so the agent remembers what was said. */
-const inThread = ({ id, own }: ChatSession): { thread?: string } =>
+export const inThread = ({ id, own }: ChatSession): { thread?: string } =>
   own ? {} : { thread: threadOf(id) };
 
 /** Takes over, as one of `user`'s chats, what was said in their own session of the assistant (its
@@ -160,6 +169,8 @@ type OnOne =
   | typeof StopSession
   | typeof SessionHistory
   | typeof KeepAnswer
+  | typeof UndoTurn
+  | typeof ReviewChanges
   | typeof RenameSession
   | typeof RestOn
   | typeof DeleteSession
@@ -407,6 +418,47 @@ export const commands = () => [
       if (there?.text === page.text) return { uri };
     }
   }),
+  command(UndoTurn, async (ctx, { id, mark, over, leave }) => {
+    await theirs(ctx, UndoTurn, id);
+    const chats = ctx.get(Chats);
+    const user = whose(ctx);
+    const events = await chats.events(user, id);
+    const changes = events.find((e) => e.changes?.mark === mark)?.changes;
+    if (!changes) return fail(UndoTurn, "no-changes", {});
+    const { since, undone } = await ctx.runtime.run(UndoRun, {
+      by: changes.by,
+      mark,
+      ...(over ? { over } : {}),
+      ...(leave ? { leave } : {}),
+    });
+    if (undone) await chats.turned(user, id, mark, undone);
+    return since ? { since } : {};
+  }),
+  command(ReviewChanges, async (ctx, { id, ids, uris, accept, over, shown }) => {
+    const session = await theirs(ctx, ReviewChanges, id);
+    const { since, changes } = await ctx.runtime.run(DecideCalls, {
+      ids,
+      accept,
+      ...(uris.length
+        ? {
+            files: {
+              thread: inThread(session).thread ?? "",
+              uris,
+              ...(over ? { over } : {}),
+              ...(shown === undefined ? {} : { shown }),
+            },
+          }
+        : {}),
+    });
+    // a line of the conversation that says nothing: what was changed, and its Undo
+    if (changes) {
+      const at = Date.now();
+      await ctx
+        .get(Chats)
+        .append(whose(ctx), id, [{ role: "tool", text: "", at, changes }], "", at);
+    }
+    return since ? { since } : {};
+  }),
   command(RenameSession, async (ctx, { id, title }) => {
     await theirs(ctx, RenameSession, id);
     if (!title.trim()) return fail(RenameSession, "no-title", {});
@@ -418,6 +470,9 @@ export const commands = () => [
     // its harness session is forgotten (it stays in the harness, as the assistant's do)
     if (ctx.workspace.registry.has(Agents.id))
       await ctx.get(Agents).clear(whose(ctx), inThread(session).thread);
+    // what its agent wanted to change goes with it
+    await ctx.get(WaitingCalls).dropCalls(whose(ctx), inThread(session).thread ?? "");
+    await ctx.get(Drafts).dropDraft(whose(ctx), inThread(session).thread ?? "");
     ctx.get(Views).close(sessionView(whose(ctx), id));
     return { ok: true as const };
   }),
@@ -464,6 +519,17 @@ export const commands = () => [
     );
     return { shown: !!shown };
   }),
+  command(
+    ShowReviews,
+    async (ctx) => ({
+      surfaceId: await ctx.get(Views).open({
+        id: reviewsView(whose(ctx)),
+        type: REVIEWS_TYPE,
+        params: { user: whose(ctx) },
+      }),
+    }),
+    { menu: { menu: "view", group: "assistant", order: 2, icon: "shield-check" } },
+  ),
   command(
     ShowSessions,
     async (ctx) => ({

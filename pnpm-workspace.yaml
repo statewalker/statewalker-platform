@@ -96,6 +96,7 @@ catalog:
   # The editors' fragments (CodeMirror, Portable Text, Markdown).
   "@codemirror/commands": ^6.11.1
   "@codemirror/lang-markdown": ^6.5.2
+  "@codemirror/lang-sql": ^6.10.0
   "@codemirror/state": ^6.7.6
   "@codemirror/view": ^6.43.15
   "@codemirror/lang-css": ^6.3.1
@@ -203,7 +204,7 @@ catalog:
   # The agent harness (statewalker/statewalker-root#926, #940): statewalker-ai's Durable Objects,
   # bound in the application's Worker by system.agents, with the scripted model for its tests. Flue
   # and pi-ai are pinned as statewalker-ai pins them (ai-flue, ai-environment).
-  "@statewalker/ai-host-do": ^0.9.0
+  "@statewalker/ai-host-do": ^0.10.0
   "@statewalker/ai-environment": ^0.6.0
   "@flue/runtime": 2.3.0
   "@earendil-works/pi-ai": ~1.4.0
@@ -231,6 +232,10 @@ catalog:
   # Versioned documents (statewalker/statewalker-root#863): ZIP archives (.docx, .odt) taken apart
   # into their parts and put back together, on every host (Node, workerd, the browser).
   fflate: ^0.8.2
+  fzstd: ^0.1.1
+  # Data files queried with SQL (fragments/org.statewalker.sql-tables): DuckDB as WebAssembly. One version
+  # exactly: its extensions are built for the DuckDB in it (that package's scripts/engine.ts).
+  "@duckdb/duckdb-wasm": 1.33.1-dev119.0
   # its tests: a mesh peer's smart HTTP over a webrun duplex
   "@statewalker/webrun-http-streams": ^0.8.2
   "playwright-core": 1.63.0
@@ -244,6 +249,8 @@ catalog:
   "@statewalker/webrun-builder": ^0.5.1
   "@statewalker/webrun-bundler": ^0.4.2
   "@statewalker/webrun-modules": ^0.5.2
+  # Tailwind compiled with the classes a page uses, on every host (build-modules).
+  "@statewalker/webrun-tailwind": ^0.5.2
   "esbuild-wasm": ^0.28.2
   # CellB's Node half (`@statewalker/cellb/node`) loads it, an optional peer: core.host.node and the
   # devkit declare it, so a clean install has it.

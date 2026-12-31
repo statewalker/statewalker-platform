@@ -22,6 +22,7 @@ import {
   ChooseCommands,
   ReadSkill,
   Send,
+  UndoRun,
 } from "@statewalker/fragment.assistant/api";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { ID as NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api";
@@ -180,8 +181,16 @@ test.each(HOSTS)(
       expect(written.at(-1)).toMatch(/^agent: RESULT: /);
       expect((await run(ReadFile, { uri: GREET })).text).toBe(agentText);
       const { checkpoints } = await run(ListCheckpoints, { project: MOUNT });
-      expect(checkpoints).toHaveLength(before + 1);
-      expect(checkpoints[0].message).toMatch(/Before an agent run/);
+      expect(checkpoints).toHaveLength(before + 2);
+      expect(checkpoints[0].message).toMatch(/After an agent run/);
+      expect(checkpoints[1].message).toMatch(/Before an agent run/);
+      // the turn says what it changed, to undo, and to undo that
+      const { by, mark, files } = events.at(-1).changes;
+      expect(files).toEqual([GREET]);
+      const { undone } = await run(UndoRun, { by, mark });
+      expect((await run(ReadFile, { uri: GREET })).text).toBe(FILES["src/greet.ts"]);
+      await run(UndoRun, { by, mark: undone.mark });
+      expect((await run(ReadFile, { uri: GREET })).text).toBe(agentText);
       // shown as the command it ran
       expect(events.find((e: Json) => e.tool?.command)?.tool.command).toBe(WriteFile.id);
 

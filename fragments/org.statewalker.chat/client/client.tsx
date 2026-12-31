@@ -3,6 +3,7 @@
 // object's whole data model with the shadcn kit. ChatSession: a session's events (the user's, the
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
+import { shownPath } from "@statewalker/core.sdk";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import {
   DRAG_TYPE,
@@ -46,15 +47,29 @@ import {
   answerOf,
   argsOf,
   denied,
+  type RunChanges,
   type SessionStep,
+  ShowRunChange,
   stepsOf,
+  type WaitingCall,
+  type WaitingFile,
+  waits,
 } from "@statewalker/fragment.assistant/api";
 import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
 import { NewNote } from "@statewalker/fragment.notes/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { Fragment, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
+  CHAT_REVIEWS,
   CHAT_SESSION,
   CHAT_SESSIONS,
   DRAFT,
@@ -63,25 +78,31 @@ import {
   KeepAnswer,
   NameFiles,
   type Rests as OnThese,
+  type ReviewedChange,
+  type ReviewGroup,
   SESSION_VIEW_PREFIX,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
   ShowAnswer,
+  ShowReviews,
   StopSession,
   sessionView,
+  UndoTurn,
   type Unsent,
 } from "../src/api.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
 import { Rests } from "./rests.js";
+import { Review, Reviews } from "./review.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
 let page: ClientContext | undefined;
 
 type Labels = Record<string, string>;
 
-/** A session of the list; `fresh`: nothing was said in it yet. */
-type ListedSession = Session & { fresh?: boolean };
+/** A session of the list; `fresh`: nobody used it yet; `waiting`: how many changes wait for review
+ * there. */
+type ListedSession = Session & { fresh?: boolean; waiting?: number };
 
 /** A tool call's event (`<command> <json arguments>`), split. */
 const toolCall = (text: string) => {
@@ -162,6 +183,11 @@ function ToolCall({
         {answer?.tool?.ok === false && (
           <Badge variant={denied(step) ? "outline" : "destructive"} className="shrink-0">
             {denied(step) ? labels.refused : labels.failed}
+          </Badge>
+        )}
+        {waits(step) && (
+          <Badge variant="outline" className="shrink-0">
+            {labels.forReview}
           </Badge>
         )}
       </CollapsibleTrigger>
@@ -300,6 +326,127 @@ function Message({
   );
 }
 
+/** The files a turn changed: how many, which ones (each opens its change), and Undo. Undone, the way
+ * back. */
+function Changed({
+  changes,
+  labels,
+  session,
+  disabled,
+}: {
+  changes: RunChanges;
+  labels: Labels;
+  session: string;
+  /** A turn is running, and may be writing. */
+  disabled: boolean;
+}) {
+  const { by, mark, count, files, undone } = changes;
+  const [open, setOpen] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [since, setSince] = useState<string[]>([]);
+  const [failed, setFailed] = useState("");
+  const list = useId();
+  // another change of the same turn: what was asked about the last one is over
+  useEffect(() => setSince([]), [mark]);
+  const undo = (answer: { over?: string[]; leave?: string[] } = {}) => {
+    setWorking(true);
+    setFailed("");
+    Promise.resolve(page?.run(UndoTurn.id, { id: session, mark, ...answer }))
+      .then((done) => setSince((done as { since?: string[] } | undefined)?.since ?? []))
+      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)))
+      .finally(() => setWorking(false));
+  };
+  const show = (uri: string) => {
+    setFailed("");
+    Promise.resolve(page?.run(ShowRunChange.id, { by, mark, uri }))
+      // where nothing compares two versions, the file as it is now
+      .catch(() => openFile(uri))
+      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
+  };
+  const say = (label: string | undefined, n: number) => label?.replace("{count}", String(n));
+  return (
+    <div className="flex flex-col gap-1 self-stretch px-1 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-1">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ms-2"
+          aria-expanded={open}
+          aria-controls={open ? list : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? "chevron-down" : "chevron-right"} plain />
+          {say(undone ? labels.undone : labels.changed, count)}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled || working || since.length > 0}
+          onClick={() => undo()}
+        >
+          <Icon name={undone ? "redo-2" : "undo-2"} plain />
+          {undone ? labels.redo : labels.undo}
+        </Button>
+      </div>
+      {open && (
+        <div id={list}>
+          <ul>
+            {files.map((uri) => (
+              <li key={uri}>
+                <Button
+                  size="sm"
+                  variant="link"
+                  className="h-auto max-w-full justify-start whitespace-normal break-all py-0.5 text-start"
+                  onClick={() => show(uri)}
+                >
+                  {shownPath(uri)}
+                </Button>
+              </li>
+            ))}
+            {count > files.length && (
+              <li className="px-3">{say(labels.moreFiles, count - files.length)}</li>
+            )}
+          </ul>
+          <p className="px-3 text-xs">{labels.notUndone}</p>
+        </div>
+      )}
+      {since.length > 0 && (
+        <div role="alert" className="flex flex-col items-start gap-2 text-foreground">
+          <p>{labels.since}</p>
+          <ul className="list-disc break-all ps-6">
+            {since.map((uri) => (
+              <li key={uri}>{shownPath(uri)}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || working}
+              onClick={() => undo({ over: since })}
+            >
+              {labels.over}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || working}
+              onClick={() => undo({ leave: since })}
+            >
+              {labels.leave}
+            </Button>
+          </div>
+        </div>
+      )}
+      {failed && (
+        <p role="alert" className="text-destructive">
+          {failed}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** A message of the user's that is not in the conversation (queued, or not answered): why, and
  * what can be done with it. */
 function Waiting({
@@ -412,6 +559,9 @@ export function ChatSession(view: ComponentProps) {
   const streamed = current.map((e) => e.text).join("\n").length;
   const stopped = model.stopped === true;
   const unsent = (model.unsent ?? []) as Unsent[];
+  // what its agent wants to change, until the member said
+  const waiting = (model.waiting ?? []) as WaitingCall[];
+  const waitingFiles = (model.waitingFiles ?? []) as WaitingFile[];
   // nobody would answer here (yet): why, and whether the settings change it
   const silent = model.silent as
     | { why: string; settings: boolean; set?: string }
@@ -487,7 +637,16 @@ export function ChatSession(view: ComponentProps) {
     // the conversation's own area alone: a page it is in stays where its reader is
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
     if (area) area.scrollTop = area.scrollHeight;
-  }, [events.length, busy, streamed, queue.length, unsent.length, lost.length]);
+  }, [
+    events.length,
+    busy,
+    streamed,
+    queue.length,
+    unsent.length,
+    lost.length,
+    waiting.length,
+    waitingFiles.length,
+  ]);
   // what an answer shows comes later than its words: whoever reads the end stays there
   useEffect(() => {
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
@@ -545,10 +704,12 @@ export function ChatSession(view: ComponentProps) {
       setFailed(String((e as Error)?.message ?? e));
     }
   };
+  /** What was accepted for review after an answer: its files alone, no words and no call. */
+  const accepted = ({ role, text, changes }: SessionEvent) => role === "tool" && !text && !!changes;
   // the last words of a turn that ended are its answer
   const isAnswer = (i: number) => {
     const { event } = steps[i] as SessionStep;
-    const next = steps[i + 1]?.event;
+    const next = steps.slice(i + 1).find((step) => !accepted(step.event))?.event;
     return event.role === "agent" && events.includes(event) && (!next || next.role === "user");
   };
   // the next in the queue once the turn ends; one not answered holds the rest back
@@ -649,29 +810,46 @@ export function ChatSession(view: ComponentProps) {
                 {suggestions}
               </div>
             )}
-          {steps.map((step, i) =>
-            step.event.role === "tool" ? (
-              <ToolCall
-                key={step.call ?? `tool-${i}`}
-                step={step}
+          {steps.flatMap((step, i) => {
+            const changes = step.event.changes ?? step.answer?.changes;
+            const drawn =
+              step.event.role === "tool" ? (
+                <ToolCall
+                  key={step.call ?? `tool-${i}`}
+                  step={step}
+                  labels={labels}
+                  chosen={unfolded[step.call ?? `tool-${i}`]}
+                  toggle={(open) => unfold(step.call ?? `tool-${i}`, open)}
+                  view={view}
+                />
+              ) : (
+                <Message
+                  key={`${step.event.at}-${i}`}
+                  event={step.event}
+                  labels={labels}
+                  view={view}
+                  noting={
+                    model.noting === true &&
+                    !!step.event.text.trim() &&
+                    !current.includes(step.event)
+                  }
+                  {...(isAnswer(i) ? { keep: () => void keep(step.event) } : {})}
+                />
+              );
+            if (!changes) return [drawn];
+            return [
+              // what was accepted for review says nothing itself
+              ...(accepted(step.event) ? [] : [drawn]),
+              <Changed
+                // the row stays while its changes are undone and made again
+                key={`changed-${step.event.at}-${i}`}
+                changes={changes}
                 labels={labels}
-                chosen={unfolded[step.call ?? `tool-${i}`]}
-                toggle={(open) => unfold(step.call ?? `tool-${i}`, open)}
-                view={view}
-              />
-            ) : (
-              <Message
-                key={`${step.event.at}-${i}`}
-                event={step.event}
-                labels={labels}
-                view={view}
-                noting={
-                  model.noting === true && !!step.event.text.trim() && !current.includes(step.event)
-                }
-                {...(isAnswer(i) ? { keep: () => void keep(step.event) } : {})}
-              />
-            ),
-          )}
+                session={String(model.session ?? "")}
+                disabled={busy || sending}
+              />,
+            ];
+          })}
           {stopped && !busy && (
             <p className="self-start text-xs text-muted-foreground">{labels.stopped}</p>
           )}
@@ -738,6 +916,15 @@ export function ChatSession(view: ComponentProps) {
         </div>
       </ScrollArea>
       {starts ? null : notice}
+      {page && (
+        <Review
+          session={String(model.session ?? "")}
+          calls={waiting}
+          files={waitingFiles}
+          labels={labels}
+          run={page.run}
+        />
+      )}
       {starts ? null : rests}
       <div className="sw-composer relative flex items-end gap-2">
         {files && (
@@ -844,7 +1031,7 @@ function SessionRow({
   name: boolean;
   /** Whether it is the chat on show. */
   shown: boolean;
-  session: Session;
+  session: ListedSession;
   /** What was said there, where the list is narrowed to a search. */
   passage?: string;
   labels: Labels;
@@ -895,7 +1082,12 @@ function SessionRow({
           "h-auto min-w-0 flex-1 flex-col items-stretch gap-0 whitespace-normal py-1.5 text-start",
           name ? "rounded-row px-2.5 font-normal hover:bg-transparent" : "px-2",
         )}
-        aria-label={session.title}
+        aria-label={[
+          session.title,
+          session.waiting && labels.review?.replace("{count}", String(session.waiting)),
+        ]
+          .filter(Boolean)
+          .join(", ")}
         aria-current={shown || undefined}
         onClick={() => run("open", { id: session.id })}
       >
@@ -903,10 +1095,21 @@ function SessionRow({
           <span dir="auto" className="min-w-0 truncate">
             {session.title}
           </span>
+          {session.waiting ? (
+            <Badge
+              className="ms-auto"
+              title={labels.review?.replace("{count}", String(session.waiting))}
+            >
+              {session.waiting}
+            </Badge>
+          ) : null}
           {name ? null : (
             <time
               dateTime={new Date(session.updated).toISOString()}
-              className="ms-auto shrink-0 text-xs font-normal text-muted-foreground"
+              className={cn(
+                "shrink-0 text-xs font-normal text-muted-foreground",
+                !session.waiting && "ms-auto",
+              )}
             >
               {when(session.updated)}
             </time>
@@ -1015,13 +1218,19 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
   const shown = useListedInFront();
   const own = inColumn ? sessions.filter((s) => !s.fresh) : sessions;
   const listed = found ? own.filter((s) => passages.has(s.id)) : own;
-  if (inColumn && !own.length) return null;
+  if (inColumn && !own.length && !Number(model.waiting)) return null;
   return (
     <div className="flex flex-col gap-2">
       {inColumn ? null : (
         <Button size="sm" variant="outline" onClick={() => run("new")}>
           <Icon name="messages-square" plain />
           {labels.new}
+        </Button>
+      )}
+      {Number(model.waiting) > 0 && (
+        <Button size="sm" variant="secondary" onClick={() => void page?.run(ShowReviews.id, {})}>
+          <Icon name="shield-check" plain />
+          {labels.review?.replace("{count}", String(model.waiting))}
         </Button>
       )}
       {sessions.length === 0 ? (
@@ -1073,9 +1282,23 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** What waits for the member's review in all their chats. */
+export function ChatReviews({ client, surfaceId }: ComponentProps) {
+  const model = useModel(client, surfaceId);
+  return page ? (
+    <Reviews
+      groups={(model.groups ?? []) as ReviewGroup[]}
+      lately={(model.lately ?? []) as ReviewedChange[]}
+      labels={(model.labels ?? {}) as Labels}
+      run={page.run}
+    />
+  ) : null;
+}
+
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(CHAT_SESSION, ChatSession);
   renderer.component?.(CHAT_SESSIONS, ChatSessions);
+  renderer.component?.(CHAT_REVIEWS, ChatReviews);
   // the Sessions view's place: the aside column (its title and icon are its view type's too)
   renderer.surface?.({
     match: (id) => id.startsWith(SESSIONS_VIEW_PREFIX),

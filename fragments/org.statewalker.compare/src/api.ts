@@ -29,8 +29,12 @@ export interface VersionSourceApi {
   /** The id a `Side` names it by: its fragment's. */
   id: string;
   /** The bytes of `uri` in `version`, for whoever asks: undefined when it had no such file. It
-   * refuses what they may not read. */
-  read(uri: string, version: string, asked: AskedBy): Promise<Uint8Array | undefined>;
+   * refuses what they may not read. `agent` names the agent that asks for its member, if one does. */
+  read(
+    uri: string,
+    version: string,
+    asked: AskedBy & { agent?: string },
+  ): Promise<Uint8Array | undefined>;
 }
 export const VersionSource = adapter<VersionSourceApi>("version-source");
 

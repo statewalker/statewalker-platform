@@ -438,6 +438,22 @@ choosing an external agent's commands by tag.
   `POST <prefix>/commands/<command id>` (the body is its arguments), and at its own route when it
   declares `http`. `GET <prefix>/.well-known/openapi.json` lists what the caller may call.
 
+**An agent's calls under a policy.** Each person sets what their agent may do in **File › Settings… ›
+Agent policy**, for reading, writing and administration, and for one command alone. For writing:
+
+| Choice | The agent's call | Choose it when |
+| --- | --- | --- |
+| **Allow**, with **Undo** under the answer | runs at once; Undo puts the files the turn changed back | what changes are files of a project in an application with git, and mistakes are cheap |
+| **Review** | waits in a list, and the agent goes on; its files go to a draft it reads as if written | the changes should be seen before they count: many files, or data others use |
+| **Ask** | stops the turn until the person answers, one question for each call | the call leaves the application (a message, a deployment), or the agent needs its result to go on |
+| **Block** | is refused | the agent has no business there |
+
+Undo takes back files only: a sent message or a changed row of another service stays. So give a
+command whose effect leaves the application the tag `ASK_FIRST` (`@statewalker/fragment.assistant/api`):
+it asks even where writing is allowed, until its person chooses otherwise for that command alone.
+Nothing in the command's code depends on the choice: under Review its handler runs when the person
+accepts, under the rights the agent has at that moment.
+
 **Labels.** An application can have hundreds of commands, so a token may say what it is for, all
 optional: `description` (what it does and when to use it, a sentence or two), `categories` (broad
 names people read: `"Files"`), `tags` (groups in a dot hierarchy: `files.organize` is under

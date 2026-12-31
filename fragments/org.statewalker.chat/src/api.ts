@@ -9,7 +9,13 @@
 // from the id written once.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
-import { EventSchema, type SessionEvent } from "@statewalker/fragment.assistant/api";
+import {
+  EventSchema,
+  type RunChanges,
+  type SessionEvent,
+  type WaitingCall,
+  type WaitingFile,
+} from "@statewalker/fragment.assistant/api";
 
 export type { SessionEvent };
 
@@ -236,6 +242,51 @@ export const KeepAnswer = command("keep-answer", {
     "no-project": s.object({}, { description: "There is no project you may write to" }),
   },
 });
+const Changed = (description: string) => s.optional(s.array(s.string(), { description }));
+/** Puts back the files that a turn of a session changed, and no others; undone already, makes the
+ * changes again. With a file changed since that is in neither `over` nor `leave` nothing is done,
+ * and `since` names it. */
+export const UndoTurn = command("undo-turn", {
+  title: "Undo What an Answer Changed",
+  input: {
+    id: Id,
+    mark: s.string({ description: "The turn's changes: the `mark` of its last event's `changes`" }),
+    over: Changed("Files changed since, to put back all the same: their URIs"),
+    leave: Changed("Files changed since, to leave as they are: their URIs"),
+  },
+  output: s.object({
+    since: Changed("The files changed since, by their URIs: nothing was done"),
+  }),
+  errors: {
+    "not-found": NotFound,
+    "no-changes": s.object({}, { description: "This answer has nothing to undo any more" }),
+  },
+});
+/** Accepts or discards what waits for review in a session (the assistant's `DecideCalls`); what was
+ * accepted joins the session with its Undo, as a turn's changes do. With a file changed since that
+ * is not in `over` nothing is done, and `since` names it. */
+export const ReviewChanges = command("review-changes", {
+  title: "Accept or Discard What Waits in a Chat",
+  // each change is written, or run, with the checks of its own
+  access: "read",
+  input: {
+    id: Id,
+    ids: s.array(s.string(), { description: "The calls, by their ids" }),
+    uris: s.array(s.string(), { description: "The files, by their URIs" }),
+    accept: s.boolean({ description: "Whether they are made; discarded otherwise" }),
+    over: Changed("Files changed since, to write all the same: their URIs"),
+    shown: s.optional(
+      s.number({
+        description:
+          "The latest `at` of the files that were shown: one the agent changed after it is not written",
+      }),
+    ),
+  },
+  output: s.object({
+    since: Changed("The files changed since, by their URIs: nothing was done"),
+  }),
+  errors: { "not-found": NotFound },
+});
 /** Renames a session. */
 export const RenameSession = command("rename", {
   title: "Rename Chat",
@@ -321,6 +372,14 @@ export const ShowSessions = command("sessions", {
   output: Surface,
 });
 
+/** Opens the list of what waits for the caller's review, in all their chats. */
+export const ShowReviews = command("reviews", {
+  title: "Changes to Review",
+  access: "read",
+  output: Surface,
+  keywords: ["review", "accept", "discard", "agent", "waiting", "draft"],
+});
+
 /** A session found, and what was said there. */
 export interface FoundSession {
   id: string;
@@ -355,6 +414,8 @@ export interface ChatsApi {
     title: string,
     now: number,
   ): Promise<ChatSession>;
+  /** The turn whose changes had `mark` has `changes` now; whether a session of theirs had it. */
+  turned(user: string, id: string, mark: string, changes: RunChanges): Promise<boolean>;
 }
 export const Chats = adapter<ChatsApi>("chats");
 
@@ -368,6 +429,29 @@ const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 export const SESSIONS_VIEW_PREFIX = "chat-list-";
 export const sessionsView = (user: string) => `${SESSIONS_VIEW_PREFIX}${part(user)}`;
 export const SESSIONS_TYPE = key("sessions");
+/** The view of all that waits for a member's review. */
+export const reviewsView = (user: string) => `chat-reviews-${part(user)}`;
+export const REVIEWS_TYPE = key("reviews");
+/** What waits in one conversation of the member's. */
+export interface ReviewGroup {
+  /** The chat; "": the conversation is in no chat here. */
+  session: string;
+  thread: string;
+  title: string;
+  calls: WaitingCall[];
+  files: WaitingFile[];
+}
+/** What was decided lately, as it is shown. */
+export interface ReviewedChange {
+  /** The chat it was made in, and its title; "" for none. */
+  session: string;
+  chat: string;
+  /** The command's title; none: a file. */
+  title?: string;
+  about: string;
+  accepted: boolean;
+  at: number;
+}
 /** A session's view: one per session (`params.user`, `params.session`). */
 export const SESSION_TYPE = key("session");
 export const SESSION_VIEW_PREFIX = "chat-session-";
@@ -382,3 +466,4 @@ export const pageChatView = (user: string, uri: string) =>
 /** The client half's components: each draws its view object's whole data model. */
 export const CHAT_SESSION = "ChatSession";
 export const CHAT_SESSIONS = "ChatSessions";
+export const CHAT_REVIEWS = "ChatReviews";
