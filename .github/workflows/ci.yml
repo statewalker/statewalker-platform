@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # tests a branch on demand: the version pull request's and Dependabot's (scripts/ci-tested.mjs)
+  workflow_dispatch:
 
 # A pull request's newer push cancels its older runs: only the latest commit's checks gate a merge,
 # and the runners are shared by every open pull request. A push to main is never cancelled: each
@@ -14,6 +16,8 @@ concurrency:
 
 jobs:
   ci:
+    needs: plan
+    if: needs.plan.outputs.test == 'true'
     uses: statewalker/statewalker-ci/.github/workflows/ci.yml@main
     with:
       # Required root scripts run without --if-present, every package with a tsconfig.json has a
@@ -36,18 +40,32 @@ jobs:
   # run on the platform (statewalker-root#831, #845, #847, #848). apps/platform-model, where they
   # first ran, is one folder per application since statewalker-platform#338: the `apps` job below.
 
-  # Which packages' tests and which host runs go to which job: scripts/ci-jobs.mjs shares them
-  # between jobs of about the same length, and leaves none out (tests/ci-jobs.test.ts).
+  # Whether this run tests (scripts/ci-tested.mjs: not a push to main of files that already passed,
+  # nor the version pull request or Dependabot's until asked), and which packages' tests and host
+  # runs go to which job (scripts/ci-jobs.mjs leaves none out; tests/ci-jobs.test.ts).
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     outputs:
+      test: ${{ steps.tested.outputs.test }}
+      artifact: ${{ steps.tested.outputs.artifact }}
       unit: ${{ steps.plan.outputs.unit }}
       hosts: ${{ steps.plan.outputs.hosts }}
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-tested.mjs
+
       - id: plan
         run: node scripts/ci-jobs.mjs plan
 
@@ -55,6 +73,7 @@ jobs:
   # (tests/) are in the `ci` job.
   unit:
     needs: plan
+    if: needs.plan.outputs.test == 'true'
     name: tests ${{ matrix.job.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -91,6 +110,7 @@ jobs:
   # job, its install and its build, and a failed run does not stop the next.
   hosts:
     needs: plan
+    if: needs.plan.outputs.test == 'true'
     name: ${{ matrix.job.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -147,6 +167,8 @@ jobs:
   # booted on Node; the probe importing a private package or a path outside the published entries
   # must fail (tests/packed/run.ts).
   packed:
+    needs: plan
+    if: needs.plan.outputs.test == 'true'
     name: packed packages
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -171,6 +193,23 @@ jobs:
 
       - name: Build and boot from the tarballs
         run: node tests/packed/run.ts
+
+  # Every check passed on these files: the push to main that has the same ones is not tested again.
+  tested:
+    needs: [plan, ci, unit, hosts, packed]
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.unit.result == 'success' && needs.hosts.result == 'success' && needs.packed.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "$GITHUB_SHA" > tested
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.plan.outputs.artifact }}
+          path: tested
+          overwrite: true
+          retention-days: 14
 
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone
@@ -209,8 +248,12 @@ jobs:
   # breaking line), then opens or updates the "chore: version packages" pull request. Never
   # publishes.
   version:
-    needs: [ci, unit, hosts, packed]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [plan, ci, unit, hosts, packed]
+    # after the checks passed here, or before on the same files (then they are skipped here)
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.plan.result == 'success' && (needs.plan.outputs.test == 'false' ||
+      (needs.ci.result == 'success' && needs.unit.result == 'success' && needs.hosts.result == 'success' && needs.packed.result == 'success')) }}
     runs-on: ubuntu-latest
     concurrency:
       group: release-${{ github.repository }}
@@ -280,7 +323,8 @@ jobs:
   # version is not on npm, and lists those whose version is (for `releases`). No credentials.
   pack:
     needs: version
-    if: needs.version.outputs.pending == 'false'
+    # !cancelled(): the checks may be skipped upstream, which would skip this job too
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.pending == 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -332,7 +376,7 @@ jobs:
   # above with OIDC, tagging each one as a GitHub release.
   publish:
     needs: pack
-    if: needs.pack.outputs.any == 'true'
+    if: ${{ !cancelled() && needs.pack.result == 'success' && needs.pack.outputs.any == 'true' }}
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -446,7 +490,7 @@ jobs:
   # an existing release is left as it is, so a re-run creates no duplicate.
   releases:
     needs: pack
-    if: needs.pack.outputs.on-npm != ''
+    if: ${{ !cancelled() && needs.pack.result == 'success' && needs.pack.outputs.on-npm != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
