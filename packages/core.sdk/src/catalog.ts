@@ -31,34 +31,78 @@ export interface LayoutView {
  * `fonts.stylesheets`) is a URL relative to the page's build, where the application's
  * `web/assets/` is copied (`assets/logo.svg`), or an absolute or `data:` URL.
  */
-export interface Branding {
+export type Branding = BrandLook &
+  (
+    | {
+        /** Its colour (any CSS colour), on what is chosen, on the main buttons and on the focus:
+         * the mark before the title when there is no logo, and `--sw-brand-accent` on the page. */
+        accent: string;
+        /** The named style it stands on; none: the platform's own look. */
+        style?: StyleName;
+      }
+    // a style has an accent of its own
+    | { accent?: string; style: StyleName }
+  );
+
+/** The named styles an application's look may start from: colours for light and dark, fonts and
+ * shapes that go together (core.shell.browser `./styles`). The brand's own `accent`, `tokens`,
+ * `fonts` and `shape` win over the style's, one by one. */
+export type StyleName = (typeof STYLE_NAMES)[number];
+export const STYLE_NAMES = ["paper", "mono", "ember", "aurora"] as const;
+
+/** What a brand gives beside its accent and its style. */
+export interface BrandLook {
   /** The application's name, in the header and the tab's title. */
   title: string;
-  /** Its colour (any CSS colour): the mark before the title when there is no logo, and
-   * `--sw-brand-accent` on the page. */
-  accent: string;
   /** Its logo, before the title: one file, or one per theme. */
   logo?: string | { light: string; dark: string };
   /** The tab's icon. */
   favicon?: string;
   /** shadcn/ui tokens by name, without the dashes (`primary`, `sidebar`, `radius`), each a CSS
    * value: `light` in the light theme, `dark` in the dark one, each winning over the page's own in
-   * its theme. A token given for one theme only keeps the page's own value in the other. */
+   * its theme. A token given for one theme only keeps the page's own value in the other. A
+   * `sidebar` given with its `sidebar-foreground` makes the bars' other colours (hover, muted
+   * text, lines) from the two, so bars may be dark beside white documents. */
   tokens?: { light: BrandTokens; dark: BrandTokens };
   fonts?: BrandFonts;
+  /** The shapes of what the page draws; one that is left out stays the style's, or the page's. */
+  shape?: BrandShape;
   /** Whether the header shows the runtime's id (default true): a branded application may hide it
    * (statewalker/statewalker-root#917). */
   runtimeBadge?: boolean;
 }
 
+/** The shapes of the page, each a CSS value. */
+export interface BrandShape {
+  /** The corners of buttons (`6px`, `999px`). */
+  control?: string;
+  /** The corners of a row in a list or a tree, and of an icon in the bar. */
+  row?: string;
+  /** The corners of the box a chat message is written in. Given, the box holds its buttons too. */
+  composer?: string;
+  /** The corners of the person's own messages in a chat. */
+  message?: string;
+  /** The corners of the names of open files. Given, they are rounded labels without edges. */
+  tab?: string;
+  /** The corners of the documents' area. Given, it is a sheet on the page's `ground` (a token),
+   * and the bars are drawn on the ground itself. */
+  sheet?: string;
+  /** How wide the lines of icons are, in their grid of 24 (`1.5`). */
+  iconStroke?: string;
+  /** How wide a conversation grows (`46rem`). */
+  textWidth?: string;
+}
+
 /** shadcn/ui token name (`primary`, `sidebar-foreground`) -> CSS value (`oklch(0.5 0.1 180)`). */
 export type BrandTokens = Record<string, string>;
 
-/** A brand's fonts: the families as CSS `font-family` lists (`--font-sans`, `--font-mono`), and
- * the stylesheets that load them (their `@font-face` rules), relative to the page's build. */
+/** A brand's fonts: the families as CSS `font-family` lists (`--font-sans`, `--font-mono`,
+ * `--font-heading` for the titles in a text, `--font-prose` for the text itself), and the stylesheets that load them (their `@font-face` rules), relative to the page's build. */
 export interface BrandFonts {
   sans?: string;
   mono?: string;
+  heading?: string;
+  prose?: string;
   stylesheets?: string[];
 }
 

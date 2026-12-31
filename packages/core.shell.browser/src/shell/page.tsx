@@ -1089,7 +1089,7 @@ function Dock({
       ) : (
         <span className="w-11 shrink-0" />
       )}
-      <div ref={dock} dir="ltr" className="isolate min-w-0 flex-1">
+      <div ref={dock} dir="ltr" className="sw-sheet isolate min-w-0 flex-1">
         <TabMenu.Provider value={openMenu}>
           <DockBack.Provider value={dockBack}>
             <DockviewReact
@@ -1434,7 +1434,7 @@ function Stack({
       <main className="relative flex min-h-0 flex-1 flex-col">
         {row.length ? (
           <nav
-            className="flex shrink-0 gap-1 overflow-x-auto border-b bg-sidebar px-1 py-0.5 [scrollbar-width:none]"
+            className="sw-bar flex shrink-0 gap-1 overflow-x-auto border-b px-1 py-0.5 [scrollbar-width:none]"
             aria-label={t("views", "Views")}
           >
             {files.length ? (
@@ -1448,7 +1448,7 @@ function Stack({
                   // whole in the row, however many there are
                   ref={id === active ? whole : undefined}
                   className={cn(
-                    "flex shrink-0 items-center rounded-md",
+                    "flex shrink-0 items-center rounded-control",
                     id === active && "bg-background shadow-xs",
                   )}
                 >
@@ -1585,7 +1585,7 @@ function SideButton({ side, className }: { side: Side; className?: string }) {
 
 function Header({ children }: { children: React.ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5 max-md:flex-nowrap max-md:py-0">
+    <header className="sw-bar flex flex-wrap items-center gap-2 border-b px-3 py-1.5 max-md:flex-nowrap max-md:py-0">
       <SideButton side="start" className="-ms-1.5" />
       <BrandMark brand={BRAND} />
       {children}
@@ -1756,7 +1756,7 @@ function Workspace({ client, registry }: AppProps) {
         {/* fixed and clipped: the dock rounds its size to whole pixels, so at a fractional scale it
             is a fraction larger than the window. In the document's flow that gave the page a
             scrollbar, which resized the dock, which took the scrollbar away, without end. */}
-        <div className="fixed inset-0 flex flex-col overflow-hidden">
+        <div className="sw-page fixed inset-0 flex flex-col overflow-hidden">
           <Header>
             {mirror && client.surface(WORKBENCH) ? (
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />

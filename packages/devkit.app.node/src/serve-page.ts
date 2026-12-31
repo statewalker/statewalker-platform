@@ -25,6 +25,7 @@ const TYPES: Record<string, string> = {
   css: "text/css",
   png: "image/png",
   svg: "image/svg+xml",
+  woff2: "font/woff2",
 };
 
 /** Paths the host's `fetch` answers. */

@@ -55,6 +55,23 @@
   --sidebar-accent: var(--selected);
   --sidebar-accent-foreground: oklch(0.205 0.008 262);
   --sidebar-border: oklch(0.9 0.006 262);
+  /* the message a person sends in a chat */
+  --message: var(--primary);
+  --message-foreground: var(--primary-foreground);
+  --message-border: transparent;
+  /* What is drawn on the bars has the bars' own colours, the documents' unless a brand gives
+     others: `sw-bar` below puts them in the place of the page's. */
+  --sidebar-muted-foreground: var(--muted-foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-hover: var(--accent);
+  --sidebar-hover-foreground: var(--accent-foreground);
+  --sidebar-raised: var(--background);
+  --sidebar-muted: var(--muted);
+  --sidebar-input: var(--input);
+  --sidebar-destructive: var(--destructive);
+  /* what the names of the open files stand on */
+  --tabs: var(--sidebar);
   /* a chart's series, in this order, which keeps neighbours apart for the colour-blind too: a
      theme that changes one checks them all again */
   --chart-1: #257de0;
@@ -113,6 +130,90 @@
   }
 }
 
+/* A bar of the page, and a view that stands on the bars' ground: what is drawn there takes the bars'
+   colours, whatever its classes name (`text-foreground`, `hover:bg-accent`). */
+.sw-bar,
+.dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) {
+  --foreground: var(--sidebar-foreground);
+  --muted-foreground: var(--sidebar-muted-foreground);
+  --primary: var(--sidebar-primary);
+  --primary-foreground: var(--sidebar-primary-foreground);
+  --selected: var(--sidebar-accent);
+  --accent: var(--sidebar-hover);
+  --accent-foreground: var(--sidebar-hover-foreground);
+  --muted: var(--sidebar-muted);
+  --border: var(--sidebar-border);
+  --input: var(--sidebar-input);
+  --destructive: var(--sidebar-destructive);
+  color: var(--foreground);
+}
+.sw-bar {
+  --background: var(--sidebar-raised);
+  background-color: var(--sidebar);
+}
+
+/* What a brand's shapes draw another way (`data-sw-shape` on the root element, brand.tsx). The
+   corners of buttons, rows and messages are the theme's `rounded-control`, `-row`, `-message`. */
+@layer base {
+  svg[data-icon] {
+    stroke-width: var(--sw-icon-stroke, 1.75);
+  }
+}
+/* the documents are a sheet on the page's ground, the bars are drawn on the ground itself */
+[data-sw-shape~="sheet"] .sw-page {
+  background: var(--ground, var(--sidebar));
+}
+[data-sw-shape~="sheet"] .sw-page .sw-bar {
+  background: transparent;
+  border-color: transparent;
+}
+[data-sw-shape~="sheet"] .sw-sheet {
+  margin-inline-end: 0.5rem;
+  border-radius: var(--sw-sheet-radius);
+  overflow: hidden;
+  background: var(--background);
+  box-shadow: 0 1px 3px rgb(30 60 120 / 0.12);
+}
+/* the names of the open files: rounded labels without edges */
+[data-sw-shape~="tab"] .dockview-theme-shadcn [data-place="main"] .dv-tab.dv-tab {
+  margin: 4px 2px;
+  height: calc(100% - 8px);
+  border-radius: var(--sw-tab-radius);
+  box-shadow: none;
+}
+[data-sw-shape~="tab"] .dockview-theme-shadcn [data-place="main"] {
+  --dv-activegroup-visiblepanel-tab-background-color: var(--selected);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--muted);
+}
+/* a conversation, no wider than a text is read, over the ground a style may give it */
+[data-sw-shape~="textWidth"] .sw-chat {
+  width: 100%;
+  max-width: var(--sw-text-width);
+  margin-inline: auto;
+}
+[data-panel]:has(> * .sw-chat:not([data-in-slot] *)) {
+  background: var(--canvas, none);
+}
+/* the box a message is written in, its buttons inside */
+[data-sw-shape~="composer"] .sw-composer {
+  align-items: center;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border: 1px solid var(--input);
+  border-radius: var(--sw-composer-radius);
+  background: var(--card);
+  box-shadow: var(--composer-shadow, none);
+}
+[data-sw-shape~="composer"] .sw-composer:focus-within {
+  border-color: var(--ring);
+}
+[data-sw-shape~="composer"] .sw-composer textarea {
+  min-height: 2.25rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 /* DockView, themed by the shadcn tokens: pass `theme={{ name: "shadcn", className:
    "dockview-theme-shadcn" }}`. Every color is a token, so .dark switches it too. */
 .dockview-theme-shadcn {
@@ -120,7 +221,7 @@
   --dv-paneview-active-outline-color: var(--ring);
   --dv-tabs-and-actions-container-font-size: 0.8125rem;
   --dv-tabs-and-actions-container-height: 2.125rem;
-  --dv-tabs-and-actions-container-background-color: var(--sidebar);
+  --dv-tabs-and-actions-container-background-color: var(--tabs);
   --dv-group-view-background-color: var(--background);
   --dv-activegroup-visiblepanel-tab-background-color: var(--background);
   --dv-activegroup-hiddenpanel-tab-background-color: transparent;
@@ -228,6 +329,13 @@ button.h-7.justify-start {
 .dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) {
   --background: var(--sidebar);
   --dv-group-view-background-color: var(--sidebar);
+  --dv-tabs-and-actions-container-background-color: var(--sidebar);
+  /* made again of the bars' colours: the dock's own are made of the page's */
+  --dv-activegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-separator-border: var(--border);
+  --dv-icon-hover-background-color: var(--accent);
 }
 .dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) [data-panel] {
   padding: 0.5rem;
@@ -280,6 +388,7 @@ button.h-7.justify-start {
  * fragments/markdown/client/index.css. */
 .sw-markdown {
   color: var(--foreground);
+  font-family: var(--font-prose, inherit);
   font-size: 15px;
   line-height: 1.65;
   overflow-wrap: break-word;
@@ -292,6 +401,9 @@ button.h-7.justify-start {
   margin-bottom: 1em;
 }
 /* A view shown in the text is not dressed as the text (`data-in-slot`). */
+.sw-markdown [data-in-slot] {
+  font-family: var(--font-sans);
+}
 @scope (.sw-markdown) to ([data-in-slot]) {
   :scope h1,
   :scope h2,
@@ -299,6 +411,7 @@ button.h-7.justify-start {
   :scope h4,
   :scope h5,
   :scope h6 {
+    font-family: var(--font-heading, inherit);
     font-weight: 700;
     line-height: 1.25;
     margin: 1.6em 0 0.6em;
@@ -423,6 +536,7 @@ button.h-7.justify-start {
   :scope h4,
   :scope h5,
   :scope h6 {
+    font-family: var(--font-heading, inherit);
     font-weight: 700;
     line-height: 1.25;
     margin: 1.4em 0 0.5em;

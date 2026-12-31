@@ -759,7 +759,7 @@ export function StatusBar({
     </Button>
   );
   return (
-    <footer className="flex items-center gap-1 border-t bg-sidebar px-2 py-0.5">
+    <footer className="sw-bar flex items-center gap-1 border-t px-2 py-0.5">
       {shown.filter((i) => i.align !== "end").map(button)}
       <span className="ms-auto flex items-center gap-1">
         {said.map((entry, i) => (
