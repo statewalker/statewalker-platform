@@ -19,8 +19,8 @@ panels, dialogs, notifications and settings. A folder holds only:
   runs its part of the cross-host scenario on node, workerd, cloudflare, cellb, bun or browser, and
   `serve` its page for a person), with its part of the scenario beside them;
 - its tests (`tests/`) and its views' screenshots (`tests/screenshots/`, `node scripts/run.ts
-  screenshots`), and its part of the cross-host scenario, one CI job per host it supports
-  (the `apps` matrix of `.github/workflows/ci.yml`);
+  screenshots`), and its part of the cross-host scenario, a run in CI on each host it supports
+  (`scripts/ci-hosts.mjs`);
 - its `README.md`, which follows the module template, [docs/module-readme.md](../docs/module-readme.md):
   what the application is for, then Provides, Requires, Use, Test and Layer. `pnpm run docs`
   writes its fragments, initial layout, setting defaults, hosts and layer from the code.
