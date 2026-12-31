@@ -3,6 +3,7 @@
 // Markdown becomes a formula. A text without tables is a sheet of its lines.
 
 import type { ContentBlock } from "@statewalker/system.files/api";
+import { letters } from "../excel/formula.js";
 import { escaped } from "../word/tree.js";
 import { NewFile, OFFICE } from "./package.js";
 import { blocksOf, headingOf, insideOf, Left, linksOf, tableOf, widthOf, wordsOf } from "./text.js";
@@ -52,14 +53,6 @@ interface Sheet {
   name: string;
   rows: Value[][];
   heads: number;
-}
-
-/** "B" for 1. */
-function letters(column: number): string {
-  let name = "";
-  for (let n = column + 1; n > 0; n = Math.floor((n - 1) / 26))
-    name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
-  return name;
 }
 
 /** `text` cut to `most` letters, with no half of a letter at the end. */

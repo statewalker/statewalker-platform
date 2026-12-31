@@ -466,14 +466,18 @@ export async function scenario({
   const editors = (await run(EditorsFor, { uri: README })).editors;
   show("editors for readme.md", editors);
   // each editor is declared by its own fragment, with the name people know it by
-  assert.deepEqual(editors[0], {
-    id: "org.statewalker.markdown/editor",
-    name: "Markdown Editor (source and preview)",
-    source: "org.statewalker.markdown",
-    default: false,
-  });
-  // the application's setting: its notes open as rich text
-  assert.equal(editors.find((e: Json) => e.default)?.id, "org.statewalker.portable-text/editor");
+  assert.deepEqual(
+    editors.slice(0, 2).map(({ name, ...e }: Json) => [e.id, name, e.source, e.default]),
+    [
+      ["org.statewalker.portable-text/editor", "Rich Text", "org.statewalker.portable-text", true],
+      [
+        "org.statewalker.markdown/editor",
+        "Markdown Editor (source and preview)",
+        "org.statewalker.markdown",
+        false,
+      ],
+    ],
+  );
   await run(OpenWith, { uri: README, editor: "system.files/text-editor" });
   const PLAIN = `${ED}#system.files/text-editor`;
   await agent.until(() => agent.model(PLAIN)?.title);

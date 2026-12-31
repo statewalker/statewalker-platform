@@ -33,4 +33,11 @@ if (page && window.parent !== window) {
       page,
     ),
   ).observe(document.body);
+  document.addEventListener("click", (event) => {
+    const own =
+      "a, button, input, select, textarea, label, summary, video, audio, [contenteditable]";
+    if (!event.isTrusted || !getSelection()?.isCollapsed) return;
+    if (event.target instanceof Element && event.target.closest(own)) return;
+    notePage().postMessage({ type: "pressed" }, page);
+  });
 }

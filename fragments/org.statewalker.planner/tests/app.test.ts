@@ -50,11 +50,10 @@ const plannerApp = () =>
 const joined = async (app: Awaited<ReturnType<typeof plannerApp>>) =>
   JSON.stringify((await app.run(Plugins)).plugins);
 
-test("the planner's instructions, skill and agent join a session, and leave with the fragment", async () => {
+test("the planner's skill joins a session, and leaves with the fragment", async () => {
   const app = await plannerApp();
   const plugins = await joined(app);
   expect(plugins).toContain("day-plan");
-  expect(plugins).toContain("organizer");
   await app.call("remove", ID);
   expect(await joined(app)).not.toContain("day-plan");
   await app.call("install", ID);

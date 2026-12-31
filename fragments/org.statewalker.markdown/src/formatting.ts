@@ -207,7 +207,7 @@ const FORMATS: readonly Format[] = [
     icon: "table",
     group: "insert",
     menu: "insert",
-    act: block(`| ${HERE} |  |\n| --- | --- |\n|  |  |`),
+    act: block(`| ${HERE} |  |\n| --- | --- |\n|  |  |\n|  |  |`),
   },
   {
     id: "picture",
@@ -241,6 +241,24 @@ const FORMATS: readonly Format[] = [
     menu: "insert",
     act: block(`---\n${HERE}`),
   },
+  // the special blocks, as GitHub names them
+  ...(
+    [
+      ["note", "Note", "info"],
+      ["tip", "Tip", "check"],
+      ["important", "Important", "message-square"],
+      ["warning", "Warning", "alert"],
+      ["caution", "Caution", "octagon-x"],
+    ] as const
+  ).map(([id, title, icon]) => ({
+    id,
+    title,
+    // the toolbox has room for one: the others are in the menu
+    ...(id === "note" ? { icon } : {}),
+    group: "insert",
+    menu: "insert",
+    act: block(`> [!${id.toUpperCase()}]\n> ${HERE}`),
+  })),
 ];
 
 /** The tools of the editor `view` gives. */

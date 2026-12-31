@@ -11,12 +11,15 @@ export const richTextHelp: HelpContribution = {
       group: "notes",
       order: -1,
       title: "Writing a note in place",
-      text: `The editor **Rich Text** shows a Markdown file as it reads, and you write in it. To open a file in it, choose **Rich Text** in the View menu of the Markdown editor, or **Open With…** on the file in the explorer. The setting **Markdown editor** makes it the first choice. A file is saved as Markdown when you stop typing; what you don't change stays as it was in the file.
+      text: `The editor **Rich Text** shows a Markdown file as it reads, and you write in it. Markdown files open in it. To have them open in another editor, open one there with **Open With…** in the explorer, or **Markdown Text** in the View menu, and choose **Default Markdown Editor** in the View menu of that editor; the setting **Markdown editor** does the same. A file is saved as Markdown when you stop typing; what you don't change stays as it was in the file.
 
 - The tools above the page make lists, quotes, tables, pictures and code blocks. **Heading 1** to **Heading 6** are in the Format menu. Each one shows its key.
-- Type **/** at the start of a line to choose what to insert there.
+- Type **/** at the start of a line to choose what to insert there: a heading, a list, a table, a picture, code, a live cell, a special block.
+- Markdown typed at the start of a line works too: **#** and a space for a heading, **-** for a list, **[ ]** for a task, **>** for a quote, **\`\`\`js** and Enter for code.
+- **Special blocks** (Note, Tip, Important, Warning, Caution) stand out from the text. Click the name of one to change its kind. Enter on an empty last line leaves it.
+- Beside each block, **+** adds one below, and the grip moves it when you drag it. Click the grip to turn the block into another kind, duplicate or delete it. **Alt+Shift+Up** and **Alt+Shift+Down** move a block with the keys.
 - **Properties** stand in lines above the text. Click a name or a value to change it. **Property**, among the tools, adds one.
-- In a table, **Tab** goes to the next cell. In a code block, type the language above the code.
+- In a table, **Tab** goes to the next cell. In a code block, type the language above the code; **Escape** leaves the block.
 
 **Links**
 
@@ -88,7 +91,9 @@ What would show itself is shown once, and a link stands for the rest. A note sho
 - A name that one cell defines can be used in every other cell of the note.
 - **Inputs**, **Plot**, **d3** and **html** are Observable's. For example, **const reserve = view(Inputs.range([0, 30]))** draws a slider whose value the other cells can use.
 
-The button beside a result shows its code. **Code of Cells** in the View menu shows it for all of them. A cell whose language is **js cell echo** always shows it. A code block that is not marked **cell** never runs.
+A cell shows its result alone. Its code opens under it when you click the result or come to the cell with the keys, and closes when you go elsewhere. While you type, the names of the note's other cells, tables and properties are offered. The pin beside the cell keeps its code in view (its language is then **js cell echo**), and **Code of Cells** in the View menu shows the code of all of them.
+
+A cell that shows nothing, or one that is hidden (**js cell hidden**), is a thin line with the start of its code: click it to open the code. The grip's menu hides a result or shows it again. A code block that is not marked **cell** never runs.
 
 Cells run apart from the page: they can't load anything from the network, and can't reach your other files or your account. In a note from someone you don't trust, a cell could still pass on what that note itself holds. So each note asks before its cells run; to run them as soon as a note opens, turn on **Run the cells of a note** in the settings.`,
       keywords: [

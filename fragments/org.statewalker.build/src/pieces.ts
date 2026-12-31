@@ -23,14 +23,15 @@ function cutAt(text: string, max: number): number {
  * several (`part`, from 0), one with no text none. */
 export function piecesOf(sections: readonly StoredSection[], max = MAX_PIECE): DocumentPiece[] {
   const pieces: DocumentPiece[] = [];
-  for (const { key, title, place, markdown } of sections) {
+  for (const { key, title, place, code, markdown } of sections) {
     let part = 0;
     // a sticky place in the text: cutting never copies what is left of it more than a piece at a time
     for (let at = 0; at < markdown.length; ) {
       const rest = markdown.length - at;
       const end = rest <= max ? markdown.length : at + cutAt(markdown.slice(at, at + max), max);
       const text = markdown.slice(at, end).trim();
-      if (text) pieces.push({ section: key, part: part++, title, place, text });
+      if (text)
+        pieces.push({ section: key, part: part++, title, place, ...(code && { code }), text });
       at = end;
     }
   }

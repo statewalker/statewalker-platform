@@ -390,3 +390,33 @@ test("the language server protocol: each method about the text it is given, as t
     422,
   );
 }, 60_000);
+
+test("code inside a note is answered as a module beside it, for one who may read the note", async () => {
+  const { ok, run, alice } = await start();
+  const NOTE = "resource://notes/web/Plan.md";
+  await ok(alice, WriteFile, { uri: MANIFEST, text: '{ "name": "web" }' });
+  await ok(alice, WriteFile, { uri: GREET, text: greet });
+  await ok(alice, WriteFile, { uri: NOTE, text: "# Plan\n" });
+  const text = 'import { greet } from "./src/greet";\nconst words = greet("A");\nwords.toUp';
+  const ask = (more: object) =>
+    ok(alice, LanguageServerRequest, {
+      uri: NOTE,
+      text,
+      method: "textDocument/completion",
+      params: { position: { line: 2, character: 10 } },
+      ...more,
+    }) as Promise<{ result?: { items: { label: string }[] } }>;
+  const { result } = await ask({ language: "javascript" });
+  expect(result?.items.map((item) => item.label)).toContain("toUpperCase");
+  // the note itself is no code
+  expect(
+    (
+      await run(alice, LanguageServerRequest, {
+        uri: `${NOTE}x`,
+        text,
+        method: "textDocument/hover",
+        language: "typescript",
+      })
+    ).status,
+  ).toBe(404);
+});
