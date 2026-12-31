@@ -49,6 +49,9 @@ import {
   type SessionStep,
   ShowRunChange,
   stepsOf,
+  type WaitingCall,
+  type WaitingFile,
+  waits,
 } from "@statewalker/fragment.assistant/api";
 import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
 import { NewNote } from "@statewalker/fragment.notes/api";
@@ -64,6 +67,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  CHAT_REVIEWS,
   CHAT_SESSION,
   CHAT_SESSIONS,
   type ChosenElement,
@@ -76,11 +80,14 @@ import {
   type Mode,
   NameFiles,
   type Rests as OnThese,
+  type ReviewedChange,
+  type ReviewGroup,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
   SetMode,
   ShowAnswer,
+  ShowReviews,
   StopSession,
   UndoTurn,
   type Unsent,
@@ -89,6 +96,7 @@ import {
 import { splitChosen, withChosen } from "../src/chosen.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
 import { Rests } from "./rests.js";
+import { Review, Reviews } from "./review.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
 let page: ClientContext | undefined;
@@ -174,6 +182,11 @@ function ToolCall({
         {answer?.tool?.ok === false && (
           <Badge variant={denied(step) ? "outline" : "destructive"} className="shrink-0">
             {denied(step) ? labels.refused : labels.failed}
+          </Badge>
+        )}
+        {waits(step) && (
+          <Badge variant="outline" className="shrink-0">
+            {labels.forReview}
           </Badge>
         )}
       </CollapsibleTrigger>
@@ -705,6 +718,9 @@ export function ChatSession(view: ComponentProps) {
     ).catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
   };
   const unsent = (model.unsent ?? []) as Unsent[];
+  // what its agent wants to change, until the member said
+  const waiting = (model.waiting ?? []) as WaitingCall[];
+  const waitingFiles = (model.waitingFiles ?? []) as WaitingFile[];
   // nobody would answer here (yet): why, and whether the settings change it
   const silent = model.silent as
     | { why: string; settings: boolean; set?: string }
@@ -801,7 +817,16 @@ export function ChatSession(view: ComponentProps) {
     // the conversation's own area alone: a page it is in stays where its reader is
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
     if (area) area.scrollTop = area.scrollHeight;
-  }, [events.length, busy, streamed, queue.length, unsent.length, lost.length]);
+  }, [
+    events.length,
+    busy,
+    streamed,
+    queue.length,
+    unsent.length,
+    lost.length,
+    waiting.length,
+    waitingFiles.length,
+  ]);
   // what an answer shows comes later than its words: whoever reads the end stays there
   useEffect(() => {
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
@@ -870,10 +895,12 @@ export function ChatSession(view: ComponentProps) {
       setFailed(String((e as Error)?.message ?? e));
     }
   };
+  /** What was accepted for review after an answer: its files alone, no words and no call. */
+  const accepted = ({ role, text, changes }: SessionEvent) => role === "tool" && !text && !!changes;
   // the last words of a turn that ended are its answer
   const isAnswer = (i: number) => {
     const { event } = steps[i] as SessionStep;
-    const next = steps[i + 1]?.event;
+    const next = steps.slice(i + 1).find((step) => !accepted(step.event))?.event;
     return event.role === "agent" && events.includes(event) && (!next || next.role === "user");
   };
   /** What the reader of a plan does with it. */
@@ -988,7 +1015,8 @@ export function ChatSession(view: ComponentProps) {
               );
             if (!changes) return [drawn];
             return [
-              drawn,
+              // what was accepted for review says nothing itself
+              ...(accepted(step.event) ? [] : [drawn]),
               <Changed
                 // the row stays while its changes are undone and made again
                 key={`changed-${step.event.at}-${i}`}
@@ -1085,6 +1113,15 @@ export function ChatSession(view: ComponentProps) {
           {failed || String(model.status)}
         </p>
       ) : null}
+      {page && (
+        <Review
+          session={String(model.session ?? "")}
+          calls={waiting}
+          files={waitingFiles}
+          labels={labels}
+          run={page.run}
+        />
+      )}
       {model.choosing === true && page && (
         <Rests
           session={String(model.session)}
@@ -1157,13 +1194,16 @@ export function ChatSession(view: ComponentProps) {
   );
 }
 
+/** A session as the list has it, with how many changes wait for review there. */
+type Listed = Session & { waiting?: number };
+
 function SessionRow({
   session,
   passage,
   labels,
   run,
 }: {
-  session: Session;
+  session: Listed;
   /** What was said there, where the list is narrowed to a search. */
   passage?: string;
   labels: Labels;
@@ -1200,13 +1240,23 @@ function SessionRow({
       <Button
         variant="ghost"
         className="h-auto min-w-0 flex-1 flex-col items-stretch gap-0 whitespace-normal px-2 py-1.5 text-start"
-        aria-label={session.title}
+        aria-label={[
+          session.title,
+          session.waiting && labels.review?.replace("{count}", String(session.waiting)),
+        ]
+          .filter(Boolean)
+          .join(", ")}
         onClick={() => run("open", { id: session.id })}
       >
         <span className="flex items-baseline gap-2">
           <span dir="auto" className="min-w-0 flex-1 truncate">
             {session.title}
           </span>
+          {session.waiting ? (
+            <Badge title={labels.review?.replace("{count}", String(session.waiting))}>
+              {session.waiting}
+            </Badge>
+          ) : null}
           <time
             dateTime={new Date(session.updated).toISOString()}
             className="shrink-0 text-xs font-normal text-muted-foreground"
@@ -1290,7 +1340,7 @@ const TYPING_MS = 200;
 export function ChatSessions({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
-  const sessions = (model.sessions ?? []) as Session[];
+  const sessions = (model.sessions ?? []) as Listed[];
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
   const [typed, setTyped] = useViewState(surfaceId, "find", "");
   const query = typed.trim();
@@ -1316,6 +1366,12 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
         <Icon name="messages-square" plain />
         {labels.new}
       </Button>
+      {Number(model.waiting) > 0 && (
+        <Button size="sm" variant="secondary" onClick={() => void page?.run(ShowReviews.id, {})}>
+          <Icon name="list-checks" plain />
+          {labels.review?.replace("{count}", String(model.waiting))}
+        </Button>
+      )}
       {sessions.length === 0 ? (
         <p className="text-sm text-muted-foreground">{labels.empty}</p>
       ) : (
@@ -1358,9 +1414,23 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** What waits for the member's review in all their chats. */
+export function ChatReviews({ client, surfaceId }: ComponentProps) {
+  const model = useModel(client, surfaceId);
+  return page ? (
+    <Reviews
+      groups={(model.groups ?? []) as ReviewGroup[]}
+      lately={(model.lately ?? []) as ReviewedChange[]}
+      labels={(model.labels ?? {}) as Labels}
+      run={page.run}
+    />
+  ) : null;
+}
+
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(CHAT_SESSION, ChatSession);
   renderer.component?.(CHAT_SESSIONS, ChatSessions);
+  renderer.component?.(CHAT_REVIEWS, ChatReviews);
   // the Sessions view's place: the aside column (its title and icon are its view type's too)
   renderer.surface?.({
     match: (id) => id.startsWith(SESSIONS_VIEW_PREFIX),

@@ -7,8 +7,10 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import {
+  DecideCalls,
   type RunChanges,
   RunTurn,
   ShowRunChange,
@@ -18,8 +20,11 @@ import { server as assistantServer } from "@statewalker/fragment.assistant/serve
 import compare from "@statewalker/fragment.compare";
 import { ReadSide, type SideText } from "@statewalker/fragment.compare/api";
 import { Agents } from "@statewalker/system.agents/api";
-import { WriteFile } from "@statewalker/system.files/api";
+import { ProjectFiles, WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
+import { writeText } from "@statewalker/webrun-files";
+import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
 import { RT, start } from "./app.js";
@@ -45,12 +50,20 @@ async function agentAt() {
     contributes: [
       provide(Agents, {
         level: "workspace",
-        create: () =>
+        create: (workspace) =>
           ({
             status: async () => ({ available: true, configured: true }),
-            send: async (_: Json, text: string, __: Json, host: Json) => {
+            send: async ({ caller }: Json, text: string, __: Json, host: Json) => {
+              const reached = new CompositeFilesApi(new MemFilesApi());
+              for (const m of workspace.mounts())
+                reached.mount(
+                  `/${m.name}`,
+                  m.require(ProjectFiles).as(asAgent(caller, "assistant")),
+                );
               if (text !== "talk") await host.beforeTools();
-              await work();
+              if (text === "draft")
+                await writeText(await host.files(reached), "/p/a.txt", "agent\n");
+              else await work();
               return [
                 { role: "user", text, at: 1 },
                 { role: "agent", text: "Done.", at: 2 },
@@ -286,4 +299,22 @@ test("a changed file opens as the run found it beside as the run left it", async
     { path: "resource://p/a.txt", mode: "hidden", user: "bob" },
   ]);
   expect((await run(bob, ReadSide, { side: before })).status).toBe(404);
+});
+
+test("files accepted from an agent's draft are undone like a turn's changes (statewalker/statewalker-root#1243)", async () => {
+  const { alice, ok, read, turn, undo } = await agentAt();
+  const key = "org.statewalker.assistant/policy-write";
+  await ok(alice, SetSetting, { key, value: "review", scope: "user" });
+  expect(await turn(() => {}, { text: "draft" })).toBeUndefined();
+  expect(read("a.txt")).toBe("a.txt\n");
+  const files = { thread: "", uris: [at("a.txt")] };
+  const { changes } = await ok<{ changes: RunChanges }>(alice, DecideCalls, {
+    ids: [],
+    files,
+    accept: true,
+  });
+  expect(changes).toMatchObject({ by: ID, count: 1, files: [at("a.txt")] });
+  expect(read("a.txt")).toBe("agent\n");
+  await undo(changes);
+  expect(read("a.txt")).toBe("a.txt\n");
 });

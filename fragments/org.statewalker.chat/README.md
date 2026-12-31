@@ -24,23 +24,25 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | `history` | Chat History | read |  | `not-found` |
 | `keep-answer` | Save the Answer as a Page | write |  | `not-found`, `no-answer`, `not-for-all`, `no-project` |
 | `undo-turn` | Undo What an Answer Changed | write |  | `not-found`, `no-changes` |
+| `review-changes` | Accept or Discard What Waits in a Chat | read |  | `not-found` |
 | `rename` | Rename Chat | write |  | `not-found`, `no-title` |
 | `delete` | Delete Chat | write |  | `not-found` |
 | `open` | Open Chat | read |  | `not-found` |
 | `page` | Ask About This Page | read |  | `no-page` |
 | `ask-about` | Ask About This File | read |  | `not-a-file` |
 | `show-answer` | Show a Tool's Answer | read |  |  |
+| `reviews` | Changes to Review | read |  |  |
 | `sessions` | Chats | read |  |  |
 
 **View types**
 
-`org.statewalker.chat/sessions`, `org.statewalker.chat/session`
+`org.statewalker.chat/sessions`, `org.statewalker.chat/reviews`, `org.statewalker.chat/session`
 
 **Menu items and keys**
 
 - File: New Chat (`new`, key `Ctrl+Alt+C`)
 - `system.explorer/context`: Ask About This File (`ask-about`)
-- View: Chats (`sessions`)
+- View: Changes to Review (`reviews`); Chats (`sessions`)
 
 **Adapters and resource views**
 
@@ -61,7 +63,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 **Halves**
 
 - Server part (its fragment instance): `list`, `search`, `create`, `get`, `find`, `rename`, `rest`, `mode`, `remove`, `events`, `adopt`, `append`, `turned`.
-- Client half (`../client/client.tsx`): the components `ChatSession`, `ChatSessions`.
+- Client half (`../client/client.tsx`): the components `ChatSession`, `ChatSessions`, `ChatReviews`.
 
 **Requires**
 
@@ -69,7 +71,9 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 <!-- provides:end -->
 
 - `NewSession` (`{ title? }`) creates a session and opens its view; an untitled one is named by its first message's first line (at most 60 characters). `ListSessions` answers the sessions, the last changed first; `FindSessions` (`{ query }`) answers those whose title or messages hold a text, case and accents ignored, each with the newest passage that does (a tool call's arguments are not searched); `StopSession` (`{ id }`) stops the turn a session runs, and only that one: what was said so far stays; `FindFiles` (`{ query }`) answers the files and folders whose name holds a text, those the caller's agent may read, as the paths its file tools take (`/<project>/<path>`; at most 5000 entries of a project are looked at, the best 8 answered); `SendMessage` (`{ id, text }`) runs a turn and answers the events it added; `SessionHistory`, `RenameSession`, `DeleteSession` (which closes its view) and `OpenSession` act on one session; `LastChat` opens the chat last used, a new one when there is none; `ShowSessions` opens the Sessions view. None is exposed to agents: no agent drives a chat.
-- Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins; it runs on statewalker-ai's agents (`system.agents`) under the model the owner chose. Where no agents run (plain Node, or before the owner chose a model), `SendMessage` fails `unavailable` with why (the assistant's code, which it declares) and the session's view shows it. A command on a session that is not the caller's fails `not-found`; an empty message `empty`; an empty title `no-title`.
+- Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Review/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins; it runs on statewalker-ai's agents (`system.agents`) under the model the owner chose. Where no agents run (plain Node, or before the owner chose a model), `SendMessage` fails `unavailable` with why (the assistant's code, which it declares) and the session's view shows it. A command on a session that is not the caller's fails `not-found`; an empty message `empty`; an empty title `no-title`.
+- What the session's agent wants to change under Review waits in a list above the message field: its commands (`waiting`), each with what it would do, and the files of its draft (`waitingFiles`), each new, changed or deleted, which open beside the file as it is now. They are accepted or discarded alone or all together (`ReviewChanges`, `{ id, ids, uris, accept, over? }`, which runs the assistant's `DecideCalls`). A file changed by someone since is asked about first. One that failed says why and stays. Where the application has git, the accepted files are a row of the chat with their Undo. Deleting the chat discards what waits.
+- What waits in all of the member's chats is in one view (`ShowReviews`, **View › Changes to Review**): by chat, commands and files, accepted or discarded there one at a time or all together, and under them the last ones decided (at most 50, kept by the assistant). A badge on each chat of the Chats view counts what waits in it; changes of a conversation that belongs to no chat are listed apart.
 - Each session is a harness session of its member: `SendMessage` gives `RunTurn` the session's thread (`org.statewalker.chat/<id>`), the harness keeps the conversation and compacts it as it grows, and only the new message is sent. `DeleteSession` forgets the thread; its harness session stays in the harness. Nothing is migrated: a session's turns from before it had a thread (on the retired fake model or model proxy) stay readable in its view, and its next turn starts its thread without them.
 - What a member said to the assistant itself (its `Send`, and its simple view of earlier versions) is one of their chats, marked `own`: it is taken over when their chats are read, goes on in the member's own session of the harness, so the agent remembers it, and is named after its first message.
 - Sessions are each member's own: a command works on its caller's sessions, so another member of the runtime neither lists, reads nor changes them. The view objects are per member: `sessionsView(user)` (`chat-list-<user>`) and `sessionView(user, id)` (`chat-session-<user>-<id>`), each loading as the member it was opened for.

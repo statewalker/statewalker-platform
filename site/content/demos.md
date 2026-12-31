@@ -41,7 +41,7 @@ every application. The template, notes, files and processes also take `node`, `w
 | [files](/modules/apps/files/) | a file manager over every storage, and its editors | [Adapters](/guide/03-adapters/) |
 | [processes](/modules/apps/processes/) | a state-machine process per keyed instance | [Server part](/guide/02-server-part/) |
 | [code-studio](/modules/apps/code-studio/) | a TypeScript project edited, built, previewed, kept in git | [Loading and catalogs](/guide/08-loading-and-catalogs/) |
-| [assistant](/modules/apps/assistant/) | an agent under the user's Allow/Ask/Block policy | [Commands](/guide/04-commands/), [Runtime and server RPC](/guide/07-runtime-and-server-rpc/) |
+| [assistant](/modules/apps/assistant/) | an agent under the user's Allow/Review/Ask/Block policy | [Commands](/guide/04-commands/), [Runtime and server RPC](/guide/07-runtime-and-server-rpc/) |
 | [chat](/modules/apps/chat/) | an agent answering from your files, with citations | [Client components](/guide/06-client-components/) |
 | [file-sync](/modules/apps/file-sync/) | a folder shared with another peer, both copies kept the same | [Server part](/guide/02-server-part/) |
 | [sandbox](/modules/apps/sandbox/) | an untrusted script in an iframe, reaching only what you grant | [Commands](/guide/04-commands/) |

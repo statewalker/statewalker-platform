@@ -214,6 +214,8 @@ interface Followed {
   /** The conversation whose harness workspace it runs in, when it has its own. */
   own?: string;
   limit?: number;
+  /** Ends with the turn, when it goes on after nobody waits for it any more. */
+  goesOn?: Promise<void>;
 }
 
 /** What a runtime's agents keep while it is awake, whichever caller its adapter is made for. */
@@ -452,7 +454,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
   }
 
   /** The approvals the member's turns wait on. */
-  async function pendingOf(token: string): Promise<AgentApproval[]> {
+  async function pendingOf(token: string): Promise<(AgentApproval & { session: string })[]> {
     const { approvals } = await ok<{ approvals: Item[] }>({
       method: "GET",
       path: "/v1/approvals",
@@ -463,6 +465,8 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       .map((a: Item) => ({
         id: String(a.id),
         reason: String(a.reason ?? ""),
+        // whose turn waits: a sub-agent's is its root session's
+        session: String(a.root ?? a.session ?? ""),
         ...(a.action?.method
           ? {
               action: {
@@ -557,8 +561,16 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       if (Date.now() > deadline) {
         // it goes on, counted; what stops the count (this runtime slept, an error) is made up for
         // at the member's next message (`settle`)
-        void watchTurn(server, { mint: () => mint(member.user, by.ws), limit }, turnId, WATCH_MS)
-          .catch((e) => console.error(`${ID}: a long turn is not counted now:`, e))
+        by.goesOn = watchTurn(
+          server,
+          { mint: () => mint(member.user, by.ws), limit },
+          turnId,
+          WATCH_MS,
+        )
+          .then(
+            () => {},
+            (e) => console.error(`${ID}: a long turn is not counted now:`, e),
+          )
           .finally(() => forget(turns, key, turnId));
         return events;
       }
@@ -618,7 +630,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       const before = place.moves
         ? saidBefore(await heldBy((await grant(member)).token, place.moves).catch(() => []))
         : "";
-      const by = await ready(member, host, place.own);
+      const by: Followed & { project: string } = await ready(member, host, place.own);
       const { token, project, ws } = by;
       const at = Date.now();
       const mine: AgentEvent = { role: "user", text, at };
@@ -627,13 +639,14 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       // the session this turn is in, by which the harness asks for its instructions
       const own = registry().turns;
       let inSession = "";
+      const given: AgentTurnHost = host ?? {};
       const post = async (id: string) => {
         if (place.own) {
           const held: Held = { own: place.own, session: id, within };
           await server.setSession(member.user, JSON.stringify(held), heldThread(thread));
         } else await server.setSession(member.user, id, thread);
         inSession = sessionKey(ws, id);
-        if (host) own.set(inSession, host);
+        own.set(inSession, given);
         return call({
           method: "POST",
           path: `/v1/sessions/${encodeURIComponent(id)}/messages`,
@@ -668,20 +681,35 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         const turnId = String((accepted.body as { turn_id: string }).turn_id);
         return [mine, ...(await follow(member, by, turnId, at, [mine], progress, host, thread))];
       } finally {
-        if (host) forget(own, inSession, host);
+        // one that goes on keeps its tools, its policy and its files until it ends
+        const over = () => forget(own, inSession, given);
+        if (by.goesOn) void by.goesOn.then(over);
+        else over();
       }
     },
 
     async approvals(member) {
       if (!(await server.available())) return [];
       const { token } = await grant(member);
-      return pendingOf(token);
+      return (await pendingOf(token)).map(({ session: _, ...approval }) => approval);
     },
 
     async answer(member, approval, allow, progress, host) {
-      const by = await ready(member, host);
+      const by: Followed = await ready(member, host);
       const at = Date.now();
-      return answerOne(member, by, approval, allow, at, [], progress, host, null);
+      // its session's calls reach this turn, whichever other turn of the member's starts meanwhile
+      const session = (await pendingOf(by.token)).find(({ id }) => id === approval)?.session;
+      const own = registry().turns;
+      const key = sessionKey(by.ws, session ?? "");
+      const given: AgentTurnHost = host ?? {};
+      if (session) own.set(key, given);
+      try {
+        return await answerOne(member, by, approval, allow, at, [], progress, host, null);
+      } finally {
+        const over = () => forget(own, key, given);
+        if (by.goesOn) void by.goesOn.then(over);
+        else over();
+      }
     },
 
     async stop(member, thread) {

@@ -14,7 +14,9 @@ import {
   AnswerApproval,
   Approvals,
   ID as ASSISTANT,
+  DecideCalls,
   History,
+  ListWaiting,
   RunTurn,
   Send,
   StopTurn,
@@ -113,6 +115,29 @@ test.each(HOSTS)(
       await tab.act(bench, "answer", { id: tab.model(bench).dialog.id, choice: "deny" });
       await denying;
       expect((await run(alice, ProbeLog)).charges).toBe(1);
+
+      // an answer of two changes of files: each is asked about, one after the other, and the turn
+      // goes on once both are answered (statewalker-platform#490)
+      const change = (name: string) =>
+        `CALL write ${JSON.stringify({ path: `/notes/${name}.md`, content: name })}`;
+      const both = run(alice, Send, { text: `${change("no")}\n${change("yes")}` });
+      const seen = new Set<string>();
+      while (seen.size < 2) {
+        const next = () => tab.model(bench)?.dialog;
+        await tab.until(() => next() && !seen.has(next().id), 30_000);
+        const { id, message } = next();
+        seen.add(id);
+        await tab.act(bench, "answer", { id, choice: /no\.md/.test(message) ? "deny" : "allow" });
+      }
+      await both;
+      for (const [name, exists] of [
+        ["no", false],
+        ["yes", true],
+      ] as const)
+        expect(await run(alice, StatFile, { uri: `resource://notes/${name}.md` })).toMatchObject({
+          exists,
+        });
+      expect((await run(alice, Approvals)).approvals).toEqual([]);
 
       // get-context: what the open views describe
       const context = (await said(call("org.statewalker.assistant/get-context"))).join("\n");
@@ -295,6 +320,126 @@ test.each(HOSTS)(
       );
       expect(await now()).toBe("it is built\n".length);
       expect(JSON.stringify(model.requests.slice(from))).toContain("sleep 3");
+    });
+  },
+  600_000,
+);
+
+test.each(HOSTS)(
+  "%s: under Review a write waits while the agent goes on, and runs once accepted (statewalker/statewalker-root#1242)",
+  async (host) => {
+    await runOnHost(app, host, async (h) => {
+      const RT4 = "alice/agents-review";
+      await h.api("runtime", RT4, "create", { id: RT4, owner: "alice", application: toolsApp.id });
+      const alice = as(h, RT4, "alice");
+      const bob = as(h, RT4, "bob");
+      await alice("share", "bob", "write");
+      await ownerModel(h, RT4, endpoint.base);
+      await run(alice, SetSetting, {
+        key: `${ASSISTANT}/policy-write`,
+        value: "review",
+        scope: "user",
+      });
+      const said = async (text: string) =>
+        texts((await run(alice, RunTurn, { text, thread: "a" })).events);
+      // no page is open, and nobody is asked: the agent goes on to its answer in the same turn
+      const charged = await said(call(Charge.id, { amount: 5 }));
+      expect(charged.join("\n")).toContain("tool: answered: Waits for review:");
+      expect(charged.at(-1)).toMatch(/^agent: RESULT: Waits for review:/);
+      expect((await run(alice, ProbeLog)).charges).toBe(0);
+      await h.restart();
+      await aliceVault(h, RT4);
+      const { calls } = (await run(alice, ListWaiting, { thread: "a" })) as Json;
+      expect(calls).toMatchObject([{ command: Charge.id, about: "amount: 5" }]);
+      // bob, an editor, neither sees nor decides it
+      const ids = [calls[0].id];
+      expect((await run(bob, ListWaiting, {})).calls).toEqual([]);
+      expect((await run(bob, DecideCalls, { ids, accept: true })).decided).toEqual([]);
+      expect((await run(alice, ProbeLog)).charges).toBe(0);
+      const { decided } = await run(alice, DecideCalls, { ids, accept: true });
+      expect(decided).toMatchObject([{ state: "done", said: '{"charges":1}' }]);
+      expect((await run(alice, ProbeLog)).charges).toBe(1);
+      // the next turn is told
+      const before = model.requests.length;
+      await said("go on");
+      const sent = model.requests.slice(before).filter((r) => !r.summary && !r.classifier);
+      expect(sent[0]?.system).toContain('accepted, it ran, and answered: {"charges":1}');
+    });
+  },
+  600_000,
+);
+
+test.each(HOSTS)(
+  "%s: under Review the agent's file tools and shell write to the draft of their conversation (statewalker/statewalker-root#1243)",
+  async (host) => {
+    await runOnHost(app, host, async (h) => {
+      const RT5 = "alice/agents-draft";
+      await h.api("runtime", RT5, "create", { id: RT5, owner: "alice", application: toolsApp.id });
+      const alice = as(h, RT5, "alice");
+      await ownerModel(h, RT5, endpoint.base);
+      const policy = { key: `${ASSISTANT}/policy-write`, value: "review", scope: "user" };
+      await run(alice, SetSetting, policy);
+      const uri = (path: string) => `resource://notes/${path}`;
+      const written = async (path: string) =>
+        (await run(alice, StatFile, { uri: uri(path) })).exists
+          ? (await run(alice, ReadFile, { uri: uri(path) })).text
+          : undefined;
+      await run(alice, WriteFile, { uri: uri("a.md"), text: "one\n" });
+      await run(alice, WriteFile, { uri: uri("old.md"), text: "old\n" });
+      const said = async (thread: string, tool: string, args: object) =>
+        texts(
+          (await run(alice, RunTurn, { text: `CALL ${tool} ${JSON.stringify(args)}`, thread }))
+            .events,
+        )
+          .slice(1)
+          .join("\n");
+      const cat = { command: "cat /notes/a.md; ls /notes" };
+      // two conversations at once, each with its own draft, and nobody asked
+      const [one, two] = await Promise.all([
+        said("one", "write", { path: "/notes/a.md", content: "from one\n" }),
+        said("two", "write", { path: "/notes/a.md", content: "from two\n" }),
+      ]);
+      for (const answer of [one, two]) expect(answer).not.toMatch(/failed|waiting/);
+      // the shell: a new file, and one removed
+      expect(
+        await said("one", "bash", { command: "echo new > /notes/b.md; rm /notes/old.md" }),
+      ).not.toMatch(/failed|waiting/);
+      expect(await said("one", "bash", cat)).toMatch(/from one\na\.md\nb\.md/);
+      expect(await said("two", "bash", cat)).toMatch(/from two\na\.md\nold\.md/);
+      expect([await written("a.md"), await written("b.md"), await written("old.md")]).toEqual([
+        "one\n",
+        undefined,
+        "old\n",
+      ]);
+      await h.restart();
+      await aliceVault(h, RT5);
+      const { files } = (await run(alice, ListWaiting, { thread: "one" })) as Json;
+      expect(files).toMatchObject([
+        { uri: uri("a.md"), change: "changed" },
+        { uri: uri("b.md"), change: "new" },
+        { uri: uri("old.md"), change: "deleted" },
+      ]);
+      const uris = files.map((f: Json) => f.uri);
+      const decided = await run(alice, DecideCalls, {
+        ids: [],
+        files: { thread: "one", uris },
+        accept: true,
+      });
+      expect(new Set(decided.files.map((f: Json) => f.uri))).toEqual(new Set(uris));
+      expect([await written("a.md"), await written("b.md"), await written("old.md")]).toEqual([
+        "from one\n",
+        "new\n",
+        undefined,
+      ]);
+      // the other conversation's change of the same file is not written over it unasked
+      const late = { ids: [], files: { thread: "two", uris: [uri("a.md")] }, accept: true };
+      expect(await run(alice, DecideCalls, late)).toMatchObject({ since: [uri("a.md")] });
+      expect(await written("a.md")).toBe("from one\n");
+      // the agent is told
+      const before = model.requests.length;
+      await said("one", "bash", cat);
+      const sent = model.requests.slice(before).filter((r) => !r.summary && !r.classifier);
+      expect(sent[0]?.system).toContain('accepted by the person, written: "/notes/a.md"');
     });
   },
   600_000,

@@ -1,13 +1,28 @@
 // What the harness's classes and its fetch are told beside the Worker's env
 // (statewalker/statewalker-root#940): where their bindings are (the fragment's own, under its
-// prefix), and that their telemetry is off. No import of the harness here: the server half reads it.
+// prefix), that their telemetry is off, and the platform's own mode. No import of the harness here: the server half reads it.
 import { objectBindingOf } from "@statewalker/core.sdk";
-import { ID } from "./api.js";
+import { DRAFT_MODE, ID } from "./api.js";
 
 /** The prefix of the harness's bindings in the Worker's env: `OBJECT__SYSTEM_AGENTS__`. */
 export const BINDING_PREFIX = objectBindingOf(ID, "");
 
-export const HARNESS_VARS = { BINDING_PREFIX, TELEMETRY: "off" } as const;
+/** The platform's own mode beside the harness's. */
+const MODES = JSON.stringify({
+  // `default`'s rules (a mode's own list takes their place) and every change of files
+  [DRAFT_MODE]: {
+    rules: {
+      allow: [
+        ...["files.read", "files.list", "comments.read", "db.read", "tools.read"],
+        "memory.write",
+        ...["files.write", "files.delete"],
+      ],
+    },
+    askReason: "under Review only file changes wait in the draft; anything else asks",
+  },
+});
+
+export const HARNESS_VARS = { BINDING_PREFIX, TELEMETRY: "off", MODES } as const;
 
 /** The harness's env for a call from the fragment's instance: its namespaces (`ctx.objects`, by
  * local name) under the prefix, and the vars. */
