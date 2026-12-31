@@ -28,7 +28,7 @@ vi.mock("@statewalker/system.explorer/drop-files", () => ({ sendFiles: sent }));
 
 // each label is its key
 const labels = Object.fromEntries(
-  "title files hint save cancel new none loading edit again empty partial addFiles drop sending read reading waiting unread off kind scanned size protected unreadable failed"
+  "title files hint save cancel new none loading edit again empty partial addFiles drop sending read reading waiting unread off kind scanned size protected unreadable failed nothing instead"
     .split(" ")
     .map((key) => [key, key]),
 );

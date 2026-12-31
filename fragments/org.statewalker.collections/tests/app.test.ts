@@ -8,7 +8,14 @@ import { fragmentPackage, testApplication } from "@statewalker/core.host.node/te
 import { commandsOf } from "@statewalker/core.sdk";
 import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { Reindex, Search } from "@statewalker/fragment.search/api";
-import { Delete, OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  Delete,
+  FileActionsFor,
+  OpenResource,
+  ReadFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 
@@ -72,6 +79,46 @@ test("a collection is made as a file, listed, changed, and gone with its file", 
   ]);
   await app.run(Delete, { uri: PAPERS, confirm: false } as never);
   expect(await c.listCollections({})).toEqual({ collections: [] });
+}, 60_000);
+
+test("a line that finds nothing is told, with the file it may have meant", async () => {
+  const { c } = await start();
+  const files = ["notes/plan.md", "a.md", "notes/typo.docx", "notes/**/*.xlsx", "!notes/none"];
+  await c.makeCollection({ title: "My Papers", files: ["notes/papers", ...files] });
+  const { nothing } = await c.listDocuments({ collection: PAPERS });
+  expect(nothing).toEqual([
+    { file: "a.md", instead: "notes/papers/a.md" },
+    { file: "notes/typo.docx" },
+    { file: "notes/**/*.xlsx" },
+  ]);
+}, 60_000);
+
+test("files are added from their menu to a collection, or to a new one", async () => {
+  const { app, c } = await start();
+  await app.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+  const dialog = () => (tab.model(dialogsView("alice")) as any)?.dialog;
+  const answer = (values: object) =>
+    tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice: "ok", values });
+  const plan = `${N}/plan.md`;
+  const { actions } = await app.run(FileActionsFor, { uris: [plan] });
+  const add = actions.find((a: { command: string }) => a.command === api.AddTo.id);
+  expect(add).toMatchObject({ title: "Add to Collection…", args: { uris: [plan] } });
+  const first = c.addTo({ uris: [plan] });
+  await tab.until(() => dialog());
+  await answer({ title: " " });
+  await tab.until(() => dialog()?.problem);
+  await answer({ title: "My Papers" });
+  expect(await first).toEqual({ collection: PAPERS });
+  const second = c.addTo({ uris: [`${N}/papers`] });
+  await tab.until(() => dialog()?.inputs.length === 2);
+  await answer({ collection: PAPERS, title: "" });
+  await second;
+  expect((await c.getCollection({ collection: PAPERS })).files).toEqual([
+    "notes/plan.md",
+    "notes/papers",
+  ]);
 }, 60_000);
 
 test("a collection's own folder is made once, beside its file, and taken", async () => {

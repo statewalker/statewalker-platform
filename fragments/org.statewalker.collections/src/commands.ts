@@ -21,7 +21,7 @@ import {
   SUFFIX,
 } from "./api.js";
 import { fileName, type Held, parsed, pathOf, written } from "./collection.js";
-import { documentsOf, withStates } from "./documents.js";
+import { documentsOf, findsNothing, withStates } from "./documents.js";
 
 /** The collection whose file is `uri`; "not-found" or "not-a-collection" when it is none. */
 async function readOne(
@@ -108,7 +108,13 @@ export const commands = () => [
   command(ListDocuments, async (ctx, { collection: uri }) => {
     const collection = await theOne(ctx, ListDocuments, uri);
     const { found, partial } = await documentsOf(ctx, collection.files);
-    return { collection, documents: await withStates(ctx, found), partial };
+    return {
+      collection,
+      documents: await withStates(ctx, found),
+      partial,
+      // (with more documents than are listed, one of these may be among the others)
+      nothing: partial ? [] : await findsNothing(ctx, collection.files, found),
+    };
   }),
 
   command(ChangeCollection, async (ctx, { collection: uri, title, add = [], remove = [] }) => {
