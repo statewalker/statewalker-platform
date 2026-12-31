@@ -170,6 +170,7 @@ test("a stylesheet that starts from Tailwind has the rules of the classes in use
   const at = await mtime(app, `${SITE}/build/src/styles.css`);
   await write("src/h.ts", 'export const h = "grid"; // same\n');
   await until(async () => (await text(app, `${SITE}/build/src/h.js`)).includes("same"));
+  await until(async () => (await status(app))?.state === "ok");
   expect(await mtime(app, `${SITE}/build/src/styles.css`)).toBe(at);
   // and follows what it imports
   await write("src/colors.css", ":root { --brand: tomato }\n");

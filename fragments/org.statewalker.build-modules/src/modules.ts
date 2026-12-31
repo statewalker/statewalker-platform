@@ -176,7 +176,9 @@ export function pipeline(target: BuildTarget, work: ModulesServerApi): BuilderDe
           classes: [...new Set(classes)].sort(),
         });
         reportProblems(ctx, STYLE, problem ? [{ ...problem, builder: ID }] : []);
-        if (code !== undefined) await writeBytes(target.output, path, code);
+        // most edits bring words and no class: an open page is not told of styles that stay the same
+        if (code !== undefined && code !== (await readText(target.output, path)))
+          await writeBytes(target.output, path, code);
       },
       async dispose(key) {
         await target.output.remove(`/${key}`).catch(() => false);
