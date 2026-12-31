@@ -47,7 +47,7 @@ const guarded = defineFragment({
       return { access, ...(agent ? { agent } : {}) };
     }),
     command(Note, async () => {}),
-    command(Sly, async (scope) => scope.runtime.run(Note)),
+    command(Sly, async (scope) => scope.runtime.run(Note, {})),
   ],
 });
 const app: Application = {
