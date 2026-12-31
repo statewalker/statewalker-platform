@@ -35,6 +35,8 @@ export interface Table {
   range?: string;
   /** Its values are all texts: a column holds values of several kinds. */
   asText?: true;
+  /** How many formulas its file holds without their results: they read as NULL. */
+  unsaved?: number;
   /** Why there is no such table: the tab is empty, or can't be read. */
   problem?: string;
 }
@@ -87,14 +89,16 @@ interface Engine {
 
 let engine: Promise<Engine> | undefined;
 const loadEngine = () => {
+  engine ??= loadCode();
+  return engine;
+};
+async function loadCode(): Promise<Engine> {
   // made by scripts/engine.ts; large, so loaded at the first query only
   // biome-ignore lint/suspicious/noTsIgnore: not there before the package is built
   // @ts-ignore
-  engine ??= import(
-    "@statewalker/fragment.sql-tables/engine/duckdb.js"
-  ) as Promise<unknown> as Promise<Engine>;
-  return engine;
-};
+  const code = await import("@statewalker/fragment.sql-tables/engine/duckdb.js");
+  return code as unknown as Engine;
+}
 
 const EXTENSIONS: Record<Kind, ExtensionName[]> = {
   csv: [],
@@ -187,7 +191,7 @@ export class Database {
 
   async #load(files: readonly TableFile[], kinds: Kind[], stopped?: () => boolean) {
     const limits = { rows: 100_000, time: LOADING, ...(stopped && { stopped }) };
-    const run = (sql: string) => this.query(sql, limits);
+    const run = (sql: string) => this.#run(sql, limits);
     for (const name of new Set(kinds.flatMap((k) => EXTENSIONS[k])))
       await run(`load '/${name}.duckdb_extension.wasm'`);
     const paths = files.map((_, i) => `f${i}.${kinds[i]}`);
@@ -233,6 +237,7 @@ export class Database {
         continue;
       }
       table.range = range;
+      if (sheet.unsaved) table.unsaved = sheet.unsaved;
       const read = (more: string) =>
         run(
           `create table ${quoted(name)} as select * from read_xlsx(${text(path)}, sheet = ${text(sheet.name)}, range = ${text(range)}${sheet.header && !given ? ", header = true" : ""}${more})`,
@@ -275,8 +280,19 @@ export class Database {
     }
   }
 
-  /** Runs one statement and answers its first rows. */
+  /** Runs one statement, which reads and changes no table, and answers its first rows. */
   async query(sql: string, limits: Limits): Promise<Answer> {
+    const whole = { rows: 1, time: Number.POSITIVE_INFINITY };
+    await this.#run("begin transaction read only", whole);
+    try {
+      return await this.#run(sql, limits);
+    } finally {
+      // none is left where the statement ended it itself, or DuckDB is broken
+      if (!this.#broken) await this.#run("rollback", whole).catch(() => {});
+    }
+  }
+
+  async #run(sql: string, limits: Limits): Promise<Answer> {
     const started = Date.now();
     const db = this.#db;
     const connection = this.#connection;

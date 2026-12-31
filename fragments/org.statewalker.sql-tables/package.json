@@ -73,7 +73,10 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@codemirror/autocomplete": "catalog:",
     "@codemirror/lang-sql": "catalog:",
+    "@codemirror/state": "catalog:",
+    "@codemirror/view": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
@@ -93,7 +96,9 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/webrun-views": "catalog:",
     "@tailwindcss/cli": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

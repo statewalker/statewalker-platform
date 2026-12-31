@@ -1,10 +1,10 @@
 // The files of a query: read as whoever asks, and taken to the engine in the server part, unless it
 // has them already.
 
-import { Access, type Ctx, isFailed } from "@statewalker/core.sdk";
+import { Access, type Ctx, fail, isFailed } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
-import { type EngineFile, type EngineProblem, MAX_BYTES, SqlEngine } from "./api.js";
-import { kindOf } from "./engine/kinds.js";
+import { type EngineFile, type EngineProblem, MAX_BYTES, type QuerySql, SqlEngine } from "./api.js";
+import { kindOf, nameIn } from "./engine/kinds.js";
 
 /** The most bytes of one call between the parts of a host, which carry 32 MB at most. */
 const PART = 8 * 1024 * 1024;
@@ -20,21 +20,24 @@ export class Refused extends Error {
   }
 }
 
-export const nameOf = (uri: string) => {
-  const last = uri.split("/").at(-1) ?? uri;
+/** `act`, what it refuses said as `token`'s error. */
+export async function refusing<T>(token: object, act: () => Promise<T>): Promise<T> {
   try {
-    return decodeURIComponent(last);
-  } catch {
-    return last; // a name with a bare "%"
+    return await act();
+  } catch (e) {
+    if (e instanceof Refused)
+      return fail(token as typeof QuerySql, e.code as "sql", e.data as { message: string });
+    throw e;
   }
-};
+}
+
 export const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
 /** A data file the caller may read, and what tells its content from another's. */
 export async function fileAt(ctx: Ctx, uri: string) {
   ctx.get(Access).assert(uri, "read", ctx);
-  const name = nameOf(uri);
+  const name = nameIn(uri);
   const kind = kindOf(name);
   if (kind === "xls") throw new Refused("old-excel", { file: name });
   if (!kind) throw new Refused("not-a-table", { file: name });

@@ -327,6 +327,39 @@ export const HOST_RUNS = [
     self: true,
     script: "tests/hosts/run.ts",
   },
+  // DuckDB as WebAssembly in a Durable Object: data files asked in SQL (statewalker-root#1226)
+  {
+    app: "sql-tables",
+    host: "workerd",
+    dir: "fragments/org.statewalker.sql-tables",
+    package: "@statewalker/fragment.sql-tables",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "sql-tables",
+    host: "cellb",
+    dir: "fragments/org.statewalker.sql-tables",
+    package: "@statewalker/fragment.sql-tables",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "sql-tables",
+    host: "bun",
+    dir: "fragments/org.statewalker.sql-tables",
+    package: "@statewalker/fragment.sql-tables",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "sql-tables",
+    host: "browser",
+    dir: "fragments/org.statewalker.sql-tables",
+    package: "@statewalker/fragment.sql-tables",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
   // notebooks and scripts from their templates, deployed apart from their project
   // (statewalker-root#1168), on the hosts that load Workers
   {

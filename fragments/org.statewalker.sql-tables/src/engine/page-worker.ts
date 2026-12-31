@@ -1,0 +1,59 @@
+// The page's engine: DuckDB in a worker, over the bytes it is given. It hears `stop` between two parts
+// of a query, as the server part does; a query that hears nothing is ended with its worker (client/).
+
+import { Database, SqlError, type TableFile } from "./database.js";
+import { fetchDuckDb } from "./parts.js";
+
+export type Asked =
+  | { id: number; open: { files: TableFile[]; urls: Record<string, string> } }
+  | { id: number; query: { sql: string; rows: number } }
+  | { stop: true };
+export type Told =
+  | { id: number; value: unknown }
+  | { id: number; problem: { code: string; message: string } };
+
+/** What the worker needs of its scope. */
+interface Scope {
+  onmessage: ((event: { data: Asked }) => void) | null;
+  postMessage(told: Told): void;
+}
+
+export function servePage(scope: Scope): void {
+  let database: Database | undefined;
+  let stopped = false;
+  const act = async (asked: Asked): Promise<unknown> => {
+    if ("open" in asked) {
+      const { files, urls } = asked.open;
+      const parts = await fetchDuckDb((file) => urls[file] as string)();
+      database = await Database.open(parts, files, { stopped: () => stopped });
+      const functions = await database.query(
+        "select distinct function_name from duckdb_functions() where regexp_matches(function_name, '^[a-z][a-z0-9_]+$') order by 1",
+        { rows: 5000, time: 10_000 },
+      );
+      return { tables: database.tables, functions: functions.rows.map(([name]) => name) };
+    }
+    if ("query" in asked && database)
+      return database.query(asked.query.sql, {
+        rows: asked.query.rows,
+        time: Number.POSITIVE_INFINITY,
+        stopped: () => stopped,
+      });
+    return undefined;
+  };
+  scope.onmessage = ({ data: asked }) => {
+    if ("stop" in asked) {
+      stopped = true;
+      return;
+    }
+    stopped = false;
+    const { id } = asked;
+    act(asked).then(
+      (value) => scope.postMessage({ id, value }),
+      (e: Error) =>
+        scope.postMessage({
+          id,
+          problem: { code: e instanceof SqlError ? e.code : "engine", message: e.message },
+        }),
+    );
+  };
+}

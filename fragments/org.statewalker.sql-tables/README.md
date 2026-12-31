@@ -1,43 +1,101 @@
-# @statewalker/fragment.bookmarks
+# @statewalker/fragment.sql-tables
 
-A list of bookmarks that people, agents and MCP clients add, list and remove, with a view that
-shows them. The bookmarks live in the fragment's server part, so they survive the app runtime's
-sleep.
+Data files asked in SQL: a CSV, TSV, Parquet or Excel file opens as tables, with an editor that completes tables, columns and functions, and the rows of each answer below it. Agents and MCP clients ask the same questions through commands, with no page open. The engine is DuckDB, as one WebAssembly build for the page and for every host.
 
 ## Provides
 
 <!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.sql-tables/<name>`)
+
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `query` | Query Files with SQL | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `sql` |
+| `tables` | Tables of Data Files | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped` |
+| `stop` | Stop SQL Queries | read | agent, mcp |  |
+| `open` | Query with SQL | read |  | `not-found`, `not-a-table`, `old-excel` |
+
+**View types**
+
+`org.statewalker.sql-tables/query`
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.sql-tables/engine` | workspace | any |  |
+| `system.files/file-actions` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
+
+**Halves**
+
+- Server part (its fragment instance): `open`, `put`, `tables`, `query`, `stop`.
+- Client half (`../client/client.tsx`): the components `SqlPanel`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
 
-- `add` (`{ url, title }`) answers every bookmark; an address already bookmarked fails with the
-  declared error `exists`. `list` answers them; `remove` (`{ url }`) fails with `not-found` for an
-  unknown address. All three are agents' and MCP's tools; `show` (the view) is not.
-- The view `bookmarks` (one per runtime) adds the bookmark typed and removes one from its row. It
-  reloads on `bookmarks-changed`, whoever changed the list.
+- **Query with SQL** (`open`) is in the menu of a `.csv`, `.tsv`, `.parquet` or `.xlsx` file. The view, one per member and file, shows the tables with their columns beside the editor, and at most 10,000 rows of an answer. **Run** or Ctrl+Enter runs the query, **Stop** ends it. It is asked in the page, in a worker, up to 1 GB a file; when the file changes it is read again.
+- `query` answers `{ columns, rows, more, took }`, each row a list of values in the order of the columns: 100 rows unless `rows` says otherwise, at most 1,000, and 250,000 characters. It runs on the host for 20 s unless `seconds` says otherwise, at most 120. `tables` tells the tables, their columns and how many rows they have. `stop` ends the caller's own queries.
+- **A file is one table**, named as the file without its extension. **An Excel file has one for each tab**, named as the tab. A name that is taken gets a number: `cities 2`.
+- **The table of a tab is found** below a title, a date or a note. Where it is not, its cells are given: `ranges: { "Costs": "A3:F120" }`, or beside **Cells** in the view. A tab whose columns mix numbers and words is read as texts (`asText`). A formula saved without its result, by a program that does not calculate, reads as `NULL`, and the table tells how many there are (`unsaved`).
+- **A query only reads, and only its files.** They are read with the caller's rights first; the engine then has their bytes and nothing else: no address, no other file, no extension to load, and no statement that changes a table.
+- Whole numbers and decimals that a JavaScript number would round are answered as their digits, dates and times as text (`2026-12-31`, `2026-12-31 10:20:30`).
+- Old Excel files (`.xls`) and protected ones are refused, with what to do instead.
 
 ## Requires
 
-- `@statewalker/system.l10n` (`L10n`) for its texts, and the runtime's `Views` for its view.
+- `@statewalker/system.files`: the files' content with the caller's rights (`FileContent`), the menu of a file (`FileActions`), and the page's code editor.
+- `@statewalker/system.l10n` (`L10n`) for its texts, the runtime's `Views` for its view, and `@statewalker/system.workbench` for its help page (`HelpSource`).
+- **DuckDB on the host**, which the application's entry gives. Without it the view works all the same, and the commands say `no-engine`:
+
+  ```ts
+  import { fetchDuckDb, useDuckDb } from "@statewalker/fragment.sql-tables/engine";
+
+  // in a tab: the page's build copies engine/*.wasm beside its files
+  useDuckDb(fetchDuckDb((file) => new URL(`./duckdb/${file}`, self.location.href)));
+  ```
+
+  A Worker (`entry-workerd.ts`) imports `@statewalker/fragment.sql-tables/engine/*.wasm` as modules; a runtime in a Node process takes `nodeDuckDb` from `@statewalker/fragment.sql-tables/node`. The package's own hosts are examples: [`tests/hosts/src/hosts/`](tests/hosts/src/hosts). A fragment installed while the application runs has a Worker of its own, which gets no engine from the entry: the commands say `no-engine` there too.
+- **Memory.** The engine takes 17 MB when it starts, and the files' size about twice more. That passes the 128 MB a Durable Object has on Cloudflare: leave the engine out there, and people still query in the page.
 
 ## Use
 
 ```ts
-const bookmarks = await fragmentPackage(new URL("..", import.meta.url));
-const app = await testApplication([l10n, bookmarks], { owner: "alice" });
-await app.run(AddBookmark, { url: "https://example.org/ada", title: "Ada" });
-await app.run(ListBookmarks); // { items: [{ url: "https://example.org/ada", title: "Ada" }] }
+const files = ["resource://notes/sales.csv", "resource://notes/shops.xlsx"];
+
+const { tables } = await app.run(ListTables, { files });
+// [{ name: "sales", columns: [{ name: "city", type: "VARCHAR" }, …], rows: 1200 }, { name: "Shops", … }]
+
+const { rows } = await app.run(QuerySql, {
+  files,
+  sql: `select country, sum(amount) as total
+        from sales join "Shops" using (city) group by country order by total desc`,
+});
 ```
+
+## Architecture
+
+- `src/engine/` is DuckDB with its files as tables (`database.ts`), the same code in the page's worker (`page-worker.ts`) and in the server part (`server.ts`). It finds the tables of an Excel file (`sheets.ts`) and writes values as JSON (`values.ts`).
+- `scripts/engine.ts` makes `engine/` from the `@duckdb/duckdb-wasm` package when this package is built: DuckDB's WebAssembly, its Parquet, Excel and JSON extensions, checked and kept as files, and its code changed so that nothing is compiled or downloaded at run time, which a Durable Object may not do.
+- The server part keeps at most three databases in memory, each for a minute after its last question, and stores nothing. A query gives the thread back ten times a second, so that its limit and `stop` work and the host answers others meanwhile.
+- `client/` is the view: the panel, its editor's completion, and the rows, of which only those in sight are drawn. The file comes through the page's content route, as its member.
 
 ## Test
 
-- `tests/contract.test.ts`: the id is `api.ID`, every command is under it, agents get `add`,
-  `list` and `remove`; every command has a title, an output and descriptions; the tokens are plain
-  data; the package pairs the runtime half with its server part.
-- `tests/app.test.ts` (Node, its own test application): add and list across a sleep; a refused
-  address or title; each declared error; the view adds, reloads on a change made elsewhere and
-  removes; agents' tools; a stranger refused.
+- `tests/commands.test.ts` (Node and inside workerd): tables and answers, two files in one query, the limits of an answer, each refusal, a query ended by its limit and by its owner, a stranger refused.
+- `tests/engine.test.ts`: one answer from CSV, from Parquet and from the page's worker; Stop in the page; the tabs of an Excel file; every kind of value as JSON.
+- `tests/sheets.test.ts`: where a table stands in a tab, and formulas without results.
+- `tests/view.test.ts`, `tests/client.test.tsx`: the action on a file, the view and its texts, the panel: its tables, a query, its error, corrected cells, completion.
+- `tests/contract.test.ts`, `tests/l10n.test.ts`: the commands' contracts; every text in German, French and Russian.
+- `node tests/hosts/run.ts workerd|cellb|bun|browser`: the same files and questions on each host, and after a restart.
 
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

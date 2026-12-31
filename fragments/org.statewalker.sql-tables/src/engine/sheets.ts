@@ -10,6 +10,8 @@ export interface Sheet {
   range?: string;
   /** Whether its first row are the names of its columns. */
   header: boolean;
+  /** How many of its cells are formulas saved without their results, which read as empty. */
+  unsaved: number;
 }
 
 /** `text` of XML, its entities read. */
@@ -44,10 +46,23 @@ const LOOKED = 60;
 const CELL = /<(?:\w+:)?c\s([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g;
 const ROW = /<(?:\w+:)?row(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g;
 
+/** The formulas without results among a row's cells: written by a program that does not calculate. */
+function unsavedOf(cells: string): number {
+  if (!/<(?:\w+:)?f[\s>/]/.test(cells)) return 0;
+  return [...cells.matchAll(CELL)].filter(
+    ([, tag = "", cell = ""]) =>
+      /<(?:\w+:)?f[\s>/]/.test(cell) &&
+      !/<(?:\w+:)?v>[^<]/.test(cell) &&
+      // a text's result may be the empty text
+      attribute(tag, "t") !== "str",
+  ).length;
+}
+
 /** Reads a tab's rows as its XML comes. */
 class Rows {
   first: Row[] = [];
   last = 0;
+  unsaved = 0;
   #rest = "";
   #at = 0;
   #decoder = new TextDecoder();
@@ -59,6 +74,7 @@ class Rows {
       end = ROW.lastIndex;
       this.#at = Number(attribute(m[1] ?? "", "r") ?? this.#at + 1);
       const cells = m[2] ?? "";
+      this.unsaved += unsavedOf(cells);
       if (!/<(?:\w+:)?(v|t)[\s>]/.test(cells)) continue;
       this.last = this.#at;
       if (this.first.length < LOOKED) this.first.push(rowOf(this.#at, cells));
@@ -84,7 +100,10 @@ function rowOf(at: number, cells: string): Row {
 
 /** The table among a tab's rows: it starts at the first row nearly as wide as the widest (a title, a
  * date and a note above it fill a cell or two). */
-export function tableAt({ first, last }: Pick<Rows, "first" | "last">): Omit<Sheet, "name"> {
+export function tableAt({
+  first,
+  last,
+}: Pick<Rows, "first" | "last">): Omit<Sheet, "name" | "unsaved"> {
   const rows = first.filter((r) => r.filled.length);
   const widest = Math.max(0, ...rows.map((r) => r.filled.length));
   const start = rows.find((r) => r.filled.length >= Math.max(1, Math.ceil(widest * 0.6)));
@@ -135,5 +154,5 @@ export async function sheetsOf(file: Uint8Array): Promise<Sheet[]> {
   }
   return tabs
     .filter((t) => /worksheets\//.test(t.path))
-    .map(({ name, rows }) => ({ name, ...tableAt(rows) }));
+    .map(({ name, rows }) => ({ name, unsaved: rows.unsaved, ...tableAt(rows) }));
 }

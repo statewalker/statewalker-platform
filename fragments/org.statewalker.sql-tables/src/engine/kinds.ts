@@ -10,3 +10,13 @@ export function kindOf(name: string): Kind | "xls" | undefined {
   if (/^(xlsx|xlsm)$/.test(end)) return "xlsx";
   return end === "xls" ? "xls" : undefined;
 }
+
+/** The name of the file at `uri`. */
+export function nameIn(uri: string): string {
+  const last = uri.split("/").at(-1) ?? uri;
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last; // a name with a bare "%"
+  }
+}

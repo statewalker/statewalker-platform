@@ -1,32 +1,23 @@
 // The SQL fragment's runtime half: its commands, which read the files as whoever asks and have the
-// engine of the server part answer; "Query with SQL" on a file; the view, whose queries run in the
-// page (client/).
+// engine of the server part answer; "Query with SQL" on a file, whose view asks in the page (client/).
 
-import { adapter, command, defineFragment, fail, forward, Views, via } from "@statewalker/core.sdk";
+import { adapter, command, defineFragment, forward, provide, Views } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import {
   COMMAND_ROWS,
   ID,
   ListTables,
   MAX_ANSWER,
-  OpenSql,
   QuerySql,
   SECONDS,
+  SQL_PANEL,
   SqlEngine,
   StopQueries,
 } from "./api.js";
-import { onEngine, Refused, whose } from "./files.js";
-
-/** `act`, what it refuses said as `token`'s error. */
-async function refusing<T>(token: object, act: () => Promise<T>): Promise<T> {
-  try {
-    return await act();
-  } catch (e) {
-    if (e instanceof Refused)
-      return fail(token as typeof QuerySql, e.code as "sql", e.data as never);
-    throw e;
-  }
-}
+import { onEngine, refusing, whose } from "./files.js";
+import { sqlHelp } from "./help.js";
+import { fileActions, openSql, sqlView } from "./view.js";
 
 export default defineFragment({
   id: ID,
@@ -51,7 +42,10 @@ export default defineFragment({
       ),
     ),
     command(StopQueries, async (ctx) => ({ stopped: await ctx.get(SqlEngine).stop(whose(ctx)) })),
+    openSql,
+    sqlView,
+    fileActions,
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => sqlHelp }) }),
   ],
+  client: { source: "../client/client.tsx", components: [SQL_PANEL] },
 });
-void via;
-void OpenSql;

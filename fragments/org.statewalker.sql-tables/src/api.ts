@@ -6,7 +6,7 @@ export const ID = "org.statewalker.sql-tables";
 const { command, adapter, key } = declare(ID);
 
 /** The component of the view, drawn by the client half. */
-export const SQL_PANEL = key("panel");
+export const SQL_PANEL = "SqlPanel";
 export const SQL_TYPE = key("query");
 
 /** The most rows an answer has, in the page and of a command. */
@@ -42,6 +42,12 @@ const TableSchema = s.object({
   sheet: s.optional(s.string()),
   range: s.optional(s.string()),
   asText: s.optional(s.boolean()),
+  unsaved: s.optional(
+    s.integer({
+      description:
+        "Its formulas saved without their results, by a program that does not calculate: NULL here",
+    }),
+  ),
   problem: s.optional(s.string()),
 });
 export type TableInfo = Infer<typeof TableSchema>;

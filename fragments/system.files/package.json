@@ -133,6 +133,7 @@
     "@codemirror/lang-javascript": "catalog:",
     "@codemirror/lang-json": "catalog:",
     "@codemirror/lang-markdown": "catalog:",
+    "@codemirror/lang-sql": "catalog:",
     "@codemirror/language": "catalog:",
     "@codemirror/lint": "catalog:",
     "@codemirror/lsp-client": "catalog:",

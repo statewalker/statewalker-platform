@@ -1,0 +1,96 @@
+// The page's side of its engine: one worker per file opened. DuckDB is served by the application,
+// beside the page's other files, and loaded when the first file is opened.
+
+import type { SqlAnswer, TableInfo } from "../src/api.js";
+import type { Asked, Told } from "../src/engine/page-worker.js";
+
+/** The engine's files, as the page's build names them. */
+const URLS: Record<string, string> = {
+  "duckdb.wasm": String(new URL("../engine/duckdb.wasm", import.meta.url)),
+  "trampolines.wasm": String(new URL("../engine/trampolines.wasm", import.meta.url)),
+  "parquet.wasm": String(new URL("../engine/parquet.wasm", import.meta.url)),
+  "excel.wasm": String(new URL("../engine/excel.wasm", import.meta.url)),
+  "json.wasm": String(new URL("../engine/json.wasm", import.meta.url)),
+};
+/** How long a query may take to hear that it is stopped (ms). */
+const HEARS = 1500;
+
+export class EngineProblem extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+export interface Opened {
+  tables: TableInfo[];
+  functions: string[];
+}
+export interface GivenFile {
+  name: string;
+  bytes: Uint8Array;
+  ranges?: Record<string, string>;
+}
+
+type Question = Asked extends infer A ? (A extends { id: number } ? Omit<A, "id"> : never) : never;
+
+export class PageEngine {
+  #worker: Worker | undefined;
+  #waiting = new Map<number, { done(value: unknown): void; failed(e: Error): void }>();
+  #last = 0;
+  #given: GivenFile | undefined;
+
+  /** The tables of `file`. */
+  open(file: GivenFile): Promise<Opened> {
+    this.#given = file;
+    this.close();
+    const worker = new Worker(new URL("./engine-worker.js", import.meta.url), { type: "module" });
+    this.#worker = worker;
+    worker.onmessage = ({ data }: MessageEvent<Told>) => {
+      const waits = this.#waiting.get(data.id);
+      this.#waiting.delete(data.id);
+      if ("problem" in data)
+        waits?.failed(new EngineProblem(data.problem.code, data.problem.message));
+      else waits?.done(data.value);
+    };
+    worker.onerror = (e) => this.#fail(new EngineProblem("engine", e.message || "worker"));
+    return this.#ask({ open: { files: [file], urls: URLS } }) as Promise<Opened>;
+  }
+
+  query(sql: string, rows: number): Promise<SqlAnswer> {
+    return this.#ask({ query: { sql, rows } }) as Promise<SqlAnswer>;
+  }
+
+  /** Ends what runs: asked to, then with its worker, whose tables are read again. */
+  async stop(): Promise<void> {
+    const running = this.#last;
+    if (!this.#waiting.has(running)) return;
+    this.#worker?.postMessage({ stop: true } satisfies Asked);
+    await new Promise((next) => setTimeout(next, HEARS));
+    if (this.#waiting.has(running) && this.#given) {
+      this.#fail(new EngineProblem("stopped", ""));
+      await this.open(this.#given);
+    }
+  }
+
+  close(): void {
+    this.#worker?.terminate();
+    this.#worker = undefined;
+    this.#fail(new EngineProblem("stopped", ""));
+  }
+
+  #fail(e: Error) {
+    const waiting = [...this.#waiting.values()];
+    this.#waiting.clear();
+    for (const { failed } of waiting) failed(e);
+  }
+
+  #ask(question: Question): Promise<unknown> {
+    const id = ++this.#last;
+    return new Promise((done, failed) => {
+      if (!this.#worker) return failed(new EngineProblem("stopped", ""));
+      this.#waiting.set(id, { done, failed });
+      this.#worker.postMessage({ id, ...question });
+    });
+  }
+}
