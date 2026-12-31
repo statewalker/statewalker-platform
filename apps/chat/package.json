@@ -69,6 +69,7 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
+    "workerd": "catalog:",
     "wrangler": "catalog:"
   }
 }
