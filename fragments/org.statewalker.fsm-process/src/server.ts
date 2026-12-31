@@ -373,6 +373,11 @@ async function runHere(ctx: FsmContext, who: Principal, run: string) {
   await host.history.settled(run).catch(() => {});
   const open = model.run.live ? await addressedRequests(api, run, model.run.owner.id) : [];
   const toOf = new Map(open.map((q) => [`${q.instance}/${q.key}`, q.to]));
+  const history = await historyOf(host, api, run);
+  // an open question is told to whom it asks alone; the others see `waiting`
+  const told = history.asked.filter(
+    (q) => q.answer || !model.run.live || addressedTo(who, q.to ?? model.run.owner.id),
+  );
   return {
     ...model,
     requests: model.requests
@@ -380,7 +385,7 @@ async function runHere(ctx: FsmContext, who: Principal, run: string) {
       .filter((q) => addressedTo(who, q.to))
       .map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) })),
     waiting: waitingFor(open),
-    history: await historyOf(host, api, run),
+    history: { ...history, asked: told },
     shown,
   };
 }
