@@ -241,6 +241,12 @@ describe("access", () => {
     expect(bobs.entries.map((e) => e.path)).toEqual(["a.txt", "new.txt"]);
     expect((await run(bob, Commit, { project: "p", message: "x" })).status).toBe(403);
     expect((await run(bob, Restore, { project: "p", paths: ["a.txt"] })).status).toBe(403);
+    // which commits changed a hidden file is not told either
+    await ok(alice, Commit, { project: "p", message: "third" });
+    const log = async (who: string) =>
+      (await ok<{ commits: CommitInfo[] }>(who, Log, { project: "p", path: "secret/key.txt" }))
+        .commits.length;
+    expect([await log(alice), await log(bob)]).toEqual([1, 0]);
   });
 
   test("a viewer reads the history and changes nothing", async () => {

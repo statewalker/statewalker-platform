@@ -104,9 +104,14 @@ async function mergingOf(git: Git): Promise<string | undefined> {
 }
 
 /** The status, every entry of it; `ignored` too: what the ignore rules leave out, a folder as one
- * entry ("node_modules/"), none entered. */
-export async function statusOf(git: Git, ignored = false): Promise<Status & { ignored: string[] }> {
+ * entry ("node_modules/"), none entered. `every`: each new file, where a new folder is one entry. */
+export async function statusOf(
+  git: Git,
+  ignored = false,
+  every = false,
+): Promise<Status & { ignored: string[] }> {
   const command = git.status();
+  if (every) command.setUntrackedFiles("all");
   if (ignored) command.setIgnored("matching");
   const { status: s, text } = await command.callText({ format: "porcelain-v2", branch: true });
   const columns = new Map<string, Pick<StatusEntry, "staged" | "unstaged">>();
@@ -318,8 +323,8 @@ async function cleaned(git: Git, paths: string[]): Promise<string[]> {
 
 /** The operations, each on an open repository. */
 export const operations = {
-  status: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Status>> => {
-    const { ignored, ...status } = await statusOf(git);
+  status: async ({ git }: Repo, { every }: { every?: boolean }): Promise<Done<Status>> => {
+    const { ignored, ...status } = await statusOf(git, false, every);
     return { value: status };
   },
 
