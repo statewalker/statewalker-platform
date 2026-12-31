@@ -12,6 +12,8 @@
   "changes.commit": "Зафиксировать",
   "changes.diff": "Различия",
   "changes.head": "Последний коммит",
+  "run.before": "До этого ответа",
+  "run.after": "После этого ответа",
   "history.tab": "История",
   "history.empty": "Коммитов пока нет.",
   "branches.tab": "Ветки",

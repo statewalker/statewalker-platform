@@ -40,6 +40,7 @@ import {
   type Decision,
   ID,
   OUTSIDE,
+  type RunChanges,
   type SessionEvent,
   TurnStreams,
 } from "./api.js";
@@ -290,12 +291,35 @@ export async function gate(
   allow(scope, id, args);
 }
 
-/** Every `AgentRunHooks` of the runtime's fragments, in order, before a run's first tool call. */
-async function beforeRun(scope: CommandScope, text: string) {
-  const ws = scope.workspace;
+/** The `AgentRunHooks` of the runtime's fragments, in order, with the fragment of each. */
+const runHooks = ({ workspace: ws }: CommandScope) =>
+  ws.registry
+    .match(ws, AgentRunHooks.id)
+    .map((p) => ({ by: p.source, hook: p.create(ws) as AgentRunHook }));
+
+/** The hook of the fragment `by`, which kept what a turn changed. */
+export const hookOf = (scope: CommandScope, by: string): AgentRunHook | undefined =>
+  runHooks(scope).find((h) => h.by === by && h.hook.undo)?.hook;
+
+type Told = () => Promise<RunChanges | undefined>;
+/** Runs every hook before a run's first tool call: what tells, once it ended, what it changed. */
+async function beforeRun(scope: CommandScope, text: string): Promise<Told[]> {
   const user = turnsUser(scope);
-  for (const p of ws.registry.match(ws, AgentRunHooks.id))
-    await (p.create(ws) as AgentRunHook).before({ text, ...(user ? { user } : {}) });
+  const { caller } = scope;
+  const told: Told[] = [];
+  for (const { by, hook } of runHooks(scope)) {
+    const after = await hook.before({
+      text,
+      ...(user ? { user } : {}),
+      ...(caller ? { caller } : {}),
+    });
+    if (after)
+      told.push(async () => {
+        const changes = await after();
+        return changes && { by, ...changes };
+      });
+  }
+  return told;
 }
 
 /** The turn's progress, to the listeners of `stream` (`TurnStreams`) of the turn's own member;
@@ -445,7 +469,15 @@ export async function instructions(scope: CommandScope): Promise<string> {
  * (a command by its level; a file tool only when reads are allowed, and one that may change files
  * not when writes are blocked, the harness asking about changes unless writes are allowed); the run hooks before its
  * first tool call; the agent plugins' instructions; and its approvals asked of the member. */
-export function turnHost(scope: CommandScope, text: string, thread?: string): AgentTurnHost {
+export function turnHost(
+  scope: CommandScope,
+  text: string,
+  thread?: string,
+): AgentTurnHost & {
+  /** The turn's events once it ended, the last with the files it changed. */
+  ended(events: SessionEvent[]): Promise<SessionEvent[]>;
+} {
+  let told: Told[] = [];
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   const plugins = () => pluginInstructions(scope, thread);
   const offered = async () => {
@@ -590,7 +622,21 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
       }
       return undefined;
     },
-    beforeTools: () => beforeRun(scope, text),
+    async beforeTools() {
+      told = await beforeRun(scope, text);
+    },
+    async ended(events) {
+      const last = events.at(-1);
+      for (const tell of last ? told : []) {
+        // the turn did its work, whatever can be told of it
+        const changes = await tell().catch((e: unknown) => {
+          console.error("What the turn changed is not known:", e);
+          return undefined;
+        });
+        if (changes) return [...events.slice(0, -1), { ...(last as SessionEvent), changes }];
+      }
+      return events;
+    },
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
       const shell = shellInstructions(scripted());

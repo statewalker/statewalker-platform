@@ -18,7 +18,7 @@ import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { CHECKPOINTS, type Checkpoint, RestoreCheckpoint } from "./api.js";
 import type { Done } from "./halves.js";
 import { openRepository } from "./repo.js";
-import { changedBetween } from "./work.js";
+import { changedBetween, operations } from "./work.js";
 
 const EXCLUDE = `/${CHECKPOINTS}/\n.git/\nnode_modules/\n`;
 const AUTHOR = { name: "checkpoint", email: "checkpoint@users.noreply.statewalker" };
@@ -32,6 +32,8 @@ export interface Checkpointed {
   /** Its folder's URI: it has one hidden repository in the `storage`. */
   root: string;
   storage: FilesApi;
+  /** Gives the bytes of a file, in parts. */
+  give(part: Uint8Array): Promise<void>;
 }
 
 /** The project's files with the hidden repository's git directory mounted beside them. */
@@ -89,6 +91,17 @@ async function commitAll(git: Git, message: string): Promise<{ id: string; taken
   return { id: await commit(git, message), taken: true };
 }
 
+/** Whether every one of `ids` is a checkpoint of the project. */
+async function areKnown(git: Git, ids: readonly string[]): Promise<boolean> {
+  const wanted = new Set(ids);
+  if (!(await git.workingCopy.getHead())) return false;
+  for await (const c of await git.log().call()) {
+    wanted.delete(c.id);
+    if (!wanted.size) return true;
+  }
+  return !wanted.size;
+}
+
 /** The operations on a project's checkpoints. */
 export const checkpoints = {
   takeCheckpoint: async (at: Checkpointed, { message }: { message: string }) => ({
@@ -115,9 +128,7 @@ export const checkpoints = {
    * the state before, and the paths that changed. */
   restoreCheckpoint: (at: Checkpointed, { id }: { id: string }) =>
     withCheckpoints(at, async (git) => {
-      const known = new Set<string>();
-      for await (const c of await git.log().call()) known.add(c.id);
-      if (!known.has(id))
+      if (!(await areKnown(git, [id])))
         fail(RestoreCheckpoint, "unknown-checkpoint", { id, project: at.project });
       const before = await commitAll(git, `Before restoring ${id.slice(0, 12)}`);
       const changed = await changedBetween(git, before.id, id);
@@ -128,4 +139,68 @@ export const checkpoints = {
       await commit(git, `Restored ${id.slice(0, 12)}`);
       return { value: { before: before.id, paths: [...new Set(changed)].sort() }, changed };
     }),
+
+  /** The paths that differ between two checkpoints. */
+  changedCheckpoints: async (at: Checkpointed, { from, to }: { from: string; to: string }) => ({
+    value: await withCheckpoints(at, async (git) =>
+      [...new Set(await changedBetween(git, from, to))].sort(),
+    ),
+  }),
+
+  /** Puts back, of the files at `paths`, those that differ between the checkpoints `from` and `to` as
+   * `from` holds them, after a checkpoint of the present state. A file that is no longer as `to` holds
+   * it is put back only when it is among `over`: `since` names those in neither `over` nor `leave`,
+   * and then nothing is done, as with `dry`. No value: a checkpoint is not known. */
+  undoCheckpoints: async (
+    at: Checkpointed,
+    {
+      from,
+      to,
+      dry,
+      ...given
+    }: {
+      from: string;
+      to: string;
+      paths: string[];
+      over: string[];
+      leave: string[];
+      dry: boolean;
+    },
+  ): Promise<
+    Done<{ since: string[]; paths: string[]; before: string; after: string } | undefined>
+  > =>
+    withCheckpoints(at, async (git) => {
+      if (!(await areKnown(git, [from, to]))) return { value: undefined };
+      const now = await commitAll(git, `Before undoing ${to.slice(0, 12)}`);
+      const differs = async (a: string, b: string) => new Set(await changedBetween(git, a, b));
+      const mine = new Set(given.paths);
+      const [turn, still, later] = [
+        await differs(from, to),
+        await differs(from, now.id),
+        await differs(to, now.id),
+      ];
+      const open = [...turn].filter((path) => mine.has(path) && still.has(path)).sort();
+      const over = new Set(given.over);
+      const leave = new Set(given.leave);
+      const since = open.filter((path) => later.has(path) && !over.has(path) && !leave.has(path));
+      const paths = open.filter((path) => !later.has(path) || over.has(path));
+      const value = { since, paths, before: now.id, after: now.id };
+      if (dry || since.length || !paths.length) return { value };
+      const restore = git.restore().setSource(from).setStaged(true).setWorktree(true);
+      for (const path of paths) restore.addPath(`:(literal)${path}`);
+      await restore.call();
+      const after = await commit(git, `Undid ${to.slice(0, 12)}`);
+      return { value: { ...value, after }, changed: paths };
+    }),
+
+  /** Gives the bytes of `path` as a checkpoint holds it; whether it does. */
+  checkpointFile: (at: Checkpointed, { path, id }: { path: string; id: string }) =>
+    withCheckpoints(at, async (git) =>
+      (await areKnown(git, [id]))
+        ? operations.file(
+            { git, files: at.files, project: at.project, give: at.give },
+            { path, version: id },
+          )
+        : { value: false },
+    ),
 };

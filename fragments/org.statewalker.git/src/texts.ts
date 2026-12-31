@@ -57,6 +57,8 @@ export const TEXTS = {
   "changes.discardAll": "Discard all changes",
   "changes.edit": "Open file",
   "changes.head": "Last commit",
+  "run.before": "Before this answer",
+  "run.after": "After this answer",
   // a merge under way
   "merge.under-way": "Merging {branch}",
   "merge.left": "Resolve the conflicts, then commit.",

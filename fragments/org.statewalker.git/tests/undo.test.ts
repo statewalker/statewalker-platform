@@ -1,0 +1,209 @@
+// Undoing what one run of an agent changed (statewalker/statewalker-root#1236): the assistant's
+// `RunTurn` says what its turn changed, by the checkpoints of this fragment taken before and after
+// it, and `UndoRun` puts back those files alone. The harness is played by this test: a turn that
+// calls a tool, writes files as the agent does, and ends.
+
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { Subscriber } from "@statewalker/core.host/testing";
+import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import {
+  type RunChanges,
+  RunTurn,
+  ShowRunChange,
+  UndoRun,
+} from "@statewalker/fragment.assistant/api";
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import compare from "@statewalker/fragment.compare";
+import { ReadSide, type SideText } from "@statewalker/fragment.compare/api";
+import { Agents } from "@statewalker/system.agents/api";
+import { SetSetting } from "@statewalker/system.workbench/api";
+import { expect, test } from "vitest";
+import { ID } from "../src/api.js";
+import { RT, start } from "./app.js";
+import { folder, git, put } from "./cli.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: a turn's events and host, as the harness has them
+type Json = any;
+
+const assistant = withServer(assistantRuntime, assistantServer);
+const onDisk = (name: string, root: string) => ({ name, files: { backend: "node", root } });
+const at = (path: string) => `resource://p/${path}`;
+
+/** A runtime with the projects `p` and `q`, whose agent does `work` in a turn. */
+async function agentAt() {
+  const p = folder();
+  const q = folder();
+  git(p, "init", "-q", "-b", "main");
+  for (const name of ["a.txt", "b [1].txt", "docs/c.txt", "own.txt"]) put(p, name, `${name}\n`);
+  put(q, "q.txt", "q\n");
+  let work = () => {};
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: async (_: Json, text: string, __: Json, host: Json) => {
+              if (text !== "talk") await host.beforeTools();
+              work();
+              return [
+                { role: "user", text, at: 1 },
+                { role: "agent", text: "Done.", at: 2 },
+              ];
+            },
+          }) as never,
+      }),
+    ],
+  });
+  const t = await start([onDisk("p", p), onDisk("q", q)], [harness, assistant, compare] as never);
+  const read = (path: string, dir = p) => readFileSync(join(dir, path), "utf8");
+  const turn = async (does: () => void, { as = t.alice, text = "work" } = {}) => {
+    work = does;
+    const { events } = await t.ok<{ events: Json[] }>(as, RunTurn, { text });
+    expect(events[0].changes).toBeUndefined();
+    return events.at(-1).changes as RunChanges | undefined;
+  };
+  const undo = (changes: RunChanges | undefined, more: object = {}, as = t.alice) =>
+    t.ok<{ since?: string[]; undone?: RunChanges }>(as, UndoRun, {
+      by: changes?.by,
+      mark: changes?.mark,
+      ...more,
+    });
+  return { ...t, p, q, read, turn, undo };
+}
+
+test("a turn says which files it changed; undone, those alone are put back, and the undo is undone", async () => {
+  const { p, q, read, turn, undo } = await agentAt();
+  put(p, "own.txt", "mine, before the turn\n");
+  const changes = await turn(() => {
+    put(p, "a.txt", "agent\n");
+    put(p, "b [1].txt", "agent\n");
+    put(p, "new/deep.txt", "agent\n");
+    rmSync(join(p, "docs/c.txt"));
+    put(q, "q.txt", "agent\n");
+  });
+  expect(changes).toMatchObject({ by: ID, count: 5 });
+  expect(changes?.files).toEqual([
+    ...[at("a.txt"), at("b [1].txt"), at("docs/c.txt"), at("new/deep.txt")],
+    "resource://q/q.txt",
+  ]);
+  // work of the person's since, in another file
+  put(p, "own.txt", "mine, after the turn\n");
+
+  const { undone, since } = await undo(changes);
+  expect(since).toBeUndefined();
+  expect(undone).toMatchObject({ by: ID, count: 5, files: changes?.files });
+  expect([read("a.txt"), read("b [1].txt"), read("docs/c.txt"), read("q.txt", q)]).toEqual([
+    "a.txt\n",
+    "b [1].txt\n",
+    "docs/c.txt\n",
+    "q\n",
+  ]);
+  expect(existsSync(join(p, "new"))).toBe(false);
+  expect(read("own.txt")).toBe("mine, after the turn\n");
+
+  await undo(undone);
+  expect([read("a.txt"), read("new/deep.txt"), read("q.txt", q)]).toEqual(Array(3).fill("agent\n"));
+  expect(existsSync(join(p, "docs/c.txt"))).toBe(false);
+  expect(read("own.txt")).toBe("mine, after the turn\n");
+  // the project's own repository knows nothing of it
+  expect(git(p, "for-each-ref")).toBe("");
+});
+
+test("a file changed since is named, and put back only once the person says so", async () => {
+  const { p, read, turn, undo } = await agentAt();
+  const work = () => {
+    put(p, "a.txt", "agent\n");
+    put(p, "docs/c.txt", "agent\n");
+  };
+  const first = await turn(work);
+  put(p, "a.txt", "mine since\n");
+  // nothing is done before the answer
+  expect(await undo(first)).toEqual({ since: [at("a.txt")] });
+  expect([read("a.txt"), read("docs/c.txt")]).toEqual(["mine since\n", "agent\n"]);
+  // left as it is
+  const left = await undo(first, { leave: [at("a.txt")] });
+  expect(left.undone).toMatchObject({ count: 1, files: [at("docs/c.txt")] });
+  expect([read("a.txt"), read("docs/c.txt")]).toEqual(["mine since\n", "docs/c.txt\n"]);
+
+  const second = await turn(work);
+  put(p, "a.txt", "mine again\n");
+  const { undone } = await undo(second, { over: [at("a.txt")] });
+  expect(undone).toMatchObject({ count: 2 });
+  expect(read("a.txt")).toBe("mine since\n");
+  // what it replaced is not lost
+  await undo(undone);
+  expect(read("a.txt")).toBe("mine again\n");
+});
+
+test("what is as it was already is not undone twice", async () => {
+  const { alice, p, run, turn, undo } = await agentAt();
+  const changes = await turn(() => put(p, "a.txt", "agent\n"));
+  await undo(changes);
+  const again = await run(alice, UndoRun, { by: changes?.by, mark: changes?.mark });
+  expect(again.code).toBe("nothing-to-undo");
+});
+
+test("no changes are told of a turn that calls no tool, changes nothing, or runs without checkpoints", async () => {
+  const { alice, p, ok, turn } = await agentAt();
+  expect(await turn(() => {}, { text: "talk" })).toBeUndefined();
+  expect(await turn(() => {})).toBeUndefined();
+  await ok(alice, SetSetting, { key: `${ID}/checkpoints`, value: false });
+  expect(await turn(() => put(p, "a.txt", "agent\n"))).toBeUndefined();
+});
+
+test("only what the member may write is told and undone, and no agent undoes", async () => {
+  const { h, bob, agent, p, read, run, turn, undo, alice } = await agentAt();
+  await h.api("runtime", RT, "setRules", [
+    { path: "resource://p/docs", mode: "hidden", user: "bob" },
+    { path: "resource://p/own.txt", mode: "read", user: "bob" },
+  ]);
+  const changes = await turn(
+    () => {
+      for (const path of ["a.txt", "docs/c.txt", "own.txt"]) put(p, path, "changed\n");
+    },
+    { as: bob },
+  );
+  expect(changes).toMatchObject({ count: 1, files: [at("a.txt")] });
+  const args = { by: changes?.by, mark: changes?.mark };
+  expect((await run(agent, UndoRun, args)).status).toBe(403);
+  await undo(changes, {}, bob);
+  expect([read("a.txt"), read("docs/c.txt"), read("own.txt")]).toEqual([
+    "a.txt\n",
+    "changed\n",
+    "changed\n",
+  ]);
+  expect((await run(alice, UndoRun, { by: "org.example.none", mark: "x" })).code).toBe(
+    "unknown-run",
+  );
+  expect((await run(alice, UndoRun, { by: ID, mark: "x" })).code).toBe("unknown-run");
+});
+
+test("a changed file opens as the run found it beside as the run left it", async () => {
+  const { h, alice, bob, p, ok, run, turn } = await agentAt();
+  const changes = await turn(() => {
+    put(p, "a.txt", "agent\n");
+    put(p, "new.txt", "agent\n");
+  });
+  put(p, "a.txt", "since\n");
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowRunChange, {
+    by: changes?.by,
+    mark: changes?.mark,
+    uri: at("a.txt"),
+  });
+  await tab.until(() => !!(tab.model(surfaceId) as Json)?.after);
+  const { before, after } = tab.model(surfaceId) as Json;
+  const text = (side: object) => ok<SideText>(alice, ReadSide, { side });
+  expect(await text(before)).toMatchObject({ text: "a.txt\n" });
+  expect(await text(after)).toMatchObject({ text: "agent\n" });
+  expect(await text({ ...before, uri: at("new.txt") })).toEqual({ kind: "absent" });
+  await h.api("runtime", RT, "setRules", [
+    { path: "resource://p/a.txt", mode: "hidden", user: "bob" },
+  ]);
+  expect((await run(bob, ReadSide, { side: before })).status).toBe(404);
+});

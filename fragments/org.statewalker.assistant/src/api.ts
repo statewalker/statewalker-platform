@@ -8,7 +8,7 @@
 // change and its view. Every key is `<id>/<local>`, built by `declare(ID)` from the id written
 // once.
 
-import type { AdapterToken } from "@statewalker/core.sdk";
+import type { AdapterToken, CommandScope } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.assistant";
@@ -27,11 +27,33 @@ const ToolSchema = s.object(
   },
   { description: "The tool's call it is, or whose answer it is" },
 );
+
+const Uri = (description: string) => s.string({ description });
+const By = s.string({ description: "The fragment that kept what the turn changed" });
+const Mark = s.string({ description: "What that fragment knows the changes by" });
+const RunChangesSchema = s.object(
+  {
+    by: By,
+    mark: Mark,
+    count: s.integer({ minimum: 1, description: "How many files" }),
+    files: s.array(Uri("A file's URI"), { description: "The first of them" }),
+    undone: s.optional(
+      s.literal(true, { description: "They were put back: undoing makes the changes again" }),
+    ),
+  },
+  { description: "The files a turn changed, on its last event: `undo-run` puts them back" },
+);
+/** The files that a turn changed, as the fragment `by` can put them back (`UndoRun`). */
+export type RunChanges = Infer<typeof RunChangesSchema>;
+/** The most files a turn's changes name. */
+export const MAX_RUN_FILES = 50;
+
 export const EventSchema = s.object({
   role: s.enum(["user", "agent", "tool"], { description: "Who: the user, the agent, a tool" }),
   text: s.string({ description: "What was said, or the tool's call" }),
   at: s.number({ description: "When (ms)" }),
   tool: s.optional(ToolSchema),
+  changes: s.optional(RunChangesSchema),
 });
 /** One step of the session: what the user said, what the agent answered, a tool's call or its
  * answer. */
@@ -203,6 +225,49 @@ export const RunTurn = command("turn", {
   },
   output: Events,
   errors: { unavailable: Unavailable },
+});
+
+const unknownRun = s.object({}, { description: "What that turn changed is not known any more" });
+/** Puts back the files a turn changed (`changes` of its last event), and no others. A file changed
+ * since is not touched before the person says so: with one in neither `over` nor `leave` nothing is
+ * done, and `since` names them. `undone` undoes the undo. Not exposed: no agent undoes. */
+export const UndoRun = command("undo-run", {
+  title: "Undo What a Turn Changed",
+  input: {
+    by: By,
+    mark: Mark,
+    over: s.optional(
+      s.array(Uri("A file's URI"), { description: "Changed since, to put back all the same" }),
+    ),
+    leave: s.optional(
+      s.array(Uri("A file's URI"), { description: "Changed since, to leave as they are" }),
+    ),
+  },
+  output: s.object({
+    since: s.optional(
+      s.array(Uri("A file's URI"), { description: "The files changed since: nothing was done" }),
+    ),
+    undone: s.optional(RunChangesSchema),
+  }),
+  errors: {
+    "unknown-run": unknownRun,
+    "nothing-to-undo": s.object({}, { description: "These files are as they were before" }),
+  },
+});
+/** Opens what a turn changed in one of its files: before it and after it, side by side. */
+export const ShowRunChange = command("show-run-change", {
+  title: "Show What a Turn Changed",
+  access: "read",
+  input: {
+    by: By,
+    mark: Mark,
+    uri: Uri("The file"),
+    page: s.optional(
+      s.string({ description: "The page that asks: the comparison comes to the front there" }),
+    ),
+  },
+  output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),
+  errors: { "unknown-run": unknownRun },
 });
 
 /** A running turn's progress (statewalker/statewalker-root#908): a view action that runs `Send`
@@ -462,9 +527,31 @@ export const AgentPlugin = adapter<AgentPluginApi>("plugin");
  * on the workspace (its provider's `create` gets the workspace) runs once, in order, before the
  * turn's first tool call, with the turn's text and user (none for the runtime's own turn): the git
  * fragment takes a checkpoint there. A hook that throws stops the turn's calls; the turn says
- * why. */
+ * why.
+ *
+ * What `before` answers, if anything, is called once the turn has ended: it tells the files the turn
+ * changed, as far as the turn's `caller` may write them. A hook that tells them has `undo` too, and
+ * may have `show`. */
 export interface AgentRunHook {
-  before(run: { text: string; user?: string }): Promise<void>;
+  before(run: {
+    text: string;
+    user?: string;
+    caller?: string;
+  }): Promise<undefined | (() => Promise<Omit<RunChanges, "by"> | undefined>)>;
+  /** Puts back the files of `mark` as `scope`'s caller. A file changed since is only named (`since`,
+   * and nothing is done), unless it is among `over` (put back all the same) or `leave`. Answers what
+   * it did, to undo in turn; undefined for nothing left to put back. It fails for a mark it does not
+   * know. */
+  undo?(
+    scope: CommandScope,
+    run: { mark: string; over: readonly string[]; leave: readonly string[] },
+  ): Promise<{ since: string[] } | { undone: Omit<RunChanges, "by"> } | undefined>;
+  /** Opens what the turn changed in one file, as `scope`'s caller; undefined for a mark or a file it
+   * does not know. */
+  show?(
+    scope: CommandScope,
+    run: { mark: string; uri: string; page?: string },
+  ): Promise<{ surfaceId: string } | undefined>;
 }
 export const AgentRunHooks = adapter<AgentRunHook>("run-hook");
 

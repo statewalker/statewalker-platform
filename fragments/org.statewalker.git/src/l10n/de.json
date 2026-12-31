@@ -12,6 +12,8 @@
   "changes.commit": "Committen",
   "changes.diff": "Diff",
   "changes.head": "Letzter Commit",
+  "run.before": "Vor dieser Antwort",
+  "run.after": "Nach dieser Antwort",
   "history.tab": "Verlauf",
   "history.empty": "Noch keine Commits.",
   "branches.tab": "Branches",

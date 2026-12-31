@@ -12,7 +12,13 @@ import { agentOf } from "@statewalker/core.sdk/access";
 import { s } from "@statewalker/core.sdk/schema";
 import { viewStateId } from "@statewalker/core.sdk/views";
 import assistantRuntime from "@statewalker/fragment.assistant";
-import { Questions, type SessionEvent, Transcripts } from "@statewalker/fragment.assistant/api";
+import {
+  AgentRunHooks,
+  Questions,
+  type SessionEvent,
+  Transcripts,
+  UndoRun,
+} from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import collections from "@statewalker/fragment.collections";
 import { ChangeCollection, MakeCollection } from "@statewalker/fragment.collections/api";
@@ -51,6 +57,7 @@ import {
   StopSession,
   sessionsView,
   sessionView,
+  UndoTurn,
 } from "../src/api.js";
 
 // each fragment's runtime half and its server part, paired (this one by its package's entries)
@@ -809,4 +816,69 @@ test("too many documents left out one by one are refused", async () => {
   expect(await run("alice", RestOn, { id, collection, without: without.slice(2) })).toHaveProperty(
     "rests",
   );
+}, 60_000);
+
+test("what an answer changed is undone by whichever fragment kept it, and its event says so", async () => {
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: async (_: Json, text: string, __: Json, host: Json) => {
+              await host.beforeTools();
+              return [
+                { role: "user", text, at: 1 },
+                { role: "agent", text: "Done.", at: 2 },
+              ];
+            },
+          }) as never,
+      }),
+    ],
+  });
+  const files = ["resource://notes/a.md"];
+  const asked: unknown[] = [];
+  const keeper = defineFragment({
+    id: "org.example.keeper",
+    contributes: [
+      provide(AgentRunHooks, {
+        level: "workspace",
+        create: () => ({
+          before: async () => async () => ({ mark: "done", count: 1, files }),
+          undo: async (_, run) => {
+            asked.push(run);
+            if (!run.over.length) return { since: files };
+            return { undone: { mark: "undone", count: 1, files, undone: true as const } };
+          },
+        }),
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(harness as never, keeper as never);
+  await app.call("share", "bob", "write");
+  const { id } = await run(NewSession);
+  await run(SendMessage, { id, text: "change it" });
+  const last = async () => (await run(SessionHistory, { id })).events.at(-1).changes;
+  const by = "org.example.keeper";
+  expect(await last()).toEqual({ by, mark: "done", count: 1, files });
+  expect(await run(UndoTurn, { id, mark: "done" })).toEqual({ since: files });
+  expect(await last()).toMatchObject({ mark: "done" });
+  // another member's chat, and changes that are no answer's of this chat
+  await expect(app.runAs("bob", UndoTurn, { id, mark: "done" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+  await expect(run(UndoTurn, { id, mark: "other" })).rejects.toMatchObject({ code: "no-changes" });
+  expect(await run(UndoTurn, { id, mark: "done", over: files })).toEqual({});
+  expect(await last()).toEqual({ by, mark: "undone", count: 1, files, undone: true });
+  expect(asked).toEqual([
+    { mark: "done", over: [], leave: [] },
+    { mark: "done", over: files, leave: [] },
+  ]);
+  // a second click on the same row undoes nothing more
+  await expect(run(UndoTurn, { id, mark: "done" })).rejects.toMatchObject({ code: "no-changes" });
+  await expect(run(UndoRun, { by: "org.example.none", mark: "x" })).rejects.toMatchObject({
+    code: "unknown-run",
+  });
 }, 60_000);

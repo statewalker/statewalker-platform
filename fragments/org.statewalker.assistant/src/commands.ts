@@ -31,12 +31,14 @@ import {
   type QuestionsApi,
   RunTurn,
   Send,
+  ShowRunChange,
   StopTurn,
   Suggested,
   Transcripts,
+  UndoRun,
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
-import { modeOf, progressOf, turnHost, withCommands } from "./session.js";
+import { hookOf, modeOf, progressOf, turnHost, withCommands } from "./session.js";
 import { GIVEN } from "./tools.js";
 
 /** Whose session a command works on: its caller's. The runtime's own work (no caller: an
@@ -98,13 +100,13 @@ export const commands = () => [
     // the turn's progress goes to `stream` while it runs; its events are kept when it ends
     const user = whose(ctx);
     const agents = await ready(ctx, Send);
-    const events = withCommands(ctx)(
-      await agents
-        .send(memberOf(ctx), said, progressOf(ctx, stream), {
-          ...turnHost(ctx, said),
-          mode: await modeOf(ctx),
-        })
-        .catch(why(Send)),
+    const { ended, ...host } = turnHost(ctx, said);
+    const events = await ended(
+      withCommands(ctx)(
+        await agents
+          .send(memberOf(ctx), said, progressOf(ctx, stream), { ...host, mode: await modeOf(ctx) })
+          .catch(why(Send)),
+      ),
     );
     // what was said, for the chat that takes it over; the session itself is the harness's
     await ctx.get(Transcripts).append(user, events);
@@ -118,13 +120,16 @@ export const commands = () => [
   command(AnswerApproval, async (ctx, { id, allow, stream }) => {
     const agents = await ready(ctx, AnswerApproval);
     const user = whose(ctx);
-    const events = withCommands(ctx)(
-      await agents
-        .answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
-          ...turnHost(ctx, ""),
-          mode: await modeOf(ctx),
-        })
-        .catch(why(AnswerApproval)),
+    const { ended, ...host } = turnHost(ctx, "");
+    const events = await ended(
+      withCommands(ctx)(
+        await agents
+          .answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
+            ...host,
+            mode: await modeOf(ctx),
+          })
+          .catch(why(AnswerApproval)),
+      ),
     );
     await ctx.get(Transcripts).append(user, events);
     return { events };
@@ -238,18 +243,31 @@ export const commands = () => [
     const scope = within ? withCaller(ctx, ctx.caller && withinFiles(ctx.caller, within)) : ctx;
     // a thread of the caller's on the harness keeps its history (a chat session's,
     // statewalker/statewalker-root#943); none: the caller's current session
-    const events = withCommands(ctx)(
-      await agents
-        .send(
-          memberOf(scope),
-          said,
-          progressOf(ctx, stream),
-          { ...turnHost(scope, said, thread), mode: await modeOf(ctx) },
-          ...(thread ? [thread] : []),
-        )
-        .catch(why(RunTurn)),
+    const { ended, ...host } = turnHost(scope, said, thread);
+    const events = await ended(
+      withCommands(ctx)(
+        await agents
+          .send(
+            memberOf(scope),
+            said,
+            progressOf(ctx, stream),
+            { ...host, mode: await modeOf(ctx) },
+            ...(thread ? [thread] : []),
+          )
+          .catch(why(RunTurn)),
+      ),
     );
     return { events };
+  }),
+  command(UndoRun, async (ctx, { by, mark, over = [], leave = [] }) => {
+    const hook = hookOf(ctx, by) ?? fail(UndoRun, "unknown-run", {});
+    const done = await hook.undo?.(ctx, { mark, over, leave });
+    if (!done) return fail(UndoRun, "nothing-to-undo", {});
+    return "since" in done ? done : { undone: { by, ...done.undone } };
+  }),
+  command(ShowRunChange, async (ctx, { by, mark, uri, page }) => {
+    const shown = await hookOf(ctx, by)?.show?.(ctx, { mark, uri, ...(page ? { page } : {}) });
+    return shown ?? fail(ShowRunChange, "unknown-run", {});
   }),
   command(History, async (ctx) => {
     // the member's harness session; none where no agents run
