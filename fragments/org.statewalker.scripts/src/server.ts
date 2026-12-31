@@ -934,26 +934,28 @@ async function load(
   let { its, bytes } = await kept();
   let refused: PageAnswer | undefined;
   const asker = await askerFor(ctx, by, headers);
-  let again = false;
-  // one who joins a run that failed for another alone has it made again, once
-  for (let last = false; !last; ) {
+  const done = () => {
     const { failed, stale = 0 } = its ?? {};
     const mine = !failed?.who || failed.who === asker.who;
-    const failedNow =
-      failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY && mine;
-    if ((bytes && its?.code === code && !stale) || failedNow) break;
-    const joined: Promise<PageAnswer | undefined> | undefined = again
-      ? undefined
-      : making.get(name);
-    last = !joined;
-    const now = joined ?? inTurn(waits(ctx), () => make(ctx, file, by.limits, asker));
+    const failedNow = failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY;
+    return (!!bytes && its?.code === code && !stale) || (failedNow && mine);
+  };
+  // a run that was joined may have failed for another alone: then it is made again, for this one at
+  // last, unless it is there when the turn comes
+  for (let tries = 0; tries < 3 && !done(); tries++) {
+    const joined = tries < 2 ? making.get(name) : undefined;
+    const now =
+      joined ??
+      inTurn(waits(ctx), async () => {
+        ({ its, bytes } = await kept());
+        return done() ? undefined : make(ctx, file, by.limits, asker);
+      });
     making.set(name, now);
     refused = await now.finally(() => {
       if (making.get(name) === now) making.delete(name);
     });
     ({ its, bytes } = await kept());
-    if (!its?.failed?.who) break;
-    again = true;
+    if (!joined || !its?.failed?.who) break;
   }
   if (!bytes) {
     if (refused) return refused;

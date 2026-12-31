@@ -315,8 +315,12 @@ inWorkerd("one who may ask no more does not keep data from the others", async ()
     return { said: "nothing" };
   }
 };\n`,
-    "main.ts":
-      "export default async (_, { ai }) => new Response(await ai.text('Hi').catch(() => 'no'));\n",
+    "more.json.ts": "export default async (_, { ai }) => ({ said: await ai.text('Hi') });\n",
+    "main.ts": `export default async (request, { ai }) => {
+  if (!request.url.endsWith("/slow")) return new Response(await ai.text("Hi"));
+  await new Promise((r) => setTimeout(r, 700));
+  return new Response("slow");
+};\n`,
   });
   await on.setGrant({ ai: { tokens: 1000, visitor: 100 } });
   const get = (from: string, path: string) => app.run(Visit, { from, path });
@@ -329,6 +333,18 @@ inWorkerd("one who may ask no more does not keep data from the others", async ()
   expect(owner.asked.length).toBe(asked + 1);
   // made: it is there for all
   expect((await get(first, "/sum.json")).text).toBe('{"said":"Fine"}');
+
+  // all wait behind a busy page for the run that is refused: it is made once for them
+  const slow = Array.from({ length: 6 }, (_, i) => get(`3.3.3.${i}`, "/slow"));
+  await new Promise((r) => setTimeout(r, 300));
+  const waiting = [get(first, "/more.json")];
+  await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < 5; i++) waiting.push(get(`4.4.4.${i}`, "/more.json"));
+  const [refused, ...others] = await Promise.all(waiting);
+  await Promise.all(slow);
+  expect(refused?.status).toBe(500);
+  expect(others.map((o) => o.status)).toEqual([200, 200, 200, 200, 200]);
+  expect(owner.asked.length).toBe(asked + 2);
 });
 
 test("where a visitor comes from: the nearest server says", () => {
