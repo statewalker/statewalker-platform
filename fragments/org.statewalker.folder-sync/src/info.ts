@@ -213,6 +213,7 @@ const fileActions = () =>
                 {
                   title: say("action.two"),
                   icon: "arrow-left-right",
+                  group: "transfer",
                   command: PairFolders.id,
                   args: { a: uri, b: second, show: true },
                 },
@@ -230,6 +231,7 @@ const fileActions = () =>
               out.push({
                 title: say("action.compare"),
                 icon: "file-diff",
+                group: "transfer",
                 command: Compare.id,
                 args: comparedOf(workspace, pair, path, side),
               });
@@ -237,6 +239,7 @@ const fileActions = () =>
               out.push({
                 title: say(`action.keep.${keep}`),
                 icon: "split",
+                group: "transfer",
                 command: ResolveConflict.id,
                 args: { uri, keep, pair: pair.id },
               });
@@ -246,6 +249,7 @@ const fileActions = () =>
             out.push({
               title: say("action.now"),
               icon: "refresh-cw",
+              group: "transfer",
               command: SyncNow.id,
               args: { uri },
             });
@@ -254,6 +258,7 @@ const fileActions = () =>
               folder: titleOf(workspace, pair[otherSide(side)]),
             }),
             icon: "unplug",
+            group: "transfer",
             command: UnpairFolders.id,
             args: { id: pair.id },
           });
@@ -262,6 +267,7 @@ const fileActions = () =>
           out.push({
             title: say("action.with"),
             icon: "arrow-left-right",
+            group: "transfer",
             command: PairWith.id,
             args: { uri },
           });

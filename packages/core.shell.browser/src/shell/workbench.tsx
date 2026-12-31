@@ -80,14 +80,23 @@ export interface MenuItem {
   submenu?: { title: string; icon?: string };
 }
 
-/** The groups of the submenus that offered items name, and the items in them. */
-function offeredMenus(items: readonly MenuItem[]) {
+/** How long a context menu waits for the items asked for before it opens without them (ms). */
+const OFFERS_WAIT = 200;
+
+/** The group of the offered items that name none, or one the menu does not have: at its end. */
+const OFFERED = "offered";
+
+/** The groups of the submenus that offered items name, and the items in them, each in the group of
+ * the menu it names. */
+function offeredMenus(items: readonly MenuItem[], known: readonly MenuGroupModel[] = []) {
   const groups = new Map<string, MenuGroupModel>();
-  const placed = items.map(({ submenu, ...item }) => {
+  const placed = items.map(({ submenu, ...offered }) => {
+    const at = known.some((g) => g.id === offered.group) ? (offered.group as string) : OFFERED;
+    const item = { ...offered, group: at };
     if (!submenu) return item;
     const { title, icon } = submenu;
     const group = groups.get(title) ?? {
-      id: `offered-${groups.size}`,
+      id: `${at}.offered-${groups.size}`,
       title,
       submenu: true,
       ...(icon ? { icon } : {}),
@@ -269,7 +278,9 @@ export const menuEntries = (
 
 /** A context menu of a view object's `/menu` items that apply to `kind`, in its `/menuGroups`: each runs the object's
  * `run` action with the item's command and the entry's URI. `more` gives items asked for when the
- * menu opens: they come after the others once it answers, and run with their own arguments. `own`
+ * menu opens, which run with their own arguments: the menu waits a moment for them and shows each
+ * in the group it names; those that come later stand after the others, so that nothing moves under
+ * the pointer. `own`
  * does an item in the page instead: whether it did. */
 export function useContextMenu(
   p: Pick<ComponentProps, "client" | "surfaceId">,
@@ -279,14 +290,26 @@ export function useContextMenu(
   const t = useT();
   const narrow = useNarrow();
   const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
-  const [offered, setOffered] = useState<{ at: object; items: MenuItem[] }>();
+  /** The items `more` gave for the menu at `at`, and whether they were there when it opened. */
+  const [offered, setOffered] = useState<{ at: object; items: MenuItem[]; intime: boolean }>();
+  /** The menu last asked for: an answer for an earlier one opens nothing. */
+  const asked = useRef<object | null>(null);
   /** What had the keys before the menu. */
   const before = useRef<HTMLElement | null>(null);
   const model = p.client.model(p.surfaceId) as Json;
   const level = useLevel(p.client);
   const menu = allowed((model?.menu ?? []) as MenuItem[], level);
   const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
-  const late = offeredMenus(offered?.items ?? []);
+  const groups: MenuGroupModel[] = model?.menuGroups ?? [];
+  const given = offered && offered.at === open ? offered : undefined;
+  const others = offeredMenus(given?.items ?? [], given?.intime ? groups : []);
+  const unfold = (all: MenuGroupModel[]) => (narrow ? unfolded(all) : all);
+  const theirs = new Set<MenuItem>(others.items);
+  const select = (item: MenuItem) => {
+    if (theirs.has(item)) return act(item, {});
+    const uri = open?.uri ?? "";
+    own?.(item, uri) || runPageItem(item, uri) || act(item, { uri });
+  };
   const act = (item: MenuItem, { uri }: { uri?: string }) => {
     const args = item.args ?? {};
     // their own view has no selection to follow: the entry is an argument there
@@ -304,16 +327,12 @@ export function useContextMenu(
       at={open}
       items={[
         ...menuEntries(
-          shown,
-          narrow ? unfolded(model?.menuGroups) : model?.menuGroups,
-          (item) =>
-            own?.(item, open.uri) || runPageItem(item, open.uri) || act(item, { uri: open.uri }),
+          given?.intime ? [...shown, ...others.items] : shown,
+          unfold(given?.intime ? [...groups, ...others.groups] : groups),
+          select,
         ),
-        // at the end, as they come late: nothing moves under the pointer
-        ...(offered?.at === open
-          ? menuEntries(late.items, narrow ? unfolded(late.groups) : late.groups, (item) =>
-              act(item, {}),
-            )
+        ...(given && !given.intime
+          ? menuEntries(others.items, unfold(others.groups), select)
           : []
         ).map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
       ]}
@@ -337,11 +356,26 @@ export function useContextMenu(
       e.preventDefault();
       before.current = document.activeElement as HTMLElement | null;
       const at = { x: e.clientX, y: e.clientY, uri, kind };
-      setOpen(at);
-      more?.(uri, kind).then(
-        (items) => setOffered({ at, items }),
-        () => {}, // the menu stays as it is
-      );
+      asked.current = at;
+      if (!more) return setOpen(at);
+      let opened = false;
+      const appear = () => {
+        if (opened || asked.current !== at) return;
+        opened = true;
+        setOpen(at);
+      };
+      const timer = setTimeout(appear, OFFERS_WAIT);
+      more(uri, kind)
+        .then(
+          (items) => {
+            if (asked.current === at) setOffered({ at, items, intime: !opened });
+          },
+          () => {}, // the menu without them
+        )
+        .finally(() => {
+          clearTimeout(timer);
+          appear();
+        });
     },
   };
 }

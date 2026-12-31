@@ -310,6 +310,7 @@ export const fileActions = () =>
           {
             title: t("action.chart", "Show as a Chart…"),
             icon: "chart-column",
+            group: "open",
             command: MakeChart.id,
             args: { file: uri },
           },

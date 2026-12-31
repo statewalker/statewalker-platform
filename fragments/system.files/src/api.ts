@@ -1824,16 +1824,33 @@ const MarkSchema = s.object({
  * which opens a box of details. What a person has to act on is a status instead. */
 export type Mark = Infer<typeof MarkSchema>;
 
+/** The groups of a file's context menu that an offered action stands in: `open` shows what is there,
+ * `new` makes a file, `clipboard`, `change` changes the file, `transfer` moves or copies it, or keeps
+ * it the same as another, `versions` is about earlier states of it, `project` is work on the project
+ * or the storage, `about` tells or sets how it is treated. */
+export type FileActionGroup =
+  | "open"
+  | "new"
+  | "clipboard"
+  | "change"
+  | "transfer"
+  | "versions"
+  | "project"
+  | "about";
+
 const ActionSchema = s.object({
   title: s.string(),
   icon: s.optional(s.string()),
   destructive: s.optional(s.boolean()),
+  /** The group of the menu it stands in; the menu's end when it names none, as those of fragments
+   * built before there were any, or one the menu does not have. */
+  group: s.optional(s.string()),
   /** The entry it is under, with the others of the same one ("Git"), instead of in the menu itself. */
   submenu: s.optional(s.object({ title: s.string(), icon: s.optional(s.string()) })),
   ...Runs,
 });
 /** An action on the files it was offered for: a context menu's item. */
-export type FileAction = Infer<typeof ActionSchema>;
+export type FileAction = Infer<typeof ActionSchema> & { group: FileActionGroup };
 export interface FileActionSource {
   /** The actions on all of `uris` together, for whoever asks. */
   offer(uris: readonly string[], by: AskedBy): Promise<readonly FileAction[]>;

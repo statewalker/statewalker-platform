@@ -126,6 +126,7 @@ export const fileActions = () =>
                 {
                   title: say("action.new"),
                   icon: "file-pen",
+                  group: "new",
                   command: NewSite.id,
                   args: { from: uri },
                 },
@@ -135,7 +136,15 @@ export const fileActions = () =>
         // whoever may read it is offered the website, on its contents page and its folder
         const read = pageOf(scope, site, uri)
           ? []
-          : [{ title: say("action.read"), icon: "globe", command: ReadSite.id, args: { uri } }];
+          : [
+              {
+                title: say("action.read"),
+                icon: "globe",
+                group: "open" as const,
+                command: ReadSite.id,
+                args: { uri },
+              },
+            ];
         if (!mayWrite(scope, site.uri)) return read;
         return [...read, ...(await offered(site))];
 
@@ -155,6 +164,7 @@ export const fileActions = () =>
                       : "action.stop",
                   ),
                   icon: "square",
+                  group: "project" as const,
                   command: CancelJob.id,
                   args: { job: job.id },
                 },
@@ -162,10 +172,16 @@ export const fileActions = () =>
           }
           const file = pageOf(scope, site, uri as string);
           if (file === REPORT) return [];
-          const whole = { title: say("action.write"), icon: "file-pen", command: WriteSite.id };
+          const whole = {
+            title: say("action.write"),
+            icon: "file-pen",
+            group: "project" as const,
+            command: WriteSite.id,
+          };
           const measure = {
             title: say("action.measure"),
             icon: "list-checks",
+            group: "project" as const,
             command: MeasureSite.id,
             args: { uri },
           };
@@ -174,6 +190,7 @@ export const fileActions = () =>
               {
                 title: say("action.facts"),
                 icon: "file-plus",
+                group: "project" as const,
                 command: AddFacts.id,
                 args: { uri },
               },
@@ -186,6 +203,7 @@ export const fileActions = () =>
               {
                 title: say("action.contents"),
                 icon: "list",
+                group: "project" as const,
                 command: ShowContents.id,
                 args: { uri },
               },
@@ -194,6 +212,7 @@ export const fileActions = () =>
                     {
                       title: say("action.build"),
                       icon: "notebook-text",
+                      group: "project" as const,
                       command: BuildSite.id,
                       args: { uri, show: true },
                     },
@@ -209,6 +228,7 @@ export const fileActions = () =>
             {
               title: say("action.rewrite"),
               icon: "pencil",
+              group: "project" as const,
               command: RewritePage.id,
               args: { uri },
             },
