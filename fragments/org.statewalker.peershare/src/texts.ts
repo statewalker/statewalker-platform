@@ -17,7 +17,8 @@ export const TEXTS = {
   "sharer.starting": "Reaching the relay…",
   "sharer.on": "Sharing",
   "sharer.tab": "Sharing stops when this view or tab closes.",
-  "sharer.no-relay": "You can share once a relay is set.",
+  "sharer.no-relay":
+    "Sharing needs a relay: a small server through which two browsers find each other. The help (F1) says more.",
   "sharer.set-relay": "Set a relay",
   // the Services
   "services.title": "Services",
@@ -55,7 +56,8 @@ export const TEXTS = {
     "Check that it is running, and that the local proxy is running and connected, then test again.",
   "cause.service-down": "Check the address and that the service is online, then test again.",
   "cause.cors-missing": "It doesn't allow calls from PeerShare: share it through the local proxy.",
-  "warning.cookies-set": "It signs people in with cookies",
+  "warning.cookies-set":
+    "It signs people in with cookies: guests may have to sign in again on every page",
   // the Guests
   "guests.title": "Guests",
   "guests.empty": "Nobody yet",
@@ -107,7 +109,8 @@ export const TEXTS = {
   "proxy.checking": "Reaching the proxy…",
   "proxy.ok": "Proxy connected",
   "proxy.bridge-not-running": "No proxy is running at that address",
-  "proxy.token-rejected": "The proxy refused the key",
+  "proxy.token-rejected":
+    "The proxy refused the key. It was started again since: open the link it printed this time.",
   "proxy.permission-needed":
     "Your browser blocked local network access: allow it for this site, then check again.",
   "proxy.unsupported": "This browser cannot reach the local proxy: use Chrome or Firefox.",
@@ -115,6 +118,7 @@ export const TEXTS = {
   "guest.no-link": "Open an invite link to join someone's services.",
   "guest.link": "Invite link",
   "guest.join": "Join",
+  "guest.needs-link": "Paste the invite link you were sent.",
   "guest.joining": "Joining…",
   "guest.invited": "{name} invited you to see their services",
   "guest.returning": "You joined {name}'s services before",

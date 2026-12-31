@@ -20,6 +20,10 @@ const KEYS = [
   "settings.notify.choices.toast",
   "settings.notify.choices.bell",
   "settings.notify.choices.off",
+  "settings.notify-done.title",
+  "settings.notify-done.choices.toast",
+  "settings.notify-done.choices.bell",
+  "settings.notify-done.choices.off",
 ].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {

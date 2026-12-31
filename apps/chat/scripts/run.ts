@@ -32,9 +32,13 @@ else if (command === "browser") {
     if (!host) throw new Error("no page");
     console.log("\nThe chat's page opens on the views of its layout (#340)");
     await host.open("runtime=alice/chat");
-    for (const title of ["Explorer", "Wiki", "Chats"])
+    for (const title of ["Wiki", "Chats"])
       await host.page.locator(".dv-tab", { hasText: title }).first().waitFor();
-    console.log("   the explorer, the wiki and the chats");
+    await host.page
+      .locator("[data-rail]")
+      .and(host.page.getByRole("button", { name: "Explorer" }))
+      .waitFor();
+    console.log("   the chats and the wiki, the explorer one icon away");
     const page = host.page;
     // the Wiki view's wikis follow the files (#347): a folder written becomes a wiki in its list
     await page.getByText("No wiki yet", { exact: false }).first().waitFor();
@@ -268,7 +272,7 @@ else if (command === "browser") {
         .locator("[data-toolbox]")
         .getByRole("button", { name: "Preview", exact: true })
         .click();
-      const ask = about.getByPlaceholder("Ask about this page");
+      const ask = about.getByPlaceholder("Ask about this file");
       await ask.waitFor();
       if (process.env.SHOTS) {
         await page.waitForTimeout(500);

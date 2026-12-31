@@ -91,16 +91,19 @@ test("Alice cannot reach Bob's runtime; Bob, given read on Alice's, sees but can
   expect((await call(bob, "install", "alice/files", "org.statewalker.image")).status).toBe(403);
   expect((await call(alice, "run", "alice/files", ShowExplorer.id, {})).status).toBe(200);
 
-  // Bob's connection: he sees the explorer, cannot write a field or run an action
+  // Bob's connection: he opens a file in an explorer of his own, not Alice's, and there cannot
+  // write a field nor run an action
+  const { surfaceId } = (await call(bob, "run", "alice/files", ShowExplorer.id, {})).value;
   const tab = new Subscriber("tab", await h.connectWith(bob, "alice/files"));
-  await tab.until(() => tab.model("explorer")?.rows);
-  const typed = await tab.stub.write("explorer", "/selected", "resource://notes/a.md");
+  await tab.until(() => tab.model(surfaceId)?.rows);
+  expect(tab.surfaces()).not.toContain("explorer");
+  expect(await tab.act(surfaceId, "click", { uri: write.uri, kind: "file" })).toEqual({ ok: true });
+  const editor = `editor:${write.uri}`;
+  await tab.until(() => tab.model(editor)?.text === "# A");
+  const typed = await tab.stub.write(editor, "/text", "# B");
   expect(typed).toMatchObject({ accepted: false, refusal: "not-writable" });
-  const clicked = await tab.stub.run("explorer", {
-    name: "click",
-    context: { uri: "resource://notes/a.md" },
-  });
-  expect(clicked).toMatchObject({ accepted: false, refusal: "not-writable" });
+  const saved = await tab.stub.run(editor, { name: "save", context: { text: "# B" } });
+  expect(saved).toMatchObject({ accepted: false, refusal: "not-writable" });
 
   // Alice's connection writes and acts
   const own = new Subscriber("tab", await h.connectWith(alice, "alice/files"));

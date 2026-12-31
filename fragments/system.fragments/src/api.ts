@@ -52,8 +52,13 @@ export type PresentFragment = Infer<typeof PresentSchema>;
 /** What this runtime runs. */
 export const ListFragments = command("list", {
   title: "Fragments",
+  description:
+    "Lists the fragments (the features) this application runs, with their versions, and whether more can be installed.",
+  categories: ["Fragments"],
+  tags: ["fragments.inspect"],
+  keywords: ["features", "extensions", "plugins", "installed"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {},
   output: s.object({
     platform: s.string({ description: "The platform's version" }),
@@ -80,8 +85,12 @@ const PlacesSchema = s.object({ repositories: s.array(PlaceSchema) });
 /** The repositories, in the order they are asked. */
 export const ListRepositories = command("repositories", {
   title: "Repositories",
+  description: "Lists the repositories that fragments can be installed from.",
+  categories: ["Fragments"],
+  tags: ["fragments.inspect"],
+  keywords: ["marketplace", "catalog", "source"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {},
   output: PlacesSchema,
 });
@@ -127,8 +136,12 @@ export type Offer = Infer<typeof OfferSchema>;
 /** The fragments the repositories have, each from the first repository that has it. */
 export const SearchFragments = command("search", {
   title: "Search for fragments",
+  description: "Finds fragments to install in the known repositories.",
+  categories: ["Fragments"],
+  tags: ["fragments.inspect"],
+  keywords: ["marketplace", "extensions", "plugins", "features"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {
     query: s.optional(
       s.string({ maxLength: 200, description: "Words of an id, a title or a description" }),
@@ -210,8 +223,13 @@ const Unresolved = s.object(
 /** What an install would bring: each release with what it may do, and nothing is installed. */
 export const PlanInstall = command("plan", {
   title: "What an install brings",
+  description:
+    "Tells what installing a fragment would bring: the versions, and the other fragments it needs. Nothing is installed.",
+  categories: ["Fragments"],
+  tags: ["fragments.inspect"],
+  keywords: ["dependencies", "preview", "install"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: { wanted: Wanted, prereleases: Prereleases },
   output: s.object({ releases: s.array(ReleaseSchema), problems: s.array(ProblemSchema) }),
   errors: { unresolved: Unresolved },
@@ -287,8 +305,13 @@ export type Proposal = Infer<typeof ProposalSchema>;
 /** Asks the owner to install, update or remove a fragment. */
 export const ProposeFragment = command("propose", {
   title: "Propose a fragment",
+  description:
+    "Asks the owner to install or remove a fragment, with the reason: they decide in the Fragments view.",
+  categories: ["Fragments"],
+  tags: ["fragments.propose"],
+  keywords: ["install", "remove", "request", "suggest"],
   access: "write",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {
     id: Id,
     change: s.optional(
@@ -303,8 +326,12 @@ export const ProposeFragment = command("propose", {
 
 export const ListProposals = command("proposals", {
   title: "Proposed fragments",
+  description: "Lists the fragments proposed to the owner that wait for a decision.",
+  categories: ["Fragments"],
+  tags: ["fragments.propose"],
+  keywords: ["pending", "requests"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {},
   output: s.object({ proposals: s.array(ProposalSchema) }),
 });
@@ -383,4 +410,11 @@ export interface FragmentBuildsApi {
     by: string,
   ): Promise<{ id: string; version: string; commit: string }>;
 }
+/** How a person starts a fragment of their own here: the command that makes one, given by whoever
+ * builds fragments in this application. The Fragments view offers it. */
+export interface FragmentStartApi {
+  command: string;
+}
+export const FragmentStart = adapter<FragmentStartApi>("start");
+
 export const FragmentBuilds = adapter<FragmentBuildsApi>("builds");

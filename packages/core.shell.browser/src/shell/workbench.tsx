@@ -46,10 +46,11 @@ import { createPortal } from "react-dom";
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
 import { matches, typing } from "./keys.js";
-import { allowed, memberOf, useAllowed, useLevel } from "./member.js";
+import { allowed, memberOf, onRefused, useAllowed, useLevel } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
+import { editText, textStore } from "./text-edit.js";
 import { frontView, keyOwner, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
@@ -151,10 +152,10 @@ export function takesKeys(model: unknown): boolean {
   return takes;
 }
 
-/** Runs an action of a view object. */
-export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
+/** Runs an action of a view object; answers whether the runtime took it. */
+export const askOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
   if (name === "run" || (name === "answer" && context.choice !== "cancel")) follows();
-  void client.run(surfaceId, {
+  return client.run(surfaceId, {
     name,
     context: name === "run" ? { page: PAGE, ...context } : context,
   });
@@ -166,6 +167,11 @@ export function runCommand(client: ClientStub, surfaceId: string, context: Json)
   const { view, level } = memberOf(client);
   runOn(client, view && level === "read" ? view : surfaceId, "run", context);
 }
+
+/** `askOn`, its answer left to the page, which tells a refusal. */
+export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
+  void askOn(client, surfaceId, name, context);
+};
 
 /** The workbench object's menus, without what the page's member may not run. */
 export function useMenus(client: ClientStub, menus: Json): Json {
@@ -261,6 +267,8 @@ export function useContextMenu(
   const narrow = useNarrow();
   const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
   const [offered, setOffered] = useState<{ at: object; items: MenuItem[] }>();
+  /** What had the keys before the menu. */
+  const before = useRef<HTMLElement | null>(null);
   const model = p.client.model(p.surfaceId) as Json;
   const level = useLevel(p.client);
   const menu = allowed((model?.menu ?? []) as MenuItem[], level);
@@ -296,7 +304,14 @@ export function useContextMenu(
           : []
         ).map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
       ]}
-      onClose={() => setOpen(undefined)}
+      onClose={() => {
+        setOpen(undefined);
+        // the keys go back to what had them, unless something took them (a dialog, a view)
+        setTimeout(() => {
+          if (!document.activeElement || document.activeElement === document.body)
+            before.current?.focus({ preventScroll: true });
+        });
+      }}
     />
   ) : null;
   return {
@@ -307,6 +322,7 @@ export function useContextMenu(
       kind: string,
     ) => {
       e.preventDefault();
+      before.current = document.activeElement as HTMLElement | null;
       const at = { x: e.clientX, y: e.clientY, uri, kind };
       setOpen(at);
       more?.(uri, kind).then(
@@ -464,6 +480,23 @@ function toolEntries(
   }));
 }
 
+const TEXT_EDITS = [
+  ["cut", "Cut", "scissors", "Ctrl+X"],
+  ["copy", "Copy", "copy", "Ctrl+C"],
+  ["paste", "Paste", "clipboard-paste", "Ctrl+V"],
+  ["delete", "Delete", "eraser", "Delete"],
+] as const;
+
+/** What the Edit menu does with the selection of the text `at`. */
+export const textEntries = (at: HTMLElement, t: ReturnType<typeof useT>): BarEntry[] =>
+  TEXT_EDITS.map(([what, label, icon, hint]) => ({
+    label: t(`tools.${what}`, label),
+    icon,
+    hint,
+    group: "clipboard",
+    onSelect: () => editText(at, what),
+  }));
+
 /** The entries of a menu of the bar, or of one of its submenus. */
 function BarEntries({ items }: { items: BarEntry[] }) {
   const icons = items.some((x) => x.icon || x.checked);
@@ -512,6 +545,8 @@ function BarEntries({ items }: { items: BarEntry[] }) {
 
 /** Opens the commands' list (Ctrl+P), as a button of the page does; the workbench gives it. */
 export const commandList = { open() {} };
+/** The list of every view the View menu shows, as the icon bar's button opens it. */
+export const viewList = { open() {} };
 
 /** The menu bar: shadcn's Menubar (statewalker-platform#289), one menu per bar menu, its triggers
  * sharing keyboard navigation (arrows between menus), each menu's entries in its groups (`arrange`)
@@ -533,9 +568,23 @@ export function MenuBar({
   const t = useT();
   const narrow = useNarrow();
   const menus = withToolMenus(given, tools, t);
+  const text = useSyncExternalStore(textStore.subscribe, textStore.get);
   const itemsOf = (m: Json): BarEntry[] =>
     arrange(
-      [...toolEntries(m.id, tools, t), ...placed(m.items ?? [], run), ...(page[m.id] ?? [])],
+      [
+        ...toolEntries(m.id, tools, t),
+        // while a text is written, Edit is about its selection: what has a key there acts on the files
+        ...(m.id === "edit" && text
+          ? [
+              ...textEntries(text, t),
+              ...placed(
+                (m.items ?? []).filter((i: MenuItem) => !i.key),
+                run,
+              ),
+            ]
+          : placed(m.items ?? [], run)),
+        ...(page[m.id] ?? []),
+      ],
       narrow ? unfolded(m.groups) : m.groups,
     );
   const className = "h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none";
@@ -578,6 +627,20 @@ export function MenuBar({
 
 /** What the bell lists: this page's runtime's notices, in this browser. */
 export const pageNotices = new Notices(() => `statewalker.notices:${RUNTIME}`);
+
+/** Over a file open in an editor, for a member who only reads (`text`: what an editor's view holds;
+ * a viewer has none). */
+export function OnlyReadNote({ client, surfaceId }: { client: ClientStub; surfaceId: string }) {
+  const t = useT();
+  const level = useLevel(client);
+  const model = useModel(client, surfaceId);
+  if (level !== "read" || typeof model.text !== "string") return null;
+  return (
+    <p role="note" className="mb-2 rounded-md border px-3 py-1.5 text-muted-foreground text-xs">
+      {t("reading.file", "You can read this file. To change it, ask the owner to let you edit.")}
+    </p>
+  );
+}
 
 /** Notifications shown as shadcn's toasts (Sonner): each shown for 6 s once it arrives on this
  * page (those already there are not shown again). A notification's actions are its buttons
@@ -644,6 +707,17 @@ export function Toasts({
 }) {
   const t = useT();
   useToasts("workbench", notes, run, dismiss);
+  useEffect(
+    () =>
+      onRefused(() =>
+        // one, however often it is tried
+        toast.info(
+          t("reading.refused", "You can only read here. Ask the owner to let you change things."),
+          { id: "reading.refused" },
+        ),
+      ),
+    [t],
+  );
   // in the body, as the dialogs are: inside the page's fixed root an open dialog would cover them
   return createPortal(
     <Toaster
@@ -707,28 +781,6 @@ export function StatusBar({
   );
 }
 
-/** The activity bar at the page's side: the items fragments put in `system.workbench/activitybar`,
- * as icon buttons named by their titles. */
-export function ActivityBar({ items, run }: { items: MenuItem[]; run(item: MenuItem): void }) {
-  if (!items.length) return null;
-  return (
-    <nav className="flex flex-col items-center gap-1 border-e bg-sidebar p-1">
-      {items.map((item) => (
-        <Button
-          key={`${item.command}:${item.title}`}
-          variant="ghost"
-          size="icon"
-          aria-label={item.title}
-          title={item.title}
-          onClick={() => run(item)}
-        >
-          <Icon name={item.icon ?? "app-window"} className="size-4" />
-        </Button>
-      ))}
-    </nav>
-  );
-}
-
 /** The workbench object as the page shows it: the menu bar, the dialog, the toasts; and its keys. */
 const COMMANDS_KEY = "Ctrl+P";
 
@@ -786,6 +838,32 @@ function commandPicker(
   };
 }
 
+/** The View menu's commands that open something, to find by name; beside each, its group. */
+function viewPicker(menu: Json, run: (item: MenuItem) => void) {
+  const groups = (menu?.groups ?? []) as MenuGroupModel[];
+  const rank = (item: MenuItem) => groups.findIndex((g) => g.id === item.group);
+  // how the page looks is no view
+  const views = ((menu?.items ?? []) as MenuItem[])
+    .filter((item) => item.group !== "appearance")
+    .sort((a, b) => rank(a) - rank(b));
+  const items = views.map((item, i): PickerItem => {
+    const detail = groups.find((g) => g.id === item.group)?.title;
+    return {
+      id: `${item.command}:${i}`,
+      label: item.title,
+      ...(detail ? { detail } : {}),
+      icon: item.icon,
+      hint: item.key,
+      choose: () => run(item),
+    };
+  });
+  return {
+    title: ["views.all", "All Views"] as const,
+    placeholder: ["views.find", "Find a view"] as const,
+    items: () => items,
+  };
+}
+
 export function Workbench({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const run = (item: MenuItem) =>
@@ -810,6 +888,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   }, [menus]);
   const dialog = model.dialog;
   const t = useT();
+  const narrow = useNarrow();
   const given = useContext(PageItems);
   // a menu left with nothing goes, unless the page has something for it, or the document (Edit)
   const bar: Json[] = menus.bar.filter(
@@ -829,6 +908,13 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     ],
   };
   useEffect(() => {
+    viewList.open = () =>
+      openPicker(
+        viewPicker(
+          bar.find((m) => m.id === "view"),
+          run,
+        ),
+      );
     commandList.open = () => page.view?.at(-1)?.onSelect();
   });
   useEffect(() => {
@@ -874,7 +960,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   return (
     <>
       <PageItems.Provider value={page}>
-        <MenuBar menus={bar} tools={tools} run={run} hidden={model.menuBar === false} />
+        <MenuBar menus={bar} tools={tools} run={run} hidden={narrow || model.menuBar === false} />
       </PageItems.Provider>
       <PickerDialog
         t={t}

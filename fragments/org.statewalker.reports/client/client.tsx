@@ -3,12 +3,23 @@
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, useModel, useViewState } from "@statewalker/core.shell.browser";
-import { Button, Icon, Input, ScrollArea } from "@statewalker/core.ui.view-shadcn";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Icon,
+  Input,
+  ScrollArea,
+} from "@statewalker/core.ui.view-shadcn";
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { CancelJob } from "@statewalker/system.jobs/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ForgetReport,
+  type Format,
   ListRecipes,
   ListReports,
   MakeReport,
@@ -16,6 +27,8 @@ import {
   type Recipe,
   RemakeReport,
   type Report,
+  RetryReport,
+  SaveReportAs,
 } from "../src/api.js";
 
 /** Runs a command as the page's member; held from the page's start. */
@@ -29,6 +42,7 @@ const MAKING_MS = 3000;
 interface Listed {
   reports: Report[];
   making: { job: string; title: string; uri: string }[];
+  failed?: { job: string; title: string; error: string }[];
 }
 
 const SELECT =
@@ -100,6 +114,14 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
     await reload();
     setBusy(false);
   };
+  const saveAs = async (report: string, format: Format) => {
+    setBusy(true);
+    setFailed("");
+    const made = await ask<{ uri: string }>(SaveReportAs, { report, format });
+    setBusy(false);
+    if (made) void openFile(made.uri);
+  };
+  const formats = (Array.isArray(model.formats) ? model.formats : []) as Format[];
   // the one chosen, else the first there is
   const from = collection || collections?.[0]?.uri || "";
   const titles = new Map(collections?.map((c) => [c.uri, c.title]));
@@ -167,7 +189,7 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
         )}
         <h2 className="border-t pt-3 font-medium text-sm">{labels.all}</h2>
         {!listed && !failed && <p className="text-sm text-muted-foreground">{labels.loading}</p>}
-        {listed && !listed.reports.length && !making && (
+        {listed && !listed.reports.length && !making && !listed.failed?.length && (
           <p className="text-sm text-muted-foreground">{labels.none}</p>
         )}
         <ul className="flex flex-col">
@@ -187,7 +209,42 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
               </Button>
             </li>
           ))}
-          {listed?.reports.map(({ uri, title, collection: of, state }) => (
+          {listed?.failed?.map(({ job, title, error }) => (
+            <li key={job} className="flex items-center justify-between gap-2 px-2 py-1">
+              <span className="min-w-0">
+                <span className="block truncate text-sm">{title}</span>
+                <span className="block break-words text-destructive text-xs">
+                  {(labels.failed ?? "").replace("{error}", () => error)}
+                </span>
+              </span>
+              {model.reader !== true && (
+                <span className="flex shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`${labels.retry}: ${title}`}
+                    disabled={busy}
+                    onClick={() => void start(RetryReport, { job })}
+                  >
+                    {labels.retry}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    title={labels.remove}
+                    aria-label={`${labels.remove}: ${title}`}
+                    disabled={busy}
+                    onClick={() => void start(ForgetReport, { job })}
+                  >
+                    <Icon name="x" plain />
+                  </Button>
+                </span>
+              )}
+            </li>
+          ))}
+          {listed?.reports.map(({ uri, title, collection: of, state, table }) => (
             <li key={uri} className="flex items-center gap-1">
               <button
                 type="button"
@@ -200,6 +257,31 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
                   <span className="text-muted-foreground text-xs">{labels[state]}</span>
                 )}
               </button>
+              {model.reader !== true && !!formats.length && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      title={labels.saveAs}
+                      aria-label={`${labels.saveAs}: ${title}`}
+                      disabled={busy}
+                    >
+                      <Icon name="download" plain />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {formats
+                      .filter((format) => format !== "xlsx" || table)
+                      .map((format) => (
+                        <DropdownMenuItem key={format} onSelect={() => void saveAs(uri, format)}>
+                          {labels[format]}
+                        </DropdownMenuItem>
+                      ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               {model.reader !== true && titles.has(of) && (
                 <Button
                   type="button"

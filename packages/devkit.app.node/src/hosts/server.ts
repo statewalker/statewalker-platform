@@ -34,7 +34,7 @@ import { cellbHost, type HostApp, servePage } from "./run.js";
 
 const USAGE = `usage:
   init <folder> <address>            a new installation, for the address people open
-  start <folder>                     serves it on 127.0.0.1, until SIGTERM
+  start <folder> [--listen <address>]   serves it, on 127.0.0.1 or that address, until SIGTERM
   invite <folder> <name> [--recover] [--days <n>]   a link that signs a person in
   backup <folder> <file.tar.gz>      copies a stopped installation
   restore <file.tar.gz> <folder>     brings a copy back into a folder that does not exist yet`;
@@ -48,6 +48,10 @@ const PASSED = [
   "PUBLIC_ORIGIN",
   "RUNTIME_REMOVAL_DAYS",
 ];
+
+/** What the operator turns on for code of the workspaces' own, read from this process's
+ * environment (core.host's installs-switch, org.statewalker.scripts). */
+const SWITCHES = ["STATEWALKER_SCRIPTS", "STATEWALKER_INSTALLS"];
 
 const settingsOf = (folder: string, app: HostApp): Record<string, string> => {
   const file = join(folder, "settings.env");
@@ -100,10 +104,17 @@ PORT=8080
 # 1: the owner of a workspace may invite people who have no name here yet
 AUTH_INVITES=0
 # The addresses of what is opened to visitors, such as https://{name}.sites.example.org: every name
-# under it leads here, best on another domain than ADDRESS. Empty: nothing is opened to visitors
+# under it leads here, best on another domain than ADDRESS, and not on
+# SESSION_ZONE. Empty: nothing is opened to visitors
 PUBLIC_ORIGIN=
 # 1: a model on this machine or its network may be used, not public addresses only
 PRIVATE_NETWORK=0
+# on: people's scripts run here, and fragments are installed while it runs. Such code can read this
+# server's files and keys: only for people you trust, on a machine that holds nothing else
+STATEWALKER_SCRIPTS=off
+STATEWALKER_INSTALLS=off
+# A domain whose every name leads here (*.s.example.org): projects' own pages open on it
+SESSION_ZONE=
 AUTH_PUBLIC_KEY=${hex(keys.publicKey)}
 AUTH_SECRET_KEY=${hex(keys.secretKey)}
 `,
@@ -112,15 +123,17 @@ AUTH_SECRET_KEY=${hex(keys.secretKey)}
   console.log(`${folder} is ready for ${url.origin}`);
 }
 
-/** Serves the installation in `folder` until `close`. */
+/** Serves the installation in `folder` until `close`, to this machine alone or on `listen`. */
 export async function startServer(
   app: HostApp,
   folder: string,
+  listen = "127.0.0.1",
 ): Promise<{ port: number; close(): Promise<void> }> {
   const settings = settingsOf(folder, app);
   for (const built of ["workerd/worker-node.js", "web/build/app.js"])
     if (!existsSync(`${app.root}${built}`)) throw new Error(`No ${built}: build it first`);
   const release = hold(folder);
+  for (const name of SWITCHES) if (settings[name]) process.env[name] = settings[name];
   try {
     const passed = PASSED.flatMap((name) => (settings[name] ? [[name, settings[name]]] : []));
     const host = await cellbHost(
@@ -148,7 +161,11 @@ export async function startServer(
       host.fetch,
       sites,
     );
-    const server = await servePage(app, port, fetch, host.connect, known, sites);
+    const server = await servePage(app, port, fetch, host.connect, known, {
+      listen,
+      ...(sites ? { sites } : {}),
+      ...(settings.SESSION_ZONE ? { sessionZone: settings.SESSION_ZONE } : {}),
+    });
     return {
       port: (server.address() as AddressInfo).port,
       async close() {
@@ -164,9 +181,9 @@ export async function startServer(
   }
 }
 
-async function start(app: HostApp, folder: string): Promise<void> {
-  const server = await startServer(app, folder);
-  console.log(`${app.name}: http://127.0.0.1:${server.port}/`);
+async function start(app: HostApp, folder: string, listen?: string): Promise<void> {
+  const server = await startServer(app, folder, listen);
+  console.log(`${app.name}: http://${listen ?? "127.0.0.1"}:${server.port}/`);
   let closing = false;
   const stop = async () => {
     if (closing) return;
@@ -216,13 +233,17 @@ export async function serverCommand(app: HostApp, args: string[]): Promise<void>
     const { values, positionals } = parseArgs({
       args,
       allowPositionals: true,
-      options: { recover: { type: "boolean" }, days: { type: "string", default: "7" } },
+      options: {
+        recover: { type: "boolean" },
+        days: { type: "string", default: "7" },
+        listen: { type: "string" },
+      },
     });
     const [command, first, second] = positionals;
     if (!first || (command !== "start" && !second)) throw new Error(USAGE);
     const at = resolve(first);
     if (command === "init") init(app, at, second as string);
-    else if (command === "start") await start(app, at);
+    else if (command === "start") await start(app, at, values.listen);
     else if (command === "backup") backup(app, at, resolve(second as string));
     else if (command === "restore") restore(app, at, resolve(second as string));
     else if (command === "invite") {

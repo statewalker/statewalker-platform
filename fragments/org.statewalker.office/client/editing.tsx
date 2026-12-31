@@ -12,6 +12,7 @@ import {
   serializeDocx,
 } from "@extend-ai/react-docx";
 import type { EditorTool } from "@statewalker/core.sdk/client";
+import { unsavedEdits } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -239,15 +240,19 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
   );
 
   const busy = useRef(false);
-  /** `over`: the file that this save replaces, when it is not the one edited (Keep mine);
+  /** Whether it was written. `over`: the file that this save replaces, when it is not the one edited (Keep mine);
    * `accepted`: what the person was asked already. */
   const write = useCallback(
     async (options: { over?: Uint8Array; accepted?: readonly Question["ask"][] } = {}) => {
       const page = currentPage();
-      if (!page || busy.current) return;
+      if (!page || busy.current) return false;
       busy.current = true;
       let done = false;
       setSaving(true);
+      const asked = (question: Question) => {
+        setQuestion(question);
+        return false;
+      };
       const again = (ask: Question["ask"]) => () =>
         void write({ ...options, accepted: [...(options.accepted ?? []), ask] });
       try {
@@ -269,17 +274,17 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
           (kind) => (lost[kind] ?? 0) > (base.told[kind] ?? 0),
         );
         if (missing.length && !options.accepted?.includes("lost"))
-          return setQuestion({ ask: "lost", lost: missing, go: again("lost") });
+          return asked({ ask: "lost", lost: missing, go: again("lost") });
         const checked = (await page.run(PrepareSave.id, {
           uri,
           rev: revisionOf(options.over ?? base.disk),
         })) as { state: "ready" | "changed"; version?: "kept" | "none" | "failed" };
         if (checked.state === "changed") {
           const theirs = await page.content.read(uri);
-          return setQuestion({ ask: "conflict", theirs: theirs ?? new Uint8Array() });
+          return asked({ ask: "conflict", theirs: theirs ?? new Uint8Array() });
         }
         if (checked.version === "failed" && !options.accepted?.includes("version"))
-          return setQuestion({ ask: "version", go: again("version") });
+          return asked({ ask: "version", go: again("version") });
         // known before the file's change comes back, which is then no news
         baseline.current = { ...base, disk: bytes, told: lost };
         try {
@@ -300,8 +305,15 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         busy.current = false;
         setSaving(false);
       }
+      return done;
     },
     [uri],
+  );
+
+  // whoever works on the file (a version of it, a restore) can save them first
+  useEffect(
+    () => (unsaved ? unsavedEdits.hold(uri, () => write()) : undefined),
+    [unsaved, uri, write],
   );
 
   return {

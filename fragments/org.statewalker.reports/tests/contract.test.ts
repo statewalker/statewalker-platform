@@ -8,6 +8,7 @@ import { Marked } from "marked";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import { batchesOf, LIMITS } from "../src/make.js";
+import { textFor } from "../src/office.js";
 import { madeOf, pageOf } from "../src/page.js";
 import { SHIPPED } from "../src/recipes.js";
 import { bodyOf, type Draft, draftOf } from "../src/shapes.js";
@@ -84,6 +85,13 @@ test("what the model writes is text: no link, no image, no HTML", () => {
   const sections = [{ title: said, paragraphs: [{ statements: [{ text: said, facts: [1] }] }] }];
   const { body: page } = body(draftOf("text", { sections }, [fact("x")]), []);
   expect(page).not.toMatch(/(?<!\\)[[<*]/);
+});
+
+test("an Office file has the numbers of the sources without their addresses, and no diagram", () => {
+  const page =
+    '# M\n\n```mermaid\nmindmap\n  root(("M"))\n```\n\n- a [1](../b.pdf#page-2 "x \\"y\\" (z)") [2](resource://o/a%20b.md "q")\n- [2026](https://a.example)\n';
+  expect(textFor(page, "docx")).toBe("# M\n\n- a \\[1\\] \\[2\\]\n- [2026](https://a.example)\n");
+  expect(textFor(page, "xlsx")).toContain("- a\n");
 });
 
 test("a report says what it was made of on a line of its own, whatever its words are", () => {

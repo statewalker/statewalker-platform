@@ -19,7 +19,16 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { AddNote, ID, ListNotes, NewNote, notesViewOf, RemoveNote, ShowNotes } from "../src/api.js";
+import {
+  AddNote,
+  ID,
+  ListNotes,
+  NewNote,
+  notesViewOf,
+  RemoveNote,
+  RestoreNote,
+  ShowNotes,
+} from "../src/api.js";
 import { nameFor } from "../src/quick.js";
 
 const notes = await fragmentPackage(new URL("..", import.meta.url));
@@ -57,6 +66,18 @@ test("a note is a Markdown file named after its first line; one alike has a name
   expect(await texts()).toEqual(["changed", "buy bread", "buy bread", "apples"]);
   expect(await run(RemoveNote, { id: bread.id })).toEqual({ id: bread.id });
   expect(await names()).toEqual(["apples.md", "buy bread 2.md", "buy bread 3.md"]);
+  // put back: its own file, in its place in the order
+  await run(RestoreNote, { id: bread.id, text: "changed", at: bread.at });
+  expect(await texts()).toEqual(["changed", "buy bread", "buy bread", "apples"]);
+  expect(await names()).toContain("buy bread.md");
+  // its name taken meanwhile: another, and nothing is written over
+  await run(RemoveNote, { id: bread.id });
+  await run(AddNote, { text: "buy bread" });
+  const back = await run(RestoreNote, { id: bread.id, text: "changed", at: bread.at });
+  expect(back.id).toBe(at("Quick notes/changed.md"));
+  expect(await texts()).toEqual(["changed", "buy bread", "buy bread", "apples", "buy bread"]);
+  await run(RemoveNote, { id: back.id });
+  await run(RemoveNote, { id: bread.id });
   // only a note of the folder is removed
   await run(WriteFile, { uri: at("other.md"), text: "mine\n" });
   for (const id of [bread.id, at("other.md"), at("Quick notes/../other.md"), "n1"])

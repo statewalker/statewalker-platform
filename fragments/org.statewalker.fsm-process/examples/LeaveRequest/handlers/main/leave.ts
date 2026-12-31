@@ -2,8 +2,20 @@
 // returns. The triggers (triggers/) observe the answers.
 type Leave = { start: string; days: number; type: string };
 type Context = {
-  variables: { employee?: string; request?: Leave; decision?: { comment?: string } };
-  form(id: string, overrides?: { message?: string; default?: Record<string, unknown> }): unknown;
+  variables: {
+    employee?: string;
+    approver?: string;
+    request?: Leave;
+    decision?: { comment?: string };
+  };
+  form(
+    id: string,
+    overrides?: {
+      message?: string;
+      default?: Record<string, unknown>;
+      to?: { kind: "person"; id: string };
+    },
+  ): unknown;
 };
 
 /** Asks for the leave; after a rejection, the earlier request is the default. */
@@ -17,10 +29,11 @@ export function Apply(ctx: Context) {
 
 /** Asks the manager, naming the leave. */
 export function Approve(ctx: Context) {
-  const { employee, request } = ctx.variables;
+  const { employee, approver, request } = ctx.variables;
   if (!request) return;
   ctx.form("approval", {
     message: `Approve ${request.days} days of ${request.type} leave for ${employee} from ${request.start}?`,
+    ...(approver ? { to: { kind: "person", id: approver } } : {}),
   });
 }
 

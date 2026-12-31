@@ -36,12 +36,15 @@ const next = ({ state }: Ctx) =>
 const methods = {
   kept: ({ state }) => ({ notes: state.get("notes"), added: state.get("added") }),
   /** Adds a note of `text`, trimmed. */
-  add: (ctx, text: string): Note => {
+  add: (ctx, text: string, at?: number): Note => {
     const { state, emit } = ctx;
     const seq = state.get("seq") + 1;
-    const note: Note = { id: `n${seq}`, text: text.trim(), at: next(ctx) };
+    const note: Note = { id: `n${seq}`, text: text.trim(), at: at ?? next(ctx) };
     state.put("seq", seq);
-    state.put("notes", [...state.get("notes"), note]);
+    state.put(
+      "notes",
+      [...state.get("notes"), note].sort((a, b) => a.at - b.at),
+    );
     emit(changed(NotesChanged, { added: note.id }));
     return note;
   },
@@ -67,9 +70,9 @@ const methods = {
     );
   },
   /** The file `uri` was added, the others being `there`: those gone are forgotten. */
-  added: (ctx, uri: string, there: string[]): number => {
+  added: (ctx, uri: string, there: string[], was?: number): number => {
     const { state, emit } = ctx;
-    const at = next(ctx);
+    const at = was ?? next(ctx);
     const known = state.get("added");
     const left = there.flatMap((one) => {
       const when = known[one];

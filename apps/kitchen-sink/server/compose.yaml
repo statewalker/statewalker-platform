@@ -1,0 +1,27 @@
+# The kitchen sink on a server (README.md): `docker compose up -d` in this folder, with your address
+# in .env (HOST=kitchen.example.org).
+name: kitchen-sink
+services:
+  app:
+    build:
+      context: ../../..
+      dockerfile: apps/kitchen-sink/server/Dockerfile
+      args:
+        HOST: ${HOST:?the address people open, such as kitchen.example.org}
+    init: true
+    restart: unless-stopped
+    # for the web server in front, on this machine
+    ports: ["127.0.0.1:8090:8080"]
+    volumes: ["data:/data"]
+    # people's scripts run in it: it writes its installation and nothing else, and may not take the
+    # whole machine
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    pids_limit: 512
+    # it closes every database before it ends
+    stop_grace_period: 60s
+volumes:
+  data:

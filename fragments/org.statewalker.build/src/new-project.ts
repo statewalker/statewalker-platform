@@ -77,9 +77,11 @@ async function ask(
     templates.map(async ({ id, source, title, description }) => {
       const its = await l10n.translator(source);
       const key = ["template", ...id.slice(source.length).split("/").filter(Boolean)].join(".");
+      const name = its(`${key}.title`, title);
       return {
         value: id,
-        label: `${its(`${key}.title`, title)}: ${its(`${key}.description`, description)}`,
+        name,
+        label: `${name}: ${its(`${key}.description`, description)}`,
       };
     }),
   );
@@ -89,7 +91,8 @@ async function ask(
   const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
   const { choice, values } = await ctx.get(Workbench).ask({
     ...(user && { answeredBy: user }),
-    title: await text("new.title"),
+    // what is made of a chosen template says its name
+    title: options.find((o) => o.value === given)?.name ?? (await text("new.title")),
     inputs: [
       { name: "name", label: await text("new.name"), value: name },
       ...(given === undefined
@@ -99,7 +102,7 @@ async function ask(
               type: "select" as const,
               label: await text("new.template"),
               value: options[0]?.value ?? "",
-              options,
+              options: options.map(({ value, label }) => ({ value, label })),
             },
           ]
         : []),

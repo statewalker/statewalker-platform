@@ -21,11 +21,13 @@ test("every command the api names is under the fragment's id", () => {
   expect(keys).toEqual([`${api.ID}/page`, `${api.ID}/show`, `${api.ID}/read-page`]);
 });
 
-test("a session's name is a DNS label, stable per member and project", () => {
-  const a = api.sessionName("alice", "resource://w/web");
+test("a session's name is a DNS label, stable per workspace, member and project", () => {
+  const a = api.sessionName("a/notes", "alice", "resource://w/web");
   expect(a).toMatch(/^pv-[a-z0-9]{1,8}$/);
-  expect(api.sessionName("alice", "resource://w/web")).toBe(a);
-  expect(api.sessionName("bob", "resource://w/web")).not.toBe(a);
+  expect(api.sessionName("a/notes", "alice", "resource://w/web")).toBe(a);
+  expect(api.sessionName("a/notes", "bob", "resource://w/web")).not.toBe(a);
+  // the same project's address in another workspace: its page must not read what this one stored
+  expect(api.sessionName("b/notes", "alice", "resource://w/web")).not.toBe(a);
 });
 
 test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {

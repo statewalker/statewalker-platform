@@ -46,6 +46,24 @@ async function start(withVersions = true) {
 }
 const dearer: DocumentEdit = { do: "replace", section: "prices", old: "3 euros", new: "4 euros" };
 
+test("a workbook and a presentation are made by their names, and not changed", async () => {
+  const { app } = await start(false);
+  const markdown = "# Offers\n\n## Prices\n\n| Name | Euros |\n| --- | --- |\n| Tea | 3 |\n";
+  for (const [name, title] of [
+    ["a.xlsx", "Prices"],
+    ["a.pptx", "Offers"],
+  ]) {
+    const at = `resource://notes/${name}`;
+    await app.run(NewDocument, { uri: at, markdown });
+    const read = await app.run(ReadDocument, { uri: at });
+    expect(read.markdown).toContain(`# ${title}`);
+    expect(read.markdown).toMatch(/\| Tea +\| 3/);
+    await expect(app.run(EditDocument, { uri: at, edits: [dearer] })).rejects.toMatchObject({
+      code: "not-a-document",
+    });
+  }
+});
+
 test("a document is made from Markdown and changed, a version of it kept first", async () => {
   const { app, read } = await start();
   expect(await app.runAs("bob", EditDocument, { uri, edits: [dearer] })).toMatchObject({

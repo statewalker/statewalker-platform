@@ -148,8 +148,10 @@ export const notesView = viewType({
     async action({ object, input, ctx }) {
       const found = actionsOf(ctx.workspace).find((a) => a.key === input.key);
       const action = found?.provider.create(ctx.workspace) as NoteAction | undefined;
+      const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
       object.data.status = action
-        ? (await action.run(await ctx.get(Notes).list(), ctx)).message
+        ? (await action.run(await ctx.get(Notes).list(), { get: (token) => ctx.get(token), user }))
+            .message
         : `No action "${String(input.key)}"`;
     },
     /** Opens a note's file. In an application with no project there is none. */

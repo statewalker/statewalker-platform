@@ -56,12 +56,23 @@ async function scenarioOn(host: "node" | "browser") {
         if (!page) throw new Error("no page");
         console.log("\nThe code studio's page opens on the views of its layout (#340)");
         await page.open(`runtime=${RT}`);
-        for (const title of LAYOUT)
+        const icon = (title: string) =>
+          page.page
+            .locator("[data-rail]")
+            .and(page.page.getByRole("button", { name: title, exact: true }));
+        for (const title of LAYOUT) await icon(title).waitFor();
+        await page.page
+          .locator(".dv-tab")
+          .filter({ hasText: /^Explorer$/ })
+          .waitFor();
+        // the application that runs and its problems wait for their icons
+        for (const title of ["Preview", "Problems"]) {
+          await icon(title).click();
           await page.page
             .locator(".dv-tab")
             .filter({ hasText: new RegExp(`^${title}$`) })
-            .first()
             .waitFor();
+        }
         console.log(`   ${LAYOUT.join(", ")}`);
       }
       const { preview } = await codeStudioScenario(run, git.url, git.log);
@@ -183,11 +194,16 @@ async function runTests(page: Page) {
   if (now["tests/sum.test.ts"].at !== before["tests/sum.test.ts"].at)
     throw new Error("the edit ran a test file it does not reach");
   console.log(`   an edit of src/greet.ts ran tests/greet.test.ts alone, its failure in ${ms} ms`);
-  await page
+  const tab = page
     .locator(".dv-tab")
     .filter({ hasText: /^Tests$/ })
-    .first()
-    .click();
+    .first();
+  if (await tab.isVisible()) await tab.click();
+  else
+    await page
+      .locator("[data-rail]")
+      .and(page.getByRole("button", { name: "Tests", exact: true }))
+      .click();
   await page
     .locator('[data-panel^="tests-"]')
     .getByRole("button", { name: /tests\/greet\.test\.ts:6/ })
@@ -342,6 +358,14 @@ async function onThePage(page: Page, preview: string) {
   );
 }
 
+/** Opens a view of the layout that waits for its icon in the bar; it may be open already. */
+const beside = async (page: Page, title: string) => {
+  const icon = page
+    .locator("[data-rail]")
+    .and(page.getByRole("button", { name: new RegExp(`^${title}\\b`) }));
+  if ((await icon.getAttribute("aria-pressed")) !== "true") await icon.click();
+};
+
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
 const inUse = async (page: Page) => {
   const run = commandOn(page);
@@ -353,6 +377,7 @@ const inUse = async (page: Page) => {
   await run("org.statewalker.preview/show", { project: "web" });
   await run("system.files/open", { uri: `${PROJECT}/src/main.ts` });
   await page.locator(".cm-content").first().waitFor();
+  await beside(page, "Preview");
   await page.waitForTimeout(2000);
 };
 
@@ -462,14 +487,26 @@ const notebooksShot = async (page: Page) => {
     await run("system.files/write", { uri: `${LAB}/${path}`, text });
   await run("org.statewalker.build/build", { project: "lab" });
   await run("org.statewalker.preview/show", { project: "lab" });
+  await beside(page, "Preview");
   await run("system.files/open", { uri: `${LAB}/index.md` });
   const frame = page.locator('[data-embed="note.page"]').frameLocator("iframe");
   await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
   // a page with a form, and a cell that reads what its script keeps
   const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  // the build that just ended loads the page again, over a form that is being filled
+  const kept = () =>
+    site
+      .locator("html")
+      .evaluate(() => fetch("/api/guests").then((r) => r.text()))
+      .catch(() => "");
+  for (let left = 10; left > 0 && !(await kept()).includes("Alice"); left--)
+    try {
+      await toGuests(site);
+      await site.getByPlaceholder("Your name").fill("Alice", { timeout: 5000 });
+      await site.getByRole("button", { name: "Sign" }).click({ timeout: 5000 });
+      await page.waitForTimeout(1000);
+    } catch {}
   await toGuests(site);
-  await site.getByPlaceholder("Your name").fill("Alice");
-  await site.getByRole("button", { name: "Sign" }).click();
   await site.getByText("1 signed: Alice.").waitFor({ timeout: 60_000 });
   await site.getByText("It is 12 °C in Paris.").waitFor({ timeout: 60_000 });
   await page.waitForTimeout(2000);
@@ -553,6 +590,7 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
   await page.getByRole("button", { name: "Set", exact: true }).click();
   const vault = page.getByRole("dialog");
   await vault.getByLabel("Vault password").fill("correct horse");
+  await vault.getByLabel("The same password again").fill("correct horse");
   await vault.getByRole("button", { name: "Create" }).click();
   await page.getByLabel("Remove: API_KEY").waitFor();
   // a data source of two kinds: the key of the service goes to the same vault
@@ -698,9 +736,10 @@ async function dashboard(page: Page) {
   await dialog.getByRole("button", { name: "Create" }).click();
   await page
     .locator(".dv-tab")
-    .filter({ hasText: /sales\/index\.md/ })
-    .last()
-    .waitFor({ timeout: 90_000 });
+    // another project has one of the same name
+    .filter({ hasText: /index\.md · sales/ })
+    // opens after the first build, which takes over a minute in a tab of a busy machine
+    .waitFor({ timeout: 240_000 });
   await run("org.statewalker.deploy/deploy", { project: "sales" });
   const uri = "resource://notes/sales";
   const { text } = await run("system.files/read", { uri: `${uri}/index.md` });

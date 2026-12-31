@@ -45,6 +45,7 @@ What each file, folder and collection of documents is about, in a few sentences 
 <!-- provides:end -->
 
 - `overview` (`{ uri?, from?, limit?, size? }`) tells what a file, a folder or a collection is about, and lists what it holds, each thing with its own summary: folders first, then files. Without `uri` it lists the projects that have summaries. `state` says why there is no summary: `making`, `off` (none are made there) or `none` (too few files, or nothing to read). `size` shares so many characters among the entries; `from` goes on after those read before.
+- Of a collection it tells `questions` too: up to three first questions that its documents answer.
 - Each caller is told only of what they may read. The folders are made from the files the caller sees, and a summary belongs to exactly the files it was made from, so one that rests on a file hidden from the caller is not told, nor that there is one. An agent held to a collection is told of its documents alone.
 - `turn-on` (`{ project, extensions?, exclude? }`) and `turn-off` are an owner's. The choice is kept by the fragment, not in the project's manifest: who may only write a project cannot spend the owner's tokens. Turning a project off drops its summaries. `status` tells, for each project, its files with text, how many have no summary yet, and the most tokens the model would read for those. `update` goes on after a stop, and asks again for the files the model gave no answer for.
 - The search ([`org.statewalker.search`](../org.statewalker.search)) finds a file by its summary too. Such a result has `summary: true` and leads to the document; it is never one to cite, and the wiki's answers leave it out.
@@ -96,5 +97,5 @@ A summary is a model's own words. It can be wrong or miss what matters: it tells
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.sites`](../org.statewalker.sites), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/chat`](../../apps/chat), [`apps/research`](../../apps/research).
+- Used by: [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->

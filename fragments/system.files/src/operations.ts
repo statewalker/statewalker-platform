@@ -13,10 +13,12 @@ import {
   mountPointOf,
   parseUri,
   Settings,
+  shownPath,
   toBase64,
   Vault,
   Views,
   type Workspace,
+  within,
 } from "@statewalker/core.sdk";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -32,7 +34,10 @@ import {
   EditorsFor,
   ID as FILES,
   FileContent,
+  FileDeletes,
+  type FileDeletesApi,
   FileSelection,
+  MarkdownAdapter,
   Mount,
   Move,
   MoveTo,
@@ -44,6 +49,7 @@ import {
   Paste,
   PlaceFiles,
   Rename,
+  type SectionPlace,
   ShowFile,
   Unmount,
   Upload,
@@ -71,13 +77,48 @@ import { incomingOf, place, writeAll } from "./uploads.js";
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
 
-/** Copy's and Cut's entries, per workspace (in memory: a runtime put to sleep forgets them). */
-const clipboards = new WeakMap<Workspace, { uris: string[]; cut: boolean }>();
+type Clipboard = { uris: string[]; cut: boolean };
+
+/** Copy's and Cut's entries, each member's own, per workspace (in memory: a runtime put to sleep
+ * forgets them). */
+const clipboards = new WeakMap<Workspace, Map<string, Clipboard>>();
+
+/** The caller's name; none for the runtime itself. */
+const userOf = (ctx: Ctx) =>
+  ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+
+const clipboardOf = (ctx: Ctx) => clipboards.get(ctx.workspace)?.get(userOf(ctx) ?? "");
+
+function keep(ctx: Ctx, clipboard: Clipboard | undefined) {
+  const all = clipboards.get(ctx.workspace) ?? new Map<string, Clipboard>();
+  clipboards.set(ctx.workspace, all);
+  if (clipboard) all.set(userOf(ctx) ?? "", clipboard);
+  else all.delete(userOf(ctx) ?? "");
+}
+
+/** Tells the caller alone, or everyone for the runtime itself. */
+const tell = (ctx: Ctx, message: string) => {
+  const user = userOf(ctx);
+  ctx.get(Workbench).notify("info", message, user ? { user } : {});
+};
 
 /** Whoever shows files to the caller, if anything does (the explorer). */
 const selectionOf = (ctx: Ctx) => ctx.workspace.getFor(FileSelection, ctx.caller);
 
 const noSelection = () => new Refusal("no-selection", {}, "Select a file or folder first");
+
+/** Where the section `key` is in the file; undefined when it has none, or can't be read. */
+async function placeOf(
+  workspace: Workspace,
+  uri: string,
+  key: string,
+): Promise<SectionPlace | undefined> {
+  const document = await resourceAt(workspace, uri)
+    .get(MarkdownAdapter)
+    ?.document()
+    .catch(() => undefined);
+  return document?.sections.find((s) => s.key === key)?.place;
+}
 
 /** `uri`, else the selection's first entry; refused when there is none. */
 async function targetOf(ctx: Ctx, uri: string | undefined): Promise<string> {
@@ -112,31 +153,123 @@ async function folderOf(ctx: Ctx, uri?: string): Promise<string> {
 /** Shows `uri` where the person picks files, if anything shows them. */
 const reveal = (ctx: Ctx, uri: string) => selectionOf(ctx)?.reveal(uri);
 
-/** A name from the arguments, or asked; undefined when the dialog was cancelled. */
+const isName = (name: string) => !!name && !name.includes("/") && name !== "." && name !== "..";
+
+/** A name from the arguments, or asked; undefined when the dialog was cancelled. One that can't be
+ * used, or that `taken` finds in use, is asked again, with the reason and what was typed. */
 async function nameFor(
   ctx: Ctx,
   given: string | undefined,
   title: string,
   value: string,
+  taken: (name: string) => Promise<boolean>,
 ): Promise<string | undefined> {
-  let name = given;
-  if (name === undefined) {
+  if (given !== undefined) {
+    const name = given.trim();
+    if (!isName(name)) throw new Refusal("not-a-name", { name }, 'Not a name: "{name}"');
+    return name;
+  }
+  let typed = value;
+  let problem: string | undefined;
+  for (;;) {
     const answer = await ask(ctx, {
       title,
-      inputs: [{ name: "name", label: await ctx.t("dialog.name", "Name"), value }],
+      ...(problem ? { problem } : {}),
+      inputs: [
+        {
+          name: "name",
+          label: await ctx.t("dialog.name", "Name"),
+          value: typed,
+          // typing keeps the extension
+          select: "stem",
+        },
+      ],
       choices: [
         { id: "ok", label: await ctx.t("dialog.ok", "OK"), variant: "primary" },
         { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
       ],
     });
     if (answer.choice !== "ok") return undefined;
-    name = String(answer.values.name ?? "");
+    typed = String(answer.values.name ?? "").trim();
+    if (!isName(typed))
+      problem = await ctx.t("name.unusable", 'A name can\'t be empty, "." or "..", or have a "/".');
+    else if (await taken(typed))
+      problem = await ctx.t("name.taken", '"{name}" exists here already. Choose another name.', {
+        name: typed,
+      });
+    else return typed;
   }
-  name = name.trim();
-  if (!name || name.includes("/") || name === "." || name === "..")
-    throw new Refusal("not-a-name", { name }, 'Not a name: "{name}"');
-  return name;
 }
+
+/** Whether `folder` has an entry of that name. */
+const takenIn = (ctx: Ctx, folder: string) => async (name: string) => {
+  const at = locate(ctx, childUri(folder, name));
+  return at.files.exists(at.path);
+};
+
+/** The files counted of a folder before it is "more than" that many. */
+const MOST_COUNTED = 1000;
+/** Entries named in a question. */
+const MOST_SHOWN = 10;
+
+/** What a delete takes away, a line each: where it is, and how many files a folder holds. */
+async function goesAway(ctx: Ctx, uris: string[]): Promise<string> {
+  const lines = await Promise.all(
+    uris.slice(0, MOST_SHOWN).map(async (uri) => {
+      const at = locate(ctx, uri);
+      const shown = shownPath(at.uri);
+      if (isRoot(at) || (await kindOf(at)) !== "directory") return shown;
+      let count = 0;
+      try {
+        for await (const e of at.files.list(at.path, { recursive: true })) {
+          if (e.kind === "file") count += 1;
+          if (count > MOST_COUNTED) break;
+        }
+      } catch {
+        // one that can't be read is not counted
+        return shown;
+      }
+      const files =
+        count > MOST_COUNTED
+          ? await ctx.t("delete.filesMany", "more than {count} files", { count: MOST_COUNTED })
+          : count === 1
+            ? await ctx.t("delete.file", "1 file")
+            : await ctx.t("delete.files", "{count} files", { count });
+      return `${shown} (${files})`;
+    }),
+  );
+  const more = uris.length - lines.length;
+  if (more > 0) lines.push(await ctx.t("delete.more", "and {count} more", { count: more }));
+  return lines.join("\n");
+}
+
+/** Where else the files of `uris` go, as the fragments that know say (`FileDeletes`): a paragraph for
+ * the question, "" when nowhere. */
+async function goesElsewhere(ctx: Ctx, uris: string[]): Promise<string> {
+  const { workspace, caller } = ctx;
+  const told = await Promise.all(
+    workspace.registry.match(workspace, FileDeletes.id).map(async (provider) => {
+      const api = provider.create(workspace) as FileDeletesApi;
+      return api.also(uris, caller ? { caller } : {});
+    }),
+  );
+  const all = [...new Set(told.flat())].filter((uri) => !uris.includes(uri));
+  if (!all.length) return "";
+  const lines = all.slice(0, MOST_SHOWN).map((uri) => shownPath(uri));
+  if (all.length > lines.length)
+    lines.push(
+      await ctx.t("delete.more", "and {count} more", { count: all.length - lines.length }),
+    );
+  const title = await ctx.t(
+    "delete.also",
+    "The folder is synchronized: the copy there is deleted too:",
+  );
+  return `\n\n${title}\n${lines.join("\n")}`;
+}
+
+/** `uris` without those that are inside another one of them. */
+const outermost = (uris: string[]) =>
+  [...new Set(uris)].filter((uri) => !uris.some((other) => uri !== other && within(uri, other)));
 
 const extOf = (uri: string) => {
   const name = nameOf(uri);
@@ -159,7 +292,7 @@ function mountPoint<K extends typeof Mount | typeof EditMount>(token: K, value: 
 export const operations = () => [
   command(
     OpenResource,
-    refusing(OpenResource, async (ctx, { uri, editor, reveal: show = true, focus }) => {
+    refusing(OpenResource, async (ctx, { uri, editor, reveal: show = true, focus, section }) => {
       if (uri && parseUri(uri).kind === "view")
         return { surfaceId: await openRendition(ctx, uri, focus) };
       const target = await targetOf(ctx, uri);
@@ -169,7 +302,8 @@ export const operations = () => [
       if (kind === "directory") return { surfaceId: (await reveal(ctx, at.uri)) ?? "" };
       const surfaceId = await openEditor(ctx, at.uri, editor, focus);
       if (show) await reveal(ctx, at.uri);
-      return { surfaceId };
+      const place = section && (await placeOf(ctx.workspace, at.uri, section));
+      return { surfaceId, ...(place ? { place } : {}) };
     }),
   ),
 
@@ -329,7 +463,7 @@ export const operations = () => [
     refusing(NewFile, async (ctx, { uri, name }) => {
       const folder = await folderOf(ctx, uri);
       const title = await ctx.t("newFile.title", "New File");
-      const picked = await nameFor(ctx, name, title, "untitled.md");
+      const picked = await nameFor(ctx, name, title, "untitled.md", takenIn(ctx, folder));
       if (!picked) return cancelled;
       const at = locate(ctx, childUri(folder, picked));
       if (await at.files.exists(at.path)) return fail(NewFile, "exists", { uri: at.uri });
@@ -346,7 +480,7 @@ export const operations = () => [
     refusing(NewFolder, async (ctx, { uri, name }) => {
       const folder = await folderOf(ctx, uri);
       const title = await ctx.t("newFolder.title", "New Folder");
-      const picked = await nameFor(ctx, name, title, "folder");
+      const picked = await nameFor(ctx, name, title, "folder", takenIn(ctx, folder));
       if (!picked) return cancelled;
       const at = locate(ctx, childUri(folder, picked));
       if (await at.files.exists(at.path)) return fail(NewFolder, "exists", { uri: at.uri });
@@ -364,7 +498,13 @@ export const operations = () => [
       const from = locate(ctx, await targetOf(ctx, uri));
       if (isRoot(from)) return fail(Rename, "rename-root", { uri: from.uri });
       const title = await ctx.t("rename.title", "Rename {name}", { name: from.name });
-      const picked = await nameFor(ctx, name, title, from.name);
+      const picked = await nameFor(
+        ctx,
+        name,
+        title,
+        from.name,
+        async (other) => other !== from.name && (await takenIn(ctx, parentUri(from.uri))(other)),
+      );
       if (!picked) return cancelled;
       if (picked === from.name) return { uri: from.uri };
       const to = locate(ctx, childUri(parentUri(from.uri), picked));
@@ -388,12 +528,12 @@ export const operations = () => [
     refusing(Move, async (ctx, { from, to }) => {
       const target = locate(ctx, to);
       if ((await kindOf(target)) === "directory") {
-        const [moved] = await transfer(ctx, [from], target.uri, true, "skip");
+        const [moved] = (await transfer(ctx, [from], target.uri, true, "skip")).done;
         return moved ? { uri: moved } : fail(Move, "not-moved", { uri: from });
       }
       const source = locate(ctx, from);
       if (source.resource.mount !== target.resource.mount) {
-        const [moved] = await transfer(ctx, [from], parentUri(target.uri), true, "skip");
+        const [moved] = (await transfer(ctx, [from], parentUri(target.uri), true, "skip")).done;
         return moved ? { uri: moved } : fail(Move, "not-moved", { uri: from });
       }
       if (await target.files.exists(target.path)) return fail(Move, "exists", { uri: target.uri });
@@ -413,7 +553,12 @@ export const operations = () => [
     Delete,
     refusing(Delete, async (ctx, { uri, uris, confirm }) => {
       const { workspace } = ctx;
-      const targets = await targetsOf(ctx, uri, uris);
+      const targets = outermost(
+        (await targetsOf(ctx, uri, uris)).map((target) => locate(ctx, target).uri),
+      );
+      // refused before anything is asked, or goes
+      const root = targets.find((target) => isRoot(locate(ctx, target)));
+      if (root) return fail(Delete, "delete-root", { uri: root });
       // the first target's settings: a project's manifest may turn the confirmation off
       const settings = targets[0]
         ? resourceAt(workspace, targets[0]).require(Settings)
@@ -427,7 +572,7 @@ export const operations = () => [
               : await ctx.t("delete.titleMany", "Delete {count} items?", {
                   count: targets.length,
                 }),
-          message: `${targets.join("\n")}\n\n${await ctx.t("delete.message", "This cannot be undone.")}`,
+          message: `${await goesAway(ctx, targets)}${await goesElsewhere(ctx, targets)}\n\n${await ctx.t("delete.message", "This cannot be undone.")}`,
           choices: [
             { id: "delete", label: await ctx.t("delete.ok", "Delete"), variant: "destructive" },
             { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
@@ -436,16 +581,38 @@ export const operations = () => [
         if (answer.choice !== "delete") return cancelled;
       }
       const deleted: string[] = [];
+      const failed: { uri: string; error?: unknown }[] = [];
+      // one that can't go keeps none of the others
       for (const target of targets) {
         const at = locate(ctx, target);
-        if (isRoot(at)) return fail(Delete, "delete-root", { uri: at.uri });
-        if (!(await at.files.remove(at.path))) return fail(Delete, "not-deleted", { uri: at.uri });
+        try {
+          if (!(await at.files.remove(at.path))) {
+            failed.push({ uri: at.uri });
+            continue;
+          }
+        } catch (error) {
+          failed.push({ uri: at.uri, error });
+          continue;
+        }
         await closeEditors(workspace, at.uri);
         at.resource.changed();
         deleted.push(at.uri);
       }
       await selectionOf(ctx)?.removed(deleted);
-      return { deleted };
+      const [first] = failed;
+      if (!first) return { deleted };
+      if (!deleted.length) {
+        if (first.error) throw first.error;
+        return fail(Delete, "not-deleted", { uri: first.uri });
+      }
+      ctx.get(Workbench).notify(
+        "warning",
+        await ctx.t("delete.left", "Deleted: {count}. Could not be deleted: {left}", {
+          count: deleted.length,
+          left: failed.map((f) => shownPath(f.uri)).join(", "),
+        }),
+      );
+      return { deleted, failed: failed.map((f) => f.uri) };
     }),
   ),
 
@@ -453,7 +620,7 @@ export const operations = () => [
     Duplicate,
     refusing(Duplicate, async (ctx, { uri }) => {
       const target = await targetOf(ctx, uri);
-      const [copy] = await transfer(ctx, [target], parentUri(target), false);
+      const [copy] = (await transfer(ctx, [target], parentUri(target), false)).done;
       if (!copy) return fail(Duplicate, "not-duplicated", { uri: target });
       await reveal(ctx, copy);
       return { uri: copy };
@@ -464,9 +631,9 @@ export const operations = () => [
     Copy,
     refusing(Copy, async (ctx, { uri, uris }) => {
       const picked = await targetsOf(ctx, uri, uris);
-      clipboards.set(ctx.workspace, { uris: picked, cut: false });
+      keep(ctx, { uris: picked, cut: false });
       const what = await describe(ctx, picked);
-      ctx.get(Workbench).notify("info", await ctx.t("copied", "Copied {what}", { what }));
+      tell(ctx, await ctx.t("copied", "Copied {what}", { what }));
       return { clipboard: picked };
     }),
   ),
@@ -475,9 +642,9 @@ export const operations = () => [
     Cut,
     refusing(Cut, async (ctx, { uri, uris }) => {
       const picked = await targetsOf(ctx, uri, uris);
-      clipboards.set(ctx.workspace, { uris: picked, cut: true });
+      keep(ctx, { uris: picked, cut: true });
       const what = await describe(ctx, picked);
-      ctx.get(Workbench).notify("info", await ctx.t("cut", "Cut {what}", { what }));
+      tell(ctx, await ctx.t("cut", "Cut {what}", { what }));
       return { clipboard: picked };
     }),
   ),
@@ -485,28 +652,27 @@ export const operations = () => [
   command(
     Paste,
     refusing(Paste, async (ctx, { uri, onClash }) => {
-      const { workspace } = ctx;
-      const clipboard = clipboards.get(workspace);
+      const clipboard = clipboardOf(ctx);
       if (!clipboard) return fail(Paste, "nothing-to-paste", {});
       const folder = await folderOf(ctx, uri);
-      const done = await transfer(ctx, clipboard.uris, folder, clipboard.cut, onClash);
-      if (clipboard.cut) clipboards.delete(workspace);
-      return { done };
+      const pasted = await transfer(ctx, clipboard.uris, folder, clipboard.cut, onClash);
+      if (clipboard.cut) {
+        // those that did not move can be pasted again
+        const left = pasted.failed?.map((f) => f.uri) ?? [];
+        keep(ctx, left.length ? { uris: left, cut: true } : undefined);
+      }
+      return pasted;
     }),
   ),
 
   command(
     CopyTo,
-    refusing(CopyTo, async (ctx, { from, to, onClash }) => ({
-      done: await transfer(ctx, from, to, false, onClash),
-    })),
+    refusing(CopyTo, (ctx, { from, to, onClash }) => transfer(ctx, from, to, false, onClash)),
   ),
 
   command(
     MoveTo,
-    refusing(MoveTo, async (ctx, { from, to, onClash }) => ({
-      done: await transfer(ctx, from, to, true, onClash),
-    })),
+    refusing(MoveTo, (ctx, { from, to, onClash }) => transfer(ctx, from, to, true, onClash)),
   ),
 
   command(
@@ -549,7 +715,7 @@ export const operations = () => [
     CopyPath,
     refusing(CopyPath, async (ctx, { uri }) => {
       const target = await targetOf(ctx, uri);
-      ctx.get(Workbench).notify("info", await ctx.t("path", "Path: {uri}", { uri: target }));
+      tell(ctx, await ctx.t("path", "Path: {uri}", { uri: target }));
       return { uri: target };
     }),
   ),

@@ -54,9 +54,11 @@ it("the notes view's type gives its tab's title and icon", () => {
   expect(type).toMatchObject({ title: "Notes", icon: "notebook-pen" });
 });
 
-it("adds what is written with its button, then empties itself", async () => {
+it("adds what is written with its button, then empties itself; refused, it keeps it", async () => {
   const client = new ClientStub("test");
-  const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
+  const run = vi.spyOn(client, "run");
+  run.mockResolvedValueOnce({ accepted: false, refusal: "not-writable", detail: "add" });
+  run.mockResolvedValue({ accepted: true, seq: 1 });
   const props = { client, surfaceId: "notes", props: {}, node: {} } as never;
   render(<NoteEditor {...(props as Parameters<typeof NoteEditor>[0])} />);
   const editor = document.querySelector(".cm-content") as HTMLElement;
@@ -70,6 +72,9 @@ it("adds what is written with its button, then empties itself", async () => {
   await act(async () => view?.dispatch({ changes: { from: 0, insert: "buy bread" } }));
   fireEvent.click(add);
   expect(run).toHaveBeenCalledWith("notes", { name: "add", context: { text: "buy bread" } });
+  await act(async () => {});
+  expect(view?.state.doc.toString()).toBe("buy bread");
+  await act(async () => fireEvent.click(add));
   expect(view?.state.doc.toString()).toBe("");
 });
 

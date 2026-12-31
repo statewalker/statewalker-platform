@@ -7,7 +7,7 @@
 
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
-import { Alert, AlertDescription, Badge, Button, Icon } from "@statewalker/core.ui.view-shadcn";
+import { Alert, AlertDescription, Button, Icon, Status } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect } from "react";
 import {
@@ -28,16 +28,13 @@ interface Model {
   fixes?: boolean;
 }
 
-const STATE_VARIANT: Record<
-  BuildInfo["state"],
-  "default" | "secondary" | "destructive" | "outline"
-> = {
-  idle: "outline",
-  queued: "secondary",
-  running: "secondary",
-  ok: "secondary",
-  failed: "destructive",
-};
+const TONE = {
+  idle: "idle",
+  queued: "busy",
+  running: "busy",
+  ok: "good",
+  failed: "bad",
+} as const satisfies Record<BuildInfo["state"], string>;
 
 /** "resource://w/site/src/a.ts" → "site/src/a.ts:3:7": a project's name and the place in it. */
 const where = (p: ProjectProblem, builds: BuildInfo[]) => {
@@ -129,11 +126,11 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
             >
               <span className="font-medium">{b.name}</span>
               <span className="text-muted-foreground">{b.title}</span>
-              <Badge variant={STATE_VARIANT[b.state]}>
+              <Status tone={TONE[b.state]}>
                 {t(`state.${b.state}`, b.state)}
                 {b.state === "running" && b.executed ? ` (${b.executed})` : ""}
                 {b.errors ? ` · ${b.errors}` : ""}
-              </Badge>
+              </Status>
               {b.error ? (
                 <span className="text-destructive [overflow-wrap:anywhere]">{b.error}</span>
               ) : null}

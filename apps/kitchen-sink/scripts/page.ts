@@ -1,0 +1,110 @@
+// The kitchen sink's page in a browser: what a new workspace opens on, and the sample files in
+// their viewers. `pageChecks` clicks through them; `SHOTS` are the screenshots of its README.
+
+import type { HostPage, PageShot } from "@statewalker/devkit.app.node/hosts";
+import type { Page } from "playwright-core";
+
+// biome-ignore lint/suspicious/noExplicitAny: the page's window, and answers of any JSON
+type Json = any;
+
+const NOTES = "resource://notes";
+
+/** Runs commands of the page's runtime, as the page's user. */
+const runIn =
+  (page: Page, runtime: string) =>
+  (id: string, args: object = {}): Promise<Json> =>
+    page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
+      runtime,
+      id,
+      args,
+    ] as const);
+
+const tab = (page: Page, title: string) => page.locator(".dv-tab", { hasText: title }).first();
+
+/** Shows a view by its icon in the page's bar. */
+const show = (page: Page, title: RegExp) =>
+  page
+    .locator("[data-rail]")
+    .and(page.getByRole("button", { name: title }))
+    .click();
+
+/** The samples are written, the page of welcome is open with its chart, and the app of `web` runs in
+ * the preview, which its icon shows beside it. */
+async function welcomed(page: Page) {
+  await tab(page, "welcome.md").waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor();
+  await show(page, /^Preview/);
+  await page
+    .frameLocator('iframe[title="web"]')
+    .getByRole("heading", { name: "Hello, Alice!" })
+    .waitFor({ timeout: 60_000 });
+}
+
+export async function pageChecks({ page, open }: HostPage) {
+  const runtime = "alice/welcome";
+  const run = runIn(page, runtime);
+  console.log("\nThe page of a new workspace");
+  await open(`runtime=${runtime}`);
+  await welcomed(page);
+  await page.getByText("At the cabin, °C").first().waitFor();
+  console.log("   its samples, a chart in a text, and an app built and running beside it");
+
+  for (const [path, words] of [
+    ["documents/roof-offer.docx", "Offer for the roof"],
+    ["documents/plan.pptx", "cabin"],
+    ["cabin/diary.md", "The roofer came."],
+  ] as const) {
+    await run("system.files/open", { uri: `${NOTES}/${path}` });
+    await tab(page, path.split("/").pop() as string).waitFor();
+    await page.getByText(words, { exact: false }).locator("visible=true").first().waitFor();
+  }
+  // drawn on a canvas
+  for (const path of ["documents/budget.xlsx", "documents/stove-manual.pdf"]) {
+    await run("system.files/open", { uri: `${NOTES}/${path}` });
+    await page.locator("canvas:visible, img[src^=blob]:visible").first().waitFor();
+  }
+  console.log("   Word, PowerPoint, Markdown, Excel and PDF, each in its viewer");
+}
+
+const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => Promise<void>) => ({
+  name,
+  viewport: { width: 1440, height: 900 },
+  query: `runtime=alice/${name}`,
+  act: async (page: Page) => {
+    await welcomed(page);
+    await act(page, runIn(page, `alice/${name}`));
+    await page.waitForTimeout(2500);
+  },
+});
+
+export const SHOTS: PageShot[] = [
+  // a new workspace: what the samples are, with a chart; the app built and running beside it
+  shot("1-start", async () => {}),
+  // an offer in Word, changed, beside its version from before
+  shot("2-versions", async (_page, run) => {
+    const uri = `${NOTES}/documents/roof-offer.docx`;
+    await run("org.statewalker.doc-versions/save", { uri });
+    await run("system.files/edit-document", {
+      uri,
+      edits: [
+        { do: "replace", old: "30 April", new: "15 May" },
+        { do: "replace", old: "20 cm of wood fibre", new: "24 cm of wood fibre" },
+      ],
+    });
+    await run("org.statewalker.doc-versions/save", { uri });
+    const { versions } = await run("org.statewalker.doc-versions/versions", { uri });
+    await run("org.statewalker.doc-versions/beside", { uri, from: versions.at(-1).id });
+  }),
+  // a project under git: what changed since the commit, in the files and in the editor
+  shot("3-project", async (page, run) => {
+    const project = `${NOTES}/web`;
+    await run("org.statewalker.git/init", { project });
+    await run("org.statewalker.git/commit", { project, message: "The web app" });
+    const uri = `${project}/src/greet.ts`;
+    const { text } = await run("system.files/read", { uri });
+    await run("system.files/write", { uri, text: `// How people are met.\n${text}` });
+    await run("system.files/open", { uri });
+    await run("system.explorer/reveal", { uri });
+    await page.locator(".cm-change").first().waitFor();
+  }),
+];

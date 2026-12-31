@@ -11,11 +11,15 @@ export const HARNESS_MODULE = "harness.js";
 /** The bundle's module: `scripts`, by file, each a function importing it. */
 export const SCRIPTS_MODULE = "scripts.js";
 
+/** The function that tells where the module is. */
+export const WHERE = "statewalkerScriptsAreHere";
+
 /** The bundle, telling its places: a stack names it also where a module has no name of its own (a
  * tab's have blob: URLs), and `placed`, a stack and the line it is from, tells how many lines the
- * host put before it. */
+ * host put before it. A function says it, called from the module's own code: a host that bundles the
+ * module into another moves the functions before the rest, and its stack has a frame of both parts. */
 export const located = (code: string): string =>
-  `${code}\nexport const placed = { stack: new Error().stack, line: ${code.split("\n").length + 1} };\n//# sourceURL=${SCRIPTS_MODULE}\n`;
+  `${code}\nexport const placed = { stack: ${WHERE}(), line: ${code.split("\n").length + 1} }; function ${WHERE}() { return new Error().stack; }\n//# sourceURL=${SCRIPTS_MODULE}\n`;
 
 /** What a run answers its host. */
 export interface Outcome {
@@ -209,9 +213,11 @@ const plain = (key, value) =>
   : value instanceof Set ? [...value]
   : ArrayBuffer.isView(value) || value instanceof ArrayBuffer ? value.byteLength + " bytes"
   : value;
+/** A stack whose frames name their module by a name: Bun's have the whole of it, as a data: address. */
+const framed = (stack) => String(stack ?? "").replace(/data:[^,\\s]*,[^:)\\s]*/g, "loaded.js");
 const text = (value) => {
   if (typeof value === "string") return value;
-  if (value instanceof Error) return value.stack || String(value);
+  if (value instanceof Error) return framed(value.stack) || String(value);
   try {
     return JSON.stringify(value, plain) ?? String(value);
   } catch {
@@ -251,13 +257,13 @@ const answerOf = async (value) => {
 const errorOf = (e, placed) => {
   const { name, message, stack } = e instanceof Error ? e : { message: text(e) };
   const said = String(message);
-  const frames = String(stack ?? "");
+  const frames = framed(stack);
   const at = said ? frames.indexOf(said) : -1;
   return {
     ...(name !== undefined && { name: short(hide(String(name)), 200) }),
     message: short(hide(said), ${MAX_LINE}),
     ...(frames && { stack: short(hide(at < 0 ? frames : frames.slice(at + said.length)), ${MAX_STACK}) }),
-    placed,
+    placed: placed && { ...placed, stack: framed(placed.stack) },
   };
 };
 ${CONTEXT}export default class extends WorkerEntrypoint {

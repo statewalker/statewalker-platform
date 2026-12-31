@@ -690,7 +690,7 @@ export const servePage = (
   fetch?: Fetcher,
   connect?: Connect,
   known?: ServePageOptions["known"],
-  sites?: ServePageOptions["sites"],
+  more: Pick<ServePageOptions, "listen" | "sessionZone" | "sites"> = {},
 ): Promise<Server> =>
   serveAppPage({
     root: app.root,
@@ -700,7 +700,7 @@ export const servePage = (
     ...(fetch ? { fetch } : {}),
     ...(connect ? { connect } : {}),
     ...(known ? { known } : {}),
-    ...(sites ? { sites } : {}),
+    ...more,
   });
 
 /** The application's page on this process's server, its runtimes in a local host
@@ -880,7 +880,7 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     ({ fetch: handler, connect } = await workerdHost(app, data, { ...authVars(), ...auth }));
   } else if (kind !== "browser")
     throw new Error(`Unknown page host "${kind}": node, workerd, cellb or browser`);
-  const server = await servePage(app, port, handler, connect, undefined, { origin });
+  const server = await servePage(app, port, handler, connect, undefined, { sites: { origin } });
   console.log(`http://127.0.0.1:${port}/${kind === "browser" ? "?host=browser" : ""}`);
   if (invited && kind !== "browser") {
     // a new link opens the name again: its person may have lost the browser that held their key

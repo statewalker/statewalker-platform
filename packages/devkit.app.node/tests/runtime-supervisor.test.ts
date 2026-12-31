@@ -103,6 +103,8 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
 
       await api("create", { id: RT, owner: "alice", application: supervisedApp.id });
       out.builtin = await api("run", `${BUILTIN}/ping`, {});
+      // the application's storage backends, in the runtime's own code too (statewalker-platform#925)
+      out.backends = ((await api("describe")) as { backends: string[] }).backends;
       out.start = await supervision();
 
       const h1 = ((await api("uploadArchive", v1)) as { hash: string }).hash;
@@ -215,6 +217,7 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
     });
 
     expect(out.builtin).toBe("built in");
+    expect(out.backends).toContain("fixture");
     expect(out.start).toMatchObject({ supervised: true, code: "runtime@", workers: ["runtime@"] });
     expect(out.installed).toEqual([BUILTIN, LOADED]);
     expect(out.v1).toBe("loaded v1");

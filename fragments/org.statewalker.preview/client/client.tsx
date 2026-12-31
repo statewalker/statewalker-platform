@@ -203,6 +203,17 @@ function answering({ file, files }: PreviewPage, { url, method }: Request): stri
   return files && Object.hasOwn(files, path) ? files[path] : file;
 }
 
+/** Whether a tab of its own can show what is served at `url` while this page is open. A browser keeps
+ * the worker that answers there apart for each site, so only a page of the same site reaches it. */
+export function opensAlone(url: string, here = location.hostname): boolean {
+  const there = new URL(url).hostname;
+  const site = here
+    .split(".")
+    .slice(here.split(".").length > 2 ? 1 : 0)
+    .join(".");
+  return site.includes(".") && there.endsWith(`.${site}`);
+}
+
 const isHtml = (r: Response) => /^text\/html\b/i.test(r.headers.get("content-type") ?? "");
 
 function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
@@ -639,7 +650,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         >
           <Icon name="smartphone" plain />
         </Toggle>
-        {session ? (
+        {session && opensAlone(session.url(path)) ? (
           <Button size="icon-sm" variant="ghost" asChild>
             <a
               href={session.url(path)}

@@ -18,11 +18,11 @@ afterEach(() => {
 
 async function app(
   connect?: Parameters<typeof servePage>[0]["connect"],
-  sites?: Parameters<typeof servePage>[0]["sites"],
+  more: Partial<Parameters<typeof servePage>[0]> = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "serve-page-"));
   mkdirSync(join(root, "web/build"), { recursive: true });
-  writeFileSync(join(root, "web/index.html"), "<!doctype html><title>t</title>");
+  writeFileSync(join(root, "web/index.html"), "<!doctype html><head><title>t</title></head>");
   writeFileSync(join(root, "web/build/app.js"), "export {}");
   writeFileSync(join(root, "secret.txt"), "not served");
   const seen: string[] = [];
@@ -34,7 +34,7 @@ async function app(
       return Response.json({ ok: true });
     },
     ...(connect ? { connect } : {}),
-    ...(sites ? { sites } : {}),
+    ...more,
   });
   closing.push(server);
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -52,7 +52,9 @@ test("serves web/: the page at /, its build with its type", async () => {
 });
 
 test("a public address is the host's alone: none of the page's files, paths or headers", async () => {
-  const { base, seen } = await app(undefined, { origin: "http://{name}.sites.localhost" });
+  const { base, seen } = await app(undefined, {
+    sites: { origin: "http://{name}.sites.localhost" },
+  });
   const port = Number(new URL(base).port);
   for (const path of ["/", "/build/app.js", "/none"]) {
     const res = await get(port, `tools.sites.localhost:${port}`, path);
@@ -76,6 +78,27 @@ test("the origins untrusted code runs on get files under a policy, and no API or
   expect((await at("/api/x", "SBX-0123456789abcdef.localhost.:80")).status).toBe(404);
   expect(seen).toEqual([]);
   expect((await at("/api/x", "localhost")).status).toBe(200);
+});
+
+test("on a domain of its own for sessions, their shell, and the page told where they are", async () => {
+  const shell = mkdtempSync(join(tmpdir(), "serve-shell-"));
+  writeFileSync(join(shell, "relay.html"), "the shell");
+  writeFileSync(join(shell, "index.html"), "the fallback");
+  const { base, seen } = await app(undefined, {
+    hosts: [{ match: /^ps-[a-z0-9-]+\.localhost$/, root: shell }],
+    sessionZone: "s.example.org",
+    // public addresses that would take the zone's names too: they stay the sessions'
+    sites: { origin: "https://{name}.s.example.org", own: "example.org" },
+  });
+  const at = (host: string, path: string) => get(Number(new URL(base).port), host, path);
+  expect((await at("abc.s.example.org", "/relay.html")).body).toBe("the shell");
+  // its API is not there, nor on a name below another
+  expect((await at("abc.s.example.org", "/api/x")).body).toBe("the fallback");
+  expect((await at("a.b.s.example.org", "/api/x")).status).toBe(404);
+  expect(seen).toEqual([]);
+  const meta = '<meta name="peershare-session-origin" content="https://{name}.s.example.org">';
+  expect((await at("example.org", "/")).body).toContain(meta);
+  expect((await at("example.org", "/index.html")).body).toContain(meta);
 });
 
 test("nothing outside web/, however the path is spelled", async () => {

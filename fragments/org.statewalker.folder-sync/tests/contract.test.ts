@@ -19,7 +19,7 @@ test("the fragment is its api's ID, and its commands are declared whole", () => 
   const exposed = Object.values(api)
     .filter((v) => typeof v === "object" && "expose" in v && !!v.expose)
     .map((v) => (v as { id: string }).id.split("/")[1]);
-  expect(exposed.sort()).toEqual(["list", "pair", "sync", "unpair"]);
+  expect(exposed.sort()).toEqual(["list", "pair", "resolve", "sync", "unpair"]);
 });
 
 test("the runtime half stands alone; the package pairs it with its server part", () => {

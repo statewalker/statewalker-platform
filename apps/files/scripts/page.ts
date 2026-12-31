@@ -265,7 +265,11 @@ export async function filesPageChecks(
       all.remove();
       return toast.contains(there);
     });
-  if (!(await isAbove())) throw new Error("an open dialog covers the notification");
+  // it moves to its place as others come and go
+  for (let tries = 0; !(await isAbove()); tries++) {
+    if (tries === 20) throw new Error("an open dialog covers the notification");
+    await page.waitForTimeout(100);
+  }
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   console.log("   the notification stays above an open dialog");
@@ -474,7 +478,7 @@ export async function filesPageChecks(
   );
   if (!strips.length || strips.some((d) => d !== "ltr"))
     throw new Error(`DockView's tab strips are not left-to-right: ${strips}`);
-  await tree.and(page.locator('[dir="rtl"]')).waitFor();
+  await page.locator('[dir="rtl"] > [data-panel="explorer"]').waitFor();
   if ((await explorerAt()) !== "right") throw new Error("the explorer is not at the start (right)");
   await call("system.workbench/set-setting", {
     key: "system.l10n/locale",
@@ -483,7 +487,7 @@ export async function filesPageChecks(
   });
   await page.getByRole("menubar", { name: "Menu bar" }).waitFor();
   await page.locator('html[lang="en"][dir="ltr"]').waitFor({ state: "attached" });
-  await tree.and(page.locator('[dir="ltr"]')).waitFor();
+  await page.locator('[dir="ltr"] > [data-panel="explorer"]').waitFor();
   if ((await explorerAt()) !== "left") throw new Error("the explorer is not back on the left");
   await shot("6-english-ltr");
   console.log(
@@ -492,7 +496,10 @@ export async function filesPageChecks(
   const s3 = await s3Target("page");
   if (s3) {
     // the button above the tree: a bucket at its top
-    await tree.getByRole("toolbar").getByRole("button", { name: "Mount storage here" }).click();
+    await page
+      .getByRole("toolbar", { name: "Explorer" })
+      .getByRole("button", { name: "Mount storage here" })
+      .click();
     await page.getByRole("menuitem", { name: "S3 Bucket" }).click();
     await dialog.getByLabel("Name", { exact: true }).fill("Team bucket");
     await dialog.getByLabel("Endpoint").fill(s3.endpoint);
@@ -505,6 +512,7 @@ export async function filesPageChecks(
     // the key goes to carol's vault: she has none yet, so the page asks for its password
     const vault = page.getByRole("dialog", { name: "Create Your Vault" });
     await vault.getByLabel("Vault password").fill("carol's password");
+    await vault.getByLabel("The same password again").fill("carol's password");
     await shot("7-vault");
     await vault.getByRole("button", { name: "Create" }).click();
     await page
@@ -595,6 +603,10 @@ export async function filesPageChecks(
     value: null,
     scope: "workspace",
   });
+  // back to the first explorer: a side shows one view, the one of its icon
+  const icon = (title: string) =>
+    page.locator("[data-rail]").and(page.getByRole("button", { name: title, exact: true }));
+  await icon("Explorer").click();
   // a storage kept by this page (its OPFS), whatever the host; listed in Settings > Mounts
   // mounted inside a folder, with the button on its row
   await row("docs").hover();
@@ -628,7 +640,7 @@ export async function filesPageChecks(
 
   console.log("\n20. The toolbar's icons, Open With, an open file's tab, upload and download");
   // every toolbar icon is drawn: an asset icon is a mask whose file loads
-  const tools = tree.getByRole("toolbar");
+  const tools = page.getByRole("toolbar", { name: "Explorer" });
   const masks = await tools.evaluate((el) =>
     [...el.querySelectorAll<HTMLElement>("[style*=mask]")].map(
       (m) => m.style.mask.match(/url\("?([^")]+)/)?.[1] ?? "",
@@ -643,7 +655,9 @@ export async function filesPageChecks(
   console.log(`   the toolbar's ${masks.length} asset icons load`);
   // a file whose editor is open, clicked again: its tab comes to the front
   await row("welcome.md").click();
+  await icon("Explorer: docs").click();
   await second.getByRole("treeitem", { name: "rich.md" }).click();
+  await icon("Explorer").click();
   await tab("rich.md").and(page.locator(".dv-active-tab")).waitFor();
   await row("welcome.md").click();
   await tab("welcome.md").and(page.locator(".dv-active-tab")).waitFor();
@@ -727,7 +741,10 @@ export async function filesPageChecks(
   // File Properties is of the file being worked on
   await row("welcome.md").click();
   await page.locator('[data-panel="editor:resource://notes/welcome.md"]').waitFor();
-  await menu("View", "File Properties");
+  // the menus are behind one button there
+  await page.getByRole("menuitem", { name: "Menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await page.getByRole("menuitem", { name: "File Properties" }).click();
   await panel("properties").getByText("URI: resource://notes/welcome.md").waitFor();
   await shot("18-properties-phone");
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -797,7 +814,7 @@ export async function filesPageChecks(
   const names = () => tree.locator('[data-kind="file"]').allInnerTexts();
   const byName = (await names()).join();
   const sortBy = async (name: string) => {
-    await tools.getByRole("button", { name: "Sort" }).click();
+    await more("Sort");
     await page.getByRole("menuitem", { name }).click();
   };
   await sortBy("File name (Z to A)");
@@ -809,17 +826,15 @@ export async function filesPageChecks(
   if ((await names()).join() !== byName) throw new Error("sorting by name again");
   console.log("   sorted by name, backwards and forwards again");
   // following: the editor in front is the row selected
-  const follow = tools.getByRole("button", { name: "Follow the open file" });
-  await follow.click();
-  await tab("docs/plan.md").click();
+  await more("Follow the open file");
+  await tab("plan.md").click();
   await cursorRow().and(page.locator('[data-uri="resource://notes/docs/plan.md"]')).waitFor();
   await tab("welcome.md").first().click();
   await cursorRow().and(page.locator('[data-uri="resource://notes/welcome.md"]')).waitFor();
-  await follow.click();
-  await tools.locator('[aria-pressed="false"]').waitFor();
+  await more("Follow the open file");
   console.log("   follows the open file");
   // File Properties follows the tab in front
-  await tab("docs/plan.md").click();
+  await tab("plan.md").click();
   await panel("properties").getByText("URI: resource://notes/docs/plan.md").waitFor();
   await row("images").click(); // a folder: nothing opens, the explorer is in front
   await panel("properties").getByText("URI: resource://notes/images").waitFor();

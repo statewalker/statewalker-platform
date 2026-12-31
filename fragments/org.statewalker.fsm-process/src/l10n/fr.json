@@ -57,5 +57,17 @@
   "settings.notify.title": "Un processus vous demande quelque chose",
   "settings.notify.choices.toast": "Afficher et lister",
   "settings.notify.choices.bell": "Lister seulement",
-  "settings.notify.choices.off": "Désactivé"
+  "settings.notify.choices.off": "Désactivé",
+  "run.waiting": "En attente de {user}",
+  "run.instead": "Répondre à la place de {user}",
+  "run.history": "Questions et réponses",
+  "run.outcome": "Résultat",
+  "run.approved": "Approuvé",
+  "run.rejected": "Refusé",
+  "run.declined": "Décliné",
+  "run.in-place": "{by} à la place de {user}",
+  "run.deadline": "Pas de réponse à temps",
+  "run.by": "par {user}",
+  "run.yes": "oui",
+  "run.no": "non"
 }

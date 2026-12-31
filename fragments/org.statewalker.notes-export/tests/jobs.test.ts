@@ -33,7 +33,7 @@ test("export-slowly exports the notes in batches, as a job of its caller's: prog
     "Notes 1 to 2 of 5",
     "Notes 3 to 4 of 5",
     "Notes 5 to 5 of 5",
-    "Exported 5 notes",
+    "Notes exported: 5",
   ]);
   const { exports } = await run(ListExports);
   expect(exports).toHaveLength(1);
@@ -43,7 +43,7 @@ test("export-slowly exports the notes in batches, as a job of its caller's: prog
 
   // a reader that read up to a stamp catches up with what came after it, and nothing more
   const third = done.log[2]?.stamp as number;
-  expect(texts(await job(id, third))).toEqual(["Exported 5 notes"]);
+  expect(texts(await job(id, third))).toEqual(["Notes exported: 5"]);
   expect((await job(id, done.stamp)).log).toEqual([]);
 }, 60_000);
 
@@ -60,7 +60,7 @@ test("a restart while it pauses between batches does not stop it; no batch runs 
     "Notes 1 to 1 of 3",
     "Notes 2 to 2 of 3",
     "Notes 3 to 3 of 3",
-    "Exported 3 notes",
+    "Notes exported: 3",
   ]);
   const { exports } = await run(ListExports);
   expect(exports.map((e: Json) => e.notes.map((n: Json) => n.text))).toEqual([["a", "b", "c"]]);
@@ -92,7 +92,7 @@ test("no notes: the job ends at once with an empty export", async () => {
   const { job: id } = await run(ExportSlowly, {});
   const done = await ended(id);
   expect(done).toMatchObject({ status: "complete", title: "Export 0 notes" });
-  expect(texts(done)).toEqual(["Exported 0 notes"]);
+  expect(texts(done)).toEqual(["Notes exported: 0"]);
   expect((await run(ListExports)).exports.map((e: Json) => e.notes)).toEqual([[]]);
 }, 60_000);
 

@@ -7,7 +7,7 @@
 // (statewalker-root#763: every application serves its page alike).
 
 import { existsSync, statSync } from "node:fs";
-import { type FileHandle, open } from "node:fs/promises";
+import { type FileHandle, open, readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { resolve, sep } from "node:path";
 import type { Duplex } from "node:stream";
@@ -59,6 +59,8 @@ export interface ServePageOptions {
   root: string;
   /** 0 picks a free one (`server.address()`). */
   port: number;
+  /** The address of this machine it listens on: by default only this machine reaches it. */
+  listen?: string;
   /** The host's HTTP entry (the edge): the JSON API and login. None for a page whose runtime is
    * in the tab (CellB in the browser). */
   fetch?(request: Request): Promise<Response>;
@@ -73,6 +75,10 @@ export interface ServePageOptions {
    * folder's `index.html`. A fragment's session origins on the loopback
    * (`ps-<name>.localhost`, its session shell) are these. */
   hosts?: readonly { match: RegExp; root: string }[];
+  /** A domain whose names stand for the session origins (`hosts`) where the page is not on the
+   * loopback: `<name>.<zone>` is answered as `ps-<name>.localhost` is, and the page is told
+   * (`peershare-session-origin`). It needs a wildcard DNS name and TLS in front. */
+  sessionZone?: string;
   /** The applications' hosting needs (`hostingOf(catalog)`): their headers on everything the
    * page's origin serves, and the frame's on the `hosts` (statewalker/statewalker-root#859). */
   hosting?: Hosting;
@@ -84,32 +90,40 @@ export interface ServePageOptions {
   ): Promise<{ port: Port; close(): void }>;
 }
 
-/** Serves the page on 127.0.0.1:`port`; resolves once it listens. */
+/** Serves the page on `listen`:`port`; resolves once it listens. */
 export async function servePage({
   root,
   port,
+  listen = "127.0.0.1",
   fetch,
   connect,
   known,
   sites,
   hosts = [],
   hosting = {},
+  sessionZone,
 }: ServePageOptions): Promise<Server> {
   const web = resolve(root, "web");
   const pageHeaders = hostingHeaders(hosting);
   const frameHeaders = hostingHeaders(hosting, "frame");
+  const zone = sessionZone && `.${sessionZone.toLowerCase()}`;
+  const isSession = (hostname: string) => !!zone && hostname.endsWith(zone);
   const isSite = (hostname: string) =>
-    publicNameAt(sites?.origin, hostname, sites?.own) !== undefined;
+    !isSession(hostname) && publicNameAt(sites?.origin, hostname, sites?.own) !== undefined;
   const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = addressOf(req.url);
     if (!url) return void res.writeHead(400).end();
-    const hostname = hostnameOf(req.headers.host);
+    let hostname = hostnameOf(req.headers.host);
     const site = isSite(hostname);
+    const inZone = isSession(hostname);
+    if (zone && inZone) hostname = `ps-${hostname.slice(0, -zone.length)}.localhost`;
     const own = site ? undefined : hosts.find((h) => h.match.test(hostname));
     if (own) {
       for (const [k, v] of Object.entries(frameHeaders)) res.setHeader(k, v);
       return serveFolder(resolve(own.root), url.pathname, res);
     }
+    // a name of the zone that is no session's: neither the page nor its API
+    if (inZone) return void res.writeHead(404).end();
     if (!site) for (const [k, v] of Object.entries(pageHeaders)) res.setHeader(k, v);
     const routed = site || ROUTED.some((p) => url.pathname.startsWith(p));
     if (APART.test(hostname)) {
@@ -173,6 +187,7 @@ export async function servePage({
     }
     const file = resolve(web, `.${path === "/" ? "/index.html" : path}`);
     if (!file.startsWith(`${web}${sep}`)) return void res.writeHead(404).end();
+    if (zone && file === resolve(web, "index.html")) return sendPage(file, zone, res);
     await sendFile(file, res);
   };
   // Whatever one request does (its client goes away half way, its answer breaks), the server
@@ -194,7 +209,7 @@ export async function servePage({
       return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     }
     const hostname = hostnameOf(req.headers.host);
-    if (!at || !connect || APART.test(hostname) || isSite(hostname))
+    if (!at || !connect || APART.test(hostname) || isSession(hostname) || isSite(hostname))
       return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
     const token = url.searchParams.get("token") ?? "";
     const runtime = await connect(at.name, at.kind, token).catch(
@@ -217,7 +232,7 @@ export async function servePage({
     socket.on("error", () => socket.destroy());
     upgrade(req, socket).catch(() => socket.destroy());
   });
-  await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
+  await new Promise<void>((r) => server.listen(port, listen, r));
   return server;
 }
 
@@ -234,6 +249,14 @@ async function serveFolder(folder: string, pathname: string, res: ServerResponse
     file = resolve(folder, "index.html");
   res.setHeader("cache-control", "no-store");
   return sendFile(file, res);
+}
+
+/** The page, told where its session origins are: `https://<name><zone>`. */
+async function sendPage(file: string, zone: string, res: ServerResponse): Promise<void> {
+  const meta = `<meta name="peershare-session-origin" content="https://{name}${zone}">`;
+  const html = await readFile(file, "utf8");
+  res.writeHead(200, { "content-type": "text/html" });
+  res.end(html.replace(/<head[^>]*>/i, (head) => head + meta));
 }
 
 /** Sends a file as its client takes it: never the whole of it in memory, which a client that asks

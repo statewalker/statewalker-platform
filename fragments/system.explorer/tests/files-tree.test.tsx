@@ -4,7 +4,7 @@
 // kit TreeItem with its level, expansion, selection and the cursor (aria-current).
 
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { dragged, FilesTree, MountsTable } from "../client/files-components.js";
 
@@ -121,8 +121,6 @@ it("draws its tools as one row of icons and the others in the … menu", async (
   expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
     "New File…",
     "New Folder…",
-    "Sort",
-    "Follow the open file",
     "Collapse All",
     "More options",
   ]);
@@ -132,24 +130,51 @@ it("draws its tools as one row of icons and the others in the … menu", async (
     run.mock.calls
       .map(([, a]) => a as unknown as { name: string; context: object })
       .filter((a) => a.name !== "scroll");
-  fireEvent.click(buttons[3] as HTMLElement);
-  expect(buttons[3]?.getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(buttons[5] as HTMLElement);
+  const more = buttons[3] as HTMLElement;
+  fireEvent.click(more);
   const entries = await screen.findAllByRole("menuitem");
   expect(entries.map((e) => e.textContent)).toEqual([
     "Tree✓",
     "List",
+    "Sort",
+    "Follow the open file✓",
     "No icon",
     "Refresh",
     "Add S3",
   ]);
-  fireEvent.click(entries[4] as HTMLElement);
-  fireEvent.click(buttons[2] as HTMLElement);
+  fireEvent.click(entries[6] as HTMLElement);
+  fireEvent.click(more);
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^Follow the open file/ }));
+  fireEvent.click(more);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Sort" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "New to old" }));
   expect(sent()).toMatchObject([
-    { name: "follow", context: { on: false } },
     { name: "run", context: { command: "s3/add" } },
+    { name: "follow", context: { on: false } },
     { name: "sort", context: { by: "modified", desc: true } },
+  ]);
+});
+
+// The keyboard reaches a file's menu, and a row's buttons (statewalker-platform#926, #927).
+it("opens the cursor's menu with the menu key, leaves a button its keys, and selects a range with Shift", async () => {
+  const run = tree("tree", { menu: [{ command: "x/versions", title: "Versions…" }] });
+  const sent = () =>
+    run.mock.calls
+      .map(([, a]) => a as unknown as { name: string; context: object })
+      .filter((a) => a.name !== "scroll");
+  const list = screen.getByRole("tree");
+  list.focus();
+  fireEvent.contextMenu(list);
+  const item = await screen.findByRole("menuitem", { name: "Versions…" });
+  fireEvent.keyDown(item, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(list));
+  const [, file] = screen.getAllByRole("treeitem") as [HTMLElement, HTMLElement];
+  const more = within(file).getByRole("button", { name: "More" });
+  for (const key of ["Enter", " ", "ArrowDown"]) fireEvent.keyDown(more, { key });
+  expect(sent()).toEqual([]);
+  fireEvent.click(file, { shiftKey: true });
+  expect(sent()).toMatchObject([
+    { name: "move", context: { to: "resource://notes/a.md", extend: true } },
   ]);
 });
 

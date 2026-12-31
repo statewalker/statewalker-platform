@@ -4,12 +4,55 @@
 // applied as the smallest change, Mod-S runs `save`.
 // Source: statewalker-platform apps/files fragments/text-editor (CodeMirror, one tab per file).
 
-import { type ClientRenderer, draftText } from "@statewalker/core.sdk/client";
-import { CODE_EDITOR, type CodeEditorProps, OpenResource } from "./api.js";
+import { fromBase64 } from "@statewalker/core.sdk";
+import { type ClientContext, type ClientRenderer, draftText } from "@statewalker/core.sdk/client";
+import {
+  CODE_EDITOR,
+  type CodeEditorProps,
+  DOWNLOAD_BUTTON,
+  Download,
+  OpenResource,
+} from "./api.js";
 import { baselineOf, createCodeEditor, labelOf, languageOf } from "./code-editor.js";
+
+/** A button that saves the file `uri` on the person's computer. */
+function downloadButton({ text, uri }: { text?: string; uri: string }, page: ClientContext) {
+  const element = document.createElement("div");
+  const button = document.createElement("button");
+  button.type = "button";
+  // the page's own button, as A2UI's are drawn
+  button.className =
+    "inline-flex h-9 w-fit items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50";
+  button.textContent = text ?? "";
+  const failed = document.createElement("p");
+  failed.setAttribute("role", "alert");
+  failed.className = "text-sm text-destructive";
+  element.append(button, failed);
+  button.onclick = async () => {
+    button.disabled = true;
+    failed.textContent = "";
+    try {
+      const file = (await page.run(Download.id, { uri })) as { name: string; base64: string };
+      const href = URL.createObjectURL(new Blob([fromBase64(file.base64)]));
+      Object.assign(document.createElement("a"), { href, download: file.name }).click();
+      URL.revokeObjectURL(href);
+    } catch (e) {
+      failed.textContent = String((e as Error)?.message ?? e);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  return {
+    element,
+    update: (props: { text?: string }) => {
+      button.textContent = props.text ?? "";
+    },
+  };
+}
 
 export function activate(renderer: ClientRenderer): void {
   renderer.opensFiles?.(OpenResource.id);
+  renderer.define(DOWNLOAD_BUTTON, downloadButton, ["text", "uri"]);
   renderer.define(
     CODE_EDITOR,
     ({ text, uri, base: first }: CodeEditorProps, context) => {
@@ -29,6 +72,7 @@ export function activate(renderer: ClientRenderer): void {
         },
         {
           label: labelOf(uri),
+          readOnly: context.reading,
           baseline: baselineOf(context, uri),
           outline: (o) => context.outline?.(o),
           state: context.state,

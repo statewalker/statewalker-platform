@@ -1,0 +1,35 @@
+# Kitchen sink
+
+Every feature of the platform in one workspace. Open the files below, or use the menus.
+
+**Documents**
+
+- [An offer in Word](documents/roof-offer.docx): change it here, then see its versions (Versions… in its menu).
+- [A budget in Excel](documents/budget.xlsx), [slides](documents/plan.pptx), [a manual in PDF](documents/stove-manual.pdf), [a picture](documents/cabin.png).
+- [A diary in Markdown](cabin/diary.md), beside its preview, or as rich text: Open With, in its menu.
+
+**A table as a chart**
+
+```view
+command: org.statewalker.charts/chart
+args: { file: data/temperatures.csv, kind: line, x: month, y: [day, night], title: "At the cabin, °C" }
+```
+
+**Projects**
+
+- `web`: an app that builds and runs as you type, with its tests. It is in the Preview.
+- `lab`: a site of notebooks, with a form and a script behind it. Choose it in the Preview and build it; the first build takes about a minute.
+- `tools`: scripts, with their runs, schedules and data. View, Scripts.
+
+**Folders**
+
+- History: the Git tab, Initialize Repository.
+- A copy in another storage: a folder's menu, Synchronize With…
+
+**Assistant, wikis, processes**
+
+- Chats, beside the Preview, once you choose a model in Settings.
+- View, Wiki asks questions of your files and shows where each answer comes from.
+- View, Processes starts processes with steps and requests, and opens their debugger.
+
+These files are yours: change or delete them.

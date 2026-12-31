@@ -26,6 +26,7 @@
   "view.release": "Version {id}",
   "view.from": "Aus {project}",
   "view.none": "Nichts ist bereitgestellt. „Projekt bereitstellen“ im Menü „Ausführen“ macht eine Version des Projekts, in dem Sie arbeiten: Seine Seiten und Skripte laufen dann getrennt von ihm.",
+  "view.who": "Die Mitglieder dieses Arbeitsbereichs öffnen sie, sonst niemand: Sie haben keine öffentliche Adresse. „Exportieren…“ schreibt eine, die anderswo läuft.",
   "error.bad-folder": "In „{to}“ kann kein Ordner angelegt werden",
   "error.not-empty": "„{to}“ ist nicht leer",
   "export.title": "{name} exportieren",

@@ -177,6 +177,11 @@ function AnswerBody({ answer, labels, run }: { answer: Answer; labels: Labels; r
   return (
     <>
       <AnswerText answer={answer} run={run} />
+      {answer.mode === "model" && !answer.citations.length ? (
+        <p role="note" className="rounded-md border px-3 py-2 text-sm">
+          {labels.noSource}
+        </p>
+      ) : null}
       <Sources citations={answer.citations} labels={labels} run={run} />
       {answer.unread ? (
         <p className="text-sm text-muted-foreground">

@@ -31,6 +31,23 @@ export interface NoticeAction {
 const KEPT = 100;
 const KEPT_MS = 30 * 24 * 60 * 60_000;
 
+/** One line of the list: a notice, and how many times it came. */
+export interface NoticeLine extends Notice {
+  times: number;
+}
+
+/** `list` (newest first) with what was said again in one line, where it was said last. */
+export function linesOf(list: readonly Notice[]): NoticeLine[] {
+  const lines = new Map<string, NoticeLine>();
+  for (const notice of list) {
+    const what = JSON.stringify([notice.level, notice.message]);
+    const line = lines.get(what);
+    if (line) line.times += 1;
+    else lines.set(what, { ...notice, times: 1 });
+  }
+  return [...lines.values()];
+}
+
 export const noticeKey = (note: Note) => `${note.id}@${note.at ?? 0}`;
 
 export class Notices {

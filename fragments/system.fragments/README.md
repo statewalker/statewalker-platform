@@ -13,18 +13,18 @@ made.
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `list` | Fragments | read | agent |  |
-| `repositories` | Repositories | read | agent |  |
+| `list` | Fragments | read | agent, mcp |  |
+| `repositories` | Repositories | read | agent, mcp |  |
 | `add-repository` | Add a repository | admin |  | `refused` |
 | `remove-repository` | Remove a repository | admin |  | `not-found` |
-| `search` | Search for fragments | read | agent |  |
-| `plan` | What an install brings | read | agent | `unresolved` |
+| `search` | Search for fragments | read | agent, mcp |  |
+| `plan` | What an install brings | read | agent, mcp | `unresolved` |
 | `install` | Install fragments | admin |  | `unresolved`, `changed`, `refused` |
 | `remove` | Remove a fragment | admin |  | `refused` |
 | `rollback` | Go back to the previous version | admin |  | `refused` |
 | `block` | Block a fragment | admin |  | `refused` |
-| `propose` | Propose a fragment | write | agent |  |
-| `proposals` | Proposed fragments | read | agent |  |
+| `propose` | Propose a fragment | write | agent, mcp |  |
+| `proposals` | Proposed fragments | read | agent, mcp |  |
 | `dismiss` | Dismiss a proposal | admin |  |  |
 | `publish` | Publish a version to a folder | write |  | `refused` |
 | `show` | Fragments | read |  |  |
@@ -79,8 +79,12 @@ made.
 - `wanted` with a `build` names the repository of a project's builds: its newest development build is
   installed, and from then on each new one replaces it without asking.
 - The **Fragments** view is one per member. It shows the proposals, the search, what is installed,
-  the repositories and, before an install, every release with one answer for all of them. Someone
+  the repositories and, before an install, every release with one answer for all of them. The fragments
+  that come with the application are folded into a line with their number; opened, each tells the
+  menus and commands it gives. The search finds them too. Someone
   who is not an owner sees the same lists with no actions.
+- `FragmentStart` names the command that starts a new fragment, for the view's **New…** button: a
+  builder of fragments provides it.
 - `FragmentBuilds` is what a builder of fragments writes with, straight into the project's repository
   of builds (`BUILDS_FOLDER`, `.git-dist`).
 
@@ -148,5 +152,5 @@ editor may write those: the owner alone changes it, with `add-repository` and `r
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.build-fragment`](../org.statewalker.build-fragment), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.build-fragment`](../org.statewalker.build-fragment), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

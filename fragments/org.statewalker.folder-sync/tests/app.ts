@@ -7,13 +7,21 @@ import "@statewalker/core.host.node/backends";
 import {
   type AnyFragment,
   type Application,
+  command,
+  defineFragment,
   type MountDeclaration,
   newCatalog,
   withServer,
 } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import explorer from "@statewalker/system.explorer";
 import filesRuntime from "@statewalker/system.files";
-import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  FileDeletes,
+  type FileDeletesApi,
+  ReadFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -22,7 +30,24 @@ import { server } from "../src/server.js";
 
 const files = withServer(filesRuntime, filesServer);
 const sync = withServer(runtimeHalf, server, { version: "0.0.0" });
-const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, explorer, sync];
+/** What the question before a delete says of the other folder. */
+export const Also = declare("test.also").command("also", {
+  title: "Also deleted",
+  input: { uris: s.array(s.string()) },
+  output: s.object({ uris: s.array(s.string()) }),
+  access: "read",
+});
+const also = defineFragment({
+  id: "test.also",
+  contributes: [
+    command(Also, async ({ workspace, caller }, { uris }) => {
+      const [source] = workspace.registry.match(workspace, FileDeletes.id);
+      const api = source?.create(workspace) as FileDeletesApi;
+      return { uris: [...(await api.also(uris, caller ? { caller } : {}))] };
+    }),
+  ],
+});
+const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, explorer, sync, also];
 /** Any application with files and an explorer, which does not list this fragment. */
 export const without: Application = {
   id: "org.statewalker.folder-sync.tests.without",

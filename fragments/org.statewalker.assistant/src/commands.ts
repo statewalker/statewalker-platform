@@ -143,6 +143,7 @@ export const commands = () => [
       return { answers: answersOf(names, answer.values) };
     }
     const user = whose(ctx);
+    const label = await ctx.t("ask.answer", "Answer");
     const answer = await ctx
       .get(Workbench)
       .ask({
@@ -151,10 +152,10 @@ export const commands = () => [
         interrupts: true,
         title,
         message: question,
-        inputs: names.map((name) => ({ name, label: name === "answer" ? "Answer" : name })),
+        inputs: names.map((name) => ({ name, label: name === "answer" ? label : name })),
         choices: [
-          { id: "ok", label: "Answer", variant: "primary" },
-          { id: "cancel", label: "Cancel" },
+          { id: "ok", label, variant: "primary" },
+          { id: "cancel", label: await ctx.t("ask.cancel", "Cancel") },
         ],
       })
       .catch((e: { code?: string; message?: string }) =>
@@ -171,7 +172,10 @@ export const commands = () => [
     const no = (reason: string) => fail(ChooseCommands, "unavailable", { reason });
     if (!registry.has(Model.id)) no("No model in this application");
     const model = ctx.get(Model);
-    if (!(await model.ready())) no("The owner has not chosen a model provider and set its key");
+    if (!(await model.ready()))
+      no(
+        "No model answers yet: the owner chooses it, and sets its key, in Settings, Agents' model",
+      );
     // those the agent has already are no answer
     let commands = registry
       .commandsFor(ctx.caller ? ctx.runtime.principal() : undefined)

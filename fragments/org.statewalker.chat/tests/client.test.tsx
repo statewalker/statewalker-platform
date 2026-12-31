@@ -16,6 +16,7 @@ import { activate, ChatSession, ChatSessions, start } from "../client/client.js"
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
+  KeepAnswer,
   SESSION_TYPE,
   SESSIONS_TYPE,
   sessionsView,
@@ -157,6 +158,24 @@ it("folds each tool's call; unfolded, the runtime shows what it answered, or its
   fireEvent.click(row("roof c"));
   expect(screen.getByText(/failed: refused/)).toBeTruthy();
   expect(command).toHaveBeenCalledTimes(1);
+});
+
+it("says that the person refused a call, not that it failed", () => {
+  const call = (id: string, answer: string) => [
+    { role: "tool", text: "write {}", at: 1, tool: { id, name: "write", title: "Write a File" } },
+    { role: "tool", text: `failed: ${answer}`, at: 1, tool: { id, ok: false } },
+  ];
+  const { props } = clientWith("v", {
+    labels: { ...labels, failed: "Failed", refused: "Refused by you" },
+    events: [
+      ...call("a", "host run_command: denied by the user"),
+      ...call("b", "The person denied system.files/write. Nothing ran."),
+      ...call("c", "the disk is full"),
+    ],
+  });
+  render(<ChatSession {...props} />);
+  expect(screen.getAllByText("Refused by you")).toHaveLength(2);
+  expect(screen.getAllByText("Failed")).toHaveLength(1);
 });
 
 it("offers the first questions in an empty session, and sends the one clicked", () => {
@@ -563,6 +582,36 @@ it("@ lists files by name: arrows and Enter pick one, its path goes into the tex
   });
 });
 
+it("offers to save the answer of each turn that ended, and says why it was not", async () => {
+  const run = vi.fn().mockRejectedValue(new Error("No project"));
+  start({ run } as never);
+  const events = [
+    { role: "user", text: "Which?", at: 1 },
+    { role: "agent", text: "I look.", at: 2 },
+    { role: "tool", text: "find {}", at: 3 },
+    { role: "agent", text: "The red one.", at: 4 },
+    { role: "user", text: "Sure?", at: 5 },
+    { role: "agent", text: "Yes.", at: 6 },
+  ];
+  const current = [
+    { role: "user", text: "And now?", at: 7 },
+    { role: "agent", text: "Still", at: 8 },
+  ];
+  const { props } = clientWith("v", {
+    session: "s1",
+    labels: { ...labels, keep: "Save as a page" },
+    events,
+    current,
+    busy: true,
+  });
+  render(<ChatSession {...props} />);
+  const buttons = screen.getAllByRole("button", { name: "Save as a page" });
+  expect(buttons).toHaveLength(2);
+  fireEvent.click(buttons[0] as HTMLElement);
+  expect(run).toHaveBeenCalledWith(KeepAnswer.id, { id: "s1", event: 3 });
+  expect((await screen.findByRole("alert")).textContent).toBe("No project");
+});
+
 it("draws the agent's words as Markdown, its `view` blocks as the views they name", async () => {
   const block = "```view\ncommand: x/find\nargs: { q: roof }\n```";
   const { props, run } = clientWith("v", {
@@ -633,4 +682,52 @@ it("tells the agent of `view` blocks in its own sessions, whose views draw them"
   expect(told("org.example/1")).toBeUndefined();
   expect(told(threadOf("s1"))).toContain("x/list");
   expect(told(threadOf("s1"))).not.toContain("x/ask");
+});
+
+it("keeps a whole answer as a note, where there are notes; and says what went wrong", async () => {
+  const model = {
+    labels: { ...labels, note: "Save as note", noted: "Saved as a note" },
+    noting: true,
+    events: [
+      { role: "user", text: "why?", at: 1 },
+      { role: "agent", text: "Because **so**.", at: 2 },
+    ],
+    current: [{ role: "agent", text: "And yet", at: 3 }],
+    busy: true,
+  };
+  const { props } = clientWith("v", model);
+  const command = vi.fn().mockRejectedValueOnce(new Error("No folder")).mockResolvedValue({});
+  start({ run: command } as never);
+  render(<ChatSession {...props} />);
+  // one for the answer that is whole: not for the question, nor for the one still coming
+  const button = screen.getByRole("button", { name: "Save as note" });
+  fireEvent.click(button);
+  await screen.findByText("No folder");
+  fireEvent.click(button);
+  await screen.findByRole("button", { name: "Saved as a note" });
+  expect(command).toHaveBeenLastCalledWith("org.statewalker.notes/new-note", {
+    text: "Because **so**.",
+  });
+  document.body.innerHTML = "";
+  render(<ChatSession {...clientWith("v", { ...model, noting: false }).props} />);
+  expect(screen.queryByRole("button", { name: "Save as note" })).toBeNull();
+});
+
+it("names the files dragged from the explorer where the caret is", async () => {
+  const { props } = clientWith("v", { labels, events: [] });
+  const command = vi.fn(async () => ({
+    files: [{ path: "/notes/a b.md" }, { path: "/notes/sub", folder: true }],
+  }));
+  start({ run: command } as never);
+  render(<ChatSession {...props} />);
+  const box = screen.getByPlaceholderText("Ask anything") as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "Compare" } });
+  const uris = ["resource://notes/a%20b.md", "resource://notes/sub"];
+  const dataTransfer = {
+    types: ["application/x-statewalker-files"],
+    getData: () => uris.join("\n"),
+  };
+  fireEvent.drop(box, { dataTransfer });
+  await waitFor(() => expect(box.value).toBe('Compare "/notes/a b.md" /notes/sub/ '));
+  expect(command).toHaveBeenCalledWith("org.statewalker.chat/name-files", { uris });
 });

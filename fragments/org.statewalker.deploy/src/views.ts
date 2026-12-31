@@ -71,7 +71,7 @@ export const deploymentsType = viewType({
   icon: "server",
   place: { zone: "side" },
   on: [DeploymentsChanged, ScriptsChanged],
-  data: ["deployments", "none", "status"],
+  data: ["deployments", "none", "who", "status"],
   async load({ data, params }, ctx) {
     const rights = rightsOf(ctx, String(params?.user ?? ""));
     const all = rights ? await deployments(ctx, (uri) => rights.may(uri) !== "hidden") : [];
@@ -135,11 +135,18 @@ export const deploymentsType = viewType({
           "view.none",
           "Nothing is deployed. Run, Deploy Project makes a release of the project you work in: its pages and scripts then run apart from it.",
         );
+    data.who = all.length
+      ? await ctx.t(
+          "view.who",
+          "The members of this workspace open these, and nobody else: they have no public address. Export… writes one to run elsewhere.",
+        )
+      : "";
     data.status ??= "";
   },
   components: () => [
-    column("root", ["none", "deployments", "status"]),
+    column("root", ["none", "who", "deployments", "status"]),
     text("none", bind("/none"), "caption"),
+    text("who", bind("/who"), "caption"),
     list("deployments", "deployment", "/deployments"),
     column("deployment", ["title", "detail", "from", "address", "buttons", "releases"]),
     text("title", bind("title"), "h5"),

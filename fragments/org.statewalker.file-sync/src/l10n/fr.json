@@ -1,6 +1,6 @@
 {
   "self": "Cet appareil :",
-  "offline": "Le partage est désactivé : ce serveur n'est pas relié à d'autres appareils. La personne qui le gère peut le relier.",
+  "offline": "Ce serveur n’est pas relié à d’autres appareils : aucun dossier ne peut être partagé avec eux d’ici. L’aide (F1) dit ce qu’il faut pour cela, et ce que vous pouvez faire d’autre.",
   "shares": "Partagé avec des pairs",
   "shares.none": "Rien de partagé pour l'instant.",
   "joined": "Rejoint depuis des pairs",
@@ -35,5 +35,9 @@
   "ask.project": "Saisissez le dossier à partager.",
   "ask.peer": "Saisissez l'identifiant de l'autre appareil : sa vue File sync l'affiche.",
   "ask.link": "Collez le lien reçu. Il commence par httpeers://",
-  "ask.folder": "Saisissez le dossier où placer les fichiers."
+  "ask.folder": "Saisissez le dossier où placer les fichiers.",
+  "help.groups.machines": "Travailler avec d’autres machines",
+  "help.file-sync.title": "Garder un dossier identique sur deux machines",
+  "help.file-sync.keywords": "partager, synchroniser, pair, appareil, serveur, équipe, git",
+  "help.file-sync.text": "**Synchronisation de fichiers** partage un dossier de cette application avec une autre copie d’elle, sur un autre serveur. Les deux gardent les fichiers et peuvent les changer ; chaque **Synchroniser** réunit les changements. Là où les deux ont changé la même ligne, une personne choisit.\n\n1. L’autre personne ouvre Affichage › Synchronisation de fichiers et vous donne l’identifiant de son appareil.\n2. Vous tapez le dossier et cet identifiant, puis cliquez sur **Partager**. Vous obtenez un lien : envoyez-le.\n3. Elle colle le lien, nomme un nouveau dossier et clique sur **Rejoindre**.\n\nCela ne marche qu’entre des serveurs reliés dans un réseau privé. La personne qui installe l’application le prépare ; ce n’est pas possible d’ici. Quand la vue dit que ce serveur n’est pas relié, il y a d’autres moyens : invitez la personne dans cet espace de travail, ou donnez-lui une copie des fichiers avec Télécharger."
 }

@@ -589,6 +589,7 @@ const NEEDS: Record<string, Level> = {
   describe: "read",
   commands: "read",
   tools: "read",
+  instructions: "read",
   clientModules: "read",
   clientHalf: "read",
   readContent: "read",
@@ -1338,13 +1339,28 @@ export class RuntimeCell {
     if (this.#mounts) void this.#refreshMounts(); // a new connection sees the user's mounts now
     let stop: (() => void) | undefined;
     let stopped = false;
+    let gone = false;
+    const end = () => {
+      stopped = true;
+      const last = stop;
+      stop = undefined;
+      last?.();
+    };
     void this.#views().then((hub) => {
       if (stopped) return;
       stop = hub.serve(
         {
           postMessage: (data) => {
             const out = token ? this.#redactFrame(token, data) : data;
-            if (out !== undefined) port.postMessage(out);
+            if (out === undefined || gone) return;
+            try {
+              port.postMessage(out);
+            } catch {
+              // a page that went away: it is served no more, and the change it was told of goes on
+              // for everybody else (a listener that throws would fail the command that made it)
+              gone = true;
+              end();
+            }
           },
           addEventListener: (_: "message", listener: (e: { data: unknown }) => void) => {
             deliver = listener;
@@ -1356,11 +1372,9 @@ export class RuntimeCell {
         },
         as,
       );
+      if (stopped) end(); // it went away while its first frames were sent
     });
-    return () => {
-      stopped = true;
-      stop?.();
-    };
+    return end;
   }
 
   /** What `token`'s user may see, for a view connection's frames: undefined while no rule
@@ -2987,9 +3001,11 @@ export class RuntimeCell {
             ? [args[0], args[1], token]
             : method === "openapi"
               ? [name, token, peer]
-              : method === "recordInvite" || method === "cancelInvite"
-                ? [args[0], who.user]
-                : args;
+              : method === "instructions"
+                ? [token]
+                : method === "recordInvite" || method === "cancelInvite"
+                  ? [args[0], who.user]
+                  : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -3908,6 +3924,15 @@ export class RuntimeCell {
     });
   }
 
+  /** What an agent is told of this runtime before its first call (`AgentGate`), as `caller`; "" when
+   * nothing here says anything. */
+  async instructions(caller?: string): Promise<string> {
+    await this.#ready();
+    if (!this.kv.get("config") || !this.#ws.registry.has(AgentGate.id)) return "";
+    const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller);
+    return (await this.#ws.require(AgentGate).instructions?.(scope)) ?? "";
+  }
+
   /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
    * any) passes it, then `run`. With `input`, its caller answers questions in band (MCP's input
    * requests, statewalker/statewalker-root#921, tool-input.ts): a question with no answer yet ends
@@ -4562,6 +4587,11 @@ export class RuntimeCell {
 
     // The vault: the profile keeps it sealed; a page seals and unseals (page-files.ts),
     // and a secret unsealed for this runtime stays in its memory.
+    /** Whose secret `key` is ("<fragment id>/…"), as the person knows it. */
+    const ownerOf = (key: string) => {
+      const title = this.#catalog.fragments.get(key.slice(0, key.indexOf("/")))?.title;
+      return title ? { by: title } : {};
+    };
     const secret = (key: string) => {
       let value = this.#secrets.get(key);
       if (!value) {
@@ -4569,7 +4599,12 @@ export class RuntimeCell {
           const header = (await profile().call("vaultHeader", [])) as VaultHeader | undefined;
           const sealed = (await profile().call("vaultGet", [key])) as Sealed | undefined;
           if (!header || !sealed) throw new Error(`No secret "${key}" in the vault`);
-          const answer = await this.#pageFiles.vault({ op: "unseal", header, sealed });
+          const answer = await this.#pageFiles.vault({
+            op: "unseal",
+            header,
+            sealed,
+            ...ownerOf(key),
+          });
           return (answer as { value: unknown }).value;
         })();
         this.#secrets.set(key, value);
@@ -4594,10 +4629,12 @@ export class RuntimeCell {
         const header = ((await profile().call("vaultHeader", [])) ?? undefined) as
           | VaultHeader
           | undefined;
-        const answer = (await this.#pageFiles.vault({ op: "seal", header, value })) as Extract<
-          VaultAnswer,
-          { sealed: Sealed }
-        >;
+        const answer = (await this.#pageFiles.vault({
+          op: "seal",
+          header,
+          value,
+          ...ownerOf(key),
+        })) as Extract<VaultAnswer, { sealed: Sealed }>;
         if (answer.header) await profile().call("vaultCreate", [answer.header]);
         await profile().call("vaultPut", [key, answer.sealed]);
         this.#secrets.set(key, Promise.resolve(value));
@@ -4619,6 +4656,16 @@ export class RuntimeCell {
       ofMember: (user) => {
         const subject = this.#subject(user, this.#teamsOf(user));
         return this.#accessOf(subject) ?? this.#levelOnly(subject);
+      },
+      who: ({ caller }) => {
+        if (!caller) return undefined;
+        try {
+          const { user, level } = this.principal(caller);
+          return { user, level };
+        } catch (e) {
+          if (e instanceof AuthError) return undefined;
+          throw e;
+        }
       },
       assert: (uri, need, { caller }) => {
         if (caller) this.#check(this.#callerAccess(caller), uri, need);

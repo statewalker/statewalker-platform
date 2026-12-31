@@ -47,6 +47,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 - `own-folder` (`{ collection }`) answers the folder where a collection keeps documents of its own: beside its file, with its name (`collections/papers` of `collections/papers.collection.json`). It makes the folder when there is none, and adds it to `files` once, unless they take it already; a collection that leaves this folder out is refused as `left-out`. The page asks for it before it adds something.
 - An agent is held to a collection by its rights: `withinFiles(token, files)` of `@statewalker/core.sdk/access/tokens` takes a collection's `files` as they are. The chat (`org.statewalker.chat`) does it for a session that rests on one.
 - The Collections view (`show`) lists them and makes new ones; a collection's file opens as its documents, with a form that changes what it takes. Files dropped on it, or chosen with Add files, go to its own folder; so do a web page and a pasted text, where the application has `org.statewalker.web-pages`. Both ask with commands, as the page's member: a view's data may reach an agent of the member, and holds only its texts.
+- A title is enough for a new one: it then takes its own folder, empty, and its page asks for documents. Where the application has chats, its page starts one on it (**Ask about these documents**), and offers the first questions of its summary.
 
 ## Requires
 
@@ -82,5 +83,5 @@ An application includes it by listing `org.statewalker.collections` in `Applicat
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.web-pages`](../org.statewalker.web-pages), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.summaries`](../org.statewalker.summaries), [`apps/chat`](../../apps/chat), [`apps/research`](../../apps/research).
+- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.summaries`](../org.statewalker.summaries), [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->

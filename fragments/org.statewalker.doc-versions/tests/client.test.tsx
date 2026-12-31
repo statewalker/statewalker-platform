@@ -4,9 +4,10 @@
 // buttons and menus run the view's actions.
 
 import { declaredContributions } from "@statewalker/core.sdk";
+import { unsavedEdits } from "@statewalker/core.shell.browser";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, DocVersionsPanel, start } from "../client/client.js";
 import {
@@ -132,6 +133,29 @@ test("a version is named in its place; restoring asks first", () => {
   expect(screen.getByRole("alertdialog").textContent).toContain("Restore Sent?");
   fireEvent.click(screen.getByRole("button", { name: "Restore" }));
   expect(run).toHaveBeenLastCalledWith(...last("restore", { id: B }));
+});
+
+test("the document's own edits are saved in its file before a version of it, or a restore", async () => {
+  const uri = model.uri;
+  const { props, run } = clientWith({ ...model, changed: false });
+  let saved = false;
+  const save = vi.fn(async () => saved);
+  const free = unsavedEdits.hold(uri, save);
+  render(<DocVersionsPanel {...props} />);
+  expect(screen.getByRole("status").textContent).toContain("not saved in its file yet");
+  menuOf("Sent")("Restore…");
+  fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+  // it asks the person something first: nothing is restored over the edits
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toContain("could not be saved"),
+  );
+  expect(run).not.toHaveBeenCalled();
+  saved = true;
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer une version" }));
+  await waitFor(() => expect(run).toHaveBeenLastCalledWith(...last("save", { name: "" })));
+  expect(save).toHaveBeenCalledTimes(2);
+  act(free);
+  expect(screen.getByRole("status").textContent).toBe(TEXTS["view.same"]);
 });
 
 test("who may only read is offered no change; an unreadable document is not restored over", () => {

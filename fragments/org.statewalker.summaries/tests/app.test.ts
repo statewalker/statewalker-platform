@@ -207,12 +207,16 @@ test("who may not read a file is told of no summary it is in", async () => {
   const { uri: collection } = await app.run(MakeCollection, { title: "All", files: ["notes"] });
   const told = (user: string, uri: string) => app.runAs(user, api.Overview, { uri });
   await vi.waitFor(async () => {
-    expect((await told("alice", collection)).summary).toContain("notes/house/roof.md");
+    const all = await told("alice", collection);
+    expect(all.summary).toContain("notes/house/roof.md");
+    // a collection has first questions, for who may read what they were made from; a folder none
+    expect(all.questions).toEqual(["What is it?", "Why so?"]);
+    expect(await told("alice", `${N}/house`)).not.toHaveProperty("questions");
   }, 20_000);
   await vi.waitFor(async () => expect(await find("Roofology")).toHaveLength(1), 10_000);
   for (const uri of [N, `${N}/house`, collection]) {
-    const { state, summary } = await told("bob", uri);
-    expect({ uri, state, summary }).toEqual({ uri, state: "none", summary: undefined });
+    const { state, summary, questions } = await told("bob", uri);
+    expect({ uri, state, summary, questions }).toEqual({ uri, state: "none" });
   }
   const seen = JSON.stringify([
     await told("bob", N),

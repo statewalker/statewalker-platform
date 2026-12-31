@@ -4,8 +4,11 @@
 // caller's.
 
 import {
+  Access,
   type CommandScope,
+  type CommandToken,
   type Ctx,
+  childUri,
   command,
   fail,
   Views,
@@ -23,9 +26,11 @@ import {
   Transcripts,
 } from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
-import { ProjectFiles } from "@statewalker/system.files/api";
+import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
+import { ProjectFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  AskAbout,
   type ChatSession,
   Chats,
   DeleteSession,
@@ -33,8 +38,10 @@ import {
   FindFiles,
   FindSessions,
   ID,
+  KeepAnswer,
   LastChat,
   ListSessions,
+  NameFiles,
   NewSession,
   OpenSession,
   PageChat,
@@ -51,14 +58,11 @@ import {
   sessionsView,
   sessionView,
 } from "./api.js";
-import { entriesOf, matching } from "./mentions.js";
-import { heldOn } from "./rests.js";
+import { ANSWERS, filesNamed, pageName, pageOfAnswer, titleOf } from "./keep.js";
+import { entriesOf, matching, type NamedFile } from "./mentions.js";
+import { documentsOn, heldOn } from "./rests.js";
 
-/** A title from the user's first message: its first line, at most 60 characters. */
-export const titleOf = (text: string) => {
-  const line = text.trim().split("\n")[0]?.trim() ?? "";
-  return line.length > 60 ? `${line.slice(0, 59)}…` : line;
-};
+export { titleOf };
 
 /** Whose sessions a command works on: its caller's. The runtime's own work (no caller: an
  * in-process call) has its own, "". */
@@ -96,14 +100,18 @@ export async function adopt(ctx: Ctx, user: string): Promise<void> {
 }
 const adopting = new WeakMap<Workspace, Promise<void>>();
 
-/** The file `uri` names in the workspace, if it names one. */
-const fileAt = (workspace: Workspace, uri: unknown) => {
+/** What `uri` names in the workspace, if it names something. */
+const resourceAt = (workspace: Workspace, uri: unknown) => {
   try {
-    const file = typeof uri === "string" ? workspace.resource(uri) : undefined;
-    return file?.path ? file : undefined;
+    return typeof uri === "string" ? workspace.resource(uri) : undefined;
   } catch {
     return undefined;
   }
+};
+/** The file `uri` names in the workspace, if it names one. */
+const fileAt = (workspace: Workspace, uri: unknown) => {
+  const file = resourceAt(workspace, uri);
+  return file?.path ? file : undefined;
 };
 
 /** What the agent is told in a session of `user`'s about a page: which file that is. */
@@ -138,10 +146,14 @@ export const shownSteps = (data: Record<string, unknown>) =>
     ...((data.current ?? []) as SessionEvent[]),
   ]);
 
+/** The summaries' command, by its id: an application may have none. */
+const OVERVIEW = "org.statewalker.summaries/overview";
+
 type OnOne =
   | typeof SendMessage
   | typeof StopSession
   | typeof SessionHistory
+  | typeof KeepAnswer
   | typeof RenameSession
   | typeof RestOn
   | typeof DeleteSession
@@ -151,28 +163,64 @@ type OnOne =
 const theirs = async (ctx: Ctx, token: OnOne, id: string) =>
   (await ctx.get(Chats).find(whose(ctx), id)) ?? fail(token, "not-found", { id });
 
+/** The first questions about a collection, by its file, last told to each member (an open view keeps
+ * the parameters it was opened with). */
+const told = new WeakMap<Workspace, Map<string, string[]>>();
+export const questionsAbout = (workspace: Workspace, user: string, collection: string) =>
+  told.get(workspace)?.get(JSON.stringify([user, collection]));
+
+/** The first questions of an empty session, about what it rests on. Asked as the caller: a view loads
+ * as the runtime, which sees every file. */
+const firstOf = async (
+  ctx: Ctx,
+  id: string,
+): Promise<{ questions: string[]; collection?: string }> => {
+  const chats = ctx.get(Chats);
+  const user = whose(ctx);
+  if ((await chats.events(user, id)).length) return { questions: [] };
+  const { rests } = (await chats.find(user, id)) ?? {};
+  if (!rests) return ctx.runtime.run(FirstQuestions, {});
+  const { collection } = rests;
+  if (!ctx.workspace.registry.command(OVERVIEW)) return { questions: [], collection };
+  const about = await ctx.runtime
+    .run({ kind: "command", id: OVERVIEW } as CommandToken<object, { questions?: string[] }>, {
+      uri: collection,
+      limit: 1,
+    })
+    .catch(() => undefined);
+  const questions = about?.questions ?? [];
+  const all = told.get(ctx.workspace) ?? new Map<string, string[]>();
+  told.set(ctx.workspace, all.set(JSON.stringify([user, collection]), questions));
+  return { questions, collection };
+};
+
 /** Opens a session's view, an empty one with the first questions, and brings it to the front, open
  * before or not, as a file's editor does (statewalker-platform#347). */
 const openSession = async (ctx: Ctx, id: string) => {
   const user = whose(ctx);
-  // asked here, as the caller: a view loads as the runtime, which sees every file
-  // (none on a collection: they are asked of every document)
-  const chats = ctx.get(Chats);
-  const { questions } =
-    (await chats.find(user, id))?.rests || (await chats.events(user, id)).length
-      ? { questions: [] }
-      : await ctx.runtime.run(FirstQuestions, {});
+  const first = await firstOf(ctx, id);
   const views = ctx.get(Views);
   const open = (await views.list()).includes(sessionView(user, id));
   const surfaceId = await views.open({
     id: sessionView(user, id),
     type: SESSION_TYPE,
-    params: { user, session: id, questions },
+    params: { user, session: id, ...first },
   });
   // open already: it takes the new questions. Not awaited: a view reloads after the action it runs,
   // and `send` runs for a whole turn
-  if (open && questions.length) void views.reload(surfaceId);
+  if (open && first.questions.length) void views.reload(surfaceId);
   if (ctx.workspace.registry.has(Workbench.id)) ctx.get(Workbench).focus(surfaceId);
+  return { surfaceId };
+};
+
+/** Opens the caller's conversation about the file `uri`. */
+const openAbout = async (ctx: Ctx, uri: string) => {
+  const user = whose(ctx);
+  const surfaceId = await ctx.get(Views).open({
+    id: pageChatView(user, uri),
+    type: SESSION_TYPE,
+    params: { user, about: uri },
+  });
   return { surfaceId };
 };
 
@@ -203,9 +251,18 @@ export const commands = () => [
   command(RestOn, async (ctx, { id, collection, without = [] }) => {
     await theirs(ctx, RestOn, id);
     const chats = ctx.get(Chats);
-    if (!collection) return chats.rest(whose(ctx), id, null);
-    const { title } = await heldOn(ctx, RestOn, { collection, without });
-    return chats.rest(whose(ctx), id, { collection, title, without });
+    const user = whose(ctx);
+    const on = collection && (await heldOn(ctx, RestOn, { collection, without }));
+    const rests = collection && on ? { collection, title: on.title, without } : null;
+    const session = await chats.rest(user, id, rests);
+    // its first questions are of other documents now
+    const views = ctx.get(Views);
+    const view = sessionView(user, id);
+    if ((await views.list()).includes(view)) {
+      await firstOf(ctx, id);
+      void views.reload(view);
+    }
+    return session;
   }),
   command(LastChat, async (ctx) => {
     const user = whose(ctx);
@@ -271,9 +328,63 @@ export const commands = () => [
     );
     return { files: matching(found.flat(), query) };
   }),
+  command(NameFiles, async (ctx, { uris }) => {
+    if (!ctx.caller) return { files: [] };
+    const agent = asAgent(ctx.caller, AGENTS);
+    const named = await Promise.all(
+      uris.map(async (uri): Promise<NamedFile[]> => {
+        const file = resourceAt(ctx.workspace, uri);
+        const files = file?.mount.get(ProjectFiles)?.as(agent);
+        if (!file || !files) return [];
+        const path = `/${file.mount.name}${file.path ? `/${file.path}` : ""}`;
+        if (!file.path) return [{ path, folder: true }];
+        // hidden from the agent, or gone: it has no stats
+        const stats = await files.stats(`/${file.path}`).catch(() => undefined);
+        if (!stats) return [];
+        return [stats.kind === "directory" ? { path, folder: true } : { path }];
+      }),
+    );
+    return { files: named.flat() };
+  }),
   command(SessionHistory, async (ctx, { id }) => {
     await theirs(ctx, SessionHistory, id);
     return { events: await ctx.get(Chats).events(whose(ctx), id) };
+  }),
+  command(KeepAnswer, async (ctx, { id, event }) => {
+    const { about, rests } = await theirs(ctx, KeepAnswer, id);
+    const events = await ctx.get(Chats).events(whose(ctx), id);
+    const page = pageOfAnswer(events, event);
+    if (!page) return fail(KeepAnswer, "no-answer", {});
+    const { workspace } = ctx;
+    const near = fileAt(workspace, rests?.collection ?? about);
+    const access = ctx.get(Access);
+    const may = access.of({ caller: ctx.caller });
+    const writes = (root: string) => ["write", "admin"].includes(may(childUri(root, ANSWERS)));
+    const roots = [
+      ...(near ? [workspace.projectOf(near.uri)?.root ?? near.mount.root] : []),
+      ...workspace.storages().map((project) => project.root),
+    ].filter(writes);
+    if (!roots.length) return fail(KeepAnswer, "no-project", {});
+    // who reads the page reads words of them
+    const sources = [
+      ...filesNamed(events, event),
+      ...(about ? [about] : []),
+      ...(rests ? await documentsOn(ctx, rests) : []),
+    ];
+    const root = roots.find((root) => {
+      const at = childUri(root, `${ANSWERS}/${pageName(page.title)}`);
+      return sources.every((uri) => access.covers?.(uri, at) ?? true);
+    });
+    if (!root) return fail(KeepAnswer, "not-for-all", {});
+    for (let n = 1; ; n++) {
+      const uri = childUri(root, `${ANSWERS}/${pageName(page.title, n)}`);
+      if (!(await ctx.runtime.run(StatFile, { uri })).exists) {
+        await ctx.runtime.run(WriteFile, { uri, text: page.text });
+        return { uri };
+      }
+      const there = await ctx.runtime.run(ReadFile, { uri }).catch(() => undefined);
+      if (there?.text === page.text) return { uri };
+    }
   }),
   command(RenameSession, async (ctx, { id, title }) => {
     await theirs(ctx, RenameSession, id);
@@ -296,15 +407,25 @@ export const commands = () => [
   // asks nothing and keeps nothing yet: a page may show it to whoever reads
   command(PageChat, async (ctx, { about }) => {
     const uri = fileAt(ctx.workspace, about)?.uri;
-    if (!uri) return fail(PageChat, "no-page", {});
-    const user = whose(ctx);
-    const surfaceId = await ctx.get(Views).open({
-      id: pageChatView(user, uri),
-      type: SESSION_TYPE,
-      params: { user, about: uri },
-    });
-    return { surfaceId };
+    return uri ? openAbout(ctx, uri) : fail(PageChat, "no-page", {});
   }),
+  command(
+    AskAbout,
+    async (ctx, { uri }) => {
+      const file = fileAt(ctx.workspace, uri)?.uri;
+      return file ? openAbout(ctx, file) : fail(AskAbout, "not-a-file", {});
+    },
+    {
+      menu: {
+        menu: CONTEXT_MENU,
+        title: "Ask About This File",
+        group: "open",
+        order: 90,
+        when: ["file"],
+        icon: "messages-square",
+      },
+    },
+  ),
   // a command, not an action of the view: those wait for the turn that runs
   command(ShowAnswer, async (ctx, { view, call }) => {
     const views = ctx.get(Views);
