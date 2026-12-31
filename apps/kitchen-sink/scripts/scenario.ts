@@ -98,6 +98,13 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
   });
   same("it ends well", script.state, "ok");
 
+  console.log("\nData files asked in SQL: a table of numbers joined with a tab of the budget");
+  const { rows } = await run("org.statewalker.sql-tables/query", {
+    files: [`${NOTES}/data/temperatures.csv`, `${NOTES}/documents/budget.xlsx`],
+    sql: `select count(*), (select sum(Spent) from Budget where Item <> 'Total') from temperatures`,
+  });
+  same("months, and what was spent", rows, [[12, 13030]]);
+
   console.log("\nA folder kept the same on another storage");
   await run("system.files/mount", { name: "backup", backend: "sqlite", root: "backup" });
   await run("org.statewalker.folder-sync/pair", {

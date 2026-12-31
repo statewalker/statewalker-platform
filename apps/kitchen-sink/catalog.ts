@@ -145,6 +145,10 @@ import sitesRuntime from "@statewalker/fragment.sites";
 import sitesTexts from "@statewalker/fragment.sites/l10n";
 import sitesPackage from "@statewalker/fragment.sites/package.json" with { type: "json" };
 import { server as sitesServer } from "@statewalker/fragment.sites/server";
+import sqlRuntime from "@statewalker/fragment.sql-tables";
+import sqlTexts from "@statewalker/fragment.sql-tables/l10n";
+import sqlPackage from "@statewalker/fragment.sql-tables/package.json" with { type: "json" };
+import { server as sqlServer } from "@statewalker/fragment.sql-tables/server";
 import summariesRuntime from "@statewalker/fragment.summaries";
 import summariesTexts from "@statewalker/fragment.summaries/l10n";
 import summariesPackage from "@statewalker/fragment.summaries/package.json" with { type: "json" };
@@ -240,6 +244,7 @@ const buildTests = withServer(buildTestsRuntime, buildTestsServer, {
 });
 const deploy = withServer(deployRuntime, deployServer, { version: deployPackage.version });
 const scripts = withServer(scriptsRuntime, scriptsServer, { version: scriptsPackage.version });
+const sql = withServer(sqlRuntime, sqlServer, { version: sqlPackage.version });
 const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 const assistant = withServer(assistantRuntime, assistantServer, {
   version: assistantPackage.version,
@@ -302,6 +307,7 @@ export const catalog = newCatalog(
     buildTests,
     preview,
     scripts,
+    sql,
     deploy,
     developer,
     agents,
@@ -351,6 +357,7 @@ export const catalog = newCatalog(
     buildTestsTexts,
     previewTexts,
     scriptsTexts,
+    sqlTexts,
     deployTexts,
     developerTexts,
     agentsTexts,
