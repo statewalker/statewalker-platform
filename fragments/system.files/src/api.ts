@@ -85,15 +85,17 @@ export interface SectionPlace {
 }
 
 /** A piece of a document: a heading with what follows it up to the next heading, a page, a part of
- * a sheet, a slide. */
+ * a sheet, a slide, a function or another symbol of a file of code. */
 export interface DocumentSection {
   /** Its name in the document, the same as long as its title is ("budget", "budget-2"); "" for what
-   * comes before the first heading. */
+   * comes before the first heading. A symbol's is its name. */
   key: string;
   title: string;
   /** The heading's level, 1 to 6; 0 for a section with none. */
   level: number;
   place: SectionPlace;
+  /** Its Markdown is one block of code, or data, and the section has no heading. */
+  code?: boolean;
 }
 
 /** A Portable Text block: text (`_type: "block"`), or a `table`, `code`, `image`, `html`,
@@ -140,6 +142,9 @@ export interface EditedDocument {
   places: ChangedPlace[];
   /** What could not be written as asked: a picture that is not there. */
   left: string[];
+  /** How many formulas depend on what changed: the file no longer says their results, and the
+   * program that opens it works them out again. */
+  stale?: number;
 }
 /** The bytes of a picture, by the address a Markdown text gives it; undefined for none. */
 export type Pictures = (src: string) => Promise<Uint8Array | undefined>;
@@ -498,6 +503,20 @@ const Loses = {
 const NthTable = s.integer({ minimum: 1, description: "Which table of the section, from 1" });
 const OnePlace =
   "Words of the paragraph, or of the table, beside which it goes; they are there once";
+/** The most cells one change sets, rows it adds, and columns of a row. */
+const MAX_CELLS = 1000;
+const InSheet = {
+  sheet: optional(s.string(), "The sheet's name; the first sheet when absent"),
+};
+const CellValue = s.union([s.string(), s.number(), s.boolean()], {
+  description:
+    'A number as a number, a date as "2026-05-01", a share as 0.15 or "15%", a formula as "=SUM(B2:B6)" (names of functions in English, commas between arguments), other text as it is; "\'=x" is the text "=x"; "" empties the cell',
+});
+const Rows = s.array(s.array(CellValue, { maxItems: 200 }), {
+  minItems: 1,
+  maxItems: MAX_CELLS,
+  description: "The rows, each its cells in order",
+});
 const DocumentEditSchema = s.union([
   s.strict(
     {
@@ -559,7 +578,42 @@ const DocumentEditSchema = s.union([
       text: s.string({ description: "The cell's new text; each line is a paragraph" }),
       ...Loses,
     },
-    { description: "Gives a cell of a table another text" },
+    { description: "Gives a cell of a table of a Word document another text" },
+  ),
+  s.strict(
+    {
+      do: s.literal("set-cells"),
+      ...InSheet,
+      cells: s.array(
+        s.strict({
+          cell: s.string({
+            pattern: /^[A-Za-z]{1,3}[1-9]\d{0,6}$/,
+            description: 'The cell\'s name: "B7"',
+          }),
+          value: CellValue,
+        }),
+        { minItems: 1, maxItems: MAX_CELLS },
+      ),
+    },
+    {
+      description:
+        "Sets cells of an Excel workbook or a CSV file, by their names; each keeps its look. Read the names and the formulas first (org.statewalker.office/read-cells)",
+    },
+  ),
+  s.strict(
+    { do: s.literal("add-rows"), ...InSheet, rows: Rows },
+    {
+      description:
+        "Adds rows under the last one of a sheet or a CSV file, from its first column, in the look of the row above",
+    },
+  ),
+  s.strict(
+    {
+      do: s.literal("add-sheet"),
+      sheet: s.string({ minLength: 1, maxLength: 31, description: "The new sheet's name" }),
+      rows: s.optional(Rows),
+    },
+    { description: "Adds a sheet after the others of a workbook" },
   ),
 ]);
 /** One change of a document. */
@@ -586,7 +640,11 @@ const notEdited = {
   ),
   "no-cell": error(
     whichEdit,
-    "Nothing was changed: {uri} has no such table or cell for edit {edit}, or the cell is merged with the one above it. Read the section again",
+    "Nothing was changed: {uri} has no such table or cell for edit {edit}, or the cell is merged with another. Read the document again",
+  ),
+  "no-sheet": error(
+    { ...whichEdit, sheet: s.string() },
+    'Nothing was changed: {uri} has no sheet "{sheet}" for edit {edit}',
   ),
   "one-place": error(whichEdit, "Nothing was changed: edit {edit} has both `after` and `before`"),
   "would-lose": error(
@@ -614,15 +672,18 @@ const Left = s.optional(
   s.array(s.string(), { description: "What could not be written: a picture not found" }),
 );
 
-/** Changes places of a document that is no text (Word), and leaves the rest of the file as it is:
+/** Changes places of a document that is no text (Word, Excel, PowerPoint) or of a table (CSV), and leaves the rest of the file as it is:
  * by the `DocumentEditor` of its type. A version is kept first where the application keeps them. */
 export const EditDocument = command("edit-document", {
   title: "Change a document",
   description:
-    "Changes places of a Word document: words, paragraphs, headings, lists, tables and cells. The rest of the file stays as it is. Read the document first (read-document) and name its sections by their keys. A part of a text file, Markdown too, is changed with `edit`.",
+    "Changes places of a document, and leaves the rest of the file as it is. Word: words, paragraphs, headings, lists, tables and cells. Excel: cells, formulas, new rows and sheets (`set-cells`, `add-rows`, `add-sheet`); CSV: cells and rows. PowerPoint: the words of slides and notes (`replace` only). Read the document first (read-document) and name its sections by their keys, a slide too. A part of a text file, Markdown too, is changed with `edit`.",
   categories: ["Files"],
   tags: ["files.write"],
-  keywords: ["word", "docx", "edit", "replace", "paragraph", "table", "modify"],
+  keywords: [
+    ...["word", "docx", "edit", "replace", "paragraph", "table", "modify"],
+    ...["excel", "xlsx", "csv", "cell", "formula", "row", "sheet", "powerpoint", "pptx", "slide"],
+  ],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Uri,
@@ -640,6 +701,13 @@ export const EditDocument = command("edit-document", {
     version: described(
       s.enum(["kept", "none"]),
       "Whether a version of the file as it was is kept (the versions commands bring it back)",
+    ),
+    stale: s.optional(
+      s.integer({
+        minimum: 0,
+        description:
+          "How many formulas depend on the changed cells: Excel works them out again when the file is opened, and until then they are read as formulas, without a result. Tell the person so",
+      }),
     ),
     left: Left,
   }),

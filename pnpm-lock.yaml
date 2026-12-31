@@ -5333,6 +5333,9 @@ importers:
       '@statewalker/fragment.charts':
         specifier: workspace:^
         version: link:../org.statewalker.charts
+      '@statewalker/fragment.git':
+        specifier: workspace:^
+        version: link:../org.statewalker.git
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../org.statewalker.markdown
@@ -5678,6 +5681,9 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../org.statewalker.assistant
+      '@statewalker/fragment.collections':
+        specifier: workspace:^
+        version: link:../org.statewalker.collections
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search

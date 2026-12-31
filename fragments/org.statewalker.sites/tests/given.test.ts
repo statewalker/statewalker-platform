@@ -25,7 +25,14 @@ const page = {
 
 test("a text's own marks stay few: no link, no HTML, no cell of code", () => {
   const facts = [{ id: "a", path: "src/a.md", quote: "Words", place: {} }] as unknown as Fact[];
-  const texts = { sources: "Sources", nothing: "", place: () => "", data: (f: string) => f };
+  const texts = {
+    sources: "Sources",
+    nothing: "",
+    place: () => "",
+    data: (f: string) => f,
+    modules: "",
+    flow: (f: string) => f,
+  };
   const given = (text: string) => renderGiven({ title: "T", text, folder: "about", facts, texts });
   expect(given("# One [1]\n\n1. **Two [1]** `x`\n   - three")).toBe(
     '# T\n\n## One [1](../src/a.md "Words")\n\n1. **Two [1](../src/a.md "Words")** `x`\n   - three\n\n' +

@@ -19,6 +19,8 @@ export const sitesHelp: HelpContribution = {
 
 **Your own text** on a page stays as it is. **An answer** of the Wiki view can be kept as a page: **Add to a Site…** under it.
 
+**A repository of code** gets a wiki in the same way: its topics follow its packages, diagrams show what imports what, and each source names its lines and its commit.
+
 **As a website**: **Build as a Notebook Site**, in the menu of the site's folder, makes pages with a menu, a search and charts of the tables among its files. The preview shows them, and they can be deployed.`,
       keywords: ["wiki", "site", "website", "sources", "citation", "verify", "topics"],
       order: 70,

@@ -44,6 +44,7 @@ import { CONTENTS, parseContents, writeContents } from "./contents.js";
 import {
   addressOf,
   type Corpus,
+  codeOf,
   corpusOf,
   projectOf,
   type SitePlace,
@@ -56,6 +57,7 @@ import { overview } from "./overview.js";
 import { numbersNamed, renderGiven } from "./page.js";
 import { propose } from "./prompts.js";
 import { checkQuotes, type Quoted } from "./quotes.js";
+import { steeringOf } from "./repository.js";
 import { pageTexts, sayIn, sitesOf } from "./sites.js";
 import type { Say } from "./texts.js";
 
@@ -230,6 +232,26 @@ async function pathsIn(ctx: Ctx, project: string, sources: string[]): Promise<st
   );
 }
 
+const STEERING = ".devin/wiki.json";
+
+/** The files as a repository of code, with what its own file asks of a wiki, when they are one. */
+async function codeIn(ctx: Ctx, site: SitePlace, corpus: Corpus) {
+  const repository = await codeOf(ctx.workspace, site, corpus);
+  if (!repository) return undefined;
+  // it may be hidden from the search, and no source: whoever makes the site must see it, and all
+  // who will read what it says
+  const path = [repository.root, STEERING].filter(Boolean).join("/");
+  const uri = `${site.project}/${path}`;
+  const access = ctx.workspace.registry.has(Access.id) ? ctx.workspace.require(Access) : undefined;
+  const open =
+    rights(ctx, uri) !== "hidden" &&
+    (!access?.covers || access.covers(addressOf(uri), addressOf(site.uri)));
+  const steering = open
+    ? steeringOf((await textAt(ctx.workspace, uri).catch(() => "")) ?? "")
+    : undefined;
+  return { repository, ...(steering && { steering }) };
+}
+
 async function newSite(
   ctx: Ctx,
   input: { from?: string; name?: string; sources?: string[]; write?: boolean },
@@ -309,8 +331,9 @@ async function newSite(
       : await checked(input.name, input.sources ?? [inside ? `${inside}/**` : "**"]);
   if (!chosen) return { cancelled: true as const };
   const { name, sources, site, corpus } = chosen;
-  const files = await outline(ctx, project, corpus);
-  const proposed = await propose(model, whose(ctx), name, files).catch((e) =>
+  const code = await codeIn(ctx, site, corpus);
+  const files = code ? [] : await outline(ctx, project, corpus);
+  const proposed = await propose(model, whose(ctx), name, files, code).catch((e) =>
     fail(NewSite, "unanswered", { reason: e instanceof Error ? e.message : String(e) }),
   );
   const text = writeContents(name, sources, proposed.length ? proposed : [{ title: name }]);

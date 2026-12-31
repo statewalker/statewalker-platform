@@ -373,9 +373,9 @@ async function cleaned(git: Git, paths: string[]): Promise<string[]> {
 
 /** The operations, each on an open repository. */
 export const operations = {
-  status: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Status>> => {
-    const { ignored, ...status } = await statusOf(git);
-    return { value: status };
+  status: async ({ git }: Repo, asked: { ignored?: boolean }): Promise<Done<Status>> => {
+    const { ignored, ...status } = await statusOf(git, asked.ignored);
+    return { value: asked.ignored ? { ...status, ignored } : status };
   },
 
   /** What a commit would record, and what a merge under way merges. */
