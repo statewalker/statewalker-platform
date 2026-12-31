@@ -3,6 +3,7 @@
 // object's whole data model with the shadcn kit. ChatSession: a session's events (the user's, the
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
+import { shownPath } from "@statewalker/core.sdk";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import {
   DRAG_TYPE,
@@ -42,13 +43,23 @@ import {
   answerOf,
   argsOf,
   denied,
+  type RunChanges,
   type SessionStep,
+  ShowRunChange,
   stepsOf,
 } from "@statewalker/fragment.assistant/api";
 import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
 import { NewNote } from "@statewalker/fragment.notes/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { Fragment, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   CHAT_SESSION,
@@ -64,6 +75,7 @@ import {
   type SessionEvent,
   ShowAnswer,
   StopSession,
+  UndoTurn,
   type Unsent,
 } from "../src/api.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
@@ -287,6 +299,127 @@ function Message({
           {labels.keep}
         </Button>
       ) : null}
+    </div>
+  );
+}
+
+/** The files a turn changed: how many, which ones (each opens its change), and Undo. Undone, the way
+ * back. */
+function Changed({
+  changes,
+  labels,
+  session,
+  disabled,
+}: {
+  changes: RunChanges;
+  labels: Labels;
+  session: string;
+  /** A turn is running, and may be writing. */
+  disabled: boolean;
+}) {
+  const { by, mark, count, files, undone } = changes;
+  const [open, setOpen] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [since, setSince] = useState<string[]>([]);
+  const [failed, setFailed] = useState("");
+  const list = useId();
+  // another change of the same turn: what was asked about the last one is over
+  useEffect(() => setSince([]), [mark]);
+  const undo = (answer: { over?: string[]; leave?: string[] } = {}) => {
+    setWorking(true);
+    setFailed("");
+    Promise.resolve(page?.run(UndoTurn.id, { id: session, mark, ...answer }))
+      .then((done) => setSince((done as { since?: string[] } | undefined)?.since ?? []))
+      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)))
+      .finally(() => setWorking(false));
+  };
+  const show = (uri: string) => {
+    setFailed("");
+    Promise.resolve(page?.run(ShowRunChange.id, { by, mark, uri }))
+      // where nothing compares two versions, the file as it is now
+      .catch(() => openFile(uri))
+      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
+  };
+  const say = (label: string | undefined, n: number) => label?.replace("{count}", String(n));
+  return (
+    <div className="flex flex-col gap-1 self-stretch px-1 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-1">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ms-2"
+          aria-expanded={open}
+          aria-controls={open ? list : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? "chevron-down" : "chevron-right"} plain />
+          {say(undone ? labels.undone : labels.changed, count)}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled || working || since.length > 0}
+          onClick={() => undo()}
+        >
+          <Icon name={undone ? "redo-2" : "undo-2"} plain />
+          {undone ? labels.redo : labels.undo}
+        </Button>
+      </div>
+      {open && (
+        <div id={list}>
+          <ul>
+            {files.map((uri) => (
+              <li key={uri}>
+                <Button
+                  size="sm"
+                  variant="link"
+                  className="h-auto max-w-full justify-start whitespace-normal break-all py-0.5 text-start"
+                  onClick={() => show(uri)}
+                >
+                  {shownPath(uri)}
+                </Button>
+              </li>
+            ))}
+            {count > files.length && (
+              <li className="px-3">{say(labels.moreFiles, count - files.length)}</li>
+            )}
+          </ul>
+          <p className="px-3 text-xs">{labels.notUndone}</p>
+        </div>
+      )}
+      {since.length > 0 && (
+        <div role="alert" className="flex flex-col items-start gap-2 text-foreground">
+          <p>{labels.since}</p>
+          <ul className="list-disc break-all ps-6">
+            {since.map((uri) => (
+              <li key={uri}>{shownPath(uri)}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || working}
+              onClick={() => undo({ over: since })}
+            >
+              {labels.over}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || working}
+              onClick={() => undo({ leave: since })}
+            >
+              {labels.leave}
+            </Button>
+          </div>
+        </div>
+      )}
+      {failed && (
+        <p role="alert" className="text-destructive">
+          {failed}
+        </p>
+      )}
     </div>
   );
 }
@@ -612,29 +745,45 @@ export function ChatSession(view: ComponentProps) {
                 ))}
               </div>
             )}
-          {steps.map((step, i) =>
-            step.event.role === "tool" ? (
-              <ToolCall
-                key={step.call ?? `tool-${i}`}
-                step={step}
+          {steps.flatMap((step, i) => {
+            const changes = step.event.changes ?? step.answer?.changes;
+            const drawn =
+              step.event.role === "tool" ? (
+                <ToolCall
+                  key={step.call ?? `tool-${i}`}
+                  step={step}
+                  labels={labels}
+                  chosen={unfolded[step.call ?? `tool-${i}`]}
+                  toggle={(open) => unfold(step.call ?? `tool-${i}`, open)}
+                  view={view}
+                />
+              ) : (
+                <Message
+                  key={`${step.event.at}-${i}`}
+                  event={step.event}
+                  labels={labels}
+                  view={view}
+                  noting={
+                    model.noting === true &&
+                    !!step.event.text.trim() &&
+                    !current.includes(step.event)
+                  }
+                  {...(isAnswer(i) ? { keep: () => void keep(step.event) } : {})}
+                />
+              );
+            if (!changes) return [drawn];
+            return [
+              drawn,
+              <Changed
+                // the row stays while its changes are undone and made again
+                key={`changed-${step.event.at}-${i}`}
+                changes={changes}
                 labels={labels}
-                chosen={unfolded[step.call ?? `tool-${i}`]}
-                toggle={(open) => unfold(step.call ?? `tool-${i}`, open)}
-                view={view}
-              />
-            ) : (
-              <Message
-                key={`${step.event.at}-${i}`}
-                event={step.event}
-                labels={labels}
-                view={view}
-                noting={
-                  model.noting === true && !!step.event.text.trim() && !current.includes(step.event)
-                }
-                {...(isAnswer(i) ? { keep: () => void keep(step.event) } : {})}
-              />
-            ),
-          )}
+                session={String(model.session ?? "")}
+                disabled={busy || sending}
+              />,
+            ];
+          })}
           {stopped && !busy && (
             <p className="self-start text-xs text-muted-foreground">{labels.stopped}</p>
           )}

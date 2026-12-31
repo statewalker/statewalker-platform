@@ -94,6 +94,7 @@ export default defineFragment({
         "events",
         "append",
         "adopt",
+        "turned",
       ),
     ),
     // how the agent shows a view among its words: in this fragment's sessions, which draw them

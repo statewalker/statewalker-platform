@@ -6,6 +6,8 @@ import { commandsOf, withServer } from "@statewalker/core.sdk";
 import build from "@statewalker/fragment.build";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
+import modules from "@statewalker/fragment.build-modules";
+import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
 import notebooks from "@statewalker/fragment.build-notebooks";
 import { ID as NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api";
 import { server as notebooksServer } from "@statewalker/fragment.build-notebooks/server";
@@ -52,6 +54,7 @@ export async function start(sources: Record<string, string>, scriptsManifest: ob
     [
       ...(await running()),
       withServer(build, buildServer),
+      withServer(modules, modulesServer),
       withServer(notebooks, notebooksServer),
       withServer(git, gitServer),
     ],

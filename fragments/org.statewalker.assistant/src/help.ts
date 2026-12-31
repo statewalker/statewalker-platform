@@ -20,7 +20,7 @@ When it asks, a dialog says which command it wants to run and what would change:
 
 The rules are in **File › Settings… › Agent policy**: Allow, Ask or Block for reading, for writing and for administration, and below them for each command alone. The choice for one command wins.
 
-To take back what it did: where the application has git, the **Checkpoints** of the project in the Git view hold its files as they were before each run, and **Restore** brings them back.`,
+To take back what it did: where the application has git, **Undo** under an answer puts back the files it changed, and the **Checkpoints** of the project in the Git view hold its files as they were before each run, and **Restore** brings them back.`,
       keywords: [
         "approval",
         "approve",
