@@ -300,7 +300,8 @@ function connectionOf(
 /** The data file that a script makes, as a list shows it. */
 const makesOf = (file: string, made: ScriptsState["made"][string] = { failed: false }) => {
   const path = madeBy(file);
-  return path ? { makes: { path, ...made } } : {};
+  const { moved: _, ...told } = made;
+  return path ? { makes: { path, ...told } } : {};
 };
 
 export const commands = (): Contribution[] => [

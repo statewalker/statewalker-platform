@@ -107,10 +107,14 @@ export const previewSource = (ctx: Pick<Ctx, "workspace">): PreviewSourceSpec =>
     const file = pageOf((await workspace.requireFor(Projects, undefined).of(uri))?.manifest);
     const {
       host,
-      version = "",
+      version: used = "",
       files,
+      made: data,
       waits,
     } = await workspace.requireFor(Building, undefined).state(uri);
+    // the page is another one too once a file that its data is made of changed
+    const moved = Math.max(0, ...Object.values(data).map((made) => made.moved ?? 0));
+    const version = moved ? `${used}+${moved}` : used;
     // the first by name of those that make one file
     const makers = files.flatMap((path) => {
       const made = madeBy(path);
@@ -122,7 +126,7 @@ export const previewSource = (ctx: Pick<Ctx, "workspace">): PreviewSourceSpec =>
     const why =
       host !== "on"
         ? (`host.${host}` as const)
-        : !version
+        : !used
           ? waits
             ? "versions.newer"
             : "page.notbuilt"

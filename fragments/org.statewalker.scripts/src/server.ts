@@ -476,8 +476,9 @@ async function sourceFor(ctx: Ctx, name: string, keys: GivenHere["keys"]): Promi
 class Reads {
   #read = new Set<string>();
   #own = new Set<string>();
-  /** Files of the project that changed while it ran. */
+  /** Files of the project that changed while it ran, and those of them that no script wrote. */
   readonly changed = new Set<string>();
+  readonly outside = new Set<string>();
 
   asked([what, path]: PlatformAsk): void {
     if (what === "run" || what === "source") return;
@@ -494,16 +495,39 @@ class Reads {
   get read(): string[] {
     return [...this.#read].filter((path) => !this.#own.has(path)).slice(0, MAX_READS);
   }
-  /** Whether what it read is another one already. */
-  get old(): boolean {
+  get own(): string[] {
+    return [...this.#own].slice(0, MAX_READS);
+  }
+  /** Whether what it read is another one already: `changed`, or `outside` alone. */
+  old(paths: Set<string>): boolean {
     return readsOne(
       this.read,
-      [...this.changed].filter((path) => !this.#own.has(path)),
+      [...paths].filter((path) => !this.#own.has(path)),
     );
   }
 }
 /** The files noted of a run. */
 const MAX_READS = 1000;
+
+/** How long a script's write is known for one (ms): it is told of soon after (following.ts). */
+const WRITTEN = 5_000;
+/** The files that scripts wrote lately, by the instance: when. A page whose script writes a file at
+ * each request would load for ever if that file's change had it load again. */
+const written = new Map<string, Map<string, number>>();
+
+function wrote(ctx: Ctx, [what, path]: PlatformAsk): void {
+  if (what === "run" || what === "source" || what === "read" || what === "list") return;
+  const name = nameOf(ctx, "");
+  const files = written.get(name) ?? new Map<string, number>();
+  written.set(name, files);
+  const now = Date.now();
+  for (const [file, at] of files) if (now - at > WRITTEN) files.delete(file);
+  try {
+    files.set(namesOf(path).join("/"), now);
+  } catch {
+    // refused
+  }
+}
 
 /** What a run asks of the platform: the runtime does it, under the grant as it stands now. Each
  * write and each command is noted in the run's log, done or refused. */
@@ -516,6 +540,7 @@ function platform(ctx: Ctx, log: Log, { values, secrets, keys }: GivenHere, read
     if (deed && ++acts > MAX_ACTS)
       return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
     reads?.asked(ask);
+    wrote(ctx, ask);
     let answer: Answered;
     try {
       const { appRuntime, state } = ctx;
@@ -678,6 +703,9 @@ async function keepNow(
   const had = before();
   if ((had?.at ?? 0) > at) return error;
   const { message = "", path, line } = error ?? {};
+  // changed while it ran: the page that asked for it shows what it read before
+  const again = !error && !!run.reads?.old(run.reads.outside);
+  const moved = again ? Date.now() : had?.moved;
   const now: Made = error
     ? { ...had, failed: { at, code, message, ...(path && { path }), ...(line && { line }) } }
     : {
@@ -685,14 +713,16 @@ async function keepNow(
         bytes: bytes?.length ?? 0,
         code,
         ...(run.reads?.read.length && { reads: run.reads.read }),
-        ...(run.reads?.old && { stale: Date.now() }),
+        ...(run.reads?.own.length && { writes: run.reads.own }),
+        ...(run.reads?.old(run.reads.changed) && { stale: Date.now() }),
+        ...(moved && { moved }),
       };
   // the bytes of another script that made it before are gone
   const others = Object.entries(ctx.state.get("made")).filter(
     ([other]) => error || madeBy(other) !== makes,
   );
   ctx.state.put("made", { ...Object.fromEntries(others), [file]: now });
-  if (error || had?.failed)
+  if (error || had?.failed || again)
     ctx.emit(changed(MadeMoved, { project: ctx.state.get("project"), file }));
   return error;
 }
@@ -714,15 +744,33 @@ async function make(ctx: Ctx, file: string, limits: Limits): Promise<PageAnswer 
 /** Files of the project changed: the data made from them is old. Answers whether there is any. */
 function touched(ctx: Ctx, paths: string[]): boolean {
   const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  const lately = written.get(nameOf(ctx, ""));
+  const outside = paths.filter((path) => Date.now() - (lately?.get(path) ?? 0) > WRITTEN);
   for (const [run, { reads }] of running)
-    if (reads && run.startsWith(mine)) for (const path of paths) reads.changed.add(path);
+    if (reads && run.startsWith(mine))
+      for (const path of paths) {
+        reads.changed.add(path);
+        if (outside.includes(path)) reads.outside.add(path);
+      }
   const made = ctx.state.get("made");
-  const old = Object.keys(made).filter((file) => readsOne(made[file]?.reads ?? [], paths));
+  const reads = (file: string, some: string[]) => {
+    const { reads = [], writes = [] } = made[file] ?? {};
+    return readsOne(
+      reads,
+      some.filter((path) => !writes.includes(path)),
+    );
+  };
+  const old = Object.keys(made).filter((file) => reads(file, paths));
   if (!old.length) return false;
   const stale = Date.now();
   ctx.state.put("made", {
     ...made,
-    ...Object.fromEntries(old.map((file) => [file, { ...made[file], stale }])),
+    ...Object.fromEntries(
+      old.map((file) => [
+        file,
+        { ...made[file], stale, ...(reads(file, outside) && { moved: stale }) },
+      ]),
+    ),
   });
   return true;
 }
@@ -1453,9 +1501,13 @@ const methods = {
       schedules: ctx.state.get("schedules").map(shownSchedule),
       last: Object.fromEntries(last.map((run) => [run.file, run])),
       made: Object.fromEntries(
-        Object.entries(ctx.state.get("made")).map(([file, { at, bytes, failed }]) => [
+        Object.entries(ctx.state.get("made")).map(([file, { at, bytes, failed, moved }]) => [
           file,
-          { ...(at !== undefined && { at, bytes }), failed: !!failed },
+          {
+            ...(at !== undefined && { at, bytes }),
+            failed: !!failed,
+            ...(moved !== undefined && { moved }),
+          },
         ]),
       ),
     };

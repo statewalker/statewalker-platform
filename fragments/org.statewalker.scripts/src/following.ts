@@ -252,8 +252,11 @@ export function following(
         const { project, version } = event.payload as { project: string; version?: string };
         if (version) pageChanged(project);
       }
-      if (event.change === MadeMoved.id)
-        workspace.publish(ProblemsChanged, event.payload as { project: string });
+      if (event.change === MadeMoved.id) {
+        const { project } = event.payload as { project: string };
+        workspace.publish(ProblemsChanged, { project });
+        pageChanged(project);
+      }
       if (event.change === ScheduleRan.id) {
         const { project, runs } = event.payload as { project: string; runs: string[] };
         for (const run of runs)
