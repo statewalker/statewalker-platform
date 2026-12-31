@@ -118,10 +118,13 @@ export const frameScript = (to: string): string => `(() => {
       log(level, values, (error && place(error.stack)) || place(new Error().stack));
     };
   }
+  // styles were asked for before the build had written them
+  let unstyled = false;
   addEventListener("error", (e) => {
     const from = e.target;
     if (from instanceof Element) {
       const url = from.src || from.href;
+      if (from.relList && from.relList.contains("stylesheet")) unstyled = true;
       if (url) log("error", ["Not loaded: " + (url.startsWith(location.origin) ? url.slice(location.origin.length) : url)]);
       return;
     }
@@ -171,7 +174,9 @@ export const frameScript = (to: string): string => `(() => {
       const url = new URL(asked.path, location.origin);
       if (url.origin === location.origin) location.assign(url);
     }
-    if (asked.do === "styles")
+    // (loaded again, it no longer says that they are missing)
+    if (asked.do === "styles" && unstyled) location.reload();
+    else if (asked.do === "styles")
       for (const old of document.querySelectorAll('link[rel~="stylesheet"][href]')) {
         const url = new URL(old.href);
         if (url.origin !== location.origin) continue;
