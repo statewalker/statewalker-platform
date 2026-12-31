@@ -48,7 +48,6 @@ import {
   ScheduleRan,
   type ScriptRun,
   type ScriptRunDetails,
-  type ScriptsBundle,
   ScriptsChanged,
   type ScriptsState,
   type ScriptsVersion,
@@ -82,16 +81,7 @@ import type { Answering } from "./page.js";
 import type { Asked, secretsOf } from "./platform.js";
 import { type RunningScript, runScript } from "./runner.js";
 import { nextRun, type Trigger } from "./schedules.js";
-import {
-  ACTING,
-  ANSWERING,
-  dataKey,
-  FOLLOWED,
-  isDataKey,
-  type Portable,
-  projectKey,
-  SECRETS,
-} from "./scripts.js";
+import { ACTING, ANSWERING, dataKey, FOLLOWED, isDataKey, projectKey, SECRETS } from "./scripts.js";
 import { makeTables } from "./tables.js";
 import { traced } from "./trace.js";
 
@@ -136,9 +126,6 @@ const state = {
   grant: s.json<ScriptGrant>({ type: "object" }, { default: EMPTY_GRANT }),
   /** The data files that its scripts made, by the script's path; their bytes are blobs. */
   made: s.json<Record<string, Made>>({ type: "object" }, { default: {} }),
-  /** Whether a script's schedule is on, as someone set it last, or the release that brought it: the
-   * releases after leave it so, also one that changes its times. */
-  choices: s.json<Record<string, boolean>>({ type: "object" }, { default: {} }),
   /** The owner was told that runs wait for a secret. */
   toldWaiting: s.boolean({ default: false }),
   /** The main instance's: the keys of the projects whose folders were moved, by where they are now
@@ -332,12 +319,6 @@ export interface BuildApi {
   toldWaiting(): Promise<void>;
   /** The scripts whose data file was not made, by the code in use. */
   notMade(): Promise<MadeProblem[]>;
-  /** The version in use, to run elsewhere; none for a project without one. */
-  take(): Promise<ScriptsBundle | null>;
-  /** The same, with what is set for it. */
-  portable(): Promise<(ScriptsBundle & Portable) | null>;
-  /** Puts a bundle that was built elsewhere in use, for the project at `uri`; null: no version is. */
-  install(uri: string, bundle: ScriptsBundle | null, now: Followed, by?: string): Promise<void>;
   /** Starts the runs that wait for a secret, if the vault gives it now. */
   resumeNow(): Promise<{ runs: string[]; locked?: string }>;
 }
@@ -933,9 +914,6 @@ interface Move {
 const keyOf = async (ctx: Ctx, uri: string): Promise<string> =>
   ctx.state.get("moved")[uri] ?? (await projectKey(uri));
 
-/** A key that no address leads to by itself. */
-const newKey = () => `project-${crypto.randomUUID().replaceAll("-", "")}`;
-
 /** Whether the project of instance `key` has anything: a version, a run, what somebody gave it, what
  * a script wrote. */
 async function holds(ctx: Ctx, key: string): Promise<boolean> {
@@ -947,20 +925,6 @@ async function holds(ctx: Ctx, key: string): Promise<boolean> {
 
 /** Whether `uri` is `folder` or in it. */
 const isIn = (uri: string, folder: string) => uri === folder || uri.startsWith(`${folder}/`);
-
-/** The version in use, to run elsewhere. */
-async function bundleOf(ctx: Ctx): Promise<ScriptsBundle | null> {
-  const version = inUse(ctx);
-  if (!version) return null;
-  const { id, files } = version;
-  const [code = "", map = ""] = await Promise.all(
-    ["js", "js.map"].map((kind) => textOf(ctx, `${id}.${kind}`)),
-  );
-  const notes = JSON.stringify(await notesOf(ctx, id));
-  const scheduled = ctx.state.get("schedules").flatMap((s) => (s.on ? [s.file] : []));
-  const newest = id === ctx.state.get("built");
-  return { version: { ...shownVersion(ctx, version), files }, newest, code, map, notes, scheduled };
-}
 
 const methods = {
   /** The main instance's: a request of the preview to the page of the project it names. The runtime
@@ -1020,21 +984,6 @@ const methods = {
     }
   },
 
-  /** The main instance's: erases all that the project at `uri` keeps. */
-  eraseAll: async (ctx, uri: string): Promise<void> => {
-    const key = await keyOf(ctx, uri);
-    // the first key of this address may be that of a project that was moved away
-    if (key !== (await projectKey(uri)))
-      ctx.state.put("moved", { ...ctx.state.get("moved"), [uri]: newKey() });
-    ctx.state.put(
-      "known",
-      ctx.state.get("known").filter((known) => known !== uri),
-    );
-    // its runs would write in what is erased
-    await instancesOf<typeof server>(ctx).get(key).stopAll();
-    await ctx.instances.delete(dataKey(key));
-    await ctx.instances.delete(key);
-  },
   /** The main instance's: erases a data instance. */
   eraseOf: async ({ instances }, key: string): Promise<void> => {
     if (isDataKey(key)) await instances.delete(key);
@@ -1080,7 +1029,7 @@ const methods = {
           ...moved,
           ...(its !== own && { [to]: its }),
           // a project made there later has nothing of this one
-          [from]: newKey(),
+          [from]: `project-${crypto.randomUUID().replaceAll("-", "")}`,
         });
         if (taken && !stays)
           ctx.state.put("displaced", [
@@ -1122,60 +1071,6 @@ const methods = {
       ctx.state.put("moved", data.moved);
       ctx.state.put("known", Object.keys(data.moved));
     } else if (isDataKey(ctx.key)) await imported(ctx, data, fromBase64);
-  },
-
-  stopAll: async (ctx): Promise<void> => {
-    plan(ctx, []);
-    const mine = `${ctx.appRuntime}:${ctx.key}/`;
-    const its = [...running].filter(([name]) => name.startsWith(mine)).map(([, r]) => r);
-    for (const run of its) run.its.stop();
-    await Promise.all(its.map((run) => run.ended));
-  },
-
-  take: (ctx) => bundleOf(ctx),
-  portable: async (ctx) => {
-    const bundle = await bundleOf(ctx);
-    if (!bundle) return null;
-    const variables = ctx.state.get("variables");
-    return {
-      ...bundle,
-      variables: Object.fromEntries(
-        variables.flatMap((v) => ("value" in v ? [[v.name, v.value]] : [])),
-      ),
-      secrets: variables.flatMap((v) => ("value" in v ? [] : [v.name])),
-      sources: ctx.state.get("sources"),
-      commands: ctx.state.get("grant").commands,
-      made: ctx.state.get("made"),
-    };
-  },
-  install: async (ctx, uri, bundle, now, by) => {
-    if (!bundle) {
-      ctx.state.put("inUse", "");
-      methods.follow(ctx, uri, { ...now, triggers: [] });
-      return announce(ctx, "");
-    }
-    const { version, code, map, notes, scheduled } = bundle;
-    const { used: _, ...its } = version;
-    const { id } = its;
-    ctx.state.put("project", uri);
-    const storage = await ctx.files(VERSIONS);
-    await writeBytes(storage, `${id}.json`, notes);
-    await writeBytes(storage, `${id}.js`, code);
-    await writeBytes(storage, `${id}.js.map`, map);
-    ctx.state.put("built", id);
-    ctx.state.put("inUse", id);
-    await keep(ctx, [its, ...ctx.state.get("versions").filter((v) => v.id !== id)]);
-    methods.follow(ctx, uri, now);
-    const choices = { ...ctx.state.get("choices") };
-    const schedules = ctx.state.get("schedules").map((s) => {
-      const on = choices[s.file] ?? scheduled?.includes(s.file);
-      if (on === undefined) return s;
-      choices[s.file] = on;
-      return on === s.on ? s : onward(ctx, { ...(by && { by }), ...s, on });
-    });
-    ctx.state.put("choices", choices);
-    plan(ctx, schedules);
-    announce(ctx, id);
   },
 
   build: async (ctx, uri, files, scripts, deploy) => {
@@ -1237,7 +1132,6 @@ const methods = {
     const { by: _, next: __, failing: ___, told: ____, ...rest } = had;
     const by = ctx.envelope.principal;
     const its = had.on === on ? had : onward(ctx, { ...rest, on, ...(on && by && { by }) });
-    ctx.state.put("choices", { ...ctx.state.get("choices"), [file]: on });
     plan(
       ctx,
       all.map((s) => (s === had ? its : s)),

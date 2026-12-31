@@ -1,10 +1,10 @@
 // What the help says of scripts. English here; the other languages are the sidecar's, under `help.*`.
 
-import { NewProject } from "@statewalker/fragment.build/api";
 import type { HelpContribution } from "@statewalker/system.workbench/api";
 import {
   ACCESS_TYPE,
   DATA_TYPE,
+  NewProject,
   RunFile,
   SCRIPTS_TYPE,
   ShowAccess,
@@ -22,7 +22,7 @@ export const scriptsHelp: HelpContribution = {
       title: "Run code of your own",
       text: `A **script** is a TypeScript file of a project whose default export is a function. It runs here, with nothing to install.
 
-- **New Project…** in the File menu, under New, makes a project that runs. Start from **Scripts** for a page, a script with a schedule and the table they share, or from **Small API** for requests answered with JSON.
+- **New Scripts Project…** in the File menu makes a project that runs: a page, a script with a schedule and the table they share.
 - Save a file and its new version is in use. A version with a mistake is not used: the mistake is in Problems, and the last good version goes on.
 - **Run** in the Scripts view runs the script with the input you give. Each run keeps its answer, its log and its error, whose place opens the file.
 - **Versions** lists the last ones. **Use** goes back to one.

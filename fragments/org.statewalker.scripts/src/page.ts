@@ -15,7 +15,7 @@ import type { Problem } from "@statewalker/fragment.build/api";
 import type { PreviewPage, PreviewSourceSpec } from "@statewalker/fragment.preview/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, type Limits } from "./api.js";
-import { hasScripts, scriptProjects } from "./commands.js";
+import { scriptProjects } from "./commands.js";
 import { limits } from "./following.js";
 import { madeBy } from "./loaders.js";
 import { entriesOf } from "./schedules.js";
@@ -69,9 +69,8 @@ export async function notMade(workspace: Workspace, uri: string): Promise<Proble
 
 /** The preview's source: the page of a project with scripts. */
 export const previewSource = (ctx: Pick<Ctx, "workspace">): PreviewSourceSpec => ({
-  async page(project): Promise<PreviewPage | undefined> {
-    if (!hasScripts(project)) return undefined;
-    const { uri } = project;
+  async page({ uri, natures }): Promise<PreviewPage | undefined> {
+    if (!natures.includes(ID)) return undefined;
     const { workspace } = ctx;
     const file = pageOf((await workspace.requireFor(Projects, undefined).of(uri))?.manifest);
     const {

@@ -57,7 +57,7 @@
     "client"
   ],
   "scripts": {
-    "build": "node scripts/build-standalone.mjs && tsdown",
+    "build": "tsdown",
     "dev": "tsdown --watch",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -93,10 +93,8 @@
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
-    "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/devkit.app.node": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",
-    "@statewalker/webrun-files-sqlite": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",

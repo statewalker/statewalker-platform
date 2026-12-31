@@ -159,10 +159,10 @@ export const AddFacts = command("add-facts", {
 export const BuildSite = command("build", {
   title: "Build as a Notebook Site",
   description:
-    "Builds a site as a project of notebooks of its own: pages with a menu and a search, to preview and deploy. From then on it is built as its pages change.",
+    "Builds a site as a project of notebooks of its own: pages with a menu and a search, to preview. From then on it is built as its pages change.",
   categories: ["Sites"],
   tags: ["sites.write"],
-  keywords: ["website", "wiki", "notebook", "publish", "deploy", "preview"],
+  keywords: ["website", "wiki", "notebook", "publish", "preview"],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Site,

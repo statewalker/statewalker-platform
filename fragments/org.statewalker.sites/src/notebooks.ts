@@ -1,6 +1,6 @@
 // A site as a project of notebooks (statewalker/statewalker-root#1181): its folder gets a manifest
 // with the notebooks' builder (`org.statewalker.build-notebooks`), so its pages are built, seen in
-// the preview and deployed as any notebook's. It is still written from the files of the project
+// the preview as any notebook's. It is still written from the files of the project
 // around it. The builder's menu follows the contents page; that page, the reports and the pages no
 // longer in the contents are not built.
 

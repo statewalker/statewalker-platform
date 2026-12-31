@@ -4,16 +4,13 @@
 // instance; its server part is the package's `./server` entry (the host pairs the halves).
 
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
-import { Build, Builder, ProjectTemplate } from "@statewalker/fragment.build/api";
+import { Build, Builder } from "@statewalker/fragment.build/api";
 import { instanceStorage } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
-import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, type NotebooksServerApi, State } from "./api.js";
-import { notebooksHelp } from "./help.js";
 import { isMarkdown, pagePath } from "./names.js";
 import { pipeline } from "./notebooks.js";
 import type { server } from "./server.js";
-import { TEMPLATES } from "./templates.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
@@ -48,10 +45,6 @@ export default defineFragment({
         };
       },
     }),
-    ...TEMPLATES.map((template) =>
-      provide(ProjectTemplate, { level: "workspace", create: () => template }),
-    ),
-    provide(HelpSource, { level: "workspace", create: () => ({ help: () => notebooksHelp }) }),
     provide(Nature, {
       level: "workspace",
       facts: NATURE,

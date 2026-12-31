@@ -38,15 +38,5 @@
   "settings.notify.choices.off": "Aus",
   "menus.run.org.statewalker.build/build": "Projekt bauen",
   "menus.run.org.statewalker.build/rebuild": "Projekt neu bauen",
-  "menus.run.org.statewalker.build/clean": "Projekt bereinigen",
-  "new.title": "Neues Projekt",
-  "new.name": "Name",
-  "new.template": "Ausgehen von",
-  "new.ok": "Erstellen",
-  "new.cancel": "Abbrechen",
-  "error.not-a-name": "Kein Name: „{name}“",
-  "error.exists": "{uri} gibt es schon",
-  "error.no-storage": "Es gibt keinen Speicher für ein Projekt",
-  "error.no-template": "Keine Vorlage „{template}“. Es gibt: {templates}",
-  "menus.file.org.statewalker.build/new-project": "Neues Projekt…"
+  "menus.run.org.statewalker.build/clean": "Projekt bereinigen"
 }

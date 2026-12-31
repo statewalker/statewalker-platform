@@ -1,6 +1,6 @@
-// A wiki in the code studio, from its sources to its deployment (statewalker/statewalker-root#1184):
+// A wiki in the code studio, from its sources to its site (statewalker/statewalker-root#1184):
 // an agent starts it and says what is out of date, its pages have a chart of a table, an answer is
-// kept as a page, and what is deployed stays as it was when the project changes. On CellB on Node and workerd;
+// kept as a page, and a file that changes has its page written and built again. On CellB on Node and workerd;
 // `AGENTS_HOSTS=browser` runs it in the page, sees the chart drawn, at a desk and on a phone, and with
 // `SHOTS=<folder>` keeps what it saw. The model that writes follows the rules of the sites' tests.
 
@@ -9,7 +9,6 @@ import { servePageFiles } from "@statewalker/core.host/page";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { Send } from "@statewalker/fragment.assistant/api";
-import { Deploy, ListDeployments } from "@statewalker/fragment.deploy/api";
 import {
   AddPage,
   BuildSite,
@@ -77,7 +76,7 @@ async function until<T>(check: () => Promise<T | false | undefined>, what: strin
 }
 
 test.each(HOSTS)(
-  "%s: a wiki is started by an agent, built with its chart, added to and deployed",
+  "%s: a wiki is started by an agent, built with its chart, added to and kept up to date",
   async (host) => {
     await runOnHost(app, host, async (h: HostRun) => {
       if (h.page) await h.page.open(`runtime=${RT}`);
@@ -179,10 +178,7 @@ test.each(HOSTS)(
       );
       if (h.page) await seen(h.page.page, run);
 
-      // deployed, it stays as it is when a file changes, which the agent is told of
-      await run(Deploy, { project: SITE });
-      const { deployments } = await run(ListDeployments);
-      const [deployed] = deployments;
+      // a file changes: the agent has it written again, and the site is built from that
       await run(WriteFile, {
         uri: `${WORKS}/docs/contract.md`,
         text: "# Contract\n\nThe budget agreed is 1500 euros.\n",
@@ -193,12 +189,6 @@ test.each(HOSTS)(
         async () => (await read("About/build/budget.html")).includes("1500"),
         "built again",
       );
-      // what was deployed holds the page as it was
-      const live = await run(ReadFile, {
-        uri: `${deployed.uri.replace(/\/$/, "")}/build/budget.html`,
-      });
-      expect(live.text).toContain("1200 euros");
-      expect(live.text).not.toContain("1500");
     });
   },
   300_000,
