@@ -29,12 +29,18 @@ type Json = any;
 
 const files = await fragmentPackage(new URL("..", import.meta.url));
 
-/** A storage whose files named "broken…" stop in the middle of a read. */
+/** A storage whose files named "broken…" stop in the middle of a read, and whose "a/stuck…" don't
+ * move. */
 registerFilesBackend("test-breaking", () => {
   const kept = new MemFilesApi();
   return new Proxy(kept, {
     get(target, key) {
       const own = Reflect.get(target, key, target);
+      if (key === "move")
+        return async (from: string, to: string) => {
+          if (from.includes("a/stuck")) throw new Error("the connection was lost");
+          return target.move(from, to);
+        };
       if (key !== "read") return typeof own === "function" ? own.bind(target) : own;
       return (path: string, options?: object) => {
         const read = target.read(path, options);
@@ -155,4 +161,55 @@ test("a file nothing can show says so, and is never opened as text", async () =>
   const plain = (await run(OpenResource, { uri: "resource://notes/Makefile" })).surfaceId;
   await tab.until(() => tab.model(plain)?.text);
   expect(tab.model(plain).text).toBe("all: é\n");
+});
+
+test("moved with Replace, none of them replaces another one, and none is lost", async () => {
+  const { run, answer, names, text } = await runtime();
+  const at = (path: string) => `resource://notes/${path}`;
+  const put = async (files: Record<string, string>) => {
+    for (const [path, text] of Object.entries(files)) await run(WriteFile, { uri: at(path), text });
+  };
+  // two of one name
+  await put({ "a/x.md": "from a", "b/x.md": "from b", "c/x.md": "old" });
+  await run(MoveTo, { from: [at("a/x.md"), at("b/x.md")], to: at("c"), onClash: "replace" });
+  expect(await names(at("c"))).toEqual(["x copy.md", "x.md"]);
+  expect([await text(at("c/x.md")), await text(at("c/x%20copy.md"))]).toEqual(["from a", "from b"]);
+  // one of them twice, in two spellings; and a file with the folder it is in
+  await put({ "d/x.md": "from d", "d/y.md": "y", "e/x.md": "old", "e/y.md": "old" });
+  const twice = [at("d/x.md"), at("d/./x.md")];
+  expect(await run(MoveTo, { from: twice, to: at("e"), onClash: "replace" })).toEqual({
+    done: [at("e/x.md")],
+  });
+  expect(await text(at("e/x.md"))).toBe("from d");
+  await run(MoveTo, { from: [at("d"), at("d/y.md")], to: at("e"), onClash: "replace" });
+  expect([await text(at("e/d/y.md")), await text(at("e/y.md"))]).toEqual(["y", "old"]);
+  // a folder over the one it is in: not offered, and refused
+  await put({ "docs/docs/x.md": "inner", "docs/z.md": "outer" });
+  const over = run(MoveTo, { from: [at("docs/docs")], to: "resource://notes" });
+  expect((await answer("skip")).choices.map((c: Json) => c.id)).toEqual(["keep", "skip"]);
+  await over;
+  await expect(
+    run(MoveTo, { from: [at("docs/docs")], to: "resource://notes", onClash: "replace" }),
+  ).rejects.toThrow("Cannot move");
+  expect([await text(at("docs/docs/x.md")), await text(at("docs/z.md"))]).toEqual([
+    "inner",
+    "outer",
+  ]);
+});
+
+test("a move that fails puts back the file it was to replace", async () => {
+  const { run, names, text } = await runtime();
+  await run(Mount, { name: "far", backend: "test-breaking" });
+  await run(WriteFile, { uri: "resource://far/a/stuck.md", text: "new" });
+  await run(WriteFile, { uri: "resource://far/stuck.md", text: "old" });
+  await expect(
+    run(MoveTo, {
+      from: ["resource://far/a/stuck.md"],
+      to: "resource://far",
+      onClash: "replace",
+    }),
+  ).rejects.toThrow();
+  expect(await names("resource://far")).toEqual(["a", "stuck.md"]);
+  expect(await text("resource://far/stuck.md")).toBe("old");
+  expect(await text("resource://far/a/stuck.md")).toBe("new");
 });
