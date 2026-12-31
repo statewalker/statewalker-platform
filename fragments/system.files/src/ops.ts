@@ -417,6 +417,34 @@ async function replaceWithCopy(at: Ctx, { from, kind }: Entry, target: Located) 
   }
 }
 
+/** Throws the runtime's 403 when the caller may not write a place that something in the folder `from`
+ * would have in `target`: a rule may be about a path where there is nothing yet. */
+async function assertPlaces(at: Ctx, from: Located, target: Located) {
+  const { caller } = at;
+  if (!caller) return;
+  const access = at.workspace.require(Access);
+  const paths: string[] = [];
+  try {
+    for await (const { path } of walk(from.files, from.path)) paths.push(path);
+  } catch (e) {
+    if (said(e)) throw e;
+    console.error(`${from.uri} cannot be read:`, e);
+    throw new Refusal(
+      "cannot-copy",
+      { from: from.uri, to: target.uri },
+      "Cannot copy {from} to {to}",
+    );
+  }
+  for (const path of paths) {
+    const inside = path.slice(from.path.length).split("/").filter(Boolean);
+    access.assert(
+      inside.reduce((folder, name) => childUri(folder, name), target.uri),
+      "write",
+      { caller },
+    );
+  }
+}
+
 /** Names that a storage may take for one: some tell no upper case nor accents' forms apart. */
 const nameKey = (name: string) => plainUri(name).normalize("NFC").toLowerCase();
 
@@ -452,6 +480,7 @@ async function put(
           { from: from.uri, to: target.uri },
           "Cannot copy {from} to {to}",
         );
+  if (kind === "directory") await assertPlaces(at, from, target);
   if (moves && sameProject) {
     if (replace) await replaceByMove(at, from, target);
     else if (!(await from.files.move(from.path, target.path))) throw cannotMove(from, target);

@@ -236,7 +236,7 @@ registerFilesBackend("test-no-case", () => {
 });
 
 /** An owner and their agent, who may write what `writes` says and only read the rest. */
-async function agentOf(writes: string[]) {
+async function agentOf(writes: string[], reads: string[] = []) {
   moves = undefined;
   const h = await testRuntime({ mounts: [{ name: "far", files: { backend: "test-no-case" } }] });
   const alice = await h.h.login("alice");
@@ -247,6 +247,7 @@ async function agentOf(writes: string[]) {
     await h.api("setRules", [
       { path: "resource://far", mode: "read", agent: true },
       ...writes.map((path) => ({ path: at(path), mode: "write", agent: true })),
+      ...reads.map((path) => ({ path: at(path), mode: "read", agent: true })),
     ]);
   };
   const text = async (path: string) => (await run(ReadFile, { uri: at(path) })).text;
@@ -302,4 +303,20 @@ test("a move that stops in the middle loses neither the new files nor the old", 
   expect(await names()).toEqual(["docs", "docs copy", "in"]);
   expect([await text("docs/a.md"), await text("docs/b.md")]).toEqual(["new a", "new b"]);
   expect(await text("docs%20copy/a.md")).toBe("old a");
+});
+
+test("a folder brings nothing to a place the caller may not write", async () => {
+  for (const command of [MoveTo, CopyTo])
+    for (const there of [{}, { "docs/a.md": "old" }] as Record<string, string>[]) {
+      const { run, agent, at, put, text, names } = await agentOf(
+        ["docs", "in"],
+        ["docs/my locked"],
+      );
+      await put({ "in/docs/a.md": "new", "in/docs/my%20locked/x.md": "new", ...there });
+      await expect(
+        run(command, { from: [at("in/docs")], to: at(""), onClash: "replace" }, agent),
+      ).rejects.toThrow("may not write");
+      expect(await names()).toEqual("docs/a.md" in there ? ["docs", "in"] : ["in"]);
+      expect(await text("in/docs/my%20locked/x.md")).toBe("new");
+    }
 });
