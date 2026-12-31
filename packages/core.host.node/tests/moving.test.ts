@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  arrivals,
   decodeMove,
   departures,
   encodeMove,
@@ -15,6 +16,7 @@ import {
 } from "@statewalker/core.host/moving";
 import { flowsFragment, flowsTokens } from "@statewalker/core.host/testing";
 import { type Application, newCatalog } from "@statewalker/core.sdk";
+import { asAgent, forRuntime } from "@statewalker/core.sdk/access/tokens";
 import { afterEach, expect, test, vi } from "vitest";
 import { localHost } from "../src/index.js";
 
@@ -452,4 +454,242 @@ test("what was deleted while the application was away does not come back", async
   expect(await ends.move(ends.request)).toMatchObject({ ok: true });
   await server.api("runtime", ID, "install", FLOWS);
   expect(await run(server, Counts, { id: "j" })).toEqual({ one: 0, two: 0 });
+});
+
+/** Asks `server` for a step of a move of alice's application, by hand. */
+const ask = async (server: Host, token: string, step: string, moveId = "last", body?: BodyInit) => {
+  const res = await server.fetch(
+    new Request(`${THERE}/moves/${encodeURIComponent(ID)}/${moveId}/${step}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      ...(body ? { body } : {}),
+    }),
+  );
+  return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
+};
+/** What a host's objects are asked through, with `changed` steps of CellB's. */
+async function withMoves(h: Host, changed: Record<string, unknown>) {
+  const its = await h.moving();
+  const moves = new Proxy(its.moves, {
+    get(real, name) {
+      const f = changed[String(name)] ?? Reflect.get(real, name);
+      return typeof f === "function" ? f.bind(real) : f;
+    },
+  });
+  return { ...its, moves };
+}
+
+test("an agent, and a token good for another application, move nothing", async () => {
+  const [tab, server] = [host(), host()];
+  await create(server);
+  const alice = await server.login("alice");
+  const others = [asAgent(alice, "bot"), await forRuntime(alice, "alice/two")];
+  const send = JSON.stringify({ to: "Firefox" });
+  for (const token of others)
+    expect((await ask(server, token, "send", "m1", send)).status).toBe(403);
+  const ends = await between(tab, server);
+  await ends.take(ends.request);
+  const { moveId } = (await ends.log.get(ID)) ?? {};
+  for (const token of others) {
+    expect((await ask(server, token, "take-back")).status).toBe(404);
+    expect((await ask(server, token, "hand-over", moveId)).status).toBe(404);
+    expect((await ask(server, token, "cancel", moveId)).status).toBe(403);
+    expect((await ask(server, token, "open", moveId)).status).toBe(403);
+    expect(new TextDecoder().decode((await ask(server, token, "state")).bytes)).toBe(
+      '{"value":null}',
+    );
+    // nor bring it back
+    expect(await ends.move({ ...ends.request, theirToken: token })).toMatchObject({
+      ok: false,
+      reasons: [{ kind: "permission" }],
+    });
+  }
+  expect(await lives(server)).toBe(false);
+  expect(await lives(tab)).toBe(true);
+  expect((await ask(server, alice, "take-back")).status).toBe(200);
+});
+
+test("a token revoked on the application moves nothing while it is away", async () => {
+  const [tab, server] = [host(), host()];
+  await create(server);
+  const lost = await server.login("alice");
+  await server.api("runtime", ID, "revoke", lost);
+  const ends = await between(tab, server);
+  expect(await ends.take(ends.request)).toMatchObject({ ok: true });
+  expect((await ask(server, lost, "take-back")).status).toBe(401);
+  expect((await ask(server, ends.theirToken, "take-back")).status).toBe(200);
+});
+
+test("a database whose index says otherwise than its table is refused", async () => {
+  const [from, to] = [host(), host()];
+  await create(from);
+  const ends = await between(from, to, async (r, send) => {
+    if (stepOf(r) !== "receive") return send();
+    const sent = decodeMove(new Uint8Array(await r.arrayBuffer()));
+    const f = sent.moved.objects.find((o) => o.cellKey.startsWith("AppRuntimeDO/"))?.files[0];
+    if (!f) throw new Error("no database");
+    const file = join(mkdtempSync(join(tmpdir(), "sw-forge-")), "db.sqlite");
+    writeFileSync(file, f.bytes);
+    const db = new DatabaseSync(file, { defensive: false } as object);
+    // the key's index is hidden while a row is written, then shown again
+    db.exec(`PRAGMA writable_schema = ON;
+      CREATE TABLE was AS SELECT * FROM sqlite_master WHERE name = 'sqlite_autoindex_kv_1';
+      UPDATE sqlite_master SET type = 'table', name = 'x', tbl_name = 'x', sql = 'CREATE TABLE x (k PRIMARY KEY, rid) WITHOUT ROWID' WHERE name = 'sqlite_autoindex_kv_1'`);
+    db.close();
+    const more = new DatabaseSync(file, { defensive: false } as object);
+    more.exec("DELETE FROM x WHERE k = 'config'");
+    more.exec(`PRAGMA writable_schema = ON;
+      UPDATE sqlite_master SET type = 'index', name = 'sqlite_autoindex_kv_1', tbl_name = 'kv', sql = NULL WHERE name = 'x';
+      DROP TABLE was`);
+    more.close();
+    const seen = new DatabaseSync(file);
+    // a scan sees what the key does not
+    expect(seen.prepare("SELECT v FROM kv WHERE k = 'config'").all()).toEqual([]);
+    expect(seen.prepare("SELECT v FROM kv WHERE +k = 'config'").all()).toHaveLength(1);
+    seen.close();
+    f.bytes = new Uint8Array(readFileSync(file));
+    f.sha256 = createHash("sha256").update(f.bytes).digest("hex");
+    return to.fetch(
+      new Request(r.url, { method: "POST", headers: r.headers, body: encodeMove(sent) }),
+    );
+  });
+  await expect(ends.move(ends.request)).rejects.toThrow("damaged");
+  expect(await lives(from)).toBe(true);
+});
+
+test("a move cancelled while the server still stops its application is undone", async () => {
+  const [tab, server] = [host(), host()];
+  await create(server);
+  const token = await server.login("alice");
+  const send = JSON.stringify({ to: "Firefox" });
+  const [sent, cancel] = await Promise.all([
+    ask(server, token, "send", "m1", send),
+    new Promise((next) => setTimeout(next, 5)).then(() => ask(server, token, "cancel", "m1")),
+  ]);
+  expect([sent.status, cancel.status]).toEqual([200, 200]);
+  expect(await lives(server)).toBe(true);
+  expect(await listed(server)).toEqual([ID]);
+  // and one that comes after its cancel
+  expect((await ask(server, token, "send", "m1", send)).status).toBe(409);
+  expect(await lives(server)).toBe(true);
+  const ends = await between(tab, server);
+  expect(await ends.take(ends.request)).toMatchObject({ ok: true });
+});
+
+test("a move received after it was cancelled comes to nothing", async () => {
+  const [from, to] = [host(), host()];
+  await create(from);
+  let late: (() => Promise<Response>) | undefined;
+  const ends = await between(from, to, async (r, send) => {
+    if (stepOf(r) !== "receive" || late) return send();
+    const kept = r.clone();
+    late = () => to.fetch(kept);
+    throw new TypeError("connection lost");
+  });
+  await expect(ends.move(ends.request)).rejects.toThrow("connection lost");
+  expect((await late?.())?.status).toBe(409);
+  expect(await ends.move(ends.request)).toMatchObject({ ok: true });
+});
+
+test("the server takes its application back while it is on its way home: the tab keeps its own", async () => {
+  const [tab, server] = [host(), host()];
+  await create(server);
+  let down = false;
+  const ends = await between(tab, server, async (r, send) => {
+    if (down && stepOf(r) === "open") throw new TypeError("connection lost");
+    return send();
+  });
+  await ends.take(ends.request);
+  await run(tab, Start, { id: "j", nap: "1 hour" });
+  down = true;
+  await expect(ends.move(ends.request)).rejects.toThrow("connection lost");
+  expect(await said(server, "take-back")).toMatchObject({ status: 200 });
+  expect(await run(server, Counts, { id: "j" })).toEqual({ one: 0, two: 0 });
+  down = false;
+  await expect(ends.resume(ID, ends.theirToken)).rejects.toThrow("given up");
+  expect(await ends.state(ID)).toMatchObject({ state: "here" });
+  expect(await lives(tab)).toBe(true);
+  expect(await listed(tab)).toEqual([ID]);
+  await vi.waitFor(async () =>
+    expect(await run(tab, Counts, { id: "j" })).toEqual({ one: 1, two: 0 }),
+  );
+});
+
+test("an application on loan is home though the answer was lost, whoever may bring others", async () => {
+  const [tab, server] = [host(), host({ AUTH_ARRIVALS: "" })];
+  await create(server);
+  let lost = false;
+  const ends = await between(tab, server, async (r, send) => {
+    const res = await send();
+    if (lost && stepOf(r) === "open") throw new TypeError("connection lost");
+    return res;
+  });
+  await ends.take(ends.request);
+  lost = true;
+  await expect(ends.move(ends.request)).rejects.toThrow("connection lost");
+  lost = false;
+  expect(await ends.resume(ID, ends.theirToken)).toMatchObject({ state: "gone" });
+  expect(await lives(server)).toBe(true);
+});
+
+test("a repeated last step changes nothing once the application left again", async () => {
+  const [one, two, server] = [host(), host(), host()];
+  await create(one);
+  let lost = true;
+  const first = await between(one, server, async (r, send) => {
+    const res = await send();
+    if (lost && stepOf(r) === "open") throw new TypeError("connection lost");
+    return res;
+  });
+  await expect(first.move(first.request)).rejects.toThrow("connection lost");
+  const second = await between(two, server);
+  expect(await second.take(second.request)).toMatchObject({ ok: true });
+  lost = false;
+  expect(await first.resume(ID, first.theirToken)).toMatchObject({ state: "gone" });
+  expect(await said(server, "state")).toMatchObject({ value: { state: "gone" } });
+  expect(await lives(two)).toBe(true);
+});
+
+test("asking where the application is while it moves does not undo the move", async () => {
+  const [from, to] = [host(), host()];
+  await create(from);
+  const seen: unknown[] = [];
+  const ends = await between(from, to, async (_r, send) => {
+    seen.push(await ends.state(ID));
+    await expect(ends.move(ends.request)).rejects.toThrow("moving already");
+    return send();
+  });
+  expect(await ends.move(ends.request)).toMatchObject({ ok: true, note: { state: "gone" } });
+  expect(new Set(seen)).toEqual(new Set([undefined]));
+  expect(await lives(to)).toBe(true);
+  expect(await lives(from)).toBe(false);
+});
+
+test("an application that can't go on after a failed send is put right later", async () => {
+  const server = host();
+  await create(server);
+  const token = await server.login("alice");
+  let broken = true;
+  const its = await withMoves(server, {
+    async stop(this: { stop(...a: unknown[]): Promise<unknown> }, ...args: unknown[]) {
+      await this.stop(...args);
+      throw new Error("disk full");
+    },
+    async cancel(this: { cancel(id: string): Promise<unknown> }, id: string) {
+      if (broken) throw new Error("disk full");
+      return this.cancel(id);
+    },
+  });
+  const log = memoryLog();
+  const ends = arrivals(its, log, { claimMs: 50 });
+  const asked = new Request(`${THERE}/moves/${encodeURIComponent(ID)}/m1/send`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: JSON.stringify({ to: "Firefox" }),
+  });
+  expect((await ends.answer(asked))?.status).toBe(500);
+  expect(await log.get(ID)).toMatchObject({ state: "leaving" });
+  broken = false;
+  await vi.waitFor(async () => expect(await lives(server)).toBe(true));
+  expect(await log.get(ID)).toBeUndefined();
 });

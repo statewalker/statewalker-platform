@@ -14,7 +14,8 @@
 //   open ──────────────────────────────────────►  active: jobs and alarms go on
 //
 // Every step may be repeated with the same move id. Before the hand-over the source undoes the move
-// alone; after it, it repeats `open` until it is answered.
+// alone; after it, it repeats `open` until it is answered: opened, or given up there (410), and then
+// the source opens its own copy again.
 //
 // Nobody can call a tab, so it is the tab that takes an application from a server, too, and the
 // server only answers:

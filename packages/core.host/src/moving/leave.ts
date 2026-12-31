@@ -13,6 +13,7 @@ import {
   type MovingHost,
   movePath,
   now,
+  oneByOne,
   ownWorker,
   partsOf,
   restore,
@@ -82,12 +83,25 @@ export function departures(
       () => false,
     );
 
-  /** `move`'s last step, repeated until it is answered: whoever calls tries again later. */
+  /** `move`'s last step, repeated until it is answered: whoever calls tries again later. The server
+   * may have given the move up (it took back the application it had lent): this copy is then the
+   * only one of what was done here, and goes on. */
   const opened = async (note: MoveNote, theirToken: string): Promise<MoveNote> => {
-    await step({ ...note, theirToken }, "open");
+    try {
+      await step({ ...note, theirToken }, "open");
+    } catch (e) {
+      if (e instanceof MoveRefused && e.status === 410) await tookBack(note);
+      throw e;
+    }
     const { before: _, ...gone } = { ...note, state: "gone" as const, at: now() };
     await log.put(gone);
     return gone;
+  };
+
+  const tookBack = async (note: MoveNote) => {
+    await host.moves.takeBack(note.moveId);
+    await host.object("runtime", note.runtime).call("arrived", []);
+    await restore(log, note);
   };
 
   /** `take`'s last steps, repeated until they are answered. The server's word on the hand-over
@@ -119,6 +133,20 @@ export function departures(
     return no.length ? { ok: false as const, reasons: no } : undefined;
   };
   const here = (d: MoveRequest) => ownWorker(host, d.token);
+
+  /** The steps about one application, one after the other; and those that move now, which
+   * whoever asks meanwhile must not take for left half way. */
+  const inTurn = oneByOne();
+  const underWay = new Set<string>();
+  const alone = async <T>(runtime: string, work: () => Promise<T>): Promise<T> => {
+    if (underWay.has(runtime)) throw new MoveRefused(409, "The application is moving already");
+    underWay.add(runtime);
+    try {
+      return await inTurn(runtime, work);
+    } finally {
+      underWay.delete(runtime);
+    }
+  };
 
   const ends = {
     /** What the server says of this application, before anything is stopped. */
@@ -235,7 +263,8 @@ export function departures(
         case "leaving":
         case "opening":
           if (cellb === "handed-over") return { ...note, state: "opening" };
-          await ends.undo(note);
+          if (cellb === "taken-back") await tookBack(note);
+          else await ends.undo(note);
           return note.before;
         default:
           return note;
@@ -255,5 +284,19 @@ export function departures(
       for (const { runtime } of await log.list()) await ends.state(runtime);
     },
   };
-  return ends;
+  return {
+    ask: ends.ask,
+    askHere: ends.askHere,
+    recover: ends.recover,
+    move: (d: MoveRequest) => alone(d.runtime, () => ends.move(d)),
+    take: (d: MoveRequest) => alone(d.runtime, () => ends.take(d)),
+    /** While it moves, where it was before. */
+    state: async (runtime: string): Promise<MoveNote | undefined> => {
+      if (!underWay.has(runtime)) return inTurn(runtime, () => ends.state(runtime));
+      const note = await log.get(runtime);
+      return note?.state === "gone" || note?.state === "here" ? note : note?.before;
+    },
+    resume: (runtime: string, theirToken: string) =>
+      inTurn(runtime, () => ends.resume(runtime, theirToken)),
+  };
 }

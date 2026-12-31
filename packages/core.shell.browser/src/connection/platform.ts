@@ -51,14 +51,15 @@ export function configurePage(defaults: { base: URL; runtime: string; applicatio
 }
 
 /** In a tab, an application this browser has none of yet starts under the name its person has on
- * the server of this address: only so can it move there (moving.ts). */
-export async function nameOwnRuntime(): Promise<void> {
+ * the server of this address: only so can it move there (moving.ts). `moved`: whether the one at the
+ * page's own address left this browser, or is leaving: it is this page's still. */
+export async function nameOwnRuntime(moved: () => Promise<boolean>): Promise<void> {
   if (HOST !== "browser" || params.get("runtime")) return;
   const name = await browserPerson.get().then(
     (kept) => kept?.name,
     () => undefined, // this browser keeps nothing
   );
-  if (!name || RUNTIME.startsWith(`${name}/`)) return;
+  if (!name || RUNTIME.startsWith(`${name}/`) || (await moved())) return;
   const there = await rt("describe").then(
     () => true,
     () => false,

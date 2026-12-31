@@ -51,23 +51,48 @@ const storageOf = (p: Part) =>
 async function stored(host: MovingHost, o: MovedObject): Promise<StoredDatabase[]> {
   const out: StoredDatabase[] = [];
   for (const f of o.files)
-    if (f.name.endsWith(".sqlite") && f.bytes.byteLength) out.push(await host.read(f.bytes));
+    if (f.name.endsWith(".sqlite") && f.bytes.byteLength) {
+      const db = await host.read(f.bytes);
+      out.push(db);
+      // an index that says otherwise than its table: the object would read what no check here saw
+      if (!sound(db)) {
+        for (const d of out) d.close();
+        throw refuse("a database of it is damaged");
+      }
+    }
   return out;
 }
+function sound(db: StoredDatabase): boolean {
+  try {
+    const said = db.rows("PRAGMA integrity_check");
+    return said.length === 1 && said[0]?.integrity_check === "ok";
+  } catch {
+    return false;
+  }
+}
+/** A table as the platform makes its own: plain columns, and nothing that computes, compares or
+ * stores otherwise. */
+const COLUMN = String.raw`"?\w+"? (?:text|integer|real|blob)(?: not null)?(?: primary key)?(?: default 0)?`;
+const PLAIN = new RegExp(
+  String.raw`^create table (?:if not exists )?"?\w+"? ?\( ?${COLUMN}(?: ?, ?(?:${COLUMN}|primary key ?\([\w, ]+\)))* ?\)(?: without rowid)?$`,
+);
 /** Whether `db` has `table`: a plain one, that answers here what it will answer to the object.
- * Refused: a view in its place, keys that compare otherwise, and a trigger that could write to it
- * once it was checked. */
+ * Refused: a view or a virtual table in its place, keys that compare otherwise, and a trigger that
+ * could write to it once it was checked. */
 function has(db: StoredDatabase, table: string): boolean {
   const name = table.toLowerCase();
-  const [found] = db.rows(
+  const found = db.rows(
     `SELECT type, lower(sql) AS sql FROM sqlite_master WHERE type IN ('table', 'view') AND lower(name) = '${name}'`,
   );
   const triggers = db.rows(
     `SELECT 1 AS yes FROM sqlite_master WHERE type = 'trigger' AND instr(lower(sql), '${name}') > 0`,
   );
-  const plain = found?.type === "table" && !/collate|generated|\bas\b/.test(String(found.sql));
-  if (triggers.length || (found && !plain)) throw refuse(`its table ${table} is not one of ours`);
-  return !!found;
+  const plain = found.every(
+    ({ type, sql }) => type === "table" && PLAIN.test(String(sql).replace(/\s+/g, " ")),
+  );
+  if (triggers.length || found.length > 1 || !plain)
+    throw refuse(`its table ${table} is not one of ours`);
+  return !!found.length;
 }
 /** Every row, a key given twice too: which one the object would read is not ours to guess. */
 const kvOf = (db: StoredDatabase): [string, unknown][] =>

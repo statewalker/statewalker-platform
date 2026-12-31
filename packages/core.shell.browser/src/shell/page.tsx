@@ -1934,6 +1934,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   if (await offline.renewed()) return new Promise<void>(() => {});
   await signedIn();
   if (moving.here) {
+    // before its moves are asked for: they go by its name
+    await nameOwnRuntime(async () => !!(await moving.state()));
     // the application may have left this tab: never made anew here
     let went = await moving.state();
     const half = went?.state;
@@ -1943,7 +1945,6 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     if (half === "taking" && !went) throw new Moved({ to: location.origin, state: "gone" });
     if (went && went.state !== "here") throw new Moved(went);
     void offline.keep();
-    await nameOwnRuntime();
   }
   if (!(await needsNoLogin())) onSignedOut(() => location.reload());
   const described = await openRuntime(

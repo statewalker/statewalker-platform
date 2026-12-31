@@ -26,6 +26,8 @@ export interface MovedObjects {
 interface MoveRecord {
   direction: "out" | "in";
   state: string;
+  /** When it came to this state, as an ISO date. */
+  at: string;
   /** The objects, by their keys. */
   objects: string[];
   /** What the objects were sent as coming from (`MovedObjects.from`). */
@@ -162,6 +164,10 @@ export interface MoveNote {
   from?: { place: string; at: string };
   /** The note to come back to when this move comes to nothing. */
   before?: MoveNote;
+  /** The tokens revoked on the application when it left: it can't be asked while it is away. */
+  revoked?: string[];
+  /** The move that is bringing it back, received and not yet opened. */
+  coming?: string;
 }
 
 /** Where a host keeps its notes: one per runtime. */
@@ -184,6 +190,21 @@ export function memoryLog(): MoveLog {
 }
 
 export const now = () => new Date().toISOString();
+
+/** Runs what is asked about one runtime one after the other. */
+export function oneByOne() {
+  const last = new Map<string, Promise<unknown>>();
+  return <T>(runtime: string, work: () => Promise<T>): Promise<T> => {
+    const run = (last.get(runtime) ?? Promise.resolve()).then(work);
+    const end: Promise<unknown> = run
+      .catch(() => {})
+      .then(() => {
+        if (last.get(runtime) === end) last.delete(runtime);
+      });
+    last.set(runtime, end);
+    return run;
+  };
+}
 
 /** The note is what it was before `note`'s move, which came to nothing. */
 export const restore = (log: MoveLog, note: MoveNote) =>

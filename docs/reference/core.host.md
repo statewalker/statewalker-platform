@@ -137,18 +137,18 @@ Nobody can call a browser tab, so the tab's end, `departures(host, log)`, does e
 | `ask`, `askHere` | What the server answers to `canTake`, and what this tab does |
 | `move` | Stops the application's objects, sends them, hands them over, and has them opened on the server. Refused, or failed before the hand-over, the application goes on here |
 | `take` | Has the server stop the application's objects and send them, then hand them over, and opens them here. Refused, or failed before the hand-over, the application goes on there |
-| `state` | Where the application is, if it ever moved. A move that stopped before the hand-over is undone |
-| `resume` | Finishes a move whose last step was not answered |
+| `state` | Where the application is, if it ever moved. A move that an earlier worker left before the hand-over is undone; while one runs, the application is where it was |
+| `resume` | Finishes a move whose last step was not answered. When the server gave the move up meanwhile (it took back what it had lent), the application goes on here |
 | `recover` | Puts right what a closed tab left half way, before anything runs |
 
-`arrivals(host, log)` is the server's end. Its `answer` serves `POST /moves/<runtime>/<move id>/<step>` with the person's token, and its `recover` puts right what a stop of the server left half way. Each step can be asked again:
+`arrivals(host, log)` is the server's end. Its `answer` serves `POST /moves/<runtime>/<move id>/<step>` with the person's token, and its `recover` puts right what a stop of the server left half way. Only an owner of the application's address may ask, with a token good for it: never an agent, nor a token revoked on the application before it left. The steps about one application run one at a time, and each can be asked again. A step that arrives after its move was cancelled is refused:
 
 | Step | What it does |
 | --- | --- |
 | `receive`, `open`, `cancel` | An application that comes: checked and stored, then opened, or forgotten |
 | `send`, `hand-over` | An application that a browser takes: stopped and sent to its owner, then given up. Not claimed within two minutes, it goes on here |
 | `state` | Who has it, where and since when, for its owner and for who took it |
-| `take-back` | Opens the copy the server kept. What the browser did since then stays in that browser |
+| `take-back` | Opens the copy the server kept, also when the application was on its way back and never opened. What the browser did since then stays in that browser |
 
 An application that a browser took is on loan: it may come back whatever `AUTH_ARRIVALS` says. The server refuses it once it took its copy back, as the two went separate ways.
 
@@ -156,7 +156,7 @@ The page of an application that runs in a tab is kept in the browser with its bu
 
 The `log` keeps one note per application, written before each step: `moveLog` of `core.host.node` in a file of the data directory, that of `core.host.browser` in IndexedDB, `memoryLog` for a test.
 
-The server believes nothing the received databases say of themselves: every object must have the id this host gives to a part of that runtime, and name that runtime and that owner, or the move is refused.
+The server believes nothing the received databases say of themselves: every object must have the id this host gives to a part of that runtime, and name that runtime and that owner, or the move is refused. So is a database that SQLite finds damaged, such as one whose index says otherwise than its table, and one whose platform tables are not as the platform makes them.
 
 A step of a workflow that was running when the move began runs again on the other side, as after a crash. The person's profile (their name, settings and keys) stays on each host.
 

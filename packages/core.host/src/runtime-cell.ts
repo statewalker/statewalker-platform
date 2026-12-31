@@ -2809,8 +2809,8 @@ export class RuntimeCell {
   }
 
   /** This runtime came here from another host (moving.ts): it joins this host's lists, and its
-   * archives are in use here. Repeated, it does the same again. */
-  async arrived(): Promise<void> {
+   * archives are in use here. Repeated, it does the same again. Answers its owner. */
+  async arrived(): Promise<string> {
     for (const flag of ["indexed", "addressed"]) this.kv.delete(flag);
     this.#indexChecked = false;
     await this.#backfillIndex();
@@ -2821,6 +2821,34 @@ export class RuntimeCell {
         await this.#store()
           ?.call("use", [owner, id, fragment, archive])
           .catch(() => {}); // an earlier version, which only a downgrade needs
+    return owner;
+  }
+
+  /** Who asks for a step of the move of runtime `name` of `owner`, by their token (moving.ts): an
+   * owner of its address, never an agent. Asked of `arrivalsOf` the address, as the application may
+   * be closed or not here; `revoked`: what it had revoked. */
+  mover(
+    token: string,
+    name: string,
+    owner: string,
+    revoked: string[] = [],
+  ): { user: string } | { status: number; error: string } {
+    try {
+      if (
+        revoked.length &&
+        verifyToken(token, this.#env.AUTH_PUBLIC_KEY).isRevoked(new Set(revoked))
+      )
+        throw new AuthError(401, "The token was revoked");
+      return { user: this.#mover(token, name, "move", owner).user };
+    } catch (e) {
+      if (e instanceof AuthError) return { status: e.status, error: e.message };
+      throw e;
+    }
+  }
+
+  /** The ids of the tokens revoked here. */
+  revocations(): string[] {
+    return this.kv.get<RuntimeConfig>("config")?.revoked ?? [];
   }
 
   /** Whether this host can take the app runtime that `parts` describes, or every reason why not.
@@ -2999,6 +3027,8 @@ export class RuntimeCell {
       ...(extra.peer ? { peer: extra.peer } : {}),
     };
     try {
+      // what is kept here is of the application at this address, or nobody reaches it
+      if (config && config.id !== name) throw new AuthError(403, `${name} is not kept here`);
       const who = authorized(token, this.#env.AUTH_PUBLIC_KEY, {
         runtime: name,
         owner: extra.owner ?? config?.owner ?? "",
@@ -3050,6 +3080,14 @@ export class RuntimeCell {
     return who;
   }
 
+  /** The same, of one who moves an application: an agent administers none. */
+  #mover(token: string, name: string, method: string, owner: string, peer?: string) {
+    const who = this.#newcomer(token, name, method, owner, peer);
+    if (who.agent !== undefined)
+      throw new AuthError(403, `An agent may not ${method} on ${name}`, who.user);
+    return who;
+  }
+
   /** The public API's one entry (./edge): authorizes `method` for the token's user,
    * then runs it. A refusal is a reply, not an error: it keeps its status over RPC. */
   async entry(
@@ -3071,7 +3109,7 @@ export class RuntimeCell {
         if (!parts) throw new BadRequest("canTake: needs what `parts` answered on the other host");
         if (parts.id !== name) throw new BadRequest(`canTake: the id is "${name}"`);
         try {
-          who = this.#newcomer(token, name, method, parts.owner, peer);
+          who = this.#mover(token, name, method, parts.owner, peer);
           const lent = () => this.#env.PROFILE.getByName(parts.owner).call("isLent", [name]);
           if (!takesFrom(this.#env.AUTH_ARRIVALS, who.user) && !(await lent()))
             throw new AuthError(403, "This host takes no applications from you", who.user);

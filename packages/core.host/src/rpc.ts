@@ -71,6 +71,8 @@ export const METHODS = {
       "leave",
       "adopt",
       "arrived",
+      "mover",
+      "revocations",
     ],
     debug: [
       "call",
