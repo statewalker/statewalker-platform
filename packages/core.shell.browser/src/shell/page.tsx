@@ -1046,11 +1046,10 @@ function Dock({
     }
     const panel = wanted ? api.getPanel(wanted) : undefined;
     if (panel === undefined) return;
+    // asked for: its side opens, though it is the one last worked in there
+    pageSides.reveal(panel.group.id);
     if (api.activePanel === panel) pageTabs.inFront(panel.id);
-    else {
-      pageSides.reveal(panel.group.id);
-      panel.api.setActive();
-    }
+    else panel.api.setActive();
     const keys = api.getPanel(pageTabs.keysTo(panel.id) ?? "");
     // a pane the file covers after all has no keys to take
     if (!keys || (keys !== panel && keys.group === panel.group)) return;

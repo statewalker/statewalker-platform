@@ -39,6 +39,7 @@ const ReportSchema = s.object({
     description:
       "outdated: its documents have changed since; unknown: its collection can't be read now",
   }),
+  table: s.boolean({ description: "Whether it is a table: the one worth a workbook" }),
 });
 export type Report = Infer<typeof ReportSchema>;
 
@@ -132,6 +133,37 @@ export const RemakeReport = command("again", {
   errors: {
     "not-a-report": s.object({ report: s.string() }, { description: "{report} is no report" }),
     ...notStarted,
+  },
+});
+
+/** The Office formats a report is saved as, by the ending of the file's name. */
+export const FORMATS = ["docx", "xlsx", "pptx"] as const;
+export type Format = (typeof FORMATS)[number];
+
+/** Saves a report as a Word document, an Excel workbook or a presentation beside its page. */
+export const SaveReportAs = command("save-as", {
+  title: "Save a Report as an Office File",
+  description:
+    "Saves a report as a Word document (docx), an Excel workbook (xlsx: its tables) or a PowerPoint presentation (pptx: a slide for each heading) beside its page. It overwrites no file.",
+  categories: ["Reports"],
+  tags: ["reports.manage"],
+  keywords: ["export", "word", "excel", "powerpoint", "slides", "docx", "xlsx", "pptx"],
+  expose: ["agent", "mcp"],
+  input: {
+    report: s.string({ description: "The report: its page's URI" }),
+    format: s.enum(FORMATS, { description: "The ending of the file made" }),
+  },
+  output: s.object({
+    uri: s.string({ description: "The file made" }),
+    left: s.optional(s.array(s.string(), { description: "What the file does not hold" })),
+  }),
+  errors: {
+    "not-a-report": s.object({ report: s.string() }, { description: "{report} is no report" }),
+    "no-format": s.object(
+      { format: s.string() },
+      { description: "Nothing here makes .{format} files" },
+    ),
+    "not-for-all": NotForAll,
   },
 });
 

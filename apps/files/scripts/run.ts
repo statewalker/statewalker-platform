@@ -180,7 +180,6 @@ else if (command === "screenshots") {
         await call(page, "system.files/open", { uri: `${site}/src/main.ts` });
         await call(page, "org.statewalker.git/show", { project: site, panel: true });
         await page.locator(".cm-change").first().waitFor();
-        await page.locator('[data-sign="M"]').first().waitFor();
       },
     },
     // a version of a folder under git open beside it (statewalker-platform#831)
@@ -227,7 +226,7 @@ else if (command === "screenshots") {
           .getByRole("menuitem", { name: "ملف" })
           .click();
         await page.getByRole("menuitem", { name: "جديد" }).click();
-        await page.getByRole("menuitem", { name: "New File…" }).click();
+        await page.getByRole("menuitem", { name: "New File…" }).press("Enter");
         await page.getByRole("dialog").waitFor();
       },
     },

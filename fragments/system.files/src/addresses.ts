@@ -20,6 +20,17 @@ export function splitHref(href: string): [address: string, rest: string] {
   return at < 0 ? [href, ""] : [href.slice(0, at), href.slice(at)];
 }
 
+/** The section a link names after its `#` ("plan.md#the-budget"), by its key. */
+export function sectionIn(href: string): string | undefined {
+  const at = href.indexOf("#");
+  const key = at < 0 ? "" : href.slice(at + 1);
+  try {
+    return decodeURIComponent(key) || undefined;
+  } catch {
+    return key;
+  }
+}
+
 /** The path an address in the file `from` leads to, in the project whose address is `root`
  * ("resource://notes"); undefined when it leaves the project (the web),
  * or stays in the file (`#part`). */

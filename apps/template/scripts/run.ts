@@ -22,6 +22,10 @@ import { templateScenario } from "./scenario.ts";
 /** The Jobs list, not the job in the Hello view's slot. */
 const jobsList = (page: Page) => page.locator('[data-panel^="jobs-"], [data-drawer]');
 
+/** The Jobs list's icon in the page's bar. */
+const jobsIcon = (page: Page) =>
+  page.locator("[data-rail]").and(page.getByRole("button", { name: "Jobs", exact: true }));
+
 /** Greets Grace later from the Hello view, which shows the job in its slot; the Jobs list shows it
  * too (on a phone, in the drawer of its side). */
 async function greetLater(page: Page, phone = false) {
@@ -29,6 +33,7 @@ async function greetLater(page: Page, phone = false) {
   await page.getByRole("button", { name: "Greet later" }).click();
   await page.locator('[data-view-slot="job"]').getByText("Greet Grace").first().waitFor();
   if (phone) await page.getByRole("navigation").last().getByRole("button").last().click();
+  else await jobsIcon(page).click();
   await jobsList(page).getByText("Greet Grace", { exact: true }).waitFor();
 }
 
@@ -43,6 +48,9 @@ async function openJob(page: Page, phone = false) {
 
 /** Opens the Team view from the View menu and lets bob in as an editor. */
 async function openTeam(page: Page) {
+  // on a phone the menus are behind one button
+  const phone = page.getByRole("menuitem", { name: "Menu", exact: true });
+  if (await phone.isVisible()) await phone.click();
   await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByRole("menuitem", { name: "Team", exact: true }).click();
   await page.getByText("Nobody else has access yet.").waitFor();
@@ -110,10 +118,7 @@ if ((HOSTS as readonly string[]).includes(command)) {
       console.log(
         "   the Hello view, its tab named by its view type (no client half, statewalker-root#1007)",
       );
-      const jobs = run.page.page
-        .locator("[data-rail]")
-        .and(run.page.page.getByRole("button", { name: "Jobs", exact: true }));
-      await jobs.click();
+      await jobsIcon(run.page.page).click();
       await run.page.page
         .locator(".dv-tab")
         .filter({ hasText: /^Jobs$/ })

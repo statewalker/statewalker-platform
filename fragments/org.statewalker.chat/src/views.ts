@@ -38,7 +38,7 @@ import {
   SendMessage,
   type Unsent,
 } from "./api.js";
-import { adopt, shownSteps, takeStopped, whose } from "./commands.js";
+import { adopt, questionsAbout, shownSteps, takeStopped, whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -221,6 +221,7 @@ export const views = () => [
         session?: string;
         about?: string;
         questions?: string[];
+        collection?: string;
       };
       const user = String(params?.user ?? "");
       const { about } = params;
@@ -247,8 +248,14 @@ export const views = () => [
           : await ctx.t("session.untitled", "New chat"));
       object.data.noting = !!ctx.workspace.registry.command(NewNote.id);
       object.data.events = session ? await chats.events(user, session.id) : [];
-      object.data.questions =
-        about || session?.rests ? [] : (ctx.get(Suggested).of(user) ?? params?.questions ?? []);
+      // (after a sleep, an open view on a collection has those it was opened with, or none)
+      const first = params?.questions ?? [];
+      object.data.questions = about
+        ? []
+        : session?.rests
+          ? (questionsAbout(ctx.workspace, user, session.rests.collection) ??
+            (params?.collection === session.rests.collection ? first : []))
+          : (ctx.get(Suggested).of(user) ?? (params?.collection ? [] : first));
       object.data.labels = {
         placeholder: about
           ? await ctx.t("session.placeholderPage", "Ask about this file")
@@ -265,6 +272,7 @@ export const views = () => [
         agent: await ctx.t("session.agent", "Agent"),
         tool: await ctx.t("session.tool", "Tool"),
         failed: await ctx.t("session.failed", "Failed"),
+        keep: await ctx.t("session.keep", "Save as a page"),
         refused: await ctx.t("session.refused", "Refused by you"),
         files: await ctx.t("session.files", "Files and folders"),
         noFiles: await ctx.t("session.noFiles", "No file of that name"),

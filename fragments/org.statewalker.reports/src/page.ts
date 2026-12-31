@@ -2,6 +2,7 @@
 
 import { plainUri } from "@statewalker/core.sdk";
 import { escaped, type Fact, hashOf, linkTo, quoteOf } from "@statewalker/fragment.sites/checked";
+import { addressOf } from "@statewalker/system.files/addresses";
 import type { SectionPlace } from "@statewalker/system.files/api";
 import { bodyOf, type Draft } from "./shapes.js";
 import type { Say } from "./texts.js";
@@ -93,11 +94,13 @@ export function pageOf(o: {
 }): { text: string; csv?: string } | undefined {
   const { draft, failed, say, at } = o;
   const byId = new Map(o.facts.map((f) => [f.id, f]));
-  const linkOf = (path: string) => {
+  /** The document of a fact, at the section that holds it. */
+  const linkOf = ({ path, section }: Fact) => {
     const uri = o.addresses.get(path) ?? "";
-    return uri.startsWith(`${at.project}/`)
+    const to = uri.startsWith(`${at.project}/`)
       ? linkTo(at.folder, plainUri(uri).slice(plainUri(at.project).length + 1))
-      : uri.replace(/[\s()'<>]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+      : uri.replace(/[\s()'<>#]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+    return section ? `${to}#${addressOf(section)}` : to;
   };
   const numbers = new Map<string, number>();
   const { body, csv } = bodyOf(
@@ -114,7 +117,7 @@ export function pageOf(o: {
           const title = shown(fact)
             .replace(/`/g, "")
             .replace(/[\\"[\]<>|]/g, "\\$&");
-          return `[${n}](${linkOf(fact.path)} "${title}")`;
+          return `[${n}](${linkOf(fact)} "${title}")`;
         })
         .join(" "),
     { answers: say("page.answers"), sources: say("page.sources") },
@@ -124,7 +127,7 @@ export function pageOf(o: {
     const fact = byId.get(id) as Fact;
     const where = placeOf(fact.place, say);
     const name = escaped(`${fact.path}${where ? `, ${where}` : ""}`);
-    return `${n}. [${name}](${linkOf(fact.path)}): “${escaped(shown(fact))}”`;
+    return `${n}. [${name}](${linkOf(fact)}): “${escaped(shown(fact))}”`;
   });
   const text = [
     `# ${escaped(o.made.title)}`,

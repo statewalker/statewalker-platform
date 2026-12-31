@@ -128,6 +128,7 @@ test("a claim's approver is asked, and an owner who answers in their place is na
   const { model: waits } = await runView(carol, "carol", carols, (m) => m.waiting.length === 1);
   expect(waits.waiting).toEqual([{ instance: "root", key: "ok", to: "bob" }]);
   expect(waits.requests).toEqual([]);
+  expect(waits.history.asked.map((q: Json) => q.key)).toEqual(["details"]);
   const bob = await tab("bob");
   await bob.act(await requestIn(bob, carols), "answer", { value: true });
   const { model } = await runView(carol, "carol", carols, (m) => m.history?.status === "completed");

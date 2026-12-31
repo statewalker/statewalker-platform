@@ -83,7 +83,8 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "marked": "catalog:"
+    "marked": "catalog:",
+    "mermaid": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host": "workspace:^",
