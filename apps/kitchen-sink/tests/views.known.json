@@ -1,0 +1,29 @@
+{
+  "aria-allowed-attr: div[role=dialog].dv-resize-container": [
+    "desktop the page, at the end",
+    "desktop the page, dark"
+  ],
+  "aria-required-children: div[role=row].relative": [
+    "desktop system.explorer/show-panes",
+    "desktop the page, at the end",
+    "desktop the page, dark",
+    "phone system.explorer/show-panes"
+  ],
+  "aria-valid-attr-value: div[role=dialog].dv-resize-container": [
+    "desktop the page, at the end",
+    "desktop the page, dark"
+  ],
+  "nested-interactive: div[role=tab].dv-tab": [
+    "desktop the page",
+    "desktop the page, at the end",
+    "desktop the page, dark"
+  ],
+  "text: a resource:// address": [
+    "desktop system.explorer/properties",
+    "phone system.explorer/properties"
+  ],
+  "text: the id of a command or a view": [
+    "desktop org.statewalker.scripts/show-access",
+    "phone org.statewalker.scripts/show-access"
+  ]
+}

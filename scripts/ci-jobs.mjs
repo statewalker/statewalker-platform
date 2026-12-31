@@ -76,6 +76,7 @@ const HOST_SECONDS = {
   "fsm-process conformance (bun)": 95,
   "scripts (bun)": 83,
   "kitchen-sink (browser)": 80,
+  "kitchen sink views (browser)": 130,
   "scripts (cellb)": 80,
   "scripts (cloudflare)": 79,
   "scripts (browser)": 79,
