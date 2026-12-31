@@ -12,6 +12,8 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { Products } from "@statewalker/fragment.build/api";
+import { MAX_BYTES } from "@statewalker/fragment.charts/api";
+import { rowsOf, tooLarge } from "@statewalker/fragment.charts/rows";
 import { Model, type ModelApi } from "@statewalker/system.agents/api";
 import { FileContent, FileInfoChanged, ProjectChanges } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -24,6 +26,7 @@ import {
   SitesChanged,
   type WriteParams,
 } from "./api.js";
+import { type DataFolder, followTables } from "./charts.js";
 import { CONTENTS, type Contents, parseContents, REPORT, type SitePage } from "./contents.js";
 import {
   addressOf,
@@ -36,10 +39,12 @@ import {
 } from "./corpus.js";
 import { chosen } from "./masks.js";
 import { Measuring, type SiteNow } from "./measuring.js";
-import type { PageTexts } from "./page.js";
+import { asNotebooks, isNotebooks } from "./notebooks.js";
+import { blockHashes, type PageTexts } from "./page.js";
 import { renderReport } from "./report.js";
 import { newRun, Writer } from "./run.js";
 import {
+  emptyPage,
   emptyState,
   type PageRecord,
   readState,
@@ -79,9 +84,10 @@ export async function sayIn(ws: Workspace): Promise<Say> {
       : TEXTS[key].replace(/\{(\w+)\}/g, (whole, name) => String(vars[name] ?? whole));
 }
 
-const pageTexts = (say: Say): PageTexts => ({
+export const pageTexts = (say: Say): PageTexts => ({
   sources: say("page.sources"),
   nothing: say("page.nothing"),
+  data: (file) => say("page.data", { file }),
   place(p) {
     if (p.page !== undefined) return say("place.page", { page: p.page });
     if (p.slide !== undefined) return say("place.slide", { slide: p.slide });
@@ -119,6 +125,27 @@ export class Sites {
   #jobs = (): SiteJobsApi => this.#ws.requireFor(SiteJobs, undefined);
   #file = (site: string, name: string) =>
     this.#ws.resource(addressOf(`${site}/${name}`)).requireFor(FileContent, undefined);
+
+  /** The tables among a site's sources, and their copies in its folder. `save`: as whoever writes. */
+  #data(
+    site: SitePlace,
+    corpus: Corpus,
+    save: DataFolder["save"] = (file, text) => this.#file(site.uri, file).write(text),
+  ): DataFolder {
+    const ws = this.#ws;
+    return {
+      read: (file) => textAt(ws, `${site.uri}/${file}`),
+      save,
+      remove: async (file) => void (await this.#file(site.uri, file).remove()),
+      rows: async (path) => {
+        if (!corpus.tables.has(path)) return undefined;
+        const bytes = await this.#file(site.project, path).bytes();
+        if (!bytes || bytes.length > MAX_BYTES) return undefined;
+        const rows = rowsOf(path, bytes);
+        return Array.isArray(rows) && !tooLarge(rows) ? rows : undefined;
+      },
+    };
+  }
 
   async setting(key: string, fallback: string): Promise<string> {
     const ws = this.#ws;
@@ -287,6 +314,18 @@ export class Sites {
   finish = (job: string, params: WriteParams & { error?: string }) =>
     this.#inTurn(params.site, () => this.#finish(job, params));
 
+  /** Remembers the text a page was added with. */
+  given = (site: string, file: string, text: string, sources: string): Promise<void> =>
+    this.#inTurn(site, async () => {
+      const state = await this.state(site);
+      state.pages[file] = {
+        ...emptyPage(),
+        given: { blocks: blockHashes(text, sources), sources },
+      };
+      await this.#keep(site, state);
+      this.#tell(site);
+    });
+
   async #begin(job: string, params: WriteParams): Promise<Begun> {
     if (!(await this.#owns(params.site, job))) return { ok: false };
     if (params.mode === "measure") {
@@ -363,10 +402,16 @@ export class Sites {
       ]);
       if (!model) throw new Error("No model answers");
       const at = run.at;
+      const corpus = await corpusOf(ws, site, contents.sources);
+      const save = async (file: string, text: string) => {
+        const uri = addressOf(`${site.uri}/${file}`);
+        if (caller) ws.require(Access).assert(uri, "write", { caller });
+        await this.#file(site.uri, file).write(text);
+      };
       const writer = new Writer({
         site,
         contents,
-        corpus: await corpusOf(ws, site, contents.sources),
+        corpus,
         state,
         params,
         model,
@@ -374,11 +419,10 @@ export class Sites {
         texts: pageTexts(say),
         limit: Number(limit),
         read: (file) => textAt(ws, `${site.uri}/${file}`),
-        save: async (file, text) => {
-          const uri = addressOf(`${site.uri}/${file}`);
-          if (caller) ws.require(Access).assert(uri, "write", { caller });
-          await this.#file(site.uri, file).write(text);
-        },
+        save,
+        ...((await isNotebooks(ws, site)) && { charts: this.#data(site, corpus, save) }),
+        chartTitle: ({ x, y, by }) =>
+          by ? say("chart.title.by", { x, y, by }) : say("chart.title", { x, y }),
         log: (line) => log.push(line),
       });
       const next = await writer.step();
@@ -425,9 +469,12 @@ export class Sites {
     for (const record of Object.values(state.pages)) {
       const said = (record.saved?.written ?? []).flatMap(([, w]) => statementsOf(w));
       const facts = said.flatMap((s) => s.facts.map((id) => record.facts[id]));
-      if (facts.some((f) => !f || !corpus.stands(f))) record.mark ??= "outdated";
+      const tables = record.charts?.drawn.map((c) => c.path) ?? [];
+      if (facts.some((f) => !f || !corpus.stands(f)) || !tables.every((t) => corpus.tables.has(t)))
+        record.mark ??= "outdated";
       forget(record, corpus);
     }
+    await followTables(state, this.#data(site, corpus), Object.keys(state.pages));
     await this.#keep(site.uri, state);
     await this.#jobs().ended(site.uri, job);
     const { contents, pages } = await this.status(site);
@@ -451,6 +498,10 @@ export class Sites {
         }),
       );
     }
+    if (params.mode === "write" && (await isNotebooks(ws, site)))
+      await asNotebooks(ws, site, contents, Object.keys(state.pages)).catch((e) =>
+        console.error(`${ID}: the menu of ${site.uri} was not brought up to date:`, e),
+      );
     await this.measuring.refresh(await this.now(site));
     const count = run.written.length;
     const text = params.error
@@ -608,6 +659,8 @@ export class Sites {
 function forget(record: PageRecord, corpus: Corpus): void {
   for (const [id, fact] of Object.entries(record.facts))
     if (!corpus.stands(fact)) delete record.facts[id];
+  if (record.charts)
+    record.charts.dropped = record.charts.dropped.filter((c) => corpus.tables.has(c.path));
   for (const topic of Object.values(record.topics)) {
     topic.seen = topic.seen.filter(corpus.has);
     topic.facts = topic.facts.filter((id) => record.facts[id]);

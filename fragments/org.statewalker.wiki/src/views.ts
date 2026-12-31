@@ -14,6 +14,7 @@ import {
 } from "@statewalker/core.sdk";
 import { streamKey, throttled } from "@statewalker/fragment.assistant/api";
 import { GetBlock, SEARCH_HITS } from "@statewalker/fragment.search/api";
+import { AddPage } from "@statewalker/fragment.sites/api";
 import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
 import {
   type Answer,
@@ -35,6 +36,7 @@ import {
 } from "./api.js";
 import { whose } from "./find.js";
 import { placeOf } from "./index-core.js";
+import { nearest, numbered, saidOf } from "./keep.js";
 import { type AskStep, onSteps } from "./steps.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
@@ -54,6 +56,27 @@ const citationsOf = (data: Record<string, unknown>): Citation[] => [
   ...((data.result as Answer | null)?.citations ?? []),
   ...((data.snapshot as Snapshot | null)?.answers ?? []).flatMap((a) => a.citations),
 ];
+
+/** Whether a site can keep an answer: where the application has the sites fragment. */
+const keeps = (ctx: Ctx) => !!ctx.workspace.registry.command(AddPage.id);
+
+/** The answer as a page of a site the caller picks: its citations rest on the words of their
+ * sections, read as the caller. */
+async function keep(ctx: Ctx, answer: Answer): Promise<string | undefined> {
+  const sources = await Promise.all(
+    answer.citations.map(async ({ uri, section, cite, snippet }) => {
+      const { block } = await ctx.runtime.run(GetBlock, { uri, key: section });
+      const words = nearest(block?.text ?? snippet, saidOf(answer.text, cite));
+      return { uri, section, words };
+    }),
+  );
+  const made = await ctx.runtime.run(AddPage, {
+    title: answer.question,
+    text: numbered(answer),
+    sources,
+  });
+  return "uri" in made ? made.uri : undefined;
+}
 
 /** The wiki views open per workspace, and the change stream's subscription that marks them
  * stale (statewalker-platform#347). A file written, moved or deleted may add a wiki, drop one or
@@ -168,12 +191,14 @@ export const views = () => [
       "labels",
       "stale",
       "reader",
+      "keeps",
     ],
     async load(object, ctx) {
       const params = object.params as { user?: string; wikis?: unknown[] };
       object.data.wikis ??= params?.wikis ?? [];
       object.data.stale ??= 0;
       object.data.reader = readsOnly(ctx, String(params?.user ?? ""));
+      object.data.keeps = keeps(ctx);
       watch(ctx, object.id);
       object.data.snapshots = await ctx.get(WikiStore).snapshots(String(params?.user ?? ""));
       object.data.answer ??= null;
@@ -191,6 +216,7 @@ export const views = () => [
         answer: await ctx.t("viewer.answer", "Answer"),
         saved: await ctx.t("viewer.saved", "Saved"),
         save: await ctx.t("viewer.save", "Save"),
+        keep: await ctx.t("viewer.keep", "Add to a Site…"),
         delete: await ctx.t("viewer.delete", "Delete"),
         reindex: await ctx.t("viewer.reindex", "Index again"),
         none: await ctx.t(
@@ -265,6 +291,18 @@ export const views = () => [
           await ctx.runtime.run(SaveAnswer, { answer });
           object.data.snapshots = (await ctx.runtime.run(ListSnapshots, {})).snapshots;
           object.data.status = "";
+        } catch (e) {
+          object.data.status = failure(e);
+        }
+      },
+      /** Keeps the answer as a page of a site, and opens it. */
+      async keep({ object, ctx }) {
+        const answer = object.data.answer as Answer | null;
+        if (!answer || !keeps(ctx)) return;
+        try {
+          const uri = await keep(ctx, answer);
+          object.data.status = "";
+          if (uri) await ctx.runtime.run(OpenResource, { uri });
         } catch (e) {
           object.data.status = failure(e);
         }

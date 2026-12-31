@@ -192,11 +192,13 @@ function AnswerCard({
   labels,
   run,
   onSave,
+  onKeep,
 }: {
   answer: Answer;
   labels: Labels;
   run: Run;
   onSave?: () => void;
+  onKeep?: (() => void) | undefined;
 }) {
   const reader = useContext(Reader);
   return (
@@ -210,10 +212,18 @@ function AnswerCard({
       <SectionContent className="gap-3">
         <AnswerBody answer={answer} labels={labels} run={run} />
         {onSave && !reader && answer.citations.length > 0 && (
-          <Button size="sm" variant="outline" className="self-start" onClick={onSave}>
-            <Icon name="save" plain />
-            {labels.save}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={onSave}>
+              <Icon name="save" plain />
+              {labels.save}
+            </Button>
+            {onKeep && (
+              <Button size="sm" variant="outline" onClick={onKeep}>
+                <Icon name="file-plus" plain />
+                {labels.keep}
+              </Button>
+            )}
+          </div>
         )}
       </SectionContent>
     </Section>
@@ -385,10 +395,16 @@ function useWikiDocument(
   const labels = (model.labels ?? {}) as Labels;
   const answer = (model.answer ?? null) as Answer | null;
   const source = (model.source ?? null) as Citation | null;
-  const { save = "Save", reindex = "Index again", saved = "Saved" } = labels;
+  const {
+    save = "Save",
+    keep = "Add to a Site…",
+    reindex = "Index again",
+    saved = "Saved",
+  } = labels;
   const writes = model.reader !== true;
   const free = model.busy !== true;
   const savable = !!answer?.citations.length;
+  const keeps = model.keeps === true;
   const tools = useMemo<EditorTool[]>(() => {
     if (!writes) return [];
     const run = (name: string) => () => runOn(client, surfaceId, name, {});
@@ -403,6 +419,19 @@ function useWikiDocument(
         enabled: savable,
         run: run("save"),
       },
+      ...(keeps
+        ? [
+            {
+              id: "keep",
+              label: keep,
+              icon: "file-plus",
+              group: "save",
+              menu: "file" as const,
+              enabled: savable,
+              run: run("keep"),
+            },
+          ]
+        : []),
       {
         id: "reindex",
         label: reindex,
@@ -413,7 +442,7 @@ function useWikiDocument(
         run: run("reindex"),
       },
     ];
-  }, [client, surfaceId, writes, free, savable, save, reindex]);
+  }, [client, surfaceId, writes, free, savable, keeps, save, keep, reindex]);
   // the same entries while the model says the same
   const listed = JSON.stringify([
     ...(answer
@@ -549,7 +578,13 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
             </TabsList>
             <TabsContent value="answer" className="flex flex-col gap-3">
               {answer ? (
-                <AnswerCard answer={answer} labels={labels} run={run} onSave={() => run("save")} />
+                <AnswerCard
+                  answer={answer}
+                  labels={labels}
+                  run={run}
+                  onSave={() => run("save")}
+                  onKeep={model.keeps === true ? () => run("keep") : undefined}
+                />
               ) : (
                 <p className="text-sm text-muted-foreground">{labels.empty}</p>
               )}

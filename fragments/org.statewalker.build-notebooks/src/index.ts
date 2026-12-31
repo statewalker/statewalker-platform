@@ -17,7 +17,7 @@ import { TEMPLATES } from "./templates.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
-const BUILDER = { id: ID, title: "Notebooks", version: "5" };
+const BUILDER = { id: ID, title: "Notebooks", version: "6" };
 const NATURE = { id: ID, title: "Notebooks", fragments: ["org.statewalker.build", ID] };
 
 export default defineFragment({

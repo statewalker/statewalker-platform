@@ -29,12 +29,15 @@ import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
+import { ID as SITES } from "@statewalker/fragment.sites/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
+import { ID as WIKI } from "@statewalker/fragment.wiki/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, EXPLORER_TYPE, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as FRAGMENTS } from "@statewalker/system.fragments/api";
 import { ID as HELP } from "@statewalker/system.help/api";
+import { ID as JOBS } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as PEERS } from "@statewalker/system.peers/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -80,6 +83,11 @@ export const codeStudioApp: Application = {
     COMPARE,
     // full-text search of the projects (statewalker/statewalker-root#862)
     SEARCH,
+    // the documents of a folder asked, and wikis written from files, as jobs, which are built as
+    // sites of notebooks (statewalker/statewalker-root#1180)
+    WIKI,
+    JOBS,
+    SITES,
     // HTTPeers: which peers reach the runtime, PeerShare, a project kept in sync with a peer
     PEERS,
     PEERSHARE,
