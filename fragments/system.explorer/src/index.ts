@@ -81,7 +81,7 @@ export default defineFragment({
   contributes: [
     provide(State, { level: "workspace", create: (ws) => new FilesState(ws) }),
     // what the files commands act on when they get no `uri`: the caller's own
-    adapter(FileSelection, (f) => f.workspace.require(State).for(f.caller)),
+    adapter(FileSelection, (f) => f.workspace.require(State).ofCaller(f.caller)),
     ...views(),
     // the files commands' items, then its own commands with theirs: each group keeps its order
     ...menuGroups(),

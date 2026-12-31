@@ -52,7 +52,7 @@ const describe = async (ctx: Ctx, uris: string[]) =>
 
 /** The files as the caller works with them. */
 export const deskOf = (ctx: Pick<Ctx, "workspace" | "caller">) =>
-  ctx.workspace.require(State).for(ctx.caller);
+  ctx.workspace.require(State).ofCaller(ctx.caller);
 
 /** One more explorer on `folder`: `explorer-<n>`, n one more than the highest open. */
 async function openExplorer(ctx: Ctx, folder: string) {

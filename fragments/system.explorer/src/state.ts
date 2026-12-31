@@ -257,7 +257,7 @@ export class FilesState {
   }
 
   /** The files as whoever calls works with them. */
-  for(caller: string | undefined): Desk {
+  ofCaller(caller: string | undefined): Desk {
     const { registry } = this.#workspace;
     const access = registry.has(Access.id) ? this.#workspace.require(Access) : undefined;
     const who = caller ? access?.who?.({ caller }) : undefined;

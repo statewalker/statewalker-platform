@@ -96,8 +96,9 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
   const add = () => {
     const value = editor.current?.view.state.doc.toString() ?? "";
     if (!value.trim()) return;
-    runOn(client, surfaceId, "add", { text: value });
-    // …
+    void Promise.resolve(askOn(client, surfaceId, "add", { text: value })).then((answer) => {
+      // …
+    });
   };
   // …
 }
