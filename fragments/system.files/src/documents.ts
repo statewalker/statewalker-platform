@@ -19,6 +19,7 @@ import {
   type DocumentEdit,
   DocumentEditor,
   EditDocument,
+  type EditFile,
   FileContent,
   NewDocument,
   type Pictures,
@@ -121,13 +122,15 @@ async function makeable(by: Asking, uri: string) {
   return { resource, make };
 }
 
-const same = (a: Uint8Array, b: Uint8Array) =>
+export const same = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, i) => byte === b[i]);
 const leftOf = (left: string[]) => (left.length ? { left } : {});
 
-/** The changes of one file come one after another. */
+/** The changes of one file, however its URI is written, come one after another. */
 const running = new WeakMap<object, Map<string, Promise<unknown>>>();
-function inTurn<T>({ workspace }: Asking, uri: string, run: () => Promise<T>): Promise<T> {
+export async function inTurn<T>(by: Asking, given: string, run: () => Promise<T>): Promise<T> {
+  const { workspace } = by;
+  const { uri } = locate(by, given);
   const files = running.get(workspace) ?? new Map<string, Promise<unknown>>();
   running.set(workspace, files);
   const mine = (files.get(uri) ?? Promise.resolve()).then(run, run);
@@ -200,8 +203,8 @@ export function changeLines(uri: string, places: readonly ChangedPlace[]): strin
 }
 
 /** `make`, its refusals the errors of the command it is for. */
-async function asCall<T>(
-  token: typeof EditDocument | typeof NewDocument,
+export async function asCall<T>(
+  token: typeof EditDocument | typeof EditFile | typeof NewDocument,
   make: () => Promise<T>,
 ): Promise<T> {
   try {

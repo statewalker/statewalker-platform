@@ -139,6 +139,7 @@ async function main() {
       files.set(`${OUTPUT}/site.css`, "body { color: rgb(4, 5, 6); }");
       ask({ do: "styles" });
     },
+    ask,
     told: heard,
     result: { origin: session.origin, isolated: globalThis.crossOriginIsolated },
   });

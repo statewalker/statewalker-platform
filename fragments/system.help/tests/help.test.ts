@@ -3,9 +3,10 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { SetLanguage } from "@statewalker/system.workbench/api";
 import { expect, test, vi } from "vitest";
-import { HELP_TYPE, helpView, ShowHelp, ShowViewHelp } from "../src/api.js";
+import { FindHelp, HELP_TYPE, helpView, ReadHelp, ShowHelp, ShowViewHelp } from "../src/api.js";
 import type { HelpModel } from "../src/views.js";
 import { base, broken, fragments, GARDEN_VIEW, OpenView, PLAIN_VIEW } from "./app.js";
 
@@ -119,5 +120,40 @@ test("a member who may only read opens pages and searches, in a window of their 
   await page.until(() => model()?.page?.title === "Beds");
   await app.runAs("bob", ShowHelp, { query: "morning" });
   await page.until(() => model().found?.topics.length === 1);
+  app.sleep();
+});
+
+test("an agent finds a page and reads it, and has no Help window", async () => {
+  const app = await testApplication(fragments, { owner: "alice" });
+  const agent = asAgent(await app.host.login("alice"), "assistant");
+  const as = async (command: { id: string }, args: object) => {
+    const answer = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${agent}` },
+        body: JSON.stringify({ name: app.runtime, args: [command.id, args] }),
+      }),
+    );
+    const { value, error } = (await answer.json()) as { value?: object; error?: Error };
+    if (error) throw new Error(error.message);
+    return value;
+  };
+  const { pages } = (await as(FindHelp, { query: "irrigation" })) as {
+    pages: { id: string }[];
+  };
+  expect(pages[0]).toEqual({
+    id: "test.garden/water",
+    title: "Watering",
+    summary: expect.any(String),
+  });
+  expect(await as(ReadHelp, { topic: "test.garden/beds" })).toMatchObject({
+    title: "Beds",
+    text: expect.stringContaining("(help:test.garden/water)"),
+    related: [{ title: "Compost" }, { title: "Watering" }],
+  });
+  await expect(as(ReadHelp, { topic: "nope" })).rejects.toThrow('No help page "nope"');
+  await expect(as(ShowHelp, {})).rejects.toThrow();
+  const all = (await as(FindHelp, {})) as { pages: object[] };
+  expect(all.pages.length).toBeGreaterThan(pages.length);
   app.sleep();
 });
