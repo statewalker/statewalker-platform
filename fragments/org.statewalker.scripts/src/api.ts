@@ -10,7 +10,7 @@ import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ScriptGrant } from "./grant.js";
 
 export const ID = "org.statewalker.scripts";
-const { command, adapter, change, viewObject } = declare(ID);
+const { key: keyOf, command, adapter, change, viewObject } = declare(ID);
 
 /** The limits of the runs, each a setting of the runtime. */
 export interface Limits {
@@ -543,41 +543,9 @@ export const ReadGuide = command("guide", {
   output: s.object({ guide: s.string({ description: "Markdown" }) }),
 });
 
-/** Makes a project of scripts that runs: a page, a script with a schedule and the table they share. */
-export const NewProject = command("new-project", {
-  title: "New Scripts Project…",
-  description:
-    "Makes a project of scripts from a template: a page, a script with a schedule (paused) and the table they share. The name is asked for when it is not given.",
-  categories: ["Scripts"],
-  tags: ["scripts.run"],
-  keywords: ["create", "template", "sample", "example", "start"],
-  access: "write",
-  ...tools,
-  input: {
-    uri: s.optional(
-      s.string({
-        maxLength: 2048,
-        description:
-          "The folder it is made in (resource://<storage>/<path>); by default the one in view",
-      }),
-    ),
-    name: s.optional(
-      s.string({
-        maxLength: 200,
-        description: "The project's name, and its folder's; asked in a dialog when absent",
-      }),
-    ),
-  },
-  output: s.union([
-    s.object({ project: s.string({ description: "The project's folder" }) }),
-    s.object({ cancelled: s.boolean() }),
-  ]),
-  errors: {
-    "not-a-name": s.object({ name: s.string() }, { description: 'Not a name: "{name}"' }),
-    exists: s.object({ uri: s.string() }, { description: "{uri} exists already" }),
-    "no-storage": s.object({}, { description: "There is no storage to make a project in" }),
-  },
-});
+/** The template of a project of scripts: a page, a script with a schedule and the table they share
+ * (`NewProject` of `org.statewalker.build`). */
+export const NOTES_TEMPLATE = keyOf("scripts");
 
 /** Opens the caller's Scripts view, on a script when `file` is given. */
 export const ShowScripts = command("show", {
@@ -1119,3 +1087,67 @@ export interface ScriptsApi {
   copy(from: string, to: string): Promise<void>;
 }
 export const Scripts = adapter<ScriptsApi>("scripts");
+
+// ---- the scripts of a release, for a fragment that deploys projects (statewalker-root#1164) -------
+
+/** The nature of a project whose scripts came built (`Releases`): they run as any project's, and no
+ * build makes them. */
+export const BUILT_NATURE = keyOf("built");
+
+/** Scripts as they were built, to run elsewhere. */
+export interface ScriptsBundle {
+  version: ScriptsVersion & { files: string[] };
+  /** Whether it is the version built last; a person may have put an earlier one in use. */
+  newest?: boolean;
+  code: string;
+  map: string;
+  /** What the build noted of each script. */
+  notes: string;
+  /** The scripts whose schedule was on; without it no schedule is turned on. */
+  scheduled?: string[];
+}
+
+/** A project's scripts as a Worker of their own (statewalker-root#1167). */
+export interface StandaloneScripts {
+  /** Its modules, which stand side by side. */
+  modules: Record<string, string>;
+  main: string;
+  /** Its configuration, as wrangler's. */
+  config: Record<string, unknown>;
+  /** The secrets it needs, by name; their values stay in the vault. */
+  secrets: string[];
+  /** Where the project's files are, among the static files, and all else that only it reads. */
+  files: string;
+  data: AsyncIterable<{ path: string; bytes: Uint8Array }>;
+  /** What works on the platform alone: the commands granted, the sources that are folders. */
+  without: { commands: string[]; folders: string[] };
+}
+
+/** The runtime's own work: who uses it checks what its caller may do. */
+export interface ReleasesApi {
+  /** The version in use of the project at `uri`; undefined for a project with none. */
+  take(uri: string): Promise<ScriptsBundle | undefined>;
+  /** Puts a bundle in use in the project at `uri`, of `BUILT_NATURE`: its data, variables, grant and
+   * runs stay. A schedule it had not is turned on, as `by`'s, where the bundle says so. With no
+   * bundle none of its scripts runs any more. */
+  put(uri: string, bundle: ScriptsBundle | undefined, by?: string): Promise<void>;
+  /** What the project at `uri` keeps. */
+  kept(uri: string): Promise<{
+    version?: string;
+    tables: number;
+    blobs: number;
+    variables: number;
+    sources: number;
+    schedules: number;
+  }>;
+  /** The project at `uri` to run with no platform (a Worker and its Durable Object); undefined for
+   * one with no scripts. `files`: what its scripts read of it,
+   * of which those in the folder `output` are its pages. */
+  standalone(
+    uri: string,
+    options: { files: { path: string; size: number }[]; output: string; data: boolean },
+  ): Promise<StandaloneScripts | undefined>;
+  /** Erases all of it: data, variables, secrets, sources, grant, runs, versions, schedules. */
+  erase(uri: string, options?: { caller?: string }): Promise<void>;
+}
+export const Releases = adapter<ReleasesApi>("releases");

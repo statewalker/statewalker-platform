@@ -11,13 +11,14 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { NewProject } from "@statewalker/fragment.build/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ListRuns,
   ListScripts,
   ListVersions,
-  NewProject,
+  NOTES_TEMPLATE,
   ReadRun,
   RemoveSchedule,
   SCRIPTS_PANEL,
@@ -28,6 +29,7 @@ import {
   SetSchedule,
   ShowAccess,
   ShowData,
+  ShowScripts,
   StopRun,
   scriptsView,
   UseVersion,
@@ -246,8 +248,13 @@ export const views = (): Contribution[] => {
         }),
         /** Makes a project from the template, its name asked for. */
         create: acting(async (ctx, shown) => {
-          const made = await ctx.runtime.run(NewProject, {});
-          return "project" in made ? { project: made.project, file: "main.ts" } : shown;
+          const made = await ctx.runtime.run(NewProject, { template: NOTES_TEMPLATE });
+          if (!("project" in made)) return shown;
+          const now = { project: made.project, file: "main.ts" };
+          // its file was opened, on a phone over this view: back here, where it is run
+          const { surfaceId } = await ctx.runtime.run(ShowScripts, now);
+          ctx.get(Workbench).focus(surfaceId, { user: whose(ctx) });
+          return now;
         }),
         /** Opens the Data view of the project shown. */
         data: acting(async (ctx, shown) => {

@@ -324,6 +324,48 @@ export const HOST_RUNS = [
     self: true,
     script: "tests/hosts/run.ts",
   },
+  // notebooks and scripts from their templates, deployed apart from their project
+  // (statewalker-root#1168), on the hosts that load Workers
+  {
+    app: "deployments",
+    host: "workerd",
+    dir: "fragments/org.statewalker.deploy",
+    package: "@statewalker/fragment.deploy",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "deployments",
+    host: "cellb",
+    dir: "fragments/org.statewalker.deploy",
+    package: "@statewalker/fragment.deploy",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "deployments",
+    host: "bun",
+    dir: "fragments/org.statewalker.deploy",
+    package: "@statewalker/fragment.deploy",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "deployments",
+    host: "browser",
+    dir: "fragments/org.statewalker.deploy",
+    package: "@statewalker/fragment.deploy",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "deployments",
+    host: "cloudflare",
+    dir: "fragments/org.statewalker.deploy",
+    package: "@statewalker/fragment.deploy",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
   // a few PDFs of a public set read, recognized, indexed three ways and searched: every host
   // gives the same texts and answers (fragments/org.statewalker.pdf/tests/set/)
   {

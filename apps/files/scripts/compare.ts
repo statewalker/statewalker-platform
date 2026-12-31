@@ -68,6 +68,8 @@ export async function compareChecks(page: Page, open: (query: string) => Promise
   await row("doc").click();
   for (const name of ["doc-anna", "doc-ben"])
     await row(name).click({ modifiers: ["ControlOrMeta"] });
+  // the menu is that of the folders that show as chosen
+  await page.getByRole("treeitem", { selected: true }).nth(2).waitFor();
   await row("doc-ben").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Compare These Three Folders" }).click();
   const tree = page.getByRole("tree", { name: "Compare" });
