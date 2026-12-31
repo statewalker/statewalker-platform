@@ -276,6 +276,7 @@
   "settingsGroups.place.title": "Où elle s'exécute",
   "settingsGroups.place.description": "Dans ce navigateur, ou sur un serveur où elle continue sans lui",
   "commands.move-application.title": "Déplacer vers…",
+  "menus.file.system.workbench/move-application": "Déplacer vers…",
   "page.place.server": "Elle s'exécute sur ce serveur et continue quand vous fermez cette page.",
   "page.place.tab": "Elle s'exécute dans cet onglet et s'arrête quand vous le fermez.",
   "page.place.none": "Cette page n'a pas de serveur où l'application pourrait aller.",

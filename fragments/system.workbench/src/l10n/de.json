@@ -276,6 +276,7 @@
   "settingsGroups.place.title": "Wo sie läuft",
   "settingsGroups.place.description": "In diesem Browser oder auf einem Server, wo sie ohne ihn weiterläuft",
   "commands.move-application.title": "Verschieben nach…",
+  "menus.file.system.workbench/move-application": "Verschieben nach…",
   "page.place.server": "Sie läuft auf diesem Server und läuft weiter, wenn Sie diese Seite schließen.",
   "page.place.tab": "Sie läuft in diesem Browser-Tab und hält an, wenn Sie ihn schließen.",
   "page.place.none": "Diese Seite hat keinen Server, auf den die Anwendung umziehen könnte.",

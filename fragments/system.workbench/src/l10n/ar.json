@@ -276,6 +276,7 @@
   "settingsGroups.place.title": "أين يعمل",
   "settingsGroups.place.description": "في هذا المتصفح، أو على خادم يستمر فيه من دونه",
   "commands.move-application.title": "نقل إلى…",
+  "menus.file.system.workbench/move-application": "نقل إلى…",
   "page.place.server": "يعمل على هذا الخادم، ويستمر عندما تغلق هذه الصفحة.",
   "page.place.tab": "يعمل في علامة التبويب هذه، ويتوقف عندما تغلقها.",
   "page.place.none": "ليس لهذه الصفحة خادم يمكن نقل التطبيق إليه.",

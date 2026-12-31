@@ -276,6 +276,7 @@
   "settingsGroups.place.title": "Где оно работает",
   "settingsGroups.place.description": "В этом браузере или на сервере, где приложение работает и без него",
   "commands.move-application.title": "Переместить…",
+  "menus.file.system.workbench/move-application": "Переместить…",
   "page.place.server": "Приложение работает на этом сервере и продолжит работу, когда вы закроете страницу.",
   "page.place.tab": "Приложение работает в этой вкладке и остановится, когда вы её закроете.",
   "page.place.none": "У этой страницы нет сервера, на который приложение могло бы переместиться.",
