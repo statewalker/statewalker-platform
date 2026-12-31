@@ -34,16 +34,20 @@ test.runIf(testHost === "workerd")("a script run from the view, its input typed"
   expect(tab.model(surfaceId).stale).toBe(stale);
 });
 
-test("a project nobody built yet is told so in the view, and built from it", async () => {
-  const { app } = await start({ "greet.ts": "export default () => 1;\n" });
-  const tab = new Subscriber("tab", await app.connect());
-  const { surfaceId } = await app.run(ShowScripts, { project: "tools" });
-  await tab.until(() => tab.model(surfaceId)?.project === SITE);
-  await tab.until(() => tab.model(surfaceId).build === "none");
-  await tab.act(surfaceId, "build", {});
-  await tab.until(() => tab.model(surfaceId).file === "greet.ts");
-  expect(tab.model(surfaceId).build).toBe("");
-});
+// the archive holds an esbuild of its own, which these tests do not set up
+test.skipIf(testHost === "archive")(
+  "a project nobody built yet is told so in the view, and built from it",
+  async () => {
+    const { app } = await start({ "greet.ts": "export default () => 1;\n" });
+    const tab = new Subscriber("tab", await app.connect());
+    const { surfaceId } = await app.run(ShowScripts, { project: "tools" });
+    await tab.until(() => tab.model(surfaceId)?.project === SITE);
+    await tab.until(() => tab.model(surfaceId).build === "none");
+    await tab.act(surfaceId, "build", {});
+    await tab.until(() => tab.model(surfaceId).file === "greet.ts");
+    expect(tab.model(surfaceId).build).toBe("");
+  },
+);
 
 test.runIf(testHost === "workerd")(
   "the Data view: a query, a refusal, and a run read again",
