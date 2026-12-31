@@ -2780,6 +2780,7 @@ export class RuntimeCell {
     this.#indexChecked = false;
     await this.#backfillIndex();
     const { id, owner, resolved = {} } = this.config;
+    await this.#env.PROFILE.getByName(owner).call("returnRuntime", [id]);
     for (const [fragment, r] of Object.entries(resolved))
       for (const { archive } of archivesOf(fragment, r))
         await this.#store()
@@ -3036,7 +3037,8 @@ export class RuntimeCell {
         if (parts.id !== name) throw new BadRequest(`canTake: the id is "${name}"`);
         try {
           who = this.#newcomer(token, name, method, parts.owner, peer);
-          if (!takesFrom(this.#env.AUTH_ARRIVALS, who.user))
+          const lent = () => this.#env.PROFILE.getByName(parts.owner).call("isLent", [name]);
+          if (!takesFrom(this.#env.AUTH_ARRIVALS, who.user) && !(await lent()))
             throw new AuthError(403, "This host takes no applications from you", who.user);
         } catch (e) {
           // a person who may not bring it is told so as any other reason; no valid token is a 401

@@ -1,7 +1,9 @@
 // The notes application moved, running, from a browser tab to a CellB server
 // (statewalker/statewalker-root#1222): with its notes, a file, what search finds and an export half
 // done, by the page's own "Move to…". Bob's notes on the server go on meanwhile, and the tab says
-// where the application went.
+// where the application went. Then the way back (#1223): taken offline from the server's page, worked
+// on, brought back; and taken again, where the server opens its copy and the late browser keeps its
+// own.
 
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -39,6 +41,16 @@ export async function moveCheck(browser: Browser) {
         ),
       );
     };
+    /** The page went elsewhere by itself: its application runs there. */
+    const booted = async () => {
+      await page.waitForFunction(() => (window as Json).pm);
+      await page.evaluate(() => (window as Json).pm.booted);
+    };
+    const moveTo = async () => {
+      await page.getByRole("menuitem", { name: "Menu", exact: true }).click();
+      await page.getByRole("menuitem", { name: "File", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Move to…" }).click();
+    };
     const rt = (id: string, method: string, ...args: unknown[]): Promise<Json> =>
       page.evaluate(
         ([id, method, args]) =>
@@ -70,15 +82,13 @@ export async function moveCheck(browser: Browser) {
     await page.waitForTimeout(1000);
     assert.deepEqual((await run(ID, ListExports)).exports, []); // half done
 
-    await page.getByRole("menuitem", { name: "Menu", exact: true }).click();
-    await page.getByRole("menuitem", { name: "File", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Move to…" }).click();
+    await moveTo();
     const move = page.getByRole("dialog").getByRole("button", { name: /^Move to 127/ });
     await move.waitFor();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/move.png` });
     await move.click();
     await page.waitForURL((url) => !url.search.includes("host=browser"));
-    await page.evaluate(() => (window as Json).pm.booted);
+    await booted();
     if (process.env.SHOTS) {
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${process.env.SHOTS}/moved.png` });
@@ -98,6 +108,54 @@ export async function moveCheck(browser: Browser) {
     await page.getByRole("button", { name: "Open It There" }).click();
     await page.waitForURL((url) => !url.search.includes("host=browser"));
     console.log("   the tab says where it went");
+
+    const place = async (button: RegExp, shot: string) => {
+      await booted();
+      await moveTo();
+      const found = page.getByRole("dialog").getByRole("button", { name: button });
+      await found.waitFor();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${shot}.png` });
+      return found;
+    };
+    const atTab = (url: URL) => url.search.includes("host=browser");
+    const takeOffline = async () => {
+      await (await place(/^Take Offline$/, "take")).click();
+      await page.waitForURL(atTab);
+      await booted();
+    };
+    await takeOffline();
+    assert.match(JSON.stringify(await run(ID, ListNotes)), /Written in the tab/);
+    // the dialog it was asked in did not come along, nor its group as a tab
+    assert.equal(await page.locator(".dv-tab").filter({ hasText: "Where it runs" }).count(), 0);
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    await run(ID, AddNote, { text: "Written in the plane" });
+    assert.match(await open(`runtime=${ID}`), /offline in/);
+    await page.getByRole("button", { name: "Open It in This Browser" }).waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/taken.png` });
+    await page.getByRole("button", { name: "Open It in This Browser" }).click();
+    await page.waitForURL(atTab);
+    await (await place(/^Bring Back to 127/, "back")).click();
+    await page.waitForURL((url) => !atTab(url));
+    await booted();
+    assert.match(JSON.stringify(await run(ID, ListNotes)), /Written in the plane/);
+    console.log("   taken offline, worked on and brought back");
+
+    await takeOffline();
+    await run(ID, AddNote, { text: "Written too late" });
+    await open(`runtime=${ID}`);
+    await page.getByRole("button", { name: "Take Back…" }).click();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/confirm.png` });
+    const again = page.waitForEvent("load");
+    await page.getByRole("button", { name: "Take Back the Copy" }).click();
+    await again;
+    await booted();
+    assert.doesNotMatch(JSON.stringify(await run(ID, ListNotes)), /too late/);
+    assert.equal(await open(`host=browser&runtime=${ID}`), "");
+    assert.match(JSON.stringify(await run(ID, ListNotes)), /too late/);
+    await moveTo();
+    await page.getByText(/took its own copy back/).waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tookback.png` });
+    console.log("   the server took its copy back; the browser kept its own");
   } finally {
     await context.close();
     server.close();

@@ -30,7 +30,7 @@ import { connectionPath } from "@statewalker/core.host/page";
 import { isUserName } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueToken } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
-import { departureLog, imageReader } from "./moving.js";
+import { imageReader, moveLog } from "./moving.js";
 import { shareOpfs } from "./opfs.js";
 
 /** What the host needs of the worker's global scope (a Dedicated Worker's `self`). */
@@ -125,6 +125,8 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       AUTH_PUBLIC_KEY: hex(keys.publicKey),
       AUTH_SECRET_KEY: hex(keys.secretKey),
       AUTH_DEV: "0",
+      // whom only this page signs in brings an application here: the one its server lends them
+      AUTH_ARRIVALS: "1",
     };
     // One worker of this application per origin holds its pool: a reload waits for the previous
     // worker to let it go, another tab of the application is told so. Only a real worker (no
@@ -192,10 +194,9 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       port.onmessage = (e) => ws.send(e.data);
     };
 
-    // The page's application moved from this tab to a server, running (core.host moving.ts). What
+    // The page's application moved between this tab and a server, running (core.host moving.ts). What
     // it left half way when the tab closed is undone, or waits for its last step, before anything
     // here runs again.
-    const log = departureLog(`${pool}-moves`);
     const leaves = departures(
       {
         fetch: async (request) => (await runtime.fetch(request)) as Response,
@@ -208,9 +209,9 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
           ).getByName(name),
         read: imageReader(sqlite3),
       },
-      log,
+      moveLog(`${pool}-moves`),
     );
-    for (const { runtime: id } of await log.list()) await leaves.state(id);
+    await leaves.recover();
     const leave = departureRoutes(leaves);
 
     /** The page's token for `user`, whose runtimes this tab holds. It holds as long as any tab

@@ -1,7 +1,12 @@
-// What a tab gives the moves of its applications to a server (core.host moving.ts): where it notes
+// What a tab gives the moves of its applications to and from a server (core.host moving.ts): where it notes
 // them, and how it reads the databases it is about to send.
 
-import type { Departure, DepartureLog, MovingHost } from "@statewalker/core.host/moving";
+import {
+  type MoveLog,
+  type MoveNote,
+  type MovingHost,
+  memoryLog,
+} from "@statewalker/core.host/moving";
 
 const done = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -9,18 +14,10 @@ const done = <T>(request: IDBRequest<T>) =>
     request.onerror = () => reject(request.error);
   });
 
-/** The departures of this tab's runtimes, in IndexedDB: a note is written before its step, and must
+/** The moves of this tab's runtimes, in IndexedDB: a note is written before its step, and must
  * outlive the tab. In memory where there is none (a test). */
-export function departureLog(name: string): DepartureLog {
-  if (typeof indexedDB === "undefined") {
-    const kept = new Map<string, Departure>();
-    return {
-      get: async (runtime) => kept.get(runtime),
-      put: async (d) => void kept.set(d.runtime, d),
-      delete: async (runtime) => void kept.delete(runtime),
-      list: async () => [...kept.values()],
-    };
-  }
+export function moveLog(name: string): MoveLog {
+  if (typeof indexedDB === "undefined") return memoryLog();
   const opening = indexedDB.open(name, 1);
   opening.onupgradeneeded = () => opening.result.createObjectStore("moves", { keyPath: "runtime" });
   const db = done(opening);
@@ -35,10 +32,10 @@ export function departureLog(name: string): DepartureLog {
     });
   };
   return {
-    get: async (runtime) => done<Departure | undefined>((await reads()).get(runtime)),
+    get: async (runtime) => done<MoveNote | undefined>((await reads()).get(runtime)),
     put: (d) => write((s) => s.put(d)),
     delete: (runtime) => write((s) => s.delete(runtime)),
-    list: async () => done<Departure[]>((await reads()).getAll()),
+    list: async () => done<MoveNote[]>((await reads()).getAll()),
   };
 }
 

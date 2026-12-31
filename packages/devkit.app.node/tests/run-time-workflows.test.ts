@@ -11,7 +11,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { join } from "node:path";
 import { loadProject } from "@statewalker/cellb/node";
 import type { BuiltArchive } from "@statewalker/core.host";
-import { arrivals, type Departure, departures } from "@statewalker/core.host/moving";
+import { arrivals, departures, memoryLog } from "@statewalker/core.host/moving";
 import { cellMoving } from "@statewalker/core.host.node";
 import { FACET_SPECIFIER } from "@statewalker/core.host.workerd";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -220,25 +220,15 @@ test("an application of loaded code moves to another server, its Workflows going
       { data: join(tmp, `${name}-data`) },
     );
     const host = cellMoving(project.runtime, (request) => project.fetch(request));
-    const arrive = arrivals(host);
-    const fetch = async (request: Request) => (await arrive(request)) ?? host.fetch(request);
+    const moves = arrivals(host, memoryLog());
+    const fetch = async (request: Request) => (await moves.answer(request)) ?? host.fetch(request);
     const login = devLogin(fetch);
     const api = viaFetch(fetch, login);
     return { project, host, fetch, login, api };
   };
   const [from, to] = [await at("from"), await at("to")];
   try {
-    const log = new Map<string, Departure>();
-    const ends = departures(
-      from.host,
-      {
-        get: async (id) => log.get(id),
-        put: async (d) => void log.set(d.runtime, d),
-        delete: async (id) => void log.delete(id),
-        list: async () => [...log.values()],
-      },
-      to.fetch,
-    );
+    const ends = departures(from.host, memoryLog(), to.fetch);
     const call = (host: typeof from, method: string, ...args: unknown[]) =>
       host.api("runtime", RT, "run", `${ID}/call`, { method, args }) as Promise<Json>;
     await from.api("runtime", RT, "create", {

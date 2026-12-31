@@ -130,16 +130,31 @@ Asking creates nothing at the address: a host takes no object it already has.
 
 `@statewalker/core.host/moving` is the move itself, between two hosts that run the Worker on CellB, whose `runtime.moves` stops, carries and opens chosen objects. No Durable Object may do that, so the module sits in the host around the Worker. It gets there a `MovingHost`: the Worker's `fetch`, CellB's `moves`, the Worker's objects, and a reader of SQLite files.
 
-`departures(host, log)` is the source's end:
+Nobody can call a browser tab, so the tab's end, `departures(host, log)`, does every step, in both directions:
 
 | Method | What it does |
 | --- | --- |
-| `ask` | What the other host answers to `canTake` |
-| `move` | Stops the application's objects, sends them, hands them over, and has them opened there. Refused, or failed before the hand-over, the application goes on here |
-| `state` | Where the application went, if it left. A move that stopped before the hand-over is undone |
-| `resume` | Asks again for the last step, when its answer was lost after the hand-over |
+| `ask`, `askHere` | What the server answers to `canTake`, and what this tab does |
+| `move` | Stops the application's objects, sends them, hands them over, and has them opened on the server. Refused, or failed before the hand-over, the application goes on here |
+| `take` | Has the server stop the application's objects and send them, then hand them over, and opens them here. Refused, or failed before the hand-over, the application goes on there |
+| `state` | Where the application is, if it ever moved. A move that stopped before the hand-over is undone |
+| `resume` | Finishes a move whose last step was not answered |
+| `recover` | Puts right what a closed tab left half way, before anything runs |
 
-`arrivals(host)` is the target's end. It answers `POST /moves/<runtime>/<move id>/receive`, `open` and `cancel` with the person's token, and each can be asked again. It believes nothing the received databases say of themselves: every object must have the id this host gives to a part of that runtime, and name that runtime and that owner, or the move is refused.
+`arrivals(host, log)` is the server's end. Its `answer` serves `POST /moves/<runtime>/<move id>/<step>` with the person's token, and its `recover` puts right what a stop of the server left half way. Each step can be asked again:
+
+| Step | What it does |
+| --- | --- |
+| `receive`, `open`, `cancel` | An application that comes: checked and stored, then opened, or forgotten |
+| `send`, `hand-over` | An application that a browser takes: stopped and sent to its owner, then given up. Not claimed within two minutes, it goes on here |
+| `state` | Who has it, where and since when, for its owner and for who took it |
+| `take-back` | Opens the copy the server kept. What the browser did since then stays in that browser |
+
+An application that a browser took is on loan: it may come back whatever `AUTH_ARRIVALS` says. The server refuses it once it took its copy back, as the two went separate ways.
+
+The `log` keeps one note per application, written before each step: `moveLog` of `core.host.node` in a file of the data directory, that of `core.host.browser` in IndexedDB, `memoryLog` for a test.
+
+The server believes nothing the received databases say of themselves: every object must have the id this host gives to a part of that runtime, and name that runtime and that owner, or the move is refused.
 
 A step of a workflow that was running when the move began runs again on the other side, as after a crash. The person's profile (their name, settings and keys) stays on each host.
 

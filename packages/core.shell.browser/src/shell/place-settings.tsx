@@ -1,7 +1,8 @@
 // "Where this application runs", a group of the settings dialog: in this tab, with the way to a
-// server where it goes on while the browser is closed, or on the server already
-// (statewalker/statewalker-root#1222). The workbench's `place` view, which has no data: only the
-// page knows where its application runs. And `MovedAway`, in place of the application once it left.
+// server where it goes on while the browser is closed (statewalker/statewalker-root#1222), or on the
+// server, with the way to work on it offline (#1223). The workbench's `place` view, which has no
+// data: only the page knows where its application runs. And, in place of the application once it is
+// elsewhere: `MovedAway` in the tab it left, `TakenAway` on the server.
 
 import {
   Alert,
@@ -10,36 +11,119 @@ import {
   Button,
   Icon,
 } from "@statewalker/core.ui.view-shadcn";
-import { useEffect, useState } from "react";
-import { type Departure, type Elsewhere, moving } from "../connection/index.js";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  type Away,
+  type Elsewhere,
+  type MoveAnswer,
+  type MoveNote,
+  moving,
+} from "../connection/index.js";
 import { useT } from "./workbench.js";
 
 type Reasons = { message: string; optional?: true }[];
-type Moving = Pick<typeof moving, "here" | "owner" | "elsewhere" | "ask" | "move" | "link">;
+type Moving = Pick<
+  typeof moving,
+  "here" | "owner" | "elsewhere" | "ask" | "move" | "link" | "canTake" | "take" | "linkHere"
+>;
 const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
+const go = (href: string) => location.assign(href);
 
-export function PlaceSettings({
-  place = moving,
-  go = (href) => location.assign(href),
-}: {
-  place?: Moving;
-  go?: (href: string) => void;
-}) {
-  const t = useT();
-  // null: there is no server behind this page
-  const [to, setTo] = useState<Elsewhere | null>();
+/** Kept by the tab over its page's change: the application was moved from the settings dialog. */
+const CAME = "statewalker:came";
+/** Whether the application just moved to where this page runs, told once. */
+export function cameHere(): boolean {
+  try {
+    const came = !!sessionStorage.getItem(CAME);
+    sessionStorage.removeItem(CAME);
+    return came;
+  } catch {
+    return false;
+  }
+}
+
+/** A moment as people read it: "31 Dec 2026, 18:27". */
+const moment = (at: string) =>
+  new Date(at).toLocaleString(document.documentElement.lang || undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+function Failed({ error }: { error: string }) {
+  return error ? (
+    <Alert variant="destructive">
+      <Icon name="alert" />
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  ) : null;
+}
+
+/** What stands against a move, or stays behind. */
+function Against({ title, reasons }: { title: string; reasons: Reasons }) {
+  return reasons.length ? (
+    <Alert variant={reasons.some((r) => !r.optional) ? "destructive" : "default"}>
+      <Icon name="alert" />
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>
+        <ul className="list-disc ps-4">
+          {reasons.map((r) => (
+            <li key={r.message}>{r.message}</li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
+  ) : null;
+}
+
+/** A move asked for by a button: refused, it tells why, and goes without what can't come once asked
+ * again. */
+function useMove(act: (without: boolean) => Promise<MoveAnswer>, then: () => void) {
   const [reasons, setReasons] = useState<Reasons>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const start = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const answer = await act(!!reasons?.length);
+      if (answer.ok) {
+        try {
+          sessionStorage.setItem(CAME, "1");
+        } catch {
+          // the dialog shows once more
+        }
+        return then();
+      }
+      setReasons(answer.reasons);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+    setBusy(false);
+  };
+  return { reasons, setReasons, busy, error, setError, start };
+}
+
+type Props = { place?: Moving; go?: (href: string) => void };
+
+export function PlaceSettings({ place = moving, ...rest }: Props) {
+  return place.here ? <InTab place={place} {...rest} /> : <OnServer place={place} {...rest} />;
+}
+
+function InTab({ place = moving, go: to = go }: Props) {
+  const t = useT();
+  // null: there is no server behind this page
+  const [server, setServer] = useState<Elsewhere | null>();
+  const { reasons, setReasons, busy, error, setError, start } = useMove(place.move, () =>
+    to(place.link()),
+  );
   useEffect(() => {
-    if (!place.here) return;
     let shown = true;
     place
       .elsewhere()
       .then(async (found) => {
         if (!shown) return;
-        setTo(found ?? null);
-        if (found?.name !== place.owner()) return;
+        setServer(found ?? null);
+        if (found?.away || found?.lent?.tookBack || found?.name !== place.owner()) return;
         const answer = await place.ask();
         if (shown) setReasons(answer.reasons);
       })
@@ -49,139 +133,287 @@ export function PlaceSettings({
     };
   }, [place]);
 
-  const move = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const answer = await place.move(!!reasons?.length);
-      if (answer.ok) return go(place.link());
-      setReasons(answer.reasons);
-    } catch (e) {
-      setError(messageOf(e));
-    }
-    setBusy(false);
-  };
-
-  if (!place.here)
-    return (
-      <p className="text-sm">
-        {t("place.server", "It runs on this server, and goes on when you close this page.")}
-      </p>
-    );
-  const host = to?.host ?? "";
+  const { host = "", lent, name } = server ?? {};
+  const back = lent && !lent.tookBack;
   const refused = reasons?.some((r) => !r.optional);
+  const note = (text: string) => <p className="text-muted-foreground">{text}</p>;
   return (
     <div className="grid justify-items-start gap-2 text-sm">
-      <p>{t("place.tab", "It runs in this browser tab, and stops when you close it.")}</p>
-      {to === null ? (
-        <p className="text-muted-foreground">
-          {t("place.none", "This page has no server that the application could move to.")}
-        </p>
-      ) : to && to.name === undefined ? (
-        <p className="text-muted-foreground">
-          {t(
-            "place.nobody",
-            "To move it to {host}, first sign in there with this browser, by an invitation.",
-            { host },
-          )}
-        </p>
-      ) : to && to.name !== place.owner() ? (
-        <p className="text-muted-foreground">
-          {t(
-            "place.other",
-            "It belongs to “{owner}” in this browser, and you are “{name}” on {host}: only an application of your own can move there.",
-            { owner: place.owner(), name: to.name ?? "", host },
-          )}
-        </p>
-      ) : reasons ? (
+      <p>
+        {back
+          ? t("place.lent", "You work on it offline: it came from {host} on {date}.", {
+              host,
+              date: moment(lent.since),
+            })
+          : t("place.tab", "It runs in this browser tab, and stops when you close it.")}
+      </p>
+      {server === null
+        ? note(t("place.none", "This page has no server that the application could move to."))
+        : !server
+          ? null
+          : lent?.tookBack
+            ? note(
+                t(
+                  "place.tookBack",
+                  "{host} took its own copy back on {date}, so this one can't return there. It stays in this browser, with what you did in it, as an application of its own.",
+                  { host, date: moment(lent.tookBack) },
+                ),
+              )
+            : server.away
+              ? note(
+                  t("place.away", "{host} does not answer now: try again when you are online.", {
+                    host,
+                  }),
+                )
+              : name === undefined
+                ? note(
+                    t(
+                      "place.nobody",
+                      "To move it to {host}, first sign in there with this browser, by an invitation.",
+                      { host },
+                    ),
+                  )
+                : name !== place.owner()
+                  ? note(
+                      t(
+                        "place.other",
+                        "It belongs to “{owner}” in this browser, and you are “{name}” on {host}: only an application of your own can move there.",
+                        { owner: place.owner(), name, host },
+                      ),
+                    )
+                  : null}
+      {reasons ? (
         <>
-          <p className="text-muted-foreground">
-            {t(
+          {note(
+            t(
               "place.about",
               "On {host} it goes on when this browser is closed or offline, with what it is doing now. It leaves this browser: it always runs in one place.",
               { host },
-            )}
-          </p>
-          {reasons.length ? (
-            <Alert variant={refused ? "destructive" : "default"}>
-              <Icon name="alert" />
-              <AlertTitle>
-                {refused
-                  ? t("place.refused", "It can't move to {host} now", { host })
-                  : t("place.without", "What stays behind or won't work there")}
-              </AlertTitle>
-              <AlertDescription>
-                <ul className="list-disc ps-4">
-                  {reasons.map((r) => (
-                    <li key={r.message}>{r.message}</li>
-                  ))}
-                </ul>
-              </AlertDescription>
-            </Alert>
-          ) : null}
+            ),
+          )}
+          <Against
+            title={
+              refused
+                ? t("place.refused", "It can't move to {host} now", { host })
+                : t("place.without", "What stays behind or won't work there")
+            }
+            reasons={reasons}
+          />
           {refused ? null : (
-            <Button size="sm" disabled={busy} onClick={() => void move()}>
+            <Button size="sm" disabled={busy} onClick={() => void start()}>
               {busy
                 ? t("place.moving", "Moving…")
                 : reasons.length
                   ? t("place.moveAnyway", "Move to {host} Without These", { host })
-                  : t("place.move", "Move to {host}", { host })}
+                  : back
+                    ? t("place.back", "Bring Back to {host}", { host })
+                    : t("place.move", "Move to {host}", { host })}
             </Button>
           )}
         </>
       ) : null}
-      {error ? (
-        <Alert variant="destructive">
-          <Icon name="alert" />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      <Failed error={error} />
+    </div>
+  );
+}
+
+function OnServer({ place = moving, go: to = go }: Props) {
+  const t = useT();
+  const [can, setCan] = useState(false);
+  const { reasons = [], busy, error, start } = useMove(place.take, () => to(place.linkHere()));
+  useEffect(() => {
+    let shown = true;
+    place.canTake().then(
+      (yes) => shown && setCan(yes),
+      () => {}, // not known: nothing is offered
+    );
+    return () => {
+      shown = false;
+    };
+  }, [place]);
+  const refused = reasons.some((r) => !r.optional);
+  return (
+    <div className="grid justify-items-start gap-2 text-sm">
+      <p>{t("place.server", "It runs on this server, and goes on when you close this page.")}</p>
+      {can ? (
+        <>
+          <p className="text-muted-foreground">
+            {t(
+              "place.offline",
+              "Take it offline to work on it in this browser without a network. Until you bring it back, nobody can open it here.",
+            )}
+          </p>
+          <Against
+            title={
+              refused
+                ? t("place.notOffline", "It can't come to this browser now")
+                : t("place.stays", "What stays on the server or won't work in this browser")
+            }
+            reasons={reasons}
+          />
+          <Button size="sm" disabled={busy} onClick={() => void start()}>
+            {busy
+              ? t("place.moving", "Moving…")
+              : refused || !reasons.length
+                ? t("place.take", "Take Offline")
+                : t("place.takeAnyway", "Take Offline Without These")}
+          </Button>
+        </>
       ) : null}
+      <Failed error={error} />
+    </div>
+  );
+}
+
+/** A page in place of an application that is not here. */
+function NotHere({ title, text, children }: Record<"title" | "text" | "children", ReactNode>) {
+  return (
+    <div className="flex h-dvh items-start justify-center p-6">
+      <Alert className="max-w-xl">
+        <Icon name="info" />
+        <AlertTitle>{title}</AlertTitle>
+        <AlertDescription>
+          {text}
+          <span className="mt-2 flex flex-wrap gap-2">{children}</span>
+        </AlertDescription>
+      </Alert>
     </div>
   );
 }
 
 /** The application left this tab: where it is, and the way there. */
 export class Moved extends Error {
-  constructor(readonly departure: Departure) {
-    super(`The application moved to ${departure.to}`);
+  constructor(readonly note: Pick<MoveNote, "to" | "state">) {
+    super(`The application moved to ${note.to}`);
   }
 }
 
 export function MovedAway({
-  departure: { to, state },
+  note: { to, state },
   href = moving.link(),
 }: {
-  departure: Departure;
+  note: Pick<MoveNote, "to" | "state">;
   href?: string;
 }) {
   const t = useT();
-  const host = new URL(to).host;
+  const { host } = new URL(to);
+  if (state === "gone")
+    return (
+      <NotHere
+        title={t("moved.title", "This application now runs on {host}", { host })}
+        text={t("moved.text", "It moved there from this browser, with everything in it.")}
+      >
+        <Button size="sm" onClick={() => go(href)}>
+          {t("moved.open", "Open It There")}
+        </Button>
+      </NotHere>
+    );
   return (
-    <div className="flex h-dvh items-start justify-center p-6">
-      <Alert className="max-w-xl">
-        <Icon name="info" />
-        <AlertTitle>{t("moved.title", "This application now runs on {host}", { host })}</AlertTitle>
-        <AlertDescription>
-          {state === "gone"
-            ? t("moved.text", "It moved there from this browser, with everything in it.")
-            : t(
-                "moved.opening",
-                "It moved there, but {host} has not answered that it is ready. Reload this page to ask again.",
-                { host },
-              )}
-          <span className="mt-2 flex flex-wrap gap-2">
-            {state === "gone" ? (
-              <Button size="sm" onClick={() => location.assign(href)}>
-                {t("moved.open", "Open It There")}
-              </Button>
-            ) : (
-              <Button size="sm" onClick={() => location.reload()}>
-                {t("moved.reload", "Reload")}
-              </Button>
+    <NotHere
+      title={
+        state === "taking"
+          ? t("moved.coming", "This application is on its way from {host}", { host })
+          : t("moved.title", "This application now runs on {host}", { host })
+      }
+      text={t(
+        "moved.opening",
+        "It moved, but {host} has not answered that it is ready. Reload this page to ask again.",
+        { host },
+      )}
+    >
+      <Button size="sm" onClick={() => location.reload()}>
+        {t("moved.reload", "Reload")}
+      </Button>
+    </NotHere>
+  );
+}
+
+/** A browser took the application from this server. */
+export class Taken extends Error {
+  constructor(readonly away: Away) {
+    super(`The application is offline in ${away.to}`);
+  }
+}
+
+export function TakenAway({
+  away,
+  place = moving,
+  reload = () => location.reload(),
+}: {
+  away: Away;
+  place?: Pick<typeof moving, "isOurs" | "linkHere" | "takeBack">;
+  reload?: () => void;
+}) {
+  const t = useT();
+  const [asked, setAsked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ours = place.isOurs(away);
+  const values = { place: away.to, date: moment(away.at), name: away.by ?? "" };
+  const takeBack = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await place.takeBack();
+      return reload();
+    } catch (e) {
+      setError(messageOf(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <NotHere
+      title={t("taken.title", "This application is offline in {place}", values)}
+      text={
+        <>
+          <span className="block">
+            {t(
+              "taken.text",
+              "{name} took it there on {date}, and has it until it is brought back.",
+              values,
             )}
           </span>
-        </AlertDescription>
-      </Alert>
-    </div>
+          {asked ? (
+            <span className="mt-2 block">
+              {t(
+                "taken.confirm",
+                "Take it back? It opens here as it was on {date}. What was done in {place} since then does not come here any more: it stays there, as an application of its own.",
+                values,
+              )}
+            </span>
+          ) : ours ? null : (
+            <span className="block">
+              {t(
+                "taken.there",
+                "To bring it back with what was done there, open it in that browser.",
+              )}
+            </span>
+          )}
+          <Failed error={error} />
+        </>
+      }
+    >
+      {asked ? (
+        <>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={() => void takeBack()}>
+            {t("taken.yes", "Take Back the Copy")}
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setAsked(false)}>
+            {t("taken.no", "Leave It There")}
+          </Button>
+        </>
+      ) : (
+        <>
+          {ours ? (
+            <Button size="sm" onClick={() => go(place.linkHere())}>
+              {t("taken.open", "Open It in This Browser")}
+            </Button>
+          ) : null}
+          <Button size="sm" variant="outline" onClick={() => setAsked(true)}>
+            {t("taken.back", "Take Back…")}
+          </Button>
+        </>
+      )}
+    </NotHere>
   );
 }

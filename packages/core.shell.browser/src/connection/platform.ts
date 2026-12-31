@@ -109,7 +109,7 @@ function workerTransport() {
     worker.postMessage({ connect: name, kind, token }, [port2]);
     return port1;
   };
-  return { send, connect };
+  return { send, connect, close: () => worker.terminate() };
 }
 
 // the tab's CellB, started on first use (after `configurePage` named the build's URL)
@@ -140,6 +140,17 @@ const send: Send = (path, init) =>
 
 /** A request to the host of this page's runtime, as it is: the tab's worker, or the server. */
 export const sendToHost: Send = (path, init) => send(path, init);
+
+/** Runs `work` with a platform in this tab beside the page's server, for an application this
+ * browser takes from it (moving.ts). It ends with the work: one tab at a time holds its storage. */
+export async function withTab<T>(work: (send: Send) => Promise<T>): Promise<T> {
+  const tab = workerTransport();
+  try {
+    return await work(tab.send);
+  } finally {
+    tab.close();
+  }
+}
 
 /** The person of this browser, on a host where people sign in with their key. */
 export const person = personAt((path, body) =>

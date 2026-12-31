@@ -158,7 +158,7 @@ import { pageTabs } from "./page-tabs.js";
 import { PanelId } from "./panel.js";
 import { focusIn, servePanes } from "./panes.js";
 import { Drawer, type PhoneAction, PhoneBar, type PhoneView, phonePlace } from "./phone.js";
-import { Moved, MovedAway } from "./place-settings.js";
+import { Moved, MovedAway, Taken, TakenAway } from "./place-settings.js";
 import { fileOf, opened } from "./recent.js";
 import { refusedHalf } from "./refused-half.js";
 import { foldedIn, pageSides, type Side } from "./sides.js";
@@ -198,6 +198,8 @@ const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** What this browser keeps: a group of the settings dialog. */
 const BROWSER_DATA = "browser-data";
+/** Where the application runs: another. */
+const PLACE = "place";
 const YOU = "you";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
@@ -209,6 +211,7 @@ const notPanel = (id: string) =>
   (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
   id === BROWSER_DATA ||
+  id === PLACE ||
   id === YOU ||
   isViewStateId(id) ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
@@ -1621,14 +1624,20 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   if (moving.here) {
     // the application may have left this tab: never made anew here
     let went = await moving.state();
-    if (went?.state === "opening") went = await moving.resume().catch(() => went);
-    if (went) throw new Moved(went);
+    const half = went?.state;
+    if (half === "opening" || half === "taking")
+      went = await moving.resume().catch(() => moving.state());
+    // the server kept what was on its way here
+    if (half === "taking" && !went) throw new Moved({ to: location.origin, state: "gone" });
+    if (went && went.state !== "here") throw new Moved(went);
     await nameOwnRuntime();
   }
   if (!(await needsNoLogin())) onSignedOut(() => location.reload());
   const described = await openRuntime(
     () => rt("describe") as Promise<Described>,
     async () => {
+      const away = await moving.away();
+      if (away) throw new Taken(away); // a browser has it: never made anew here
       const [owner] = RUNTIME.split("/");
       await rt("create", { id: RUNTIME, owner, application: APPLICATION });
       await onCreate?.(start());
@@ -1859,7 +1868,9 @@ function showFailure(error: unknown) {
       error instanceof NoAccess ? (
         <AccessEnded />
       ) : error instanceof Moved ? (
-        <MovedAway departure={error.departure} />
+        <MovedAway note={error.note} />
+      ) : error instanceof Taken ? (
+        <TakenAway away={error.away} />
       ) : (
         <Failure error={error} />
       ),

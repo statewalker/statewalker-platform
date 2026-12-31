@@ -102,6 +102,21 @@ export class ProfileCell {
     return this.kv.list("address/").map(([k]) => k.slice("address/".length));
   }
 
+  /** App runtime `id` is on loan: another place runs it, and may bring it back (moving.ts). */
+  lendRuntime(id: string) {
+    this.unlistRuntime(id);
+    this.kv.put(`lent/${id}`, true);
+  }
+
+  /** It is here again. */
+  returnRuntime(id: string) {
+    this.kv.delete(`lent/${id}`);
+  }
+
+  isLent(id: string): boolean {
+    return !!this.kv.get(`lent/${id}`);
+  }
+
   takeAddress(id: string) {
     this.kv.put(`address/${id}`, true);
   }

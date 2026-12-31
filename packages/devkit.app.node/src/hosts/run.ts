@@ -609,10 +609,11 @@ export async function cellbHost(
     ...(privateNetwork ? { network: PRIVATE_NETWORK } : {}),
   });
   const worker: Fetcher = (req) => project.fetch(req);
-  // whole applications moved here, running (core.host moving.ts), where AUTH_ARRIVALS lets them
-  const { cellMoving } = await import("@statewalker/core.host.node");
-  const arrive = arrivals(cellMoving(project.runtime, worker));
-  const fetch: Fetcher = async (req) => (await arrive(req)) ?? worker(req);
+  // whole applications moved to and from here, running (core.host moving.ts), where AUTH_ARRIVALS lets them
+  const { cellMoving, moveLog } = await import("@statewalker/core.host.node");
+  const moves = arrivals(cellMoving(project.runtime, worker), moveLog(data));
+  await moves.recover();
+  const fetch: Fetcher = async (req) => (await moves.answer(req)) ?? worker(req);
   return {
     fetch,
     connect: async (name, kind, token) => {

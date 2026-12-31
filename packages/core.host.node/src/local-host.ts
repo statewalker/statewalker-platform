@@ -50,7 +50,7 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { roomIn } from "./backends.js";
-import { cellMoving } from "./moving.js";
+import { cellMoving, moveLog } from "./moving.js";
 import { shippedIn } from "./shipped.js";
 
 export type { Kind };
@@ -138,6 +138,7 @@ export function localHost(
     env: extra = {},
     bindings = {},
     shipped,
+    arrive,
   }: {
     debug?: boolean;
     /** Where every object's storage is kept: a directory (one SQLite file per object, and CellB's
@@ -151,6 +152,8 @@ export function localHost(
     bindings?: HostBindings;
     /** The folder of the application's shipped files (core.sdk shipped.ts). */
     shipped?: string;
+    /** How long an application a browser takes waits for its last step (`arrivals`). */
+    arrive?: { claimMs?: number };
   } = {},
 ) {
   if (data) {
@@ -339,6 +342,16 @@ export function localHost(
     const env = await envOf();
     return cellMoving(await cells(), (request) => edge(request, env));
   };
+  /** What it answers to moves, once those a stop left half way are put right. */
+  let arriving: Promise<ReturnType<typeof arrivals>> | undefined;
+  const arrived = () => {
+    arriving ??= moving().then(async (host) => {
+      const ends = arrivals(host, moveLog(data), arrive);
+      await ends.recover();
+      return ends;
+    });
+    return arriving;
+  };
   const channels = new Set<MessageChannel>();
   const channel = () => {
     const c = new MessageChannel();
@@ -356,7 +369,7 @@ export function localHost(
       call(kind, name, method, args),
     /** A request to the edge, as the Worker answers it (no WebSocket upgrades: `connect`). */
     fetch: async (request: Request, peer?: string) =>
-      (await arrivals(await moving())(request)) ?? edge(request, await envOf(), peer),
+      (await (await arrived()).answer(request)) ?? edge(request, await envOf(), peer),
     /** What moves an application from here to another host (core.host/moving `departures`). */
     moving,
     /** A session token from the development issuer (POST /auth/dev-login). */
