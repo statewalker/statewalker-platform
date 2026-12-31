@@ -17,7 +17,7 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
 | `unpair` | Stop Synchronizing | write | agent, mcp | `no-pair`, `read-only` |
 | `list` | List Synchronized Folders | read | agent, mcp |  |
 | `sync` | Synchronize Now | write | agent, mcp | `no-pair`, `read-only` |
-| `resolve` | Choose a Version | write | agent, mcp | `no-conflict`, `read-only` |
+| `resolve` | Choose a Version | write | agent, mcp | `no-conflict`, `read-only`, `nobody-to-ask` |
 | `settle-deleted` | Settle Deleted Files | write |  | `no-pair`, `read-only` |
 | `show` | Synchronized Folders | read |  |  |
 

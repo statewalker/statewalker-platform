@@ -163,7 +163,8 @@ async function confirmed(
 export const commands = () => [
   command(
     ShowHistory,
-    async (scope, { project, path, panel }) => {
+    async (scope, { project: name, path, panel }) => {
+      const project = name && (await projectNamed(scope, name));
       if (project) projectOf(scope, project);
       const surfaceId = await showHistory(scope, whose(scope), project, {
         ...(path === undefined ? {} : { path: clean(path) }),
@@ -320,7 +321,8 @@ export const commands = () => [
     await withRepo(scope, project, "tree", (repo) => repo.run("abortMerge", {}));
     return { aborted: true };
   }),
-  command(OpenChanges, async (scope, { project, path, commit, page }) => {
+  command(OpenChanges, async (scope, { project: name, path, commit, page }) => {
+    const project = await projectNamed(scope, name);
     const at = clean(path);
     if (!commit) await compareWithHead(scope, project, at, page);
     else await compareInCommit(scope, project, at, commit, page);

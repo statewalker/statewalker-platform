@@ -147,11 +147,17 @@ const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
 /** This fragment's texts in the interface language: a gate's scope and a turn's have no `t`. */
 const textsOf = (scope: CommandScope) => use(scope, L10n).translator(ID);
 
-/** A call's arguments as a person reads them, a line each. */
+/** A call's arguments as a person reads them, a line each. The further lines of a value are indented:
+ * no value looks like another argument, nor like the changes a preview tells. */
 const given = (args: unknown): string =>
   Object.entries((args ?? {}) as object)
     .filter(([, v]) => v !== undefined)
-    .map(([name, v]) => `${name}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
+    .map(([name, v]) =>
+      `${name}: ${typeof v === "string" ? v : JSON.stringify(v)}`.replace(
+        /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g,
+        "\n    ",
+      ),
+    )
     .join("\n");
 
 /** What a command is called, to a person. */
@@ -356,17 +362,23 @@ const FILE_READS = new Set(["read", "ls", "list", "glob", "grep", "find", "stat"
 
 /** What members allowed for the rest of a conversation, by member, conversation and command (or file
  * tool): in memory alone, so that it is asked again once the runtime slept. */
-const allowedForAll = new WeakMap<object, Set<string>>();
+const inConversation = new WeakMap<object, Set<string>>();
 function allowedOf({ workspace }: CommandScope): Set<string> {
-  const known = allowedForAll.get(workspace) ?? new Set<string>();
-  allowedForAll.set(workspace, known);
+  const known = inConversation.get(workspace) ?? new Set<string>();
+  inConversation.set(workspace, known);
   return known;
 }
 
 /** Asks the turn's member in band or in a dialog: undefined when there is no page to ask (the
- * approval then waits, and `AnswerApproval` takes it later). `forAll`: what is allowed for the rest
+ * approval then waits, and `AnswerApproval` takes it later). `own`: the message is a `question`,
+ * whose changes are shown apart. `forAll`: what is allowed for the rest
  * of the conversation when they choose so; it is offered only then. */
-async function ask(scope: CommandScope, title: string, message: string, forAll?: string) {
+async function ask(
+  scope: CommandScope,
+  title: string,
+  message: string,
+  { own, forAll }: { own?: boolean; forAll?: string } = {},
+) {
   if (scope.ask) return (await scope.ask({ title, message })).accepted;
   const by = turnsUser(scope);
   const t = await textsOf(scope);
@@ -375,7 +387,7 @@ async function ask(scope: CommandScope, title: string, message: string, forAll?:
     answer = await use(scope, Workbench).ask({
       ...(by ? { answeredBy: by } : {}),
       title,
-      ...shown(message),
+      ...(own ? shown(message) : { message }),
       choices: [
         { id: "allow", label: t("approve.allow", "Allow"), variant: "primary" },
         ...(forAll
@@ -590,10 +602,11 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
         askedOf.get(approval.reason) ??
         (method && method !== RUN ? commands().get(method) : undefined);
       const what = c?.id ?? (method === RUN ? undefined : method);
-      // for one line of the shell, not for all that the shell can do; nor for a command that always
+      // within a conversation that is known (the assistant's own can be started anew under the same
+      // member); for one line of the shell, not for all that the shell can do; nor for a command that always
       // asks first
       const lasting =
-        what && what !== SHELL && !c?.tags?.includes(ASK_FIRST)
+        thread !== undefined && what && what !== SHELL && !c?.tags?.includes(ASK_FIRST)
           ? JSON.stringify([turnsUser(scope), thread, what])
           : undefined;
       if (lasting && allowedOf(scope).has(lasting)) return true;
@@ -604,7 +617,8 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
           ? t("approve.title", 'Allow "{command}"?', { command: c?.title ?? what })
           : t("approve.call", "Allow the agent's call?"),
         approval.reason || t("approve.go", "An agent asks to go on."),
-        lasting,
+        // a command's question is this fragment's text; a file tool's is the harness's, shown as it is
+        { own: !!c || method === RUN, ...(lasting ? { forAll: lasting } : {}) },
       );
     },
   };

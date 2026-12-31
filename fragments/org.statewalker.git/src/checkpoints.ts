@@ -6,7 +6,14 @@ import { type CommandScope, command, provide, type Workspace } from "@statewalke
 import { AgentRunHooks } from "@statewalker/fragment.assistant/api";
 import { CHECKPOINTS, ListCheckpoints, RestoreCheckpoint, TakeCheckpoint } from "./api.js";
 import type { Input, Operation } from "./halves.js";
-import { accessOf, type GitProject, projectOf, serial, withProjectTree } from "./project.js";
+import {
+  accessOf,
+  type GitProject,
+  projectNamed,
+  projectOf,
+  serial,
+  withProjectTree,
+} from "./project.js";
 import { gitOf, perform } from "./repositories.js";
 
 /** An operation on `project`'s checkpoints, once the project's earlier ones have settled. */
@@ -14,24 +21,28 @@ const checkpointed = <O extends Operation>(project: GitProject, operation: O, in
   serial(project.workspace, project.root, () => perform(project, operation, input));
 
 /** The project, its checkpoints the caller's to `need`: decided at `<project>/<CHECKPOINTS>`. */
-function checkpointsOf(scope: CommandScope, name: string, need: "read" | "write"): GitProject {
-  const project = projectOf(scope, name);
+async function checkpointsOf(
+  scope: CommandScope,
+  name: string,
+  need: "read" | "write",
+): Promise<GitProject> {
+  const project = projectOf(scope, await projectNamed(scope, name));
   accessOf(scope, project).assert(CHECKPOINTS, need);
   return project;
 }
 
 export const checkpointCommands = () => [
   command(ListCheckpoints, async (scope, { project, max }) => {
-    const p = checkpointsOf(scope, project, "read");
+    const p = await checkpointsOf(scope, project, "read");
     // 1 to MAX_LOG: the input's schema says so
     return { checkpoints: await checkpointed(p, "listCheckpoints", { max: max ?? 50 }) };
   }),
   command(TakeCheckpoint, async (scope, { project, message }) => {
-    const p = checkpointsOf(scope, project, "write");
+    const p = await checkpointsOf(scope, project, "write");
     return checkpointed(p, "takeCheckpoint", { message: message || "Checkpoint" });
   }),
   command(RestoreCheckpoint, async (scope, { project, id }) => {
-    const p = checkpointsOf(scope, project, "write");
+    const p = await checkpointsOf(scope, project, "write");
     // it rewrites the working tree: every entry must be the caller's to write
     await withProjectTree(scope, p);
     return checkpointed(p, "restoreCheckpoint", { id });
