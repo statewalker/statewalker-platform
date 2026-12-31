@@ -40,6 +40,7 @@
   "session.noFiles": "Keine Datei mit diesem Namen",
   "session.placeholderFiles": "Fragen Sie etwas, @ nennt eine Datei",
   "session.failed": "Fehlgeschlagen",
+  "session.refused": "Von Ihnen abgelehnt",
   "session.placeholderPage": "Fragen Sie etwas zu dieser Datei",
   "settings.under-pages.title": "Unter einer Seite Fragen zu ihr stellen",
   "settings.under-pages.description": "Zeigt unter dem Editor einer Datei einen Chat über sie: für jede Person einen eigenen",

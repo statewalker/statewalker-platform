@@ -130,3 +130,54 @@ it("shows the changes a yes would make, each line with its sign", () => {
     "+ four",
   ]);
 });
+
+it("puts Cancel last, whatever the order it is given in", () => {
+  render(
+    <DialogView
+      dialog={{
+        title: "Restore?",
+        choices: [
+          { id: "cancel", label: "Cancel" },
+          { id: "restore", label: "Restore", variant: "primary" },
+        ],
+      }}
+      answer={vi.fn()}
+    />,
+  );
+  const names = screen.getAllByRole("button").map((b) => b.textContent);
+  expect(names.indexOf("Restore")).toBeLessThan(names.indexOf("Cancel"));
+  expect(document.activeElement?.textContent).toBe("Restore");
+});
+
+it("gives the keys to Cancel where the answer can't be undone", () => {
+  render(
+    <DialogView
+      dialog={{
+        title: "Delete?",
+        choices: [
+          { id: "delete", label: "Delete", variant: "destructive" },
+          { id: "cancel", label: "Cancel" },
+        ],
+      }}
+      answer={vi.fn()}
+    />,
+  );
+  expect(document.activeElement?.textContent).toBe("Cancel");
+});
+
+it("gives them to nothing in a question that interrupts: a space typed for a message answers nothing", () => {
+  render(
+    <DialogView
+      dialog={{
+        title: 'Allow "Write a File"?',
+        interrupts: true,
+        choices: [
+          { id: "allow", label: "Allow", variant: "primary" },
+          { id: "deny", label: "Deny" },
+        ],
+      }}
+      answer={vi.fn()}
+    />,
+  );
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
+});

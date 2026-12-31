@@ -37,6 +37,7 @@ export const views = () => [
   viewType({
     type: EDITOR,
     fields: ["text"],
+    texts: ["text"],
     data: ["uri", "title", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {

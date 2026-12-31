@@ -85,6 +85,9 @@ export interface VersionsServerApi {
   ): Promise<(Numbered & { taken: boolean }) | { missing: string[] }>;
   /** Names a version; an empty name takes it away. */
   name(uri: string, version: Numbered, name: string, author: Author): Promise<void>;
+  /** The document `from`, or the folder of documents, is at `to` now: the versions go with it. Those
+   * of a document that was at `to` before are set aside. */
+  move(from: string, to: string): Promise<void>;
   /** A part's change as unified diff text; null: absent on that side. */
   diff(uri: string, path: string, older: Side | null, newer: Side | null): Promise<string>;
 }

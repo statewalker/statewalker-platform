@@ -799,20 +799,23 @@ export const views = () => [
         else if (object.fields.mode === "list") enter(object, uri);
         else if (isFolder(String(input.kind))) toggle(object, uri);
       },
-      /** The cursor moves `by` rows (or to "first", "last"); `extend` (Shift) selects from the
-       * anchor to it, else it selects only the row it lands on. */
+      /** The cursor moves `by` rows (or to "first", "last"), or to the row `to` (Shift+click);
+       * `extend` (Shift) selects from the anchor to it, else it selects only the row it lands on. */
       async move({ object, input, ctx }) {
         await activate(ctx, object);
         const all = (await cachedTree(ctx, object)).filter((r) => r.kind !== "error");
         if (!all.length) return;
         const at = all.findIndex((r) => r.uri === object.fields.selected);
         const by = input.by;
+        const row = input.to ? all.findIndex((r) => r.uri === input.to) : undefined;
+        if (row !== undefined && row < 0) return;
         const to =
-          by === "first"
+          row ??
+          (by === "first"
             ? 0
             : by === "last"
               ? all.length - 1
-              : Math.max(0, Math.min(all.length - 1, (at < 0 ? -1 : at) + (Number(by) || 0)));
+              : Math.max(0, Math.min(all.length - 1, (at < 0 ? -1 : at) + (Number(by) || 0))));
         const uri = (all[to] as Row).uri;
         object.fields.selected = uri;
         if (input.extend) {
@@ -868,13 +871,14 @@ export const views = () => [
         object.fields.selection = [...set];
         object.fields.anchor = uri;
       },
-      /** Selects `uris` (every row, without `..` and errors, when absent; none with []). */
+      /** Selects `uris` (when absent every file and folder, without the storages they are in, `..`
+       * and errors; none with []). */
       async select({ object, input, ctx }) {
         await activate(ctx, object);
         object.fields.selection = Array.isArray(input.uris)
           ? input.uris.map(String)
           : (await cachedTree(ctx, object))
-              .filter((r) => r.kind !== "up" && r.kind !== "error")
+              .filter((r) => r.kind !== "up" && r.kind !== "error" && !r.root)
               .map((r) => r.uri);
       },
       /** A breadcrumb's folder: the list enters it; the tree opens down to it and selects it. */

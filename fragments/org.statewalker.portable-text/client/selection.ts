@@ -73,3 +73,29 @@ export function selectionOf(kept: unknown, value: unknown): EditorSelection {
   const to = keyed(focus, value);
   return from && to ? { anchor: from, focus: to } : null;
 }
+
+/** A block without the keys made as it was read. */
+const plain = (block: unknown) =>
+  JSON.stringify(block, (name, value) => (name === "_key" ? undefined : value));
+
+/** `kept` in `next`, whose blocks others changed: with its block when that one is below what
+ * changed, as it is otherwise. */
+export function moved(
+  kept: KeptSelection,
+  was: readonly unknown[],
+  next: readonly unknown[],
+): KeptSelection {
+  let same = 0;
+  const least = Math.min(was.length, next.length);
+  while (same < least && plain(was[was.length - 1 - same]) === plain(next[next.length - 1 - same]))
+    same++;
+  const shift = next.length - was.length;
+  const at = ({ path: [block, ...rest], offset }: Point): Point => ({
+    path: [
+      typeof block === "number" && block >= was.length - same ? block + shift : (block as Step),
+      ...rest,
+    ],
+    offset,
+  });
+  return shift ? { anchor: at(kept.anchor), focus: at(kept.focus) } : kept;
+}

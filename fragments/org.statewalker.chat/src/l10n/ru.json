@@ -40,6 +40,7 @@
   "session.noFiles": "Нет файла с таким именем",
   "session.placeholderFiles": "Спросите что угодно, @ — назвать файл",
   "session.failed": "Ошибка",
+  "session.refused": "Вы отказали",
   "session.placeholderPage": "Спросите об этом файле",
   "settings.under-pages.title": "Вопросы о странице под ней",
   "settings.under-pages.description": "Показывает под редактором файла чат о нём, у каждого читателя свой",

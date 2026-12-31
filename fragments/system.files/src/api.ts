@@ -843,6 +843,14 @@ export const FileSelection = adapter<FileSelectionApi>("selection");
 export const FileMoves = adapter<FileMovesApi>("moves");
 export type { FileMove, FileMovesApi } from "./moves.js";
 
+/** A point: where else a delete takes files away (the other copy of synchronized folders), provided
+ * on the workspace; the question before a delete says it. */
+export interface FileDeletesApi {
+  /** The other files and folders (URIs) that go with `uris`, of those whoever asks may see. */
+  also(uris: readonly string[], by: AskedBy): Promise<readonly string[]>;
+}
+export const FileDeletes = adapter<FileDeletesApi>("deletes");
+
 // ---- opening --------------------------------------------------------------------------------
 const AskedEditor = optional(s.string(), "The editor (its provider id); asked when absent");
 
@@ -1076,7 +1084,13 @@ export const Delete = command("delete", {
       "false: does not ask once more, for an agent whose call was approved already",
     ),
   }),
-  output: s.union([s.object({ deleted: s.array(s.string()) }), Cancelled]),
+  output: s.union([
+    s.object({
+      deleted: s.array(s.string()),
+      failed: optional(s.array(s.string()), "Those that could not be deleted; the others are"),
+    }),
+    Cancelled,
+  ]),
   errors: {
     ...storage,
     ...asking,

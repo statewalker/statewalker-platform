@@ -51,6 +51,7 @@ export const goOpposite = (pane: string): void => dock?.cross(pane);
 
 /** What takes the keys in a view, the first there is. */
 const TAKES = [
+  '[role="tree"][tabindex="0"]',
   '[role="grid"][tabindex="0"]',
   ".cm-content",
   '[contenteditable="true"]',
@@ -61,7 +62,12 @@ const TAKES = [
 
 /** Gives the keys to the view in the panel `id` once it is drawn: to its list or its text, else to
  * the panel itself. */
-export function focusIn(root: HTMLElement, id: string, until = Date.now() + 1500): void {
+export function focusIn(
+  root: HTMLElement,
+  id: string,
+  within = 1500,
+  until = Date.now() + within,
+): void {
   const panel = root.querySelector<HTMLElement>(`[data-panel-id="${CSS.escape(id)}"][data-panel]`);
   const all = [...(panel?.querySelectorAll<HTMLElement>(TAKES) ?? [])];
   const best = TAKES.split(",").flatMap((one) => all.filter((e) => e.matches(one)))[0];
@@ -77,6 +83,6 @@ export function focusIn(root: HTMLElement, id: string, until = Date.now() + 1500
   const at = document.activeElement;
   if (Date.now() < until)
     setTimeout(() => {
-      if (document.activeElement === at) focusIn(root, id, until);
+      if (document.activeElement === at) focusIn(root, id, within, until);
     }, 50);
 }

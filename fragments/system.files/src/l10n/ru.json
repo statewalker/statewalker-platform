@@ -143,6 +143,8 @@
   "delete.files.many": "{count} файлов",
   "delete.files": "{count} файла",
   "delete.more": "и ещё {count}",
+  "delete.left": "Удалено: {count}. Не удалось удалить: {left}",
+  "delete.also": "Папка синхронизируется: копия там тоже будет удалена:",
   "moved.some": "Перемещено {done} из {count}. Не перемещены: {names}",
   "copied.some": "Скопировано {done} из {count}. Не скопированы: {names}",
   "noViewer.kind": "Файлы {kind} здесь ничто не может показать",

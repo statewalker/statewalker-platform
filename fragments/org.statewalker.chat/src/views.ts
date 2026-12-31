@@ -239,6 +239,7 @@ export const views = () => [
         agent: await ctx.t("session.agent", "Agent"),
         tool: await ctx.t("session.tool", "Tool"),
         failed: await ctx.t("session.failed", "Failed"),
+        refused: await ctx.t("session.refused", "Refused by you"),
         files: await ctx.t("session.files", "Files and folders"),
         noFiles: await ctx.t("session.noFiles", "No file of that name"),
         stopped: await ctx.t("session.stopped", "Stopped"),

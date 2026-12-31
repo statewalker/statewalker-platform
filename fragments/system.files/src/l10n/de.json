@@ -135,6 +135,8 @@
   "delete.file": "1 Datei",
   "delete.files": "{count} Dateien",
   "delete.more": "und {count} weitere",
+  "delete.left": "Gelöscht: {count}. Nicht gelöscht werden konnten: {left}",
+  "delete.also": "Der Ordner wird synchronisiert: Auch die Kopie dort wird gelöscht:",
   "moved.some": "{done} von {count} verschoben. Nicht verschoben: {names}",
   "copied.some": "{done} von {count} kopiert. Nicht kopiert: {names}",
   "noViewer.kind": "Dateien der Art {kind} kann hier nichts anzeigen",

@@ -32,6 +32,8 @@ export interface Repository {
     options: { keep: number; name?: string },
   ): Promise<Numbered & { taken: boolean }>;
   name(version: Numbered, name: string, author: Author): Promise<void>;
+  /** The document, or the folder of documents, is at `to` now: the versions follow. */
+  moveTo(to: string): Promise<void>;
   diff(path: string, older: Side | undefined, newer: Side | undefined): Promise<string>;
 }
 
@@ -112,6 +114,7 @@ export function repositoryOf(server: VersionsServerApi, uri: string): Repository
       return saved;
     },
     name: (version, name, author) => server.name(uri, version, name, author),
+    moveTo: (to) => server.move(uri, to),
     diff(path, older, newer) {
       // a copy, as in `save`
       const side = newer?.bytes ? { ...newer, bytes: newer.bytes.slice() } : newer;
