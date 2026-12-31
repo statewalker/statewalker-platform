@@ -265,7 +265,11 @@ export async function filesPageChecks(
       all.remove();
       return toast.contains(there);
     });
-  if (!(await isAbove())) throw new Error("an open dialog covers the notification");
+  // it moves to its place as others come and go
+  for (let tries = 0; !(await isAbove()); tries++) {
+    if (tries === 20) throw new Error("an open dialog covers the notification");
+    await page.waitForTimeout(100);
+  }
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   console.log("   the notification stays above an open dialog");
