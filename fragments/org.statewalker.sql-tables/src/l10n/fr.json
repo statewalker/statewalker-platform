@@ -82,5 +82,6 @@
   "view.nofiles": "Il n'y a pas de fichiers de données à côté de cette requête.",
   "view.reading": "Lecture des fichiers…",
   "view.title": "SQL : {name}",
-  "view.unread": "Le fichier n'a pas pu être lu."
+  "view.unread": "Le fichier n'a pas pu être lu.",
+  "views.query-result": "Interroger des fichiers en SQL"
 }

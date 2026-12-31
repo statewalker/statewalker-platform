@@ -12,7 +12,6 @@ import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { projectKey } from "../../org.statewalker.scripts/src/scripts.js";
 import { QuerySql } from "../src/api.js";
 import { CITIES, files, sql, uri, withEngine } from "./app.js";
 
@@ -26,6 +25,12 @@ beforeAll(async () => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/** The instance that holds the project's scripts, as their fragment names it (its `projectKey`). */
+async function projectKey(folder: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(folder));
+  return `project-${Buffer.from(digest).toString("hex").slice(0, 32)}`;
+}
 
 const REPORT = `export default async (input, { call }) => {
   const { rows } = await call("${QuerySql.id}", {

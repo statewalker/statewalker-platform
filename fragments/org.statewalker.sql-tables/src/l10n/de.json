@@ -82,5 +82,6 @@
   "view.nofiles": "Neben dieser Abfrage liegen keine Datendateien.",
   "view.reading": "Die Dateien werden gelesen…",
   "view.title": "SQL: {name}",
-  "view.unread": "Die Datei konnte nicht gelesen werden."
+  "view.unread": "Die Datei konnte nicht gelesen werden.",
+  "views.query-result": "Dateien mit SQL abfragen"
 }

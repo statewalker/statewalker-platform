@@ -25,10 +25,10 @@ export default function SqlResult({ client, surfaceId }: ComponentProps) {
   const count = result.rows.length;
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
+      {/* biome-ignore lint/a11y/useSemanticElements: a code block with a name */}
       <pre
         // biome-ignore lint/a11y/noNoninteractiveTabindex: scrolled with the keys
         tabIndex={0}
-        // biome-ignore lint/a11y/useSemanticElements: a code block with a name
         role="group"
         aria-label={say("query.title")}
         className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted px-2 py-1.5 font-mono text-xs"

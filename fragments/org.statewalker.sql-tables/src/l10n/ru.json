@@ -82,5 +82,6 @@
   "view.nofiles": "Рядом с этим запросом нет файлов с данными.",
   "view.reading": "Чтение файлов…",
   "view.title": "SQL: {name}",
-  "view.unread": "Файл не удалось прочитать."
+  "view.unread": "Файл не удалось прочитать.",
+  "views.query-result": "Запрос к файлам на SQL"
 }
