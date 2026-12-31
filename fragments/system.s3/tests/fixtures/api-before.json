@@ -169,6 +169,12 @@
         },
         "required": ["reason"],
         "description": "The secret key was not stored: {reason}"
+      },
+      "no-s3": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "This server connects no S3 storages"
       }
     }
   },

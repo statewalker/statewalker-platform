@@ -4,7 +4,13 @@
 import type { AnyFragment, Application } from "@statewalker/core.sdk";
 // by its package name: node runs tests/e2e/ without a TypeScript resolver (its build, dist/)
 import matrix from "@statewalker/fragment.matrix";
-import { ShowMatrix } from "@statewalker/fragment.matrix/api";
+import {
+  CLIENT_SETTING,
+  DEFAULT_CLIENT,
+  DEFAULT_HOMESERVER,
+  HOMESERVER_SETTING,
+  ShowMatrix,
+} from "@statewalker/fragment.matrix/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
@@ -13,6 +19,11 @@ export const matrixTestApp: Application = {
   version: "1.0.0",
   title: "Matrix (tests)",
   fragments: [l10n.id, workbench.id, matrix.id],
+  // where `pnpm matrix node` puts the client and the homeserver
+  settings: {
+    [`${matrix.id}/${CLIENT_SETTING}`]: DEFAULT_CLIENT,
+    [`${matrix.id}/${HOMESERVER_SETTING}`]: DEFAULT_HOMESERVER,
+  },
   layout: [{ command: ShowMatrix.id }],
 };
 

@@ -13,7 +13,7 @@
   "sharer.starting": "Connexion au relais…",
   "sharer.on": "Partage en cours",
   "sharer.tab": "Le partage s'arrête quand cette vue ou cet onglet se ferme.",
-  "sharer.no-relay": "Vous pourrez partager une fois un relais défini.",
+  "sharer.no-relay": "Le partage a besoin d’un relais : un petit serveur par lequel deux navigateurs se trouvent. L’aide (F1) en dit plus.",
   "sharer.set-relay": "Définir un relais",
   "services.title": "Services",
   "services.empty": "Partagez votre premier service",
@@ -154,7 +154,12 @@
   "menus.view.org.statewalker.peershare/guest": "Invitation PeerShare",
   "settingsGroups.peershare.title": "PeerShare",
   "settings.relay.title": "Relais",
-  "settings.relay.description": "Le relais par lequel chaque pair rejoint le maillage : ses multiaddrs, séparées par des virgules",
+  "settings.relay.description": "L’adresse du relais par lequel les navigateurs se trouvent, par exemple /dns4/relay.example.com/tcp/443/wss/p2p/12D3Koo… ; plusieurs, séparées par des virgules. La personne qui gère vos serveurs peut vous en donner une",
   "settings.invite-page.title": "Page d'invitation",
-  "settings.invite-page.description": "La page qu'ouvrent les liens d'invitation (vide : cette page)"
+  "settings.invite-page.description": "La page qu'ouvrent les liens d'invitation (vide : cette page)",
+  "guest.needs-link": "Collez le lien d’invitation que vous avez reçu.",
+  "help.groups.machines": "Travailler avec d’autres machines",
+  "help.peershare.title": "Montrer à quelqu’un un service de votre ordinateur",
+  "help.peershare.keywords": "relais, inviter, invité, localhost, port, tunnel, partager, multiaddr",
+  "help.peershare.text": "**PeerShare** laisse quelqu’un ouvrir, dans son navigateur, une page web ou un service qui tourne sur votre ordinateur : un site que vous préparez, par exemple. Rien n’est copié : cela marche tant que votre page est ouverte.\n\n1. Affichage › PeerShare : définissez un relais (ci-dessous), ajoutez le service avec son adresse, par exemple `http://localhost:5173`, puis cliquez sur **Commencer le partage**.\n2. **Inviter quelqu'un** donne un lien pour une personne. Envoyez-le.\n3. Elle ouvre le lien, ou le colle dans Affichage › **Invitation PeerShare**, et clique sur **Rejoindre**.\n\n**Qu’est-ce qu’un relais ?** Un petit serveur sur internet par lequel deux navigateurs se trouvent. Il ne peut pas lire ce qu’ils s’envoient. Il vous faut l’adresse d’un relais : la personne qui gère les serveurs de votre équipe peut vous la donner. Elle ressemble à ceci :\n\n`/dns4/relay.example.com/tcp/443/wss/p2p/12D3KooW…`\n\nMettez-la dans Paramètres › PeerShare › **Relais**. Plusieurs adresses se séparent par des virgules.\n\nPour travailler avec quelqu’un sur les mêmes fichiers, invitez plutôt la personne dans cet espace de travail."
 }

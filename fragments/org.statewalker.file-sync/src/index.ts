@@ -12,12 +12,14 @@
 // process; paired with `./server` as the default export is); the default export uses the host's
 // (`./host`'s `hostMesh`).
 
-import { adapter, defineFragment, Views } from "@statewalker/core.sdk";
+import { adapter, defineFragment, provide, Views } from "@statewalker/core.sdk";
 import { GitMesh, type GitMeshApi, GitServer } from "@statewalker/fragment.git/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, type MeshLink } from "./api.js";
 import { commands } from "./commands.js";
+import { syncHelp } from "./help.js";
 import { hostMesh } from "./host.js";
 import { gitMesh } from "./mesh.js";
 import type { server } from "./server.js";
@@ -36,6 +38,7 @@ export function fileSync(options: { mesh?: () => MeshLink | undefined } = {}) {
       adapter<GitMeshApi, typeof server>(GitMesh, (f) => gitMesh(f.asRuntime().server, mesh)),
       ...commands(mesh),
       ...views(mesh),
+      provide(HelpSource, { level: "workspace", create: () => ({ help: () => syncHelp }) }),
     ],
   });
 }
