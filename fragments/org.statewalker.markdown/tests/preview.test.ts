@@ -138,6 +138,11 @@ test("a special block is drawn as one, its words too; another quote stays a quot
   const info = draw("> [!INFO]\n> Text\n").querySelector(".sw-callout");
   expect(info?.getAttribute("data-tone")).toBe("note");
   expect(info?.querySelector(".sw-callout-title")?.textContent).toBe("Info");
+  // its links by name are the document's
+  const named = draw("> [!NOTE]\n> see [the plan][p] and [p]\n\n[p]: plan.md\n");
+  expect(named.querySelectorAll('.sw-callout a[data-file-uri="resource://p/plan.md"]').length).toBe(
+    2,
+  );
   expect(draw("> [!NOTE] no\n").querySelector("blockquote")).not.toBeNull();
 });
 

@@ -7,6 +7,7 @@ import { EditorView } from "@codemirror/view";
 import type { EditorTool } from "@statewalker/core.sdk/client";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
+import { turnInto } from "../client/blocks.js";
 import { readDocument, writeDocument } from "../client/document.js";
 import { opened } from "./opened.js";
 
@@ -192,6 +193,35 @@ test("a block is moved, copied and taken away by its tools", async () => {
   await note.becomes("# Roof\n\ntwo\n\ntwo\n\none\n");
   await note.use("delete-block");
   await note.becomes("# Roof\n\ntwo\n\none\n");
+});
+
+describe("several blocks turned into one kind keep what it cannot hold", () => {
+  const TABLE = "| A | B |\n| --- | --- |\n| c | d |\n";
+  const CODE = "```js\nkeep()\n```\n";
+  const said = (word: string) => `> [!NOTE]\n> ${word}\n`;
+  const fence = (word: string) => `\`\`\`\n${word}\n\`\`\`\n`;
+  test.each([
+    ["a table", TABLE, "note", said],
+    ["a picture", "![x](x.png)\n", "note", said],
+    ["a special block", "> [!TIP]\n> inner\n", "note", said],
+    ["a table", TABLE, "code-block", fence],
+    ["code", CODE, "code-block", fence],
+    ["words with a picture", "see ![x](x.png) here\n", "code-block", fence],
+  ])("%s: %s as %s", async (_name, between, kind, as) => {
+    const note = await opened(`one\n\n${between}\ntwo\n`);
+    const paths = note.value().map((block) => [{ _key: block._key }]);
+    await act(async () => turnInto(note.editor(), note.page, paths, kind));
+    await note.becomes(`${as("one")}\n${between}\n${as("two")}`);
+    await note.use("undo");
+    await note.becomes(`one\n\n${between}\ntwo\n`);
+  });
+
+  test("what it can hold beside one another becomes one", async () => {
+    const note = await opened(`one\n\n${CODE}\ntwo\n`);
+    const paths = note.value().map((block) => [{ _key: block._key }]);
+    await act(async () => turnInto(note.editor(), note.page, paths, "note"));
+    await note.becomes("> [!NOTE]\n> one\n>\n> ```js\n> keep()\n> ```\n>\n> two\n");
+  });
 });
 
 test("a dragged block lands between blocks as it was written, within a special block too", async () => {

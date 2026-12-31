@@ -116,6 +116,7 @@ export async function opened(
     waitFor(() => expect(written.at(-1) ?? text).toBe(markdown), { timeout: 3000 });
   const page = made.element;
   return {
+    editor: () => shown.editor as Editor,
     send,
     type,
     value,

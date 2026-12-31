@@ -281,16 +281,43 @@ export function turnInto(
         { type: "block.set", at: at(path), props: text },
       ]) as unknown as Events,
     );
-  const next =
-    kind === "code-block"
-      ? code("", texts.map((f) => textOf(f.block)).join("\n"))
+  // what the new kind can't hold stays where it is, between what becomes one each side of it
+  const asCode = kind === "code-block";
+  const held = ({ block: b }: (typeof found)[number]) =>
+    asCode ? isText(b) : IN_CALLOUT.has(b._type);
+  const runs: (typeof found)[] = [];
+  let open = false;
+  for (const one of found) {
+    const holds = held(one);
+    if (holds && open) runs.at(-1)?.push(one);
+    else if (holds) runs.push([one]);
+    open = holds;
+  }
+  const made = runs.map((run) => ({
+    run,
+    next: asCode
+      ? code("", run.map((f) => textOf(f.block)).join("\n"))
       : callout(
           kind,
-          found.map((f) => fresh(f.block)).filter((b) => IN_CALLOUT.has(b._type)),
-        );
-  send(editor, [insertAfter(last.path, next, "start"), ...found.map((f) => remove(f.path))]);
-  if (next._type === "code") focusCode(root, next._key);
+          run.map((f) => fresh(f.block)),
+        ),
+  }));
+  const end = made.at(-1);
+  if (!end) return;
+  send(
+    editor,
+    made.flatMap(({ run, next }) => [
+      insertAfter((run.at(-1) ?? last).path, next, next === end.next ? "start" : "none"),
+      ...run.map((f) => remove(f.path)),
+    ]),
+  );
+  if (end.next._type === "code") focusCode(root, end.next._key);
 }
+
+/** Whether a block is words alone: one with a picture among them is not. */
+const isText = (block: PortableTextBlock) =>
+  block._type === "block" &&
+  (block.children as { text?: unknown }[]).every((child) => typeof child.text === "string");
 
 /** Another tone, or what the special block holds without it (`paragraph`). */
 function ofCallout(editor: Editor, path: Path, kind: string) {

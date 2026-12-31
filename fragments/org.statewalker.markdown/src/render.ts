@@ -17,7 +17,7 @@ import {
   isFence,
   slotOf,
 } from "@statewalker/system.files/embeds";
-import { Marked, type Tokens } from "marked";
+import { Lexer, Marked, type Tokens, type TokensList } from "marked";
 
 const ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -91,7 +91,15 @@ export function createRenderer(
     diagrams = false,
   }: { embeds?: boolean; remote?: boolean; cells?: boolean; diagrams?: boolean } = {},
 ): (text: string) => string {
+  /** The addresses that the document gives for its links by name (`[plan]: plan.md`). */
+  let links: TokensList["links"] = {};
   const marked = new Marked({
+    hooks: {
+      processAllTokens(tokens) {
+        links = (tokens as TokensList).links ?? {};
+        return tokens;
+      },
+    },
     gfm: true,
     breaks: false,
     renderer: {
@@ -121,8 +129,10 @@ export function createRenderer(
         const [, said = "", rest = ""] = SPECIAL.exec(token.text) ?? [];
         if (!said) return false;
         const tone = TONES.has(said.toLowerCase()) ? said.toLowerCase() : "note";
+        const lexer = new Lexer(marked.defaults);
+        Object.assign(lexer.tokens.links, links);
         const title = said.charAt(0).toUpperCase() + said.slice(1).toLowerCase();
-        return `<div class="sw-callout" data-tone="${tone}"><p class="sw-callout-title">${escapeHtml(title)}</p>\n${this.parser.parse(marked.lexer(rest))}</div>\n`;
+        return `<div class="sw-callout" data-tone="${tone}"><p class="sw-callout-title">${escapeHtml(title)}</p>\n${this.parser.parse(lexer.lex(rest))}</div>\n`;
       },
       link(token: Tokens.Link): string {
         const inner = this.parser.parseInline(token.tokens);
