@@ -6,11 +6,11 @@ import type { Asked, Told } from "../src/engine/page-worker.js";
 
 /** The engine's files, as the page's build names them. */
 const URLS: Record<string, string> = {
-  "duckdb.wasm": String(new URL("../engine/duckdb.wasm", import.meta.url)),
-  "trampolines.wasm": String(new URL("../engine/trampolines.wasm", import.meta.url)),
-  "parquet.wasm": String(new URL("../engine/parquet.wasm", import.meta.url)),
-  "excel.wasm": String(new URL("../engine/excel.wasm", import.meta.url)),
-  "json.wasm": String(new URL("../engine/json.wasm", import.meta.url)),
+  "duckdb.wasm": String(new URL("../src/generated/duckdb.wasm", import.meta.url)),
+  "trampolines.wasm": String(new URL("../src/generated/trampolines.wasm", import.meta.url)),
+  "parquet.wasm": String(new URL("../src/generated/parquet.wasm", import.meta.url)),
+  "excel.wasm": String(new URL("../src/generated/excel.wasm", import.meta.url)),
+  "json.wasm": String(new URL("../src/generated/json.wasm", import.meta.url)),
 };
 /** How long a query may take to hear that it is stopped (ms). */
 const HEARS = 1500;

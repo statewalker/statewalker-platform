@@ -55,20 +55,27 @@
       "import": "./dist/engine/node.js",
       "default": "./dist/engine/node.js"
     },
-    "./engine/*": "./engine/*",
+    "./workerd": {
+      "source": "./src/engine/workerd.ts",
+      "types": "./dist/engine/workerd.d.ts",
+      "import": "./dist/engine/workerd.js",
+      "default": "./dist/engine/workerd.js"
+    },
+    "./duckdb.wasm": "./src/generated/duckdb.wasm",
     "./package.json": "./package.json"
   },
   "files": [
-    "client",
     "dist",
-    "engine",
-    "src"
+    "src",
+    "client"
   ],
   "scripts": {
     "build": "node scripts/engine.ts && tsdown",
+    "dev": "tsdown --watch",
     "test": "vitest run",
+    "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "clean": "rimraf dist engine",
+    "clean": "rimraf dist src/generated",
     "lint": "biome check --write .",
     "format": "biome format --write ."
   },

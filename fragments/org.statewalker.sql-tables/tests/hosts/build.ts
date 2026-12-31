@@ -13,7 +13,7 @@ export const { buildWorkerd, buildWeb, buildCloudflare } = appBuilder({
   vendor: [
     // SQLite for CellB in a tab, DuckDB for the SQL it answers there
     { from: "@sqlite.org/sqlite-wasm", files: /^sqlite3\.wasm$/, to: "." },
-    { from: "@statewalker/fragment.sql-tables/engine/duckdb.wasm", files: /\.wasm$/, to: "duckdb" },
+    { from: "@statewalker/fragment.sql-tables/duckdb.wasm", files: /\.wasm$/, to: "duckdb" },
   ],
 });
 

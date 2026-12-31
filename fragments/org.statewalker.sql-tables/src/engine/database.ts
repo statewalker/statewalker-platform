@@ -96,7 +96,7 @@ async function loadCode(): Promise<Engine> {
   // made by scripts/engine.ts; large, so loaded at the first query only
   // biome-ignore lint/suspicious/noTsIgnore: not there before the package is built
   // @ts-ignore
-  const code = await import("@statewalker/fragment.sql-tables/engine/duckdb.js");
+  const code = await import("../generated/duckdb.js");
   return code as unknown as Engine;
 }
 

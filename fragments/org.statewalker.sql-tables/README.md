@@ -53,11 +53,11 @@ Data files asked in SQL: a CSV, TSV, Parquet or Excel file opens as tables, with
   ```ts
   import { fetchDuckDb, useDuckDb } from "@statewalker/fragment.sql-tables/engine";
 
-  // in a tab: the page's build copies engine/*.wasm beside its files
+  // in a tab: the page's build copies DuckDB's files beside its own (`vendor` of `appBuilder`)
   useDuckDb(fetchDuckDb((file) => new URL(`./duckdb/${file}`, self.location.href)));
   ```
 
-  A Worker (`entry-workerd.ts`) imports `@statewalker/fragment.sql-tables/engine/*.wasm` as modules; a runtime in a Node process takes `nodeDuckDb` from `@statewalker/fragment.sql-tables/node`. The package's own hosts are examples: [`tests/hosts/src/hosts/`](tests/hosts/src/hosts). A fragment installed while the application runs has a Worker of its own, which gets no engine from the entry: the commands say `no-engine` there too.
+  A Worker (`entry-workerd.ts`) takes `workerdDuckDb` from `@statewalker/fragment.sql-tables/workerd`, a runtime in a Node process `nodeDuckDb` from `@statewalker/fragment.sql-tables/node`. The package's own hosts are examples: [`tests/hosts/src/hosts/`](tests/hosts/src/hosts). A fragment installed while the application runs has a Worker of its own, which gets no engine from the entry: the commands say `no-engine` there too.
 - **Memory.** The engine takes 17 MB when it starts, and the files' size about twice more. That passes the 128 MB a Durable Object has on Cloudflare: leave the engine out there, and people still query in the page.
 
 ## Use
@@ -78,7 +78,7 @@ const { rows } = await app.run(QuerySql, {
 ## Architecture
 
 - `src/engine/` is DuckDB with its files as tables (`database.ts`), the same code in the page's worker (`page-worker.ts`) and in the server part (`server.ts`). It finds the tables of an Excel file (`sheets.ts`) and writes values as JSON (`values.ts`).
-- `scripts/engine.ts` makes `engine/` from the `@duckdb/duckdb-wasm` package when this package is built: DuckDB's WebAssembly, its Parquet, Excel and JSON extensions, checked and kept as files, and its code changed so that nothing is compiled or downloaded at run time, which a Durable Object may not do.
+- `scripts/engine.ts` makes `src/generated/` from the `@duckdb/duckdb-wasm` package when this package is built: DuckDB's WebAssembly, its Parquet, Excel and JSON extensions, checked and kept as files, and its code changed so that nothing is compiled or downloaded at run time, which a Durable Object may not do.
 - The server part keeps at most three databases in memory, each for a minute after its last question, and stores nothing. A query gives the thread back ten times a second, so that its limit and `stop` work and the host answers others meanwhile.
 - `client/` is the view: the panel, its editor's completion, and the rows, of which only those in sight are drawn. The file comes through the page's content route, as its member.
 

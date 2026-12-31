@@ -1,4 +1,4 @@
-// Makes `engine/`: DuckDB as WebAssembly, in the form that runs on every host of the platform: a
+// Makes `src/generated/`: DuckDB as WebAssembly, in the form that runs on every host of the platform: a
 // page's worker, and a Durable Object on workerd and on CellB (on Node, in a browser). Not kept in the
 // repository; made by the package's build and before its tests, once per version.
 //
@@ -25,7 +25,7 @@ import { rolldown } from "rolldown";
 
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL("..", import.meta.url));
-const OUT = join(root, "engine");
+const OUT = join(root, "src/generated");
 /** The DuckDB in duckdb-wasm's release, which the extensions are built for. */
 const DUCKDB = "v2.0.0";
 const EXTENSIONS: Record<string, string> = {

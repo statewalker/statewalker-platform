@@ -26,7 +26,9 @@ vi.mock("../client/engine.js", async (original) => {
   const { Database } = await import("../src/engine/database.js");
   // a page's build names its files by itself, so they are read from their folder here
   const get = async (name: string) =>
-    WebAssembly.compile(await readFile(join(import.meta.dirname, "../engine", `${name}.wasm`)));
+    WebAssembly.compile(
+      await readFile(join(import.meta.dirname, "../src/generated", `${name}.wasm`)),
+    );
   const parts = async () => ({
     duckdb: await get("duckdb"),
     trampolines: await get("trampolines"),

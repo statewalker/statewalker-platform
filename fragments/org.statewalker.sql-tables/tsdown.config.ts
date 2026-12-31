@@ -7,9 +7,19 @@ export default defineConfig({
     "src/server.ts",
     "src/engine/index.ts",
     "src/engine/node.ts",
+    "src/engine/workerd.ts",
     "src/l10n/index.ts",
   ],
-  external: [/engine\/duckdb\.js$/],
+  plugins: [
+    {
+      // DuckDB stays where they are made (scripts/engine.ts), 40 MB once in the package
+      name: "duckdb-stays",
+      resolveId: (source: string) =>
+        source.startsWith("../generated/")
+          ? { id: source.replace("../generated/", "../../src/generated/"), external: true }
+          : null,
+    },
+  ],
   unbundle: true,
   format: ["esm"],
   dts: true,

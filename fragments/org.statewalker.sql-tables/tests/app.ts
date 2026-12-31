@@ -20,11 +20,11 @@ async function parts(): Promise<DuckDbParts> {
   if (testHost === "node") return (await import("../src/engine/node.js")).nodeDuckDb();
   const [duckdb, trampolines, parquet, excel, json] = await Promise.all(
     [
-      import("../engine/duckdb.wasm?module"),
-      import("../engine/trampolines.wasm?module"),
-      import("../engine/parquet.wasm?module"),
-      import("../engine/excel.wasm?module"),
-      import("../engine/json.wasm?module"),
+      import("../src/generated/duckdb.wasm?module"),
+      import("../src/generated/trampolines.wasm?module"),
+      import("../src/generated/parquet.wasm?module"),
+      import("../src/generated/excel.wasm?module"),
+      import("../src/generated/json.wasm?module"),
     ].map(async (module) => (await module).default),
   );
   return { duckdb, trampolines, extensions: { parquet, excel, json } } as DuckDbParts;

@@ -33,7 +33,7 @@ function page() {
 }
 beforeAll(() => {
   vi.stubGlobal("fetch", async (name: string) => {
-    const bytes = await readFile(join(import.meta.dirname, "../engine", name));
+    const bytes = await readFile(join(import.meta.dirname, "../src/generated", name));
     return new Response(bytes, { headers: { "content-type": "application/wasm" } });
   });
 });

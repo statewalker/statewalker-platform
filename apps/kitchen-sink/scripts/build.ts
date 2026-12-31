@@ -47,7 +47,7 @@ const builder = appBuilder({
     // TypeScript's libraries for the language service in a tab (org.statewalker.typescript)
     { from: "typescript-js/lib/lib.es5.d.ts", files: /^lib\.[a-z0-9.]+\.d\.ts$/, to: "typescript" },
     // DuckDB for the SQL the runtime answers in a tab (org.statewalker.sql-tables)
-    { from: "@statewalker/fragment.sql-tables/engine/duckdb.wasm", files: /\.wasm$/, to: "duckdb" },
+    { from: "@statewalker/fragment.sql-tables/duckdb.wasm", files: /\.wasm$/, to: "duckdb" },
   ],
 });
 

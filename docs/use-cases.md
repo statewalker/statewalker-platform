@@ -85,11 +85,12 @@ Fragments: `org.statewalker.office`, `org.statewalker.doc-versions`, `org.statew
 
 1. Open `documents/budget.xlsx` and find what the roof costs.
 2. Open `data/temperatures.csv` as a table, then as a chart of the days and nights.
-3. Put that chart into `cabin/diary.md`, so that it follows the table.
-4. Change one number of the table and look at the chart again.
+3. Ask the budget in SQL what was planned for the items that cost more than 1,000 so far.
+4. Put that chart into `cabin/diary.md`, so that it follows the table.
+5. Change one number of the table and look at the chart again.
 
 **Done when** the diary shows the chart, with the changed number.
-Fragments: `org.statewalker.office`, `org.statewalker.charts`, `org.statewalker.markdown`.
+Fragments: `org.statewalker.office`, `org.statewalker.charts`, `org.statewalker.sql-tables`, `org.statewalker.markdown`.
 
 #### D3. Write a page (Alice)
 
@@ -359,6 +360,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.scripts`](../fragments/org.statewalker.scripts) | M4 |
 | [`org.statewalker.search`](../fragments/org.statewalker.search) | F1 |
 | [`org.statewalker.sites`](../fragments/org.statewalker.sites) | F3 |
+| [`org.statewalker.sql-tables`](../fragments/org.statewalker.sql-tables) | D2 |
 | [`org.statewalker.summaries`](../fragments/org.statewalker.summaries) | F2 |
 | [`org.statewalker.todos`](../fragments/org.statewalker.todos) | D5 |
 | [`org.statewalker.typescript`](../fragments/org.statewalker.typescript) | M1 |
