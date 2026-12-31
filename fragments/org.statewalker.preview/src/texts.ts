@@ -10,6 +10,7 @@ export const TEXTS = {
   "view.open": "Open in a new tab",
   "view.noprojects": "No project to preview.",
   "view.nooutput": "This project is not built yet. Its pages show here once it is.",
+  "view.nopage": "This project has no page to show.",
   "view.first":
     "The project is being built. The page shows here once it is; the first build can take a minute or two.",
   "view.nosessions":
