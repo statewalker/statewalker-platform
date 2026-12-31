@@ -163,12 +163,15 @@ export async function inputFailure(
   });
 }
 
-/** A failure's data as its message shows it: a file's address as people read it. The answer's `data`
+/** A failure's data as its message shows it: a file's address, or several, as people read it. The answer's `data`
  * keeps the address itself. */
 const shownData = (data: unknown) =>
   data && typeof data === "object"
     ? Object.fromEntries(
-        Object.entries(data).map(([k, v]) => [k, typeof v === "string" ? shownPath(v) : v]),
+        Object.entries(data).map(([k, v]) => [
+          k,
+          typeof v === "string" ? v.split(", ").map(shownPath).join(", ") : v,
+        ]),
       )
     : undefined;
 
