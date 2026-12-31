@@ -64,12 +64,15 @@ beforeAll(async () => {
     if (response.body) for await (const c of response.body) res.write(c);
     res.end();
   });
+  // an idle connection is kept: closed after 5 seconds, it may go just as a host asks on it again
+  server.keepAliveTimeout = 0;
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   endpoint = { server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
 });
 
 afterAll(() => {
   endpoint?.server.close();
+  endpoint?.server.closeAllConnections();
 });
 
 /** A command run as `user`, through the host's JSON API. */
