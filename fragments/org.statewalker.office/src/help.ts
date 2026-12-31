@@ -47,7 +47,7 @@ OpenDocument texts (.odt) and old Word files (.doc) can be read but not changed 
 
 A CSV or TSV file shows in the same grid. Its values stay the text they are in the file: "007" is not turned into 7. **Open With…** in the explorer opens it as text.
 
-The grid only shows the file; it doesn't change it.`,
+The grid only shows the file; it doesn't change it. An assistant can make a workbook from its answer: each table is a sheet.`,
       keywords: ["xlsx", "xls", "csv", "tsv", "spreadsheet", "table", "formula", "sheet", "chart"],
       views: [`${ID}/sheet-viewer`],
       related: ["documents"],
@@ -58,7 +58,7 @@ The grid only shows the file; it doesn't change it.`,
       title: "PowerPoint presentations",
       text: `A presentation opens with its slides one under another. The tools under the menu bar go to a slide, zoom, and show or hide the thumbnails. View › Outline lists the slides by title.
 
-The viewer only shows the file; it doesn't change it.`,
+The viewer only shows the file; it doesn't change it. An assistant can make a presentation from its answer: each heading begins a slide.`,
       keywords: ["pptx", "ppt", "odp", "slide", "slideshow", "thumbnails"],
       views: [`${ID}/slides-viewer`],
       related: ["documents"],

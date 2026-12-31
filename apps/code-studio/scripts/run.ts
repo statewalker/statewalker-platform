@@ -194,11 +194,16 @@ async function runTests(page: Page) {
   if (now["tests/sum.test.ts"].at !== before["tests/sum.test.ts"].at)
     throw new Error("the edit ran a test file it does not reach");
   console.log(`   an edit of src/greet.ts ran tests/greet.test.ts alone, its failure in ${ms} ms`);
-  await page
+  const tab = page
     .locator(".dv-tab")
     .filter({ hasText: /^Tests$/ })
-    .first()
-    .click();
+    .first();
+  if (await tab.isVisible()) await tab.click();
+  else
+    await page
+      .locator("[data-rail]")
+      .and(page.getByRole("button", { name: "Tests", exact: true }))
+      .click();
   await page
     .locator('[data-panel^="tests-"]')
     .getByRole("button", { name: /tests\/greet\.test\.ts:6/ })

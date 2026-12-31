@@ -40,8 +40,11 @@ const OVERVIEW = "org.statewalker.summaries/overview";
 interface Overview {
   state: string;
   summary?: string;
+  questions?: string[];
   entries: { uri: string; summary?: string }[];
 }
+/** Opens a chat that rests on a collection: the chat's command, by its id, for the same reason. */
+const NEW_CHAT = "org.statewalker.chat/new";
 /** As many as an overview tells at most. */
 const ALL = { limit: 200, size: 50_000 };
 
@@ -95,8 +98,11 @@ function Form({
   change,
   save,
   cancel,
+  empty,
 }: {
   draft: Draft;
+  /** Whether it may be saved with no paths. */
+  empty?: boolean;
   labels: Labels;
   change: (draft: Draft) => void;
   save: (draft: Draft) => Promise<void>;
@@ -142,7 +148,7 @@ function Form({
         <Button
           type="submit"
           size="sm"
-          disabled={busy || !draft.title.trim() || !linesOf(draft.files).length}
+          disabled={busy || !draft.title.trim() || !(empty || linesOf(draft.files).length)}
         >
           {labels.save}
         </Button>
@@ -186,6 +192,7 @@ export function CollectionsPanel({ client, surfaceId }: ComponentProps) {
               labels={labels}
               change={setDraft}
               save={make}
+              empty
               cancel={() => setDraft(null)}
             />
           ) : (
@@ -302,6 +309,13 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     },
     true,
   );
+  const asks = model.asks === true;
+  const ask = (draft?: string) => {
+    setRefused("");
+    void Promise.resolve(run?.(NEW_CHAT, { collection, ...(draft ? { draft } : {}) })).catch((e) =>
+      setRefused(messageOf(e)),
+    );
+  };
   const chooser = useRef<HTMLInputElement>(null);
   // what other fragments add to a folder: a web page, a pasted text
   const offered = useAnswer<{ actions: FileAction[] }>(
@@ -389,13 +403,35 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
           </Button>
         ))}
       </div>
-      <p className="text-sm text-muted-foreground">{labels.drop}</p>
+      {answer.documents.length > 0 && (
+        <p className="text-sm text-muted-foreground">{labels.drop}</p>
+      )}
       <Alert>{refused || failed}</Alert>
       {about?.summary && (
         <section aria-label={labels.summary} className="flex flex-col gap-1">
           <h3 className="text-muted-foreground text-xs">{labels.summary}</h3>
           <p className="text-sm">{about.summary}</p>
         </section>
+      )}
+      {asks && answer.documents.length > 0 && (
+        <div className="flex flex-col items-start gap-1">
+          <Button type="button" size="sm" variant="outline" onClick={() => ask()}>
+            <Icon name="messages-square" plain />
+            {labels.ask}
+          </Button>
+          {about?.questions?.map((question) => (
+            <Button
+              key={question}
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-auto max-w-full whitespace-normal py-1.5 text-start"
+              onClick={() => ask(question)}
+            >
+              {question}
+            </Button>
+          ))}
+        </div>
       )}
       <p className="text-sm text-muted-foreground">
         {answer.documents.length

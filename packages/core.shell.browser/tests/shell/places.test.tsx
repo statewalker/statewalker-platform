@@ -72,7 +72,14 @@ it("openFile tells the tab's own viewer, once it is ready", async () => {
   rerender(drawn(true));
   await Promise.resolve();
   expect(go.mock.calls).toEqual([[{ page: 7 }]]);
+  // a link names a section alone: its place is looked up
+  const placeOf = vi.spyOn(pageTabs, "placeOf").mockResolvedValue({ page: 4, section: "page-4" });
+  await openFile("resource://p/a.pdf", { place: { section: "page-4" } });
+  expect(go).toHaveBeenLastCalledWith({ page: 4, section: "page-4" });
+  await openFile("resource://p/a.pdf", { place: { page: 5, section: "page-5" } });
+  expect(placeOf).toHaveBeenCalledTimes(1);
   unmount();
+  go.mockClear();
   pagePlaces.go({ panelId: "tab-1", surfaceId: "editor:resource://p/a.pdf" }, { page: 8 });
-  expect(go).toHaveBeenCalledTimes(1);
+  expect(go).not.toHaveBeenCalled();
 });

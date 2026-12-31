@@ -4,7 +4,14 @@
 import { type CommandFailure, defineFragment, provide } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { headingAt } from "../src/addresses.js";
-import { MAX_ANSWER, MAX_SECTIONS, MarkdownAdapter, ReadDocument, WriteFile } from "../src/api.js";
+import {
+  MAX_ANSWER,
+  MAX_SECTIONS,
+  MarkdownAdapter,
+  OpenResource,
+  ReadDocument,
+  WriteFile,
+} from "../src/api.js";
 import {
   blocksToMarkdown,
   decodeText,
@@ -299,6 +306,23 @@ test("read-document: the adapter of the file's type reads it, any other file as 
   expect(await refusal(read("d.bin"))).toMatchObject({ data: { reason: "not-text" } });
   expect(await refusal(read("a.doc9", "nope"))).toMatchObject({ code: "no-section" });
   expect(await refusal(read("none.txt"))).toMatchObject({ code: "not-a-file" });
+});
+
+test("open: says where the section asked for is; an unknown one, or a file that can't be read, opens", async () => {
+  const { run } = await testRuntime({ fragments: [reader] });
+  const open = async (path: string, section: string) => {
+    const { surfaceId, ...rest } = await run(OpenResource, {
+      uri: `resource://notes/${path}`,
+      section,
+    });
+    expect(surfaceId).toContain(path);
+    return rest;
+  };
+  for (const path of ["a.doc9", "bad.doc9"])
+    await run(WriteFile, { uri: `resource://notes/${path}`, text: "x" });
+  expect(await open("a.doc9", "k")).toEqual({ place: { page: 3 } });
+  expect(await open("a.doc9", "nope")).toEqual({});
+  expect(await open("bad.doc9", "k")).toEqual({});
 });
 
 test("read-document: a long list of sections is cut, and a large file is not read at all", async () => {

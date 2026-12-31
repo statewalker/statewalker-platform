@@ -15,6 +15,8 @@ Each thing a report says has a number: the document and the exact words it rests
 
 A report is a Markdown page in the folder \`reports\` of the collection's project; a table is a CSV file too. Change it as any page. When its documents change, the view says so, and **Make again** writes it anew; a page you have changed is kept, and the new one is written beside it.
 
+The button beside a report also saves it as a Word document, a presentation or, for a table, an Excel workbook, beside its page. Such a file no longer changes with the report.
+
 To make something else, write a recipe: a file whose name ends with \`.recipe.md\`, in any project.
 
 \`\`\`
