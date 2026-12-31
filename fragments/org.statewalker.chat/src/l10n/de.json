@@ -40,7 +40,7 @@
   "session.noFiles": "Keine Datei mit diesem Namen",
   "session.placeholderFiles": "Fragen Sie etwas, @ nennt eine Datei",
   "session.failed": "Fehlgeschlagen",
-  "session.placeholderPage": "Fragen Sie etwas zu dieser Seite",
+  "session.placeholderPage": "Fragen Sie etwas zu dieser Datei",
   "settings.under-pages.title": "Unter einer Seite Fragen zu ihr stellen",
   "settings.under-pages.description": "Zeigt unter dem Editor einer Datei einen Chat über sie: für jede Person einen eigenen",
   "error.no-page": "Geben Sie die Datei der Seite als `about` an",
@@ -53,5 +53,10 @@
   "session.noDocuments": "Sie enthält kein Dokument, das Sie lesen dürfen.",
   "session.notRead": "die Suche hat es nicht gelesen",
   "error.no-collection": "Die Sammlung dieses Chats ist nicht lesbar: {collection}. Wählen Sie eine andere oder alle Dokumente",
-  "error.too-many": "Zu viele Dokumente sind einzeln ausgelassen: Ändern Sie stattdessen die Sammlung"
+  "error.too-many": "Zu viele Dokumente sind einzeln ausgelassen: Ändern Sie stattdessen die Sammlung",
+  "session.about": "Über {name}",
+  "session.note": "Als Notiz speichern",
+  "session.noted": "Als Notiz gespeichert",
+  "menus.system.explorer/context.org.statewalker.chat/ask-about": "Zu dieser Datei fragen",
+  "error.not-a-file": "Geben Sie eine Datei an"
 }

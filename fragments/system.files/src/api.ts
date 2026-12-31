@@ -21,6 +21,8 @@ const { command, adapter, change } = declare(ID);
 /** The page component of a text editor (client.ts, on CodeMirror): `text` is bound to the view
  * object's draft field, `uri` names the file (its language). Mod-S runs the object's `save`. */
 export const CODE_EDITOR = "CodeEditor";
+/** A button that saves a file (`uri`) on the person's computer, its label `text`. */
+export const DOWNLOAD_BUTTON = "FileDownload";
 /** The slot under a file in its editors: what fragments show there of the file (`filling()`), whose
  * address is the view's `params.uri`. */
 export const BELOW_FILE = "file.below";
@@ -260,7 +262,11 @@ const Uris = described(s.array(s.string()), "Resource URIs: resource://<project>
 const Count = s.integer({ minimum: 0 });
 const Shown = s.object({ surfaceId: s.string() });
 const Cancelled = s.object({ cancelled: s.literal(true) });
-const Done = s.object({ done: s.array(s.string()) });
+/** What went into the folder; `failed`: the entries that did not, the others having gone. */
+const Done = s.object({
+  done: s.array(s.string()),
+  failed: s.optional(s.array(s.object({ uri: s.string(), reason: s.string() }))),
+});
 const Clipboard = s.object({ clipboard: s.array(s.string()) });
 const AtUri = s.object({ uri: s.string() });
 const Names = s.object({ projects: s.array(s.string()) });

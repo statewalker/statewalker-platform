@@ -135,6 +135,11 @@
         "collection": {
           "type": "string",
           "description": "The collection it rests on (its file's URI); none: every document"
+        },
+        "draft": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "A message written for its user, who sends it, changes it or not"
         }
       },
       "required": [],

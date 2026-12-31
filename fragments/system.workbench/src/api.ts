@@ -51,6 +51,9 @@ export interface DialogInput {
    * is a text of several lines. */
   type?: "text" | "multiline" | "password" | "checkbox" | "select" | "folder";
   placeholder?: string;
+  /** What of a text's `value` is selected as the dialog opens: "stem", a file's name without its
+   * extension. */
+  select?: "stem";
   /** A line under the field. */
   help?: string;
   /** The page asks for it before it takes the primary choice. */
@@ -74,6 +77,9 @@ export interface DialogSpec {
    * member's page. When absent, the member whose page the asking call came from, else anyone
    * connected (the workbench view). */
   answeredBy?: string;
+  /** It comes by itself, while the person may be typing something else (an agent asks): nothing in it
+   * takes the keys, so that none answers it before it is read. */
+  interrupts?: boolean;
   title: string;
   message?: string;
   /** What saying yes would change, line by line: a line that begins with "- " goes, one with "+ "

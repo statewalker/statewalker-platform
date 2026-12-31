@@ -10,6 +10,7 @@ import { fragmentPackage, testApplication } from "@statewalker/core.host.node/te
 import { command, commandToken, defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import { agentOf } from "@statewalker/core.sdk/access";
 import { s } from "@statewalker/core.sdk/schema";
+import { viewStateId } from "@statewalker/core.sdk/views";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { Questions, type SessionEvent, Transcripts } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
@@ -29,11 +30,14 @@ import workbench from "@statewalker/system.workbench";
 import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
+  AskAbout,
   DeleteSession,
+  DRAFT,
   FindFiles,
   FindSessions,
   LastChat,
   ListSessions,
+  NameFiles,
   NewSession,
   OpenSession,
   PageChat,
@@ -231,6 +235,18 @@ test("opening a session's view again brings it to the front, as a file's editor 
   await run(OpenSession, { id });
   await tab.until(() => tab.model("workbench").focus.n > first);
   expect(tab.model("workbench").focus.id).toBe(surfaceId);
+});
+
+test("a new session opens with a message written for its user, and nothing sent", async () => {
+  const { app, run } = await chatRuntime();
+  const tab = new Subscriber("test", await app.connect());
+  const { id, surfaceId } = await run(NewSession, { draft: "Correct this:\n- a.ts:3" });
+  const kept = viewStateId("test", surfaceId);
+  await tab.until(() => tab.model(kept)?.state?.[DRAFT]);
+  expect(tab.model(kept).state).toEqual({ [DRAFT]: "Correct this:\n- a.ts:3" });
+  expect((await run(SessionHistory, { id })).events).toEqual([]);
+  const other = await run(NewSession);
+  expect(tab.model(viewStateId("test", other.surfaceId))).toBeUndefined();
 });
 
 /** A fragment that suggests these questions. */
@@ -446,6 +462,25 @@ test("a message can name the files the member's agent may read, by their names",
     { path: "resource://notes/Clients/secret", mode: "hidden", agent: true },
   ]);
   expect(await names("dupont")).toEqual(["/notes/Clients/Dupont offer.md"]);
+  // files dragged into a message: named as the agent's tools take them, but the hidden and the gone
+  expect(
+    await run(NameFiles, {
+      uris: [
+        "resource://notes/Clients",
+        "resource://notes/Clients/Dupont%20offer.md",
+        "resource://notes/Clients/secret/Dupont%20margin.md",
+        "resource://notes/gone.md",
+        "nothing",
+      ],
+    }),
+  ).toEqual({
+    files: [{ path: "/notes/Clients", folder: true }, { path: "/notes/Clients/Dupont offer.md" }],
+  });
+  // asked about from the explorer: the conversation its page shows, titled by the file
+  const { surfaceId } = await run(AskAbout, { uri: "resource://notes/Clients/Dupont%20offer.md" });
+  const inPage = await run(PageChat, { about: "resource://notes/Clients/Dupont%20offer.md" });
+  expect(inPage.surfaceId).toBe(surfaceId);
+  await expect(run(AskAbout, { uri: "resource://notes" })).rejects.toThrow("Name a file");
   // where no files are, none
   const bare = await chatRuntime();
   expect(await bare.run(FindFiles, { query: "" })).toEqual({ files: [] });

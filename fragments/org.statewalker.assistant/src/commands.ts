@@ -143,17 +143,19 @@ export const commands = () => [
       return { answers: answersOf(names, answer.values) };
     }
     const user = whose(ctx);
+    const label = await ctx.t("ask.answer", "Answer");
     const answer = await ctx
       .get(Workbench)
       .ask({
         // asked in a member's turn: theirs alone to see and answer (#328)
         ...(user ? { answeredBy: user } : {}),
+        interrupts: true,
         title,
         message: question,
-        inputs: names.map((name) => ({ name, label: name === "answer" ? "Answer" : name })),
+        inputs: names.map((name) => ({ name, label: name === "answer" ? label : name })),
         choices: [
-          { id: "ok", label: "Answer", variant: "primary" },
-          { id: "cancel", label: "Cancel" },
+          { id: "ok", label, variant: "primary" },
+          { id: "cancel", label: await ctx.t("ask.cancel", "Cancel") },
         ],
       })
       .catch((e: { code?: string; message?: string }) =>

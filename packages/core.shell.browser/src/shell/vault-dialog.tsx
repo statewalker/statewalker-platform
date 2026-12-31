@@ -48,7 +48,7 @@ export function VaultDialog() {
               {t("page.vault.usePasskey", "Use Passkey")}
             </Button>
           ) : null}
-          <Button data-primary onClick={give} disabled={!password}>
+          <Button data-first onClick={give} disabled={!password}>
             {current.create ? t("page.vault.create", "Create") : t("page.vault.unlock", "Unlock")}
           </Button>
         </>

@@ -101,5 +101,5 @@ Its tests pair the halves by its package's entries and take its version from `pa
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.notes`](../org.statewalker.notes), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n).
-- Used by: [`apps/notes`](../../apps/notes).
+- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

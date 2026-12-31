@@ -268,7 +268,7 @@ else if (command === "browser") {
         .locator("[data-toolbox]")
         .getByRole("button", { name: "Preview", exact: true })
         .click();
-      const ask = about.getByPlaceholder("Ask about this page");
+      const ask = about.getByPlaceholder("Ask about this file");
       await ask.waitFor();
       if (process.env.SHOTS) {
         await page.waitForTimeout(500);

@@ -40,7 +40,7 @@
   "session.noFiles": "Нет файла с таким именем",
   "session.placeholderFiles": "Спросите что угодно, @ — назвать файл",
   "session.failed": "Ошибка",
-  "session.placeholderPage": "Спросите об этой странице",
+  "session.placeholderPage": "Спросите об этом файле",
   "settings.under-pages.title": "Вопросы о странице под ней",
   "settings.under-pages.description": "Показывает под редактором файла чат о нём, у каждого читателя свой",
   "error.no-page": "Укажите файл страницы в `about`",
@@ -53,5 +53,10 @@
   "session.noDocuments": "В ней нет документов, которые вы можете читать.",
   "session.notRead": "поиск его не прочитал",
   "error.no-collection": "Подборка этого чата не читается: {collection}. Выберите другую или все документы",
-  "error.too-many": "Слишком много документов исключено по одному: лучше измените подборку"
+  "error.too-many": "Слишком много документов исключено по одному: лучше измените подборку",
+  "session.about": "О файле {name}",
+  "session.note": "Сохранить как заметку",
+  "session.noted": "Сохранено как заметка",
+  "menus.system.explorer/context.org.statewalker.chat/ask-about": "Спросить об этом файле",
+  "error.not-a-file": "Укажите файл"
 }

@@ -5,6 +5,12 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
 ## Provides
 
 <!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.build-notebooks/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `guide` | Notebooks: How to Write One | read | agent, mcp |
+
 **Adapters and resource views**
 
 | Adapter | On | For | View |
@@ -14,6 +20,7 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
+| `org.statewalker.assistant/plugin` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
 
 **Halves**
@@ -24,6 +31,9 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
 
 `system.files/nature` (adapter), `org.statewalker.build/build` (command)
 <!-- provides:end -->
+
+- **For agents.** `guide` answers how a notebook is written here: its project, its cells, its data and its site, with an example that works. The assistant is told of it in every session; over MCP it is a command like any other.
+- An expression in the text or a cell that fails as the page runs says so in the page's console too, where the preview and an agent read it.
 
 - A builder (`Builder`, id `org.statewalker.build-notebooks`, "Notebooks"), its state in its own instance (`stateServer`), reached through its own adapter `State` as the runtime (a build is the runtime's own work). An edit of a notebook makes its page alone; a new notebook, or a new title, makes every page, since the menu names it.
 - **Notebooks.** A Markdown file (`.md`, `.markdown`) or an Observable Notebook Kit document (an `.html` file whose root is `<notebook>`, parsed with linkedom as its DOM) becomes a page at its path with `.html` (`notebooks/intro.md` → `notebooks/intro.html`), which imports notebook-kit's runtime. `@statewalker/notebook-build` compiles the cells, in the fragment's server part, with no network.
@@ -150,6 +160,6 @@ An application includes it by listing `org.statewalker.build-notebooks` in `Appl
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.sites`](../org.statewalker.sites), [`apps/code-studio`](../../apps/code-studio).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files), [`system.workbench`](../system.workbench).
+- Used by: [`org.statewalker.sites`](../org.statewalker.sites), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

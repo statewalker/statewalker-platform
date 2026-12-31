@@ -2,6 +2,7 @@
 // languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
 import { newCatalog, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantTexts from "@statewalker/fragment.assistant/l10n";
 import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import buildRuntime from "@statewalker/fragment.build";
@@ -48,6 +49,8 @@ import deployRuntime from "@statewalker/fragment.deploy";
 import deployTexts from "@statewalker/fragment.deploy/l10n";
 import deployPackage from "@statewalker/fragment.deploy/package.json" with { type: "json" };
 import { server as deployServer } from "@statewalker/fragment.deploy/server";
+import developer from "@statewalker/fragment.developer";
+import developerTexts from "@statewalker/fragment.developer/l10n";
 import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
@@ -216,6 +219,7 @@ export const catalog = newCatalog(
     assistant,
     mcpServers,
     chat,
+    developer,
     git,
     compare,
     search,
@@ -226,6 +230,7 @@ export const catalog = newCatalog(
     peershare,
     fileSync,
     agentsTexts,
+    assistantTexts,
     filesTexts,
     l10nTexts,
     workbenchTexts,
@@ -246,6 +251,7 @@ export const catalog = newCatalog(
     deployTexts,
     chatTexts,
     mcpServersTexts,
+    developerTexts,
     fileSyncTexts,
     gitTexts,
     compareTexts,

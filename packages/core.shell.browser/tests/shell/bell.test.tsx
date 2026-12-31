@@ -155,3 +155,19 @@ it("lists a quiet notice without a toast", async () => {
   expect(screen.queryByText("Notice 1")).toBeNull();
   expect(messages(pageNotices)).toEqual(expect.arrayContaining(["Notice 1", "Notice 2"]));
 });
+
+it("says what came again in one line, with how often, where it came last", () => {
+  const notices = of();
+  const said = (n: number, message: string) => note(n, { message });
+  notices.update(
+    "workbench",
+    [said(1, "Saved a.md"), said(2, "Offline"), said(3, "Saved a.md"), said(4, "Saved a.md")],
+    vi.fn(),
+  );
+  render(<Bell notices={notices} />);
+  open(/2 new/);
+  const lines = screen.getAllByRole("menuitem").map((line) => line.textContent ?? "");
+  expect(lines[0]).toMatch(/Saved a\.md.*3 times/);
+  expect(lines[1]).toContain("Offline");
+  expect(lines[1]).not.toContain("times");
+});

@@ -75,12 +75,12 @@ test("a member's preview: theirs alone, of a project they see, its session origi
       name: "web",
       output: `${WEB}/build`,
       built: false,
-      session: sessionName("bob", WEB),
+      session: sessionName(RT, "bob", WEB),
       projects: [{ uri: WEB, name: "web" }],
     }),
   );
   expect(m.session).toMatch(/^pv-[a-z0-9]+$/);
-  expect(sessionName("alice", WEB)).not.toBe(m.session);
+  expect(sessionName(RT, "alice", WEB)).not.toBe(m.session);
   expect(aliceTab.model(surfaceId)).toBeUndefined();
   expect((await app.run(app.bob, ShowPreview, { project: "nope" })).status).toBe(404);
 });
@@ -424,7 +424,7 @@ test("the page one file becomes, to show beside its text: of a build that makes 
   await tab.until(() => !!(tab.model(surfaceId) as Json)?.only);
   expect(tab.model(surfaceId)).toMatchObject({ project: WEB, only: "/notes/a.html" });
   // an origin of its own beside the project's preview
-  expect((tab.model(surfaceId) as Json).session).not.toBe(sessionName("bob", WEB));
+  expect((tab.model(surfaceId) as Json).session).not.toBe(sessionName(RT, "bob", WEB));
   // its address holds, whatever its name
   const sharp = `${WEB}/notes/C%23 50%25.md`;
   await app.write(app.alice, sharp, "# C\n");

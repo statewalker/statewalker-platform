@@ -30,7 +30,7 @@
   "reason.bucket": "Aucun bucket « {bucket} » à l'adresse {endpoint}.",
   "reason.denied": "Cette clé ne permet pas de lister le bucket « {bucket} ».",
   "reason.region": "Le bucket « {bucket} » est dans une autre région.",
-  "reason.silent": "Pas de réponse de {endpoint}. Vérifiez l'adresse. Si cette application tourne dans votre navigateur, le bucket doit aussi autoriser l'adresse de cette page (CORS).",
+  "reason.silent": "Pas de réponse de {endpoint}. Vérifiez l'adresse. Si cette application tourne dans votre navigateur, le bucket doit aussi autoriser l'adresse de cette page (CORS) : Aide › « Connecter un bucket S3 » donne la règle à copier.",
   "storages.s3.title": "Bucket S3",
   "storages.s3.help": "Un bucket d'Amazon S3 ou d'un stockage compatible (MinIO, RustFS). La clé secrète est gardée dans votre coffre et n'est plus jamais affichée.",
   "storages.s3.endpoint.label": "Point d'accès",
@@ -39,5 +39,8 @@
   "storages.s3.prefix.label": "Dossier dans le bucket (facultatif)",
   "storages.s3.pathStyle.label": "Adresses en chemin (MinIO, RustFS)",
   "storages.s3.accessKeyId.label": "ID de clé d'accès",
-  "storages.s3.secretAccessKey.label": "Clé d'accès secrète"
+  "storages.s3.secretAccessKey.label": "Clé d'accès secrète",
+  "help.bucket.title": "Connecter un bucket S3",
+  "help.bucket.text": "Fichier › Monter un stockage… demande le bucket, son adresse et ses clés, et dit ce qui ne va pas quand il ne répond pas.\n\nQuand cette application tourne dans votre navigateur, le bucket doit aussi autoriser l’adresse de la page. C’est sa règle **CORS**. Dans les réglages du bucket, collez cette règle et mettez l’adresse de cette page à la place de `https://files.example.com` :\n\n```json\n[\n  {\n    \"AllowedOrigins\": [\"https://files.example.com\"],\n    \"AllowedMethods\": [\"GET\", \"PUT\", \"POST\", \"DELETE\", \"HEAD\"],\n    \"AllowedHeaders\": [\"*\"],\n    \"ExposeHeaders\": [\"ETag\", \"Content-Length\", \"Content-Range\", \"Last-Modified\"]\n  }\n]\n```\n\nDonnez les clés d’un compte qui ne peut utiliser que ce bucket.",
+  "help.bucket.keywords": "cors, aws, minio, r2, cloud, stockage, erreur réseau, pas de réponse"
 }

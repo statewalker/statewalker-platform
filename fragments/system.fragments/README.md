@@ -148,5 +148,5 @@ editor may write those: the owner alone changes it, with `add-repository` and `r
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.build-fragment`](../org.statewalker.build-fragment), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.build-fragment`](../org.statewalker.build-fragment), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

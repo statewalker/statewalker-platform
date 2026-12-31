@@ -19,6 +19,7 @@ import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as REPORTS } from "@statewalker/fragment.reports/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as SITES } from "@statewalker/fragment.sites/api";
+import { ID as SUMMARIES } from "@statewalker/fragment.summaries/api";
 import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
 import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
@@ -61,6 +62,8 @@ export const chatApp: Application = {
     SEARCH,
     // documents of one subject, which a chat may rest on
     COLLECTIONS,
+    // what each document, folder and collection is about, where an owner turns it on
+    SUMMARIES,
     WIKI,
     // sites written from the files (their text through the build fragment's chain), as jobs
     JOBS,

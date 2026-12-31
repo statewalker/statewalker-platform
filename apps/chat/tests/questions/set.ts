@@ -106,6 +106,9 @@ export function found({ needs }: Question, read: string): number {
   const text = plain(read);
   return needs.filter(({ words }) => text.includes(plain(words))).length / needs.length;
 }
+/** The share of the files that hold it whose paths are among what was read: they can be opened. */
+export const named = ({ needs }: Question, read: string): number =>
+  needs.filter(({ path }) => read.includes(path)).length / needs.length;
 /** Whether an answer holds what it should. */
 export const answered = ({ says }: Question, answer: string) =>
   says.every((said) => said.test(answer.normalize("NFKC")));
