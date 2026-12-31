@@ -31,7 +31,8 @@ files of [web/assets/samples](web/assets/samples), and its page opens on
 
 Its views [at start](tests/screenshots/1-start.png), [with two versions of a Word
 file](tests/screenshots/2-versions.png), [with a project under git](tests/screenshots/3-project.png)
-and [with a budget asked in SQL](tests/screenshots/4-sql.png).
+[with a budget asked in SQL](tests/screenshots/4-sql.png)
+and [with two files in one database, as a chart](tests/screenshots/5-database.png).
 
 **Left out:** the examples [`org.statewalker.hello`](../../fragments/org.statewalker.hello),
 [`org.statewalker.tally`](../../fragments/org.statewalker.tally) and
