@@ -194,12 +194,17 @@ export class Links {
   async shown(query: string): Promise<Target[]> {
     if (query.includes("#")) return query.trim().startsWith("#") ? [] : this.targets(query);
     const { paths, from, to } = await this.#here();
-    return best(query, [
-      ...paths.filter(isPicture).map((path) => file(path, to)),
-      ...notes(paths, to)
-        .filter((note) => note.key !== from)
-        .map((note) => ({ ...note, note: false })),
-    ]);
+    // the pictures first: a note is shown rarely, and has its name typed
+    return [
+      ...best(
+        query,
+        paths.filter(isPicture).map((path) => file(path, to)),
+      ),
+      ...best(
+        query,
+        notes(paths, to).filter((note) => note.key !== from),
+      ),
+    ].slice(0, SHOWN);
   }
 
   /** The file a link leads to, written in the note at `base` (this one); undefined for the web, and

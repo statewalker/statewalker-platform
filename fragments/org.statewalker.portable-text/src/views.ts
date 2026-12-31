@@ -39,7 +39,7 @@ export const views = () => [
     type: EDITOR,
     fields: ["text"],
     texts: ["text"],
-    data: ["title", "status", "labels", "options"],
+    data: ["title", "editor", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {
         placeholder: await ctx.t("editor.placeholder", "Start writing, or type / to insert"),
@@ -52,6 +52,7 @@ export const views = () => [
       };
       const resource = ctx.workspace.resource(object.params.uri);
       object.data.title = resource.path;
+      object.data.editor = await ctx.t("editor.name", "Rich Text");
       object.data.status ??= "";
       // a client half's component is given texts and numbers only; bound to a datum itself, not to
       // a part of one, it would be read-only

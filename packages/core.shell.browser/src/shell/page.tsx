@@ -145,6 +145,7 @@ import {
   zoneOf,
 } from "./dock.js";
 import { refuseStrayFiles } from "./dropped.js";
+import { pressOnEnter } from "./enter.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
@@ -255,10 +256,13 @@ const modelOf = (surfaceId: string, client?: ClientStub): unknown => {
 const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
   const known = pageSurfaces.title(surfaceId, modelOf(surfaceId, client), t);
   if (known !== undefined) return known;
+  // the editor's own name for itself, where it has one: `editor` in its data
+  const { editor } = (modelOf(surfaceId, client) ?? {}) as { editor?: unknown };
+  const called = typeof editor === "string" && editor ? editor : undefined;
   // a file of another project than the home one says which
   const m = surfaceId.match(/^editor:resource:\/\/([^/]+)\/([^#]+)(?:#.*\/(.*))?$/);
   return m
-    ? `${shownPath(`resource://${m[2]}`).slice(1)}${m[1] !== HOME_PROJECT ? ` · ${m[1]}` : ""}${m[3] ? ` · ${m[3]}` : ""}`
+    ? `${shownPath(`resource://${m[2]}`).slice(1)}${m[1] !== HOME_PROJECT ? ` · ${m[1]}` : ""}${m[3] ? ` · ${called ?? m[3]}` : ""}`
     : surfaceId;
 };
 
@@ -1454,7 +1458,8 @@ function Workspace({ client, registry }: AppProps) {
         {/* fixed and clipped: the dock rounds its size to whole pixels, so at a fractional scale it
             is a fraction larger than the window. In the document's flow that gave the page a
             scrollbar, which resized the dock, which took the scrollbar away, without end. */}
-        <div className="fixed inset-0 flex flex-col overflow-hidden">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys of the fields in it */}
+        <div className="fixed inset-0 flex flex-col overflow-hidden" onKeyDown={pressOnEnter}>
           <Header>
             {mirror && client.surface(WORKBENCH) ? (
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
