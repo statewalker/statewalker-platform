@@ -120,6 +120,17 @@ test("what can't be asked or saved is told at the cell's line", () => {
   expect(told(block("sql save", "from far"))).toEqual([
     [2, "warning", expect.stringContaining("another project")],
   ]);
+  // a path that leaves the project, and a folder's database with a mistake in it
+  expect(told(block("sql database=../../../x.database.json", "select 1"))).toEqual([
+    [2, "error", expect.stringContaining("not in the project")],
+  ]);
+  const wrong = { "": { key: "notes/", files: [], problem: "Unexpected token" } };
+  for (const how of ["sql", "sql save"])
+    expect(told(block(how, "from days"), wrong)).toEqual([
+      [2, "error", "The database of this folder can't be read: Unexpected token"],
+    ]);
+  const mine = block("js", "const db = DuckDBClient.of({});") + block("sql", "from days");
+  expect(told(mine, wrong)).toEqual([]);
   // the answer alone may be in the site
   expect(told(block("sql save", "from secret"))).toEqual([]);
   expect(make(block("sql save", "select 1")).problems).toHaveLength(1);

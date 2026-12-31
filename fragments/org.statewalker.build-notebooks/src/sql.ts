@@ -212,10 +212,19 @@ export function sqlTasks(
     {
       id: "sql-file",
       inputs: [ENGINE],
-      outputs: ["sql-files"],
+      outputs: ["sql-files", PROBLEMS],
       async run(ctx) {
         const bytes = await sql.file(ctx.key);
         if (bytes) await writeBytes(output, `${SQL_FOLDER}/${ctx.key}`, bytes);
+        else
+          reportProblems(ctx, "sql-file", [
+            {
+              builder: ID,
+              path: `${SQL_FOLDER}/${ctx.key}`,
+              severity: "error",
+              message: "The application does not give this file: the site's pages can't ask in SQL",
+            },
+          ]);
         ctx.emit("sql-files", ctx.key, true);
       },
       async dispose(name) {

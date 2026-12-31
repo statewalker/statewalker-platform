@@ -40,10 +40,12 @@ export const sites = adapter<SqlSitesApi>(SqlSites, ({ workspace }) => {
     },
     answer: async (files, sql) => {
       try {
+        // as an editor's query has it: a table that is not there, never an empty one
+        const asked = files.map((f) => (f.read ? f : { ...f, problem: "not-found" }));
         const answer = await askOver(
           engine(),
           "",
-          files,
+          asked,
           undefined,
           MAX_SECONDS,
           (at, key, owner) =>

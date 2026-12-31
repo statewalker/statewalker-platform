@@ -81,6 +81,13 @@ inNode(
         "database",
         undefined,
       ]);
+      // a file that is gone is no empty table
+      const gone: SiteFile = { uri: named.uri, name: "towns.csv", size: 0, date: 0 };
+      for (const tables of [[{ name: "towns" }], undefined])
+        await expect(
+          sites.answer([{ ...gone, ...(tables && { tables }) }], "select count(*) from towns"),
+        ).rejects.toThrow();
+
       // an application that ships no files for sites
       expect(await sites.file(SITE_CODE)).toBeUndefined();
     });

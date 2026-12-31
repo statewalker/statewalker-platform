@@ -311,8 +311,7 @@ export function pageOf(
       ),
       library: runs ? libraryOf(names, made.code) : [],
     };
-    for (const { line, message } of asking.warnings())
-      problems.push({ builder: ID, path, ...(line && { line }), severity: "warning", message });
+    for (const told of asking.problems()) problems.push({ builder: ID, path, ...told });
     const asks = asking.asks();
     const imports = [...specifiers.filter(isLocal), ...scriptsOf(main.join("\n"))];
     return {

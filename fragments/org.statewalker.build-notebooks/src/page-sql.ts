@@ -9,6 +9,8 @@ import type { PageDatabase, PageSql, SavedQuery } from "./api.js";
 import type { CodeCell } from "./document.js";
 import { hrefOf, relativeTo, scriptPath } from "./names.js";
 
+type Told = { line?: number; severity: "error" | "warning"; message: string };
+
 export interface SqlCells {
   /** What the cell is compiled from, or why it is not. */
   cell(part: CodeCell): { value: string; database?: string } | { problem: string };
@@ -18,7 +20,7 @@ export interface SqlCells {
   gives(name: string): boolean;
   asks(): { live: boolean; saved: SavedQuery[] } | undefined;
   /** What a reader of the page will miss, by the line of its cell. */
-  warnings(): { line?: number; message: string }[];
+  problems(): Told[];
 }
 
 /** The data files whose tables `query` names and the site has not. */
@@ -30,6 +32,8 @@ const missed = ({ files }: PageDatabase, query: string) =>
         query.toLowerCase().includes(table.toLowerCase()),
       ),
   );
+
+const unread = (why: string) => `The database of this folder can't be read: ${why}`;
 
 export function sqlCells(page: string, sql: PageSql | undefined): SqlCells {
   /** The queries asked when the site is built, by the files of their answers. */
@@ -55,8 +59,14 @@ export function sqlCells(page: string, sql: PageSql | undefined): SqlCells {
           ? { problem: `Only a query of the project's tables is saved, not one of ${said}` }
           : { value: source, database: said };
       const name = said === undefined || said === "var:db" ? "" : said;
-      const database = all[name] ?? { key: "", files: [] };
+      const database: PageDatabase = all[name] ?? {
+        key: "",
+        files: [],
+        ...(name && { problem: "it is not in the project" }),
+      };
       if (name && database.problem) return { problem: `${name}: ${database.problem}` };
+      // one that runs may ask a `db` of the notebook's own: `problems` says it once that is known
+      if (save && database.problem) return { problem: unread(database.problem) };
       const query = { database, query: source, ...(line !== undefined && { line }) };
       if (save) {
         if (source.includes("${"))
@@ -127,18 +137,25 @@ export function sqlCells(page: string, sql: PageSql | undefined): SqlCells {
       const runs = folder || client || asked.size > 0;
       return runs || saved.size ? { live: runs, saved: [...saved.values()] } : undefined;
     },
-    warnings: () =>
-      queries.flatMap(({ database, query, save, line }) =>
-        (ownDb && !save && database === all[""] ? [] : missed(database, query))
-          // the answer alone is in the site
-          .filter(({ left }) => !save || left === "outside")
-          .map(({ path, left }) => ({
-            ...(line !== undefined && { line }),
-            message:
-              left === "outside"
-                ? `${path} is of another project, and a site has its own project's files alone: copy it here`
-                : `${path} is left out of this site: save the query's answer (sql save), or take it out of "exclude"`,
-          })),
-      ),
+    problems: () =>
+      queries.flatMap(({ database, query, save, line }): Told[] => {
+        const at = line !== undefined && { line };
+        if (ownDb && !save && database === all[""]) return [];
+        if (database.problem)
+          return [{ ...at, severity: "error", message: unread(database.problem) }];
+        return (
+          missed(database, query)
+            // the answer alone is in the site
+            .filter(({ left }) => !save || left === "outside")
+            .map(({ path, left }) => ({
+              ...at,
+              severity: "warning",
+              message:
+                left === "outside"
+                  ? `${path} is of another project, and a site has its own project's files alone: copy it here`
+                  : `${path} is left out of this site: save the query's answer (sql save), or take it out of "exclude"`,
+            }))
+        );
+      }),
   };
 }
