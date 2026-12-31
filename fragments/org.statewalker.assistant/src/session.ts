@@ -504,7 +504,8 @@ export function turnHost(
   /** What the turn's file changes do: decided once, for its mode and its files must agree. */
   let writes: Promise<Decision> | undefined;
   const writesAre = () => (writes ??= policy("write"));
-  let told: Told[] = [];
+  /** What the hooks made ready, once for the turn: the harness asks again after each approval. */
+  let told: Promise<Told[]> | undefined;
   /** What became of the calls the member reviewed since the last turn: read once a turn, and
    * forgotten when it ended with the agent told. */
   let decided: Promise<Outcomes> | undefined;
@@ -692,12 +693,17 @@ export function turnHost(
         : base;
     },
     async beforeTools() {
-      told = await beforeRun(scope, text);
+      told ??= beforeRun(scope, text);
+      // one that fails stops these calls, and is tried again for the next
+      await told.catch((e) => {
+        told = undefined;
+        throw e;
+      });
     },
     async ended(events) {
       await (await decided)?.told();
       const last = events.at(-1);
-      const changes = last && (await changesOf(told));
+      const changes = last && told && (await changesOf(await told));
       return changes ? [...events.slice(0, -1), { ...last, changes }] : events;
     },
     async instructions() {
