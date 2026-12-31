@@ -5,6 +5,8 @@
 import type { SectionPlace } from "@statewalker/system.files/api";
 import { cellOf, notYours, type PageChart } from "./charts.js";
 import type { SitePage, Topic } from "./contents.js";
+import { flowBlock, LEAST, modulesOf, notTheirs, type PageFlow } from "./diagrams.js";
+import type { Repository } from "./repository.js";
 import type { SavedPage } from "./state.js";
 import { hashOf } from "./words.js";
 
@@ -52,6 +54,9 @@ export interface PageTexts {
   place(place: SectionPlace): string;
   /** What stands under a chart: the link to its table. */
   data(file: string): string;
+  /** What stands under a diagram of modules, and under a flow, with its sources' numbers. */
+  modules: string;
+  flow(sources: string): string;
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -221,6 +226,9 @@ export function renderPage(o: {
   facts: ReadonlyMap<string, Fact>;
   kept: readonly Kept[];
   charts?: readonly PageChart[];
+  /** The repository its files are, and the flow found in what it says. */
+  repository?: Repository;
+  flow?: PageFlow;
   texts: PageTexts;
 }): string {
   const { page, folder, written, facts, texts } = o;
@@ -240,6 +248,28 @@ export function renderPage(o: {
     })),
     kept.map((k) => k.text),
   );
+  const modules = o.repository && modulesOf(o.repository, written.values(), facts);
+  const flow = o.flow && o.flow.steps.length >= LEAST ? o.flow : undefined;
+  const diagrams = notTheirs(
+    [
+      ...(modules
+        ? [{ topic: page.topics[0]?.key, block: modules, under: () => texts.modules }]
+        : []),
+      ...(flow
+        ? [
+            {
+              topic: flow.topic,
+              block: flowBlock(flow.steps),
+              under: () =>
+                texts.flow(
+                  [...new Set(flow.steps.flatMap((s) => s.facts))].map(sources.reference).join(" "),
+                ),
+            },
+          ]
+        : []),
+    ],
+    kept.map((k) => k.text),
+  );
   const blocks = [
     ...kept.filter((k) => k.at === "top").map((k) => k.text),
     `# ${escaped(page.title)}`,
@@ -257,6 +287,7 @@ export function renderPage(o: {
       if (text) blocks.push(text);
     }
     blocks.push(...charts.filter((c) => c.topic === topic.key).map((c) => c.block));
+    for (const d of diagrams) if (d.topic === topic.key) blocks.push(`${d.block}\n*${d.under()}*`);
     const own = keptUnder(topic.depth ? topic.title : "");
     blocks.push(...own);
     // a page that only holds sections has no text of its own to miss
@@ -382,7 +413,8 @@ export function withoutCode(
   return { text: next, blocks: [...new Set([...saved.blocks, ...made])] };
 }
 
-const CELL = /^\s{0,3}(?:```+|~~~+)\s*(?:js|ts|jsx|tsx|ojs|sql|javascript|typescript|html)\b/i;
+const CELL =
+  /^\s{0,3}(?:```+|~~~+)\s*(?:js|ts|jsx|tsx|ojs|sql|javascript|typescript|html|mermaid)\b/i;
 
 /** Whether a person's block says something: a heading, the page's properties or a cell of code do
  * not. */

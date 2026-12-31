@@ -114,6 +114,8 @@
   "page.add.message": "La page garde ce texte, avec les mots des fichiers qu’il cite. Elle est à vous : l’écriture du site la laisse telle quelle.",
   "page.add.to": "Ajouter à {site}",
   "page.data": "Données : {file}",
+  "page.flow": "Sources : {sources}",
+  "page.modules": "Une flèche mène d’une partie du code à une autre qu’elle importe.",
   "page.nothing": "Rien trouvé dans les sources.",
   "page.sources": "Sources",
   "place.lines": "lignes {from}–{to}",

@@ -17,6 +17,7 @@ import { FileContent } from "@statewalker/system.files/api";
 import { ID } from "./api.js";
 import { CONTENTS, isContents } from "./contents.js";
 import type { Fact } from "./page.js";
+import { type Repository, repositoryOf } from "./repository.js";
 import { Finder, hashOf, plain } from "./words.js";
 
 /** The most files a site reads, and letters of them. */
@@ -157,6 +158,18 @@ function mayRead(ws: Workspace, site: Pick<SitePlace, "uri" | "project">, sites:
 /** The projects whose files were read once, while the runtime is awake. */
 const counted = new WeakMap<Workspace, Set<string>>();
 const SOON = 500;
+
+const code = new WeakMap<Corpus, Promise<Repository | undefined>>();
+/** The files as a repository of code; undefined: they are none. */
+export function codeOf(ws: Workspace, site: Pick<SitePlace, "project">, corpus: Corpus) {
+  const known =
+    code.get(corpus) ??
+    repositoryOf(corpus.passages, (path) =>
+      textAt(ws, `${site.project}/${path}`).catch(() => undefined),
+    );
+  code.set(corpus, known);
+  return known;
+}
 
 /** How many of the project's files each source takes, or leaves out of what the others take.
  * Undefined while the files are still read for the first time; `later` is called after that. */

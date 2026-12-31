@@ -114,6 +114,8 @@
   "page.add.message": "Die Seite behält diesen Text, mit den Wörtern der Dateien, die er zitiert. Sie gehört Ihnen: Das Schreiben der Website lässt sie, wie sie ist.",
   "page.add.to": "Zu {site} hinzufügen",
   "page.data": "Daten: {file}",
+  "page.flow": "Quellen: {sources}",
+  "page.modules": "Ein Pfeil führt von einem Teil des Codes zu einem, den er importiert.",
   "page.nothing": "In den Quellen wurde nichts gefunden.",
   "page.sources": "Quellen",
   "place.lines": "Zeilen {from}–{to}",

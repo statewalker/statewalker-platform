@@ -32,6 +32,7 @@ import { CONTENTS, type Contents, parseContents, REPORT, type SitePage } from ".
 import {
   addressOf,
   type Corpus,
+  codeOf,
   corpusOf,
   type SitePlace,
   siteAt,
@@ -88,6 +89,8 @@ export const pageTexts = (say: Say): PageTexts => ({
   sources: say("page.sources"),
   nothing: say("page.nothing"),
   data: (file) => say("page.data", { file }),
+  modules: say("page.modules"),
+  flow: (sources) => say("page.flow", { sources }),
   place(p) {
     if (p.page !== undefined) return say("place.page", { page: p.page });
     if (p.slide !== undefined) return say("place.slide", { slide: p.slide });
@@ -428,6 +431,7 @@ export class Sites {
       if (!model) throw new Error("No model answers");
       const at = run.at;
       const corpus = await corpusOf(ws, site, contents.sources);
+      const repository = await codeOf(ws, site, corpus);
       const save = async (file: string, text: string) => {
         const uri = addressOf(`${site.uri}/${file}`);
         if (caller) ws.require(Access).assert(uri, "write", { caller });
@@ -445,6 +449,7 @@ export class Sites {
         limit: Number(limit),
         read: (file) => textAt(ws, `${site.uri}/${file}`),
         save,
+        ...(repository && { repository }),
         ...((await isNotebooks(ws, site)) && { charts: this.#data(site, corpus, save) }),
         chartTitle: ({ x, y, by }) =>
           by ? say("chart.title.by", { x, y, by }) : say("chart.title", { x, y }),
@@ -689,6 +694,11 @@ function forget(record: PageRecord, corpus: Corpus): void {
     if (!corpus.stands(fact)) delete record.facts[id];
   if (record.charts)
     record.charts.dropped = record.charts.dropped.filter((c) => corpus.tables.has(c.path));
+  if (record.flow) {
+    const stands = (s: { facts: string[] }) => s.facts.every((id) => record.facts[id]);
+    record.flow.steps = record.flow.steps.filter(stands);
+    record.flow.dropped = record.flow.dropped.filter(stands);
+  }
   for (const topic of Object.values(record.topics)) {
     topic.seen = topic.seen.filter(corpus.has);
     topic.facts = topic.facts.filter((id) => record.facts[id]);

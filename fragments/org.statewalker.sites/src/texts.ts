@@ -72,6 +72,8 @@ export const TEXTS = {
     "The page keeps this text, with the words of the files it cites. It is yours: writing the site leaves it as it is.",
   "page.add.to": "Add to {site}",
   "page.data": "Data: {file}",
+  "page.flow": "Sources: {sources}",
+  "page.modules": "An arrow leads from a part of the code to one it imports.",
   "chart.title": "{y} by {x}",
   "chart.title.by": "{y} by {x} and {by}",
   "place.lines": "lines {from}–{to}",

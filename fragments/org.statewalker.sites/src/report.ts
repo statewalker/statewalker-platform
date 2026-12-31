@@ -61,7 +61,14 @@ export function renderReport(o: {
   blocks.push(`## ${say("report.changes")}`);
   const changes = told.flatMap(({ file, record }) => {
     const charts = record.charts?.dropped ?? [];
-    const all = [...record.changes, ...charts.map((c) => ({ from: c.title, reason: c.reason }))];
+    const all = [
+      ...record.changes,
+      ...charts.map((c) => ({ from: c.title, reason: c.reason })),
+      ...(record.flow?.dropped ?? []).map((s) => ({
+        from: `${s.from} → ${s.to}: ${s.does}`,
+        reason: s.reason,
+      })),
+    ];
     return all.length ? [{ file, all }] : [];
   });
   if (!changes.length) blocks.push(say("report.changes.none"));
