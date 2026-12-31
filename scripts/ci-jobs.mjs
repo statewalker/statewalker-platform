@@ -8,7 +8,7 @@
 // A run starts from the folder as the build left it: what the run before it added there and git ignores
 // (data/, built Workers) is removed.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +17,7 @@ import { HOST_RUNS } from "./ci-hosts.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 
 /** How many jobs share the packages' tests. */
-export const UNIT_JOBS = 5;
+export const UNIT_JOBS = 6;
 /** The most seconds of runs in one host job; its checkout, install and build take about 90 more. */
 export const HOST_JOB_SECONDS = 270;
 
@@ -55,8 +55,12 @@ const UNIT_SECONDS = {
   "fragments/org.statewalker.pdf": 30,
   "packages/core.shell.browser": 28,
 };
-/** Suites shared between that many jobs, by Vitest's --shard: one alone would outlast the others. */
+/** Suites shared between that many jobs, by Vitest's --shard: whole, one would outlast the others.
+ * Their tests wait for hosts and time out on a busy machine, so a shard runs alone, before the rest
+ * of its job. */
 const UNIT_SHARDS = { "apps/code-studio": 2 };
+/** The suites that run at once, but for a shard, do about this many seconds of work in one. */
+const AT_ONCE = 2;
 const HOST_DEFAULT = 35;
 const HOST_SECONDS = {
   "fsm-process conformance (browser)": 193,
@@ -102,7 +106,8 @@ export function testedPackages() {
 export function unitJobs() {
   const suites = testedPackages().flatMap((dir) => {
     const shards = UNIT_SHARDS[dir] ?? 1;
-    const seconds = (UNIT_SECONDS[dir] ?? UNIT_DEFAULT) / shards;
+    const whole = UNIT_SECONDS[dir] ?? UNIT_DEFAULT;
+    const seconds = shards > 1 ? (whole / shards) * AT_ONCE : whole;
     return Array.from({ length: shards }, (_, i) => ({
       dir,
       seconds,
@@ -152,17 +157,7 @@ function ignoredIn(dir) {
   return listed.stdout.split("\n").filter(Boolean);
 }
 
-/** The same, beside others: whether it succeeded. */
-function start(command, args) {
-  console.log(`$ ${command} ${args.join(" ")}`);
-  return new Promise((done) => {
-    const child = spawn(command, args, { cwd: ROOT, stdio: "inherit" });
-    child.on("error", () => done(false));
-    child.on("close", (code) => done(code === 0));
-  });
-}
-
-async function main([command, index]) {
+function main([command, index]) {
   if (command === "plan") {
     const unit = unitJobs().map((_, i) => ({ index: i, name: `${i + 1}` }));
     const hosts = hostJobs().map((job, i) => ({
@@ -177,25 +172,19 @@ async function main([command, index]) {
     return true;
   }
   if (command === "unit") {
-    // the packages' dist/ are built, so their order does not matter (--no-sort). A shard runs beside them, with
-    // one suite fewer at a time: four took 12.4 GB of a runner's 16 (2026-12-31)
     const { suites } = unitJobs()[Number(index)];
     const whole = suites.filter((s) => !s.shard).flatMap((s) => ["--filter", `./${s.dir}`]);
-    const shards = suites.filter((s) => s.shard);
-    const results = await Promise.all([
-      start("pnpm", [
-        ...whole,
-        `--workspace-concurrency=${shards.length ? 2 : 4}`,
-        "-r",
-        "--no-sort",
-        "run",
-        "test",
-      ]),
-      ...shards.map((s) =>
-        start("pnpm", ["--filter", `./${s.dir}`, "exec", "vitest", "run", `--shard=${s.shard}`]),
-      ),
-    ]);
-    return results.every(Boolean);
+    const passed = suites
+      .filter((s) => s.shard)
+      .map((s) =>
+        sh("pnpm", ["--filter", `./${s.dir}`, "exec", "vitest", "run", `--shard=${s.shard}`]),
+      );
+    // The packages' dist/ are built, so their order does not matter. Three at once: with four, tests
+    // that take seconds alone met their time limits (2026-12-31).
+    passed.push(
+      sh("pnpm", [...whole, "-r", "--no-sort", "--workspace-concurrency=3", "run", "test"]),
+    );
+    return passed.every(Boolean);
   }
   if (command === "hosts") {
     const { dir, runs } = hostJobs()[Number(index)];
@@ -243,4 +232,4 @@ async function main([command, index]) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url))
-  process.exitCode = (await main(process.argv.slice(2))) ? 0 : 1;
+  process.exitCode = main(process.argv.slice(2)) ? 0 : 1;
