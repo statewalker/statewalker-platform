@@ -46,6 +46,8 @@ const builder = appBuilder({
     { from: "esbuild-wasm/package.json", files: /^esbuild\.wasm$/, to: "." },
     // TypeScript's libraries for the language service in a tab (org.statewalker.typescript)
     { from: "typescript-js/lib/lib.es5.d.ts", files: /^lib\.[a-z0-9.]+\.d\.ts$/, to: "typescript" },
+    // DuckDB for the SQL the runtime answers in a tab (org.statewalker.sql-tables)
+    { from: "@statewalker/fragment.sql-tables/duckdb.wasm", files: /\.wasm$/, to: "duckdb" },
   ],
 });
 
@@ -81,12 +83,15 @@ export const app: HostApp = {
   buildWeb,
   buildCloudflare,
   // the runtime in this process (the node host, `serve node`): S3, and TypeScript's libraries from
-  // the package; esbuild-wasm runs as it is on Node
+  // the package, and DuckDB; esbuild-wasm runs as it is on Node
   backends: async () => {
     await import("../src/hosts/backends.ts");
     const { useTypeScriptLibs } = await import("@statewalker/fragment.typescript/libs");
     const { nodeLibs } = await import("@statewalker/fragment.typescript/node");
     useTypeScriptLibs(nodeLibs);
+    const { useDuckDb } = await import("@statewalker/fragment.sql-tables/engine");
+    const { nodeDuckDb } = await import("@statewalker/fragment.sql-tables/node");
+    useDuckDb(nodeDuckDb);
   },
   // the session origins on the loopback, `ps-<name>.localhost` (PeerShare's, the preview's and the
   // sites'): PeerShare's session shell, from the build
