@@ -1,6 +1,7 @@
 // The Research application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host: its three columns, a table made
-//            from a collection, its sources, and a document changed since (statewalker-root#1198)
+//            from a collection, its sources, a document changed since, a chat, and what the collection
+//            is about (statewalker-root#1198, #1189)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/
@@ -16,7 +17,7 @@ import {
 import { strToU8, zipSync } from "fflate";
 import type { Page } from "playwright-core";
 import { app } from "./build.ts";
-import { offersModel } from "./scripted.ts";
+import { offersModel, SUMMARY } from "./scripted.ts";
 
 const RT = "alice/research";
 /** The password of the vault the scenario makes. */
@@ -196,6 +197,22 @@ else if (command === "browser") {
         throw new Error("The chat found a document outside its collection");
       await shot("chat");
       console.log("   its search finds the offers, and not the diary");
+
+      console.log("\nWhat the collection is about, once its owner turns summaries on");
+      await runIn(page, "org.statewalker.summaries/show");
+      await page.getByText("Files with text:", { exact: false }).waitFor();
+      await page.getByRole("button", { name: "Turn on", exact: true }).click();
+      await page.getByText("all summed up").waitFor({ timeout: 60_000 });
+      await shot("summaries");
+      await tab(page, "Collections").click();
+      await page
+        .getByRole("button", { name: /^New roof/ })
+        .first()
+        .click();
+      const about = page.getByRole("region", { name: "Summary, written by the model" });
+      await about.getByText(SUMMARY).waitFor({ timeout: 60_000 });
+      await shot("collection");
+      console.log("   its page tells it, and what each offer says");
     });
   });
   console.log("\nOK: every step passed");

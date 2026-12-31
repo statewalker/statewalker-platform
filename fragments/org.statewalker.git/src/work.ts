@@ -18,7 +18,7 @@ import {
   RefNotFoundError,
   RevisionError,
 } from "@statewalker/vcs-commands";
-import type { FilesApi } from "@statewalker/webrun-files";
+import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import {
   type Branches,
   Clone,
@@ -101,6 +101,41 @@ async function mergingOf(git: Git): Promise<string | undefined> {
     /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(merge.message ?? "")?.[1] ??
     merge.mergeHead.slice(0, 7)
   );
+}
+
+/** A change a commit may record. */
+export interface Change extends Pick<StatusEntry, "path" | "staged" | "unstaged"> {
+  /** The name a renamed file had. */
+  from?: string;
+}
+
+/** Every change, each file of a new folder too. */
+async function changesOf(git: Git): Promise<Change[]> {
+  const { files } = await git.status().setUntrackedFiles("all").call();
+  const changes = new Map<string, Change>();
+  // (a path removed from the index and still in the working tree has two lines)
+  for (const { path, index, worktree, renamedFrom } of files) {
+    const its = changes.get(path) ?? { path };
+    if (!" ?!".includes(index)) its.staged = index;
+    if (!" !".includes(worktree)) its.unstaged = worktree;
+    if (renamedFrom) its.from = renamedFrom;
+    if (its.staged || its.unstaged) changes.set(path, its);
+  }
+  return [...changes.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+const INDEX = "/.git/index";
+
+/** Runs `work`, which writes the index: one that fails leaves the index as it was. */
+async function keepingIndex<T>(files: FilesApi, work: () => Promise<T>): Promise<T> {
+  const before = await tryReadFile(files, INDEX);
+  try {
+    return await work();
+  } catch (e) {
+    if (before) await files.write(INDEX, [before]);
+    else await files.remove(INDEX);
+    throw e;
+  }
 }
 
 /** The status, every entry of it; `ignored` too: what the ignore rules leave out, a folder as one
@@ -323,6 +358,12 @@ export const operations = {
     return { value: status };
   },
 
+  /** What a commit would record, and what a merge under way merges. */
+  changes: async ({ git }: Repo, _: Record<string, never>) => {
+    const merging = await mergingOf(git);
+    return { value: { changes: await changesOf(git), ...(merging ? { merging } : {}) } };
+  },
+
   /** What the files panels show of a repository: its status, what it ignores, the names of its
    * remotes and its last commit. */
   overview: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Overview>> => ({
@@ -338,25 +379,39 @@ export const operations = {
     const diff = git.diff();
     if (staged) diff.setCached(true);
     if (path) diff.setPathFilter(path);
+    // whatever the repository's configuration says, in the form `visibleDiff` reads
+    diff.setOptions({ defaultPrefix: true, submoduleFormat: "short", color: false });
     return { value: { text: await diff.callText() } };
   },
 
+  /** `only`: the files the commit may record; with another in the index, nothing is recorded and
+   * the index stays as it was. */
   commit: async (
-    { git }: Repo,
+    { git, files }: Repo,
     {
       message,
       paths,
+      only,
       staged,
       amend,
       name,
       email,
     }: Record<"message" | "name" | "email", string> & {
       paths: string[];
+      only?: string[];
       staged?: boolean;
       amend?: boolean;
     },
   ) => {
-    if (!staged) await stage(git, paths);
+    if (only)
+      await keepingIndex(files, async () => {
+        if (!staged) await stage(git, paths);
+        const may = new Set(only);
+        for (const { path, from, staged: ready } of await changesOf(git))
+          if (ready && !(may.has(path) && (!from || may.has(from))))
+            throw new Error("it would record a file that its question did not name");
+      });
+    else if (!staged) await stage(git, paths);
     const commit = git.commit().setMessage(message).setCommitter(name, email);
     // an amended commit keeps its author, as git's
     if (amend) commit.setAmend(true);

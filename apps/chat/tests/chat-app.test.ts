@@ -29,6 +29,7 @@ test("the chat application is the files app's fragments but the editors, plus th
     "org.statewalker.mcp-servers",
     "org.statewalker.search",
     "org.statewalker.collections",
+    "org.statewalker.summaries",
     "org.statewalker.wiki",
     "system.jobs",
     "org.statewalker.build",

@@ -24,6 +24,8 @@ interface Model {
   error?: string;
   /** A build moved on (the runtime marks the view): the panel reads it again. */
   stale?: number;
+  /** The application has a command that asks for help with a project. */
+  fixes?: boolean;
 }
 
 const STATE_VARIANT: Record<
@@ -136,6 +138,11 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
                 <span className="text-destructive [overflow-wrap:anywhere]">{b.error}</span>
               ) : null}
               <span className="ms-auto flex">
+                {m.fixes && (b.errors || b.state === "failed")
+                  ? button("bot", t("builds.fix", "Fix with the assistant"), () =>
+                      act("fix", { project: b.project }),
+                    )
+                  : null}
                 {button("hammer", t("builds.build", "Build"), () =>
                   act("build", { project: b.project, builder: b.builder }),
                 )}

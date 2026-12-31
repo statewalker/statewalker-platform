@@ -74,6 +74,10 @@
             },
             "text": {
               "type": "string"
+            },
+            "summary": {
+              "type": "boolean",
+              "description": "A model wrote it: no source to cite"
             }
           },
           "required": ["key", "title", "uri", "project", "path", "text"]
@@ -223,6 +227,10 @@
           "minimum": 500,
           "maximum": 100000,
           "description": "With the blocks' texts, at most about this many characters together (500 to 100000): short ones whole, long ones cut around what was found"
+        },
+        "summaries": {
+          "type": "boolean",
+          "description": "false: only the documents' own words, without the summaries that some projects have"
         }
       },
       "required": ["query"],
@@ -293,6 +301,10 @@
               },
               "text": {
                 "type": "string"
+              },
+              "summary": {
+                "type": "boolean",
+                "description": "It is not the document's own words but a summary a model wrote of it: look in the document, and cite that"
               }
             },
             "required": ["key", "title", "uri", "project", "path", "score", "by", "snippet"]

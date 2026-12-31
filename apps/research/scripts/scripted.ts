@@ -1,5 +1,5 @@
 // What the scripted model says in the application's scenario: the facts of the two offers, a table
-// of them, a word for each statement it is asked to judge, and what a chat's search found.
+// of them, a word for each statement it is asked to judge, what the collection is about, and what a chat's search found.
 
 import { type ServedModel, serveModel } from "../tests/served-model.ts";
 
@@ -9,6 +9,9 @@ const told = (content: unknown): string =>
     : Array.isArray(content)
       ? content.map((part) => String((part as { text?: unknown }).text ?? "")).join("\n")
       : "";
+
+/** What the model says a set of offers is about. */
+export const SUMMARY = "Offers for a new roof, with their prices, materials and dates.";
 
 export const offersModel = (): Promise<ServedModel> =>
   serveModel(({ messages }) => {
@@ -41,6 +44,8 @@ export const offersModel = (): Promise<ServedModel> =>
           ),
         });
       }
+      case "description":
+        return JSON.stringify({ summary: SUMMARY, topics: ["roofing", "prices"] });
       case "verdicts":
         return JSON.stringify({
           verdicts: [...user.matchAll(/^Sentence (\d+):/gm)].map(([, n]) => ({
