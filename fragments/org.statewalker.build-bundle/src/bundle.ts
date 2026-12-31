@@ -12,16 +12,32 @@ import {
   PROBLEMS,
   SOURCES,
 } from "@statewalker/fragment.build/api";
-import { hearing, reportProblems } from "@statewalker/fragment.build/builder";
+import { hearing, readText, reportProblems } from "@statewalker/fragment.build/builder";
 import type { BuilderDef } from "@statewalker/webrun-builder";
 import { type Bundle, type BundleConfig, DEFAULT_ENTRIES, ID } from "./api.js";
+import { bundleName, mainOf, parseWrangler, WRANGLER_FILES } from "./wrangler.js";
 
 const DEF = "bundle";
 const OUTPUTS = "bundles";
 
-/** The entry the config names, else the first default that the sources hold. */
-async function entryOf(config: BundleConfig, has: (path: string) => Promise<boolean>) {
+/** The entry the config names, else the Worker of `wrangler.json`, else the first default that the
+ * sources hold. */
+async function entryOf(
+  config: BundleConfig,
+  has: (path: string) => Promise<boolean>,
+  read: (path: string) => Promise<string | undefined>,
+) {
   if (config.entry) return config.entry;
+  for (const file of WRANGLER_FILES) {
+    if (!(await has(file))) continue;
+    try {
+      const main = mainOf(parseWrangler((await read(file)) ?? ""));
+      if (main) return insideProject(main, "Worker (main)");
+    } catch {
+      // whoever runs the Worker says what is wrong with the file
+    }
+    break;
+  }
   for (const e of DEFAULT_ENTRIES) if (await has(e)) return e;
   return undefined;
 }
@@ -36,14 +52,7 @@ export function pipeline(target: BuildTarget, bundle: Bundle): BuilderDef[] {
     ...(given.entry !== undefined ? { entry: insideProject(given.entry, "bundle entry") } : {}),
     ...(given.out !== undefined ? { out: insideProject(given.out, "bundle output") } : {}),
   };
-  const outOf = (entry: string) =>
-    String(
-      config.out ??
-        `${entry
-          .split("/")
-          .pop()
-          ?.replace(/\.[cm]?[jt]sx?$/, "")}.js`,
-    ).replace(/^\/+/, "");
+  const outOf = (entry: string) => String(config.out ?? bundleName(entry)).replace(/^\/+/, "");
   return [
     {
       id: DEF,
@@ -52,7 +61,7 @@ export function pipeline(target: BuildTarget, bundle: Bundle): BuilderDef[] {
       async run(ctx) {
         // which source is the entry: a dependency of every task, so a new default entry counts
         const has = async (p: string) => (await ctx.get(SOURCES, p)) !== undefined;
-        const entry = await entryOf(config, has);
+        const entry = await entryOf(config, has, (p) => readText(target.files, p));
         if (ctx.key !== entry) {
           // the configured entry is missing: the project's problem, reported once (by the first
           // source's task: the manifest's own file is no source)

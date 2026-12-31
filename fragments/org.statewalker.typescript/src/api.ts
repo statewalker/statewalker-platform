@@ -23,10 +23,10 @@ const { adapter, command } = declare(ID);
  *   provide(ModuleTypes, { level: "workspace", create: () => ({ package: "@acme/lib", files: () => ({ … }) }) })
  */
 export interface ModuleTypesApi {
-  /** The package's name. */
-  package: string;
-  /** Its declarations (`.d.ts`) and its package.json, by path. */
-  files(): Readonly<Record<string, string>>;
+  /** The package's name, or several. */
+  package: string | readonly string[];
+  /** The declarations (`.d.ts`) and the package.json of the package `name`, by path. */
+  files(name: string): Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>;
 }
 export const ModuleTypes = adapter<ModuleTypesApi>("module-types");
 

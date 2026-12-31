@@ -7,7 +7,12 @@
 // A stylesheet is one task more: copied, or, when it starts from Tailwind, made with the rules of
 // the classes that the page's files hold, so it is made again only when those change.
 
-import { type BuildTarget, PROBLEMS, SOURCES } from "@statewalker/fragment.build/api";
+import {
+  type BuildTarget,
+  insideProject,
+  PROBLEMS,
+  SOURCES,
+} from "@statewalker/fragment.build/api";
 import { concat, readText, reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
 import type { BuilderDef, TaskContext } from "@statewalker/webrun-builder";
 import {
@@ -104,6 +109,14 @@ export function pipeline(target: BuildTarget, work: ModulesServerApi): BuilderDe
     production: config.production === true,
     cdn: config.cdn === undefined ? DEFAULT_CDN : config.cdn,
   };
+  // a build with a folder outside the project never starts, and says why
+  const root = config.root === undefined ? "" : `${insideProject(config.root, "folder of pages")}/`;
+  const outOf = (path: string) => outputPath(path.slice(root.length));
+  /** How the module `out` names its source, when the pages have a folder of their own. */
+  const namedFrom = (out: string, path: string) =>
+    root
+      ? `${"../".repeat(`${target.outputPath}/${out}`.split("/").length - 1)}${path}`
+      : undefined;
   const mapped = config.sourcemap ?? !options.production;
   const include = config.include?.map((path) => path.replace(/^\.?\/+|\/+$/g, ""));
   const isIncluded = (path: string) =>
@@ -115,7 +128,7 @@ export function pipeline(target: BuildTarget, work: ModulesServerApi): BuilderDe
       outputs: [OUTPUTS, SHEETS, CLASSES, PROBLEMS],
       async run(ctx) {
         const path = ctx.key;
-        if (!isIncluded(path)) return;
+        if (!path.startsWith(root) || !isIncluded(path)) return;
         await ctx.get(SOURCES, path);
         const chunks: Uint8Array[] = [];
         for await (const c of target.files.read(`/${path}`)) chunks.push(c);
@@ -126,7 +139,7 @@ export function pipeline(target: BuildTarget, work: ModulesServerApi): BuilderDe
         }
         if ((isModule(path) || MARKUP.test(path)) && bytes.length <= MOST_TEXT)
           ctx.emit(CLASSES, path, classesIn(new TextDecoder().decode(bytes)));
-        const out = outputPath(path);
+        const out = outOf(path);
         if (!isModule(path)) {
           await writeBytes(target.output, out, bytes);
           ctx.emit(OUTPUTS, path, { out });
@@ -141,7 +154,7 @@ export function pipeline(target: BuildTarget, work: ModulesServerApi): BuilderDe
           reportProblems(ctx, DEF, problem ? [problem] : []);
           return;
         }
-        const map = mapped ? sourceMap(path, source, code) : undefined;
+        const map = mapped ? sourceMap(path, source, code, namedFrom(out, path)) : undefined;
         // the map first: a module read as soon as it is written finds it
         if (map) await writeBytes(target.output, `${out}.map`, map);
         else await target.output.remove(`/${out}.map`).catch(() => false);
@@ -150,7 +163,7 @@ export function pipeline(target: BuildTarget, work: ModulesServerApi): BuilderDe
       },
       async dispose(key, outputs) {
         if (!outputs.some((o) => o.collection === OUTPUTS)) return;
-        for (const out of [outputPath(key), `${outputPath(key)}.map`])
+        for (const out of [outOf(key), `${outOf(key)}.map`])
           await target.output.remove(`/${out}`).catch(() => false);
       },
     },
@@ -165,7 +178,7 @@ export function pipeline(target: BuildTarget, work: ModulesServerApi): BuilderDe
         if (!isTailwind(source)) {
           const chunks: Uint8Array[] = [];
           for await (const c of target.files.read(`/${path}`)) chunks.push(c);
-          await writeBytes(target.output, path, concat(chunks));
+          await writeBytes(target.output, outOf(path), concat(chunks));
           return;
         }
         const classes = (await ctx.list(CLASSES)).flatMap((row) => row.value as string[]);
@@ -177,11 +190,11 @@ export function pipeline(target: BuildTarget, work: ModulesServerApi): BuilderDe
         });
         reportProblems(ctx, STYLE, problem ? [{ ...problem, builder: ID }] : []);
         // most edits bring words and no class: an open page is not told of styles that stay the same
-        if (code !== undefined && code !== (await readText(target.output, path)))
-          await writeBytes(target.output, path, code);
+        if (code !== undefined && code !== (await readText(target.output, outOf(path))))
+          await writeBytes(target.output, outOf(path), code);
       },
       async dispose(key) {
-        await target.output.remove(`/${key}`).catch(() => false);
+        await target.output.remove(`/${outOf(key)}`).catch(() => false);
       },
     },
   ];
