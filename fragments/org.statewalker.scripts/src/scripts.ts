@@ -33,6 +33,7 @@ export const ANSWERING = "page";
  * needs secrets. */
 export const ACTING = "act";
 export const SECRETS = "secrets";
+export const THINKING = "think";
 
 /** The key of the instance that holds the scripts of the project whose folder is `uri`, unless the
  * project was moved there (server.ts `keyOf`). */
@@ -58,6 +59,7 @@ export interface Portable {
   secrets: string[];
   sources: Record<string, Connection>;
   commands: string[];
+  ai: boolean;
   made: Record<string, Made>;
 }
 

@@ -10,6 +10,7 @@
 import type { Failed } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import { MAX_SIZE, MIN_SIZE } from "@statewalker/fragment.search/api";
+import type { ModelApi } from "@statewalker/system.agents/api";
 import type { SectionPlace } from "@statewalker/system.files/api";
 
 export const ID = "org.statewalker.wiki";
@@ -340,6 +341,22 @@ export interface WikiStoreApi {
   deleteSnapshot(user: string, id: string): Promise<boolean>;
 }
 export const WikiStore = adapter<WikiStoreApi>("store");
+
+/** Answers for another fragment, which chooses the files and the model: what `Ask` does, as the
+ * runtime's own work. Who uses it checks what its caller may read. */
+export interface AnswersApi {
+  /** The answer from the files under `folders` (URIs) that `taken` takes, with the sections it cites;
+   * undefined where nothing there matches. It may ask `model` a few times. */
+  from(
+    question: string,
+    files: {
+      folders: readonly string[];
+      taken(uri: string): boolean;
+      model: ModelApi["step"];
+    },
+  ): Promise<{ text: string; citations: Citation[] } | undefined>;
+}
+export const Answers = adapter<AnswersApi>("answers");
 
 /** A member's saved answers and reports changed: their viewer reloads. */
 export const SnapshotsChanged = change<{ user: string }>("snapshots-changed");

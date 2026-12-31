@@ -21,6 +21,7 @@ import { s } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
 import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragment.build/builder";
 import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.preview/pages";
+import { type Asker, aiRefusal, aiState, aiUsed, askerOf, countAi } from "./ai-limits.js";
 import {
   AT_A_TIME,
   type Connection,
@@ -69,6 +70,7 @@ import {
 } from "./data.js";
 import { EMPTY_GRANT, namesOf, notesIn, type ScriptGrant } from "./grant.js";
 import {
+  type AiAsk,
   type Answered,
   type DataAsk,
   type Given,
@@ -102,6 +104,7 @@ import {
   type Portable,
   projectKey,
   SECRETS,
+  THINKING,
 } from "./scripts.js";
 import { makeTables } from "./tables.js";
 import { rebundledBy, traced } from "./trace.js";
@@ -144,6 +147,7 @@ const state = {
   variables: s.json<KeptVariable[]>({ type: "array" }, { default: [] }),
   /** The data sources, by name; a key is in the owner's vault. */
   sources: s.json<Record<string, Connection>>({ type: "object" }, { default: {} }),
+  ...aiState,
   grant: s.json<ScriptGrant>({ type: "object" }, { default: EMPTY_GRANT }),
   /** The data files that its scripts made, by the script's path; their bytes are blobs. */
   made: s.json<Record<string, Made>>({ type: "object" }, { default: {} }),
@@ -445,6 +449,7 @@ const DID = { write: "Wrote", delete: "Deleted", run: "Ran" } as const;
 
 /** What a run does of the platform, for its log; undefined for what only reads. */
 function deedOf(ask: PlatformAsk): { does: keyof typeof DID; to: string } | undefined {
+  if (ask[0] === "ai") return undefined;
   const [what, target] = ask;
   if (what === "write" || what === "delete" || what === "run") return { does: what, to: target };
   if (what !== "source") return undefined;
@@ -516,7 +521,8 @@ const WRITTEN = 5_000;
 const written = new Map<string, Map<string, number>>();
 
 function wrote(ctx: Ctx, [what, path]: PlatformAsk): void {
-  if (what === "run" || what === "source" || what === "read" || what === "list") return;
+  if (what === "ai" || what === "run" || what === "source" || what === "read" || what === "list")
+    return;
   const name = nameOf(ctx, "");
   const files = written.get(name) ?? new Map<string, number>();
   written.set(name, files);
@@ -529,13 +535,56 @@ function wrote(ctx: Ctx, [what, path]: PlatformAsk): void {
   }
 }
 
+/** What a run asks of the owner's model, one request at a time: the runtime makes it, while the grant
+ * allows more. What it used is counted, and noted in the run's log. */
+function thinking(ctx: Ctx, log: Log, asker: Asker | undefined, over: () => boolean) {
+  let last: Promise<unknown> = Promise.resolve();
+  const one = async (ask: AiAsk): Promise<Answered> => {
+    if (over()) return { refused: "This run is over" };
+    const { appRuntime, state } = ctx;
+    let answer: Answered & { used?: number };
+    const why = aiRefusal(ctx, state.get("grant").ai, asker);
+    if (why) answer = { refused: why };
+    else
+      try {
+        const folders = Object.entries(state.get("sources")).flatMap(([name, to]) =>
+          to.kind === "folder" ? [[name, to.uri]] : [],
+        );
+        const asked = [appRuntime, state.get("project"), ask, Object.fromEntries(folders)];
+        answer = (await ctx.ask(THINKING, asked)) as Answered & { used: number };
+      } catch (e) {
+        answer = { refused: String((e as Error)?.message ?? e) };
+      }
+    const { used = 0, ...its } = answer;
+    countAi(ctx, asker, used);
+    const text = [
+      ...("refused" in its ? [`Refused: ${its.refused}`] : []),
+      ...(used ? [`Asked the model: ${used} tokens`] : []),
+    ].join("\n");
+    if (text) await log([{ at: Date.now(), level: "act", text: text.slice(0, MAX_LINE) }], 0);
+    return its;
+  };
+  return (ask: AiAsk): Promise<Answered> => {
+    const its = last.then(() => one(ask));
+    last = its.catch(() => {});
+    return its;
+  };
+}
+
 /** What a run asks of the platform: the runtime does it, under the grant as it stands now. Each
  * write and each command is noted in the run's log, done or refused. */
-function platform(ctx: Ctx, log: Log, { values, secrets, keys }: GivenHere, reads?: Reads) {
+function platform(
+  ctx: Ctx,
+  log: Log,
+  { values, secrets, keys }: GivenHere,
+  think: (ask: AiAsk) => Promise<Answered>,
+  reads?: Reads,
+) {
   let acts = 0;
   const hide = (text: string) =>
     secrets.reduce((t, name) => t.replaceAll(values[name] as string, "•••"), text);
   return async (ask: PlatformAsk): Promise<Answered> => {
+    if (ask[0] === "ai") return think(ask[1]);
     const deed = deedOf(ask);
     if (deed && ++acts > MAX_ACTS)
       return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
@@ -566,7 +615,7 @@ function begin(
   input: string | undefined,
   limits: Limits,
   { keys, ...given }: GivenHere,
-  { schedule, request }: { schedule?: Kept; request?: ScriptRequest } = {},
+  { schedule, request, asker }: { schedule?: Kept; request?: ScriptRequest; asker?: Asker } = {},
 ) {
   const { loader, envelope } = ctx;
   const host = scriptsHost(loader);
@@ -596,6 +645,8 @@ function begin(
   );
   const log = logger(ctx, id, limits.lines);
   const reads = makes ? new Reads() : undefined;
+  let over = false;
+  const think = thinking(ctx, log, asker, () => over);
   const its = runScript({
     loader,
     bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
@@ -608,13 +659,14 @@ function begin(
     given,
     calls: {
       log,
-      platform: platform(ctx, log, { ...given, keys }, reads),
+      platform: platform(ctx, log, { ...given, keys }, think, reads),
       data: (ask) => dataOf(ctx).asked(ask),
     },
   });
   const name = nameOf(ctx, id);
   const ended = its.done
     .then(async ({ answer, error, stopped, made }) => {
+      over = true;
       let told = error && (await placedError(ctx, version.id, error));
       if (makes && !stopped)
         told = await keepMade(
@@ -1056,7 +1108,9 @@ async function inTurn<T>(name: string, answer: () => Promise<T>): Promise<T> {
 async function answer(ctx: Ctx, request: ScriptRequest, by: Answering): Promise<PageAnswer> {
   const given = await givenTo(ctx, by.file, true);
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
-  const run = begin(ctx, by.file, undefined, by.limits, given, { request });
+  const member = by.visitor ? undefined : (ctx.envelope.principal ?? "");
+  const asker = await askerOf(nameOf(ctx, ""), request, member);
+  const run = begin(ctx, by.file, undefined, by.limits, given, { request, asker });
   if (isFailed(run)) return told(503, run["~failed"].code);
   const now = running.get(nameOf(ctx, run.id));
   const outcome = await now?.its.done;
@@ -1258,7 +1312,7 @@ const methods = {
   },
   /** Whether it has a version, a run, a variable, a data source, a grant or a schedule that is on. */
   used: (ctx): boolean => {
-    const { folder, commands } = ctx.state.get("grant");
+    const { folder, commands, ai } = ctx.state.get("grant");
     return (
       ctx.state.get("versions").length > 0 ||
       ctx.state.get("variables").length > 0 ||
@@ -1266,6 +1320,7 @@ const methods = {
       ctx.state.get("schedules").some((s) => s.on) ||
       folder !== undefined ||
       commands.length > 0 ||
+      ai !== undefined ||
       sql(ctx, "select 1 from runs limit 1").length > 0
     );
   },
@@ -1307,6 +1362,7 @@ const methods = {
       secrets: variables.flatMap((v) => ("value" in v ? [] : [v.name])),
       sources: ctx.state.get("sources"),
       commands: ctx.state.get("grant").commands,
+      ai: ctx.state.get("grant").ai !== undefined,
       made: ctx.state.get("made"),
     };
   },
@@ -1458,6 +1514,7 @@ const methods = {
     return true;
   },
   grant: (ctx) => ctx.state.get("grant"),
+  aiUsed: (ctx) => aiUsed(ctx),
   setGrant: (ctx, grant): void => {
     ctx.state.put("grant", grant);
     announce(ctx);

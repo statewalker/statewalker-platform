@@ -8,8 +8,9 @@ import type { AddressInfo } from "node:net";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { servePageFiles } from "@statewalker/core.host/page";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { withServer } from "@statewalker/core.sdk";
+import { command, defineFragment, withServer } from "@statewalker/core.sdk";
 import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
@@ -19,7 +20,7 @@ import { MakeCollection } from "@statewalker/fragment.collections/api";
 import searchRuntime from "@statewalker/fragment.search";
 import { server as searchServer } from "@statewalker/fragment.search/server";
 import agentsRuntime from "@statewalker/system.agents";
-import { GetModelUsage, SetProviderKey } from "@statewalker/system.agents/api";
+import { GetModelUsage, Model, SetProviderKey } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import filesRuntime from "@statewalker/system.files";
@@ -31,6 +32,7 @@ import { SetSetting } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { afterEach, expect, test } from "vitest";
 import {
+  Answers,
   Ask,
   DeleteSnapshot,
   GetSnapshot,
@@ -434,4 +436,50 @@ test("ask is an agent's and MCP's read; saving is not", async () => {
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
   expect(tools).toContain("org_statewalker_wiki__ask");
   expect(tools.filter((t) => /snapshot|save|report/.test(t))).toEqual([]);
+});
+
+test("another fragment has an answer from the files it chose, by the model it gave", async () => {
+  const From = declare("tests.asker").command("from", {
+    title: "From",
+    input: { question: s.string(), folder: s.string(), not: s.optional(s.string()) },
+    output: s.object({ used: s.number(), answer: s.optional(s.unknown()) }),
+  });
+  const asker = defineFragment({
+    id: "tests.asker",
+    contributes: [
+      command(From, async (ctx, { question, folder, not }) => {
+        let used = 0;
+        const answer = await ctx.get(Answers).from(question, {
+          folders: [folder],
+          taken: (uri) => uri !== not,
+          model: async (step) => {
+            const its = await ctx.get(Model).step(step, { for: "tests.asker" });
+            used += (its.used?.input ?? 0) + (its.used?.output ?? 0);
+            return its;
+          },
+        });
+        return { used, ...(answer && { answer }) };
+      }),
+    ],
+  });
+  const { app, run } = await setup([asker]);
+  const said =
+    "SAY It does [[/notes/guide/setup.md#vector-index]], and [[/notes/guide/none.md#x]].";
+  const { base, asked } = await provider();
+  await choose(run, base);
+  const ask = (args: object) => app.run(From, args as never) as Promise<Json>;
+  const folder = "resource://notes/guide";
+  const its = await ask({ question: `${said} vector index`, folder });
+  expect(its.answer).toMatchObject({
+    text: "It does [[/notes/guide/setup.md#vector-index]], and. vector index",
+    citations: [{ uri: `${folder}/setup.md`, section: "vector-index" }],
+  });
+  expect(its.used).toBeGreaterThan(0);
+  // what it does not take is not told to the model
+  const setupFile = `${folder}/setup.md`;
+  await ask({ question: "vector index installer sky", folder, not: setupFile });
+  expect(JSON.stringify(asked.at(-1))).not.toContain("persists");
+  expect(await ask({ question: "vector", folder: "resource://notes/none" })).not.toHaveProperty(
+    "answer",
+  );
 });

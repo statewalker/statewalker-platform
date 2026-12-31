@@ -281,6 +281,14 @@ test("the variables and the grant: a secret is typed unseen, set, and forgotten 
   fireEvent.click(screen.getByLabelText(/^Add ?a\.b/));
   fireEvent.click(save);
   expect(last()).toContain('"folder":"out","commands":["a.b/list","a.b/add"]');
+  expect(last()).not.toContain('"ai"');
+
+  // the owner's model, with its limits
+  fireEvent.click(screen.getByLabelText("Ask the owner's model"));
+  fireEvent.change(screen.getByLabelText(/^Tokens a month/), { target: { value: "50 000" } });
+  fireEvent.change(screen.getByLabelText(/^Tokens a day/), { target: { value: "2000" } });
+  fireEvent.click(save);
+  expect(last()).toContain('"ai":{"tokens":50000,"visitor":2000}');
 });
 
 test("who is no administrator sees the grant, and changes variables alone", () => {

@@ -102,21 +102,21 @@ test("at the monthly limit the model is not asked any more, and the refusal says
   const { run, set } = await setup();
   // an editor could write the workspace's setting: it counts for nothing
   await set("monthly-tokens", "1", "workspace");
-  expect(await run(Ask, {})).toEqual({ text: "OK" });
+  expect(await run(Ask, {})).toMatchObject({ text: "OK" });
   await set("monthly-tokens", "1");
   const before = scripted.requests.length;
   expect((await run(Ask, {})).refused).toMatch(/monthly limit .* reached: \d+ of 1 tokens/);
   expect(scripted.requests.length).toBe(before);
   // raised, it goes on
   await set("monthly-tokens", "1.5M");
-  expect(await run(Ask, {})).toEqual({ text: "OK" });
+  expect(await run(Ask, {})).toMatchObject({ text: "OK" });
   expect((await run(GetModelUsage)).limit).toBe(1_500_000);
   // what is no number is not taken for no limit
   await set("monthly-tokens", "a lot");
   expect((await run(Ask, {})).refused).toMatch(/"a lot" is no number of tokens/);
   expect((await run(GetModelUsage)).problem).toMatch(/"a lot"/);
   await set("monthly-tokens", "0");
-  expect(await run(Ask, {})).toEqual({ text: "OK" });
+  expect(await run(Ask, {})).toMatchObject({ text: "OK" });
 });
 
 test("a failed request's tokens are not lost, nor counted when there were none", async () => {

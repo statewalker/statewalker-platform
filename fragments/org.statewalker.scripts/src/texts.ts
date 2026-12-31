@@ -106,6 +106,13 @@ export const TEXTS = {
   "access.folder.hint": "None; / for the whole project",
   "access.commands": "Run the commands",
   "access.nocommands": "No command here can be granted to scripts.",
+  "access.ai": "Ask the owner's model",
+  "access.ai.tokens": "Tokens a month, for all of them",
+  "access.ai.visitor": "Tokens a day, for each visitor of the page",
+  "access.ai.novisitor": "None: visitors without an account get no answer",
+  "access.ai.used": "Used in {month}: {tokens} tokens",
+  "access.ai.unasked":
+    'The project does not ask for it: its manifest has no "ai": true under "scripts"',
   "access.save": "Save the grant",
   "access.writers":
     "Whoever may change the project's scripts uses this grant, these variables and data sources, secrets included.",

@@ -80,8 +80,8 @@ export async function exportTo(
   await write("wrangler.json", `${JSON.stringify(configOf(mount.title, scripts), null, 2)}\n`);
   await write("serve.mjs", SERVE);
   await write("README.md", readme(mount.title, scripts, data));
-  const { commands = [], folders = [] } = scripts?.without ?? {};
-  return { files: written, secrets, without: [...commands, ...folders] };
+  const { commands = [], folders = [], ai } = scripts?.without ?? {};
+  return { files: written, secrets, without: [...commands, ...folders, ...(ai ? ["ai"] : [])] };
 }
 
 /** CellB over the folder, as a program. */
@@ -130,7 +130,7 @@ function configOf(name: string, scripts: StandaloneScripts | undefined) {
 }
 
 function readme(name: string, scripts: StandaloneScripts | undefined, data: boolean): string {
-  const { commands = [], folders = [] } = scripts?.without ?? {};
+  const { commands = [], folders = [], ai } = scripts?.without ?? {};
   const names = (list: string[]) => list.map((n) => `\`${n}\``).join(", ");
   const secrets = scripts?.secrets ?? [];
   const parts = [
@@ -163,6 +163,11 @@ function readme(name: string, scripts: StandaloneScripts | undefined, data: bool
             ...(folders.length
               ? [
                   `- These data sources are folders of the platform, and fail here: ${names(folders)}.`,
+                ]
+              : []),
+            ...(ai
+              ? [
+                  "- The language model is the platform's: `ai` fails here. Call a provider with `fetch` and a secret of your own.",
                 ]
               : []),
             "- Its variables are in `wrangler.json`, under `vars`.",

@@ -373,6 +373,8 @@ class Application extends DurableObject<Env> {
   /** What a script asks of the platform, which is not here: it has the project's files and its data
    * sources. */
   async #act(ask: PlatformAsk): Promise<unknown> {
+    if (ask[0] === "ai")
+      throw new Error("The owner's model is the platform's: this application runs without it");
     const [what, target] = ask;
     if (what === "run")
       throw new Error(

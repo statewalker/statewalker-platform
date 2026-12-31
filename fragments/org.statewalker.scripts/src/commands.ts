@@ -23,6 +23,7 @@ import { Build } from "@statewalker/fragment.build/api";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { showAccess } from "./access-view.js";
+import { asksAi } from "./ai.js";
 import {
   BUILT_NATURE,
   ChangeData,
@@ -563,16 +564,22 @@ export const commands = (): Contribution[] => [
     return {};
   }),
   command(ReadGrant, async (ctx, { project }) => {
-    const { scripts } = await scriptsOf(ctx, ReadGrant, project);
-    return { grant: await scripts.grant(), offered: offeredCommands(ctx.workspace) };
+    const { scripts, project: its } = await scriptsOf(ctx, ReadGrant, project);
+    const own = await ctx.workspace.requireFor(Projects, undefined).of(its.uri);
+    const { month, tokens } = await scripts.aiUsed();
+    return {
+      grant: await scripts.grant(),
+      offered: offeredCommands(ctx.workspace),
+      ai: { asked: asksAi(own?.manifest), month, used: tokens },
+    };
   }),
-  command(SetGrant, async (ctx, { project: name, folder, commands = [] }) => {
+  command(SetGrant, async (ctx, { project: name, folder, commands = [], ai }) => {
     const { scripts } = await scriptsOf(ctx, SetGrant, name);
     asPerson(ctx, "admin");
     const offered = offeredCommands(ctx.workspace);
     const other = commands.find((id) => !offered.some((c) => c.id === id));
     if (other !== undefined) return fail(SetGrant, "not-offered", { command: other });
-    let grant: ScriptGrant = { commands: [...new Set(commands)] };
+    let grant: ScriptGrant = { commands: [...new Set(commands)], ...(ai && { ai }) };
     try {
       if (folder !== undefined) grant = { ...grant, folder: folderOf(folder) };
     } catch (e) {

@@ -65,6 +65,10 @@ starts with none of them. Every member of the runtime sees it, unless a path rul
 - **Its schedules:** one that is on in the project when its release first has it is on there. From then
   on it is on or off as someone set it there, whatever later releases bring, new times too. In a runtime
   that was imported they are off, until someone turns them on.
+- **The owner's model:** scripts that ask it (`ai`) may do so here once an administrator allows it to this
+  deployment, with a limit of its own; what the project may do is not carried over. The files of such a
+  deployment are in the search, since the scripts answer from them; those of the others are not, as
+  they repeat their project's.
 - **Going back,** `use-release`, puts an earlier release in use: its pages, files and scripts. The data,
   the variables and the grant stay as they are. A run in progress finishes on its own version.
 - **The releases kept** are the one in use, the last ten others and every stable one.
@@ -98,7 +102,7 @@ platform: `npx wrangler dev`, or CellB with the folder's `serve.mjs`. It holds a
 Object, the pages as static files, `wrangler.json` and a README that says how to start it, put it online
 and set its secrets, whose values are not in it. With `data`, the tables and blobs come along and are put
 in place at the first start. The scripts have there what they have here, but for the platform's
-commands and the sources that are its folders, which refuse. The Worker has no sign-in, and its page
+commands, the sources that are its folders and the owner's model, which refuse. The Worker has no sign-in, and its page
 does not tell why a script failed: its log does. An administrator exports.
 
 Whoever may write in the project deploys it, and whoever may write in the deployment changes its release;
