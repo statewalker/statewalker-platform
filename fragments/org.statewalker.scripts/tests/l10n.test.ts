@@ -31,6 +31,7 @@ const KEYS = [
     ...["locked", "still-locked", "too-many", "no-variable", "bad-folder", "not-offered"],
     ...["bad-source", "many-sources", "no-source"],
     "has-data",
+    "no-file",
   ].map((c) => `error.${c}`),
   ...["scripts", "api"].flatMap((name) => [
     `template.${name}.title`,

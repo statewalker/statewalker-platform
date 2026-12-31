@@ -89,9 +89,9 @@ test("tree mode: arrows move the cursor, Shift extends, Space toggles, Left and 
   await tab.until(() => !ex().rows.some((r: Json) => r.name === "one.md"));
   // the breadcrumb follows the cursor: notes > a, a among its siblings
   expect(ex().crumbs.map((c: Json) => c.label)).toEqual(["notes", "a"]);
-  // Ctrl+A: every row
+  // Ctrl+A: every row but the storage itself
   await tab.act("explorer", "select");
-  await tab.until(() => ex().selection.length === ex().total);
+  await tab.until(() => ex().selection.length === ex().total - 1);
   h.sleep();
 }, 60_000);
 

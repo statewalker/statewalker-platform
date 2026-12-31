@@ -11,6 +11,8 @@ import notesRuntime from "@statewalker/fragment.notes";
 import { AddNote } from "@statewalker/fragment.notes/api";
 import notesPackage from "@statewalker/fragment.notes/package.json" with { type: "json" };
 import { server as notesServer } from "@statewalker/fragment.notes/server";
+import filesRuntime from "@statewalker/system.files";
+import { server as filesServer } from "@statewalker/system.files/server";
 import jobs from "@statewalker/system.jobs";
 import { GetJob } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
@@ -18,6 +20,8 @@ import workbench from "@statewalker/system.workbench";
 
 /** The notes fragment, its runtime half paired with its server part. */
 export const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
+/** The files, where an export becomes one. */
+export const files = withServer(filesRuntime, filesServer);
 /** This fragment, its runtime half and server part paired from its package's entries. */
 export const notesExport = await fragmentPackage(new URL("..", import.meta.url));
 

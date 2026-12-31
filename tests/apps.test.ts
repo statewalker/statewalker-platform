@@ -15,6 +15,7 @@ const FRAGMENTS = join(ROOT, "fragments");
 /** What a build or a run leaves in an application's folder (its .gitignore), from its root. */
 const GENERATED = new Set([
   "data",
+  "shipped",
   "workerd",
   "cloudflare",
   "web/build",
@@ -107,10 +108,12 @@ describe("every application is a folder of configuration, hosts and tests", () =
       /^web\/(index\.html|main\.tsx|styles\.css|cellb-host\.ts)$/,
       // the page's own assets: its brand's logo, favicon and fonts (statewalker-root#915)
       /^web\/assets\/[\w.-]+\.(svg|png|ico|webp|css|woff2?)$/,
+      // the files its page writes into a new workspace
+      /^web\/assets\/samples\/.+$/,
       // its build, its hosts' runner and its part of the scenario
       /^scripts\/[a-z-]+\.ts$/,
       // how it is installed on a server: the guide, and the files a server is given
-      /^server\/(README\.md|Caddyfile|[a-z-]+(\.service)?)$/,
+      /^server\/(README\.md|Caddyfile|Dockerfile(\.dockerignore)?|compose\.yaml|[a-z-]+(\.service)?)$/,
       // its tests
       /^tests\/[a-z0-9-]+(\.test)?\.tsx?$/,
       // a test's own host, that takes installs when the application's does not

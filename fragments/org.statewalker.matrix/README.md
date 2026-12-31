@@ -24,12 +24,18 @@ the homeserver are.
 
 - View: Matrix (`show`)
 
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `system.workbench/help-source` | workspace | any |  |
+
 **Settings**
 
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
-| `org.statewalker.matrix/client` | an object | Client (string, group `org.statewalker.matrix/matrix`) |
-| `org.statewalker.matrix/homeserver` | `"http://127.0.0.1:8008"` | Homeserver (string, group `org.statewalker.matrix/matrix`) |
+| `org.statewalker.matrix/client` | `""` | Client (string, group `org.statewalker.matrix/matrix`) |
+| `org.statewalker.matrix/homeserver` | `""` | Homeserver (string, group `org.statewalker.matrix/matrix`) |
 
 **Halves**
 
@@ -58,6 +64,7 @@ the homeserver are.
 - No server part, no Durable Object class: the settings are all its state (research note
   [matrix-on-the-platform](https://github.com/statewalker/statewalker-root/blob/main/subjects/platform/research/matrix-on-the-platform.md),
   option C).
+- Without a server, the view says what it needs and who can give it, and leads to its help page.
 
 ## Requires
 
@@ -131,6 +138,6 @@ the fragment's `homeserver` setting to empty, so the client uses its own origin,
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`core.shell.browser`](../../packages/core.shell.browser), [`system.l10n`](../system.l10n).
-- Used by: nothing.
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

@@ -23,6 +23,7 @@ import {
   FileContent,
   NewDocument,
   type Pictures,
+  type WriteFile,
 } from "./api.js";
 import { notEdited, unreadableReason } from "./content/document.js";
 import { Refusal, refusing } from "./failures.js";
@@ -203,9 +204,59 @@ export function changeLines(uri: string, places: readonly ChangedPlace[]): strin
   return lines.join("\n");
 }
 
+/** The most lines compared one by one, on each side. */
+const MAX_COMPARED = 1500;
+
+/** What stands in place of `before` in `after`, line by line: each run of lines that differ. */
+export function changedLines(before: string, after: string): ChangedPlace[] {
+  const [was, is] = [before.split(/\r?\n/), after.split(/\r?\n/)];
+  let start = 0;
+  while (start < was.length && start < is.length && was[start] === is[start]) start++;
+  let end = 0;
+  while (end < Math.min(was.length, is.length) - start && was.at(-1 - end) === is.at(-1 - end))
+    end++;
+  const a = was.slice(start, was.length - end);
+  const b = is.slice(start, is.length - end);
+  const places: ChangedPlace[] = [];
+  const add = (line: number, gone: string[], come: string[]) => {
+    if (gone.length + come.length)
+      places.push({
+        edit: places.length + 1,
+        where: `Line ${line}`,
+        ...(gone.length ? { before: gone.join("\n") } : {}),
+        ...(come.length ? { after: come.join("\n") } : {}),
+      });
+  };
+  if (a.length > MAX_COMPARED || b.length > MAX_COMPARED) {
+    add(start + 1, a, b);
+    return places;
+  }
+  // how many lines of the rest of both stay, from each line on
+  const width = b.length + 1;
+  const stay = new Uint16Array((a.length + 1) * width);
+  const at = (i: number, j: number) => stay[i * width + j] ?? 0;
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      stay[i * width + j] =
+        a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+  let [i, j] = [0, 0];
+  while (i < a.length || j < b.length) {
+    const [fromA, fromB] = [i, j];
+    while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i] === b[j]))
+      if (i < a.length && (j >= b.length || at(i + 1, j) >= at(i, j + 1))) i++;
+      else j++;
+    add(start + fromA + 1, a.slice(fromA, i), b.slice(fromB, j));
+    while (i < a.length && j < b.length && a[i] === b[j]) {
+      i++;
+      j++;
+    }
+  }
+  return places;
+}
+
 /** `make`, its refusals the errors of the command it is for. */
 export async function asCall<T>(
-  token: typeof EditDocument | typeof EditFile | typeof NewDocument,
+  token: typeof EditDocument | typeof EditFile | typeof NewDocument | typeof WriteFile,
   make: () => Promise<T>,
 ): Promise<T> {
   try {

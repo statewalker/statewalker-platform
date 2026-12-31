@@ -58,6 +58,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 - The views of its answers (`resultView`): `ask` shows the answer with its numbered citations and sources (`WikiAnswer`), `search` the sections found, as the search fragment draws them. Another view embeds them with a target, and a chat shows them under the agent's calls.
 - An agent plugin on the assistant's `AgentPlugin` point. It tells every session to search the wikis before reading files, for how much text, and again with other words when that does not answer, and to cite what it uses.
 - First questions for a new session, on the assistant's `Questions` point. They come from the documents' names alone (a client or a job several of them name, the latest quarter, the latest meeting, a todo list), so they are ready before anything is indexed. Names that say nothing give one question about each folder.
+- An answer that names no source says so.
 
 ## Requires
 
@@ -119,5 +120,5 @@ Its tests pair the halves by its package's entries (`fragmentPackage`, `@statewa
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.sites`](../org.statewalker.sites), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
-- Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

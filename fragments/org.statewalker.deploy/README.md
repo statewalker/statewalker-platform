@@ -89,6 +89,8 @@ token allows.
 `org.statewalker.preview` for the pages: neither builders, editors nor git. A release comes there with a
 runtime's export, which takes the release in use of each deployment, and its data.
 
+- The Deployments view says who can open one: the members of the workspace, and nobody else.
+
 ## Requires
 
 - `@statewalker/system.files` (`ProjectFiles`, `StorageTypes`), `system.workbench` (the dialog) and
@@ -130,5 +132,5 @@ await app.run(UseRelease, { deployment: "tools", release: "1" }); // back
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.scripts`](../org.statewalker.scripts), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

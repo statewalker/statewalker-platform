@@ -49,10 +49,12 @@ export interface Sealed {
 }
 
 /** What a runtime asks the client holding the vault: seal a value (creating the vault if the
- * profile has none: the answer then carries its header), or unseal one. */
-export type VaultRequest =
+ * profile has none: the answer then carries its header), or unseal one. `by`: the title of the
+ * fragment whose secret it is, for the person asked for the password. */
+export type VaultRequest = { by?: string } & (
   | { op: "seal"; header?: VaultHeader; value: unknown }
-  | { op: "unseal"; header: VaultHeader; sealed: Sealed };
+  | { op: "unseal"; header: VaultHeader; sealed: Sealed }
+);
 export type VaultAnswer = { header?: VaultHeader; sealed: Sealed } | { value: unknown };
 
 /** The user's vault. The profile stores it sealed; only a client holding the password (a page)
@@ -295,6 +297,9 @@ export interface AccessApi {
    * theirs loading) may show them. Throws a 403 for one who is not a member. Absent where no
    * runtime checks: everything at the member's level. */
   ofMember?(user: string): (uri: string) => ResourceAccess;
+  /** The caller's user and level, for code that keeps something of each member (an adapter made for
+   * its caller). Undefined for one who is no member (any more). Absent where no runtime checks. */
+  who?(options: CallerOptions): { user: string; level: CommandAccess } | undefined;
   /** Throws unless the caller may `need` at `uri`: a 404 where it is hidden (as if missing), a 403
    * where it is read-only and `need` is "write". Without a caller (the runtime's own work), passes.
    * For code that writes a resource's content itself (a save) rather than through a storage the
@@ -477,6 +482,9 @@ export interface AgentGateApi {
     command: { id: string; access: CommandAccess },
     args: unknown,
   ): Promise<void>;
+  /** What an agent is told of the runtime before its first call, as the scope's caller may read it:
+   * an MCP client gets it with the server's name (`server/discover`). */
+  instructions?(scope: CommandScope): Promise<string>;
 }
 
 export const AgentGate = adapterToken<AgentGateApi>("runtime/agent-gate");

@@ -2,6 +2,7 @@
   "error.busy": "Он уже создаётся",
   "error.no-format": "Здесь ничто не создаёт файлы .{format}",
   "error.no-model": "Модель не выбрана: владелец выбирает её в настройках",
+  "error.not-failed": "Этого отчёта нет среди неудавшихся",
   "error.no-recipe": "Нет рецепта {recipe}",
   "error.not-a-report": "{report} не является отчётом",
   "error.not-for-all": "Не все, кто может читать {page}, могут читать документы: см. правила путей",
@@ -49,6 +50,9 @@
   "view.pptx": "Презентация",
   "view.saveAs": "Сохранить как файл Office",
   "view.stop": "Остановить",
+  "view.failed": "Не удалось создать: {error}",
+  "view.retry": "Повторить",
+  "view.remove": "Убрать",
   "view.unknown": "его подборку нельзя прочитать",
   "view.xlsx": "Книга Excel",
   "views.reports": "Отчёты"

@@ -42,6 +42,11 @@
                 "type": "number",
                 "title": "Amount",
                 "minimum": 0
+              },
+              "approver": {
+                "type": "string",
+                "title": "Approver",
+                "description": "The member who approves it; without one, whoever claims it."
               }
             },
             "required": ["title", "amount"]

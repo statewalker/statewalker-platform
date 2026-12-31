@@ -94,12 +94,12 @@ export function activate(renderer: ClientRenderer): void {
         {
           onChange: (t) => draft.local(t),
           onSave: () => {
-            draft.flush();
-            context.action("save");
+            draft.sent(() => context.action("save"));
           },
         },
         {
           label: labelOf(uri),
+          readOnly: context.reading,
           baseline: baselineOf(context, uri),
           extensions: [breakpointGutter(uri), ...server.extensions],
           outline: (o) => context.outline?.(o),

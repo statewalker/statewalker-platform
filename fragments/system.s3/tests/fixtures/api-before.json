@@ -169,6 +169,12 @@
         },
         "required": ["reason"],
         "description": "The secret key was not stored: {reason}"
+      },
+      "no-s3": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "This server connects no S3 storages"
       }
     }
   },
@@ -358,6 +364,7 @@
     "kind": "command",
     "id": "system.s3/list-connections",
     "title": "S3 storages",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {},
@@ -461,6 +468,7 @@
     "kind": "command",
     "id": "system.s3/show-storages",
     "title": "S3 Storages",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {},

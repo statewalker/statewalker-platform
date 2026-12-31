@@ -29,7 +29,11 @@ test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
     string,
     string
   >;
-  expect(Object.keys(texts).sort()).toEqual(KEYS);
+  expect(
+    Object.keys(texts)
+      .filter((k) => !k.startsWith("help."))
+      .sort(),
+  ).toEqual(KEYS);
   for (const [key, text] of Object.entries(texts)) expect(text.trim(), key).not.toBe("");
 });
 

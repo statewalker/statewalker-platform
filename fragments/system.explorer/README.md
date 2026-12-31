@@ -9,16 +9,16 @@ The file explorer every files application shows: the projects' files as a tree, 
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `show-explorer` | Explorer | write |  |  |
+| `show-explorer` | Explorer | read |  |  |
 | `drop` | Drop | write |  | `not-found`, `bad-uri`, `storage-unavailable`, `unavailable`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
-| `refresh` | Refresh | write |  |  |
-| `collapse-all` | Collapse All | write |  |  |
-| `reveal` | Reveal in Explorer | write |  | `not-found` |
-| `properties` | Properties | write |  | `not-found` |
+| `refresh` | Refresh | read |  |  |
+| `collapse-all` | Collapse All | read |  |  |
+| `reveal` | Reveal in Explorer | read |  | `not-found` |
+| `properties` | Properties | read |  | `not-found` |
 | `file-info` | File Info | read |  | `not-found` |
-| `open-panel` | Open in File Panel | write |  | `not-found`, `no-mount` |
-| `new-explorer` | New Explorer | write |  | `not-found`, `no-mount` |
-| `new-panel` | New File Panel | write |  | `not-found`, `no-mount` |
+| `open-panel` | Open in File Panel | read |  | `not-found`, `no-mount` |
+| `new-explorer` | New Explorer | read |  | `not-found`, `no-mount` |
+| `new-panel` | New File Panel | read |  | `not-found`, `no-mount` |
 | `show-panes` | Two File Panes | write |  | `not-found`, `no-mount` |
 
 **View types**
@@ -59,7 +59,7 @@ The file explorer every files application shows: the projects' files as a tree, 
 `system.files/project` (adapter), `system.files/content` (adapter), `runtime/views` (adapter), `runtime/settings` (adapter), `system.workbench/api` (adapter), `system.l10n/api` (adapter)
 <!-- provides:end -->
 
-- View objects, shared by every connection: the main explorer `explorer` (the one tree of the workspace's files), more explorers `explorer-<n>` (`NewExplorer`, each rooted at a folder, with its own open folders and selection), file panels `panel-<n>`, the two file panes `pane-1` and `pane-2` (`ShowPanes`), File Properties `properties` (follows the selection) and the mounts `mounts` (shown by the settings dialog in Files › Mounts).
+- View objects. Each member has a main explorer of their own (the one tree of the workspace's files, `explorer` for the workspace's owner, `explorer:<name>` for another member), and File Properties that follow its selection: what one opens or picks moves nothing for the others. Shared by every connection: more explorers `explorer-<n>` (`NewExplorer`, each rooted at a folder, with its own open folders and selection), file panels `panel-<n>`, the two file panes `pane-1` and `pane-2` (`ShowPanes`), and the mounts `mounts` (shown by the settings dialog in Files › Mounts).
 - The explorers and the file panels show one tree: every storage stands at its mount point, inside the folder that holds it (`src/tree.ts`). A folder that only leads to a storage opens like any other. Folders of the top start open, the others closed; a file panel goes up to the top.
 - Every folder's row, the toolbar and the context menu have a Mount button, which lists the kinds of storage of `system.files` (`ListStorageTypes`) and shows the form of the one chosen (`MountStorage`), for that folder. A storage's row has Reconnect, and its menu Configure Storage… (`ConfigureMount`) and Unmount…. A storage that does not answer says why in its place, in the words its kind has for it (`StorageType.explain`), with Reconnect and Configure, and the rest of the tree stays.
 - What a tab scrolls is its own: an explorer sends every connection its first rows, and a tab's first `scroll` opens that tab's window of the tree, `<explorer>@<client>` (a connection view, `system.explorer/explorer-window`), which only that tab sees and which goes with it. Two tabs scroll the same explorer apart; a window holds at most 1000 rows (webrun-views' convention for long lists).
@@ -122,5 +122,5 @@ The explorer in a whole application runs in `apps/files/tests/explorer.test.ts` 
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.folder-sync`](../org.statewalker.folder-sync), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/research`](../../apps/research).
+- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.folder-sync`](../org.statewalker.folder-sync), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/research`](../../apps/research).
 <!-- layer:end -->

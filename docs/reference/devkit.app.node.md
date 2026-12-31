@@ -87,7 +87,7 @@ Helpers for scenarios: `viaFetch`, `devLogin`, `userOf`, `nodeMount`, `s3Target`
 | `readArchive(dir)` | An archive read from its folder, as `uploadArchive` takes it |
 | `buildSharedModules(specifiers, { from })` | The platform's modules that archives import |
 | `modulesFor(shared, specifiers)` | The part of them that some modules need. Give a loaded Worker no more: each module costs memory |
-| `buildRuntimeRelease({ catalog, from, specifiers? })` | The runtime's own modules, for `runtimeSupervisor` |
+| `buildRuntimeRelease({ catalog, from, specifiers?, setup? })` | The runtime's own modules, for `runtimeSupervisor`. `setup` is a module its code imports first: the storage backends the application enables. An application's build passes its `src/hosts/backends.ts` when it has one |
 | `buildRepositoryArchives(folders, { out? })` | Archives of many fragments at once. `pnpm run archives` uses it for this repository |
 
 ## Checking a bundle

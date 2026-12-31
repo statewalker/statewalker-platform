@@ -54,6 +54,7 @@ import {
   ZoomControl,
 } from "./frame.js";
 import { headingsOf, sectionStart } from "./headings.js";
+import { leaving, useLastKey } from "./leave.js";
 
 export default function DocumentViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);
@@ -98,6 +99,8 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   /** The first paragraph in sight. */
   const [top, setTop] = useState(0);
   const { asked, ask, moves } = useAsked<number>();
+  const [keys] = useState(leaving);
+  const lastKey = useLastKey();
   const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "automatic", isZoom);
   const [percent, setPercent] = useState(100);
   const [strip, setStrip] = useViewState(surfaceId, "strip", false);
@@ -325,8 +328,16 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
         // on the way down: the engine's text field lets neither keys nor input out
         onBeforeInputCapture={editing.onTyped}
         onInputCapture={editing.onTyped}
+        onFocusCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) keys.came(lastKey.current === "Tab");
+        }}
         onKeyDownCapture={(e) => {
           moves.onKeyDownCapture();
+          if (keys.key(e, e.currentTarget)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
           // the page leaves the keys of a text typed in to its editor, and the engine has none for this
           if (!editable || !(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "s")
             return;

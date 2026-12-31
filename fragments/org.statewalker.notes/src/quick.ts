@@ -185,6 +185,13 @@ export function quickNotes(f: AdapterLink<typeof server, { [NOTES_FOLDER]: strin
     return to;
   };
 
+  /** Tells when the note of the folder's file `name` was added: now, or `at`. */
+  const noted = async (to: Folder, name: string, text: string, at?: number): Promise<Note> => {
+    const id = uriIn(to, name);
+    const there = (await entriesOf(to, to.files)).map((e) => uriIn(to, e.name));
+    return { id, text, at: await f.server.added(id, there, at) };
+  };
+
   return {
     async list() {
       const from = await ready();
@@ -214,11 +221,7 @@ export function quickNotes(f: AdapterLink<typeof server, { [NOTES_FOLDER]: strin
       const to = await ready();
       const said = text.trim();
       if (!to) return f.server.add(said);
-      return inTurn(workspace, async () => {
-        const id = uriIn(to, await writeNote(to, to.own, said));
-        const there = (await entriesOf(to, to.files)).map(({ name }) => uriIn(to, name));
-        return { id, text: said, at: await f.server.added(id, there) };
-      });
+      return inTurn(workspace, async () => noted(to, await writeNote(to, to.own, said), said));
     },
     async remove(id) {
       const from = await ready();
@@ -232,6 +235,20 @@ export function quickNotes(f: AdapterLink<typeof server, { [NOTES_FOLDER]: strin
       from.mount.resource(path.slice(1)).changed();
       await f.server.gone(id);
       return { id, text, at };
+    },
+    async restore({ id, text, at }) {
+      const to = await ready();
+      if (!to) return f.server.add(text, at);
+      return inTurn(workspace, async () => {
+        // its own name, while it is one of this folder and free
+        const own = decodeURIComponent(id.split("/").pop() ?? "");
+        const path = inFolder(to, own);
+        const free = isNote(own) && uriIn(to, own) === id && !(await to.files.exists(path));
+        if (!free) return noted(to, await writeNote(to, to.own, text), text, at);
+        await writeText(to.own, path, `${text}\n`);
+        to.mount.resource(path.slice(1)).changed();
+        return noted(to, own, text, at);
+      });
     },
   };
 }

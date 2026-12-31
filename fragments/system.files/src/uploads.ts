@@ -7,7 +7,7 @@
 import { Access, type Ctx, fromBase64, shownPath } from "@statewalker/core.sdk";
 import { FileContent, type OnClash } from "./api.js";
 import { Refusal } from "./failures.js";
-import { ask, childUri, freeName, kindOf, locate } from "./ops.js";
+import { ask, childUri, freeName, kindOf, listed, locate } from "./ops.js";
 
 /** An entry of the folder that takes the files: a file, or a folder of files. */
 export interface Incoming {
@@ -35,8 +35,6 @@ export function incomingOf(files: string[], folders: string[] = []): Incoming[] 
   return [...out].map(([name, folder]) => ({ name, folder }));
 }
 
-const LISTED = 5;
-
 /** The name each entry gets in `folder`: its own, a free one, or none when it is left out. What is
  * there already is `onClash`'s, or asked once for all. */
 export async function place(
@@ -58,7 +56,7 @@ export async function place(
   const taken = [...kinds.keys()];
   let choice: string | undefined = onClash;
   if (taken.length && !choice) {
-    const names = `${taken.slice(0, LISTED).join(", ")}${taken.length > LISTED ? ", …" : ""}`;
+    const names = listed(taken);
     const answer = await ask(ctx, {
       title:
         taken.length === 1

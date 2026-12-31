@@ -7,7 +7,7 @@
 // request carries its protocol version and the client's capabilities in `params._meta`, and its
 // version, method and (for `tools/call`) tool name in the `MCP-Protocol-Version`, `Mcp-Method` and
 // `Mcp-Name` headers, which must match the body. Methods: `server/discover` (the versions, the
-// capabilities, the server's name), `tools/list` (the runtime's `tools`: its `mcp`-exposed
+// capabilities, the server's name, and the runtime's `instructions` for agents), `tools/list` (the runtime's `tools`: its `mcp`-exposed
 // commands with their arguments' schemas) and `tools/call` (its `tool`: the arguments are checked,
 // the workspace's AgentGate passes the call, then the command runs). Every result has its
 // `resultType` and names the server in `_meta`: the runtime's application (its id, title and
@@ -261,15 +261,20 @@ async function callTool(params: Json, capabilities: Json, enter: Enter): Promise
 
 async function answer(request: Request, message: Message, enter: Enter): Promise<Json> {
   const { params, capabilities } = check(request, message);
-  if (message.method === "server/discover")
+  if (message.method === "server/discover") {
+    // help, never a condition: a server that can't give its instructions is still discovered
+    const reply = await enter("instructions", []).catch(() => undefined);
+    const told = reply && !("status" in reply) ? reply.value : undefined;
     return {
       resultType: "complete",
       supportedVersions: [...PROTOCOL_VERSIONS],
       capabilities: { tools: {} },
+      ...(typeof told === "string" && told ? { instructions: told } : {}),
       // what a caller is served depends on their token: no shared cache keeps it
       ttlMs: 0,
       cacheScope: "private",
     };
+  }
   if (message.method === "tools/list") {
     const reply = await enter("tools", []);
     if ("status" in reply) throw new RpcError(INVALID_REQUEST, reply.error);

@@ -163,8 +163,7 @@ await runOnHost(app, host, async (run) => {
   const thrown = await script("fail.ts", 2);
   assert.ok(thrown.error);
   const { stack, ...error } = thrown.error;
-  // CellB on a server's process bundles loaded code anew, and keeps no places of it
-  const place = server ? {} : { path: "lib/throw.ts", line: 2, column: 20 };
+  const place = { path: "lib/throw.ts", line: 2, column: 20 };
   assert.deepEqual(error, { message: "RangeError: too many", ...place }, JSON.stringify(thrown));
   say(`an error at its place: ${stack?.split("\n").join(" ")}`);
 

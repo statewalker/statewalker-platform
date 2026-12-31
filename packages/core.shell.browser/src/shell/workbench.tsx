@@ -46,10 +46,11 @@ import { createPortal } from "react-dom";
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
 import { matches, typing } from "./keys.js";
-import { allowed, memberOf, useAllowed, useLevel } from "./member.js";
+import { allowed, memberOf, onRefused, useAllowed, useLevel } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
+import { editText, textStore } from "./text-edit.js";
 import { frontView, keyOwner, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
@@ -126,12 +127,39 @@ export function useModel(client: ClientStub, surfaceId: string): Json {
   return client.model(surfaceId) ?? {};
 }
 
-/** Runs an action of a view object. */
-export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) =>
-  void client.run(surfaceId, {
+/** Until when a view that comes to the front takes the keys (ms): a command was just run here (a menu,
+ * a key, the list of commands), and what it shows is where the person goes on. */
+let followsUntil = 0;
+/** Whoever does something else meanwhile stays where they are. */
+const stays = () => {
+  followsUntil = 0;
+  for (const type of ["keydown", "pointerdown"]) removeEventListener(type, stays, true);
+};
+function follows() {
+  followsUntil = Date.now() + 8000;
+  // the key or the click that runs it is on its way still
+  setTimeout(() => {
+    for (const type of ["keydown", "pointerdown"]) addEventListener(type, stays, true);
+  });
+}
+/** Whether the view that comes to the front now, as `model` asks, takes the keys: a command run here
+ * asked for it, once (`ran`). One that comes from elsewhere meanwhile (a file clicked just before the
+ * command) does not. Never on a touch screen, where a field that takes them opens the keyboard. */
+export function takesKeys(model: unknown): boolean {
+  if (!(model as Json)?.focus?.ran) return false;
+  const takes = Date.now() < followsUntil && !matchMedia("(pointer: coarse)").matches;
+  stays();
+  return takes;
+}
+
+/** Runs an action of a view object; answers whether the runtime took it. */
+export const askOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
+  if (name === "run" || (name === "answer" && context.choice !== "cancel")) follows();
+  return client.run(surfaceId, {
     name,
     context: name === "run" ? { page: PAGE, ...context } : context,
   });
+};
 
 /** Runs a menu item's command by the `run` action of a view object that everyone shares; for a
  * member who only reads, by their own view's: the shared ones take no action of theirs. */
@@ -139,6 +167,11 @@ export function runCommand(client: ClientStub, surfaceId: string, context: Json)
   const { view, level } = memberOf(client);
   runOn(client, view && level === "read" ? view : surfaceId, "run", context);
 }
+
+/** `askOn`, its answer left to the page, which tells a refusal. */
+export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
+  void askOn(client, surfaceId, name, context);
+};
 
 /** The workbench object's menus, without what the page's member may not run. */
 export function useMenus(client: ClientStub, menus: Json): Json {
@@ -234,6 +267,8 @@ export function useContextMenu(
   const narrow = useNarrow();
   const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
   const [offered, setOffered] = useState<{ at: object; items: MenuItem[] }>();
+  /** What had the keys before the menu. */
+  const before = useRef<HTMLElement | null>(null);
   const model = p.client.model(p.surfaceId) as Json;
   const level = useLevel(p.client);
   const menu = allowed((model?.menu ?? []) as MenuItem[], level);
@@ -269,7 +304,14 @@ export function useContextMenu(
           : []
         ).map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
       ]}
-      onClose={() => setOpen(undefined)}
+      onClose={() => {
+        setOpen(undefined);
+        // the keys go back to what had them, unless something took them (a dialog, a view)
+        setTimeout(() => {
+          if (!document.activeElement || document.activeElement === document.body)
+            before.current?.focus({ preventScroll: true });
+        });
+      }}
     />
   ) : null;
   return {
@@ -280,6 +322,7 @@ export function useContextMenu(
       kind: string,
     ) => {
       e.preventDefault();
+      before.current = document.activeElement as HTMLElement | null;
       const at = { x: e.clientX, y: e.clientY, uri, kind };
       setOpen(at);
       more?.(uri, kind).then(
@@ -437,6 +480,23 @@ function toolEntries(
   }));
 }
 
+const TEXT_EDITS = [
+  ["cut", "Cut", "scissors", "Ctrl+X"],
+  ["copy", "Copy", "copy", "Ctrl+C"],
+  ["paste", "Paste", "clipboard-paste", "Ctrl+V"],
+  ["delete", "Delete", "eraser", "Delete"],
+] as const;
+
+/** What the Edit menu does with the selection of the text `at`. */
+const textEntries = (at: HTMLElement, t: ReturnType<typeof useT>): BarEntry[] =>
+  TEXT_EDITS.map(([what, label, icon, hint]) => ({
+    label: t(`tools.${what}`, label),
+    icon,
+    hint,
+    group: "clipboard",
+    onSelect: () => editText(at, what),
+  }));
+
 /** The entries of a menu of the bar, or of one of its submenus. */
 function BarEntries({ items }: { items: BarEntry[] }) {
   const icons = items.some((x) => x.icon || x.checked);
@@ -506,9 +566,23 @@ export function MenuBar({
   const t = useT();
   const narrow = useNarrow();
   const menus = withToolMenus(given, tools, t);
+  const text = useSyncExternalStore(textStore.subscribe, textStore.get);
   const itemsOf = (m: Json): BarEntry[] =>
     arrange(
-      [...toolEntries(m.id, tools, t), ...placed(m.items ?? [], run), ...(page[m.id] ?? [])],
+      [
+        ...toolEntries(m.id, tools, t),
+        // while a text is written, Edit is about its selection: what has a key there acts on the files
+        ...(m.id === "edit" && text
+          ? [
+              ...textEntries(text, t),
+              ...placed(
+                (m.items ?? []).filter((i: MenuItem) => !i.key),
+                run,
+              ),
+            ]
+          : placed(m.items ?? [], run)),
+        ...(page[m.id] ?? []),
+      ],
       narrow ? unfolded(m.groups) : m.groups,
     );
   const className = "h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none";
@@ -551,6 +625,20 @@ export function MenuBar({
 
 /** What the bell lists: this page's runtime's notices, in this browser. */
 export const pageNotices = new Notices(() => `statewalker.notices:${RUNTIME}`);
+
+/** Over a file open in an editor, for a member who only reads (`text`: what an editor's view holds;
+ * a viewer has none). */
+export function OnlyReadNote({ client, surfaceId }: { client: ClientStub; surfaceId: string }) {
+  const t = useT();
+  const level = useLevel(client);
+  const model = useModel(client, surfaceId);
+  if (level !== "read" || typeof model.text !== "string") return null;
+  return (
+    <p role="note" className="mb-2 rounded-md border px-3 py-1.5 text-muted-foreground text-xs">
+      {t("reading.file", "You can read this file. To change it, ask the owner to let you edit.")}
+    </p>
+  );
+}
 
 /** Notifications shown as shadcn's toasts (Sonner): each shown for 6 s once it arrives on this
  * page (those already there are not shown again). A notification's actions are its buttons
@@ -617,6 +705,17 @@ export function Toasts({
 }) {
   const t = useT();
   useToasts("workbench", notes, run, dismiss);
+  useEffect(
+    () =>
+      onRefused(() =>
+        // one, however often it is tried
+        toast.info(
+          t("reading.refused", "You can only read here. Ask the owner to let you change things."),
+          { id: "reading.refused" },
+        ),
+      ),
+    [t],
+  );
   // in the body, as the dialogs are: inside the page's fixed root an open dialog would cover them
   return createPortal(
     <Toaster

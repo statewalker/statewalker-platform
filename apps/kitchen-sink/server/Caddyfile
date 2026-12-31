@@ -1,0 +1,22 @@
+# The web server in front of the kitchen sink (README.md), with your address.
+kitchen.example.org {
+	encode gzip
+	# signing in takes little; a file sent to it may be large
+	@sign-in path /auth/*
+	request_body @sign-in {
+		max_size 64KB
+	}
+	request_body {
+		max_size 100MB
+	}
+	reverse_proxy 127.0.0.1:8090
+}
+
+# The projects' own pages, each on a name of its own. A certificate for all these names needs a DNS
+# challenge: a Caddy built with the module of your DNS provider, and a token of it.
+*.s.kitchen.example.org {
+	tls {
+		dns <provider> {env.DNS_TOKEN}
+	}
+	reverse_proxy 127.0.0.1:8090
+}

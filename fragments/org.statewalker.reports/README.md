@@ -13,6 +13,8 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 | `make` | Make a Report | write | agent, mcp | `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
 | `again` | Make a Report Again | write | agent, mcp | `not-a-report`, `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
 | `save-as` | Save a Report as an Office File | write | agent, mcp | `not-a-report`, `no-format`, `not-for-all` |
+| `retry` | Try a Failed Report Again | write |  | `not-failed`, `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
+| `forget` | Remove a Failed Report | write |  | `not-failed` |
 | `list` | Reports | read | agent, mcp |  |
 | `show` | Reports | read |  |  |
 
@@ -33,7 +35,7 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 
 **Halves**
 
-- Server part (its fragment instance): `start`.
+- Server part (its fragment instance): `start`, `asked`, `forget`.
 - Client half (`../client/client.tsx`): the components `ReportsPanel`.
 - Host bindings (its server part's context): `ctx.workflows`.
 
@@ -50,6 +52,7 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 - The job has the rights of the one who asked for it, looked up again as it goes: who may not write the page makes none, and a document they, or another reader of the page, may no longer read ends it before anything is written. An agent held to some files makes reports of those alone; one held to a collection by a chat makes none, since a collection's own file is closed to it.
 - A recipe is a title, a shape and instructions. Six are shipped (`recipes` lists them). A project adds its own as a file whose name ends with `.recipe.md`: its properties `title`, `description` and `shape` (`text`, `questions`, `timeline`, `table`, `quiz` or `map`), then the instructions as its text.
 - The Reports view (`show`) asks with commands, as the page's member: its data holds only its texts.
+- A report that failed stays on the list, with the reason.
 
 ## Requires
 
@@ -105,5 +108,5 @@ The model does part of the check and can be wrong: the numbers on the page are t
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.sites`](../org.statewalker.sites), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/chat`](../../apps/chat), [`apps/research`](../../apps/research).
+- Used by: [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->

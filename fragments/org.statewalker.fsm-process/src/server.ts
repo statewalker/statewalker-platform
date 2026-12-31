@@ -64,11 +64,13 @@ import {
   type RunView,
   type StagedUpload,
   type UploadedFile,
+  type Waiting,
 } from "./api.js";
 import { type RunDefinition, runOf } from "./debug-model.js";
 import type { Run } from "./debug-run.js";
 import { type EngineHost, engineOf, HOST, type LibrarySet, useLibrary } from "./engine.js";
 import { addressedTo, grants, type Level } from "./grants.js";
+import { historyOf, namedIn, stampTime } from "./history.js";
 import { LIBRARIES } from "./library/index.js";
 import {
   all,
@@ -116,14 +118,6 @@ const openCount = async (api: ActorApi, r: RunInfo) =>
 export const logLine = (e: HistoryEntry) => {
   const x = e as { event?: string; state?: string };
   return `${e.type} ${e.instance} ${x.event ?? x.state ?? ""}`.trim();
-};
-
-/** The time a history entry's stamp was taken at (`20261210T081608123Z-000000`). */
-const stampTime = (stamp: string): number | undefined => {
-  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z/.exec(stamp);
-  if (!m) return undefined;
-  const [y, mo, d, h, mi, sec, ms] = m.slice(1).map(Number) as number[];
-  return Date.UTC(y as number, (mo as number) - 1, d, h, mi, sec, ms);
 };
 
 /** How many members of a group the run tree shows at a time, and the timeline's tracks. */
@@ -258,12 +252,39 @@ async function checkFixture(fixture: RunFixture, exists: (id: string) => Promise
   };
 }
 
-/** The run's open requests `who` sees: all of them for its owner, the requests' addressee, or
- * an admin; none for anyone else (#788). */
-async function requestsOf(api: ActorApi, who: Principal, run: string) {
-  if (!addressedTo(who, (await api.run(run)).owner.id)) return [];
-  return openRequests(api, run);
+/** Every open request of `run`, with whom it is addressed to: the person it names (`named`), or
+ * the run's owner. */
+async function addressedRequests(api: ActorApi, run: string, owner: string) {
+  const requests = await openRequests(api, run);
+  if (!requests.length) return [];
+  const names = new Map(
+    (await api.stateData(run)).flatMap(({ instance, record }) => {
+      const name = record.type === "request" ? namedIn(record.request) : undefined;
+      return name ? [[`${instance}/${record.key}`, name] as const] : [];
+    }),
+  );
+  return requests.map((q) => {
+    const named = names.get(`${q.instance}/${q.key}`);
+    return { ...q, to: named ?? owner, named: named !== undefined };
+  });
 }
+
+const waitingFor = (requests: { instance: string; key: string; to: string }[]) =>
+  requests.map(({ instance, key, to }) => ({ instance, key, to }));
+
+/** The run's open requests `who` sees: those addressed to them, all of them for an admin; none
+ * for anyone else (#788). */
+async function requestsOf(api: ActorApi, who: Principal, run: string) {
+  const requests = await addressedRequests(api, run, (await api.run(run)).owner.id);
+  return requests.filter((q) => addressedTo(who, q.to));
+}
+
+/** The person in whose place `who` answers `request`: an admin, one that names somebody else (the
+ * engine records both); undefined where they answer their own. */
+const inPlaceOf = (who: Principal, request: { to: string; named: boolean }) =>
+  request.named && request.to !== who.user
+    ? ({ kind: "person", id: request.to } as const)
+    : undefined;
 
 /** Answers the run's open request `key` with `write`, as the caller. */
 async function respond(
@@ -279,7 +300,14 @@ async function respond(
   );
   if (!request) throw new RangeError(`No request ${key}`);
   const { instance, state, kind } = request;
-  await api.answer(run, { instance, state, key }, write(kind));
+  const as = inPlaceOf(who, request);
+  const outcome = await api.answer(
+    run,
+    { instance, state, key },
+    write(kind),
+    ...(as ? [{ as }] : []),
+  );
+  if (as && !outcome.accepted) throw new Error(outcome.detail ?? outcome.refusal);
 }
 
 /** Where a call naming `run` is answered: in the run's own instance (its answer), or here
@@ -312,7 +340,8 @@ const newest = (a: { startedAt?: number; run: string }, b: { startedAt?: number;
 
 /** One run as its view shows it, read in this instance (`run`). */
 async function runHere(ctx: FsmContext, who: Principal, run: string) {
-  const api = (await engineOf(ctx)).as(who);
+  const host = await engineOf(ctx);
+  const api = host.as(who);
   const model = await readRun(api, run);
   const items = model.run.live ? await api.stateData(run).catch(() => []) : [];
   const forms = new Map(
@@ -340,14 +369,23 @@ async function runHere(ctx: FsmContext, who: Principal, run: string) {
         )
       : [],
   );
+  // a run just ended may still be writing its last entries
+  await host.history.settled(run).catch(() => {});
+  const open = model.run.live ? await addressedRequests(api, run, model.run.owner.id) : [];
+  const toOf = new Map(open.map((q) => [`${q.instance}/${q.key}`, q.to]));
   return {
     ...model,
-    requests: addressedTo(who, model.run.owner.id)
-      ? model.requests.map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) }))
-      : [],
+    requests: model.requests
+      .map((q) => ({ ...q, to: toOf.get(`${q.instance}/${q.key}`) ?? model.run.owner.id }))
+      .filter((q) => addressedTo(who, q.to))
+      .map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) })),
+    waiting: waitingFor(open),
+    history: await historyOf(host, api, run),
     shown,
   };
 }
+
+type ListedRun = RunListEntry & { waiting: Waiting[] };
 
 const methods = {
   /** Runs the library set `set` (the app runtime's `library` setting, told once per workspace by
@@ -450,11 +488,12 @@ const methods = {
     const open: AddressedRequest[] = [];
     for (const r of await host.api.runs(HOST)) {
       if (!r.live || !ownRun(ctx, r.run)) continue;
-      for (const q of await openRequests(api, r.run).catch(() => []))
+      for (const q of await addressedRequests(api, r.run, r.owner.id).catch(() => []))
         open.push({
           run: r.run,
           process: r.process,
           owner: r.owner.id,
+          to: q.to,
           instance: q.instance,
           key: q.key,
           visit: q.visit,
@@ -483,13 +522,26 @@ const methods = {
     (await (await engineOf(ctx)).api.run(HOST, run).catch(() => undefined))?.process,
   /** The runs `who` reads, each with the open requests addressed to them (none of another
    * member's, but for an admin). */
-  runs: async (ctx, who: Principal): Promise<RunListEntry[]> => {
-    const here = (
-      await readRuns((await engineOf(ctx)).as(who), { runsPage: Number.MAX_SAFE_INTEGER })
-    ).model.runs
-      .filter((r) => ownRun(ctx, r.run))
-      .map((r) => (addressedTo(who, r.owner.id) ? r : { ...r, requests: [] }));
-    const placed = await eachRun<RunListEntry[]>(ctx, (r) => r.runs(who));
+  runs: async (ctx, who: Principal): Promise<ListedRun[]> => {
+    const api = (await engineOf(ctx)).as(who);
+    const { model } = await readRuns(api, { runsPage: Number.MAX_SAFE_INTEGER });
+    const here = await Promise.all(
+      model.runs
+        .filter((r) => ownRun(ctx, r.run))
+        .map(async (r) => {
+          const open = r.requests.length
+            ? await addressedRequests(api, r.run, r.owner.id).catch(() => [])
+            : [];
+          return {
+            ...r,
+            requests: open
+              .filter((q) => addressedTo(who, q.to))
+              .map(({ to: _to, named: _named, ...q }) => q),
+            waiting: waitingFor(open),
+          };
+        }),
+    );
+    const placed = await eachRun<ListedRun[]>(ctx, (r) => r.runs(who));
     return [...here, ...placed.flat()].sort(newest);
   },
   /** One run as its view shows it: the engine's projection, each open request with what its form

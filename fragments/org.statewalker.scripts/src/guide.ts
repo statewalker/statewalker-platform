@@ -35,8 +35,8 @@ export default async (input: { city?: string }, { sql, blobs, files, call, vars 
 };
 \`\`\`
 
-3. Build: ${Build.id} with the project's name, then ${ListProblems.id}. A script runs in the version built last without a problem.
-4. Run: ${RunScript.id} with \`file\` and \`input\`. It answers the state, the answer as JSON, the log, and the error with its file and line. Read them, correct the file, build and run again until it does what was asked.
+3. Run: ${RunScript.id} with \`file\` and \`input\`. It builds what changed, then answers the state, the answer as JSON, the log, and the error with its file and line. Read them, correct the file and run again until it does what was asked. \`outdated\` in the answer: the files do not build, and the last version that did was run: ${ListProblems.id} tells why.
+4. A schedule, a page and a deployment take the version built last without a problem. ${Build.id} builds one without a run.
 
 What it has:
 - \`input\`, JSON. Its answer is JSON too. \`fetch\` reaches public addresses. Packages of npm are imported by name; put them in package.json with a version.

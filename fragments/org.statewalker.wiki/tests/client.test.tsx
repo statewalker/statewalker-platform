@@ -68,6 +68,7 @@ const labels = {
   rows: "{sheet}, rows {start}–{end}",
   documents: "{count} documents",
   quoted: "Quoted",
+  noSource: "No source",
   notCovered: "Documents not read: {count}. The answer says nothing of them.",
   unread: "Files not read: {count}",
   more: "and {count} more",
@@ -363,4 +364,15 @@ it("draws an answer given elsewhere: its text, its sources, the section a chip s
     name: "cite",
     context: { cite: cited?.cite },
   });
+});
+
+it("says of a model's answer that cites nothing that it has no source", () => {
+  const bare = { ...answer, mode: "model", text: "Slate lasts.", citations: [] };
+  const { props } = clientWith({ labels, result: bare });
+  const { rerender } = render(<WikiAnswer {...props} />);
+  expect(screen.getByRole("note").textContent).toBe("No source");
+  // what was quoted, or that nothing was found, is told in the answer
+  const { props: found } = clientWith({ labels, result: answer });
+  rerender(<WikiAnswer {...found} />);
+  expect(screen.queryByRole("note")).toBeNull();
 });

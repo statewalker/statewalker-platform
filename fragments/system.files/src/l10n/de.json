@@ -54,7 +54,6 @@
   "error.not-a-folder": "{uri} ist kein Ordner",
   "error.into-itself": "{name} kann nicht in sich selbst abgelegt werden",
   "clash.title": "„{name}“ existiert",
-  "clash.message": "{folder} enthält bereits „{name}“. Ersetzen, beide behalten oder {uri} überspringen?",
   "clash.replace": "Ersetzen",
   "clash.keep": "Beide behalten",
   "upload.clash.title": "{count} davon gibt es schon",
@@ -129,5 +128,19 @@
   "storages.server.title": "Serverordner",
   "storages.server.help": "Ein Ordner des Computers, auf dem dieser Arbeitsbereich läuft.",
   "storages.server.root.label": "Ordner auf dem Server",
-  "storages.server.root.placeholder": "/srv/dateien"
+  "storages.server.root.placeholder": "/srv/dateien",
+  "name.unusable": "Ein Name darf nicht leer, „.“ oder „..“ sein und kein „/“ enthalten.",
+  "name.taken": "„{name}“ gibt es hier schon. Wählen Sie einen anderen Namen.",
+  "delete.filesMany": "mehr als {count} Dateien",
+  "delete.file": "1 Datei",
+  "delete.files": "{count} Dateien",
+  "delete.more": "und {count} weitere",
+  "delete.left": "Gelöscht: {count}. Nicht gelöscht werden konnten: {left}",
+  "delete.also": "Der Ordner wird synchronisiert: Auch die Kopie dort wird gelöscht:",
+  "moved.some": "{done} von {count} verschoben. Nicht verschoben: {names}",
+  "copied.some": "{done} von {count} kopiert. Nicht kopiert: {names}",
+  "noViewer.kind": "Dateien der Art {kind} kann hier nichts anzeigen",
+  "noViewer.file": "Diese Datei kann hier nichts anzeigen",
+  "noViewer.hint": "Sie ist kein Text. Laden Sie sie herunter, um sie mit einem Programm Ihres Computers zu öffnen.",
+  "noViewer.download": "Herunterladen"
 }

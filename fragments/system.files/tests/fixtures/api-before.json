@@ -148,6 +148,7 @@
     "kind": "command",
     "id": "system.files/copy",
     "title": "Copy",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -191,6 +192,7 @@
     "kind": "command",
     "id": "system.files/copy-path",
     "title": "Copy Path",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -259,6 +261,21 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "reason"]
           }
         }
       },
@@ -431,7 +448,7 @@
         },
         "confirm": {
           "type": "boolean",
-          "description": "false: no dialog (an agent with no page)"
+          "description": "false: does not ask once more, for an agent whose call was approved already"
         }
       },
       "required": [],
@@ -447,6 +464,13 @@
               "items": {
                 "type": "string"
               }
+            },
+            "failed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Those that could not be deleted; the others are"
             }
           },
           "required": ["deleted"]
@@ -1317,6 +1341,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "reason"]
+          }
         }
       },
       "required": ["done"]
@@ -1928,6 +1967,7 @@
     "kind": "command",
     "id": "system.files/open-file",
     "title": "Open File…",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -2050,6 +2090,7 @@
     "kind": "command",
     "id": "system.files/open",
     "title": "Open",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -2208,6 +2249,7 @@
     "kind": "command",
     "id": "system.files/open-with",
     "title": "Open With…",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -2357,6 +2399,21 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "reason"]
           }
         }
       },
@@ -3011,7 +3068,7 @@
         },
         "confirm": {
           "type": "boolean",
-          "description": "false: no dialog (an agent with no page)"
+          "description": "false: does not ask once more, for an agent whose call was approved already"
         }
       },
       "required": [],

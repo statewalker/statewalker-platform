@@ -47,6 +47,8 @@ export const TEXTS = {
   "schedule.notice": "The scheduled script “{file}” fails",
   "schedule.show": "Show",
   "run.scheduled": "Schedule",
+  "run.outdated":
+    "The files as they are now have errors (see Problems): the last version without errors was run.",
   "waiting.notice": "Scheduled scripts of “{name}” wait for a secret of your vault",
   "waiting.resume": "Unlock and run",
   "page.title": "Page",

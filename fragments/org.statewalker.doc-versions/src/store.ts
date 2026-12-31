@@ -16,6 +16,7 @@
 // It never touches a project's files or its `.git`: the parts are derived state (the projects
 // ADR's decision 4), and the user's `.git` keeps tracking the document as one file.
 
+import { within } from "@statewalker/core.sdk";
 import { type Commit, FileMode, type History, ObjectType } from "@statewalker/vcs-core";
 import { createGitFilesBackend, prune } from "@statewalker/vcs-store-files";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -31,6 +32,20 @@ const nameRefOf = (n: number) => `${NAMES}${digits(n)}`;
 
 /** The git directory of a document's repository in the storage. */
 export const gitDirOf = (uri: string) => `/${encodeURIComponent(uri)}`;
+
+/** The document `from`, or a folder of documents, is at `to` now: their repositories follow. */
+export async function moveVersions(storage: FilesApi, from: string, to: string): Promise<void> {
+  const known: string[] = [];
+  for await (const { kind, name } of storage.list("/"))
+    if (kind === "directory" && within(decodeURIComponent(name), from))
+      known.push(decodeURIComponent(name));
+  for (const uri of known) {
+    const target = gitDirOf(to + uri.slice(from.length));
+    // of a document that is no more: it does not take the place of these
+    if (await storage.exists(target)) await storage.move(target, `${target}.${Date.now()}`);
+    await storage.move(gitDirOf(uri), target);
+  }
+}
 
 export interface Store {
   history: History;

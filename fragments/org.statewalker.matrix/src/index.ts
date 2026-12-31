@@ -8,16 +8,16 @@
 import {
   command,
   defineFragment,
+  provide,
   setting,
   settingsGroup,
   Views,
   viewType,
 } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource, ShowSettings } from "@statewalker/system.workbench/api";
 import {
   CLIENT_SETTING,
-  DEFAULT_CLIENT,
-  DEFAULT_HOMESERVER,
   frameUrl,
   HOMESERVER_SETTING,
   ID,
@@ -27,12 +27,13 @@ import {
   ShowMatrix,
   START_COMMAND,
 } from "./api.js";
+import { matrixHelp } from "./help.js";
 import { labels } from "./texts.js";
 
 /** The client's and the homeserver's addresses from the settings, and the address framed. */
 async function addresses(ctx: { setting<T = unknown>(key: string): Promise<T> }) {
-  const client = String((await ctx.setting<string>(CLIENT_SETTING)) ?? DEFAULT_CLIENT);
-  const homeserver = String((await ctx.setting<string>(HOMESERVER_SETTING)) ?? DEFAULT_HOMESERVER);
+  const client = String((await ctx.setting<string>(CLIENT_SETTING)) ?? "").trim();
+  const homeserver = String((await ctx.setting<string>(HOMESERVER_SETTING)) ?? "");
   return {
     client,
     homeserver: homeserver.trim().replace(/\/+$/, ""),
@@ -44,7 +45,8 @@ async function addresses(ctx: { setting<T = unknown>(key: string): Promise<T> })
 export default defineFragment({
   id: ID,
   title: "Matrix",
-  settings: { [CLIENT_SETTING]: DEFAULT_CLIENT, [HOMESERVER_SETTING]: DEFAULT_HOMESERVER },
+  // none: no address of a chat is known until someone gives it
+  settings: { [CLIENT_SETTING]: "", [HOMESERVER_SETTING]: "" },
   requires: [L10n, Views],
   // its client half: the Matrix view's panel (client/client.tsx)
   client: { source: "../client/client.tsx", components: [MATRIX_PANEL] },
@@ -72,6 +74,10 @@ export default defineFragment({
       },
       components: () => [{ id: "root", component: MATRIX_PANEL }],
       actions: {
+        /** Opens the settings of the two addresses. */
+        async settings({ ctx }) {
+          await ctx.runtime.run(ShowSettings, { group: `${ID}/matrix` });
+        },
         /** Reads the settings again and asks the homeserver again. */
         async refresh({ object, ctx }) {
           Object.assign(object.data, await addresses(ctx));
@@ -80,19 +86,21 @@ export default defineFragment({
       },
     }),
 
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => matrixHelp }) }),
     settingsGroup({ id: `${ID}/matrix`, title: "Matrix", icon: "messages-square", order: 60 }),
     setting({
       key: CLIENT_SETTING,
       group: `${ID}/matrix`,
       title: "Client",
-      description: "The address of the Matrix client page (cellb.dev apps/matrix)",
+      description: "The web page of the Matrix client to show, such as https://chat.example.com",
       type: "string",
     }),
     setting({
       key: HOMESERVER_SETTING,
       group: `${ID}/matrix`,
       title: "Homeserver",
-      description: "The Matrix homeserver the client uses; empty: the client's own origin",
+      description:
+        "The server of your account, such as https://matrix.example.com; empty: the client's own",
       type: "string",
     }),
   ],

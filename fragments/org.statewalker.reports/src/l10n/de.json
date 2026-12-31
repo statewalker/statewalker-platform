@@ -2,6 +2,7 @@
   "error.busy": "Er wird schon erstellt",
   "error.no-format": "Hier erstellt nichts .{format}-Dateien",
   "error.no-model": "Kein Modell ist gewählt: Der Eigentümer wählt es in den Einstellungen",
+  "error.not-failed": "Dieser Bericht ist nicht unter den fehlgeschlagenen",
   "error.no-recipe": "Kein Rezept {recipe}",
   "error.not-a-report": "{report} ist kein Bericht",
   "error.not-for-all": "Nicht alle, die {page} lesen können, dürfen die Dokumente lesen: siehe die Pfadregeln",
@@ -49,6 +50,9 @@
   "view.pptx": "Präsentation",
   "view.saveAs": "Als Office-Datei speichern",
   "view.stop": "Anhalten",
+  "view.failed": "Konnte nicht erstellt werden: {error}",
+  "view.retry": "Erneut versuchen",
+  "view.remove": "Entfernen",
   "view.unknown": "seine Sammlung ist nicht lesbar",
   "view.xlsx": "Excel-Mappe",
   "views.reports": "Berichte"

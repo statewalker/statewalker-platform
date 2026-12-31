@@ -2,6 +2,7 @@
 // The editor's language by name or type, and an editor whose text from elsewhere is applied
 // without being reported back as typing.
 
+import { undo } from "@codemirror/commands";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import type { EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
 import { expect, test, vi } from "vitest";
@@ -29,6 +30,28 @@ test("text from elsewhere is applied, not reported; typing is reported", () => {
   expect(typed).toEqual([]);
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });
   expect(typed).toEqual(["> one two"]);
+  editor.dispose();
+});
+
+test("Undo takes back one's own typing, never what someone else wrote (#915)", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const editor = createCodeEditor(parent, "one\ntwo\n", languageOf("a.txt"), {
+    onChange: () => undefined,
+  });
+  const { view } = editor;
+  view.dispatch({
+    changes: { from: view.state.doc.length, insert: "mine" },
+    selection: { anchor: 12 },
+    userEvent: "input.type",
+  });
+  // both lines at once: the cursor, after what is typed, stays there
+  editor.setText("ONE\ntwo, theirs\nmine!");
+  expect(view.state.selection.main.head).toBe("ONE\ntwo, theirs\nmine".length);
+  undo(view);
+  expect(view.state.doc.toString()).toBe("ONE\ntwo, theirs\n!");
+  undo(view);
+  expect(view.state.doc.toString()).toBe("ONE\ntwo, theirs\n!");
   editor.dispose();
 });
 
@@ -212,4 +235,55 @@ test("code closes the brackets it opens; a text does not", () => {
   };
   expect(typed("a.ts")).toBe("()");
   expect(typed("a.txt")).toBe("(");
+});
+
+test("walking through the page with Tab changes no text; Tab indents once the person works in it", () => {
+  const parent = document.createElement("div");
+  const before = document.body.appendChild(document.createElement("button"));
+  document.body.append(parent);
+  const editor = createCodeEditor(parent, "one", languageOf("a.ts"), { onChange: () => undefined });
+  const tab = () =>
+    runScopeHandlers(editor.view, new KeyboardEvent("keydown", { key: "Tab" }), "editor");
+  const text = () => editor.view.state.doc.toString();
+  before.focus();
+  before.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  editor.view.focus();
+  editor.view.contentDOM.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true, keyCode: 9 }),
+  );
+  expect(text()).toBe("one");
+  editor.view.dispatch({ selection: { anchor: 1 }, userEvent: "select" });
+  editor.view.contentDOM.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true, keyCode: 9 }),
+  );
+  expect(text()).not.toBe("one");
+  expect(tab()).toBe(true);
+  editor.dispose();
+});
+
+test("for one who only reads: nothing to save or change, the rest of its tools there", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  let tools: readonly EditorTool[] = [];
+  const editor = createCodeEditor(
+    parent,
+    "one",
+    languageOf("a.txt"),
+    { onChange: vi.fn(), onSave: vi.fn() },
+    {
+      readOnly: true,
+      tools: (given) => {
+        tools = given;
+      },
+      more: [{ id: "bold", label: "Bold", run: vi.fn() }],
+    },
+  );
+  expect(editor.view.state.readOnly).toBe(true);
+  const ids = tools.map((tool) => tool.id);
+  for (const id of ["save", "undo", "redo", "bold"]) expect(ids).not.toContain(id);
+  expect(ids).toContain("find");
+  // others' changes still come
+  editor.setText("one two");
+  expect(editor.view.state.doc.toString()).toBe("one two");
+  editor.dispose();
 });

@@ -113,7 +113,7 @@ it("opens a link in a new tab when asked, and without a tab to open it in", asyn
 
 it("finds where a section is, the file being open already", async () => {
   const { tabs, run } = start();
-  run.mockResolvedValueOnce({ surfaceId: at("a.pdf"), place: { page: 3 } });
+  run.mockResolvedValueOnce({ surfaceId: at("a.pdf"), place: { page: 3 } } as never);
   expect(await tabs.placeOf(uri("a.pdf"), "page-3")).toEqual({ page: 3, section: "page-3" });
   expect(run).toHaveBeenLastCalledWith("system.files/open", {
     uri: uri("a.pdf"),

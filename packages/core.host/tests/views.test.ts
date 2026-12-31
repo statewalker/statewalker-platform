@@ -3,6 +3,7 @@
 
 import { commandToken } from "@statewalker/core.sdk";
 import { bind, button, column, field, text } from "@statewalker/core.sdk/a2ui";
+import { draftText, type WriteAnswer } from "@statewalker/core.sdk/client";
 import { s } from "@statewalker/core.sdk/schema";
 import type { ViewType } from "@statewalker/core.sdk/views";
 import { connectionViewId } from "@statewalker/webrun-views/declarative";
@@ -380,4 +381,61 @@ test("an action that waited is refused once the page that asked for it is gone",
   // still there: it runs, as its member
   await askThen(() => {});
   expect(callers).toEqual(["t-bob"]);
+});
+
+test("a text several people write in place: what each types stays, an app's change too", async () => {
+  const Diary: ViewType = {
+    ...Note,
+    type: "diary",
+    fields: ["text"],
+    texts: ["text"],
+    async load(view) {
+      view.fields.text ??= "Roof: slate.\n\nThe end.\n";
+    },
+  };
+  const views = new RuntimeViews((t) => (t === "diary" ? Diary : undefined), {} as never);
+  await views.open({ id: "d", type: "diary" });
+  const ports: MessagePort[] = [];
+  /** A person's page: the editor's text and what is typed in it. */
+  const page = async (name: string) => {
+    const { port1, port2 } = new MessageChannel();
+    ports.push(port1, port2);
+    views.serve(port1);
+    const client = new Subscriber(name, port2);
+    await client.until(() => client.model("d")?.text);
+    const { stub } = client;
+    const at = { text: client.model("d").text as string };
+    const draft = draftText(
+      {
+        write: (_prop, value) => stub.write("d", "/text", value) as Promise<WriteAnswer>,
+        server: () => stub.serverModel("d").text,
+      },
+      "text",
+      at.text,
+      (text) => {
+        at.text = text;
+      },
+    );
+    stub.onChange(() => draft.remote(client.model("d")?.text ?? ""));
+    const type = (change: (text: string) => string) => {
+      at.text = change(at.text);
+      draft.local(at.text);
+      draft.flush();
+    };
+    return { at, type };
+  };
+  const [alice, bob] = [await page("alice"), await page("bob")];
+  const [a, b] = ["Alice: on Monday.", " (Bob: out of stock)"];
+  for (let i = 0; i < b.length; i++) {
+    alice.type((t) => t + (a[i] ?? ""));
+    bob.type((t) => t.replace(/slate(.*)\.\n/, (_, said) => `slate${said}${b[i]}.\n`));
+    if (i % 5 === 0) await new Promise((r) => setTimeout(r, 1));
+    // an agent's edit of the first line, in between
+    if (i === 9)
+      views.update("d", { text: views.get("d")?.fields.text.replace("Roof", "The roof") });
+  }
+  const whole = `The roof: slate${b}.\n\nThe end.\n${a}`;
+  await expect.poll(() => views.get("d")?.fields.text).toBe(whole);
+  await expect.poll(() => [alice.at.text, bob.at.text]).toEqual([whole, whole]);
+  for (const p of ports) p.close();
 });

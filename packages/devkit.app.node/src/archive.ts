@@ -557,6 +557,41 @@ export const RELEASE_SPECIFIERS = [
 /** The name of a release's compiled-in catalog in its map. */
 const RELEASE_CATALOG = "@statewalker/_release/catalog";
 
+/** Makes the module `into` import `code`, the module `file` in one piece, before anything else. */
+const importedFirst = (file: string, code: string, into: string): Plugin => ({
+  name: "imported-first",
+  // imported for what it does, whatever its package says of its modules
+  resolveId: (source) => (source === file ? { id: file, moduleSideEffects: true } : null),
+  load: (id) => (id === file ? { code, moduleType: "js" } : null),
+  transform: (code, id) =>
+    id === into ? { code: `import ${JSON.stringify(file)};${code}`, map: null } : null,
+});
+
+/** The module `file` with all it imports but the platform's own modules, in one piece: a package that
+ * loads its parts with `import()` (the AWS SDK) else makes chunks that import each other, which a
+ * browser's Worker Loader, with a Blob URL for each module, can't load. Packages give their build for
+ * browsers, as to the application's Worker: the one for Node imports modules that a browser lacks
+ * (`node:stream`). */
+async function inOnePiece(file: string): Promise<string> {
+  const build = await rolldown({
+    input: file,
+    platform: "neutral",
+    logLevel: "silent",
+    external: (id) => isBuiltin(id) || (isBare(id) && isHostSpecifier(id)),
+    resolve: {
+      conditionNames: ["browser", ...CONDITIONS],
+      mainFields: ["browser", "module", "main"],
+      aliasFields: [["browser"]],
+    },
+  });
+  try {
+    const { output } = await build.generate({ format: "esm", codeSplitting: false });
+    return output[0].code;
+  } finally {
+    await build.close();
+  }
+}
+
 /** The mark of a module that stands for a server part (`serverNames`). */
 const NAMES = "\0server-names:";
 
@@ -603,18 +638,25 @@ function serverNames(catalog: string): Plugin {
  * other a fragment of the store imports, such as a fragment's `/api`), resolved from `from`, and
  * the compiled-in catalog: the module `catalog`, whose default export is the `Catalog`. Built
  * once per host release; an archive built against `specifiers` (`buildFragmentArchive`) loads
- * into it.
+ * into it. `setup`: a module the app runtime's code imports first, the storage backends the
+ * application enables beside the host's own.
  */
 export async function buildRuntimeRelease(options: {
   catalog: string;
   from: string;
   specifiers?: Iterable<string>;
+  setup?: string;
 }): Promise<{ modules: SharedModules["modules"]; catalog: string; hash: string }> {
   const specifiers = new Set([...RELEASE_SPECIFIERS, ...(options.specifiers ?? [])]);
+  const catalog = resolve(options.catalog);
+  const setup = options.setup && resolve(options.setup);
   const shared = await buildSharedModules(specifiers, {
     from: options.from,
-    entries: { [RELEASE_CATALOG]: resolve(options.catalog) },
-    plugins: [serverNames(resolve(options.catalog))],
+    entries: { [RELEASE_CATALOG]: catalog },
+    plugins: [
+      serverNames(catalog),
+      ...(setup ? [importedFirst(setup, await inOnePiece(setup), catalog)] : []),
+    ],
   });
   return { modules: shared.modules, catalog: RELEASE_CATALOG, hash: shared.hash };
 }

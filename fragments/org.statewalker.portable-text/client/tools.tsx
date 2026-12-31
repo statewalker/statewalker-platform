@@ -295,7 +295,8 @@ export function PageTools({
       if (tool) tool.run();
       return !!tool;
     };
-    context.tools?.(tools);
+    // one who only reads has nothing to change or save
+    context.tools?.(context.reading ? tools.filter((tool) => tool.group === "cells") : tools);
   }, [editor, context, keys, on, reading, cells, codes]);
   return null;
 }

@@ -2,6 +2,7 @@
   "error.busy": "Il est déjà en cours de création",
   "error.no-format": "Rien ici ne crée de fichiers .{format}",
   "error.no-model": "Aucun modèle n'est choisi : le propriétaire le fait dans les réglages",
+  "error.not-failed": "Ce rapport n’est pas parmi ceux qui ont échoué",
   "error.no-recipe": "Pas de recette {recipe}",
   "error.not-a-report": "{report} n'est pas un rapport",
   "error.not-for-all": "Tous ceux qui peuvent lire {page} ne peuvent pas lire les documents : voir les règles de chemins",
@@ -49,6 +50,9 @@
   "view.pptx": "Présentation",
   "view.saveAs": "Enregistrer comme fichier Office",
   "view.stop": "Arrêter",
+  "view.failed": "N’a pas pu être créé : {error}",
+  "view.retry": "Réessayer",
+  "view.remove": "Retirer",
   "view.unknown": "sa collection ne peut pas être lue",
   "view.xlsx": "Classeur Excel",
   "views.reports": "Rapports"

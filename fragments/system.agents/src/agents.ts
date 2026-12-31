@@ -95,8 +95,18 @@ export async function ownerModel(workspace: Workspace) {
   return { provider, api: kind.api, endpoint, model, fast, host };
 }
 
+/** Why nothing answers, as whoever asks is told: in the owner's own words of the settings. */
+export const NO_MODEL =
+  "No model provider is chosen yet: the owner does it in Settings, Agents' model";
+export const NO_KEY =
+  "The key of the model is missing: the owner sets it in Settings, Agents' model";
+
+/** What the owner has still to give before anything answers. */
+export const lacks = async (workspace: Workspace): Promise<"model" | "key" | undefined> =>
+  !(await ownerModel(workspace)) ? "model" : (await hasOwnerKey(workspace)) ? undefined : "key";
+
 /** The error whose reason the member who sends is told. */
-const unavailable = (why: string) => Object.assign(new Error(why), { code: "unavailable" });
+export const unavailable = (why: string) => Object.assign(new Error(why), { code: "unavailable" });
 
 /** The most tokens the owner lets their model read and write in a month, from their own settings only;
  * undefined for no limit. A text that says no number is refused, not taken for none. */
@@ -301,7 +311,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     let key = "";
     if (model) {
       key = (await ownerKey(workspace)) ?? "";
-      if (!key) throw new Error("The owner has not set the model provider's key");
+      if (!key) throw unavailable(NO_KEY);
     }
     const agent = asAgent(member.caller, AGENT);
     const ws = workspaceOf(await server.runtime(), member.user, own);
@@ -373,7 +383,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     if (!member.user) throw new Error("An agent session is a member's: no caller");
     if (!(await server.available())) throw new Error("unavailable: this host does not run agents");
     const model = await ownerModel(workspace);
-    if (!model) throw new Error("The owner has not chosen a model provider");
+    if (!model) throw unavailable(NO_MODEL);
     const limit = await monthlyLimit(workspace);
     const granted = await grant(member, own, model, host);
     await settle(member.user, granted.token, own);
@@ -555,14 +565,16 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
   return {
     async status(): Promise<AgentsStatus> {
       const available = await server.available();
-      const configured = !!(await ownerModel(workspace));
+      const needs = await lacks(workspace);
+      const configured = !needs;
       return {
         available,
         configured,
+        ...(needs ? { needs } : {}),
         ...(!available
           ? { reason: "unavailable: this host does not run agents" }
-          : !configured
-            ? { reason: "The owner has not chosen a model provider" }
+          : needs
+            ? { reason: needs === "model" ? NO_MODEL : NO_KEY }
             : {}),
       };
     },

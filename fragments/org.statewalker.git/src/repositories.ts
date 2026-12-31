@@ -38,6 +38,7 @@ import {
   accessOf,
   assertWholeWritable,
   type GitProject,
+  projectNamed,
   projectOf,
   serial,
   tellWritten,
@@ -184,7 +185,7 @@ export async function withRepo<T>(
   fn: (repo: Repository) => Promise<T>,
   { open = false }: { open?: boolean } = {},
 ): Promise<T> {
-  const project = projectOf(scope, name);
+  const project = projectOf(scope, await projectNamed(scope, name));
   const access = accessOf(scope, project);
   access.assertGit(need === "read" ? "read" : "write", open);
   return serial(scope.workspace, project.root, async () => {

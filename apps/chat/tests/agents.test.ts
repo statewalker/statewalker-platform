@@ -261,7 +261,9 @@ test.each(HOSTS)(
       const changing = run(SendMessage, priced("3 euros"));
       await page.until(() => page.model(bench)?.dialog, 30_000);
       const { dialog } = page.model(bench);
-      expect(dialog.message).toBe(`An agent asks to run ${EditDocument.id}.`);
+      expect(dialog.message).toBe(
+        `An agent asks to run "${EditDocument.title}" (${EditDocument.id}).`,
+      );
       expect(dialog.changes).toBe(
         `${report}\n\nPrices\n- Tea costs 3 euros.\n+ Tea costs 4 euros.`,
       );

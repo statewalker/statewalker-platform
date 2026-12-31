@@ -212,8 +212,50 @@ export type RunModel = ExplorerModels["run"];
  * with what its form needs (its answer's schema, a choice's options, a files request's limits),
  * and the files its states show, to preview. */
 export type RunView = Omit<RunModel, "requests"> & {
-  requests: (OpenRequest & Partial<Pick<InputRequest, "schema" | "options" | "files">>)[];
+  requests: (OpenRequest & { to: string } & Partial<
+      Pick<InputRequest, "schema" | "options" | "files">
+    >)[];
+  /** Whom the run waits for: every open request's addressee, for whoever reads the run. */
+  waiting: Waiting[];
+  history: RunHistory;
   shown: { instance: string; key: string; path: string | undefined; label: string | undefined }[];
+};
+
+/** An open request as whoever reads its run knows it: whom it waits for, not what it asks. */
+export type Waiting = { instance: string; key: string; to: string };
+
+/** A question a run asked, as its history lists it (history.ts). */
+export type AskedQuestion = {
+  instance: string;
+  key: string;
+  kind: string;
+  message: string;
+  at?: number;
+  /** The person it is addressed to, when it names one. */
+  to?: string;
+  /** The titles of its answer's fields, and a choice's options. */
+  titles: Record<string, string>;
+  options?: { value: string; label?: string }[];
+  /** `by`: who answered (nobody: its deadline did), `inPlaceBy`: an owner who did it for them. */
+  answer?: {
+    by?: string;
+    inPlaceBy?: string;
+    at: number;
+    value?: Record<string, unknown>;
+    declined?: string;
+  };
+};
+
+/** What a run asked, and once it ended, its outcome and what it gave (history.ts). */
+export type RunHistory = {
+  asked: AskedQuestion[];
+  status?: "completed" | "failed" | "cancelled" | "terminated";
+  endedAt?: number;
+  /** The process's own words for how it ended. */
+  outcome?: string;
+  /** Who gave the run its last answer. */
+  by?: string;
+  results?: Record<string, unknown>;
 };
 
 /** A run as the Jobs views list it (jobs.ts). */
@@ -233,11 +275,13 @@ export type RunJob = {
 export type JobLog = { log: { stamp: number; at: number; text: string }[]; stamp: number };
 
 /** An open request of a live run, as the runtime half opens its view and tells its addressee
- * (requests.ts): its run, the run's process and owner (the addressee), and the request. */
+ * (requests.ts): its run, the run's process and owner, whom it is addressed to (the person it
+ * names, or the run's owner), and the request. */
 export type AddressedRequest = {
   run: string;
   process: string;
   owner: string;
+  to: string;
   instance: string;
   key: string;
   visit: number;
@@ -319,7 +363,7 @@ export interface EngineApi {
   /** The process `run` is of; undefined for no such run. */
   processOf(run: string): Promise<string | undefined>;
   /** The runs `who` reads, each with the open requests addressed to them. */
-  runs(who: Principal): Promise<RunListEntry[]>;
+  runs(who: Principal): Promise<(RunListEntry & { waiting: Waiting[] })[]>;
   /** One run as its view shows it. */
   run(who: Principal, run: string): Promise<RunView>;
   /** Answers the open request `key` (of `instance`, when several instances ask it). */
@@ -456,6 +500,10 @@ const OpenRequestSchema = s.object({
   kind: s.string(),
   message: s.string(),
   surface: s.string(),
+  schema: s.optional(
+    s.record(s.unknown(), { description: "The JSON Schema of its answer (`value` of `answer`)" }),
+  ),
+  options: s.optional(s.array(s.unknown(), { description: "A choice's options" })),
 });
 
 /** Opens the caller's Processes view (the library). */
@@ -488,7 +536,7 @@ export const ListProcesses = command("processes", {
   tags: ["processes.inspect"],
   keywords: ["workflow", "automation"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {},
   output: s.array(
     s.object({
@@ -510,12 +558,12 @@ export const ListProcesses = command("processes", {
 export const ListRuns = command("runs", {
   title: "List Runs",
   description:
-    "Lists the runs of processes, with their state and the requests that wait for an answer.",
+    "Lists the runs of processes, with their state and the requests that wait for an answer: what each asks, and the schema of its answer.",
   categories: ["Processes"],
   tags: ["processes.inspect"],
   keywords: ["workflow", "instances", "pending"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {},
   output: s.array(s.object({ ...runInfoShape, requests: s.array(OpenRequestSchema) }), {
     description: "The runs the caller may read, with their open requests; newest first",
@@ -529,9 +577,11 @@ export const StartRun = command("start", {
   tags: ["processes.run"],
   keywords: ["workflow", "run", "launch", "automation"],
   access: "write",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {
-    process: s.string({ description: "The process to start, by its name" }),
+    process: s.string({
+      description: "The process to start, by its name (as `processes` gives it)",
+    }),
     params: s.optional(
       s.record(s.unknown(), { description: "Its parameters, by name (the library lists them)" }),
     ),
@@ -541,16 +591,21 @@ export const StartRun = command("start", {
 });
 export const AnswerRequest = command("answer", {
   title: "Answer Request",
-  description: "Answers a request that a running process waits for.",
+  description:
+    "Answers a request that a running process waits for. Ask the person what to answer, unless they told you: a process asks what it needs them to decide.",
   categories: ["Processes"],
   tags: ["processes.requests"],
   keywords: ["workflow", "approve", "reply", "form"],
   access: "write",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {
     run: Run,
     key: Key,
-    value: s.optional(s.unknown({ description: "The answer, as the request asks it" })),
+    value: s.optional(
+      s.unknown({
+        description: "The answer: a value that fits the request's `schema`, as `runs` gives it",
+      }),
+    ),
   },
   output: RunInfoOutput,
   errors,
@@ -562,7 +617,7 @@ export const DeclineRequest = command("decline", {
   tags: ["processes.requests"],
   keywords: ["workflow", "reject", "refuse"],
   access: "write",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: { run: Run, key: Key, reason: s.string({ description: "Why it is declined" }) },
   output: RunInfoOutput,
   errors,
@@ -574,7 +629,7 @@ export const CancelRun = command("cancel", {
   tags: ["processes.run"],
   keywords: ["workflow", "stop", "abort"],
   access: "write",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: { run: Run },
   output: RunInfoOutput,
   errors,
@@ -587,7 +642,7 @@ export const TerminateRun = command("terminate", {
   tags: ["processes.run"],
   keywords: ["workflow", "kill", "stop", "force"],
   access: "admin",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: { run: Run },
   output: RunInfoOutput,
   errors,
@@ -639,7 +694,7 @@ export const DownloadFiles = command("download-files", {
   tags: ["processes.inspect"],
   keywords: ["workflow", "zip", "export"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {
     run: Run,
     instance: s.string({ description: "The run's instance whose files to archive" }),

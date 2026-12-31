@@ -34,6 +34,7 @@ checks every folder.
 | [notes](notes) | the files, Markdown and PDF, quick notes | the platform's model on notes runtimes on every host; attach in two tabs |
 | [chat](chat) | agent chats over the files, and wikis the agent searches | its layout in the browser |
 | [research](research) | the documents of a subject in one collection, chats held to it, and pages made from it whose every statement cites a document | a collection, a table made from it, a changed source and a chat, in the browser |
+| [kitchen-sink](kitchen-sink) | every fragment of the platform but the examples, with sample files of every kind | documents, versions, a project, a script, a synchronized folder and the search together, on CellB and in the browser |
 | [assistant](assistant) | todos, a tally, agent sessions under the user's policy on statewalker-ai's agents | its layout in the browser, on a desk and a phone |
 | [sandbox](sandbox) | a script in a random-origin iframe behind a broker | the iframe and the broker in Chromium |
 | [file-sync](file-sync) | peers share folders and keep them in sync by git over HTTPeers | two peers' pages on Node hosts on one mesh, in Chromium; two tabs on one mesh in the browser |

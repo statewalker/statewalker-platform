@@ -343,6 +343,7 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
         action={
           <Button
             size="sm"
+            variant={page.ready ? "default" : "outline"}
             onClick={() => setForm({ name: "", target: "", isDefault: services.length === 0 })}
           >
             {say(labels, "services.add")}
@@ -498,6 +499,8 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
   const page = guestOf(surfaceId);
   const state = useSyncExternalStore(page.subscribe, page.getSnapshot);
   const [link, setLink] = useState("");
+  // Join pressed with no link
+  const [lacks, setLacks] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [tab, setTab] = useState<string | undefined>();
   const frames = useRef<HTMLDivElement>(null);
@@ -589,6 +592,7 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
             className="flex items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
+              setLacks(!link.trim());
               if (link.trim()) void page.join(link.trim());
             }}
           >
@@ -604,6 +608,11 @@ export function PeerShareGuest({ client, surfaceId }: ComponentProps) {
               {state.busy ? say(labels, "guest.joining") : say(labels, "guest.join")}
             </Button>
           </form>
+          {lacks && !link.trim() ? (
+            <p role="alert" className="text-sm text-destructive">
+              {say(labels, "guest.needs-link")}
+            </p>
+          ) : null}
         </Part>
       )}
       <Confirm

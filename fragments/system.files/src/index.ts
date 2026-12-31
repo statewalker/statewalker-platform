@@ -22,7 +22,7 @@ import {
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { adapters } from "./adapters.js";
-import { CODE_EDITOR, ID as FILES } from "./api.js";
+import { CODE_EDITOR, DOWNLOAD_BUTTON, ID as FILES } from "./api.js";
 import { changes } from "./changes.js";
 import { commands } from "./commands.js";
 import { documents } from "./documents.js";
@@ -98,7 +98,7 @@ export default defineFragment({
   title: "Files",
   settings: defaults,
   requires: [L10n, Settings, Views, Workbench],
-  client: { source: "client.ts", components: [CODE_EDITOR] },
+  client: { source: "client.ts", components: [CODE_EDITOR, DOWNLOAD_BUTTON] },
   // its contributions as data (an array), read without running anything; its server part is the
   // package's `./server` entry (src/server.ts), paired by the host
   contributes: [

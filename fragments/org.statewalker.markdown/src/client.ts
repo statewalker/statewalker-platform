@@ -293,7 +293,8 @@ export function activate(renderer: ClientRenderer): void {
         props.uri,
         context,
         (was, line, done) => {
-          const change = was === draft.text ? tick(was, line, done) : undefined;
+          const change =
+            was.replace(/\r\n?/g, "\n") === draft.text ? tick(was, line, done) : undefined;
           const { doc } = editor.view.state;
           const at = change && change.line < doc.lines ? doc.line(change.line + 1) : undefined;
           // as if typed there: sent, saved after the pause, and undone by Undo; never on a line
@@ -394,12 +395,12 @@ export function activate(renderer: ClientRenderer): void {
             shown.later(t);
           },
           onSave: () => {
-            draft.flush();
-            context.action("save");
+            draft.sent(() => context.action("save"));
           },
         },
         {
           label: labelOf(props.uri),
+          readOnly: context.reading,
           baseline: baselineOf(context, props.uri),
           state: context.state,
           extensions: [

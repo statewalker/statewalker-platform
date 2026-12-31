@@ -95,6 +95,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 - `edit` makes one such change (`do`: `title`, `describe`, `add`, `remove`, `move`, `sources` or `when`) and leaves every other line of the file as it is; an agent names the topic by the `at` that `status` gives it. A topic whose line changed since is refused rather than guessed.
 - **In the explorer**: where each page stands (planned, writing, out of date, nothing found, failed) and, in the context menus, Write a Site from This Folder…, Read as a Website, Write the Site, Edit the Contents, Write This Page Again, Rewrite with a Remark…, Measure What It Uses of Its Files…, Add the Facts Left Out (on the report) and Stop Writing.
 - **When a source changes**, the pages of the sites written here are brought up to date by a job of the runtime's own once the files rest (setting `quiet`), at most `limit` pages at a time. A page a person edited is then only marked. With no model answering (its key is held by a page of the owner's), nothing starts until the next change or Write.
+- **New Site** takes documents of any storage. A mistake keeps the dialog open, with what was given.
 
 ## Requires
 
@@ -147,5 +148,5 @@ They run in the Node host. `pnpm test`.
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.charts`](../org.statewalker.charts), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.peershare`](../org.statewalker.peershare), [`org.statewalker.preview`](../org.statewalker.preview), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.summaries`](../org.statewalker.summaries), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.summaries`](../org.statewalker.summaries), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

@@ -74,5 +74,5 @@ Every chart names its source under it.
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-tests`](../org.statewalker.build-tests), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.preview`](../org.statewalker.preview), [`system.files`](../system.files), [`system.help`](../system.help), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

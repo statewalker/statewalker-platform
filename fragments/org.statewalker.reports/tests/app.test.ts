@@ -455,3 +455,33 @@ test("an agent makes a report; one held to some files, from those alone and wher
   // it may not write into the reports' folder
   expect(await as(withinFiles(agent, [file, "notes/papers"]), "quiz")).toBeUndefined();
 }, 60_000);
+
+test("one that failed stays on the list with its reason, until tried again or removed", async () => {
+  const { c, collection, app, ended } = await start();
+  const failing = async () => {
+    // the model's answer is no report
+    model.report = () => ({ quiz: "?" });
+    const { job } = await c.makeReport({ collection, recipe: "summary" });
+    expect((await ended(job)).status).toBe("errored");
+    return job;
+  };
+  const first = await failing();
+  const listed = await c.listReports({});
+  expect(listed).toMatchObject({ reports: [], making: [] });
+  expect(listed.failed).toEqual([
+    { job: first, title: "Summary: House", error: expect.stringMatching(/\S/) },
+  ]);
+  // each sees their own
+  await app.call("share", "carol", "read");
+  expect((await app.runAs("carol", api.ListReports, {})).failed).toEqual([]);
+
+  reset();
+  const { job, uri } = await c.retryReport({ job: first });
+  expect((await ended(job)).status).toBe("complete");
+  expect(await c.listReports({})).toMatchObject({ failed: [], making: [], reports: [{ uri }] });
+  await expect(c.retryReport({ job: first })).rejects.toMatchObject({ code: "not-failed" });
+
+  const second = await failing();
+  await c.forgetReport({ job: second });
+  expect((await c.listReports({})).failed).toEqual([]);
+}, 90_000);

@@ -62,7 +62,7 @@ test("no homeserver answers: the view says so, names the command, and Retry runs
   setProbe(async () => false);
   const { props, run } = clientWith(model());
   render(<MatrixPanel {...props} />);
-  await screen.findByText(/No Matrix homeserver answers at http:\/\/127\.0\.0\.1:8008\./);
+  await screen.findByText(/No Matrix server answers at http:\/\/127\.0\.0\.1:8008\./);
   expect(
     screen.getByText(/Start it with pnpm matrix node in cellb\.dev's apps\/matrix/),
   ).toBeTruthy();
@@ -79,5 +79,28 @@ test("no homeserver set: nothing is asked, the client is framed on its own origi
   const frame = (await screen.findByTitle("Matrix")) as HTMLIFrameElement;
   expect(frame.src).toBe("http://localhost:5173/__cellb/client.html");
   expect(probe).not.toHaveBeenCalled();
-  expect(screen.getByText(/the browser installation; keep its host tab open/)).toBeTruthy();
+  expect(screen.getByText(/the client uses its own/)).toBeTruthy();
+});
+
+test("no address given: it says what Matrix is and opens the settings (#957)", () => {
+  const { props, run } = clientWith({
+    labels: {},
+    client: "",
+    homeserver: "",
+    frame: "",
+    checks: 0,
+  });
+  render(<MatrixPanel {...props} />);
+  expect(screen.getByText(/open network for chats between people/)).toBeTruthy();
+  expect(screen.queryByText("Retry")).toBeNull();
+  fireEvent.click(screen.getByText("Open the settings"));
+  expect(run).toHaveBeenCalledWith("matrix", { name: "settings", context: {} });
+});
+
+test("someone's own server does not answer: no word of how a developer starts one", async () => {
+  setProbe(async () => false);
+  const { props } = clientWith(model("https://matrix.example.com"));
+  render(<MatrixPanel {...props} />);
+  await screen.findByText(/ask whoever runs it whether it is on/);
+  expect(screen.queryByText(/pnpm/)).toBeNull();
 });
