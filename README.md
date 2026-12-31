@@ -16,7 +16,7 @@ Only `core.ui.view-shadcn` and `core.shell.browser` render UI or depend on React
 
 ## The platform's modules
 
-[docs/modules.md](docs/modules.md) explains each module: what it means, what it provides and requires, its entry points, and who uses it (read from the imports). The map below lists them.
+[docs/modules.md](docs/modules.md) explains each module: what it means, what it provides and requires, its entry points, and who uses it (read from the imports). The map below lists them. [docs/use-cases.md](docs/use-cases.md) says what people come to do in the applications, to validate them.
 
 <!-- repo-map:begin (node scripts/repo-map.mjs) -->
 **The core** (what every application needs and no fragment can provide):
