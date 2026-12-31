@@ -126,6 +126,10 @@ async function nameFor(
   title: string,
   value: string,
   taken: (name: string) => Promise<boolean>,
+  /** A new file's: the name typed, with the ending it gets when it has none. */
+  complete?: (name: string) => string,
+  /** What to say, once, about a name that can be meant but seldom is. */
+  doubt?: (name: string) => Promise<string | undefined>,
 ): Promise<string | undefined> {
   if (given !== undefined) {
     const name = given.trim();
@@ -134,6 +138,7 @@ async function nameFor(
   }
   let typed = value;
   let problem: string | undefined;
+  let doubted: string | undefined;
   for (;;) {
     const answer = await ask(ctx, {
       title,
@@ -145,6 +150,14 @@ async function nameFor(
           value: typed,
           // typing keeps the extension
           select: "stem",
+          ...(complete
+            ? {
+                help: await ctx.t(
+                  "newFile.ending",
+                  "Without an ending, it is a page (.md). For another file, type its ending: data.csv.",
+                ),
+              }
+            : {}),
         },
       ],
       choices: [
@@ -154,15 +167,28 @@ async function nameFor(
     });
     if (answer.choice !== "ok") return undefined;
     typed = String(answer.values.name ?? "").trim();
+    if (complete && isName(typed)) typed = complete(typed);
     if (!isName(typed))
       problem = await ctx.t("name.unusable", 'A name can\'t be empty, "." or "..", or have a "/".');
     else if (await taken(typed))
       problem = await ctx.t("name.taken", '"{name}" exists here already. Choose another name.', {
         name: typed,
       });
-    else return typed;
+    else {
+      problem = typed === doubted ? undefined : await doubt?.(typed);
+      if (!problem) return typed;
+      doubted = typed;
+    }
   }
 }
+
+/** Files known by a name without an ending. */
+const BARE = /^(\.|(makefile|dockerfile|license|caddyfile)$)/i;
+
+/** The name of a new file: a page (.md), unless it has an ending of its own. "St. Moritz" and
+ * "Plan 1.2" have none. */
+export const newFileName = (name: string) =>
+  BARE.test(name) || /\.(?!\d+$)[a-z0-9]+$/i.test(name) ? name : `${name}.md`;
 
 /** Whether `folder` has an entry of that name. */
 const takenIn = (ctx: Ctx, folder: string) => async (name: string) => {
@@ -425,7 +451,14 @@ export const operations = () => [
     refusing(NewFile, async (ctx, { uri, name }) => {
       const folder = await folderOf(ctx, uri);
       const title = await ctx.t("newFile.title", "New File");
-      const picked = await nameFor(ctx, name, title, "untitled.md", takenIn(ctx, folder));
+      const picked = await nameFor(
+        ctx,
+        name,
+        title,
+        await ctx.t("newFile.untitled", "Untitled"),
+        takenIn(ctx, folder),
+        newFileName,
+      );
       if (!picked) return cancelled;
       const at = locate(ctx, childUri(folder, picked));
       if (await at.files.exists(at.path)) return fail(NewFile, "exists", { uri: at.uri });
@@ -466,6 +499,17 @@ export const operations = () => [
         title,
         from.name,
         async (other) => other !== from.name && (await takenIn(ctx, parentUri(from.uri))(other)),
+        undefined,
+        async (other) => {
+          const ending = extOf(from.uri);
+          if (!ending || extOf(childUri("resource://a", other)) || (await kindOf(from)) !== "file")
+            return undefined;
+          return ctx.t(
+            "rename.ending",
+            'Without its ending "{ending}", this file opens as plain text. Choose OK again to rename it so.',
+            { ending },
+          );
+        },
       );
       if (!picked) return cancelled;
       if (picked === from.name) return { uri: from.uri };

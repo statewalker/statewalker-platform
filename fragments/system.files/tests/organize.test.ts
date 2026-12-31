@@ -105,11 +105,41 @@ test("a name that can't be used is asked again: the reason, and what was typed",
   expect(third.problem).toContain("b.md");
   expect(await renamed).toEqual({ uri: "resource://notes/c.md" });
 
+  // the ending lost is said once
+  const bare = run(Rename, { uri: "resource://notes/c.md" });
+  await answer("ok", { name: "c" });
+  expect((await answer("cancel")).problem).toContain('".md"');
+  expect(await bare).toEqual({ cancelled: true });
+
   const made = run(NewFile, { uri: "resource://notes" });
   await answer("ok", { name: "c.md" });
   expect((await answer("cancel")).problem).toContain("c.md");
   expect(await made).toEqual({ cancelled: true });
   expect(await names("resource://notes")).toEqual(["b.md", "c.md"]);
+});
+
+test("a new file is a page, unless the name typed has an ending of its own", async () => {
+  const { run, answer, names } = await runtime();
+  await run(WriteFile, { uri: "resource://notes/Plan.md", text: "" });
+  const page = run(NewFile, { uri: "resource://notes" });
+  const asked = await answer("ok", { name: "Plan" });
+  expect(asked.inputs[0].value).toBe("Untitled");
+  expect(asked.inputs[0].help).toContain(".md");
+  // refused by the name it would have
+  expect((await answer("ok", { name: "Moving in" })).problem).toContain("Plan.md");
+  expect(await page).toEqual({ uri: "resource://notes/Moving in.md" });
+  for (const [typed, name] of [
+    ["average.ts", "average.ts"],
+    ["Makefile", "Makefile"],
+    [".gitignore", ".gitignore"],
+    ["St. Moritz", "St. Moritz.md"],
+    ["Plan 1.2", "Plan 1.2.md"],
+  ] as const) {
+    const made = run(NewFile, { uri: "resource://notes" });
+    await answer("ok", { name: typed });
+    await made;
+    expect(await names("resource://notes")).toContain(name);
+  }
 });
 
 test("a delete says what goes in plain words, with what a folder holds", async () => {
