@@ -67,6 +67,7 @@ test("its menu items and key", () => {
       "messages-square",
       undefined,
     ],
+    ["view", "Changes to Review", api.ShowReviews.id, "assistant", "shield-check", undefined],
     ["view", "Chats", api.ShowSessions.id, "assistant", "messages-square", undefined],
   ]);
 });
@@ -102,5 +103,6 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "events",
     "adopt",
     "append",
+    "turned",
   ]);
 });

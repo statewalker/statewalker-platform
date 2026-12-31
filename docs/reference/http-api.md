@@ -132,6 +132,19 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV`, in a development build |
 | `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |
 
+## Public addresses
+
+What a fragment opens to people who have no account here, such as a [deployment](../../fragments/org.statewalker.deploy/README.md), has a host name of its own: `https://<name>.sites.example.org`. The host's `PUBLIC_ORIGIN` says which names these are, with `{name}` in the place of the first part.
+
+- **Nothing of the platform answers there.** Every path is the site's, those of this page included, and a session token is worth nothing there. The site's own cookies and `Authorization` reach it unchanged, and a cookie it sets is kept to its own host name.
+- **An address stays.** It is kept over releases and restarts. A name belongs to the runtime that took it until that runtime is erased, so nobody else gets it. A runtime has at most 100.
+- **Limits.** A request's body has at most 10 MB (413 above it), and there are no WebSockets (426).
+- **A failure** says nothing of its reason. The host's log has it.
+
+To have them, a host needs three things: a wildcard DNS record and a wildcard certificate for those names, `PUBLIC_ORIGIN`, and the binding `ADDRESSES` in the application's Worker. Take a domain apart from the workbench's: the sites on one domain are neighbours, and a script in one may set a cookie for all of that domain. On your own computer, `http://{name}.sites.localhost:8080` works with no set-up. An application that runs in a tab has none.
+
+In a fragment: `PublicAddresses` (`url`, `take`, `free`) of core.sdk gives an address, and `provide(Visited, …)` answers there. The fragment checks who may open what.
+
 ## MCP
 
 `POST mcp` speaks [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28). The commands exposed to `"mcp"` are its tools.

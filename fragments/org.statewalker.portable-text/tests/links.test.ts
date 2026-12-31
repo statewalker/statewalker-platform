@@ -113,6 +113,20 @@ test("a note someone made meanwhile is opened, not written over", async () => {
   expect(run).toHaveBeenLastCalledWith("system.files/open", { uri: place.uri });
 });
 
+test("a link opens a file at the heading or the lines it names", async () => {
+  const run = vi.fn(async () => ({ projects: [{ uri: "resource://home/", paths: [] }] }));
+  const open = vi.fn(async () => undefined);
+  const context = { run, open } as unknown as InstanceContext;
+  const links = new Links(context, "resource://home/a.md", false, () => []);
+  for (const href of ["a.ts#L4-L9", "a.ts#L4", "b.md#costs", "b.md"]) await links.follow(href);
+  expect(open.mock.calls).toEqual([
+    ["resource://home/a.ts", { newTab: false, place: { startLine: 4, endLine: 9 } }],
+    ["resource://home/a.ts", { newTab: false, place: { startLine: 4 } }],
+    ["resource://home/b.md", { newTab: false, place: { section: "costs" } }],
+    ["resource://home/b.md", { newTab: false }],
+  ]);
+});
+
 test("the ids of headings are GitHub's", () => {
   expect(slugsOf(["Costs, in €", "Été à Paris", "a_b-c", "Costs, in €"])).toEqual([
     "costs-in-",

@@ -19,7 +19,7 @@
 
 export const METHODS = {
   runtime: {
-    edge: ["entry", "admit", "recordInvite", "inviteOf", "answerInvite"],
+    edge: ["entry", "admit", "visit", "recordInvite", "inviteOf", "answerInvite"],
     public: [
       "run",
       "attach",
@@ -108,6 +108,12 @@ export const METHODS = {
     edge: [],
     public: [],
     internal: ["put", "list", "get", "client", "latest", "remove", "use", "release"],
+    debug: [],
+  },
+  addresses: {
+    edge: ["target"],
+    public: [],
+    internal: ["take", "free", "leave"],
     debug: [],
   },
   profile: {

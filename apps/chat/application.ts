@@ -10,6 +10,7 @@ import { ID as BUILD } from "@statewalker/fragment.build/api";
 import { ID as CHARTS } from "@statewalker/fragment.charts/api";
 import { ID as CHAT, SESSIONS_TYPE, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COLLECTIONS } from "@statewalker/fragment.collections/api";
+import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
@@ -51,6 +52,8 @@ export const chatApp: Application = {
     WEB_PAGES,
     // a table of a file as a chart, in a page or an answer
     CHARTS,
+    // a file an agent wants to change, beside the file as it is
+    COMPARE,
     // the text of scanned pages and pictures, for the search
     OCR,
     AGENTS,

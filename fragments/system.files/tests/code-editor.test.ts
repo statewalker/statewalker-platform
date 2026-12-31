@@ -15,6 +15,7 @@ test("a file's language: its extension wins, then its type, then plain text", ()
     name: "TypeScript",
   });
   expect(languageOf("resource://x/data", "application/json; charset=utf-8").id).toBe("json");
+  expect(languageOf("resource://x/report.sql")).toEqual({ id: "sql", name: "SQL" });
   expect(languageOf("resource://x/README").id).toBe("plaintext");
 });
 

@@ -1,3 +1,4 @@
+export * from "./addresses.js";
 export * from "./archive-store.js";
 export * from "./env.js";
 

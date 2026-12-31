@@ -33,19 +33,32 @@ const builtin = (id: number): Format | undefined => {
   return id === 9 || id === 10 ? "percent" : undefined;
 };
 
-/** The format of each cell style, by its index. */
-function formats(archive: Archive): (Format | undefined)[] {
-  const codes = new Map<number, Format | undefined>();
-  const found: (Format | undefined)[] = [];
+export interface CellStyle {
+  format: Format | undefined;
+  /** What is typed in such a cell stays text. */
+  text: boolean;
+  /** It says nothing of how a number is shown. */
+  plain: boolean;
+}
+
+/** What each cell style says of a cell's value, by its index. */
+export function cellStyles(archive: Archive): CellStyle[] {
+  const codes = new Map<number, string>();
+  const found: CellStyle[] = [];
   let cells = false;
   for (const { local, tag, opens, closes } of tagsOf(archive, "xl/styles.xml")) {
     if (local === "cellXfs") cells = !closes;
     else if (!opens) continue;
     else if (local === "numFmt")
-      codes.set(Number(attribute(tag, "numFmtId")), formatOf(attribute(tag, "formatCode") ?? ""));
+      codes.set(Number(attribute(tag, "numFmtId")), attribute(tag, "formatCode") ?? "");
     else if (local === "xf" && cells) {
       const id = Number(attribute(tag, "numFmtId") ?? 0);
-      found.push(codes.has(id) ? codes.get(id) : builtin(id));
+      const code = codes.get(id);
+      found.push({
+        format: code === undefined ? builtin(id) : formatOf(code),
+        text: id === 49 || code === "@",
+        plain: id === 0 || /^general$/i.test(code ?? ""),
+      });
     }
   }
   return found;
@@ -54,7 +67,7 @@ function formats(archive: Archive): (Format | undefined)[] {
 const DAY = 86_400_000;
 
 /** A number as its format shows it. */
-function shown(value: string, format: Format | undefined, from1904: boolean): string {
+export function shown(value: string, format: Format | undefined, from1904: boolean): string {
   const n = Number(value);
   if (!format || !value || !Number.isFinite(n)) return value;
   if (format === "elapsed") {
@@ -75,7 +88,7 @@ function shown(value: string, format: Format | undefined, from1904: boolean): st
 }
 
 /** The strings the cells share, by their index: they count where a cell shows them. A run's reading aid (`rPh`) is no text of it. */
-function sharedStrings({ archive }: Source): string[] {
+export function sharedStrings({ archive }: Pick<Source, "archive">): string[] {
   const strings: string[] = [];
   let now = "";
   let aid = false;
@@ -101,7 +114,7 @@ function columnOf(name: string | undefined): number | undefined {
 export function excel(source: Source): ContentDocument | undefined {
   const { archive, budget } = source;
   const shared = sharedStrings(source);
-  const styles = formats(archive);
+  const styles = cellStyles(archive);
   const paths = targets(archive, "xl/workbook.xml");
   const listed: { name: string; part: string }[] = [];
   let from1904 = false;
@@ -144,7 +157,7 @@ export function excel(source: Source): ContentDocument | undefined {
         if (opens) {
           column = columnOf(attribute(tag, "r")) ?? column + 1;
           type = attribute(tag, "t");
-          style = styles[Number(attribute(tag, "s") ?? -1)];
+          style = styles[Number(attribute(tag, "s") ?? -1)]?.format;
         }
         if (closes) {
           let text = value;

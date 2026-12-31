@@ -48,6 +48,9 @@ catalogs:
     '@codemirror/lang-markdown':
       specifier: ^6.5.2
       version: 6.5.2
+    '@codemirror/lang-sql':
+      specifier: ^6.10.0
+      version: 6.10.0
     '@codemirror/language':
       specifier: ^6.13.1
       version: 6.13.1
@@ -69,6 +72,9 @@ catalogs:
     '@codemirror/view':
       specifier: ^6.43.15
       version: 6.43.15
+    '@duckdb/duckdb-wasm':
+      specifier: 1.33.1-dev119.0
+      version: 1.33.1-dev119.0
     '@earendil-works/pi-ai':
       specifier: ~1.4.0
       version: 1.4.0
@@ -132,6 +138,18 @@ catalogs:
     '@flue/runtime':
       specifier: 2.3.0
       version: 2.3.0
+    '@fontsource-variable/geist':
+      specifier: ^6.0.2
+      version: 6.0.2
+    '@fontsource-variable/google-sans-flex':
+      specifier: ^6.0.2
+      version: 6.0.2
+    '@fontsource-variable/inter':
+      specifier: ^6.0.2
+      version: 6.0.2
+    '@fontsource-variable/source-serif-4':
+      specifier: ^6.0.3
+      version: 6.0.3
     '@jridgewell/sourcemap-codec':
       specifier: ^1.6.0
       version: 1.6.0
@@ -189,6 +207,9 @@ catalogs:
     '@portabletext/markdown':
       specifier: ^2.9.7
       version: 2.9.7
+    '@portabletext/plugin-markdown-shortcuts':
+      specifier: ^9.0.35
+      version: 9.0.35
     '@portabletext/plugin-table':
       specifier: ^2.0.31
       version: 2.0.31
@@ -223,8 +244,8 @@ catalogs:
       specifier: ^0.6.0
       version: 0.6.0
     '@statewalker/ai-host-do':
-      specifier: ^0.9.0
-      version: 0.9.0
+      specifier: ^0.10.0
+      version: 0.10.0
     '@statewalker/db-sqlite-do':
       specifier: ^0.1.4
       version: 0.1.4
@@ -339,6 +360,9 @@ catalogs:
     '@statewalker/webrun-modules':
       specifier: ^0.5.2
       version: 0.5.2
+    '@statewalker/webrun-tailwind':
+      specifier: ^0.5.2
+      version: 0.5.2
     '@statewalker/webrun-views':
       specifier: ^0.4.0
       version: 0.4.0
@@ -378,6 +402,9 @@ catalogs:
     ajv:
       specifier: ^8.20.0
       version: 8.20.0
+    axe-core:
+      specifier: ^4.14.1
+      version: 4.14.1
     class-variance-authority:
       specifier: ^0.7.1
       version: 0.7.1
@@ -417,6 +444,9 @@ catalogs:
     fflate:
       specifier: ^0.8.2
       version: 0.8.4
+    fzstd:
+      specifier: ^0.1.1
+      version: 0.1.1
     htl:
       specifier: ^1.0.0
       version: 1.0.0
@@ -748,6 +778,9 @@ importers:
       '@statewalker/fragment.collections':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.collections
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.compare
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image
@@ -854,6 +887,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      workerd:
+        specifier: 'catalog:'
+        version: 1.20261217.1
       wrangler:
         specifier: 'catalog:'
         version: 4.173.1(@types/node@24.19.5)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
@@ -932,6 +968,9 @@ importers:
       '@statewalker/fragment.peershare':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.peershare
+      '@statewalker/fragment.portable-text':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.portable-text
       '@statewalker/fragment.preview':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.preview
@@ -1400,6 +1439,9 @@ importers:
       '@statewalker/fragment.sites':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.sites
+      '@statewalker/fragment.sql-tables':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.sql-tables
       '@statewalker/fragment.summaries':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.summaries
@@ -1473,6 +1515,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.0)
+      axe-core:
+        specifier: 'catalog:'
+        version: 4.14.1
       esbuild-wasm:
         specifier: 'catalog:'
         version: 0.28.2
@@ -1836,6 +1881,9 @@ importers:
       '@statewalker/fragment.collections':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.collections
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.compare
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image
@@ -2085,18 +2133,27 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../org.statewalker.compare
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
     devDependencies:
       '@modelcontextprotocol/client':
         specifier: 'catalog:'
@@ -2107,6 +2164,12 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/webrun-files-composite':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -2513,7 +2576,13 @@ importers:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-modules':
+        specifier: 'catalog:'
+        version: 0.5.2
+      '@statewalker/webrun-tailwind':
         specifier: 'catalog:'
         version: 0.5.2
     devDependencies:
@@ -2533,9 +2602,6 @@ importers:
         specifier: catalog:platform
         version: 0.3.1
       '@statewalker/webrun-files-composite':
-        specifier: 'catalog:'
-        version: 0.12.1
-      '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
       '@statewalker/webrun-files-node':
@@ -3115,6 +3181,9 @@ importers:
       '@statewalker/fragment.build-bundle':
         specifier: workspace:^
         version: link:../org.statewalker.build-bundle
+      '@statewalker/fragment.build-modules':
+        specifier: workspace:^
+        version: link:../org.statewalker.build-modules
       '@statewalker/fragment.build-notebooks':
         specifier: workspace:^
         version: link:../org.statewalker.build-notebooks
@@ -4688,6 +4757,9 @@ importers:
 
   fragments/org.statewalker.portable-text:
     dependencies:
+      '@codemirror/autocomplete':
+        specifier: 'catalog:'
+        version: 6.20.4
       '@codemirror/commands':
         specifier: 'catalog:'
         version: 6.11.1
@@ -4715,6 +4787,9 @@ importers:
       '@portabletext/markdown':
         specifier: 'catalog:'
         version: 2.9.7
+      '@portabletext/plugin-markdown-shortcuts':
+        specifier: 'catalog:'
+        version: 9.0.35(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
       '@portabletext/plugin-table':
         specifier: 'catalog:'
         version: 2.0.31(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5333,6 +5408,9 @@ importers:
       '@statewalker/fragment.charts':
         specifier: workspace:^
         version: link:../org.statewalker.charts
+      '@statewalker/fragment.git':
+        specifier: workspace:^
+        version: link:../org.statewalker.git
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../org.statewalker.markdown
@@ -5403,6 +5481,124 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  fragments/org.statewalker.sql-tables:
+    dependencies:
+      '@codemirror/autocomplete':
+        specifier: 'catalog:'
+        version: 6.20.4
+      '@codemirror/lang-sql':
+        specifier: 'catalog:'
+        version: 6.10.0
+      '@codemirror/state':
+        specifier: 'catalog:'
+        version: 6.7.6
+      '@codemirror/view':
+        specifier: 'catalog:'
+        version: 6.43.15
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+      '@statewalker/core.shell.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.shell.browser
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+      '@statewalker/webrun-views-react':
+        specifier: 'catalog:'
+        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-virtual':
+        specifier: 'catalog:'
+        version: 3.15.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
+      fzstd:
+        specifier: 'catalog:'
+        version: 0.1.1
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+    devDependencies:
+      '@duckdb/duckdb-wasm':
+        specifier: 'catalog:'
+        version: 1.33.1-dev119.0
+      '@sqlite.org/sqlite-wasm':
+        specifier: 'catalog:'
+        version: 3.54.1-build1
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
+      '@statewalker/core.host.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.host.browser
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/core.host.workerd':
+        specifier: workspace:^
+        version: link:../../packages/core.host.workerd
+      '@statewalker/devkit.app.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app.node
+      '@statewalker/webrun-views':
+        specifier: 'catalog:'
+        version: 0.4.0
+      '@tailwindcss/cli':
+        specifier: 'catalog:'
+        version: 4.3.5
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      playwright-core:
+        specifier: 'catalog:'
+        version: 1.63.0
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.5.0
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      workerd:
+        specifier: 'catalog:'
+        version: 1.20261217.1
 
   fragments/org.statewalker.summaries:
     dependencies:
@@ -5678,6 +5874,9 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../org.statewalker.assistant
+      '@statewalker/fragment.collections':
+        specifier: workspace:^
+        version: link:../org.statewalker.collections
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
@@ -5801,7 +6000,7 @@ importers:
         version: 0.6.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/ai-host-do':
         specifier: 'catalog:'
-        version: 0.9.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+        version: 0.10.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -5957,6 +6156,9 @@ importers:
       '@codemirror/lang-markdown':
         specifier: 'catalog:'
         version: 6.5.2
+      '@codemirror/lang-sql':
+        specifier: 'catalog:'
+        version: 6.10.0
       '@codemirror/language':
         specifier: 'catalog:'
         version: 6.13.1
@@ -6718,6 +6920,18 @@ importers:
 
   packages/core.shell.browser:
     dependencies:
+      '@fontsource-variable/geist':
+        specifier: 'catalog:'
+        version: 6.0.2
+      '@fontsource-variable/google-sans-flex':
+        specifier: 'catalog:'
+        version: 6.0.2
+      '@fontsource-variable/inter':
+        specifier: 'catalog:'
+        version: 6.0.2
+      '@fontsource-variable/source-serif-4':
+        specifier: 'catalog:'
+        version: 6.0.3
       '@observablehq/plot':
         specifier: 'catalog:'
         version: 0.6.19
@@ -7389,6 +7603,9 @@ packages:
   '@codemirror/lang-markdown@6.5.2':
     resolution: {integrity: sha512-AwBOdkWYuA//WcM0xO5PfHPUcmz/O2i5o0Nsg1U69SII/loCJlFI1Romd9xp2HYb1kYJRGZotyqRghuHH5n8Kw==}
 
+  '@codemirror/lang-sql@6.10.0':
+    resolution: {integrity: sha512-6ayPkEd/yRw0XKBx5uAiToSgGECo/GY2NoJIHXIIQh1EVwLuKoU8BP/qK0qH5NLXAbtJRLuT73hx7P9X34iO4w==}
+
   '@codemirror/language@6.13.1':
     resolution: {integrity: sha512-zfvU2r3TyylQLMj/te+5CnQ0rSqZi8B1oTCBbQkagcLW4Xc6imab6qN+pEJhsuNOLaJqiRyBXp9UhWA1DhVvDw==}
 
@@ -7448,6 +7665,9 @@ packages:
   '@dnsquery/dns-packet@6.1.1':
     resolution: {integrity: sha512-WXTuFvL3G+74SchFAtz3FgIYVOe196ycvGsMgvSH/8Goptb1qpIQtIuM4SOK9G9lhMWYpHxnXyy544ZhluFOew==}
     engines: {node: '>=6'}
+
+  '@duckdb/duckdb-wasm@1.33.1-dev119.0':
+    resolution: {integrity: sha512-tdYXEDZhpPk4ZPIuM31XNp68J5TfK5txOLrbOMleoQv4IptVxRLF+B6vt4kyAIox65G6O5zi/jzxX5FSB8Fv+A==}
 
   '@earendil-works/pi-agent-core@1.10.0':
     resolution: {integrity: sha512-dxsOeeJIWmTJyWPFvQkfCZcQCLlmqcmRRNnxjzJ6RbgedqqPqs1XfxyXgKd1zllgk7oXAk54Iw6tFb+1F6GC5g==}
@@ -7866,11 +8086,23 @@ packages:
     resolution: {integrity: sha512-Sb3Dix9PArIzwr7lmAZCr2csU7OUMHsEhIqYKCiqgldyt33u23k59CNoD947MLXpBaWXAz6CEd/Xv1LLI0cHYg==}
     engines: {node: '>=22.19.0'}
 
+  '@fontsource-variable/geist@6.0.2':
+    resolution: {integrity: sha512-3yIXCMJPy8zaLUpfw8CryHR5iM+QsVJ56BkYwpU603p3d/9m8IigayEo14uWswYzgs13+pZ3Z22BHyWCj/AdXA==}
+
+  '@fontsource-variable/google-sans-flex@6.0.2':
+    resolution: {integrity: sha512-7LSDXejqIBOms0IwVZhBefUXEoXpZrgdgqi3w7YmxKdgJTso1KH7NQOsSvmJp+DbeSSA/3lIrsFeXZaQRzsKeA==}
+
   '@fontsource-variable/inter@5.3.2':
     resolution: {integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==}
 
+  '@fontsource-variable/inter@6.0.2':
+    resolution: {integrity: sha512-uAlj+iKhhJb1UCISBoaEvsUrZXHK/ku2MP63EB9jTkODXic6Huob0PSAkXhWLuGEN7Ug5lpjDtGF/T56ku3tNA==}
+
   '@fontsource-variable/source-serif-4@5.3.2':
     resolution: {integrity: sha512-Ln8jJcT7PsLnzDs2t3VdebJxi6VLGaRdHSpeuKq5rAj3i4hBLloJtC66t087eMi3SolETmmXKEh8XsmdmLopAg==}
+
+  '@fontsource-variable/source-serif-4@6.0.3':
+    resolution: {integrity: sha512-ZJvC+UPnoOwyH/4BUJwPMUK6n1/Ergkt/BrpLYbJnHw0pk7OAnKciGgje2mQ8jzyIvndylLT9szGLMS8XO+y9Q==}
 
   '@fontsource-variable/spline-sans-mono@5.3.1':
     resolution: {integrity: sha512-MvYfJVplqIhi70lM5+B5YX7iMrZ72l0273LDaNrx2m04wtK8sVQDH5GiF/HrjCNNtHzM1pwI4N005p5tVGu2KQ==}
@@ -8793,8 +9025,22 @@ packages:
     resolution: {integrity: sha512-Qlp/605kEv6RUiSrDHz0kCyzwOKqzM9QMa68ZR4d1zZ1TCRI82y1Xu3n1g8wupqpNCC0GvVp7+OlzvVZCnGXAw==}
     engines: {node: '>=22.12'}
 
+  '@portabletext/plugin-character-pair-decorator@9.1.0':
+    resolution: {integrity: sha512-Y+/4+8gvAzeaKvKEjHXp6QZ5GCMVfOvhEM8RLtGP6OP8x8noyCXVv4VuffOiQaEK8ClYcsNhUTvAy0xmB6kE9A==}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@portabletext/editor': ^8.3.0
+      react: ^19.2
+
   '@portabletext/plugin-input-rule@7.0.32':
     resolution: {integrity: sha512-VGTxG/7q7QD01ovL2OgFvwTG0FulRt+NjWeEY6YzOORKIGPhfJER/oMZny+NWtVBSNRspAYD2TFTH8Cm/YU0BA==}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@portabletext/editor': ^8.3.0
+      react: ^19.2
+
+  '@portabletext/plugin-markdown-shortcuts@9.0.35':
+    resolution: {integrity: sha512-6670KdjMjImzpJOPeXe1ET4pgBc5dv9FLvr5CJ6FoJ1MAf+EEfhlmnxEAxAUQuOE+XZVn0jqcZnDX7i1LMs1QA==}
     engines: {node: '>=22.12'}
     peerDependencies:
       '@portabletext/editor': ^8.3.0
@@ -10532,8 +10778,8 @@ packages:
     resolution: {integrity: sha512-vyVuHvuqr3xzGY6qCvrweW66D/NWVolMPd/f+qhK5azbSH/dLuupaDKfHVciNGarhUqmj4bNWay5gf05LZ6KDg==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/ai-host-do@0.9.0':
-    resolution: {integrity: sha512-U8XINVsqEnq5qdhJa4/GezoM22CCfNXYtwPmG/Cmmg3rbCwp48SaiHc9K5U2RU16MposD8W7yEsVWVdaZE17jg==}
+  '@statewalker/ai-host-do@0.10.0':
+    resolution: {integrity: sha512-w6CzuRisO5AsG1p9bwDN2ctlQohVQJdlBHd9C2KeL+g0bA6SuCumHcTiEfbklmGOtTQbNxVHej9vQBEOpn+W8w==}
     engines: {node: '>=22.13'}
 
   '@statewalker/ai-memory@0.3.0':
@@ -10900,6 +11146,9 @@ packages:
   '@statewalker/webrun-streams@0.7.0':
     resolution: {integrity: sha512-+EDRDhE5i41m1ZQmuY0jZDUxyaL7XxYOuTW8/B+tlKEZnf8p6r4VuobGS6m/Qidr+ElonXrDlAPRe21DoH9LBA==}
 
+  '@statewalker/webrun-tailwind@0.5.2':
+    resolution: {integrity: sha512-pddVk+Qv+vKaYTm1KzUFOuDTg5hb157t8DaHLcH0HdwMHShBqIBqIvAxSpLImUeic4AI4OA+Fx3Rf0tOq88vuA==}
+
   '@statewalker/webrun-views-react@0.6.0':
     resolution: {integrity: sha512-qmx2oQmhx2e+f4RHp92rVR09r4zdmcezy4iVQlcKxxRcYXyMBzHzi4S4Pqh7MQD8v5mH30q757BIsRmKIVb59w==}
     peerDependencies:
@@ -10912,6 +11161,9 @@ packages:
     resolution: {integrity: sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ==}
     peerDependencies:
       acorn: ^8.9.0
+
+  '@swc/helpers@0.5.24':
+    resolution: {integrity: sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==}
 
   '@tailwindcss/cli@4.3.5':
     resolution: {integrity: sha512-+evrrLZEgNPDXgdIxD6Zfc23WhSYZQeGwniO5u9M4zC92kbEtIjKd8l2QWeO7du8kl4gF8z7YArnUGHG4y2Jzg==}
@@ -11075,6 +11327,12 @@ packages:
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
 
+  '@types/command-line-args@5.2.3':
+    resolution: {integrity: sha512-uv0aG6R0Y8WHZLTamZwtfsDLVRnOa+n+n5rEvFWL5Na5gZ8V2Teab/duDPFzIIIhs9qizDpcavCusCLJZu62Kw==}
+
+  '@types/command-line-usage@5.0.4':
+    resolution: {integrity: sha512-BwR5KP3Es/CSht0xqBcUXS3qCAUVXwpRKsV2+arxeb65atasuXG9LykC9Ab10Cw3s2raH92ZqOeILaQbsB2ACg==}
+
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
 
@@ -11101,6 +11359,9 @@ packages:
 
   '@types/node@18.19.130':
     resolution: {integrity: sha512-GRaXQx6jGfL8sKfaIDD6OupbIHBr9jv7Jnaml9tB7l4v068PAOXqfcujMMo5PhbIs6ggR1XODELqahT2R8v0fg==}
+
+  '@types/node@20.19.43':
+    resolution: {integrity: sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA==}
 
   '@types/node@24.19.5':
     resolution: {integrity: sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==}
@@ -11500,6 +11761,10 @@ packages:
     resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
     engines: {node: '>=8'}
 
+  ansi-styles@4.3.0:
+    resolution: {integrity: sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==}
+    engines: {node: '>=8'}
+
   ansi-styles@5.2.0:
     resolution: {integrity: sha512-Cxwpt2SfTzTtXcfOlzGEee8O+c+MmUgGrNiBcXnuWxuFJHe6a5Hz7qwhwe5OgaSYI0IJvkLqWX1ASG+cJOkEiA==}
     engines: {node: '>=10'}
@@ -11513,6 +11778,10 @@ packages:
 
   anynum@1.0.1:
     resolution: {integrity: sha512-N6//FLET/tXYNM/F6ABca1oH6fWB+KlTt909Le28WMDBk8oaT4vY17DCrwg2MvmuqUKt3Ni4N5dGJ/EoBgcO6A==}
+
+  apache-arrow@17.0.0:
+    resolution: {integrity: sha512-X0p7auzdnGuhYMVKYINdQssS4EcKec9TCXyez/qtJt32DrIMGbzqiaMiQ0X6fQlQpw8Fl0Qygcv4dfRAr5Gu9Q==}
+    hasBin: true
 
   argparse@2.0.1:
     resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
@@ -11530,6 +11799,14 @@ packages:
   aria-query@5.3.1:
     resolution: {integrity: sha512-Z/ZeOgVl7bcSYZ/u/rh0fOpvEpq//LZmdbkXyc7syVzjPAhfOa9ebsdTSjEBDU4vs5nC98Kfduj1uFo0qyET3g==}
     engines: {node: '>= 0.4'}
+
+  array-back@3.1.0:
+    resolution: {integrity: sha512-TkuxA4UCOvxuDK6NZYXCalszEzj+TLszyASooky+i742l9TqsOdYCMJJupxRic61hwquNtppB3hgcuq9SVSH1Q==}
+    engines: {node: '>=6'}
+
+  array-back@6.2.3:
+    resolution: {integrity: sha512-SGDvmg6QTYiTxCBkYVmThcoa67uLl35pyzRHdpCGBOcqFy6BtwnphoFPk7LhJshD+Yk1Kt35WGWeZPTgwR4Fhw==}
+    engines: {node: '>=12.17'}
 
   asn1js@3.1.0:
     resolution: {integrity: sha512-HWYi1THkOqguCiO+vwj09ZkQFD2kKEsejYHAYCtX0D80WVdoDnvRc9IukXX/jeb0T9NRWJnRtqwdbHltnFjwXA==}
@@ -11555,6 +11832,10 @@ packages:
 
   aws4fetch@1.0.20:
     resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
@@ -11638,6 +11919,14 @@ packages:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
 
+  chalk-template@0.4.0:
+    resolution: {integrity: sha512-/ghrgmhfY8RaSdeo43hNXxpoHAtxdbskUHjPpfqUWGttFgycUhYPGx3YZBCnUCvOa7Doivn1IZec3DEGFoMgLg==}
+    engines: {node: '>=12'}
+
+  chalk@4.1.2:
+    resolution: {integrity: sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA==}
+    engines: {node: '>=10'}
+
   chalk@5.3.0:
     resolution: {integrity: sha512-dLitG79d+GV1Nb/VYcCDFivJeK1hiukt9QjRNVOsUtTy1rR1YJsmpGGTZ3qJos+uw7WmWF4wUwBd9jxjocFC2w==}
     engines: {node: ^12.17.0 || ^14.13 || >=16.0.0}
@@ -11667,12 +11956,27 @@ packages:
       react: ^18 || ^19 || ^19.0.0-rc
       react-dom: ^18 || ^19 || ^19.0.0-rc
 
+  color-convert@2.0.1:
+    resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
+    engines: {node: '>=7.0.0'}
+
+  color-name@1.1.4:
+    resolution: {integrity: sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==}
+
   combined-stream@1.0.8:
     resolution: {integrity: sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==}
     engines: {node: '>= 0.8'}
 
   comlink@4.4.2:
     resolution: {integrity: sha512-OxGdvBmJuNKSCMO4NTl1L47VRp6xn2wG4F/2hYzB6tiCb709otOxtEYCSvK80PtjODfXXZu8ds+Nw5kVCjqd2g==}
+
+  command-line-args@5.2.1:
+    resolution: {integrity: sha512-H4UfQhZyakIjC74I9d34fGYDwk3XpSr17QhEd0Q3I9Xq1CETHo4Hcuo87WyWHpAF1aSLjLRf5lD9ZGX2qStUvg==}
+    engines: {node: '>=4.0.0'}
+
+  command-line-usage@7.0.4:
+    resolution: {integrity: sha512-85UdvzTNx/+s5CkSgBm/0hzP80RFHAa7PsfeADE5ezZF3uHz3/Tqj9gIKGT9PTtpycc3Ua64T0oVulGfKxzfqg==}
+    engines: {node: '>=12.20.0'}
 
   commander@4.1.1:
     resolution: {integrity: sha512-NOKm8xhkzAjzFx8B2v5OAHT+u5pRQc2UCa2Vq9jYL/31o2wi9mxBA7LIFs3sV5VSC49z6pEhfbMULvShKj26WA==}
@@ -12180,6 +12484,13 @@ packages:
     resolution: {integrity: sha512-Ievi/yy8DS3ygGvT47PjSfdFoX+2isQueoYP1cntFW1JLYAuS4GD7NUPGg4zv2iZfV52uDyk5w5Z0TdpRS6Q1g==}
     engines: {node: '>=20'}
 
+  find-replace@3.0.0:
+    resolution: {integrity: sha512-6Tb2myMioCAgv5kfvP5/PkZZ/ntTpVK39fHY7WkWBgvbeE+VHd/tZuZ4mrC+bxh4cfOZeYKVPaJIZtZXV7GNCQ==}
+    engines: {node: '>=4.0.0'}
+
+  flatbuffers@24.12.23:
+    resolution: {integrity: sha512-dLVCAISd5mhls514keQzmEG6QHmUUsNuWsb4tFafIUwvvgDjXhtfAYSKOzt5SWOy+qByV5pbsDZ+Vb7HUOBEdA==}
+
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
     engines: {node: '>= 0.4'}
@@ -12209,6 +12520,9 @@ packages:
 
   function-bind@1.1.2:
     resolution: {integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==}
+
+  fzstd@0.1.1:
+    resolution: {integrity: sha512-dkuVSOKKwh3eas5VkJy1AW1vFpet8TA/fGmVA5krThl8YcOVE/8ZIoEA1+U1vEn5ckxxhLirSdY837azmbaNHA==}
 
   gaxios@7.3.1:
     resolution: {integrity: sha512-kB3rzJV7d9juLZh8/56QTXCwQfxyhdOMdyYk1HdQKFtF8TJTDTZQJtixWIwXdE9Jji91mC41DUNpjleo4L4eAQ==}
@@ -12263,6 +12577,10 @@ packages:
   guarded-fetch@0.2.0:
     resolution: {integrity: sha512-5TEji0gMKD9colS4Gs3zCGtabdc2T23AvDgejBIyY53F/pOz64mKLGSTHqnXjJo3wqTiX3X0gxzh6KyqLZwg9A==}
     engines: {node: '>=20.19'}
+
+  has-flag@4.0.0:
+    resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
+    engines: {node: '>=8'}
 
   has-property-descriptors@1.0.2:
     resolution: {integrity: sha512-55JNKuIW+vq4Ke1BjOTjM2YctQIvCT7GFzHwmfZPGo5wnrgkid0YQtnAleFSqumZm4az3n2BS+erby5ipJdgrg==}
@@ -12557,6 +12875,10 @@ packages:
   json-bigint@1.0.0:
     resolution: {integrity: sha512-SiPv/8VpZuWbvLSMtTDU8hEfrZWg/mH/nV/b4o0CYbSxu1UIQPLdwKOCIyLQX+VIPO5vrLX3i8qtqFyhdPSUSQ==}
 
+  json-bignum@0.0.3:
+    resolution: {integrity: sha512-2WHyXj3OfHSgNyuzDbSxI1w2jgw5gkWSWhS7Qg4bWXx1nLk3jnbwfUeS0PSba3IzpTUWdHxBieELUzXRjQB2zg==}
+    engines: {node: '>=0.8'}
+
   json-schema-to-ts@3.1.1:
     resolution: {integrity: sha512-+DWg8jCJG2TEnpy7kOm/7/AxaYoaRbjVB4LFZLySZlWn8exGs3A4OLJR966cVvU26N7X9TWxl+Jsw7dzAqKT6g==}
     engines: {node: '>=16'}
@@ -12702,6 +13024,9 @@ packages:
 
   lodash-es@4.18.1:
     resolution: {integrity: sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==}
+
+  lodash.camelcase@4.3.0:
+    resolution: {integrity: sha512-TwuEnCnxbc3rAvhf/LbG7tJUDzhqXyFnv3dtzLOPgCG/hODL7WFnsbwktkD7yUV0RrreP/l1PALq/YSg6VvjlA==}
 
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
@@ -13516,12 +13841,20 @@ packages:
     resolution: {integrity: sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g==}
     engines: {node: '>=18'}
 
+  supports-color@7.2.0:
+    resolution: {integrity: sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==}
+    engines: {node: '>=8'}
+
   svelte@5.60.0:
     resolution: {integrity: sha512-bDTfmx+ShVS/q+spRLZ5DEHGzdOivIMlWzapnDO/SonFmL5QhRPhs6E/RsnkIyjLYwFCctXlre0uFLFUQGoKmQ==}
     engines: {node: '>=18'}
 
   symbol-tree@3.2.4:
     resolution: {integrity: sha512-9QNk5KwDF+Bvz+PyObkmSYjI5ksVUYtjW7AU22r2NKcfLJcXp96hkDWU3+XndOsUb+AQ9QhfzfCT2O+CNWT5Tw==}
+
+  table-layout@4.1.1:
+    resolution: {integrity: sha512-iK5/YhZxq5GO5z8wb0bY1317uDF3Zjpha0QFFLA8/trAoiLbQD0HUbMesEaxyzUgDxi2QlcbM8IvqOlEjgoXBA==}
+    engines: {node: '>=12.17'}
 
   tailwind-merge@3.7.1:
     resolution: {integrity: sha512-v7y4BV4FUlO8exj/4M5UXKeoowDiuugVUg3tkMNIyOUCOHy5xp8+5aWQeXCtZ2491sUV1YPsVeM9EveZ6/xuZQ==}
@@ -13693,6 +14026,14 @@ packages:
     engines: {node: '>=16.20.0'}
     hasBin: true
 
+  typical@4.0.0:
+    resolution: {integrity: sha512-VAH4IvQ7BDFYglMd7BPRDfLgxZZX4O4TFcRDA6EN5X7erNJJq+McIEp8np9aVtxrCJ6qx4GTYVfOWNjcqwZgRw==}
+    engines: {node: '>=8'}
+
+  typical@7.3.0:
+    resolution: {integrity: sha512-ya4mg/30vm+DOWfBg4YK3j2WD6TWtRkCbasOJr40CseYENzCUby/7rIvXA99JGsQHeNxLbnXdyLLxKSv3tauFw==}
+    engines: {node: '>=12.17'}
+
   uc.micro@2.1.0:
     resolution: {integrity: sha512-ARDJmphmdvUk6Glw7y9DQ2bFkKBHwQHLi2lsaH6PPmz/Ka9sFOBsBluozhDltWmnv9u/cF6Rt87znRTPV+yp/A==}
 
@@ -13733,6 +14074,9 @@ packages:
 
   undici-types@5.26.5:
     resolution: {integrity: sha512-JlCMO+ehdEIKqlFxk6IfVoAUVmgz7cU7zD/h9XZ0qzeosSHmUJVOzSQvvYSYWXkFXC+IfLKSIffhv0sVZup6pA==}
+
+  undici-types@6.21.0:
+    resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
 
   undici-types@7.24.6:
     resolution: {integrity: sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==}
@@ -14039,6 +14383,10 @@ packages:
     resolution: {integrity: sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ==}
     engines: {node: '>=20.11'}
     hasBin: true
+
+  wordwrapjs@5.1.1:
+    resolution: {integrity: sha512-0yweIbkINJodk27gX9LBGMzyQdBDan3s/dEAiwBOj+Mf0PPyWL6/rikalkv8EeD0E8jm4o5RXEOrFTP3NXbhJg==}
+    engines: {node: '>=12.17'}
 
   worker-factory@7.0.50:
     resolution: {integrity: sha512-hhwc0G+sFwM4qBuhJIUBn2p1Jf8v/FwmLUANBf/Q+Lt2uI8mfIZQhXaZQACodQD4R7Zp6cn/6702bIvNn2puJQ==}
@@ -14773,6 +15121,15 @@ snapshots:
       '@lezer/common': 1.5.6
       '@lezer/markdown': 1.8.1
 
+  '@codemirror/lang-sql@6.10.0':
+    dependencies:
+      '@codemirror/autocomplete': 6.20.4
+      '@codemirror/language': 6.13.1
+      '@codemirror/state': 6.7.6
+      '@lezer/common': 1.5.6
+      '@lezer/highlight': 1.2.5
+      '@lezer/lr': 1.4.12
+
   '@codemirror/language@6.13.1':
     dependencies:
       '@codemirror/state': 6.7.6
@@ -14855,6 +15212,10 @@ snapshots:
     dependencies:
       '@leichtgewicht/ip-codec': 2.0.5
       utf8-codec: 1.0.0
+
+  '@duckdb/duckdb-wasm@1.33.1-dev119.0':
+    dependencies:
+      apache-arrow: 17.0.0
 
   '@earendil-works/pi-agent-core@1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
@@ -15268,9 +15629,17 @@ snapshots:
       - ws
       - zod
 
+  '@fontsource-variable/geist@6.0.2': {}
+
+  '@fontsource-variable/google-sans-flex@6.0.2': {}
+
   '@fontsource-variable/inter@5.3.2': {}
 
+  '@fontsource-variable/inter@6.0.2': {}
+
   '@fontsource-variable/source-serif-4@5.3.2': {}
+
+  '@fontsource-variable/source-serif-4@6.0.3': {}
 
   '@fontsource-variable/spline-sans-mono@5.3.1': {}
 
@@ -16351,12 +16720,29 @@ snapshots:
     dependencies:
       '@sanity/diff-match-patch': 3.2.1
 
+  '@portabletext/plugin-character-pair-decorator@9.1.0(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
+    dependencies:
+      '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
+      '@portabletext/plugin-input-rule': 7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@types/react'
+
   '@portabletext/plugin-input-rule@7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
     dependencies:
       '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
       '@xstate/react': 6.1.0(@types/react@19.3.0)(react@19.3.1)(xstate@5.33.5)
       react: 19.3.1
       xstate: 5.33.5
+    transitivePeerDependencies:
+      - '@types/react'
+
+  '@portabletext/plugin-markdown-shortcuts@9.0.35(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
+    dependencies:
+      '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
+      '@portabletext/plugin-character-pair-decorator': 9.1.0(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
+      '@portabletext/plugin-input-rule': 7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
+      react: 19.3.1
     transitivePeerDependencies:
       - '@types/react'
 
@@ -18158,7 +18544,7 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/ai-host-do@0.9.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-host-do@0.10.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@aws-sdk/client-s3': 3.1155.0
       '@statewalker/ai-access': 0.3.0
@@ -18925,6 +19311,12 @@ snapshots:
 
   '@statewalker/webrun-streams@0.7.0': {}
 
+  '@statewalker/webrun-tailwind@0.5.2':
+    dependencies:
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-modules': 0.5.2
+      tailwindcss: 4.3.5
+
   '@statewalker/webrun-views-react@0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@a2ui/web_core': 0.18.0
@@ -18947,6 +19339,8 @@ snapshots:
   '@sveltejs/acorn-typescript@1.0.13(acorn@8.19.2)':
     dependencies:
       acorn: 8.19.2
+
+  '@swc/helpers@0.5.24': {}
 
   '@tailwindcss/cli@4.3.5':
     dependencies:
@@ -19086,6 +19480,10 @@ snapshots:
       '@types/deep-eql': 4.0.2
       assertion-error: 2.0.1
 
+  '@types/command-line-args@5.2.3': {}
+
+  '@types/command-line-usage@5.0.4': {}
+
   '@types/deep-eql@4.0.2': {}
 
   '@types/estree@1.0.11': {}
@@ -19113,6 +19511,10 @@ snapshots:
   '@types/node@18.19.130':
     dependencies:
       undici-types: 5.26.5
+
+  '@types/node@20.19.43':
+    dependencies:
+      undici-types: 6.21.0
 
   '@types/node@24.19.5':
     dependencies:
@@ -19408,6 +19810,10 @@ snapshots:
 
   ansi-regex@5.0.1: {}
 
+  ansi-styles@4.3.0:
+    dependencies:
+      color-convert: 2.0.1
+
   ansi-styles@5.2.0: {}
 
   any-promise@1.3.0: {}
@@ -19415,6 +19821,18 @@ snapshots:
   any-signal@4.2.0: {}
 
   anynum@1.0.1: {}
+
+  apache-arrow@17.0.0:
+    dependencies:
+      '@swc/helpers': 0.5.24
+      '@types/command-line-args': 5.2.3
+      '@types/command-line-usage': 5.0.4
+      '@types/node': 20.19.43
+      command-line-args: 5.2.1
+      command-line-usage: 7.0.4
+      flatbuffers: 24.12.23
+      json-bignum: 0.0.3
+      tslib: 2.9.1
 
   argparse@2.0.1: {}
 
@@ -19429,6 +19847,10 @@ snapshots:
       dequal: 2.0.3
 
   aria-query@5.3.1: {}
+
+  array-back@3.1.0: {}
+
+  array-back@6.2.3: {}
 
   asn1js@3.1.0:
     dependencies:
@@ -19457,6 +19879,8 @@ snapshots:
       possible-typed-array-names: 1.1.0
 
   aws4fetch@1.0.20: {}
+
+  axe-core@4.14.1: {}
 
   axobject-query@4.1.0: {}
 
@@ -19538,6 +19962,15 @@ snapshots:
 
   chai@6.3.0: {}
 
+  chalk-template@0.4.0:
+    dependencies:
+      chalk: 4.1.2
+
+  chalk@4.1.2:
+    dependencies:
+      ansi-styles: 4.3.0
+      supports-color: 7.2.0
+
   chalk@5.3.0: {}
 
   chownr@1.1.4:
@@ -19577,11 +20010,31 @@ snapshots:
       - '@types/react'
       - '@types/react-dom'
 
+  color-convert@2.0.1:
+    dependencies:
+      color-name: 1.1.4
+
+  color-name@1.1.4: {}
+
   combined-stream@1.0.8:
     dependencies:
       delayed-stream: 1.0.0
 
   comlink@4.4.2: {}
+
+  command-line-args@5.2.1:
+    dependencies:
+      array-back: 3.1.0
+      find-replace: 3.0.0
+      lodash.camelcase: 4.3.0
+      typical: 4.0.0
+
+  command-line-usage@7.0.4:
+    dependencies:
+      array-back: 6.2.3
+      chalk-template: 0.4.0
+      table-layout: 4.1.1
+      typical: 7.3.0
 
   commander@4.1.1: {}
 
@@ -20108,6 +20561,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  find-replace@3.0.0:
+    dependencies:
+      array-back: 3.1.0
+
+  flatbuffers@24.12.23: {}
+
   for-each@0.3.5:
     dependencies:
       is-callable: 1.2.7
@@ -20138,6 +20597,8 @@ snapshots:
     optional: true
 
   function-bind@1.1.2: {}
+
+  fzstd@0.1.1: {}
 
   gaxios@7.3.1:
     dependencies:
@@ -20210,6 +20671,8 @@ snapshots:
     dependencies:
       ipaddr.js: 2.2.0
       undici: 7.30.1
+
+  has-flag@4.0.0: {}
 
   has-property-descriptors@1.0.2:
     dependencies:
@@ -20561,6 +21024,8 @@ snapshots:
     dependencies:
       bignumber.js: 9.3.1
 
+  json-bignum@0.0.3: {}
+
   json-schema-to-ts@3.1.1:
     dependencies:
       '@babel/runtime': 7.29.20
@@ -20734,6 +21199,8 @@ snapshots:
   locate-character@3.0.0: {}
 
   lodash-es@4.18.1: {}
+
+  lodash.camelcase@4.3.0: {}
 
   long@5.3.2: {}
 
@@ -21706,6 +22173,10 @@ snapshots:
 
   supports-color@10.2.2: {}
 
+  supports-color@7.2.0:
+    dependencies:
+      has-flag: 4.0.0
+
   svelte@5.60.0:
     dependencies:
       '@jridgewell/remapping': 2.3.5
@@ -21727,6 +22198,11 @@ snapshots:
       - '@typescript-eslint/types'
 
   symbol-tree@3.2.4: {}
+
+  table-layout@4.1.1:
+    dependencies:
+      array-back: 6.2.3
+      wordwrapjs: 5.1.1
 
   tailwind-merge@3.7.1: {}
 
@@ -21907,6 +22383,10 @@ snapshots:
       '@typescript/typescript-win32-arm64': 7.0.2
       '@typescript/typescript-win32-x64': 7.0.2
 
+  typical@4.0.0: {}
+
+  typical@7.3.0: {}
+
   uc.micro@2.1.0: {}
 
   uc.micro@3.0.0: {}
@@ -21951,6 +22431,8 @@ snapshots:
       quansync: 1.0.0
 
   undici-types@5.26.5: {}
+
+  undici-types@6.21.0: {}
 
   undici-types@7.24.6: {}
 
@@ -22222,6 +22704,8 @@ snapshots:
       isexe: 2.0.0
 
   why-is-node-running@3.2.1: {}
+
+  wordwrapjs@5.1.1: {}
 
   worker-factory@7.0.50:
     dependencies:

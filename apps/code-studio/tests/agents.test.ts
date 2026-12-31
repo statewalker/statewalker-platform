@@ -20,13 +20,12 @@ import {
   AnswerApproval,
   Approvals,
   ChooseCommands,
+  ReadSkill,
   Send,
+  UndoRun,
 } from "@statewalker/fragment.assistant/api";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
-import {
-  ID as NOTEBOOKS,
-  ReadGuide as ReadNotebooksGuide,
-} from "@statewalker/fragment.build-notebooks/api";
+import { ID as NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api";
 import { Deploy, ListDeployments } from "@statewalker/fragment.deploy/api";
 import { Check } from "@statewalker/fragment.developer/api";
 import { Commit, Init, ListCheckpoints, Log } from "@statewalker/fragment.git/api";
@@ -36,7 +35,6 @@ import {
   ListRuns,
   ListScripts,
   QueryData,
-  ReadGuide,
   RunScript,
   ID as SCRIPTS,
   SetGrant,
@@ -108,12 +106,15 @@ beforeAll(async () => {
     if (response.body) for await (const c of response.body) res.write(c);
     res.end();
   });
+  // an idle connection is kept: closed after 5 seconds, it may go just as a host asks on it again
+  server.keepAliveTimeout = 0;
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   endpoint = { server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
 });
 
 afterAll(() => {
   endpoint?.server.close();
+  endpoint?.server.closeAllConnections();
 });
 
 const tool = (id: string) => id.replace(/[^A-Za-z0-9_-]+/g, "_");
@@ -180,8 +181,16 @@ test.each(HOSTS)(
       expect(written.at(-1)).toMatch(/^agent: RESULT: /);
       expect((await run(ReadFile, { uri: GREET })).text).toBe(agentText);
       const { checkpoints } = await run(ListCheckpoints, { project: MOUNT });
-      expect(checkpoints).toHaveLength(before + 1);
-      expect(checkpoints[0].message).toMatch(/Before an agent run/);
+      expect(checkpoints).toHaveLength(before + 2);
+      expect(checkpoints[0].message).toMatch(/After an agent run/);
+      expect(checkpoints[1].message).toMatch(/Before an agent run/);
+      // the turn says what it changed, to undo, and to undo that
+      const { by, mark, files } = events.at(-1).changes;
+      expect(files).toEqual([GREET]);
+      const { undone } = await run(UndoRun, { by, mark });
+      expect((await run(ReadFile, { uri: GREET })).text).toBe(FILES["src/greet.ts"]);
+      await run(UndoRun, { by, mark: undone.mark });
+      expect((await run(ReadFile, { uri: GREET })).text).toBe(agentText);
       // shown as the command it ran
       expect(events.find((e: Json) => e.tool?.command)?.tool.command).toBe(WriteFile.id);
 
@@ -253,12 +262,12 @@ test.each(HOSTS)(
       const TOOLS = "resource://notes/tools";
       const ran = { project: "tools", file: "greet.ts" };
 
-      // told of the scripts in every session, with the guide among its tools
-      const guide = await said(call(ReadGuide.id));
+      // told of the scripts in every session, whose guide it reads as a skill
+      const guide = await said(call(ReadSkill.id, { skill: "scripts" }));
       expect(guide).toContain("export default async");
       const sent = model.requests.at(-1);
-      expect(sent?.system).toContain(ReadGuide.id);
-      expect(sent?.tools).toContain(tool(ReadGuide.id));
+      expect(sent?.system).toContain("- scripts: ");
+      expect(sent?.tools).toContain(tool(ReadSkill.id));
 
       // as the guide says: the project, the file, a build, a run
       const manifest = JSON.stringify({ name: "tools", natures: [SCRIPTS] });
@@ -320,10 +329,12 @@ test.each(HOSTS)(
       const RAIN = "resource://notes/rain";
       const project = "rain";
 
-      // told in every session how to work, with the check and the notebooks' guide among its tools
-      expect(await said(call(ReadNotebooksGuide.id))).toContain("Its blocks of code are cells");
+      // told in every session how to work, with the check among its tools; the notebooks' guide is a skill
+      expect(await said(call(ReadSkill.id, { skill: "notebooks" }))).toContain(
+        "Its blocks of code are cells",
+      );
       const tools = model.requests.at(-1)?.tools;
-      expect(tools).toEqual(expect.arrayContaining([tool(Check.id), tool(ReadNotebooksGuide.id)]));
+      expect(tools).toEqual(expect.arrayContaining([tool(Check.id), tool(ReadSkill.id)]));
       expect(model.requests.at(-1)?.system).toContain(`Run ${Check.id} after each change`);
 
       // as the guide says; the packages stay on the CDN, since nothing here opens the page

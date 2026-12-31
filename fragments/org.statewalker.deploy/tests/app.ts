@@ -6,6 +6,8 @@ import { commandsOf, withServer } from "@statewalker/core.sdk";
 import build from "@statewalker/fragment.build";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
+import modules from "@statewalker/fragment.build-modules";
+import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
 import notebooks from "@statewalker/fragment.build-notebooks";
 import { ID as NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api";
 import { server as notebooksServer } from "@statewalker/fragment.build-notebooks/server";
@@ -40,18 +42,23 @@ const running = async () => [
   await fragmentPackage(new URL("..", import.meta.url)),
 ];
 
+/** Where a host has its public addresses. */
+export const ADDRESSES = { PUBLIC_ORIGIN: "https://{name}.sites.example.org" };
+
 /** An application with neither builders nor git, with no runtime yet. */
-export const startAlone = async () => testApplication(await running(), { owner: "alice" });
+export const startAlone = async () =>
+  testApplication(await running(), { owner: "alice", env: ADDRESSES });
 
 export async function start(sources: Record<string, string>, scriptsManifest: object = {}) {
   const app = await testApplication(
     [
       ...(await running()),
       withServer(build, buildServer),
+      withServer(modules, modulesServer),
       withServer(notebooks, notebooksServer),
       withServer(git, gitServer),
     ],
-    { owner: "alice", again: true },
+    { owner: "alice", again: true, env: ADDRESSES },
   );
   const { runtime: id, application } = app;
   await app.call("create", { id, owner: "alice", application: application.id, mounts: ["w"] });

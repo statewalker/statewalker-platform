@@ -124,6 +124,8 @@ import {
   Peers,
   PLATFORM_VERSION,
   type Principal,
+  PublicAddresses,
+  type PublicAddressesApi,
   providedIds,
   type Question,
   type QuestionAnswer,
@@ -147,6 +149,10 @@ import {
   type VaultApi,
   type VaultHeader,
   Views,
+  type VisitAnswer,
+  Visited,
+  type VisitedApi,
+  type VisitRequest,
   validate,
   vaultRef,
   Workspace,
@@ -195,6 +201,7 @@ import {
 } from "@statewalker/core.sdk/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
+import { ADDRESSES_OBJECT, type AddressTarget, publicOrigin } from "./addresses.js";
 import {
   type ArchivedClient,
   type ArchiveEntry,
@@ -2581,6 +2588,40 @@ export class RuntimeCell {
       : undefined;
   }
 
+  // ---- visitors ---------------------------------------------------------------------------
+
+  /** A visitor's request to a public address of this runtime (edge/visits.ts): what the fragment
+   * that took it answers; undefined when nothing here has that address. */
+  async visit(
+    name: string,
+    { fragment, key }: AddressTarget,
+    request: VisitRequest,
+  ): Promise<VisitAnswer | undefined> {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config || config.removed) return undefined;
+    await this.#ready();
+    const its = this.#ws.registry
+      .providers()
+      .find((p) => p.id === Visited.id && p.source === fragment);
+    return (its?.create(this.#ws) as VisitedApi | undefined)?.visit(name, key, request);
+  }
+
+  #addressesApi(): PublicAddressesApi {
+    const { ADDRESSES, PUBLIC_ORIGIN } = this.#env;
+    const host = () => {
+      if (!ADDRESSES) throw new Error("This host has no public addresses");
+      return ADDRESSES.getByName(ADDRESSES_OBJECT);
+    };
+    return {
+      url: (name) => (ADDRESSES && PUBLIC_ORIGIN ? publicOrigin(PUBLIC_ORIGIN, name) : undefined),
+      take: async (fragment, key, name) =>
+        host().call("take", [this.config.id, { fragment, key, name }]),
+      free: async (name) => {
+        await host().call("free", [this.config.id, name]);
+      },
+    };
+  }
+
   // ---- removal ----------------------------------------------------------------------------
 
   /** Hides the runtime (`entry` and `admit` answer 404 but the owner's `restoreRuntime`) and sets
@@ -2630,6 +2671,7 @@ export class RuntimeCell {
       ...(this.kv.get<PendingChange>("pending")?.revert ?? []),
       ...(this.kv.get<UsedArchive[]>("leaving") ?? []),
     ]);
+    await this.#env.ADDRESSES?.getByName(ADDRESSES_OBJECT).call("leave", [config.id]);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
     // a runtime made anew here records its instances again
@@ -4939,5 +4981,14 @@ export class RuntimeCell {
     // The job index (statewalker/statewalker-root#880): the jobs a caller sees, follows, cancels.
     const jobs = this.#jobsApi();
     registry.add({ id: Jobs.id, level: "workspace", source: "runtime", create: () => jobs });
+
+    // The host's public addresses (statewalker/statewalker-root#1166).
+    const addresses = this.#addressesApi();
+    registry.add({
+      id: PublicAddresses.id,
+      level: "workspace",
+      source: "runtime",
+      create: () => addresses,
+    });
   }
 }

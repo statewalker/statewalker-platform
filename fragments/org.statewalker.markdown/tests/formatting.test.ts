@@ -64,7 +64,7 @@ test("a block goes under the line of the cursor, with empty lines around it", ()
   expect(cell.text).toBe("one\n\n```js cell\n\n```\n\ntwo");
   expect(cell.text.slice(0, cell.head)).toBe("one\n\n```js cell\n");
   expect(after("", ["code-block"], 0).text).toBe("```\n\n```");
-  expect(after("one", ["table"], 3).text).toBe("one\n\n|  |  |\n| --- | --- |\n|  |  |");
+  expect(after("one", ["table"], 3).text).toBe("one\n\n|  |  |\n| --- | --- |\n|  |  |\n|  |  |");
   expect(after("one\n\ntwo", ["rule"], 0).text).toContain("one\n\n---\n");
 });
 

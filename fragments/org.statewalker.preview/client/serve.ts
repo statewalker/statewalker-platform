@@ -6,36 +6,14 @@
 // CORP on every answer (the session origin's ServiceWorker passes them on).
 
 import { childUri } from "@statewalker/core.sdk";
-import { askPage } from "../src/pages.js";
+import { askPage, pathsOf, typeOf } from "../src/pages.js";
 import { FRAME_SCRIPT, withFrameScript } from "./frame.js";
+
+export { typeOf };
 
 /** A resource's bytes by URI, as the member reads them; undefined when there are none. A
  * refusal throws (its `status`, 403 or 404). */
 export type Read = (uri: string) => Promise<Uint8Array | undefined>;
-
-const TYPES: Record<string, string> = {
-  html: "text/html; charset=utf-8",
-  htm: "text/html; charset=utf-8",
-  js: "text/javascript; charset=utf-8",
-  mjs: "text/javascript; charset=utf-8",
-  css: "text/css; charset=utf-8",
-  json: "application/json",
-  map: "application/json",
-  svg: "image/svg+xml",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  ico: "image/x-icon",
-  wasm: "application/wasm",
-  txt: "text/plain; charset=utf-8",
-  woff2: "font/woff2",
-  woff: "font/woff",
-};
-
-export const typeOf = (path: string) =>
-  TYPES[path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
 
 /** The headers an isolated page's frame needs on everything it loads. */
 export const isolationHeaders = (isolated: boolean): Record<string, string> =>
@@ -95,16 +73,7 @@ export async function serveOutput(
   }
   if (live && path === FRAME_SCRIPT)
     return new Response(live.script, { headers: { ...headers, "content-type": typeOf("a.js") } });
-  const segments = path.split("/").filter(Boolean);
-  if (segments.some((s) => s === ".." || s === "." || s.includes("\\"))) return reply(404);
-  const rel = segments.join("/");
-  const tries =
-    !rel || path.endsWith("/")
-      ? [`${rel ? `${rel}/` : ""}index.html`]
-      : /\.[a-z0-9]+$/i.test(rel)
-        ? [rel]
-        : [rel, `${rel}.html`, `${rel}/index.html`];
-  for (const at of tries) {
+  for (const at of pathsOf(path)) {
     let bytes: Uint8Array | undefined;
     try {
       bytes = await read(childUri(output, at));

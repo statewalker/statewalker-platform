@@ -30,6 +30,8 @@
 //        (sign-in.ts)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
 //        what the scenario and the tests inspect, without a token
+// On a public address (`PUBLIC_ORIGIN`, visits.ts), a host name of its own, none of these: every path
+// is the site's.
 // Over a peer (HTTPeers, @statewalker/system.peers/mesh), only the HTTP routes under a runtime's prefix
 // and host.json answer: no WebSocket, no sign-in, no debug route, no old alias.
 // The old routes answer as aliases for one release: POST /api/runtime/<method> { name, args },
@@ -60,15 +62,25 @@ import {
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
 import type { AnyStub, EntryReply, Env } from "../index.js";
-import { arrivalsOf, connectionOf, isKind, isPublic, type Kind, runtimeRoute } from "../index.js";
+import {
+  arrivalsOf,
+  connectionOf,
+  isKind,
+  isPublic,
+  type Kind,
+  publicNameAt,
+  runtimeRoute,
+} from "../index.js";
 import { mcp } from "./mcp.js";
 import { signIn } from "./sign-in.js";
+import { visit } from "./visits.js";
 
-const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE" | "STORE"> = {
+const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE" | "STORE" | "ADDRESSES"> = {
   runtime: "RUNTIME",
   fragment: "FRAGMENT",
   profile: "PROFILE",
   store: "STORE",
+  addresses: "ADDRESSES",
 };
 
 /** The code of a refusal by its status, when the refusal names none. */
@@ -534,6 +546,9 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
 
 async function answer(request: Request, env: Env, peer?: string): Promise<Response> {
   const url = new URL(request.url);
+  // a public address is a site's own, whatever the path; none crosses peers
+  const site = publicNameAt(env.PUBLIC_ORIGIN, url.hostname, env.AUTH_HOST);
+  if (site !== undefined) return visit(request, env, peer ? "" : site);
   const [, root, kind = "", method = ""] = url.pathname.split("/");
   if (request.method === "GET" && url.pathname === "/.well-known/host.json")
     return Response.json(await hostOf(request, env, peer));

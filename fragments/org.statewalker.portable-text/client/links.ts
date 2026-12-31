@@ -11,7 +11,9 @@ import {
   isPicture,
   nameOfNote,
   pathOf,
+  placeAt,
   SHOWN,
+  sectionIn,
   slugsOf,
   splitHref,
 } from "@statewalker/system.files/addresses";
@@ -259,10 +261,10 @@ export class Links {
   /** Goes where a link of the note at `base` leads, one that is drawn and not edited. */
   async follow(href: string, base = this.#uri, newTab = false): Promise<void> {
     if (/^(https?:|mailto:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
-    else if (href.startsWith("#")) await this.open(base, newTab);
+    else if (href.startsWith("#")) await this.open(base, newTab, sectionIn(href));
     else {
       const place = await this.placeOf(href, base);
-      if (place) await this.open(place.uri, newTab);
+      if (place) await this.open(place.uri, newTab, sectionIn(href));
     }
   }
 
@@ -280,9 +282,10 @@ export class Links {
     return withoutProperties(new TextDecoder().decode(bytes?.subarray(0, MAX_READ)));
   }
 
-  /** In the note's own tab, whose Back returns to it, or in a new one. */
-  async open(uri: string, newTab = false): Promise<void> {
-    if (this.#context.open) await this.#context.open(uri, { newTab });
+  /** At its section or lines ("L4-L9"), in the note's own tab, whose Back returns to it, or in a new one. */
+  async open(uri: string, newTab = false, section?: string): Promise<void> {
+    const place = section ? { place: placeAt(section) } : {};
+    if (this.#context.open) await this.#context.open(uri, { newTab, ...place });
     else await this.#context.run(OpenResource.id, { uri });
   }
 

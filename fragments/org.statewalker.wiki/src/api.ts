@@ -139,6 +139,7 @@ const AnswerSchema = s.object({
   citations: s.array(CitationSchema),
   mode: s.enum(["model", "extractive"]),
   wiki: s.optional(s.string()),
+  collection: s.optional(s.string()),
   unread: s.optional(Count),
   at: s.number(),
 });
@@ -230,7 +231,7 @@ export const Reindex = command("reindex", {
 export const Ask = command("ask", {
   title: "Ask the Wikis",
   description:
-    "Answers a question from the documents of the wikis, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
+    "Answers a question from the documents of the wikis, or of a collection, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
   categories: ["Wikis"],
   tags: ["wikis.ask"],
   keywords: ["question", "documents", "knowledge", "answer", "source"],
@@ -241,10 +242,24 @@ export const Ask = command("ask", {
   input: {
     question: s.string({ description: "The question" }),
     wiki: s.optional(WikiId),
+    collection: s.optional(
+      s.string({
+        description:
+          "Answers from the documents of a collection instead: its file's URI (org.statewalker.collections/list), of any project",
+      }),
+    ),
     steps: s.optional(s.string({ description: "Of the wiki viewer: where its steps are told" })),
   },
   output: AnswerSchema,
-  errors: { "no-wiki": NoWiki, "no-question": NoQuestion, unavailable: Unavailable },
+  errors: {
+    "no-wiki": NoWiki,
+    "no-collection": s.object(
+      { collection: s.string() },
+      { description: "No collection {collection}" },
+    ),
+    "no-question": NoQuestion,
+    unavailable: Unavailable,
+  },
 });
 /** Saves an answer as a snapshot. */
 export const SaveAnswer = command("save-answer", {

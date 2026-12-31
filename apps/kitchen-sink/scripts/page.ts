@@ -10,7 +10,7 @@ type Json = any;
 const NOTES = "resource://notes";
 
 /** Runs commands of the page's runtime, as the page's user. */
-const runIn =
+export const runIn =
   (page: Page, runtime: string) =>
   (id: string, args: object = {}): Promise<Json> =>
     page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
@@ -29,15 +29,52 @@ const show = (page: Page, title: RegExp) =>
     .click();
 
 /** The samples are written, the page of welcome is open with its chart, and the app of `web` runs in
- * the preview, which its icon shows beside it. */
-async function welcomed(page: Page) {
-  await tab(page, "welcome.md").waitFor({ timeout: 60_000 });
-  await page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor();
+ * the preview, which its icon shows beside it where there is room (`beside`). */
+export async function welcomed(page: Page, beside = true) {
+  await page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor({ timeout: 60_000 });
+  if (!beside) return;
   await show(page, /^Preview/);
   await page
     .frameLocator('iframe[title="web"]')
     .getByRole("heading", { name: "Hello, Alice!" })
     .waitFor({ timeout: 60_000 });
+}
+
+/** Opens the budget's tabs as tables and writes a query, its names completed. */
+async function askInSql(page: Page, run: ReturnType<typeof runIn>) {
+  await run("org.statewalker.sql-tables/open", { file: `${NOTES}/documents/budget.xlsx` });
+  const answer = page.getByRole("table", { name: "Rows" });
+  await answer.getByText("Terrace").waitFor();
+  await page.locator(".cm-content[aria-label=SQL]").click();
+  await page.keyboard.press("ControlOrMeta+A");
+  // on one line: Enter would take what the list offers just then
+  await page.keyboard.type('select Item, "Left" from Budget where "Left" > 1000 order by Plann');
+  await page.locator(".cm-tooltip-autocomplete").getByText("Planned").waitFor();
+  // the list takes keys a moment after it is shown
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await answer.getByText("Planned").waitFor({ state: "detached" });
+  await answer.getByText("Kitchen").waitFor();
+}
+
+/** The temperatures and the budget in one database: a query as a chart, its rows saved. */
+async function askSeveral(page: Page, run: ReturnType<typeof runIn>) {
+  await run("org.statewalker.sql-tables/make", {
+    files: [`${NOTES}/data/temperatures.csv`, `${NOTES}/documents/budget.xlsx`],
+    name: "cabin",
+    open: true,
+  });
+  await page.getByRole("button", { name: "More for Budget" }).waitFor();
+  await page.getByRole("table", { name: "Rows" }).getByText("Jan").waitFor();
+  await page.getByRole("button", { name: "Chart", exact: true }).click();
+  await page.locator("[data-chart] svg").first().waitFor();
+  await page.getByRole("button", { name: "Save As…" }).click();
+  await page.getByLabel("File Name").fill("days.csv");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "days.csv" }).waitFor();
+  const { text } = await run("system.files/read", { uri: `${NOTES}/data/days.csv` });
+  if (!text.startsWith("month,day,night\nJan,")) throw new Error(`Saved: ${text}`);
 }
 
 export async function pageChecks({ page, open }: HostPage) {
@@ -64,6 +101,10 @@ export async function pageChecks({ page, open }: HostPage) {
     await page.locator("canvas:visible, img[src^=blob]:visible").first().waitFor();
   }
   console.log("   Word, PowerPoint, Markdown, Excel and PDF, each in its viewer");
+  await askInSql(page, run);
+  console.log("   the budget asked in SQL, in the page");
+  await askSeveral(page, run);
+  console.log("   two files in one SQL database: a chart, and the rows saved as a file");
 }
 
 const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => Promise<void>) => ({
@@ -107,4 +148,8 @@ export const SHOTS: PageShot[] = [
     await run("system.explorer/reveal", { uri });
     await page.locator(".cm-change").first().waitFor();
   }),
+  // the tabs of an Excel file as tables, asked in SQL
+  shot("4-sql", askInSql),
+  // two files in one database, a query of it as a chart
+  shot("5-database", askSeveral),
 ];

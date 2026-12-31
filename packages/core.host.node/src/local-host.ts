@@ -30,6 +30,7 @@ import {
 import { nodeSqliteOpener } from "@statewalker/cellb/node";
 import type { Env, Port } from "@statewalker/core.host";
 import {
+  AddressesCell,
   type AlarmPort,
   ArchiveStoreCell,
   type ConnectionKind,
@@ -61,6 +62,7 @@ const BINDINGS = {
   fragment: { binding: "FRAGMENT", className: "FragmentDO" },
   profile: { binding: "PROFILE", className: "ProfileDO" },
   store: { binding: "STORE", className: "ArchiveStoreDO" },
+  addresses: { binding: "ADDRESSES", className: "AddressesDO" },
 } as const satisfies Record<Kind, { binding: keyof Env; className: string }>;
 
 /** The host's own database: the alarms the objects set, "<kind>:<name>" by object id, which
@@ -255,6 +257,12 @@ export function localHost(
     cell = new ArchiveStoreCell((this.ctx as unknown as Ctx).storage);
   }
 
+  /** The host's public addresses, one object named "host" (statewalker-root#1166). */
+  class AddressesDO extends Cell {
+    kind = "addresses" as const;
+    cell = new AddressesCell((this.ctx as unknown as Ctx).storage);
+  }
+
   const keys = generateKeypair();
   const vars = {
     ...(debug ? { DEBUG_API: "1" } : {}),
@@ -306,6 +314,7 @@ export function localHost(
         FragmentDO,
         ProfileDO,
         ArchiveStoreDO,
+        AddressesDO,
         ...workflowClasses,
       },
       {

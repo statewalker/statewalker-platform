@@ -64,12 +64,15 @@ beforeAll(async () => {
     if (response.body) for await (const c of response.body) res.write(c);
     res.end();
   });
+  // an idle connection is kept: closed after 5 seconds, it may go just as a host asks on it again
+  server.keepAliveTimeout = 0;
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   endpoint = { server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
 });
 
 afterAll(() => {
   endpoint?.server.close();
+  endpoint?.server.closeAllConnections();
 });
 
 /** A command run as `user`, through the host's JSON API. */
@@ -136,8 +139,8 @@ test.each(HOSTS)(
       ]);
       const sent = model.requests.slice(before).filter((r) => !r.summary && !r.classifier);
       expect(sent[0]?.authorization).toBe(`Bearer ${KEY}`);
-      // the planner's plugin joins: its instructions are the agent's
-      expect(sent[0]?.system).toContain("Plan the user's day from their todos");
+      // the planner's plugin joins: the agent is told of its skill
+      expect(sent[0]?.system).toContain("- day-plan: ");
       // the todos' clear is the user's alone: not one of the agent's tools
       expect(sent[0]?.tools).toEqual(
         expect.arrayContaining([tool(ListTodos.id), tool(AddTodo.id)]),

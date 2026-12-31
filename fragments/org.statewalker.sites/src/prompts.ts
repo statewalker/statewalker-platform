@@ -8,6 +8,7 @@ import { askData } from "@statewalker/system.agents/data";
 import { ID } from "./api.js";
 import type { Proposed, Topic } from "./contents.js";
 import type { Computed, Fact, Statement, Written } from "./page.js";
+import { type Repository, type Steering, told } from "./repository.js";
 
 export { Unanswered } from "@statewalker/system.agents/data";
 
@@ -482,6 +483,39 @@ export async function charts(
     }));
 }
 
+/** The steps of a flow a page about code tells, each with the number of its sentence (from 0). */
+export async function flow(
+  model: ModelApi,
+  caller: string,
+  o: { site: string; page: string; sentences: readonly string[]; most: number },
+): Promise<{ sentence: number; from: string; to: string; does: string }[]> {
+  const answer = await ask(model, caller, {
+    tool: "flow",
+    system:
+      "You choose the steps of one diagram for a page about code: how a call, a value or a message " +
+      `goes from one thing to the next. Take them from the numbered sentences alone, ${o.most} at ` +
+      'most, in their order. "from" and "to" are names of functions, classes, types, files or ' +
+      "packages, exactly as the sentence or the code writes them, never a description. " +
+      '"does" says in one to five words what the first does to the second, in the language of the ' +
+      'page, as the sentence says it; "sentence" is the number of that sentence. An empty list is ' +
+      `a good answer when the page tells no such flow. ${MATERIAL}`,
+    user: [
+      `Document: ${o.site}`,
+      `Page: ${o.page}`,
+      ...o.sentences.map((s, i) => `Sentence ${i + 1}: ${s}`),
+    ].join("\n"),
+    input: object({ steps: list(object({ sentence: int, from: str, to: str, does: str })) }),
+  });
+  return rows(answer.steps)
+    .slice(0, o.most)
+    .map((row) => ({
+      sentence: Number(row.sentence) - 1,
+      from: text(row.from),
+      to: text(row.to),
+      does: text(row.does),
+    }));
+}
+
 // ---- measuring -------------------------------------------------------------------------------
 
 /** Every fact the passages state, whatever it is about. */
@@ -608,7 +642,9 @@ export async function propose(
   caller: string,
   title: string,
   files: readonly { path: string; headings: readonly string[] }[],
+  code?: { repository: Repository; steering?: Steering },
 ): Promise<Proposed[]> {
+  if (code) return proposeOf(model, caller, title, code.repository, code.steering);
   const answer = await ask(model, caller, {
     tool: "contents",
     system:
@@ -622,25 +658,77 @@ export async function propose(
         (f) => `<file path=${JSON.stringify(f.path)}>\n${f.headings.join("\n")}\n</file>`,
       ),
     ].join("\n"),
-    input: object({
-      pages: list(
-        object({
-          title: str,
-          description: str,
-          sections: list(object({ title: str, description: str })),
-        }),
-      ),
-    }),
+    input: object({ pages: list(object(PAGE)) }),
   });
+  return pagesOf(answer, 20);
+}
+
+const PAGE = {
+  title: str,
+  description: str,
+  sections: list(object({ title: str, description: str })),
+};
+
+function pagesOf(answer: Record<string, unknown>, most: number): Proposed[] {
   const named = (row: Row) => ({ title: text(row.title), description: text(row.description) });
   return rows(answer.pages)
-    .slice(0, 20)
+    .slice(0, most)
     .map((row) => ({
       ...named(row),
       sections: rows(row.sections)
         .slice(0, 12)
         .map(named)
         .filter((s) => s.title),
+      ...(text(row.under) && { under: text(row.under) }),
     }))
     .filter((p) => p.title);
+}
+
+/** The most pages of a wiki of code. */
+const PAGES = 30;
+
+/** The pages of a wiki of a repository of code. The pages its steering file names are those of the
+ * wiki, whatever the model answers: it adds their sections. */
+async function proposeOf(
+  model: ModelApi,
+  caller: string,
+  title: string,
+  repository: Repository,
+  steering: Steering = { notes: [], pages: [] },
+): Promise<Proposed[]> {
+  const asked = steering.pages;
+  const answer = await ask(model, caller, {
+    tool: "contents",
+    system: [
+      "You propose the table of contents of a wiki that explains a repository of code to a " +
+        "developer who is new to it. You are given its parts (packages or folders, with what they " +
+        "declare and which others they import) and the headings of its documents.",
+      asked.length
+        ? 'The pages are chosen already: answer each of them with its title as it is given, and up to 8 sections. "under" stays empty.'
+        : `Propose 5 to ${PAGES} pages, each with up to 8 sections: first an overview of what it is for and how its parts fit, then how the main things in it work, then its larger parts, then how it is built, tested and run where the files tell. Group small parts on one page. "under" is the title of the page it stands below, or empty.`,
+      '"description" says in one sentence what should go in it, with the names of the folders, ' +
+        "functions, classes and types it is about, exactly as they are given: the files are searched " +
+        "by these words. Name none that is not given, and propose nothing the files do not seem to " +
+        `hold. Use the language of the documents. ${MATERIAL}`,
+    ].join(" "),
+    user: [
+      `Wiki: ${title}`,
+      ...(steering.notes.length
+        ? [`<file path=".devin/wiki.json">\n${steering.notes.join("\n")}\n</file>`]
+        : []),
+      ...(asked.length
+        ? [`Pages:\n${asked.map((p) => `- ${p.title}: ${p.description}`).join("\n")}`]
+        : []),
+      ...told(repository),
+    ].join("\n"),
+    input: object({ pages: list(object({ ...PAGE, under: str })) }, ["pages"]),
+  });
+  const proposed = pagesOf(answer, PAGES);
+  if (!asked.length) return proposed;
+  return asked.map((page) => ({
+    ...page,
+    description:
+      page.description || proposed.find((p) => p.title === page.title)?.description || "",
+    sections: proposed.find((p) => p.title === page.title)?.sections ?? [],
+  }));
 }

@@ -1,4 +1,4 @@
-// PROTOTYPE fragment: Portable Text. A rich-text (WYSIWYG) editor of Markdown files, beside the
+// Rich Text: a rich-text (WYSIWYG) editor of Markdown files, what they open in, beside the
 // Markdown editor (which shows the source and its preview). Two halves:
 //   - views.ts (the app runtime): the "editor" view for text/markdown and its view object;
 //   - client.tsx (the page): `RichTextEditor`, on @portabletext/editor, rendered with the page's

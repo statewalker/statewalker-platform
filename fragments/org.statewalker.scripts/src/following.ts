@@ -11,6 +11,8 @@ import {
   Projects,
   plainUri,
   Views,
+  type VisitAnswer,
+  type VisitRequest,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { ProblemsChanged } from "@statewalker/fragment.build/api";
@@ -32,7 +34,7 @@ import {
 import { hasScripts, scriptProjects } from "./commands.js";
 import type { ScriptGrant } from "./grant.js";
 import type { PlatformAsk } from "./harness.js";
-import { answering } from "./page.js";
+import { answering, answeringVisitor } from "./page.js";
 import { type Asked, act, secretsOf } from "./platform.js";
 import { schedulesOf } from "./schedules.js";
 import { ACTING, ANSWERING, Building, FOLLOWED, SECRETS } from "./scripts.js";
@@ -73,6 +75,20 @@ export const nowOf = (workspace: Workspace, uri: string): Promise<Followed> => {
   if (!ctx) throw new Error("The scripts of this runtime have not started");
   return now(ctx, uri);
 };
+
+/** What the scripts of the project at `uri` answer a visitor who has no account; undefined when none
+ * is for that request. */
+export async function visited(
+  workspace: Workspace,
+  uri: string,
+  request: VisitRequest,
+): Promise<VisitAnswer | undefined> {
+  const ctx = asked.get(workspace.id);
+  if (!ctx) throw new Error("The scripts of this runtime have not started");
+  const { files } = await buildingOf(workspace).state(uri);
+  const by = await answeringVisitor(ctx, uri, files, request);
+  return by && buildingOf(workspace).answer(uri, request, by);
+}
 
 /** Tells the project's instance its schedules. */
 export async function followSchedules(ctx: Ctx, uri: string): Promise<void> {

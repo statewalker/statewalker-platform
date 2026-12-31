@@ -27,8 +27,12 @@ export interface NoteMessage {
   theme: Theme;
 }
 
-/** A frame to the page: it listens, or what it shows is so high. */
-export type FrameMessage = { type: "ready" } | { type: "height"; height: number };
+/** A frame to the page: it listens, what it shows is so high, or the reader pressed on what it shows,
+ * and not on something in it that answers a press itself. */
+export type FrameMessage =
+  | { type: "ready" }
+  | { type: "height"; height: number }
+  | { type: "pressed" };
 
 /** What the running frame offers the ones that show a result: its global `cells`. */
 export interface Running {

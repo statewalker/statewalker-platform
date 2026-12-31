@@ -46,6 +46,7 @@ const PASSED = [
   "AUTH_HOST",
   "AUTH_INVITES",
   "AUTH_ARRIVALS",
+  "PUBLIC_ORIGIN",
   "RUNTIME_REMOVAL_DAYS",
 ];
 
@@ -106,6 +107,10 @@ AUTH_INVITES=0
 # Who may move an application that runs in their browser to this server, running: 1, everybody who
 # has a name here; or names, by commas. Empty: nobody
 AUTH_ARRIVALS=
+# The addresses of what is opened to visitors, such as https://{name}.sites.example.org: every name
+# under it leads here, best on another domain than ADDRESS, and not on
+# SESSION_ZONE. Empty: nothing is opened to visitors
+PUBLIC_ORIGIN=
 # 1: a model on this machine or its network may be used, not public addresses only
 PRIVATE_NETWORK=0
 # on: people's scripts run here, and fragments are installed while it runs. Such code can read this
@@ -150,14 +155,19 @@ export async function startServer(
         return false;
       }
     };
+    const sites = settings.PUBLIC_ORIGIN
+      ? { origin: settings.PUBLIC_ORIGIN, own: settings.AUTH_HOST }
+      : undefined;
     const port = Number(settings.PORT ?? 8080);
     const fetch = forNames(
       join(folder, "names.txt"),
       settings.AUTH_PUBLIC_KEY as string,
       host.fetch,
+      sites,
     );
     const server = await servePage(app, port, fetch, host.connect, known, {
       listen,
+      ...(sites ? { sites } : {}),
       ...(settings.SESSION_ZONE ? { sessionZone: settings.SESSION_ZONE } : {}),
     });
     return {
