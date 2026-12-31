@@ -171,4 +171,9 @@ test("a new site of a repository: its pages are those its file asks for", async 
   expect(await a.read("Works/contents.md")).toContain(
     "- [Budget](budget.md): What is spent\n  - Payments: What was paid\n  - [Sums](sums.md): How to add\n",
   );
+  // an agent from outside sees the structure and the pages with the commands there are
+  const tools = ((await a.app.call("tools")) as { name: string }[]).map((t) => t.name);
+  for (const name of ["org_statewalker_sites__list", "org_statewalker_sites__status"])
+    expect(tools).toContain(name);
+  expect(tools).toContain("system_files__read");
 });

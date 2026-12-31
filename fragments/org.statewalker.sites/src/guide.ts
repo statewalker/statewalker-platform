@@ -23,6 +23,7 @@ const GUIDE = [
   `- Start one: ${NewSite.id} with "from" (a folder), "name", "sources" and "write": true.`,
   `- Bring it up to date: ${WriteSite.id}. One page again: its "uri" with "page": true, and a "remark" on what to do otherwise. Both answer a job, and pages come as it goes on.`,
   `- Change its topics or its files: ${EditContents.id}, with "at" as ${SiteStatus.id} names the topic.`,
+  `- A wiki that explains a repository of code: ${NewSite.id} from its folder, with "!**/tests/**" and what is generated among the "sources". A file .devin/wiki.json there chooses its pages. Its structure is what ${SiteStatus.id} answers, its pages are files to read, and each source on them names a file, its lines and its commit.`,
   `- Keep an answer, or anything else written: ${AddPage.id}. Give for each source the exact words of the file, copied letter by letter from what you read, and name them in the text as [1], [2]. When it says that a file does not hold the words, read the file again; never leave the source out.`,
   `- A website with a menu, a search and charts of the site's tables, to preview and deploy: ${BuildSite.id}.`,
 ].join("\n");

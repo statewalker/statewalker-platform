@@ -311,9 +311,11 @@ export async function repositoryOf(
   const documents: Repository["documents"] = [];
   for (const path of files) {
     if (!MARKDOWN.test(path) && !README.test(nameOf(path))) continue;
-    const headings = [...new Set((byFile.get(path) ?? []).map((p) => p.title).filter(Boolean))].map(
-      (h) => h.slice(0, 120),
-    );
+    const headings = [
+      ...new Set(
+        (byFile.get(path) ?? []).map((p) => p.title).filter((t) => t && t !== nameOf(path)),
+      ),
+    ].map((h) => h.slice(0, 120));
     const part = parts.find((p) => p.path === folderOf(path));
     if (part && README.test(nameOf(path)) && !part.readme) {
       part.readme = introOf((await read(path)) ?? "");
