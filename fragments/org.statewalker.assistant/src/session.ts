@@ -23,6 +23,7 @@ import { agentOf } from "@statewalker/core.sdk/access";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
+import { DRAFT_MODE } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { CallPreview, type CallPreviewApi, Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -49,7 +50,8 @@ import {
   WAITS,
   WaitingCalls,
 } from "./api.js";
-import { outcomes } from "./outcomes.js";
+import { draftFiles } from "./drafts.js";
+import { type Outcomes, outcomes } from "./outcomes.js";
 import { shellCommands, shellInstructions } from "./shell.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
 
@@ -317,6 +319,19 @@ export async function beforeRun(scope: CommandScope, text: string): Promise<Told
   return told;
 }
 
+/** What was changed since `beforeRun`, by the first hook that knows it. */
+export async function changesOf(told: readonly Told[]): Promise<RunChanges | undefined> {
+  for (const tell of told) {
+    // the work is done, whatever can be told of it
+    const changes = await tell().catch((e: unknown) => {
+      console.error("What the turn changed is not known:", e);
+      return undefined;
+    });
+    if (changes) return changes;
+  }
+  return undefined;
+}
+
 /** The turn's progress, to the listeners of `stream` (`TurnStreams`) of the turn's own member;
  * nothing without one (another member's key included). */
 export function progressOf(scope: CommandScope, stream?: string) {
@@ -459,6 +474,9 @@ export async function instructions(scope: CommandScope): Promise<string> {
   return [OUTSIDE_AGENT, ...(await pluginInstructions(scope))].join("\n\n");
 }
 
+/** What an agent is told of its files under Review. */
+const DRAFTED = `Your file tools and the shell write to a draft of this conversation: you read your own changes back, and the person's files stay as they are until they accept them. The application's commands do not see the draft: they work on the files as they are. Go on with your work, and say in your answer which files wait for the person's review.`;
+
 /** What a member's turn on the harness gets from the runtime (statewalker/statewalker-root#941):
  * the commands exposed to agents as its tools, run as the member's agent; the policy as its gate
  * (a command by its level; a file tool only when reads are allowed, and one that may change files
@@ -471,6 +489,9 @@ export function turnHost(
   thread?: string,
   { answering = false } = {},
 ): AgentTurnHost & {
+  /** The harness mode of the turn: file changes run without asking when the policy allows writes,
+   * and go to the draft under Review; else they wait on the member's approval. */
+  modeNow(): Promise<string>;
   /** The turn's events once it ended, the last with the files it changed. */
   ended(events: SessionEvent[]): Promise<SessionEvent[]>;
 } {
@@ -480,10 +501,13 @@ export function turnHost(
     const decision = await decide(scope, level, id);
     return answering && decision === "review" ? "ask" : decision;
   };
+  /** What the turn's file changes do: decided once, for its mode and its files must agree. */
+  let writes: Promise<Decision> | undefined;
+  const writesAre = () => (writes ??= policy("write"));
   let told: Told[] = [];
   /** What became of the calls the member reviewed since the last turn: read once a turn, and
    * forgotten when it ended with the agent told. */
-  let decided: ReturnType<typeof outcomes> | undefined;
+  let decided: Promise<Outcomes> | undefined;
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   const plugins = () => pluginInstructions(scope, thread);
   const offered = async () => {
@@ -658,28 +682,35 @@ export function turnHost(
       }
       return undefined;
     },
+    async modeNow() {
+      const decision = await writesAre();
+      return decision === "allow" ? "acceptEdits" : decision === "review" ? DRAFT_MODE : "default";
+    },
+    async files(base) {
+      return (await writesAre()) === "review"
+        ? draftFiles(acting(), turnsUser(scope) ?? "", thread ?? "", base)
+        : base;
+    },
     async beforeTools() {
       told = await beforeRun(scope, text);
     },
     async ended(events) {
-      const ids = (await decided)?.decided ?? [];
-      if (ids.length) await use(scope, WaitingCalls).forget(turnsUser(scope) ?? "", ids);
+      await (await decided)?.told();
       const last = events.at(-1);
-      for (const tell of last ? told : []) {
-        // the turn did its work, whatever can be told of it
-        const changes = await tell().catch((e: unknown) => {
-          console.error("What the turn changed is not known:", e);
-          return undefined;
-        });
-        if (changes) return [...events.slice(0, -1), { ...(last as SessionEvent), changes }];
-      }
-      return events;
+      const changes = last && (await changesOf(told));
+      return changes ? [...events.slice(0, -1), { ...last, changes }] : events;
     },
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
       const shell = shellInstructions(scripted());
       if (!answering) decided ??= outcomes(scope, turnsUser(scope) ?? "", thread);
-      const all = [finding, shell, ...(await plugins()), (await decided)?.text].filter((x) => !!x);
+      const all = [
+        finding,
+        shell,
+        ...(await plugins()),
+        (await decided)?.text,
+        (await writesAre()) === "review" ? DRAFTED : "",
+      ].filter((x) => !!x);
       return all.length ? all.join("\n\n") : undefined;
     },
     async approve(approval) {
@@ -709,10 +740,4 @@ export function turnHost(
       );
     },
   };
-}
-
-/** The harness mode for the member's turns: file changes run without asking when their policy
- * allows writes, else they wait on the member's approval. */
-export async function modeOf(scope: CommandScope): Promise<string> {
-  return (await decide(scope, "write")) === "allow" ? "acceptEdits" : "default";
 }

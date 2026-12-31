@@ -184,7 +184,7 @@ test("the agent's next turn in that conversation is told what became of its call
   const [one, two, , four] = (await waiting()).map((c: Json) => c.id);
   await run(DecideCalls, { ids: [one, four], accept: true });
   await run(DecideCalls, { ids: [two], accept: false });
-  expect((await run(Turn, { thread: "b" })).told).not.toContain("review");
+  expect((await run(Turn, { thread: "b" })).told).not.toContain("waited for the person");
   // a turn that failed told nobody
   await run(Turn, { thread: "a", fails: true });
   const { told } = await run(Turn, { thread: "a" });

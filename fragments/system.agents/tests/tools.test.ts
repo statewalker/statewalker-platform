@@ -20,7 +20,7 @@ import {
   Send,
   StopTurn,
 } from "@statewalker/fragment.assistant/api";
-import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { ListFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { toolsApp } from "./app/application.ts";
@@ -263,6 +263,82 @@ test.each(HOSTS)(
       await said("go on");
       const sent = model.requests.slice(before).filter((r) => !r.summary && !r.classifier);
       expect(sent[0]?.system).toContain('accepted, it ran, and answered: {"charges":1}');
+    });
+  },
+  600_000,
+);
+
+test.each(HOSTS)(
+  "%s: under Review the agent's file tools and shell write to the draft of their conversation (statewalker/statewalker-root#1243)",
+  async (host) => {
+    await runOnHost(app, host, async (h) => {
+      const RT5 = "alice/agents-draft";
+      await h.api("runtime", RT5, "create", { id: RT5, owner: "alice", application: toolsApp.id });
+      const alice = as(h, RT5, "alice");
+      await ownerModel(h, RT5, endpoint.base);
+      const policy = { key: `${ASSISTANT}/policy-write`, value: "review", scope: "user" };
+      await run(alice, SetSetting, policy);
+      const uri = (path: string) => `resource://notes/${path}`;
+      const written = async (path: string) =>
+        (await run(alice, StatFile, { uri: uri(path) })).exists
+          ? (await run(alice, ReadFile, { uri: uri(path) })).text
+          : undefined;
+      await run(alice, WriteFile, { uri: uri("a.md"), text: "one\n" });
+      await run(alice, WriteFile, { uri: uri("old.md"), text: "old\n" });
+      const said = async (thread: string, tool: string, args: object) =>
+        texts(
+          (await run(alice, RunTurn, { text: `CALL ${tool} ${JSON.stringify(args)}`, thread }))
+            .events,
+        )
+          .slice(1)
+          .join("\n");
+      const cat = { command: "cat /notes/a.md; ls /notes" };
+      // two conversations at once, each with its own draft, and nobody asked
+      const [one, two] = await Promise.all([
+        said("one", "write", { path: "/notes/a.md", content: "from one\n" }),
+        said("two", "write", { path: "/notes/a.md", content: "from two\n" }),
+      ]);
+      for (const answer of [one, two]) expect(answer).not.toMatch(/failed|waiting/);
+      // the shell: a new file, and one removed
+      expect(
+        await said("one", "bash", { command: "echo new > /notes/b.md; rm /notes/old.md" }),
+      ).not.toMatch(/failed|waiting/);
+      expect(await said("one", "bash", cat)).toMatch(/from one\na\.md\nb\.md/);
+      expect(await said("two", "bash", cat)).toMatch(/from two\na\.md\nold\.md/);
+      expect([await written("a.md"), await written("b.md"), await written("old.md")]).toEqual([
+        "one\n",
+        undefined,
+        "old\n",
+      ]);
+      await h.restart();
+      await aliceVault(h, RT5);
+      const { files } = (await run(alice, ListWaiting, { thread: "one" })) as Json;
+      expect(files).toMatchObject([
+        { uri: uri("a.md"), change: "changed" },
+        { uri: uri("b.md"), change: "new" },
+        { uri: uri("old.md"), change: "deleted" },
+      ]);
+      const uris = files.map((f: Json) => f.uri);
+      const decided = await run(alice, DecideCalls, {
+        ids: [],
+        files: { thread: "one", uris },
+        accept: true,
+      });
+      expect(new Set(decided.files.map((f: Json) => f.uri))).toEqual(new Set(uris));
+      expect([await written("a.md"), await written("b.md"), await written("old.md")]).toEqual([
+        "from one\n",
+        "new\n",
+        undefined,
+      ]);
+      // the other conversation's change of the same file is not written over it unasked
+      const late = { ids: [], files: { thread: "two", uris: [uri("a.md")] }, accept: true };
+      expect(await run(alice, DecideCalls, late)).toMatchObject({ since: [uri("a.md")] });
+      expect(await written("a.md")).toBe("from one\n");
+      // the agent is told
+      const before = model.requests.length;
+      await said("one", "bash", cat);
+      const sent = model.requests.slice(before).filter((r) => !r.summary && !r.classifier);
+      expect(sent[0]?.system).toContain('accepted by the person, written: "/notes/a.md"');
     });
   },
   600_000,

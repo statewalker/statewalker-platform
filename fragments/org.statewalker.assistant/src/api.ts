@@ -208,6 +208,17 @@ const WaitingCallSchema = s.object({
 });
 /** A call that waits for its member's review, as they are shown it. */
 export type WaitingCall = Infer<typeof WaitingCallSchema>;
+const Thread = s.string({ description: 'The conversation, as `turn` names it ("": of none)' });
+const WaitingFileSchema = s.object({
+  thread: Thread,
+  uri: Uri("The file, or an empty folder"),
+  change: s.enum(["new", "changed", "deleted"]),
+  at: s.number({ description: "When it was changed last (ms)" }),
+  folder: s.optional(s.literal(true)),
+  failed: s.optional(s.string({ description: "Accepted already, it was not written: why" })),
+});
+/** A file that the agent changed in its draft (statewalker/statewalker-root#1243), as it is shown. */
+export type WaitingFile = Infer<typeof WaitingFileSchema>;
 /** The calls of the caller's agent that wait for their review (statewalker/statewalker-root#1241),
  * oldest first. Not exposed: an agent neither reads nor decides them. */
 export const ListWaiting = command("waiting-calls", {
@@ -220,9 +231,14 @@ export const ListWaiting = command("waiting-calls", {
       }),
     ),
   },
-  output: s.object({ calls: s.array(WaitingCallSchema) }),
+  output: s.object({
+    calls: s.array(WaitingCallSchema),
+    files: s.array(WaitingFileSchema, { description: "The files its agent changed in its draft" }),
+  }),
 });
-/** Accepts or discards calls that wait. The accepted run in the order the agent made them, as the
+/** Accepts or discards calls and files that wait. Accepted files are written first, as the caller's
+ * agent; when somebody changed one since, nothing is done and it is named, unless it is among
+ * `over`. The accepted calls run in the order the agent made them, as the
  * caller's agent, held to the files its turn was held to, under the policy and the rights of now.
  * One that fails, or would change something else than what was shown, stays in the list with why, and
  * those after it are not run. Not exposed: no agent decides. */
@@ -231,7 +247,19 @@ export const DecideCalls = command("decide-calls", {
   // each call that runs has the checks of its own command
   access: "read",
   input: {
-    ids: s.array(s.string(), { minItems: 1, description: "The calls, by their ids" }),
+    ids: s.array(s.string(), { description: "The calls, by their ids" }),
+    files: s.optional(
+      s.object(
+        {
+          thread: Thread,
+          uris: s.array(Uri("A file that waits")),
+          over: s.optional(
+            s.array(Uri("A file"), { description: "Written also when changed since" }),
+          ),
+        },
+        { description: "The files, of one conversation" },
+      ),
+    ),
     accept: s.boolean({ description: "Whether they run; discarded otherwise" }),
   },
   output: s.object({
@@ -243,7 +271,35 @@ export const DecideCalls = command("decide-calls", {
       }),
       { description: "What became of each; the others still wait" },
     ),
+    files: s.optional(
+      s.array(s.object({ uri: Uri("A file"), failed: s.optional(s.string()) }), {
+        description: "The files accepted or discarded; one that failed still waits",
+      }),
+    ),
+    since: s.optional(
+      s.array(Uri("A file"), {
+        description: "Files somebody changed after the agent did: nothing was done",
+      }),
+    ),
+    changes: s.optional(RunChangesSchema),
   }),
+});
+
+/** Opens a file of a draft beside the file as it is now. */
+export const ShowWaitingFile = command("show-waiting-file", {
+  title: "Show a Change That Waits",
+  access: "read",
+  input: {
+    thread: Thread,
+    uri: Uri("The file"),
+    page: s.optional(
+      s.string({ description: "The page that asks: the comparison comes to the front there" }),
+    ),
+  },
+  output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),
+  errors: {
+    "no-comparison": s.object({}, { description: "This application cannot compare files" }),
+  },
 });
 
 /** Stops the caller's running turn: whether one was running. `thread` names the harness session
@@ -459,6 +515,53 @@ export interface WaitingCallsApi {
   dropCalls(user: string, thread: string): Promise<void>;
 }
 export const WaitingCalls = adapter<WaitingCallsApi>("waiting-calls");
+/** One change of a conversation's draft, as the server part keeps it. */
+export interface DraftEntry {
+  thread: string;
+  /** Where, as the agent names it: `/<storage>/<path>`. */
+  path: string;
+  kind: "file" | "folder" | "gone";
+  /** Its bytes, of a file. */
+  size: number;
+  at: number;
+  /** Which version it was made from, by its bytes; "": there was none; "folder": a folder. */
+  base: string;
+  /** The files its turn's agent was held to. */
+  within: string[][];
+  /** Decided ones are kept, without their bytes, until their agent was told. */
+  state: "waiting" | "accepted" | "discarded";
+  /** Why it was not written when it was accepted. */
+  failed?: string;
+}
+/** The most that waits in one conversation's draft: bytes, and entries. */
+export const MAX_DRAFT = 20_000_000;
+export const MAX_DRAFT_ENTRIES = 1000;
+/** The largest file in a draft (bytes). */
+export const MAX_DRAFT_FILE = 5_000_000;
+/** Each member's drafts, by conversation (`thread`). In the fragment's instance, so they survive
+ * the runtime's sleep. */
+export interface DraftsApi {
+  /** The entries of one conversation, or of all; without their bytes. */
+  entries(user: string, thread?: string): Promise<DraftEntry[]>;
+  content(user: string, thread: string, path: string): Promise<Uint8Array | null>;
+  /** Keeps an entry in place of the one at its path; false when the draft would be too large. */
+  put(user: string, entry: DraftEntry, content?: Uint8Array): Promise<boolean>;
+  /** Forgets entries: nothing waits there any more. */
+  undraft(user: string, thread: string, paths: string[]): Promise<void>;
+  /** What became of entries: the bytes of those accepted or discarded go. One written again since
+   * (`at`) still waits. */
+  decide(
+    user: string,
+    thread: string,
+    entries: Pick<DraftEntry, "path" | "at" | "state" | "failed">[],
+  ): Promise<void>;
+  /** Forgets decided entries: their agent was told. */
+  told(user: string, thread: string, paths: string[]): Promise<void>;
+  /** Forgets a conversation's whole draft. */
+  dropDraft(user: string, thread: string): Promise<void>;
+}
+export const Drafts = adapter<DraftsApi>("drafts");
+
 /** The calls that wait for a member (`user`) changed: whatever shows them reads again. */
 export const WaitingChanged = change<{ user: string }>("waiting-changed");
 

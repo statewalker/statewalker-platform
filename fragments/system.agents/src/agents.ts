@@ -212,6 +212,8 @@ interface Followed {
   /** The conversation whose harness workspace it runs in, when it has its own. */
   own?: string;
   limit?: number;
+  /** Ends with the turn, when it goes on after nobody waits for it any more. */
+  goesOn?: Promise<void>;
 }
 
 /** What a runtime's agents keep while it is awake, whichever caller its adapter is made for. */
@@ -524,8 +526,16 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       if (Date.now() > deadline) {
         // it goes on, counted; what stops the count (this runtime slept, an error) is made up for
         // at the member's next message (`settle`)
-        void watchTurn(server, { mint: () => mint(member.user, by.ws), limit }, turnId, WATCH_MS)
-          .catch((e) => console.error(`${ID}: a long turn is not counted now:`, e))
+        by.goesOn = watchTurn(
+          server,
+          { mint: () => mint(member.user, by.ws), limit },
+          turnId,
+          WATCH_MS,
+        )
+          .then(
+            () => {},
+            (e) => console.error(`${ID}: a long turn is not counted now:`, e),
+          )
           .finally(() => forget(turns, key, turnId));
         return events;
       }
@@ -582,7 +592,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     async send(member, text, progress, host, thread) {
       const { within } = agentOf(member.agent ?? "");
       const place = await placeOf(member.user, thread, within);
-      const by = await ready(member, host, place.own);
+      const by: Followed & { project: string } = await ready(member, host, place.own);
       const { token, project, ws } = by;
       const at = Date.now();
       const mine: AgentEvent = { role: "user", text, at };
@@ -632,7 +642,12 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         const turnId = String((accepted.body as { turn_id: string }).turn_id);
         return [mine, ...(await follow(member, by, turnId, at, [mine], progress, host, thread))];
       } finally {
-        if (host) forget(own, inSession, host);
+        // one that goes on keeps its tools, its policy and its files until it ends
+        if (host) {
+          const over = () => forget(own, inSession, host);
+          if (by.goesOn) void by.goesOn.then(over);
+          else over();
+        }
       }
     },
 

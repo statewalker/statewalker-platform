@@ -1,18 +1,34 @@
-// The calls that wait for their member's review (statewalker/statewalker-root#1241): shown to them, and
-// run or discarded as they say. `turnHost` (session.ts) keeps them; the server part stores them.
+// The calls and files that wait for their member's review (statewalker/statewalker-root#1241): shown to
+// them, and run, written or discarded as they say. `turnHost` (session.ts) keeps them; the server part stores them.
 
 import {
+  Access,
   type CommandScope,
   type Ctx,
   command,
   commandToken,
+  fail,
+  provide,
   type Workspace,
   withCaller,
 } from "@statewalker/core.sdk";
 import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
-import { AGENT, DecideCalls, type KeptCall, ListWaiting, WaitingCalls, waitingOf } from "./api.js";
-import { allow, beforeRun, decide, previewOf, toolsOf } from "./session.js";
+import { Compare, VersionSource } from "@statewalker/fragment.compare/api";
+import {
+  AGENT,
+  DecideCalls,
+  type DraftEntry,
+  Drafts,
+  ID,
+  type KeptCall,
+  ListWaiting,
+  ShowWaitingFile,
+  WaitingCalls,
+  waitingOf,
+} from "./api.js";
+import { addressOf, chosenEntries, draftWrites, waitingFiles } from "./drafts.js";
+import { allow, beforeRun, changesOf, decide, previewOf, toolsOf } from "./session.js";
 
 /** The longest answer kept, for the agent to be told. */
 const MAX_SAID = 2000;
@@ -65,12 +81,62 @@ async function perform(ctx: Ctx, call: KeptCall): Promise<Became> {
   }
 }
 
+/** Accepts or discards files of a draft: what became of each, or those changed since. */
+async function decideFiles(
+  ctx: Ctx,
+  user: string,
+  { thread, uris, over = [] }: { thread: string; uris: string[]; over?: string[] },
+  accept: boolean,
+  before: () => Promise<void>,
+): Promise<{ since: string[] } | { files: { uri: string; failed?: string }[] }> {
+  const drafts = ctx.get(Drafts);
+  const entries = chosenEntries(ctx.workspace, await drafts.entries(user, thread), uris);
+  const told = (decided: { entry: DraftEntry; failed?: string }[]) => ({
+    files: decided.flatMap(({ entry, failed }) => {
+      const uri = addressOf(ctx.workspace, entry);
+      return uri && uris.includes(uri) ? [{ uri, ...(failed ? { failed } : {}) }] : [];
+    }),
+  });
+  if (!entries.length) return { files: [] };
+  if (!accept) {
+    await drafts.decide(
+      user,
+      thread,
+      entries.map(({ path, at }) => ({ path, at, state: "discarded" })),
+    );
+    return told(entries.map((entry) => ({ entry })));
+  }
+  if ((await decide(ctx, "write")) === "block") {
+    const failed = await ctx.t("review.blockedFiles", "Your policy blocks changing files now.");
+    return told(entries.map((entry) => ({ entry, failed })));
+  }
+  const writes = draftWrites(ctx, user, thread, entries);
+  const since = (await writes.since()).filter((uri) => !over.includes(uri));
+  if (since.length) return { since };
+  await before();
+  const written = await writes.write();
+  await drafts.decide(
+    user,
+    thread,
+    written.map(({ entry: { path, at }, failed }) =>
+      failed
+        ? { path, at, state: "waiting", failed: failed.slice(0, MAX_SAID) }
+        : { path, at, state: "accepted" },
+    ),
+  );
+  return told(written);
+}
+
 export const reviewCommands = () => [
   command(ListWaiting, async (ctx, { thread }) => {
-    const kept = await ctx.get(WaitingCalls).calls(whose(ctx), thread);
-    return { calls: waitingOf(kept, (id) => ctx.workspace.registry.command(id)?.title) };
+    const user = whose(ctx);
+    const kept = await ctx.get(WaitingCalls).calls(user, thread);
+    return {
+      calls: waitingOf(kept, (id) => ctx.workspace.registry.command(id)?.title),
+      files: waitingFiles(ctx.workspace, await ctx.get(Drafts).entries(user, thread)),
+    };
   }),
-  command(DecideCalls, async (ctx, { ids, accept }) => {
+  command(DecideCalls, async (ctx, { ids, files, accept }) => {
     const user = whose(ctx);
     const calls = ctx.get(WaitingCalls);
     const now = runningOf(ctx.workspace);
@@ -80,12 +146,23 @@ export const reviewCommands = () => [
       ({ id, state }) =>
         ids.includes(id) && (state === "waiting" || state === "failed") && !now.has(keyOf(id)),
     );
-    if (!asked.length) return { decided };
-    for (const { id } of asked) now.add(keyOf(id));
+    // the files of one draft are decided one request after the other
+    const draft = files && JSON.stringify([user, "draft", files.thread]);
+    if (draft && now.has(draft)) return { decided };
+    const held = [...asked.map(({ id }) => keyOf(id)), ...(draft ? [draft] : [])];
+    for (const key of held) now.add(key);
+    // as before a turn's first call: the git fragment's checkpoint, once
+    let told: Awaited<ReturnType<typeof beforeRun>> | undefined;
+    const before = async () => {
+      told ??= await beforeRun(ctx, "");
+    };
     try {
-      // as before a turn's first call: the git fragment's checkpoint
-      if (accept) await beforeRun(ctx, "");
-      for (const { id } of asked) {
+      const became = files && (await decideFiles(ctx, user, files, accept, before));
+      if (became && "since" in became) return { decided, since: became.since };
+      // calls may rest on the files
+      const failing = became?.files.some(({ failed }) => failed);
+      if (accept && asked.length && !failing) await before();
+      for (const { id } of failing ? [] : asked) {
         const call = await calls.take(user, id);
         if (!call) continue;
         const became: Became = accept ? await perform(ctx, call) : { state: "discarded" };
@@ -95,9 +172,48 @@ export const reviewCommands = () => [
         // those after it may rest on it
         if (state === "failed") break;
       }
+      const changes = await changesOf(told ?? []);
+      return {
+        decided,
+        ...(became ? { files: became.files } : {}),
+        ...(changes ? { changes } : {}),
+      };
     } finally {
-      for (const { id } of asked) now.delete(keyOf(id));
+      for (const key of held) now.delete(key);
     }
-    return { decided };
+  }),
+  command(ShowWaitingFile, async (ctx, { thread, uri, page }) => {
+    if (!ctx.workspace.registry.command(Compare.id))
+      return fail(ShowWaitingFile, "no-comparison", {});
+    return ctx.runtime.run(Compare, {
+      before: { uri, label: await ctx.t("review.now", "Now") },
+      after: {
+        uri,
+        source: ID,
+        version: thread,
+        label: await ctx.t("review.draft", "Agent's draft"),
+      },
+      ...(page ? { page } : {}),
+    });
   }),
 ];
+
+/** The drafts as versions to compare: each member's own alone; a version is a conversation. */
+export const draftVersions = provide(VersionSource, {
+  level: "workspace",
+  create: (workspace) => ({
+    id: ID,
+    async read(uri, version, { caller }) {
+      const user = caller && workspace.require(Access).who?.({ caller })?.user;
+      if (!user) return undefined;
+      workspace.require(Access).assert(uri, "read", { caller });
+      const drafts = workspace.requireFor(Drafts, caller);
+      const entry = (await drafts.entries(user, version)).find(
+        (e) => e.state === "waiting" && addressOf(workspace, e) === uri,
+      );
+      return (
+        (entry?.kind === "file" && (await drafts.content(user, version, entry.path))) || undefined
+      );
+    },
+  }),
+});

@@ -141,6 +141,20 @@ const turnOf = (workspace: string, session: unknown): AgentTurnHost | undefined 
   return registry().turns.get(sessionKey(workspace, String(session))) ?? turn;
 };
 
+/** The files of a workspace, or of one session of it: as its turn has them. */
+const drafted = new WeakMap<AgentTurnHost, { base: FilesApi; files: Promise<FilesApi> }>();
+async function filesOf(workspace: string, session: unknown): Promise<FilesApi> {
+  const { files: base } = grantOf(workspace);
+  const turn = session === undefined ? undefined : turnOf(workspace, session);
+  if (!turn?.files) return base;
+  let known = drafted.get(turn);
+  if (known?.base !== base) {
+    known = { base, files: turn.files(base) };
+    drafted.set(turn, known);
+  }
+  return known.files;
+}
+
 /** A tool as the harness is told of it (its `run` stays in the runtime). */
 type ToolInfo = Omit<EmbeddingHostTool, "execute">;
 
@@ -167,7 +181,7 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
     case "secrets":
       return grantOf(workspace).secrets ?? {};
     case "files": {
-      const { files } = grantOf(workspace);
+      const files = await filesOf(workspace, d);
       const { servers } = registry();
       let server = servers.get(files);
       if (!server) {
@@ -255,13 +269,18 @@ export const remoteHost: EmbeddingHost = {
     if (runtime === undefined) throw coded("EAUTH", "not a token of this application's");
     return (await callRuntime(env, runtime, "identify", [token])) as HostCaller;
   },
-  async files(workspace, env) {
+  async files(workspace, env, session) {
     const runtime = runtimeOfWorkspace(workspace);
     const rpc = new Proxy({} as FilesRpc, {
       get:
         (_, method) =>
         (...args: unknown[]) =>
-          callRuntime(env, runtime, "files", [workspace, String(method), args]),
+          callRuntime(env, runtime, "files", [
+            workspace,
+            String(method),
+            args,
+            ...(session === undefined ? [] : [session]),
+          ]),
     });
     return newFilesRpcClient({ rpc });
   },
