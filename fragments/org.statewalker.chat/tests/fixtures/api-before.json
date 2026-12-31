@@ -111,6 +111,10 @@
               "own": {
                 "const": true,
                 "description": "The conversation the assistant had before there were chats"
+              },
+              "mode": {
+                "const": "plan",
+                "description": "Its next message asks for a plan; none: for the work"
               }
             },
             "required": ["id", "title", "created", "updated"]
@@ -283,6 +287,10 @@
         "own": {
           "const": true,
           "description": "The conversation the assistant had before there were chats"
+        },
+        "mode": {
+          "const": "plan",
+          "description": "Its next message asks for a plan; none: for the work"
         }
       },
       "required": ["id", "title", "created", "updated"]
@@ -328,6 +336,11 @@
         "stream": {
           "type": "string",
           "description": "A key of TurnStreams the turn's progress goes to"
+        },
+        "mode": {
+          "enum": ["build", "plan"],
+          "type": "string",
+          "description": "`plan`: the agent only reads, and answers with a plan; `build`: it does the work"
         }
       },
       "required": ["id", "text"],
@@ -416,6 +429,10 @@
                 },
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "plan": {
+                "const": true,
+                "description": "The answer of a turn that only planned (`plan` of `turn`)"
               }
             },
             "required": ["role", "text", "at"]
@@ -569,6 +586,10 @@
                 },
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "plan": {
+                "const": true,
+                "description": "The answer of a turn that only planned (`plan` of `turn`)"
               }
             },
             "required": ["role", "text", "at"]

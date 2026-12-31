@@ -23,6 +23,7 @@ import {
   KeepAnswer,
   SESSION_TYPE,
   SESSIONS_TYPE,
+  SetMode,
   sessionsView,
   sessionView,
   UndoTurn,
@@ -195,7 +196,7 @@ it("offers the first questions in an empty session, and sends the one clicked", 
   fireEvent.click(screen.getByRole("button", { name: "What is notes about?" }));
   expect(run).toHaveBeenCalledWith("v", {
     name: "send",
-    context: { text: "What is notes about?" },
+    context: { text: "What is notes about?", mode: "build" },
   });
   // once it is on its way, another click sends nothing more
   fireEvent.click(screen.getByRole("button", { name: "What is notes about?" }));
@@ -219,7 +220,10 @@ it("sends what is typed with its button or Enter (Shift+Enter is a new line), th
   expect(send.disabled).toBe(true);
   fireEvent.change(box, { target: { value: "hello" } });
   fireEvent.click(send);
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "hello" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "hello", mode: "build" },
+  });
   expect(box.value).toBe("");
   fireEvent.change(box, { target: { value: "again" } });
   fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
@@ -227,7 +231,10 @@ it("sends what is typed with its button or Enter (Shift+Enter is a new line), th
   fireEvent.keyDown(box, { key: "Enter" });
   // it waits for the first to be on its way
   await waitFor(() =>
-    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "again" } }),
+    expect(run).toHaveBeenLastCalledWith("v", {
+      name: "send",
+      context: { text: "again", mode: "build" },
+    }),
   );
 });
 
@@ -441,7 +448,9 @@ it("while an answer comes: Stop, and what is sent waits, can be taken back, and 
   model.busy = false;
   model.stopped = true;
   rerender(<ChatSession {...props} />);
-  expect(run.mock.calls).toEqual([["v", { name: "send", context: { text: "first" } }]]);
+  expect(run.mock.calls).toEqual([
+    ["v", { name: "send", context: { text: "first", mode: "build" } }],
+  ]);
   expect(screen.getByText("third")).toBeTruthy();
   expect(screen.getByText("Stopped")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
@@ -453,7 +462,10 @@ it("while an answer comes: Stop, and what is sent waits, can be taken back, and 
   // the turn's end shows field by field: only its outcome says that all of it is here
   expect(run).toHaveBeenCalledTimes(1);
   await act(async () => ended());
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "third" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "third", mode: "build" },
+  });
   expect(run).toHaveBeenCalledTimes(2);
 });
 
@@ -477,7 +489,7 @@ it("a message not answered is kept, with Retry and Remove, and holds the queue b
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(run).toHaveBeenLastCalledWith("v", {
     name: "send",
-    context: { text: "hello", retry: "u1" },
+    context: { text: "hello", mode: "build", retry: "u1" },
   });
   // while it is on its way neither can be pressed: a view's actions run one at a time
   for (const name of ["Retry", "Remove"])
@@ -497,9 +509,15 @@ it("a message the runtime refused is kept, says why, and holds the queue back", 
   expect(screen.getByText("Not for you")).toBeTruthy();
   expect(run).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "hello" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "hello", mode: "build" },
+  });
   await waitFor(() =>
-    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "later" } }),
+    expect(run).toHaveBeenLastCalledWith("v", {
+      name: "send",
+      context: { text: "later", mode: "build" },
+    }),
   );
   expect(screen.queryByText("Not answered")).toBeNull();
 });
@@ -562,7 +580,10 @@ it("@ lists files by name: arrows and Enter pick one, its path goes into the tex
   fireEvent.keyDown(box, { key: "Escape" });
   expect(screen.queryByText("plan.md")).toBeNull();
   fireEvent.keyDown(box, { key: "Enter" });
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "@pl", mode: "build" },
+  });
 
   // a quick Enter takes nothing from the list of what was typed before, and does not send
   fireEvent.change(box, { target: { value: "@pl" } });
@@ -576,14 +597,20 @@ it("@ lists files by name: arrows and Enter pick one, its path goes into the tex
   // nothing of that name: said so, and Enter sends
   expect(await screen.findByText("No file of that name")).toBeTruthy();
   fireEvent.keyDown(box, { key: "Enter" });
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@zz" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "@zz", mode: "build" },
+  });
   // the files cannot be asked: no list, and Enter sends
   run.mockClear();
   command.mockRejectedValueOnce(new Error("offline"));
   fireEvent.change(box, { target: { value: "@pl" } });
   await waitFor(() => {
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
+    expect(run).toHaveBeenLastCalledWith("v", {
+      name: "send",
+      context: { text: "@pl", mode: "build" },
+    });
   });
 });
 
@@ -786,4 +813,93 @@ it("says how many files a turn changed, lists them, undoes them, and asks about 
   // while a turn runs nothing is put back
   rerender(<ChatSession {...clientWith("v", { ...shown({}), busy: true }).props} />);
   expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("chooses between Build and Plan beside the field; each message goes with what was chosen for it", async () => {
+  const command = vi.fn(async () => ({}));
+  start({ run: command } as never);
+  const text = { ...labels, mode: "For", build: "Build", plan: "Plan", planning: "Only reads" };
+  const model = { labels: text, session: "s1", events: [], mode: "build" };
+  const { props, run } = clientWith("v", model);
+  const { rerender } = render(<ChatSession {...props} />);
+  const chosen = () => screen.getAllByRole("radio", { checked: true }).map((r) => r.textContent);
+  expect(chosen()).toEqual(["Build"]);
+  fireEvent.click(screen.getByRole("radio", { name: "Plan" }));
+  expect(command).toHaveBeenCalledWith(SetMode.id, { id: "s1", mode: "plan" });
+  expect(chosen()).toEqual(["Plan"]);
+  expect(screen.getByText("Only reads")).toBeTruthy();
+  const box = screen.getByRole("textbox", { name: "Ask anything" });
+  const say = (value: string) => {
+    fireEvent.change(box, { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  };
+  say("what would you do?");
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "what would you do?", mode: "plan" },
+  });
+  // queued for a plan, it stays one though Build is chosen since
+  say("and then?");
+  const busy = clientWith("v", { ...model, mode: "plan", busy: true });
+  rerender(<ChatSession {...busy.props} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Build" }));
+  const idle = clientWith("v", { ...model, mode: "build" });
+  await act(async () => rerender(<ChatSession {...idle.props} />));
+  expect(idle.run).toHaveBeenCalledWith("v", {
+    name: "send",
+    context: { text: "and then?", mode: "plan" },
+  });
+  expect(chosen()).toEqual(["Build"]);
+  // refused, it says why and stands as it was
+  command.mockRejectedValueOnce(new Error("No session"));
+  fireEvent.click(screen.getByRole("radio", { name: "Plan" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("No session");
+  expect(chosen()).toEqual(["Build"]);
+});
+
+it("has the last plan carried out, as it is or as its reader changed it", async () => {
+  const command = vi.fn(async () => ({}));
+  start({ run: command } as never);
+  const text = {
+    ...labels,
+    buildThis: "Build this",
+    editPlan: "Edit the plan",
+    cancelEdit: "Cancel",
+    carryOut: "Carry out this plan.",
+    carryOutEdited: "As changed:",
+  };
+  const plan = [
+    { role: "user", text: "a page", at: 1 },
+    { role: "agent", text: "1. Write a.md", at: 2, plan: true },
+  ];
+  const shown = (events: object[], more = {}) =>
+    clientWith("v", { labels: text, session: "s1", mode: "plan", events, ...more });
+  const first = shown(plan);
+  const { rerender } = render(<ChatSession {...first.props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit the plan" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Edit the plan" }), {
+    target: { value: "1. Write b.md" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Build this" }));
+  expect(command).toHaveBeenCalledWith(SetMode.id, { id: "s1", mode: "build" });
+  expect(first.run).toHaveBeenCalledWith("v", {
+    name: "send",
+    context: { text: "As changed:\n\n1. Write b.md", mode: "build" },
+  });
+  // as it is: the agent knows it
+  const again = shown([...plan, { role: "user", text: "more", at: 3 }, { ...plan[1], at: 4 }]);
+  await act(async () => rerender(<ChatSession {...again.props} />));
+  expect(screen.getAllByRole("button", { name: "Build this" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Build this" }));
+  expect(again.run).toHaveBeenCalledWith("v", {
+    name: "send",
+    context: { text: "Carry out this plan.", mode: "build" },
+  });
+  // an answer that is no plan, and a plan while a turn runs
+  await act(async () =>
+    rerender(<ChatSession {...shown([{ ...plan[1], plan: undefined }]).props} />),
+  );
+  expect(screen.queryByRole("button", { name: "Build this" })).toBeNull();
+  await act(async () => rerender(<ChatSession {...shown(plan, { busy: true }).props} />));
+  expect(screen.getByRole("button", { name: "Build this" }).hasAttribute("disabled")).toBe(true);
 });

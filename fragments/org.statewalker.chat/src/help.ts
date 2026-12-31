@@ -18,6 +18,7 @@ export const chatHelp: HelpContribution = {
 - Over the field where you type, choose the documents the chat rests on: all of them, or those of a collection.
 - What it looked up or ran stands in the answer as one line. Click the line to see the result.
 - When an answer changed files, the line under it says how many. Click it to see which, or **Undo** to put them back. A file that someone changed since stays as it is until you agree.
+- To see first what it would do, choose **Plan** beside the field: it reads, changes nothing and answers with a plan. You can edit the plan; **Build this** has it carried out.
 - **Stop** ends an answer. What you send meanwhile waits for its turn.
 
 **View › Chats** lists your conversations and finds words in them. They are yours alone: nobody else in the workspace sees them.

@@ -53,6 +53,7 @@ import {
   SESSIONS_TYPE,
   SendMessage,
   SessionHistory,
+  SetMode,
   ShowAnswer,
   ShowSessions,
   StopSession,
@@ -159,6 +160,7 @@ type OnOne =
   | typeof UndoTurn
   | typeof RenameSession
   | typeof RestOn
+  | typeof SetMode
   | typeof DeleteSession
   | typeof OpenSession;
 
@@ -267,6 +269,10 @@ export const commands = () => [
     }
     return session;
   }),
+  command(SetMode, async (ctx, { id, mode }) => {
+    await theirs(ctx, SetMode, id);
+    return ctx.get(Chats).mode(whose(ctx), id, mode);
+  }),
   command(LastChat, async (ctx) => {
     const user = whose(ctx);
     await adopt(ctx, user);
@@ -282,11 +288,12 @@ export const commands = () => [
   command(FindSessions, async (ctx, { query }) => ({
     found: await ctx.get(Chats).search(whose(ctx), query),
   })),
-  command(SendMessage, async (ctx, { id, text, stream }) => {
+  command(SendMessage, async (ctx, { id, text, stream, mode: asked }) => {
     const said = text.trim();
     const user = whose(ctx);
     // the caller's own session, whose history the harness keeps
     const session = await theirs(ctx, SendMessage, id);
+    const mode = asked ?? session.mode;
     if (!said) return fail(SendMessage, "empty", {});
     const { within } = session.rests ? await heldOn(ctx, SendMessage, session.rests) : {};
     // the turn's progress goes to `stream` (the assistant's TurnStreams) while it runs
@@ -294,6 +301,7 @@ export const commands = () => [
       text: said,
       ...inThread(session),
       ...(within ? { within } : {}),
+      ...(mode === "plan" ? { plan: true } : {}),
       ...(stream ? { stream } : {}),
     });
     await ctx.get(Chats).append(user, id, events, titleOf(said), Date.now());

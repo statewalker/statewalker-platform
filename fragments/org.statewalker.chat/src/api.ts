@@ -22,6 +22,8 @@ export type { SessionEvent };
 export interface Unsent {
   id: string;
   text: string;
+  /** What it was sent for: sent again, a plan stays a plan. */
+  mode?: Mode;
 }
 
 export const ID = "org.statewalker.chat";
@@ -38,6 +40,13 @@ const RestsSchema = s.object({
  * (statewalker/statewalker-root#1195). */
 export type Rests = Infer<typeof RestsSchema>;
 
+/** What a session's next message is for: `plan`, its agent only reads and answers with a plan (its
+ * token writes nothing); `build`, it does what its user's rights and policy let it. */
+const ModeSchema = s.enum(["build", "plan"], {
+  description: "`plan`: the agent only reads, and answers with a plan; `build`: it does the work",
+});
+export type Mode = Infer<typeof ModeSchema>;
+
 const SessionSchema = s.object({
   id: s.string({ description: "The session's id" }),
   title: s.string({ description: "Its title (empty until its first message)" }),
@@ -49,6 +58,9 @@ const SessionSchema = s.object({
   rests: s.optional(RestsSchema),
   own: s.optional(
     s.literal(true, { description: "The conversation the assistant had before there were chats" }),
+  ),
+  mode: s.optional(
+    s.literal("plan", { description: "Its next message asks for a plan; none: for the work" }),
   ),
 });
 /** A session, as the list shows it. */
@@ -122,6 +134,13 @@ export const RestOn = command("rest-on", {
   output: SessionSchema,
   errors: { "not-found": NotFound, "no-collection": NoCollection, "too-many": TooMany },
 });
+/** Chooses what a session's next messages are for: a plan, or the work. */
+export const SetMode = command("mode", {
+  title: "Plan or Build in the Chat",
+  input: { id: Id, mode: ModeSchema },
+  output: SessionSchema,
+  errors: { "not-found": NotFound },
+});
 /** The sessions, the last changed first. */
 export const ListSessions = command("list", {
   title: "Chats",
@@ -148,7 +167,8 @@ export const FindSessions = command("find", {
     ),
   }),
 });
-/** Sends the user's text to a session and runs its turn: the events it added. */
+/** Sends the user's text to a session and runs its turn: the events it added. `mode` is
+ * this message's alone; none, the session's. */
 export const SendMessage = command("send", {
   title: "Send to the Chat",
   input: {
@@ -157,6 +177,7 @@ export const SendMessage = command("send", {
     stream: s.optional(
       s.string({ description: "A key of TurnStreams the turn's progress goes to" }),
     ),
+    mode: s.optional(ModeSchema),
   },
   output: EventsSchema,
   errors: {
@@ -360,6 +381,8 @@ export interface ChatsApi {
   rename(user: string, id: string, title: string, now: number): Promise<ChatSession>;
   /** What a member's session rests on; null: every document. */
   rest(user: string, id: string, rests: Rests | null): Promise<ChatSession>;
+  /** What its next messages are for. */
+  mode(user: string, id: string, mode: Mode): Promise<ChatSession>;
   remove(user: string, id: string): Promise<void>;
   events(user: string, id: string): Promise<SessionEvent[]>;
   /** Adds `events` to the member's `own` session, made when there is none; those it holds already

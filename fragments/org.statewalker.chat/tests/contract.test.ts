@@ -98,6 +98,7 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "find",
     "rename",
     "rest",
+    "mode",
     "remove",
     "events",
     "adopt",

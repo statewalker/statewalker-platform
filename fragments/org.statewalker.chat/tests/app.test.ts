@@ -52,6 +52,7 @@ import {
   RestOn,
   SendMessage,
   SessionHistory,
+  SetMode,
   ShowAnswer,
   ShowSessions,
   StopSession,
@@ -883,3 +884,45 @@ test("what an answer changed is undone by whichever fragment kept it, and its ev
     code: "unknown-run",
   });
 }, 60_000);
+
+test("a chat keeps whether its messages ask for a plan or for the work; one sent for another says so", async () => {
+  const turns: { agent: boolean; text: string }[] = [];
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: async ({ agent }: Json, text: string) => {
+              turns.push({ agent: agentOf(agent ?? "").reads === true, text });
+              return [
+                { role: "user", text, at: turns.length },
+                { role: "agent", text: "1. Write a.md", at: turns.length },
+              ];
+            },
+          }) as never,
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(harness as never);
+  await app.call("share", "bob", "write");
+  const { id } = await run(NewSession);
+  const send = async (text: string, mode?: string) =>
+    (await run(SendMessage, { id, text, ...(mode ? { mode } : {}) })).events.at(-1).plan;
+  expect(await send("a page")).toBeUndefined();
+  expect(await run(SetMode, { id, mode: "plan" })).toMatchObject({ id, mode: "plan" });
+  await app.sleep?.();
+  expect(await send("another")).toBe(true);
+  expect((await run(SessionHistory, { id })).events.at(-1)).toMatchObject({ plan: true });
+  // this message's alone
+  expect(await send("do it", "build")).toBeUndefined();
+  expect((await run(ListSessions)).sessions[0]).toMatchObject({ mode: "plan" });
+  expect(await run(SetMode, { id, mode: "build" })).not.toHaveProperty("mode");
+  expect(await send("plan it", "plan")).toBe(true);
+  expect(turns.map((t) => t.agent)).toEqual([false, true, false, true]);
+  await expect(app.runAs("bob", SetMode, { id, mode: "plan" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+});
