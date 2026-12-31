@@ -65,6 +65,7 @@ export function bodyOf(site: Website, page: WebPage, text: string): string {
   for (const link of doc.querySelectorAll("a[data-file-uri]")) {
     const uri = link.getAttribute("data-file-uri") ?? "";
     link.removeAttribute("data-file-uri");
+    link.removeAttribute("data-file-section");
     const number = /^\d+$/.exec(link.textContent ?? "")?.[0];
     const to = site.pages.find((p) => same(p.uri, uri));
     if (number && link.getAttribute("title")) {

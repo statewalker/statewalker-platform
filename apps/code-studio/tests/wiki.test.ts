@@ -229,6 +229,11 @@ async function seen(page: Page, run: (token: { id: string }, args?: object) => P
   await run(OpenResource, { uri: `${SITE}/budget.md` });
   await run(BuildSite, { uri: SITE, show: true });
   const frame = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  // an agent's call leaves the closed side to the person, who opens it by its icon
+  await page
+    .locator("[data-rail]")
+    .and(page.getByRole("button", { name: /^Preview/ }))
+    .click();
   await frame.getByRole("link", { name: "Budget" }).first().click();
   await frame.getByText("The budget agreed is 1200 euros.").first().waitFor({ timeout: 30_000 });
   // the cells load notebook-kit's runtime from its CDN: seen drawn where the shots are taken

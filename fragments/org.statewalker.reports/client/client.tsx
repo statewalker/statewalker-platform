@@ -3,13 +3,23 @@
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, useModel, useViewState } from "@statewalker/core.shell.browser";
-import { Button, Icon, Input, ScrollArea } from "@statewalker/core.ui.view-shadcn";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Icon,
+  Input,
+  ScrollArea,
+} from "@statewalker/core.ui.view-shadcn";
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { CancelJob } from "@statewalker/system.jobs/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ForgetReport,
+  type Format,
   ListRecipes,
   ListReports,
   MakeReport,
@@ -18,6 +28,7 @@ import {
   RemakeReport,
   type Report,
   RetryReport,
+  SaveReportAs,
 } from "../src/api.js";
 
 /** Runs a command as the page's member; held from the page's start. */
@@ -103,6 +114,14 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
     await reload();
     setBusy(false);
   };
+  const saveAs = async (report: string, format: Format) => {
+    setBusy(true);
+    setFailed("");
+    const made = await ask<{ uri: string }>(SaveReportAs, { report, format });
+    setBusy(false);
+    if (made) void openFile(made.uri);
+  };
+  const formats = (Array.isArray(model.formats) ? model.formats : []) as Format[];
   // the one chosen, else the first there is
   const from = collection || collections?.[0]?.uri || "";
   const titles = new Map(collections?.map((c) => [c.uri, c.title]));
@@ -225,7 +244,7 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
               )}
             </li>
           ))}
-          {listed?.reports.map(({ uri, title, collection: of, state }) => (
+          {listed?.reports.map(({ uri, title, collection: of, state, table }) => (
             <li key={uri} className="flex items-center gap-1">
               <button
                 type="button"
@@ -238,6 +257,31 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
                   <span className="text-muted-foreground text-xs">{labels[state]}</span>
                 )}
               </button>
+              {model.reader !== true && !!formats.length && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      title={labels.saveAs}
+                      aria-label={`${labels.saveAs}: ${title}`}
+                      disabled={busy}
+                    >
+                      <Icon name="download" plain />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {formats
+                      .filter((format) => format !== "xlsx" || table)
+                      .map((format) => (
+                        <DropdownMenuItem key={format} onSelect={() => void saveAs(uri, format)}>
+                          {labels[format]}
+                        </DropdownMenuItem>
+                      ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               {model.reader !== true && titles.has(of) && (
                 <Button
                   type="button"

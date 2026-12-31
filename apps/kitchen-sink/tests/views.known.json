@@ -18,11 +18,7 @@
     "desktop the page, at the end",
     "desktop the page, dark"
   ],
-  "scrollable-region-focusable: div.cm-scroller": ["desktop the page", "phone the page"],
-  "scrollable-region-focusable: div.h-full": [
-    "desktop the page, at the end",
-    "desktop the page, dark"
-  ],
+  "scrollable-region-focusable: div.cm-scroller": ["desktop the page"],
   "text: a resource:// address": [
     "desktop system.explorer/properties",
     "phone system.explorer/properties"

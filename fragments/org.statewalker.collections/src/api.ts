@@ -82,7 +82,8 @@ const LeftOut = s.object(
   },
 );
 
-/** Makes a collection: a file in the project of its first path, or in `folder`. */
+/** Makes a collection: a file in the project of its first path, or in `folder`. One that is given no
+ * paths takes its own folder (`own-folder`), empty at first, in the first project its maker writes to. */
 export const MakeCollection = command("make", {
   title: "New Collection",
   description:
@@ -93,10 +94,10 @@ export const MakeCollection = command("make", {
   expose: ["agent", "mcp"],
   input: {
     title: Title,
-    files: Paths(`What it takes, each ${HOW}`),
+    files: Paths(`What it takes, each ${HOW}. None: what is added to its own folder later`),
     folder: s.optional(
       s.string({
-        description: `The folder its file goes to (a URI); "${FOLDER}" in the project of its first path when absent`,
+        description: `The folder its file goes to (a URI); "${FOLDER}" in the project of its first path, or in your first project, when absent`,
       }),
     ),
   },

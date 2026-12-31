@@ -66,8 +66,9 @@ export type ViewPlace = {
   height?: number;
 } & (
   | {
-      /** `main`, the centre; `side`, the column at its start; `aside`, the column at its end. */
-      zone: "main" | "side" | "aside";
+      /** `main`, the centre; `side`, the column at its start; `aside`, the column at its end;
+       * `below`, under the centre, where results go (problems, tests, jobs). */
+      zone: "main" | "side" | "aside" | "below";
     }
   | {
       /** A floating window, in a corner of the dock (default: `top-end`). */

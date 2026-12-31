@@ -105,11 +105,12 @@ async function edited(by: Asking, uri: string, edits: readonly DocumentEdit[]) {
   if ((await files.stats(path))?.kind !== "file") throw new Refusal("not-a-file", { uri }, "{uri}");
   mayWrite(by, uri);
   const editor = resource.get(DocumentEditor);
-  if (!editor) throw new Refusal("not-a-document", { uri }, "{uri}");
+  const edit = editor?.edit;
+  if (!edit) throw new Refusal("not-a-document", { uri }, "{uri}");
   // from the storage itself: what is kept of it may be older
   const read = async () => (await tryReadFile(files, path)) ?? new Uint8Array();
   const before = await read();
-  const result = await telling(uri, () => editor.edit(before, edits, picturesFor(by, uri)));
+  const result = await telling(uri, () => edit(before, edits, picturesFor(by, uri)));
   return { resource, editor, before, read, ...result };
 }
 

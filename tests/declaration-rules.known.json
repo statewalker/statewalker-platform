@@ -13,6 +13,7 @@
     "org.statewalker.sites/quiet",
     "system.explorer/folders-first",
     "system.jobs/notify",
+    "system.jobs/notify-done",
     "system.workbench/theme"
   ],
   "a command that agents may run says what it does": [],

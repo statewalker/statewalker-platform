@@ -27,7 +27,8 @@ export function start(ctx: Ctx): (() => void) | undefined {
     });
     ctx.get(Workbench).notify(level, message, {
       user: job.starter,
-      setting: `${ID}/notify`,
+      // what went well waits in the bell; what did not is shown
+      setting: `${ID}/${job.status === "complete" ? "notify-done" : "notify"}`,
       actions: [
         {
           label: await ctx.t("notify.open", ENDED["notify.open"] ?? "Open"),

@@ -6,7 +6,7 @@
 // paths relative to the document). Relative links and images are resolved against the document's
 // URI and marked with data attributes, so the preview opens them through the runtime
 // (and loads images through its `read`) instead of letting the browser follow a file:// URL.
-import { headingAt } from "@statewalker/system.files/addresses";
+import { headingAt, sectionIn } from "@statewalker/system.files/addresses";
 import { isCell } from "@statewalker/system.files/cells";
 import {
   callOfBlock,
@@ -34,7 +34,7 @@ export function escapeHtml(text: string): string {
 export type Target =
   | { readonly kind: "external"; readonly href: string }
   | { readonly kind: "anchor"; readonly href: string }
-  | { readonly kind: "file"; readonly uri: string }
+  | { readonly kind: "file"; readonly uri: string; readonly section?: string }
   | { readonly kind: "unsafe" };
 
 /** Judge `href` from a document at `baseUri` (a `resource://…` URI). */
@@ -46,7 +46,9 @@ export function resolveTarget(href: string, baseUri: string | undefined): Target
   if (scheme === "http" || scheme === "https" || scheme === "mailto")
     return { kind: "external", href: trimmed };
   if (scheme !== undefined) {
-    return scheme === "resource" ? { kind: "file", uri: trimmed } : { kind: "unsafe" };
+    if (scheme !== "resource") return { kind: "unsafe" };
+    const section = sectionIn(trimmed);
+    return { kind: "file", uri: trimmed.replace(/#.*$/s, ""), ...(section ? { section } : {}) };
   }
   if (!baseUri) return { kind: "unsafe" };
   try {
@@ -54,7 +56,8 @@ export function resolveTarget(href: string, baseUri: string | undefined): Target
     if (url.protocol !== "resource:") return { kind: "unsafe" };
     url.hash = "";
     url.search = "";
-    return { kind: "file", uri: url.href };
+    const section = sectionIn(trimmed);
+    return { kind: "file", uri: url.href, ...(section ? { section } : {}) };
   } catch {
     return { kind: "unsafe" };
   }
@@ -71,14 +74,16 @@ const embed = (call: EmbeddedCall, instead: string) =>
  * `embeds`: the calls it names (`view` blocks, pictures that are files) are places the page fills
  * (`InstanceContext.embed`, `ViewSlot.call`). `remote: false`: pictures of other sites are links,
  * for loading one tells its site that the text was read, and what its address says. `cells`: each
- * live cell is a place too (`data-cell`), its code there until it is filled. */
+ * live cell is a place too (`data-cell`), its code there until it is filled. `diagrams`: so is each
+ * Mermaid diagram (`data-diagram`). */
 export function createRenderer(
   baseUri: string | undefined,
   {
     embeds = false,
     remote = true,
     cells = false,
-  }: { embeds?: boolean; remote?: boolean; cells?: boolean } = {},
+    diagrams = false,
+  }: { embeds?: boolean; remote?: boolean; cells?: boolean; diagrams?: boolean } = {},
 ): (text: string) => string {
   const marked = new Marked({
     gfm: true,
@@ -96,8 +101,14 @@ export function createRenderer(
             )
           : undefined;
         if (call) return embed(call, `<code>${escapeHtml(token.text)}</code>`);
-        return cells && isCell(token.lang)
-          ? `<div data-cell><pre><code>${escapeHtml(token.text)}\n</code></pre></div>\n`
+        const place =
+          cells && isCell(token.lang)
+            ? "data-cell"
+            : diagrams && /^mermaid$/i.test(token.lang?.trim() ?? "")
+              ? "data-diagram"
+              : undefined;
+        return place
+          ? `<div ${place}><pre><code>${escapeHtml(token.text)}\n</code></pre></div>\n`
           : false;
       },
       link(token: Tokens.Link): string {
@@ -110,7 +121,7 @@ export function createRenderer(
           case "anchor":
             return `<a${attr("href", target.href)}${title}>${inner}</a>`;
           case "file":
-            return `<a href="#"${attr("data-file-uri", target.uri)}${title}>${inner}</a>`;
+            return `<a href="#"${attr("data-file-uri", target.uri)}${attr("data-file-section", target.section)}${title}>${inner}</a>`;
           default:
             return `<span>${inner}</span>`;
         }

@@ -16,6 +16,9 @@ const SHORT = 400;
 const MAX_TEXT = 1200;
 const MAX_TOPICS = 12;
 const MAX_TOPIC = 80;
+/** The most first questions of a collection, and the most letters of one. */
+const MAX_QUESTIONS = 3;
+const MAX_QUESTION = 200;
 /** The letters of what a folder holds that are read in one request, and the fewest of each thing. */
 const LETTERS = 24_000;
 const LEAST = 80;
@@ -31,6 +34,15 @@ const SCHEMA: JsonSchema = {
     topics: { type: "array", items: { type: "string" } },
   },
   required: ["summary", "topics"],
+};
+/** With the first questions of a collection. */
+const ASKED: JsonSchema = {
+  ...SCHEMA,
+  properties: {
+    ...SCHEMA.properties,
+    questions: { type: "array", items: { type: "string" } },
+  },
+  required: ["summary", "topics", "questions"],
 };
 const ACCEPTS: JsonSchema = {
   type: "object",
@@ -54,8 +66,19 @@ export const plainLine = (text: string) =>
       .join("\n"),
   );
 
-async function ask(model: ModelApi, rules: string, text: string): Promise<Kept> {
-  const answer = await askData<{ summary: string; topics?: unknown }>(
+/** The texts of a list the model gave, each on one line. */
+const linesOf = (list: unknown, most: number, letters: number): string[] =>
+  (Array.isArray(list) ? list : [])
+    .flatMap((t) => (typeof t === "string" && oneLine(t) ? [oneLine(t).slice(0, letters)] : []))
+    .slice(0, most);
+
+async function ask(
+  model: ModelApi,
+  rules: string,
+  text: string,
+  schema: JsonSchema = SCHEMA,
+): Promise<Kept> {
+  const answer = await askData<{ summary: string; topics?: unknown; questions?: unknown }>(
     model,
     {
       name: "description",
@@ -63,19 +86,18 @@ async function ask(model: ModelApi, rules: string, text: string): Promise<Kept> 
         { role: "system", text: `${rules} ${MATERIAL}` },
         { role: "user", text },
       ],
-      schema: SCHEMA,
+      schema,
       accepts: ACCEPTS,
     },
     { for: ID, use: "fast", maxTokens: 2000 },
   );
   const summary = oneLine(answer.summary).slice(0, MAX_TEXT);
   if (!summary) throw new Unanswered("The model's answer is empty");
-  const topics = Array.isArray(answer.topics) ? answer.topics : [];
+  const questions = linesOf(answer.questions, MAX_QUESTIONS, MAX_QUESTION);
   return {
     text: summary,
-    topics: topics
-      .flatMap((t) => (typeof t === "string" && oneLine(t) ? [oneLine(t).slice(0, MAX_TOPIC)] : []))
-      .slice(0, MAX_TOPICS),
+    topics: linesOf(answer.topics, MAX_TOPICS, MAX_TOPIC),
+    ...(schema === ASKED && questions.length ? { questions } : {}),
   };
 }
 
@@ -96,6 +118,9 @@ const FOLDER =
   "what the documents are, what they are about together, and the groups they fall into. " +
   '"topics" are up to ten subjects of theirs, as someone may ask for them. Write in the language ' +
   "most of the documents have. Say only what the descriptions say.";
+const QUESTIONS =
+  '"questions" are three short questions that someone new to these documents may ask first, each ' +
+  "about their subject and answered by what they hold.";
 
 const file = (path: string, text: string) =>
   `<file path=${JSON.stringify(path)}>\n${text}\n</file>`;
@@ -133,8 +158,13 @@ export async function describeFile(model: ModelApi, pieces: readonly DocumentPie
 }
 
 /** What a folder or a collection is about: `parts`, what it holds, each with its summary where it has
- * one. With many of them, each has less room, and the last ones are only named. */
-export function describeSet(model: ModelApi, parts: readonly { path: string; text?: string }[]) {
+ * one. With many of them, each has less room, and the last ones are only named. `questions`: with
+ * what may be asked of them first. */
+export function describeSet(
+  model: ModelApi,
+  parts: readonly { path: string; text?: string }[],
+  questions = false,
+) {
   const told = parts.filter((p) => p.text).slice(0, LETTERS / LEAST);
   const share = Math.floor(LETTERS / Math.max(1, told.length));
   const rest = parts.filter((p) => !told.includes(p)).map((p) => p.path);
@@ -143,7 +173,8 @@ export function describeSet(model: ModelApi, parts: readonly { path: string; tex
     : "";
   return ask(
     model,
-    FOLDER,
+    questions ? `${FOLDER} ${QUESTIONS}` : FOLDER,
     told.map((p) => file(p.path, (p.text as string).slice(0, share))).join("\n\n") + names,
+    questions ? ASKED : SCHEMA,
   );
 }

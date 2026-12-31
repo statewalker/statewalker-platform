@@ -152,12 +152,12 @@ export type RunsCommand = <I extends object, O>(command: CommandToken<I, O>, arg
  * writes nothing: `EditDocument` and `NewDocument` do. */
 export interface DocumentEditor {
   /** `bytes` with `edits` made, in their order, all of them or none; all they do not name stays.
-   * Throws `NotEdited` or `Unreadable` (`./content`). */
-  edit(
+   * Throws `NotEdited` or `Unreadable` (`./content`). Absent for a type that is only made. */
+  edit?: (
     bytes: Uint8Array,
     edits: readonly DocumentEdit[],
     picture: Pictures,
-  ): Promise<EditedDocument>;
+  ) => Promise<EditedDocument>;
   /** A new file that says what `markdown` does; absent for a type that is not made. */
   make?: (markdown: string, picture: Pictures) => Promise<{ bytes: Uint8Array; left: string[] }>;
   /** Keeps the file as it is now, before it is changed; `run` runs a command as whoever asks.
@@ -420,6 +420,16 @@ const Unreadable = error(
   "{uri} can't be read as text ({reason})",
 );
 
+const SectionPlaceSchema = s.object({
+  startLine: From1,
+  endLine: From1,
+  page: From1,
+  sheet: s.optional(s.string()),
+  startRow: From1,
+  endRow: From1,
+  slide: From1,
+});
+
 /** The longest text `read-document` answers with, in characters. */
 export const MAX_ANSWER = 100_000;
 /** The most sections `read-document` lists. */
@@ -451,15 +461,7 @@ export const ReadDocument = command("read-document", {
           key: s.string(),
           title: s.string(),
           level: Count,
-          place: s.object({
-            startLine: From1,
-            endLine: From1,
-            page: From1,
-            sheet: s.optional(s.string()),
-            startRow: From1,
-            endRow: From1,
-            slide: From1,
-          }),
+          place: SectionPlaceSchema,
         }),
       ),
       `The document's sections, in order, with their places in the file; the first ${MAX_SECTIONS}`,
@@ -651,14 +653,27 @@ export const EditDocument = command("edit-document", {
   },
 });
 
-/** Makes a document of the type its name says (`.docx`) from Markdown. */
+/** Makes a document of the type its name says (`.docx`, `.xlsx`, `.pptx`) from Markdown. */
 export const NewDocument = command("new-document", {
   title: "Make a document",
   description:
-    "Makes a Word document (.docx) from Markdown: headings, lists, tables, links and pictures. It overwrites no file.",
+    "Makes a Word document (.docx), an Excel workbook (.xlsx) or a PowerPoint presentation (.pptx) from Markdown, by the name it is given. A workbook has a sheet for each table, named by the heading over it; a presentation begins a slide with each heading of the first two levels. It overwrites no file.",
   categories: ["Files"],
   tags: ["files.write"],
-  keywords: ["word", "docx", "create", "export", "report", "letter", "convert"],
+  keywords: [
+    "word",
+    "docx",
+    "excel",
+    "xlsx",
+    "powerpoint",
+    "pptx",
+    "slides",
+    "create",
+    "export",
+    "report",
+    "letter",
+    "convert",
+  ],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Uri,
@@ -866,8 +881,12 @@ export const OpenResource = command("open", {
     editor: optional(s.string(), "An editor (its provider id); the file's default when absent"),
     reveal: optional(s.boolean(), "false: not revealed in the explorer"),
     focus: optional(s.boolean(), "false: opened, but not brought to the front"),
+    section: optional(s.string(), "The key of a section of the file: its place is in the answer"),
   }),
-  output: Shown,
+  output: s.object({
+    surfaceId: s.string(),
+    place: s.optional(SectionPlaceSchema),
+  }),
   errors: opening,
 });
 /** Shows a file to read, beside what is around it: in a slot of another view (a note's

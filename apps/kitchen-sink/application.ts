@@ -121,7 +121,7 @@ export const kitchenSinkApp: Application = {
     FSM_PROCESS,
     MATRIX,
   ],
-  branding: { title: "Kitchen sink", accent: "#b91c1c" },
+  branding: { title: "Kitchen sink", accent: "#1d5fd0" },
   // the library with something of every kind to run
   settings: { [`${FSM_PROCESS}/library`]: "examples" },
   // its initial layout, as the code studio's: files, their history and collections at the start,
@@ -132,7 +132,7 @@ export const kitchenSinkApp: Application = {
     { command: ShowCollections.id, place: { beside: EXPLORER_TYPE, side: "tab" } },
     { command: ShowPreview.id, place: { zone: "aside", width: 460 } },
     { command: ShowSessions.id, place: { beside: PREVIEW_TYPE, side: "tab" } },
-    { command: ShowProblems.id, place: { beside: PREVIEW_TYPE, side: "below", height: 240 } },
+    { command: ShowProblems.id, place: { zone: "below", height: 240 } },
     { command: ShowTests.id, place: { beside: PROBLEMS_TYPE, side: "tab" } },
   ],
 };

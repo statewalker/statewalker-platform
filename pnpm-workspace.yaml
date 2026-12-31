@@ -28,6 +28,8 @@ catalog:
   fast-png: ^8.0.0
   # the parser of @portabletext/markdown, at its version
   markdown-it: ^15.0.3
+  # the diagrams of the Markdown view (fragments/org.statewalker.markdown)
+  mermaid: ^13.0.0
   valibot: ^1.6.0
   zod: ^4.6.6
   yaml: ^2.9.1

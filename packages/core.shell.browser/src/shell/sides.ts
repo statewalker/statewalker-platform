@@ -1,23 +1,27 @@
-// The page's sides: the columns of the dock at the start and at the end of its centre. Each folds
-// away and comes back as wide as it was. What stands at a side is read from where it is drawn, so
+// The page's sides: the columns of the dock at the start and at the end of its centre, and what is
+// below it. Each folds away and comes back as large as it was. What stands at a side is read from where it is drawn, so
 // a view the person dragged there folds with the others.
 
 import type { DockviewApi, DockviewGroupPanel } from "dockview-react";
 import type { TextDirection } from "./direction.js";
 
-export type Side = "start" | "end";
-const SIDES: readonly Side[] = ["start", "end"];
+/** A column beside the centre. */
+export type Column = "start" | "end";
+export type Side = Column | "below";
+export const SIDES: readonly Side[] = ["start", "end", "below"];
 
 /** Where a group of the dock is drawn, and whether it is of the centre. */
 export interface Drawn {
   id: string;
   left: number;
   right: number;
+  top?: number;
+  bottom?: number;
   main: boolean;
 }
 
 /** The groups at each side of the centre: those that end before it starts, or start after it ends.
- * One above or below the centre is at no side; without a centre nothing is. */
+ * One under all of the centre is below it; one above is at no side; without a centre nothing is. */
 export function sidesOf(groups: readonly Drawn[], dir: TextDirection): Record<Side, string[]> {
   const main = groups.filter((g) => g.main);
   const from = Math.min(...main.map((g) => g.left));
@@ -25,10 +29,15 @@ export function sidesOf(groups: readonly Drawn[], dir: TextDirection): Record<Si
   // the lines between groups are drawn over their edges
   const left = main.length ? groups.filter((g) => !g.main && g.right <= from + 2) : [];
   const right = main.length ? groups.filter((g) => !g.main && g.left >= to - 2) : [];
+  const down = Math.max(...main.map((g) => g.bottom ?? 0));
+  const beside = new Set([...left, ...right]);
+  const under = main.length
+    ? groups.filter((g) => !g.main && !beside.has(g) && down > 0 && (g.top ?? 0) >= down - 2)
+    : [];
   const ids = (found: readonly Drawn[]) => found.map((g) => g.id);
   return dir === "rtl"
-    ? { start: ids(right), end: ids(left) }
-    : { start: ids(left), end: ids(right) };
+    ? { start: ids(right), end: ids(left), below: ids(under) }
+    : { start: ids(left), end: ids(right), below: ids(under) };
 }
 
 /** The narrowest a column gets. */
@@ -49,7 +58,7 @@ export function shareWidth(
   return columns.map((c) => c.width * (c.main ? rest / sum(true) : sides));
 }
 
-/** What is folded away: its groups, and how wide each was. */
+/** What is folded away: its groups, and how wide each was (how high, below). */
 export type Folded = Partial<Record<Side, Record<string, number>>>;
 
 /** What was kept as `Folded`, if it is that. */
@@ -110,6 +119,7 @@ export class Sides {
     const kept = SIDES.flatMap((side) => Object.keys(folded[side] ?? {}));
     for (const group of this.#api?.groups ?? [])
       if (!group.api.isVisible) setVisible(group, !kept.includes(group.id));
+    this.#toCentre();
     this.#changed();
   }
 
@@ -119,8 +129,8 @@ export class Sides {
     const drawn = api.groups
       .filter((g) => g.api.location.type === "grid" && g.api.isVisible)
       .map((g) => {
-        const { left, right } = g.element.getBoundingClientRect();
-        return { id: g.id, left, right, main: this.#isMain(g) };
+        const { left, right, top, bottom } = g.element.getBoundingClientRect();
+        return { id: g.id, left, right, top, bottom, main: this.#isMain(g) };
       });
     const ids = sidesOf(drawn, this.#dir)[side];
     return api.groups.filter((g) => ids.includes(g.id));
@@ -192,15 +202,38 @@ export class Sides {
     if (!api || !groups.length) return;
     this.#folded = {
       ...this.#folded,
-      [side]: Object.fromEntries(groups.map((g) => [g.id, g.api.width])),
+      [side]: Object.fromEntries(
+        groups.map((g) => [g.id, side === "below" ? g.api.height : g.api.width]),
+      ),
     };
-    const active = api.activeGroup;
-    this.#change(() => {
+    const hide = () => {
       for (const group of groups) setVisible(group, false);
-    });
-    // the keys go to what is still in view
-    if (active && groups.includes(active))
-      api.groups.find((g) => g.api.isVisible && this.#isMain(g))?.activePanel?.api.setActive();
+    };
+    if (side === "below") hide();
+    else this.#change(hide);
+    this.#toCentre();
+    this.#changed();
+  }
+
+  /** The keys, and what the menus act on, go to what is still in view: from a group out of view, to
+   * the centre. */
+  #toCentre() {
+    const api = this.#api;
+    if (!api?.activeGroup || api.activeGroup.api.isVisible) return;
+    api.groups.find((g) => g.api.isVisible && this.#isMain(g))?.activePanel?.api.setActive();
+  }
+
+  /** Folds away a group just added at `side`, before it is seen; `size`: how wide it is to be, or
+   * how high, below. */
+  foldNew(side: Side, group: DockviewGroupPanel, size?: number) {
+    if (group.id in (this.#folded[side] ?? {})) return;
+    const own = side === "below" ? group.api.height : group.api.width;
+    this.#folded = {
+      ...this.#folded,
+      [side]: { ...this.#folded[side], [group.id]: size ?? own },
+    };
+    this.#change(() => setVisible(group, false));
+    this.#toCentre();
     this.#changed();
   }
 
@@ -211,10 +244,21 @@ export class Sides {
     const { [side]: _, ...rest } = this.#folded;
     this.#folded = rest;
     const groups = api.groups.filter((g) => g.id in widths);
-    this.#change(() => {
-      for (const group of groups) setVisible(group, true);
-    }, widths);
+    if (side === "below")
+      for (const group of groups) {
+        setVisible(group, true);
+        group.api.setSize({ height: widths[group.id] ?? group.api.height });
+      }
+    else
+      this.#change(() => {
+        for (const group of groups) setVisible(group, true);
+      }, widths);
     this.#changed();
+  }
+
+  /** The side a group is at, shown or folded; undefined in the centre. */
+  at(group: string): Side | undefined {
+    return this.#sideOf(group) ?? SIDES.find((s) => this.#groups(s).some((g) => g.id === group));
   }
 
   #sideOf(group: string | undefined): Side | undefined {
@@ -263,7 +307,7 @@ export class Sides {
     return () => void this.#listeners.delete(listener);
   };
   /** How `side` is: "open", "folded", or "" when nothing is there. */
-  readonly stateOf = (side: Side) => this.#state.split(",")[side === "start" ? 0 : 1] ?? "";
+  readonly stateOf = (side: Side) => this.#state.split(",")[SIDES.indexOf(side)] ?? "";
 }
 
 export const pageSides = new Sides();

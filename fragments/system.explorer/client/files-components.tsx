@@ -28,6 +28,7 @@ import {
   runCommand,
   runOn,
   showOpposite,
+  TitleTools,
   useAllowed,
   useCoarse,
   useContextMenu,
@@ -419,9 +420,9 @@ const SORTS = [
   { label: "modifiedAsc", by: "modified", desc: false },
 ] as const;
 
-/** The explorer's tools: one row of icons, then "…" with the rest. An item of the toolbar's menu
+/** The explorer's tools, in its panel's title row: a few icons, then "…" with the rest. An item of the toolbar's menu
  * with an icon and no group is a button; any other is in the "…" menu, after the choice between
- * tree and list. */
+ * tree and list, the order and whether the file worked in is followed. */
 function Tools({
   p: { client, surfaceId },
   model,
@@ -454,7 +455,7 @@ function Tools({
     <ToolbarButton
       key={`${icon} ${label}`}
       size="icon"
-      className="size-8 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+      className="size-7 text-muted-foreground"
       title={label}
       aria-label={label}
       onClick={onClick}
@@ -469,8 +470,8 @@ function Tools({
   const mode = model.mode === "list" ? "list" : "tree";
   const sort = model.sort ?? { by: "name", desc: false };
   return (
-    <>
-      <Toolbar aria-label={str(labels.title)} className="flex-nowrap justify-center gap-0.5">
+    <TitleTools surfaceId={surfaceId}>
+      <Toolbar aria-label={str(labels.title)} className="flex-nowrap gap-0.5">
         {buttons.slice(0, 2).map(run)}
         {labels.mount
           ? tool(
@@ -481,25 +482,6 @@ function Tools({
               { "aria-haspopup": "menu" },
             )
           : null}
-        {tool(
-          "arrow-up-narrow-wide",
-          str(labels.sort),
-          (e) =>
-            popup(
-              e,
-              str(labels.sort),
-              SORTS.map(({ label, by, desc }, i) => ({
-                label: str(labels[label]),
-                separator: i === 2,
-                ...(sort.by === by && sort.desc === desc ? { hint: "✓" } : {}),
-                onSelect: () => act("sort", { by, desc }),
-              })),
-            ),
-          { "aria-haspopup": "menu" },
-        )}
-        {tool("crosshair", str(labels.follow), () => act("follow", { on: !model.follow }), {
-          "aria-pressed": model.follow === true,
-        })}
         {buttons.slice(2).map(run)}
         {tool(
           "ellipsis",
@@ -512,6 +494,24 @@ function Tools({
                 ...(m === mode ? { hint: "✓" } : {}),
                 onSelect: () => act("mode", { mode: m }),
               })),
+              {
+                label: str(labels.sort),
+                icon: "arrow-up-narrow-wide",
+                separator: true,
+                items: SORTS.map(({ label, by, desc }, i) => ({
+                  label: str(labels[label]),
+                  separator: i === 2,
+                  ...(sort.by === by && sort.desc === desc ? { hint: "✓" } : {}),
+                  onSelect: () => act("sort", { by, desc }),
+                })),
+                onSelect() {},
+              },
+              {
+                label: str(labels.follow),
+                icon: "crosshair",
+                ...(model.follow === true ? { hint: "✓" } : {}),
+                onSelect: () => act("follow", { on: !model.follow }),
+              },
               ...menuEntries(others, model.toolbarGroups, perform),
             ]),
           { "aria-haspopup": "menu" },
@@ -525,7 +525,7 @@ function Tools({
           onClose={() => setOpen(undefined)}
         />
       ) : null}
-    </>
+    </TitleTools>
   );
 }
 
