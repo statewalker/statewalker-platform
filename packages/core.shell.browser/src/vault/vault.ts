@@ -252,12 +252,22 @@ export async function unseal(key: CryptoKey, sealed: Sealed): Promise<unknown> {
  * device), or the passkey this browser remembers. */
 export type VaultUnlock = string | { password: string; remember?: boolean } | { passkey: true };
 
+/** What the person is asked: `create`: no vault yet; `passkey`: this browser remembers a passkey for
+ * it; `by`: the title of the fragment whose secret it is; `wrong`: why the last answer opened
+ * nothing. */
+export interface VaultAsk {
+  create: boolean;
+  passkey: boolean;
+  by?: string;
+  wrong?: "password" | "passkey";
+}
+
 /** A client's answers to its runtimes' vault requests. The data key stays in memory once
- * unlocked; `ask` is asked when there is none (`create`: no vault yet; `passkey`: this browser
- * remembers a passkey for it), and a wrong password throws. `lock` forgets the key. */
+ * unlocked; `ask` is asked when there is none, and a wrong password throws, or is asked again
+ * (`again`: a person answers, who may cancel). `lock` forgets the key. */
 export function vaultAgent(
-  ask: (o: { create: boolean; passkey: boolean }) => Promise<VaultUnlock>,
-  { prf, passkeys }: { prf?: PasskeyPrf; passkeys?: PasskeyStore } = {},
+  ask: (o: VaultAsk) => Promise<VaultUnlock>,
+  { prf, passkeys, again }: { prf?: PasskeyPrf; passkeys?: PasskeyStore; again?: boolean } = {},
 ) {
   let key: Promise<CryptoKey> | undefined;
   const asPassword = (u: VaultUnlock) =>
@@ -271,31 +281,48 @@ export function vaultAgent(
       // no passkey made: the password still unlocks
     }
   };
-  const keyOf = (header: VaultHeader) => {
+  const unlock = async (header: VaultHeader, by?: string): Promise<CryptoKey> => {
     const passkey = prf ? passkeys?.get(header) : undefined;
-    key ??= ask({ create: false, passkey: !!passkey }).then(async (answer) => {
-      const u = asPassword(answer);
-      if ("passkey" in u) {
-        if (!passkey || !prf) throw new Error("No passkey for this vault here");
-        return unlockWithPasskey(header, passkey, prf).catch(() => {
-          throw new Error("The passkey did not unlock the vault");
-        });
+    let wrong: VaultAsk["wrong"];
+    for (;;) {
+      const u = asPassword(
+        await ask({
+          create: false,
+          passkey: !!passkey,
+          ...(by ? { by } : {}),
+          ...(wrong ? { wrong } : {}),
+        }),
+      );
+      const withPasskey = "passkey" in u;
+      if (withPasskey && (!passkey || !prf)) throw new Error("No passkey for this vault here");
+      try {
+        if (withPasskey)
+          return await unlockWithPasskey(header, passkey as VaultPasskey, prf as PasskeyPrf);
+        const unlocked = await unlockVault(header, u.password);
+        if (u.remember) await remember(header, u.password);
+        return unlocked;
+      } catch {
+        if (!again)
+          throw new Error(
+            withPasskey ? "The passkey did not unlock the vault" : "Wrong vault password",
+          );
+        wrong = withPasskey ? "passkey" : "password";
       }
-      const unlocked = await unlockVault(header, u.password).catch(() => {
-        throw new Error("Wrong vault password");
-      });
-      if (u.remember) await remember(header, u.password);
-      return unlocked;
-    });
+    }
+  };
+  const keyOf = (header: VaultHeader, by?: string) => {
+    key ??= unlock(header, by);
     key.catch(() => (key = undefined)); // a wrong password or a cancel: ask again next time
     return key;
   };
   return {
     async answer(request: VaultRequest): Promise<VaultAnswer> {
       if (request.op === "unseal")
-        return { value: await unseal(await keyOf(request.header), request.sealed) };
-      if (request.header) return { sealed: await seal(await keyOf(request.header), request.value) };
-      const u = asPassword(await ask({ create: true, passkey: false }));
+        return { value: await unseal(await keyOf(request.header, request.by), request.sealed) };
+      const { by } = request;
+      if (request.header)
+        return { sealed: await seal(await keyOf(request.header, by), request.value) };
+      const u = asPassword(await ask({ create: true, passkey: false, ...(by ? { by } : {}) }));
       if ("passkey" in u) throw new Error("A new vault needs a password");
       const created = await createVault(u.password);
       key = Promise.resolve(created.key);
@@ -316,9 +343,7 @@ export type { Sealed, VaultAnswer, VaultHeader, VaultRequest };
 
 /** A password the page asks for: what the vault dialog shows, and how it answers. `passkey`: this
  * browser remembers a passkey for the vault; `canRemember`: it can make one (WebAuthn's PRF). */
-export interface VaultPrompt {
-  create: boolean;
-  passkey: boolean;
+export interface VaultPrompt extends VaultAsk {
   canRemember: boolean;
   answer(unlock: VaultUnlock | undefined): void;
 }
@@ -343,11 +368,10 @@ const prf = webauthnPrf();
  * this device's passkey (asked through `vaultPrompts`, which the page's dialog draws); it never
  * reaches the runtime. */
 export const pageVault = vaultAgent(
-  ({ create, passkey }) =>
+  (asked) =>
     new Promise<VaultUnlock>((resolve, reject) =>
       show({
-        create,
-        passkey,
+        ...asked,
         canRemember: !!prf,
         answer(unlock) {
           show(undefined);
@@ -356,7 +380,7 @@ export const pageVault = vaultAgent(
         },
       }),
     ),
-  { ...(prf ? { prf } : {}), passkeys: passkeyStore(browserStorage()) },
+  { ...(prf ? { prf } : {}), passkeys: passkeyStore(browserStorage()), again: true },
 );
 
 /** The password the page is asking for now, if any, for a dialog to draw. */

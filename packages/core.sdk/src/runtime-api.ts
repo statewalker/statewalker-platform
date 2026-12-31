@@ -49,10 +49,12 @@ export interface Sealed {
 }
 
 /** What a runtime asks the client holding the vault: seal a value (creating the vault if the
- * profile has none: the answer then carries its header), or unseal one. */
-export type VaultRequest =
+ * profile has none: the answer then carries its header), or unseal one. `by`: the title of the
+ * fragment whose secret it is, for the person asked for the password. */
+export type VaultRequest = { by?: string } & (
   | { op: "seal"; header?: VaultHeader; value: unknown }
-  | { op: "unseal"; header: VaultHeader; sealed: Sealed };
+  | { op: "unseal"; header: VaultHeader; sealed: Sealed }
+);
 export type VaultAnswer = { header?: VaultHeader; sealed: Sealed } | { value: unknown };
 
 /** The user's vault. The profile stores it sealed; only a client holding the password (a page)

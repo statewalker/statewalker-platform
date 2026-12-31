@@ -553,6 +553,7 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
   await page.getByRole("button", { name: "Set", exact: true }).click();
   const vault = page.getByRole("dialog");
   await vault.getByLabel("Vault password").fill("correct horse");
+  await vault.getByLabel("The same password again").fill("correct horse");
   await vault.getByRole("button", { name: "Create" }).click();
   await page.getByLabel("Remove: API_KEY").waitFor();
   // a data source of two kinds: the key of the service goes to the same vault

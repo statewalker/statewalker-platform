@@ -27,3 +27,26 @@ test("the agent creates the vault on the first seal, then unseals without asking
   agent.lock();
   expect(agent.unlocked).toBe(false);
 });
+
+test("a person is asked again after a wrong password, told for whose key, until they cancel (#919)", async () => {
+  const made = await vaultAgent(async () => "right").answer({ op: "seal", value: 1 });
+  if (!("sealed" in made) || !made.header) throw new Error("expected a new vault's header");
+  const { header, sealed } = made;
+  const answers: (string | undefined)[] = ["wrong", "right"];
+  const asked: unknown[] = [];
+  const agent = vaultAgent(
+    async (ask) => {
+      asked.push(ask);
+      const answer = answers.shift();
+      if (!answer) throw new Error("The vault stays locked");
+      return answer;
+    },
+    { again: true },
+  );
+  expect(await agent.answer({ op: "unseal", header, sealed, by: "Agents" })).toEqual({ value: 1 });
+  const ask = { create: false, passkey: false, by: "Agents" };
+  expect(asked).toEqual([ask, { ...ask, wrong: "password" }]);
+  agent.lock();
+  answers.push("wrong");
+  await expect(agent.answer({ op: "unseal", header, sealed })).rejects.toThrow("stays locked");
+});

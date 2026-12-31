@@ -23,6 +23,7 @@ const MODEL = {
     { id: "files", title: "Files", section: "options" },
     { id: "files.tree", title: "Tree", parent: "files", icon: "folder-tree" },
     { id: "git", title: "Git" },
+    { id: "model", title: "Model", icon: "bot" },
     { id: "policy", title: "Agents", icon: "bot" },
     { id: "policy.git", title: "Git", parent: "policy" },
     { id: "policy.shell", title: "Shell", parent: "policy" },
@@ -31,6 +32,7 @@ const MODEL = {
     setting("w/dark", "look", "Dark"),
     setting("e/hidden", "files.tree", "Hidden files", { description: "Show them", user: true }),
     setting("g/save", "git", "Checkpoints", { workspace: true }),
+    setting("m/model", "model", "Model", { type: "string", scope: "user", workspace: "theirs" }),
     setting("a/git", "policy.git", "Commit"),
     setting("a/shell", "policy.shell", "Run"),
   ],
@@ -61,6 +63,7 @@ it("lists the groups with something to show, each with an icon, in two parts", (
   expect(part("Features")).toEqual([
     ["Tree", "folder-tree"],
     ["Git", "settings"],
+    ["Model", "bot"],
     // one page for all that agents may do: its groups have no icon of their own
     ["Agents", "bot"],
     ["S3 Storages…", "app-window"],
@@ -102,4 +105,24 @@ it("sets and resets in the scope on show", () => {
   const sent = JSON.stringify(act.mock.calls);
   expect(sent).toContain('{"key":"g/save","value":false,"scope":"workspace"}');
   expect(sent).toContain('{"key":"g/save","value":null,"scope":"workspace"}');
+});
+
+it("a setting read from the user's own alone is set there, and offers no value for the workspace (#919)", () => {
+  const { act, list } = dialog();
+  fireEvent.click(within(list).getByRole("button", { name: "Model" }));
+  expect(screen.queryByRole("tab", { name: "Workspace" })).toBeNull();
+  screen.getByText("Your own settings");
+  // the workspace's value is not used: nothing says that it wins
+  expect(screen.queryByText(/there it wins/)).toBeNull();
+  const field = screen.getByLabelText<HTMLInputElement>("Model");
+  expect(field.value).toBe("");
+  fireEvent.change(field, { target: { value: "m-1" } });
+  fireEvent.blur(field);
+  expect(act).toHaveBeenCalledWith(
+    "settings",
+    expect.objectContaining({
+      name: "set",
+      context: { key: "m/model", value: "m-1", scope: "user" },
+    }),
+  );
 });

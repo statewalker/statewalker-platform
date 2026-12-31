@@ -505,6 +505,7 @@ export async function filesPageChecks(
     // the key goes to carol's vault: she has none yet, so the page asks for its password
     const vault = page.getByRole("dialog", { name: "Create Your Vault" });
     await vault.getByLabel("Vault password").fill("carol's password");
+    await vault.getByLabel("The same password again").fill("carol's password");
     await shot("7-vault");
     await vault.getByRole("button", { name: "Create" }).click();
     await page
