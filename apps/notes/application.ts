@@ -45,8 +45,6 @@ export const notesApp: Application = {
   settings: {
     [MENU_BAR_SETTING]: false,
     [`${MARKDOWN}/theme`]: "notes-light",
-    // a note opens as rich text; Open With has its Markdown source
-    [`${FILES}/markdown-editor`]: `${PORTABLE_TEXT}/editor`,
   },
   // its initial layout: the views its page opens, in order (statewalker-platform#340)
   layout: [{ command: ShowExplorer.id }, { command: ShowNotes.id }],

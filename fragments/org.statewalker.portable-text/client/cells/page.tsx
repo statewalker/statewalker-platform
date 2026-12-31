@@ -21,6 +21,7 @@ import {
 } from "react";
 import { ID } from "../../src/api.js";
 import { t } from "../i18n.js";
+import { CodeBehind } from "./behind.js";
 import { givenBy } from "./note.js";
 import type { FrameMessage, NoteMessage, Theme } from "./protocol.js";
 
@@ -202,59 +203,79 @@ export function CellsOfNote({
   );
 }
 
-/** A cell in the note: its result, and its code, which is out of view until asked for. */
+/** A cell in the note: its result, and its code (./behind.tsx). One that shows nothing, or is
+ * hidden, has a line to open it by. */
 export function CellBlock({
   id,
   empty,
   echo,
+  hidden = false,
+  selected = false,
+  summary = "",
   code,
+  opened,
+  pin,
 }: {
   id: string;
   /** It holds no code yet: there is nothing else to show. */
   empty: boolean;
   echo: boolean;
+  /** Nothing it gives is shown. */
+  hidden?: boolean;
+  /** The cursor of the note is on it. */
+  selected?: boolean;
+  /** What its line says of it. */
+  summary?: string;
   code: ReactNode;
+  /** Called as the reader opens the code: it may take the keys. */
+  opened?(): void;
+  /** Keeps its code in view, or not; absent where the note can't be changed. */
+  pin?(on: boolean): void;
 }) {
   const { place, problem, allowed, codes, allow } = useContext(Live);
-  const [open, setOpen] = useState(empty || codes);
-  const asked = useRef(codes);
-  useEffect(() => {
-    if (asked.current !== codes) setOpen(codes);
-    asked.current = codes;
-  }, [codes]);
-  const shown = echo || open;
-  const label = shown ? t("cells.hide", {}, "Hide code") : t("cells.show", {}, "Show code");
+  const [bare, setBare] = useState(false);
+  const running = !!place && allowed && !problem;
   return (
-    <div className="sw-pt-cell">
-      {echo ? null : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="sw-pt-cell-code size-6 text-muted-foreground"
-          aria-label={label}
-          aria-expanded={shown}
-          title={label}
-          onClick={() => setOpen(!open)}
-        >
-          <Icon name="code-xml" className="size-4" />
-        </Button>
-      )}
-      {problem ? (
-        <p className="text-muted-foreground text-sm">{problem}</p>
-      ) : place && allowed ? (
-        <Result id={id} place={place} />
-      ) : (
-        <Button type="button" variant="ghost" size="sm" onClick={allow}>
-          <Icon name="play" /> {t("cells.run", {}, "Run the cells of this note")}
-        </Button>
-      )}
-      {shown ? code : null}
-    </div>
+    <CodeBehind
+      code={code}
+      stays={echo || codes || empty}
+      pinned={echo}
+      selected={selected}
+      opened={opened}
+      pin={pin}
+      line={hidden || (running && bare) ? summary : undefined}
+      icon={hidden ? "eye-off" : "code-xml"}
+    >
+      {(show) =>
+        problem ? (
+          <p className="text-muted-foreground text-sm">{problem}</p>
+        ) : running ? (
+          <div hidden={hidden}>
+            <Result id={id} place={place} onBare={setBare} onPress={show} />
+          </div>
+        ) : (
+          <Button type="button" variant="ghost" size="sm" onClick={allow}>
+            <Icon name="play" /> {t("cells.run", {}, "Run the cells of this note")}
+          </Button>
+        )
+      }
+    </CodeBehind>
   );
 }
 
-function Result({ id, place }: { id: string; place: Place }) {
+function Result({
+  id,
+  place,
+  onBare,
+  onPress,
+}: {
+  id: string;
+  place: Place;
+  /** Hears whether it shows nothing. */
+  onBare(bare: boolean): void;
+  /** The reader pressed on it. */
+  onPress(): void;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(24);
   const { scheme } = useContext(Live);
@@ -265,7 +286,13 @@ function Result({ id, place }: { id: string; place: Place }) {
   };
   useEffect(dress);
   useSaid(frame, place.origin, (message) => {
+    // only a press puts the focus of the page there
+    if (message.type === "pressed") {
+      if (document.activeElement === frame.current) onPress();
+      return;
+    }
     if (message.type !== "height" || !Number.isFinite(message.height)) return;
+    onBare(message.height < 4);
     setHeight(Math.min(HIGHEST, Math.max(8, message.height)));
   });
   return (

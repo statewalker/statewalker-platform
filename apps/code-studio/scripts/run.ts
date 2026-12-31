@@ -793,7 +793,7 @@ else if (command === "browser" || command === "node") {
         await page.waitForTimeout(1000);
       },
     },
-    // a site of notebooks: its text in the Markdown editor, its page with the cells run (they load
+    // a site of notebooks: its text in the editor, its page with the cells run (they load
     // notebook-kit's runtime from its CDN)
     { name: "7-notebooks", act: notebooksShot },
     // a build that fails, handed to the assistant: its chat with the message written

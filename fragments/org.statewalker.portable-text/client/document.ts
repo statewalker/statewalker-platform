@@ -162,8 +162,57 @@ function withHeader(block: PortableTextBlock): PortableTextBlock {
   return { ...block, headerRows: 1, rows: [header, ...rows] } as PortableTextBlock;
 }
 
+/** A special block of the file: a quote whose first line says of which kind it is. */
+export interface CalloutBlock {
+  _type: "callout";
+  _key: string;
+  /** The word in `[!…]`, as the file has it. */
+  tone: string;
+  content: PortableTextBlock[];
+}
+const asCallout = (block: PortableTextBlock) =>
+  block._type === "callout" ? (block as unknown as CalloutBlock) : undefined;
+
+/** A quote that Markdown's readers draw as a special block. */
+const CALLOUT = /^ {0,3}> ?\[!(?:note|tip|important|warning|caution)\][ \t]*(?:\n|$)/i;
+
+/** What a special block may hold: text, lists and code, as the editor's schema has it. */
+export const IN_CALLOUT: ReadonlySet<string> = new Set(["block", "code"]);
+
+/** The special block `markdown` is, when it is one the editor can hold. */
+function calloutOf(markdown: string, definitions: string): PortableTextBlock | undefined {
+  const [first = "", ...lines] = markdown.split("\n");
+  const tone = /^ {0,3}> ?\[!([\w-]+)\][ \t]*$/.exec(first)?.[1];
+  // a line without its ">" still belongs to the quote, and would be respelled
+  if (!tone || !lines.every((line) => /^ {0,3}>/.test(line))) return undefined;
+  const body = lines.map((line) => line.replace(/^ {0,3}> ?/, "")).join("\n");
+  const content = cut(body).flatMap((piece) => blocksOf(piece, definitions));
+  if (!content.every((block) => IN_CALLOUT.has(block._type))) return undefined;
+  return { _type: "callout", _key: newKey(), tone, content: content.length ? content : [empty()] };
+}
+
+/** An empty paragraph. */
+const empty = (): PortableTextBlock => ({
+  _type: "block",
+  _key: newKey(),
+  style: "normal",
+  markDefs: [],
+  children: [{ _type: "span", _key: newKey(), text: "", marks: [] }],
+});
+
+/** A special block as Markdown: its content, each line after a ">". */
+const calloutText = ({ tone, content }: CalloutBlock, doc?: MarkdownDocument) =>
+  [`[!${tone.replace(/[^\w-]/g, "") || "NOTE"}]`, ...write(content ?? [], doc).split("\n")]
+    .map((line) => (line ? `> ${line}` : ">"))
+    .join("\n")
+    // one with nothing in it yet
+    .replace(/^(.*)\n>$/, "$1");
+
 /** The blocks of a piece, or a `source` block when they would not say the same again. */
-function blocksOf(piece: { source: string; type: string }, definitions: string) {
+function blocksOf(
+  piece: { source: string; type: string },
+  definitions: string,
+): PortableTextBlock[] {
   const { source, type } = piece;
   const markdown = source.trim() === "" ? "" : source.replace(/^\n+|\s+$/g, "");
   const asText =
@@ -174,6 +223,12 @@ function blocksOf(piece: { source: string; type: string }, definitions: string) 
     // only what stands in brackets can name one
     const named = definitions && type !== "code" && markdown.includes("]");
     const context = named ? `\n\n${definitions}` : "";
+    const callout = type === "blockquote" ? calloutOf(markdown, definitions) : undefined;
+    if (callout) {
+      const again = calloutText(callout as unknown as CalloutBlock);
+      if (shows(again + context, false) === shows(markdown + context, false)) return [callout];
+    }
+    if (type === "blockquote" && CALLOUT.test(markdown)) return [sourceBlock(markdown)];
     const blocks = markdownToBlocks(markdown + context).map(withHeader);
     const exact = type === "code";
     const again = blocksToMarkdown(blocks);
@@ -267,7 +322,7 @@ function plainTable(block: PortableTextBlock, read: Table | undefined): Portable
 export const languageOf = (text: string) => text.replace(/[`\r\n]+/g, "");
 
 /** Blocks as Markdown, the `source` blocks among them as they are. */
-function write(blocks: readonly PortableTextBlock[], doc: MarkdownDocument): string {
+function write(blocks: readonly PortableTextBlock[], doc?: MarkdownDocument): string {
   const parts: string[] = [];
   let run: PortableTextBlock[] = [];
   const end = () => {
@@ -277,13 +332,17 @@ function write(blocks: readonly PortableTextBlock[], doc: MarkdownDocument): str
   };
   for (const block of blocks) {
     const source = asSource(block);
-    if (block._type === "code")
+    const callout = asCallout(block);
+    if (callout) {
+      end();
+      parts.push(calloutText(callout, doc));
+    } else if (block._type === "code")
       run.push({
         ...block,
         language: languageOf(String((block as { language?: string }).language ?? "")),
       });
     else if (!source) {
-      const read = doc.read.get(block._key)?.content;
+      const read = doc?.read.get(block._key)?.content;
       run.push(plainTable(block, read ? (JSON.parse(read) as Table) : undefined));
     } else {
       end();
@@ -399,6 +458,31 @@ export function writeDocument(
   if (parts.at(-1)?.source !== doc.pieces.at(-1)?.source) text = text.trimEnd();
   if (text && !text.endsWith("\n")) text += doc.eol;
   return text;
+}
+
+/** The block at `line` (1 for the first) of what `blocks` are written as, and the line of its own
+ * text: a code block's first line is after its fence. */
+export function blockAtLine(
+  doc: MarkdownDocument,
+  blocks: readonly PortableTextBlock[],
+  line: number,
+): { block: PortableTextBlock; line: number } | undefined {
+  // read again, the text has the same blocks, each with its place
+  const { pieces } = readDocument(writeDocument(doc, blocks));
+  let end = 0;
+  let index = 0;
+  for (const { source, keys } of pieces) {
+    const start = end;
+    end += source.split("\n").length - 1;
+    if (keys.length && line <= Math.max(end, start + 1)) {
+      const within = line - start;
+      const block = blocks[index + Math.min(Math.max(within, 1), keys.length) - 1];
+      return block && { block, line: block._type === "code" ? Math.max(within - 1, 1) : within };
+    }
+    index += keys.length;
+  }
+  const block = blocks.at(-1);
+  return block && { block, line: 1 };
 }
 
 /** The document's headings, in its order, each with its block's key. */

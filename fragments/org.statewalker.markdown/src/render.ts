@@ -8,6 +8,7 @@
 // (and loads images through its `read`) instead of letting the browser follow a file:// URL.
 import { headingAt, sectionIn } from "@statewalker/system.files/addresses";
 import { isCell } from "@statewalker/system.files/cells";
+import { isDiagram } from "@statewalker/system.files/diagrams";
 import {
   callOfBlock,
   type EmbeddedCall,
@@ -29,6 +30,11 @@ const ESCAPES: Record<string, string> = {
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
 }
+
+/** A quote that is a special block: its kind alone on its first line, and what follows. */
+const SPECIAL = /^\[!([\w-]+)\][ \t]*(?:\n([\s\S]*))?$/;
+/** The kinds that have a look of their own; another (`[!INFO]`) looks as a note. */
+const TONES = new Set(["note", "tip", "important", "warning", "caution"]);
 
 /** Where a link or image points, once judged. */
 export type Target =
@@ -104,12 +110,19 @@ export function createRenderer(
         const place =
           cells && isCell(token.lang)
             ? "data-cell"
-            : diagrams && /^mermaid$/i.test(token.lang?.trim() ?? "")
+            : diagrams && isDiagram(token.lang)
               ? "data-diagram"
               : undefined;
         return place
           ? `<div ${place}><pre><code>${escapeHtml(token.text)}\n</code></pre></div>\n`
           : false;
+      },
+      blockquote(token: Tokens.Blockquote): string | false {
+        const [, said = "", rest = ""] = SPECIAL.exec(token.text) ?? [];
+        if (!said) return false;
+        const tone = TONES.has(said.toLowerCase()) ? said.toLowerCase() : "note";
+        const title = said.charAt(0).toUpperCase() + said.slice(1).toLowerCase();
+        return `<div class="sw-callout" data-tone="${tone}"><p class="sw-callout-title">${escapeHtml(title)}</p>\n${this.parser.parse(marked.lexer(rest))}</div>\n`;
       },
       link(token: Tokens.Link): string {
         const inner = this.parser.parseInline(token.tokens);

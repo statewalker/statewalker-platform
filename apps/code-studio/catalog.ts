@@ -69,6 +69,7 @@ import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import portableText from "@statewalker/fragment.portable-text";
 import mcpServersRuntime from "@statewalker/fragment.mcp-servers";
 import mcpServersTexts from "@statewalker/fragment.mcp-servers/l10n";
 import mcpServersPackage from "@statewalker/fragment.mcp-servers/package.json" with {
@@ -206,6 +207,7 @@ export const catalog = newCatalog(
     folderSync,
     typescript,
     markdown,
+    portableText,
     build,
     buildBundle,
     buildFragment,

@@ -94,11 +94,6 @@ else if (command === "screenshots") {
       name: "5-rich-text",
       act: async (page) => {
         await tree(page);
-        await call(page, "system.workbench/set-setting", {
-          key: "system.files/markdown-editor",
-          value: "org.statewalker.portable-text/editor",
-          scope: "workspace",
-        });
         await call(page, "system.files/write", {
           uri: "resource://notes/rich.md",
           text: "# Rich text\n\nA paragraph with **bold** and a [link](welcome.md).\n\n- one\n- two\n",
@@ -128,6 +123,10 @@ else if (command === "screenshots") {
       name: "7-conflict",
       act: async (page) => {
         await tree(page);
+        await call(page, "system.workbench/set-setting", {
+          key: "system.files/markdown-editor",
+          value: "org.statewalker.markdown/editor",
+        });
         await call(page, "system.files/open", { uri: "resource://notes/welcome.md" });
         const editor = page.locator('[data-panel="editor:resource://notes/welcome.md"]');
         await editor.locator(".cm-content").first().fill("# Mine\n\nTyped in this tab.\n");
