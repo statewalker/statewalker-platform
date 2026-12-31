@@ -153,7 +153,14 @@ test("a script's schedule: started in the person's time zone, paused, removed", 
   );
   document.body.innerHTML = "";
 
-  const schedule = { file: "a.ts", every: "1 hour", on: true, next: 9000, last: 1000 };
+  const schedule = {
+    file: "a.ts",
+    every: "0 8 * * *",
+    timeZone: zone,
+    on: true,
+    next: 9000,
+    last: 1000,
+  };
   run = draw({ ...model, schedules: [{ ...schedule, failing: true }] });
   expect(screen.getByText(/^Its last scheduled run failed/)).toBeTruthy();
   // the page is not the application's own tab

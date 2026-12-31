@@ -392,6 +392,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
       )}
       {file ? (
         <>
+          <h2 className="border-t px-2 pt-2 font-medium break-all">{file}</h2>
           <div className="flex flex-col">
             <span id={inputTitle} className={TITLE}>
               {say("script.input")}
@@ -417,6 +418,8 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
               </Button>
             ) : null}
           </div>
+          {/* the answer and the log, in view as it runs */}
+          {run ? <Run run={run} project={project} say={say} /> : null}
           <ScheduleOf
             of={key}
             surfaceId={surfaceId}
@@ -486,7 +489,6 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
           ) : (
             <p className="px-2 pb-1 text-muted-foreground">{say("runs.empty")}</p>
           )}
-          {run ? <Run run={run} project={project} say={say} /> : null}
         </>
       ) : null}
     </div>
