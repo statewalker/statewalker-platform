@@ -202,6 +202,10 @@ const DatabaseOut = s.object({
   uri: s.string(),
   tables: s.array(s.string(), { description: "The names of its tables" }),
 });
+const TooMany = s.object(
+  { most: s.integer() },
+  { description: "A database has at most {most} tables" },
+);
 /** Makes a database of files: a file of its own, which names them. */
 export const MakeDatabase = command("make", {
   title: "New SQL Database from Files",
@@ -226,7 +230,7 @@ export const MakeDatabase = command("make", {
     open: s.optional(s.boolean({ description: "Whether it is opened too" })),
   }),
   output: DatabaseOut,
-  errors: reading,
+  errors: { ...reading, "too-many": TooMany },
 });
 
 /** Changes which tables a database has, and their names. */
@@ -266,10 +270,7 @@ export const ChangeDatabase = command("change", {
       { table: s.string() },
       { description: "The database has a table {table} already" },
     ),
-    "too-many": s.object(
-      { most: s.integer() },
-      { description: "A database has at most {most} tables" },
-    ),
+    "too-many": TooMany,
   },
 });
 

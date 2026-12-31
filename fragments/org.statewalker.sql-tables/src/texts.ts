@@ -17,6 +17,8 @@ export const TEXTS = {
   "tables.name": "Name",
   "tables.remove": "Remove from the Database",
   "tables.empty": "This tab is empty.",
+  "tables.more": "More for {name}",
+  "tables.failed": "The database could not be changed: {reason}",
   "tables.gone": "The file has no such tab any more.",
   "tables.missing": "The file is not there, or you may not read it: {file}",
   "tables.oldexcel":
@@ -51,6 +53,7 @@ export const TEXTS = {
   "save.parquet": "Parquet: the rows",
   "save.sql": "SQL: the query",
   "save.name": "File Name",
+  "save.answer": "answer",
   "save.exists": "There is a file {name} already.",
   "save.replace": "Replace It",
   "save.cancel": "Cancel",

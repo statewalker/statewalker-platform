@@ -3,7 +3,7 @@
 //   node tests/hosts/run.ts workerd|cellb|bun|browser
 //
 // The same files and the same questions on each: CSV, Parquet and the tabs of an Excel file are
-// tables, joined in one query; what is outside them is refused; a query without end is ended by its
+// tables, joined in one query; several make a database, with JSON and Arrow, and an answer is saved; what is outside them is refused; a query without end is ended by its
 // limit and by its owner, and the runtime answers others meanwhile; a restart loses nothing.
 
 import assert from "node:assert/strict";
@@ -11,7 +11,9 @@ import { readFile } from "node:fs/promises";
 import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import {
   ListTables,
+  MakeDatabase,
   QuerySql,
+  SaveAnswer,
   type SqlAnswer,
   StopQueries,
   type TableInfo,
@@ -43,7 +45,7 @@ await runOnHost(app, host, async (run) => {
     run.api("runtime", RT, "run", c.id, args) as Promise<T>;
   const ask = (files: string[], sql: string, more: object = {}) =>
     command<SqlAnswer>(QuerySql, { files: files.map(uri), sql, ...more });
-  for (const name of ["small.csv", "small.parquet", "cabin.xlsx", "book.xlsx"])
+  for (const name of ["small.csv", "small.parquet", "small.feather", "cabin.xlsx", "book.xlsx"])
     await command(WriteFile, { uri: uri(name), base64: (await bytesOf(name)).toString("base64") });
   const timed = async <T>(what: string, act: () => Promise<T>): Promise<T> => {
     const from = Date.now();
@@ -79,6 +81,21 @@ await runOnHost(app, host, async (run) => {
   );
   assert.ok(joined.rows.length > 1, JSON.stringify(joined));
   say("a CSV file joined with a tab");
+  // a database of an Arrow file, a JSON file and tabs, and an answer of it saved and asked again
+  const mayors = '[{"city": "Oslo", "mayor": "Anne"}]';
+  await command(WriteFile, { uri: uri("mayors.json"), text: mayors });
+  const files = ["small.feather", "mayors.json", "book.xlsx"].map(uri);
+  const made = await command<{ uri: string; tables: string[] }>(MakeDatabase, { files });
+  assert.deepEqual(made.tables, ["small", "mayors", "Cities", "Budget 2026"]);
+  const mayor =
+    'select mayor, country, count(*) as n from small join mayors using (city) join "Cities" using (city) group by all';
+  const to = uri("mayors.parquet");
+  await timed("an answer of three files saved as Parquet", () =>
+    command(SaveAnswer, { files: [made.uri], sql: mayor, to }),
+  );
+  const saved = await ask(["mayors.parquet"], "from mayors");
+  assert.deepEqual(saved.rows, (await ask(["data.database.json"], mayor)).rows);
+  assert.equal(saved.rows[0]?.[0], "Anne");
 
   for (const sql of [
     "from 'https://example.org/a.csv'",

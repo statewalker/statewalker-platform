@@ -1,6 +1,6 @@
 # @statewalker/fragment.sql-tables
 
-Data files asked in SQL: a CSV, TSV, Parquet or Excel file opens as tables, with an editor that completes tables, columns and functions, and the rows of each answer below it. Agents and MCP clients ask the same questions through commands, with no page open. The engine is DuckDB, as one WebAssembly build for the page and for every host.
+Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as tables, alone or with others in one database, with an editor that completes tables, columns and functions, and the rows of each answer below it as a table or a chart. Agents and MCP clients ask the same questions through commands, with no page open. The engine is DuckDB, as one WebAssembly build for the page and for every host.
 
 ## Provides
 
@@ -9,10 +9,13 @@ Data files asked in SQL: a CSV, TSV, Parquet or Excel file opens as tables, with
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `query` | Query Files with SQL | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `sql` |
-| `tables` | Tables of Data Files | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped` |
+| `query` | Query Files with SQL | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `sql`, `no-query` |
+| `tables` | Tables of Data Files | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database` |
+| `save` | Save a SQL Answer as a File | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `sql`, `no-query`, `not-saved-so`, `exists`, `answer-large` |
 | `stop` | Stop SQL Queries | read | agent, mcp |  |
-| `open` | Query with SQL | read |  | `not-found`, `not-a-table`, `old-excel` |
+| `make` | New SQL Database from Files | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `too-many` |
+| `change` | Change a SQL Database | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `no-table`, `name-taken`, `too-many` |
+| `open` | Query with SQL | read |  | `not-found`, `not-a-table`, `old-excel`, `not-a-database` |
 
 **View types**
 
@@ -23,12 +26,14 @@ Data files asked in SQL: a CSV, TSV, Parquet or Excel file opens as tables, with
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.sql-tables/engine` | workspace | any |  |
+| `system.files/moves` | workspace | any |  |
+| `org.statewalker.sql-tables/editor` | resource | ..database.json | `editor` |
 | `system.files/file-actions` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 
 **Halves**
 
-- Server part (its fragment instance): `open`, `put`, `tables`, `query`, `stop`.
+- Server part (its fragment instance): `open`, `put`, `forget`, `tables`, `query`, `save`, `stop`.
 - Client half (`../client/client.tsx`): the components `SqlPanel`.
 
 **Requires**
@@ -36,18 +41,31 @@ Data files asked in SQL: a CSV, TSV, Parquet or Excel file opens as tables, with
 `system.l10n/api` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
 
-- **Query with SQL** (`open`) is in the menu of a `.csv`, `.tsv`, `.parquet` or `.xlsx` file. The view, one per member and file, shows the tables with their columns beside the editor, and at most 10,000 rows of an answer. **Run** or Ctrl+Enter runs the query, **Stop** ends it. It is asked in the page, in a worker, up to 1 GB a file; when the file changes it is read again.
+- **Query with SQL** (`open`) is in the menu of a `.csv`, `.tsv`, `.parquet`, `.json`, `.jsonl`, `.arrow`, `.feather` or `.xlsx` file, of a database and of a `.sql` file. The view, one per member and file, shows the tables with their columns beside the editor, and at most 10,000 rows of an answer. **Run** or Ctrl+Enter runs the query, **Stop** ends it. It is asked in the page, in a worker, up to 1 GB of files together; when one changes it is read again. **Chart** draws the rows along their first column. **Save As…** writes all rows as a CSV or Parquet file beside the view's file, or the query as a `.sql` file.
 - `query` answers `{ columns, rows, more, took }`, each row a list of values in the order of the columns: 100 rows unless `rows` says otherwise, at most 1,000, and 250,000 characters. It runs on the host for 20 s unless `seconds` says otherwise, at most 120. `tables` tells the tables, their columns and how many rows they have. `stop` ends the caller's own queries.
+- **Several files are one database.** Select them and choose **New SQL Database from These Files**, or add one under the tables of a view: that makes a file `<name>.database.json`, which opens in the view. It names each table, its file as `<project>/<path>`, and for an Excel file the tab and, where they are given, the cells:
+
+  ```json
+  { "tables": {
+    "sales": { "file": "notes/data/sales.csv" },
+    "costs": { "file": "notes/docs/budget.xlsx", "tab": "Budget 2026", "cells": "A3:F120" }
+  } }
+  ```
+
+  `make` makes one and `change` adds, renames and removes its tables; so do the table's menu and **Add a File…** in the view. When files or folders move, the databases that name them, and that the mover may write, are corrected. A file that is not there, or that may not be read, is a table that says so (`problem`); the others are asked all the same.
+- **A `.sql` file asks the database of its folder**: the first `.database.json` there by its name, else the data files beside it, `.json` files aside, as those are most often something else. In the view its text is saved with **Save** or Ctrl+S. For a command it is one of the `files`, and its text is the query when `sql` is absent.
+- `save` writes all rows of a query into a `.csv` or `.parquet` file, at most 30 MB, with the caller's right to write there; it replaces a file only when told to (`replace`).
 - **A file is one table**, named as the file without its extension. **An Excel file has one for each tab**, named as the tab. A name that is taken gets a number: `cities 2`.
 - **The table of a tab is found** below a title, a date or a note. Where it is not, its cells are given: `ranges: { "Costs": "A3:F120" }`, or beside **Cells** in the view. A column that holds values of several kinds is read as texts (`asText` names it), the others by their kind. A formula saved without its result, by a program that does not calculate, reads as `NULL`, and the table tells how many there are (`unsaved`).
 - **A query only reads, and only its files.** They are read with the caller's rights first; the engine then has their bytes and nothing else: no address, no other file, no extension to load, and one statement that reads: `select`, `from`, `with`, `describe`, `summarize`, `pivot` and the like, with `explain` before it or not.
 - **A query ends between two of its steps.** One expression over one enormous value (a pattern sought in a text of 40 MB, say) is a single step: until it is done neither the limit nor `stop` ends it, and on the host others wait. In the page, **Stop** ends it all the same.
 - Whole numbers and decimals that a JavaScript number would round are answered as their digits, dates and times as text (`2026-12-31`, `2026-12-31 10:20:30`).
+- Arrow files are read with their columns plain or compressed (LZ4, as pandas writes Feather, or Zstandard). The first version of Feather is refused.
 - Old Excel files (`.xls`) and protected ones are refused, with what to do instead.
 
 ## Requires
 
-- `@statewalker/system.files`: the files' content with the caller's rights (`FileContent`), the menu of a file (`FileActions`), and the page's code editor.
+- `@statewalker/system.files`: the files' content with the caller's rights (`FileContent`), the menu of a file (`FileActions`), what moved (`FileMoves`), and the page's code editor.
 - `@statewalker/system.l10n` (`L10n`) for its texts, the runtime's `Views` for its view, and `@statewalker/system.workbench` for its help page (`HelpSource`).
 - **DuckDB on the host**, which the application's entry gives. Without it the view works all the same, and the commands say `no-engine`:
 
@@ -74,11 +92,20 @@ const { rows } = await app.run(QuerySql, {
   sql: `select country, sum(amount) as total
         from sales join "Shops" using (city) group by country order by total desc`,
 });
+
+// the same files kept together, and a query of them saved as a file
+const database = await app.run(MakeDatabase, { files, name: "shops" });
+await app.run(SaveAnswer, {
+  files: [database.uri],
+  sql: 'from sales join "Shops" using (city)',
+  to: "resource://notes/joined.parquet",
+});
 ```
 
 ## Architecture
 
 - `src/engine/` is DuckDB with its files as tables (`database.ts`), the same code in the page's worker (`page-worker.ts`) and in the server part (`server.ts`). It finds the tables of an Excel file (`sheets.ts`) and writes values as JSON (`values.ts`).
+- `src/sources.ts` says which files and tables a question is of (a data file, a database, the folder of a `.sql` file), for the commands and for the view; `src/databases.ts` makes, changes and corrects databases. `src/engine/arrow.ts` takes the columns of an Arrow file out of their compression, which DuckDB's build does not.
 - `scripts/engine.ts` makes `src/generated/` from the `@duckdb/duckdb-wasm` package when this package is built: DuckDB's WebAssembly, its Parquet, Excel and JSON extensions, checked and kept as files, and its code changed so that nothing is compiled or downloaded at run time, which a Durable Object may not do.
 - The server part keeps at most three databases in memory, each for a minute after its last question, and stores nothing. A question on a file that is just being read waits for it, and one more file waits until one of the three is free. A query gives the thread back ten times a second, so that its limit and `stop` work and the host answers others meanwhile.
 - `client/` is the view: the panel, its editor's completion, and the rows, of which only those in sight are drawn. The file comes through the page's content route, as its member.
@@ -86,10 +113,11 @@ const { rows } = await app.run(QuerySql, {
 ## Test
 
 - `tests/commands.test.ts` (Node and inside workerd): tables and answers, two files in one query, the limits of an answer, each refusal, a query ended by its limit and by its owner, a stranger refused.
-- `tests/engine.test.ts`: one answer from CSV, from Parquet and from the page's worker; Stop in the page; the tabs of an Excel file; every kind of value as JSON.
+- `tests/databases.test.ts` (Node and inside workerd): a database made, asked, changed and following its files; a query kept in a file; answers saved.
+- `tests/engine.test.ts`: one answer from CSV, Parquet, Arrow and the page's worker; JSON; answers as files; Stop in the page; the tabs of an Excel file; every kind of value as JSON.
 - `tests/server.test.ts`: a file that comes slowly is read whole, by everyone who asks for it meanwhile.
 - `tests/sheets.test.ts`: where a table stands in a tab, and formulas without results.
-- `tests/view.test.ts`, `tests/client.test.tsx`: the action on a file, the view and its texts, the panel: its tables, a query, its error, corrected cells, completion.
+- `tests/view.test.ts`, `tests/client.test.tsx`: the action on a file, the view and its texts, the panel: its tables, a query, its error, corrected cells, a database's tables, a query's file, saving, the chart, completion.
 - `tests/contract.test.ts`, `tests/l10n.test.ts`: the commands' contracts; every text in German, French and Russian.
 - `node tests/hosts/run.ts workerd|cellb|bun|browser`: the same files and questions on each host, and after a restart.
 

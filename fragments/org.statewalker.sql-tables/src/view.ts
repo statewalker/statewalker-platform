@@ -19,7 +19,9 @@ export const refOf = (uri: string, user: string): ViewRef => ({
   type: SQL_TYPE,
   params: { uri, ...(user ? { user } : {}) },
 });
-export const showSql = (ctx: Ctx, uri: string) => ctx.get(Views).open(refOf(uri, whose(ctx)));
+/** A database's view is the one its file opens in, the same for everyone; another's is a member's. */
+export const showSql = (ctx: Ctx, uri: string) =>
+  ctx.get(Views).open(refOf(uri, isDatabase(nameIn(uri)) ? "" : whose(ctx)));
 
 export const openSql = command(OpenSql, (ctx, { file }) =>
   refusing(OpenSql, async () => {

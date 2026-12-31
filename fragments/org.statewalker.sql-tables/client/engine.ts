@@ -2,6 +2,7 @@
 // beside the page's other files, and loaded when the first file is opened.
 
 import type { SqlAnswer, TableInfo } from "../src/api.js";
+import type { Format, TableFile } from "../src/engine/database.js";
 import type { Asked, Told } from "../src/engine/page-worker.js";
 
 /** The engine's files, as the page's build names them. */
@@ -26,11 +27,7 @@ export interface Opened {
   tables: TableInfo[];
   functions: string[];
 }
-export interface GivenFile {
-  name: string;
-  bytes: Uint8Array;
-  ranges?: Record<string, string>;
-}
+export type GivenFile = TableFile;
 
 type Question = Asked extends infer A ? (A extends { id: number } ? Omit<A, "id"> : never) : never;
 
@@ -40,11 +37,11 @@ export class PageEngine {
   #last = 0;
   #turn = 0;
   #querying: Promise<unknown> | undefined;
-  #given: GivenFile | undefined;
+  #given: readonly GivenFile[] | undefined;
 
-  /** The tables of `file`. */
-  open(file: GivenFile): Promise<Opened> {
-    this.#given = file;
+  /** The tables of `files`. */
+  open(files: readonly GivenFile[]): Promise<Opened> {
+    this.#given = files;
     this.close();
     const worker = new Worker(new URL("./engine-worker.js", import.meta.url), { type: "module" });
     this.#worker = worker;
@@ -56,16 +53,24 @@ export class PageEngine {
       else waits?.done(data.value);
     };
     worker.onerror = (e) => this.#fail(new EngineProblem("engine", e.message || "worker"));
-    return this.#ask({ open: { files: [file], urls: URLS } }) as Promise<Opened>;
+    return this.#ask({ open: { files: [...files], urls: URLS } }) as Promise<Opened>;
   }
 
   /** The rows of a query; one that still runs is ended for it. */
-  async query(sql: string, rows: number): Promise<SqlAnswer> {
+  query(sql: string, rows: number): Promise<SqlAnswer> {
+    return this.#one({ query: { sql, rows } }) as Promise<SqlAnswer>;
+  }
+  /** All rows of a query as a file's bytes; what runs is ended for it. */
+  save(sql: string, format: Format): Promise<Uint8Array> {
+    return this.#one({ save: { sql, format } }) as Promise<Uint8Array>;
+  }
+
+  async #one(question: Question): Promise<unknown> {
     const turn = ++this.#turn;
     await this.stop();
     // another was asked meanwhile
     if (turn !== this.#turn) throw new EngineProblem("stopped", "");
-    const answer = this.#ask({ query: { sql, rows } }) as Promise<SqlAnswer>;
+    const answer = this.#ask(question);
     this.#querying = answer;
     return answer;
   }

@@ -86,6 +86,7 @@ Fragments: `org.statewalker.office`, `org.statewalker.doc-versions`, `org.statew
 1. Open `documents/budget.xlsx` and find what the roof costs.
 2. Open `data/temperatures.csv` as a table, then as a chart of the days and nights.
 3. Ask the budget in SQL what was planned for the items that cost more than 1,000 so far.
+   Add the temperatures as a table beside it, and save an answer as a file.
 4. Put that chart into `cabin/diary.md`, so that it follows the table.
 5. Change one number of the table and look at the chart again.
 

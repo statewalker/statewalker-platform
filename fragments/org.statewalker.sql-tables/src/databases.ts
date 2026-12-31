@@ -73,7 +73,7 @@ const makeDatabase = command(MakeDatabase, (ctx, { files, name, folder, open }) 
   refusing(MakeDatabase, async () => {
     const tables = await withFiles(ctx, {}, files);
     if (Object.keys(tables).length > MAX_TABLES)
-      throw new Refused("unreadable", { reason: `more than ${MAX_TABLES} tables` });
+      throw new Refused("too-many", { most: MAX_TABLES });
     const first = files[0] as string;
     const into = (folder ?? first.slice(0, first.lastIndexOf("/"))).replace(/\/+$/, "");
     const own = name?.trim() || nameIn(into) || "data";

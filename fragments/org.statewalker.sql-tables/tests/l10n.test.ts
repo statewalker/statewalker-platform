@@ -1,19 +1,20 @@
 // The sidecar has every text of the view, the file's menu, the errors and the help, in de, fr and ru.
 
 import { expect, test } from "vitest";
-import { ListTables, OpenSql, QuerySql } from "../src/api.js";
+import * as api from "../src/api.js";
 import de from "../src/l10n/de.json" with { type: "json" };
 import fr from "../src/l10n/fr.json" with { type: "json" };
 import ru from "../src/l10n/ru.json" with { type: "json" };
 import { TEXTS } from "../src/texts.js";
 
-const errors = Object.assign({}, ...[QuerySql, ListTables, OpenSql].map((c) => c.errors)) as Record<
-  string,
-  { description?: string }
->;
+const errors = Object.assign(
+  {},
+  ...Object.values(api).map((c) => (c as { errors?: object } | undefined)?.errors),
+) as Record<string, { description?: string }>;
 const ENGLISH: Record<string, string> = {
   ...TEXTS,
   "action.query": "Query with SQL",
+  "action.make": "New SQL Database from These Files",
   ...Object.fromEntries(
     Object.entries(errors).map(([code, { description = "" }]) => [`error.${code}`, description]),
   ),

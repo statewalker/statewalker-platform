@@ -58,6 +58,25 @@ async function askInSql(page: Page, run: ReturnType<typeof runIn>) {
   await answer.getByText("Kitchen").waitFor();
 }
 
+/** The temperatures and the budget in one database: a query as a chart, its rows saved. */
+async function askSeveral(page: Page, run: ReturnType<typeof runIn>) {
+  await run("org.statewalker.sql-tables/make", {
+    files: [`${NOTES}/data/temperatures.csv`, `${NOTES}/documents/budget.xlsx`],
+    name: "cabin",
+    open: true,
+  });
+  await page.getByRole("button", { name: "More for Budget" }).waitFor();
+  await page.getByRole("table", { name: "Rows" }).getByText("Jan").waitFor();
+  await page.getByRole("button", { name: "Chart", exact: true }).click();
+  await page.locator("[data-chart] svg").first().waitFor();
+  await page.getByRole("button", { name: "Save As…" }).click();
+  await page.getByLabel("File Name").fill("days.csv");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "days.csv" }).waitFor();
+  const { text } = await run("system.files/read", { uri: `${NOTES}/data/days.csv` });
+  if (!text.startsWith("month,day,night\nJan,")) throw new Error(`Saved: ${text}`);
+}
+
 export async function pageChecks({ page, open }: HostPage) {
   const runtime = "alice/welcome";
   const run = runIn(page, runtime);
@@ -84,6 +103,8 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   Word, PowerPoint, Markdown, Excel and PDF, each in its viewer");
   await askInSql(page, run);
   console.log("   the budget asked in SQL, in the page");
+  await askSeveral(page, run);
+  console.log("   two files in one SQL database: a chart, and the rows saved as a file");
 }
 
 const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => Promise<void>) => ({
@@ -129,4 +150,6 @@ export const SHOTS: PageShot[] = [
   }),
   // the tabs of an Excel file as tables, asked in SQL
   shot("4-sql", askInSql),
+  // two files in one database, a query of it as a chart
+  shot("5-database", askSeveral),
 ];

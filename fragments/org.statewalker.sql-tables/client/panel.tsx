@@ -1,166 +1,107 @@
-// "Query with SQL": the file's tables, the editor, and the rows of the last answer. The file is read
-// as its member through the page's content route; the queries run in the page's own worker.
+// "Query with SQL": the tables of a file, or of several, the editor, and the rows of the last answer.
+// The files are read as its member through the page's content route; the queries run in the page's
+// own worker. A query kept in a file is written back when it is saved.
 
 import { Compartment, Prec } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
-import { useInstanceState, useModel, useViewState } from "@statewalker/core.shell.browser";
-import { Alert, AlertDescription, Button, cn, Icon, Input } from "@statewalker/core.ui.view-shadcn";
+import { childUri } from "@statewalker/core.sdk";
+import {
+  openPicker,
+  unsavedEdits,
+  useAllowed,
+  useInstanceState,
+  useModel,
+  useViewState,
+} from "@statewalker/core.shell.browser";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  cn,
+  fileIconName,
+  Icon,
+  NativeSelect,
+} from "@statewalker/core.ui.view-shadcn";
+import { FindFiles } from "@statewalker/system.files/api";
 import {
   type CodeEditor,
   createCodeEditor,
   languageOf,
 } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { MAX_ROWS, PAGE_BYTES, type SqlAnswer, type TableInfo } from "../src/api.js";
-import { nameIn } from "../src/engine/kinds.js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChangeDatabase, MAX_ROWS, MakeDatabase, PAGE_BYTES, type SqlAnswer } from "../src/api.js";
+import { kindOf, nameIn } from "../src/engine/kinds.js";
+import type { Source } from "../src/sources.js";
 import { TEXTS, type TextKey } from "../src/texts.js";
+import { AnswerChart, KINDS } from "./chart.js";
 import { completes } from "./completion.js";
-import { EngineProblem, type Opened, PageEngine } from "./engine.js";
-import { readFile } from "./page.js";
+import { EngineProblem, type GivenFile, type Opened, PageEngine } from "./engine.js";
+import { readFile, run as runCommand, statFile, writeFile } from "./page.js";
 import { Rows } from "./rows.js";
+import { SaveAs, type Saved } from "./save.js";
+import type { Say } from "./say.js";
+import { firstRows, Tables } from "./tables.js";
 
 interface Model {
   uri?: string;
-  size?: number;
-  rev?: string;
+  sources?: Source[];
+  database?: string;
+  query?: string;
+  rev?: number;
+  problem?: string;
   labels?: Partial<Record<TextKey, string>>;
 }
-type Say = (key: TextKey, params?: Record<string, string | number>) => string;
 
-const quoted = (name: string) =>
-  /^[a-z_][a-z0-9_]*$/i.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
-const firstRows = (name: string) => `select * from ${quoted(name)} limit 100`;
+/** The data files of the projects, to choose one. */
+const chooseFile = (say: Say, taken: ReadonlySet<string>, choose: (uri: string) => void) =>
+  openPicker({
+    // the page has no text of this name, and shows the one given
+    title: ["sql.add", say("tables.add")],
+    placeholder: ["sql.find", say("tables.find")],
+    items: async () => {
+      const { projects } = await runCommand(FindFiles, {});
+      return projects.flatMap(({ uri: root, name, paths }) =>
+        paths
+          .filter((path) => {
+            const kind = kindOf(path);
+            return kind && kind !== "xls";
+          })
+          .sort((a, b) => a.localeCompare(b))
+          .map((path) => ({ path, uri: childUri(root, path) }))
+          .filter(({ uri }) => !taken.has(uri))
+          .map(({ path, uri }) => ({
+            id: uri,
+            label: nameIn(uri),
+            detail: [...(projects.length > 1 ? [name] : []), ...path.split("/").slice(0, -1)].join(
+              "/",
+            ),
+            icon: fileIconName(path),
+            choose: () => choose(uri),
+          })),
+      );
+    },
+  });
 
-function Tables(p: {
-  tables: readonly TableInfo[];
-  say: Say;
-  onOpen(name: string): void;
-  onRange(sheet: string, range: string): void;
-}) {
-  const { tables, say } = p;
-  const [shown, setShown] = useState<string>();
-  // one table is open at a time, so one field of cells
-  const id = useId();
-  const open = shown ?? tables[0]?.name;
-  return (
-    <ul aria-label={say("tables.title")} className="text-xs">
-      {tables.map((t) => (
-        <li key={t.name} className="border-b">
-          <div className="flex items-center gap-1 pe-1">
-            <button
-              type="button"
-              aria-expanded={t.name === open}
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 px-2 py-1 text-start hover:bg-accent"
-              onClick={() => setShown(t.name === open ? "" : t.name)}
-            >
-              <Icon name={t.name === open ? "chevron-down" : "chevron-right"} plain />
-              <span className="min-w-0 flex-1 truncate font-mono" title={t.name}>
-                {t.name}
-              </span>
-              {t.problem ? null : (
-                <span
-                  className="shrink-0 tabular-nums text-muted-foreground"
-                  title={say("answer.count", { count: t.rows.toLocaleString() })}
-                >
-                  {t.rows.toLocaleString()}
-                </span>
-              )}
-            </button>
-            {t.problem ? null : (
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={`${say("query.run")}: ${firstRows(t.name)}`}
-                title={firstRows(t.name)}
-                onClick={() => p.onOpen(t.name)}
-              >
-                <Icon name="play" plain />
-              </Button>
-            )}
-          </div>
-          {t.name === open ? (
-            <div className="px-2 pb-2">
-              {t.problem ? (
-                <p className="text-muted-foreground">
-                  {t.problem === "empty" ? say("tables.empty") : t.problem}
-                </p>
-              ) : null}
-              {t.asText ? (
-                <p className="text-muted-foreground">
-                  {say("tables.astext", { columns: t.asText.join(", ") })}
-                </p>
-              ) : null}
-              {t.unsaved ? (
-                <p className="text-muted-foreground">
-                  {say("tables.unsaved", { count: t.unsaved.toLocaleString() })}
-                </p>
-              ) : null}
-              <ul>
-                {t.columns.map((c) => (
-                  <li key={c.name} className="flex gap-2 py-0.5 ps-5">
-                    <span className="min-w-0 flex-1 truncate font-mono" title={c.name}>
-                      {c.name}
-                    </span>
-                    <span className="shrink-0 text-muted-foreground">{c.type.toLowerCase()}</span>
-                  </li>
-                ))}
-              </ul>
-              {t.sheet === undefined ? null : (
-                <form
-                  key={t.range}
-                  className="flex items-center gap-1 pt-1 ps-5"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const range = String(new FormData(e.currentTarget).get("range")).trim();
-                    if (t.sheet !== undefined) p.onRange(t.sheet, range);
-                  }}
-                >
-                  <label
-                    htmlFor={id}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground"
-                  >
-                    {say("tables.range")}
-                    <Input
-                      id={id}
-                      name="range"
-                      defaultValue={t.range ?? ""}
-                      title={say("tables.range.hint")}
-                      placeholder="A3:F120"
-                      pattern="[A-Za-z]{1,3}[0-9]+:[A-Za-z]{1,3}[0-9]+"
-                      className="h-6 min-w-0 px-1.5 font-mono text-xs"
-                    />
-                  </label>
-                  <Button
-                    type="submit"
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label={say("tables.range.use")}
-                    title={say("tables.range.use")}
-                  >
-                    <Icon name="check" plain />
-                  </Button>
-                </form>
-              )}
-            </div>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export default function SqlPanel({ client, surfaceId }: ComponentProps) {
-  const { uri = "", rev, size = 0, labels } = useModel(client, surfaceId) as Model;
+export default function SqlPanel(props: ComponentProps) {
+  const { client, surfaceId } = props;
+  const model = useModel(client, surfaceId) as Model;
+  const { uri = "", sources, database, query, rev, problem: wrong, labels } = model;
   const say: Say = (key, params = {}) =>
     (labels?.[key] ?? TEXTS[key]).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ""));
   const sayRef = useRef(say);
   sayRef.current = say;
   const [sql, setSql] = useViewState(surfaceId, "sql", "");
+  /** The text of the query's file as it was read or saved last. */
+  const [base, setBase] = useViewState(surfaceId, "base", "");
+  const [theirs, setTheirs] = useState<string>();
   const [ranges, setRanges] = useViewState<Record<string, string>>(surfaceId, "ranges", {});
-  const kept = JSON.stringify(ranges);
+  const [shown, setShown] = useViewState(surfaceId, "shown", "table");
+  const [kind, setKind] = useViewState(surfaceId, "kind", "auto");
+  const [saving, setSaving] = useState(false);
   const [opened, setOpened] = useState<Opened>();
   const [failed, setFailed] = useState("");
+  const [refused, setRefused] = useState("");
   const [tries, setTries] = useState(0);
   const [running, setRunning] = useState(false);
   const [reading, setReading] = useState(true);
@@ -172,10 +113,14 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
   const [completing] = useState(() => new Compartment());
   const state = useInstanceState(surfaceId);
   const text = useRef(sql);
+  const baseRef = useRef(base);
+  baseRef.current = base;
   const turns = useRef(0);
+  const mayChange =
+    useAllowed(client, [{ access: ChangeDatabase.access ?? ("write" as const) }]).length > 0;
 
   const run = useCallback(async (asked?: string) => {
-    const now = (asked ?? text.current).trim().replace(/;$/, "");
+    const now = (asked ?? text.current).trim().replace(/[\s;]+$/, "");
     if (!engine.current || !now) return;
     // the answer of a query asked before is not shown any more
     const turn = ++turns.current;
@@ -187,21 +132,36 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
       if (engine.current === at && turn === turns.current) setAnswer(got);
     } catch (e) {
       if (engine.current !== at || turn !== turns.current) return;
-      const { code, message } = e as EngineProblem;
       setAnswer(undefined);
-      setProblem(
-        code === "stopped"
-          ? sayRef.current("query.stopped")
-          : code === "memory"
-            ? sayRef.current("query.memory")
-            : message,
-      );
+      setProblem(told(e as EngineProblem, sayRef.current));
     } finally {
       if (engine.current === at && turn === turns.current) setRunning(false);
     }
   }, []);
   const runRef = useRef(run);
   runRef.current = run;
+
+  /** Writes the query into its file, over what the file holds now. */
+  const keep = async () => {
+    if (!query) return false;
+    const now = text.current;
+    try {
+      await writeFile(query, new TextEncoder().encode(now));
+    } catch (e) {
+      setRefused(say("save.failed", { reason: (e as Error).message }));
+      return false;
+    }
+    setBase(now);
+    setTheirs(undefined);
+    setRefused("");
+    return text.current === now;
+  };
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  const unsaved = !!query && sql !== base;
+  useEffect(() => {
+    return unsaved ? unsavedEdits.hold(query, () => keepRef.current()) : undefined;
+  }, [unsaved, query]);
 
   // the editor; its text is the view's, kept while the view is
   const written = useCallback(
@@ -224,7 +184,12 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
         label: title,
         extensions: [
           completing.of([]),
-          Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => !!runRef.current() }])),
+          Prec.highest(
+            keymap.of([
+              { key: "Mod-Enter", run: () => !!runRef.current() },
+              { key: "Mod-s", preventDefault: true, run: () => !!keepRef.current() },
+            ]),
+          ),
         ],
       },
     );
@@ -244,43 +209,100 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
     [written],
   );
 
-  // the tables, read again when the file changes or a range is corrected
+  // the query's file: its text, unless what is written here is not saved yet
+  const takeText = useCallback(
+    async (from: string) => {
+      const bytes = await readFile(from).catch(() => undefined);
+      if (!bytes) throw new Error(sayRef.current("view.unread"));
+      const now = new TextDecoder().decode(bytes);
+      if (now === baseRef.current) return;
+      if (text.current !== baseRef.current && text.current !== now) return setTheirs(now);
+      setBase(now);
+      setTheirs(undefined);
+      if (text.current !== now) write(now);
+    },
+    [setBase, write],
+  );
+
+  // the tables, read again when a file changes, one comes or goes, or a range is corrected
+  const loading = useRef(0);
+  const read = useRef({ of: "", files: new Map<string, Uint8Array>() });
+  const wanted = JSON.stringify([sources, database ? {} : ranges]);
+  // `rev` says that a file changed
   useEffect(() => {
     if (!uri) return;
-    const its = new PageEngine();
-    engine.current = its;
-    let live = true;
-    setFailed("");
-    setRunning(false);
-    setReading(true);
+    const turn = ++loading.current;
+    const live = () => turn === loading.current;
     (async () => {
-      if (size > PAGE_BYTES)
+      if (wrong) throw new Error(wrong);
+      const [its, cells] = JSON.parse(wanted) as [Source[], Record<string, string>];
+      if (query) await takeText(query);
+      const stats = await Promise.all(its.map((s) => statFile(s.uri)));
+      if (!live()) return;
+      if (!its.length) throw new Error(sayRef.current("view.nofiles"));
+      if (stats.reduce((sum, s) => sum + (s?.size ?? 0), 0) > PAGE_BYTES)
         throw new Error(sayRef.current("view.large", { megabytes: PAGE_BYTES / 1e6 }));
-      const bytes = await readFile(uri).catch(() => undefined);
-      if (!bytes) throw new Error(sayRef.current("view.unread"));
-      if (!live) return;
-      const got = await its.open({ name: nameIn(uri), bytes, ranges: JSON.parse(kept) });
-      if (!live) return;
+      const of = JSON.stringify([its, cells, stats.map((s) => s?.stamp), tries]);
+      if (engine.current && read.current.of === of) return;
+      setReading(true);
+      const keys = its.map((s, i) => `${stats[i]?.stamp} ${s.uri}`);
+      const files = await Promise.all(
+        its.map(async ({ uri: at, name, tables }, i): Promise<GivenFile> => {
+          const key = keys[i] as string;
+          const bytes =
+            stats[i] &&
+            (read.current.files.get(key) ?? (await readFile(at).catch(() => undefined)));
+          if (!bytes && !tables && its.length === 1) throw new Error(sayRef.current("view.unread"));
+          return {
+            id: at,
+            name,
+            ranges: cells,
+            ...(tables && { tables }),
+            ...(bytes && { bytes }),
+          };
+        }),
+      );
+      if (!live()) return;
+      engine.current?.close();
+      const next = new PageEngine();
+      engine.current = next;
+      setRunning(false);
+      const got = await next.open(files);
+      if (!live()) return next.close();
+      read.current = {
+        of,
+        files: new Map(
+          files.flatMap(({ bytes }, i) => (bytes ? [[keys[i] as string, bytes]] : [])),
+        ),
+      };
+      setFailed("");
       setOpened(got);
       setReading(false);
       const first = got.tables.find((t) => !t.problem);
-      if (!text.current.trim() && first) write(firstRows(first.name));
+      if (!text.current.trim() && !query && first) write(firstRows(first.name));
       await runRef.current();
     })().catch((e: Error) => {
-      if (!live) return;
+      if (!live()) return;
+      engine.current?.close();
+      engine.current = undefined;
       setReading(false);
       setOpened(undefined);
+      setAnswer(undefined);
       setFailed(
         e instanceof EngineProblem && e.code === "engine"
           ? sayRef.current("view.noengine", { reason: e.message })
           : e.message,
       );
     });
-    return () => {
-      live = false;
-      its.close();
-    };
-  }, [uri, rev, kept, tries, write]);
+  }, [uri, rev, wanted, wrong, query, tries, write, takeText]);
+  useEffect(
+    () => () => {
+      loading.current++;
+      engine.current?.close();
+      engine.current = undefined;
+    },
+    [],
+  );
 
   useEffect(() => {
     editor.current?.view.dispatch({
@@ -288,34 +310,123 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
     });
   }, [opened, completing]);
 
+  /** Runs what changes the database; its file then says so to every view of it. */
+  const change = async (act: () => Promise<unknown>) => {
+    setRefused("");
+    await act().catch((e: Error) => setRefused(say("tables.failed", { reason: e.message })));
+  };
+  const changing = mayChange && database ? database : undefined;
+  const add = (file: string) =>
+    change(() =>
+      changing
+        ? runCommand(ChangeDatabase, { database: changing, add: [file] })
+        : runCommand(MakeDatabase, { files: [uri, file], open: true }),
+    );
+  const asBytes = async (as: Saved): Promise<Uint8Array> => {
+    if (as === "sql") return new TextEncoder().encode(text.current);
+    if (!engine.current) throw new Error(say("view.unread"));
+    try {
+      return await engine.current.save(text.current.trim().replace(/[\s;]+$/, ""), as);
+    } catch (e) {
+      throw new Error(told(e as EngineProblem, say));
+    }
+  };
+
   const count = answer?.rows.length ?? 0;
+  const alert = failed || refused;
   return (
     <div className="sw-fill sw-flush @container flex min-w-0 flex-col overflow-hidden bg-background">
-      {failed ? (
+      {alert ? (
         <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
           <AlertDescription className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 whitespace-pre-wrap">{failed}</span>
-            <Button size="xs" variant="outline" onClick={() => setTries(tries + 1)}>
-              {say("view.again")}
-            </Button>
+            <span className="min-w-0 flex-1 whitespace-pre-wrap">{alert}</span>
+            {failed ? (
+              <Button size="xs" variant="outline" onClick={() => setTries(tries + 1)}>
+                {say("view.again")}
+              </Button>
+            ) : null}
           </AlertDescription>
         </Alert>
       ) : null}
+      {theirs === undefined ? null : (
+        <Alert className="rounded-none border-x-0 border-t-0">
+          <AlertDescription className="flex items-center gap-2">
+            <span className="min-w-0 flex-1">{say("query.changed")}</span>
+            <Button size="xs" variant="outline" onClick={() => void keep()}>
+              {say("query.mine")}
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                setBase(theirs);
+                write(theirs);
+                setTheirs(undefined);
+                void run();
+              }}
+            >
+              {say("query.theirs")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <div className="flex min-h-0 flex-1 flex-col @2xl:flex-row">
         <div className="max-h-36 shrink-0 overflow-auto border-b @2xl:max-h-none @2xl:w-64 @2xl:border-e @2xl:border-b-0">
           {opened ? (
             <Tables
               tables={opened.tables}
               say={say}
+              files={(sources?.length ?? 0) > 1 || !!database}
               onOpen={(name) => {
+                if (query) return void run(firstRows(name));
                 write(firstRows(name));
                 void run();
               }}
-              onRange={(sheet, range) => {
-                const { [sheet]: _, ...others } = ranges;
-                setRanges(range ? { ...others, [sheet]: range } : others);
-              }}
+              onRange={
+                database && !changing
+                  ? undefined
+                  : (table, range) => {
+                      if (changing)
+                        return void change(() =>
+                          runCommand(ChangeDatabase, {
+                            database: changing,
+                            cells: { [table.name]: range },
+                          }),
+                        );
+                      const { [table.sheet as string]: _, ...others } = ranges;
+                      setRanges(range ? { ...others, [table.sheet as string]: range } : others);
+                    }
+              }
+              onRename={
+                changing === undefined
+                  ? undefined
+                  : (name, to) =>
+                      void change(() =>
+                        runCommand(ChangeDatabase, { database: changing, rename: { [name]: to } }),
+                      )
+              }
+              onRemove={
+                changing === undefined
+                  ? undefined
+                  : (name) =>
+                      void change(() =>
+                        runCommand(ChangeDatabase, { database: changing, remove: [name] }),
+                      )
+              }
             />
+          ) : null}
+          {mayChange && !wrong && (changing || !query) ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              className="m-1"
+              onClick={() =>
+                chooseFile(say, new Set(changing ? [] : [uri]), (file) => void add(file))
+              }
+            >
+              <Icon name="plus" plain />
+              {say("tables.add")}
+            </Button>
           ) : null}
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -337,7 +448,18 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
                 {say("query.run")}
               </Button>
             )}
-            <span role="status" className="min-w-0 truncate text-muted-foreground">
+            {query && mayChange ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={!unsaved}
+                title={`${say("query.save")} (Ctrl+S)`}
+                onClick={() => void keep()}
+              >
+                {say("query.save")}
+              </Button>
+            ) : null}
+            <span role="status" className="min-w-0 flex-1 truncate text-muted-foreground">
               {reading
                 ? say("view.reading")
                 : running
@@ -346,7 +468,56 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
                     ? `${say(answer.more ? "answer.more" : "answer.count", { count: count.toLocaleString() })} · ${say("answer.took", { time: answer.took.toLocaleString() })}`
                     : null}
             </span>
+            {answer && count ? (
+              <>
+                {shown === "chart" ? (
+                  <NativeSelect
+                    size="sm"
+                    className="h-6 py-0 text-xs"
+                    aria-label={say("answer.kind")}
+                    value={kind}
+                    onChange={(e) => setKind(e.currentTarget.value)}
+                  >
+                    {KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {say(`answer.kind.${k}`)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                ) : null}
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={say(shown === "chart" ? "answer.table" : "answer.chart")}
+                  title={say(shown === "chart" ? "answer.table" : "answer.chart")}
+                  onClick={() => setShown(shown === "chart" ? "table" : "chart")}
+                >
+                  <Icon name={shown === "chart" ? "table" : "chart-column"} plain />
+                </Button>
+              </>
+            ) : null}
+            {mayChange && opened ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={saving}
+                disabled={!sql.trim()}
+                onClick={() => setSaving(!saving)}
+              >
+                <Icon name="download" plain />
+                {say("save.open")}
+              </Button>
+            ) : null}
           </div>
+          {saving ? (
+            <SaveAs
+              uri={uri}
+              name={`${nameIn(uri).replace(/(\.database)?\.\w+$/, "")} ${say("save.answer")}`}
+              say={say}
+              bytes={asBytes}
+              onClose={() => setSaving(false)}
+            />
+          ) : null}
           {problem ? (
             <Alert variant="destructive" className="rounded-none border-0">
               <AlertDescription className="overflow-auto whitespace-pre-wrap font-mono text-xs">
@@ -357,7 +528,11 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
             <p className="px-2 py-1.5 text-xs text-muted-foreground">{say("answer.none")}</p>
           ) : answer ? (
             <div className={cn("flex min-h-0 flex-1", running && "opacity-60")}>
-              <Rows answer={answer} label={say("answer.title")} />
+              {shown === "chart" ? (
+                <AnswerChart {...props} answer={answer} kind={kind} />
+              ) : (
+                <Rows answer={answer} label={say("answer.title")} />
+              )}
             </div>
           ) : null}
         </div>
@@ -365,3 +540,7 @@ export default function SqlPanel({ client, surfaceId }: ComponentProps) {
     </div>
   );
 }
+
+/** What a query is ended with, in the member's words where they are ours. */
+const told = ({ code, message }: EngineProblem, say: Say) =>
+  code === "stopped" ? say("query.stopped") : code === "memory" ? say("query.memory") : message;

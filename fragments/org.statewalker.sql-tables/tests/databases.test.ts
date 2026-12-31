@@ -11,6 +11,7 @@ import {
   OpenSql,
   QuerySql,
   SaveAnswer,
+  type TableInfo,
 } from "../src/api.js";
 import { start, uri, withEngine } from "./app.js";
 import book from "./data/book.js";
@@ -74,7 +75,7 @@ inHost("files and tabs in one database are joined, and follow their files", asyn
     }),
   );
   const { tables } = await app.run(ListTables, { files: [db] });
-  expect(tables.map((t) => [t.name, t.problem])).toEqual([
+  expect(tables.map((t: TableInfo) => [t.name, t.problem])).toEqual([
     ["cities", undefined],
     ["mayors", undefined],
     ["budget", undefined],
@@ -114,7 +115,9 @@ inHost("a query in a file asks the database of its folder", async () => {
   await write("old/config.json", "{}");
   await write("old/all.sql", "from towns");
   const beside = { files: [uri("old/all.sql")] };
-  expect((await app.run(ListTables, beside)).tables.map((t) => t.name)).toEqual(["towns"]);
+  expect((await app.run(ListTables, beside)).tables.map((t: TableInfo) => t.name)).toEqual([
+    "towns",
+  ]);
   expect((await app.run(QuerySql, beside)).rows).toEqual([["Rome"]]);
   expect((await app.run(OpenSql, { file: beside.files[0] as string })).surfaceId).toMatch(/^sql-/);
 });

@@ -7,14 +7,16 @@ import { join } from "node:path";
 import { CompletionContext, type CompletionSource } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { StatFile } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
+import { chartOf } from "../client/chart.js";
 import { activate, start } from "../client/client.js";
 import { completes } from "../client/completion.js";
 import SqlPanel from "../client/panel.js";
-import { SQL_PANEL } from "../src/api.js";
+import { ChangeDatabase, SQL_PANEL } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
 
 const CITIES =
@@ -40,9 +42,9 @@ vi.mock("../client/engine.js", async (original) => {
   });
   class PageEngine {
     #db: Awaited<ReturnType<typeof Database.open>> | undefined;
-    async open(file: { name: string; bytes: Uint8Array }) {
-      opened.push(file);
-      this.#db = await Database.open(await parts(), [file]);
+    async open(files: { name: string; bytes: Uint8Array }[]) {
+      opened.push(files);
+      this.#db = await Database.open(await parts(), files);
       return { tables: this.#db.tables, functions: ["sum"] };
     }
     async query(sql: string, rows: number) {
@@ -50,17 +52,37 @@ vi.mock("../client/engine.js", async (original) => {
         throw new EngineProblem(e.code, e.message);
       });
     }
+    async save(sql: string, format: "csv") {
+      return this.#db?.save(sql, format, { time: 10_000 });
+    }
     stop() {}
     close() {}
   }
   return { EngineProblem, PageEngine };
 });
 const files: Record<string, Uint8Array> = {};
-const content = { read: vi.fn(async (uri: string) => files[uri]) };
+const content = {
+  read: vi.fn(async (uri: string) => files[uri]),
+  write: vi.fn(async (uri: string, bytes: Uint8Array) => {
+    files[uri] = bytes;
+  }),
+};
+const asked: [string, unknown][] = [];
+const run = async (command: string, args: { uri: string }) => {
+  if (command === StatFile.id) {
+    const size = files[args.uri]?.length;
+    return size === undefined
+      ? { uri: args.uri, exists: false }
+      : { uri: args.uri, exists: true, kind: "file", size, mtime: 1 };
+  }
+  asked.push([command, args]);
+  return {};
+};
 
 beforeEach(async () => {
   document.body.innerHTML = "";
   opened.length = 0;
+  asked.length = 0;
   files["resource://notes/cities.csv"] = new TextEncoder().encode(CITIES);
   files["resource://notes/cabin.xlsx"] = new Uint8Array(
     await readFile(join(import.meta.dirname, "data/cabin.xlsx")),
@@ -78,21 +100,27 @@ beforeEach(async () => {
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(600);
   // jsdom measures no text, which the editor asks for
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
-  start({ content } as never);
+  start({ content, run } as never);
 });
 
 let last = 0;
-function draw(model: object) {
+function draw(model: { uri: string } & Record<string, unknown>) {
   const client = new ClientStub("test");
   const surfaceId = `sql-${++last}`;
-  vi.spyOn(client, "model").mockReturnValue({
+  const data = {
     labels: TEXTS,
-    size: 10,
-    rev: "1",
+    sources: [{ uri: model.uri, name: model.uri.split("/").at(-1) }],
+    rev: 1,
     ...model,
-  } as never);
+  };
+  vi.spyOn(client, "model").mockImplementation(() => data as never);
   const props = { client, surfaceId, props: {}, node: {} } as unknown as ComponentProps;
-  render(<SqlPanel {...props} />);
+  const shown = render(<SqlPanel {...props} />);
+  /** The view's data as they change. */
+  return (change: object) => {
+    Object.assign(data, change);
+    shown.rerender(<SqlPanel {...props} />);
+  };
 }
 const editor = () => EditorView.findFromDOM(document.body) as EditorView;
 const write = (text: string) => {
@@ -130,7 +158,7 @@ test("the cells of a tab, corrected, are read again", async () => {
   expect(cells.value).toBe("A3:B8");
   fireEvent.change(cells, { target: { value: "A3:B5" } });
   fireEvent.submit(cells.form as HTMLFormElement);
-  await waitFor(() => expect(opened.at(-1)).toMatchObject({ ranges: { Budget: "A3:B5" } }));
+  await waitFor(() => expect(opened.at(-1)).toMatchObject([{ ranges: { Budget: "A3:B5" } }]));
   await waitFor(() => expect(screen.getByText("2", { selector: "button span" })).toBeTruthy(), {
     timeout: 10_000,
   });
@@ -144,6 +172,112 @@ test("a file that can't be read says so, and is tried again", async () => {
   files["resource://notes/none.csv"] = new TextEncoder().encode("a\n1\n");
   fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
   await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });
+});
+
+const DB = "resource://notes/shop.database.json";
+const wanted = (file: string, ...names: string[]) => ({
+  uri: `resource://notes/${file}`,
+  name: file,
+  tables: names.map((name) => ({ name })),
+});
+
+test("the tables of a database are renamed, taken out and corrected in its file", async () => {
+  const sources = [wanted("cities.csv", "towns"), wanted("gone.csv", "lost")];
+  draw({ uri: DB, database: DB, sources });
+  await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });
+  // the first that can be read; the other says what is wrong
+  expect(editor().state.doc.toString()).toBe("select * from towns limit 100");
+  fireEvent.click(screen.getByRole("button", { name: /^lost/ }));
+  expect(screen.getByText(/gone\.csv/, { selector: "p:not([title])" })).toBeTruthy();
+  const menu = async (item: string) => {
+    fireEvent.keyDown(screen.getByRole("button", { name: "More for towns" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+  };
+  await menu("Rename");
+  const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
+  fireEvent.change(name, { target: { value: "cities" } });
+  fireEvent.submit(name.form as HTMLFormElement);
+  await waitFor(() =>
+    expect(asked.at(-1)).toEqual([
+      ChangeDatabase.id,
+      { database: DB, rename: { towns: "cities" } },
+    ]),
+  );
+  await menu("Remove from the Database");
+  await waitFor(() =>
+    expect(asked.at(-1)).toEqual([ChangeDatabase.id, { database: DB, remove: ["towns"] }]),
+  );
+});
+
+test("a query's file is written when saved, and a change elsewhere asks whose stays", async () => {
+  const query = "resource://notes/top.sql";
+  const encoded = (text: string) => new TextEncoder().encode(text);
+  files[query] = encoded("select city from cities");
+  const change = draw({
+    uri: query,
+    query,
+    sources: [{ ...wanted("cities.csv"), tables: undefined }],
+  });
+  await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });
+  expect(editor().state.doc.toString()).toBe("select city from cities");
+  const save = () => screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  expect(save().disabled).toBe(true);
+  write("select max(amount) from cities");
+  await waitFor(() => expect(save().disabled).toBe(false));
+  fireEvent.click(save());
+  await waitFor(() => expect(save().disabled).toBe(true));
+  expect(new TextDecoder().decode(files[query])).toBe("select max(amount) from cities");
+  // changed elsewhere: taken, unless something is written here
+  files[query] = encoded("select 1");
+  change({ rev: 2 });
+  await waitFor(() => expect(editor().state.doc.toString()).toBe("select 1"));
+  write("select 2");
+  files[query] = encoded("select 3");
+  change({ rev: 3 });
+  fireEvent.click(await screen.findByRole("button", { name: "Take Theirs" }));
+  await waitFor(() => expect(editor().state.doc.toString()).toBe("select 3"));
+  // the data file was read once
+  expect(opened.length).toBe(1);
+});
+
+test("an answer is saved beside its file, and shown as a chart", async () => {
+  draw({ uri: "resource://notes/cities.csv" });
+  await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });
+  write("select city, amount from cities where amount > 5 order by all");
+  fireEvent.click(screen.getByRole("button", { name: "Save As…" }));
+  const name = screen.getByLabelText("File Name") as HTMLInputElement;
+  expect(name.value).toBe("cities answer.csv");
+  fireEvent.change(name, { target: { value: "cities" } });
+  fireEvent.submit(name.form as HTMLFormElement);
+  await screen.findByText("There is a file cities.csv already.");
+  fireEvent.change(name, { target: { value: "large" } });
+  fireEvent.submit(name.form as HTMLFormElement);
+  await screen.findByRole("button", { name: "large.csv" });
+  expect(new TextDecoder().decode(files["resource://notes/large.csv"])).toBe(
+    "city,amount\nBergen,10.5\nOslo,20.0\n",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Chart" }));
+  expect(await screen.findByRole("figure")).toBeTruthy();
+});
+
+test("a chart is along the first column", () => {
+  const column = (name: string, type: string) => ({ name, type });
+  const of = (columns: ReturnType<typeof column>[], ...rows: unknown[][]) => {
+    const { rows: _, ...spec } = chartOf({ columns, rows, more: false, took: 1 }, "auto");
+    return spec;
+  };
+  const [month, a, b, room] = [
+    column("month", "date"),
+    column("a", "number"),
+    column("b", "number"),
+    column("room", "text"),
+  ] as const;
+  expect(of([month, a, b])).toEqual({ x: "month", y: ["a", "b"] });
+  expect(of([month, room, a], ["2026-01-01", "hall", 1])).toEqual({
+    x: "month",
+    y: ["a"],
+    by: "room",
+  });
 });
 
 test("the editor completes tables, columns and functions, quoted where they need it", async () => {

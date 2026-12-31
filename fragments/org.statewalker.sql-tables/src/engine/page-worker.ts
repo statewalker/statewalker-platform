@@ -1,12 +1,13 @@
 // The page's engine: DuckDB in a worker, over the bytes it is given. It hears `stop` between two parts
 // of a query, as the server part does; a query that hears nothing is ended with its worker (client/).
 
-import { Database, SqlError, type TableFile } from "./database.js";
+import { Database, type Format, SqlError, type TableFile } from "./database.js";
 import { fetchDuckDb } from "./parts.js";
 
 export type Asked =
   | { id: number; open: { files: TableFile[]; urls: Record<string, string> } }
   | { id: number; query: { sql: string; rows: number } }
+  | { id: number; save: { sql: string; format: Format } }
   | { stop: true };
 export type Told =
   | { id: number; value: unknown }
@@ -37,6 +38,11 @@ export function servePage(scope: Scope): void {
     if ("query" in asked && database)
       return database.query(asked.query.sql, {
         rows: asked.query.rows,
+        time: Number.POSITIVE_INFINITY,
+        stopped: () => stopped,
+      });
+    if ("save" in asked && database)
+      return database.save(asked.save.sql, asked.save.format, {
         time: Number.POSITIVE_INFINITY,
         stopped: () => stopped,
       });
