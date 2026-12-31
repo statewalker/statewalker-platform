@@ -846,6 +846,7 @@ else if (command === "browser" || command === "node") {
         await run("org.statewalker.build/build", { project: at });
         await run("system.files/open", { uri: `${at}/server/guest-book.ts` });
         await run("org.statewalker.preview/show", { project: at });
+        await beside(page, "Preview");
         const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
         // each build that ends loads the page again: wait until it has read the messages for the last time
         for (let seen = -1, now = 0; !now || now !== seen; await page.waitForTimeout(2000)) {
