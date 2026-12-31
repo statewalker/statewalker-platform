@@ -653,15 +653,21 @@ export function useToasts(
   notes: Json[],
   run: (item: { command: string; args: Json }) => void,
   dismiss: (id: string) => void,
+  withdrawn?: string[],
 ) {
   // a runtime that started again counts its ids from one: a notification is its id and its time
   const seen = useRef(new Set<string>(notes.map(noticeKey)));
   useEffect(() => {
-    pageNotices.update(source, notes, (note, action) => {
-      run(action);
-      dismiss(note.id);
-      toast.dismiss(noticeKey(note));
-    });
+    pageNotices.update(
+      source,
+      notes,
+      (note, action) => {
+        run(action);
+        dismiss(note.id);
+        toast.dismiss(noticeKey(note));
+      },
+      withdrawn,
+    );
     for (const n of notes)
       if (!seen.current.has(noticeKey(n))) {
         seen.current.add(noticeKey(n));
@@ -690,7 +696,7 @@ export function useToasts(
           ...(second ? { cancel: second } : {}),
         });
       }
-  }, [source, notes, run, dismiss]);
+  }, [source, notes, run, dismiss, withdrawn]);
 }
 
 /** The workbench's notifications as toasts (`useToasts`; the runtime keeps the last 20 for
@@ -1007,6 +1013,7 @@ export function WorkbenchDialog({ client, surfaceId }: ComponentProps) {
     model.notifications ?? [],
     (item) => runOn(client, surfaceId, "run", item),
     (id) => runOn(client, surfaceId, "dismiss", { id }),
+    model.withdrawn,
   );
   return dialog ? (
     <DialogView

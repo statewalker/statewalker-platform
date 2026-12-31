@@ -25,6 +25,7 @@
   "waits.ask-user": "Wartet auf Antwort",
   "waits.approval": "Wartet auf Freigabe",
   "notify.complete": "Auftrag „{title}“ ist fertig",
+  "notify.outcome": "„{title}“ ist beendet: {outcome}",
   "notify.errored": "Auftrag „{title}“ ist fehlgeschlagen: {error}",
   "notify.cancelled": "Auftrag „{title}“ wurde abgebrochen",
   "notify.open": "Öffnen",

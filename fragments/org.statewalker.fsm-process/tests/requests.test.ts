@@ -58,7 +58,7 @@ async function requestsRuntime() {
 }
 
 test("a request opens as its addressee's view, is answered there, and the run moves on", async () => {
-  const { runAs, tab, review, statusOf } = await requestsRuntime();
+  const { runAs, tab, review, statusOf, notes } = await requestsRuntime();
   const r = await review("bob");
   const bob = await tab("bob");
   const { surfaceId } = await runAs("bob", OpenRequestView, { run: r, key: "approved" });
@@ -80,6 +80,10 @@ test("a request opens as its addressee's view, is answered there, and the run mo
   expect(await statusOf("bob", r)).toBe("completed");
   // answered, its view closes
   await bob.until(() => !bob.surfaces().includes(surfaceId));
+  // and the page says that the answer went
+  await bob.until(() =>
+    notes(bob, "bob").some((n) => n.message === "Your answer was sent: Approve this?"),
+  );
 }, 60_000);
 
 test("a request opens from the runs and from the run surfaces; a decline needs a reason", async () => {
@@ -164,7 +168,7 @@ test("a request opened by a run notifies its addressee, opens as their view, is 
   expect(await statusOf("bob", r)).toBe("completed");
   await bob.until(() => !bob.surfaces().includes(view));
   // what it told of is over: it is taken back
-  await bob.until(() => notes(bob, "bob").length === 0);
+  await bob.until(() => !notes(bob, "bob").some((n) => n.message.includes("asks:")));
 }, 60_000);
 
 test("a request's notification follows its setting: not told, or in the bell's list alone", async () => {

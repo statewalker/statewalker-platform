@@ -271,7 +271,7 @@ export const views = () => [
   viewType({
     type: DIALOGS_TYPE,
     on: [DialogsChanged],
-    data: ["dialog", "onPages", "notifications", "focus", "moves", "level"],
+    data: ["dialog", "onPages", "notifications", "withdrawn", "focus", "moves", "level"],
     async load(object, ctx) {
       const user = object.params.user;
       const state = stateOf(ctx);
@@ -279,6 +279,7 @@ export const views = () => [
       object.data.dialog = member ? state.current(member) : null;
       object.data.onPages = member ? state.currentOn(member) : {};
       object.data.notifications = member ? state.notificationsOf(member) : [];
+      object.data.withdrawn = member ? state.withdrawnOf(member) : [];
       object.data.focus = member ? state.focusedOf(member) : null;
       object.data.moves = member ? state.movesOf(member) : [];
       object.data.level = member ? (levelOf(ctx.runtime, member) ?? null) : null;
