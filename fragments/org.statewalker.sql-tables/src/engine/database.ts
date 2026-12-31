@@ -1,0 +1,347 @@
+// A DuckDB in memory over the files it is given, and nothing else: each file becomes a table, or a
+// table per tab, then the settings are locked. It is the same code in a page's worker and in a Durable
+// Object. A query runs in parts of a tenth of a second, and between two of them it can be stopped and
+// the host does its other work.
+
+import { type Kind, kindOf } from "./kinds.js";
+import type { DuckDbParts } from "./parts.js";
+import type { ExtensionName } from "./realm.js";
+import { sheetsOf } from "./sheets.js";
+import { type ArrowType, plain, typeName } from "./values.js";
+
+/** What a query does not return: why, in a word, and what DuckDB says. */
+export class SqlError extends Error {
+  readonly code: "sql" | "time" | "stopped" | "memory" | "unreadable" | "old-excel" | "kind";
+  constructor(code: SqlError["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export interface TableFile {
+  /** Its name, `sales.csv`: a table of one file is named by it. */
+  name: string;
+  bytes: Uint8Array;
+  /** The cells of a tab's table, by the tab's name, instead of those found. */
+  ranges?: Readonly<Record<string, string>>;
+}
+
+export interface Table {
+  name: string;
+  columns: { name: string; type: string }[];
+  rows: number;
+  /** The tab it is, and its cells there. */
+  sheet?: string;
+  range?: string;
+  /** Its values are all texts: a column holds values of several kinds. */
+  asText?: true;
+  /** Why there is no such table: the tab is empty, or can't be read. */
+  problem?: string;
+}
+
+export interface Answer {
+  columns: { name: string; type: string }[];
+  rows: unknown[][];
+  /** Whether there are more rows than those. */
+  more: boolean;
+  /** How long it took, in milliseconds. */
+  took: number;
+}
+
+export interface Limits {
+  /** The most rows answered. */
+  rows: number;
+  /** The most characters they take, as JSON. */
+  size?: number;
+  /** The longest it runs, in milliseconds. */
+  time: number;
+  /** Asked between two parts of it. */
+  stopped?: () => boolean;
+}
+
+interface Bindings {
+  instantiateWasm: unknown;
+  instantiate(progress: () => void): Promise<unknown>;
+  open(config: object): void;
+  connect(): { _conn?: number; conn?: number };
+  registerFileBuffer(name: string, bytes: Uint8Array): void;
+  dropFile(name: string): void;
+  startPendingQuery(connection: number, sql: string, stream: boolean): Uint8Array | null;
+  pollPendingQuery(connection: number): Uint8Array | null;
+  cancelPendingQuery(connection: number): boolean;
+  fetchQueryResults(connection: number): Uint8Array | null;
+}
+interface ArrowTable {
+  schema: { fields: { name: string; type: ArrowType }[] };
+  numRows: number;
+  getChildAt(i: number): { get(row: number): unknown } | null;
+}
+interface Engine {
+  realm: typeof import("./realm.js");
+  footers: Record<ExtensionName, string>;
+  createDuckDB(bundle: object, logger: object, runtime: object): Promise<Bindings>;
+  BROWSER_RUNTIME: object;
+  VoidLogger: new () => object;
+  tableFromIPC(parts: Uint8Array): ArrowTable;
+}
+
+let engine: Promise<Engine> | undefined;
+const loadEngine = () => {
+  // made by scripts/engine.ts; large, so loaded at the first query only
+  // biome-ignore lint/suspicious/noTsIgnore: not there before the package is built
+  // @ts-ignore
+  engine ??= import(
+    "@statewalker/fragment.sql-tables/engine/duckdb.js"
+  ) as Promise<unknown> as Promise<Engine>;
+  return engine;
+};
+
+const EXTENSIONS: Record<Kind, ExtensionName[]> = {
+  csv: [],
+  parquet: ["parquet"],
+  xlsx: ["excel"],
+};
+/** The most memory DuckDB takes for its tables and its work. */
+const MEMORY = "512MB";
+/** The longest a file is read. */
+const LOADING = 60_000;
+
+const pause = () => new Promise<void>((next) => setTimeout(next, 0));
+const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
+const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
+/** DuckDB's own words, without what is about its C++. */
+const said = (e: unknown) =>
+  String((e as Error)?.message ?? e)
+    .replace(/^Error: /, "")
+    .trim();
+
+export class Database {
+  readonly tables: Table[] = [];
+  #db: Bindings;
+  #connection: number;
+  #tableFromIPC: Engine["tableFromIPC"];
+  #broken = false;
+
+  private constructor(db: Bindings, tableFromIPC: Engine["tableFromIPC"]) {
+    this.#db = db;
+    this.#tableFromIPC = tableFromIPC;
+    const c = db.connect();
+    this.#connection = (c._conn ?? c.conn) as number;
+  }
+
+  /** The files as tables, in a database that reaches nothing else. A file it can't read is refused
+   * with an SqlError. */
+  static async open(
+    parts: DuckDbParts,
+    files: readonly TableFile[],
+    limits: Partial<Limits> = {},
+  ): Promise<Database> {
+    const kinds = files.map(({ name, bytes }) => {
+      const kind = kindOf(name);
+      // an old Excel file, whatever its name says, or a protected one: both are of this format
+      if (kind === "xls" || (kind === "xlsx" && bytes[0] === 0xd0 && bytes[1] === 0xcf))
+        throw new SqlError("old-excel", name);
+      if (!kind) throw new SqlError("kind", name);
+      return kind;
+    });
+    const { realm, footers, createDuckDB, BROWSER_RUNTIME, VoidLogger, tableFromIPC } =
+      await loadEngine();
+    const { duckdb, trampolines, extensions } = parts;
+    const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    realm.use({
+      trampolines,
+      extensions,
+      footers: {
+        parquet: bytesOf(footers.parquet),
+        excel: bytesOf(footers.excel),
+        json: bytesOf(footers.json),
+      },
+    });
+    realm.surroundings.globalThis.DUCKDB_RUNTIME = BROWSER_RUNTIME;
+    const mainModule = "duckdb.wasm";
+    const db = await createDuckDB(
+      { mainModule, base: { mainModule } },
+      new VoidLogger(),
+      BROWSER_RUNTIME,
+    );
+    await new Promise<void>((done, failed) => {
+      db.instantiateWasm = (
+        imports: WebAssembly.Imports,
+        ok: (i: WebAssembly.Instance, m: WebAssembly.Module) => void,
+      ) => {
+        WebAssembly.instantiate(duckdb, imports).then((i) => ok(i, duckdb), failed);
+        return {};
+      };
+      db.instantiate(() => {}).then(() => done(), failed);
+    });
+    db.open({ allowUnsignedExtensions: true, query: { queryPollingInterval: 100 } });
+    const database = new Database(db, tableFromIPC);
+    await database.#load(files, kinds, limits.stopped);
+    return database;
+  }
+
+  /** Whether it can't answer any more: DuckDB ended while it ran (its memory). */
+  get broken() {
+    return this.#broken;
+  }
+
+  async #load(files: readonly TableFile[], kinds: Kind[], stopped?: () => boolean) {
+    const limits = { rows: 100_000, time: LOADING, ...(stopped && { stopped }) };
+    const run = (sql: string) => this.query(sql, limits);
+    for (const name of new Set(kinds.flatMap((k) => EXTENSIONS[k])))
+      await run(`load '/${name}.duckdb_extension.wasm'`);
+    const paths = files.map((_, i) => `f${i}.${kinds[i]}`);
+    files.forEach(({ bytes }, i) => {
+      this.#db.registerFileBuffer(paths[i] as string, bytes);
+    });
+    await run(`set memory_limit = ${text(MEMORY)}`);
+    await run(`set allowed_paths = [${paths.map(text).join(", ")}]`);
+    await run("set enable_external_access = false");
+    for (const [i, file] of files.entries()) {
+      const path = paths[i] as string;
+      try {
+        if (kinds[i] === "xlsx") await this.#sheets(file, path, run);
+        else {
+          const name = this.#free(file.name.replace(/\.\w+$/, ""));
+          // Parquet is read as it is asked, and in parts; a text once
+          await run(
+            kinds[i] === "parquet"
+              ? `create view ${quoted(name)} as select * from read_parquet(${text(path)})`
+              : `create table ${quoted(name)} as select * from read_csv(${text(path)}, sample_size = 100000)`,
+          );
+          this.tables.push({ name, columns: [], rows: 0 });
+        }
+      } catch (e) {
+        if (e instanceof SqlError && e.code !== "sql") throw e;
+        throw new SqlError("unreadable", said(e));
+      }
+      if (kinds[i] !== "parquet") this.#db.dropFile(path);
+    }
+    await run("set lock_configuration = true");
+    await this.#describe(run);
+  }
+
+  async #sheets(file: TableFile, path: string, run: (sql: string) => Promise<Answer>) {
+    for (const sheet of await sheetsOf(file.bytes)) {
+      const name = this.#free(sheet.name);
+      const given = file.ranges?.[sheet.name];
+      const range = given ?? sheet.range;
+      const table: Table = { name, columns: [], rows: 0, sheet: sheet.name };
+      this.tables.push(table);
+      if (!range) {
+        table.problem = "empty";
+        continue;
+      }
+      table.range = range;
+      const read = (more: string) =>
+        run(
+          `create table ${quoted(name)} as select * from read_xlsx(${text(path)}, sheet = ${text(sheet.name)}, range = ${text(range)}${sheet.header && !given ? ", header = true" : ""}${more})`,
+        );
+      try {
+        await read("");
+      } catch (e) {
+        if (e instanceof SqlError && e.code !== "sql") throw e;
+        // a column of numbers with a word in it: as texts, which lose nothing
+        try {
+          await read(", all_varchar = true");
+          table.asText = true;
+        } catch {
+          table.problem = said(e);
+        }
+      }
+    }
+  }
+
+  /** `name`, or with a number at its end where a table has it. */
+  #free(name: string): string {
+    const taken = new Set(this.tables.map((t) => t.name.toLowerCase()));
+    const own = name.trim() || "table";
+    for (let n = 1; ; n++) {
+      const wanted = n === 1 ? own : `${own} ${n}`;
+      if (!taken.has(wanted.toLowerCase())) return wanted;
+    }
+  }
+
+  async #describe(run: (sql: string) => Promise<Answer>) {
+    const { rows } = await run(
+      "select table_name, column_name, data_type from duckdb_columns() where not internal order by table_oid, column_index",
+    );
+    for (const table of this.tables) {
+      if (table.problem) continue;
+      table.columns = rows
+        .filter(([of]) => of === table.name)
+        .map(([, name, type]) => ({ name: String(name), type: String(type) }));
+      table.rows = Number((await run(`select count(*) from ${quoted(table.name)}`)).rows[0]?.[0]);
+    }
+  }
+
+  /** Runs one statement and answers its first rows. */
+  async query(sql: string, limits: Limits): Promise<Answer> {
+    const started = Date.now();
+    const db = this.#db;
+    const connection = this.#connection;
+    const check = () => {
+      const code = limits.stopped?.()
+        ? "stopped"
+        : Date.now() - started > limits.time
+          ? "time"
+          : undefined;
+      if (!code) return;
+      db.cancelPendingQuery(connection);
+      throw new SqlError(code, code);
+    };
+    try {
+      let head = db.startPendingQuery(connection, sql, true);
+      while (!head) {
+        await pause();
+        check();
+        head = db.pollPendingQuery(connection);
+      }
+      const answer: Answer = { columns: [], rows: [], more: false, took: 0 };
+      answer.columns = this.#tableFromIPC(head).schema.fields.map(({ name, type }) => ({
+        name,
+        type: typeName(type),
+      }));
+      let size = 0;
+      while (!answer.more) {
+        await pause();
+        check();
+        const part = db.fetchQueryResults(connection);
+        // null: it is still at work
+        if (!part) continue;
+        if (!part.length) break;
+        const table = this.#tableFromIPC(joined(head, part));
+        const { fields } = table.schema;
+        const columns = fields.map((_, i) => table.getChildAt(i));
+        for (let row = 0; row < table.numRows; row++) {
+          const values = fields.map(({ type }, i) => plain(columns[i]?.get(row), type));
+          size += limits.size ? JSON.stringify(values).length : 0;
+          if (answer.rows.length >= limits.rows || size > (limits.size ?? Infinity)) {
+            answer.more = true;
+            break;
+          }
+          answer.rows.push(values);
+        }
+      }
+      if (answer.more) db.cancelPendingQuery(connection);
+      answer.took = Date.now() - started;
+      return answer;
+    } catch (e) {
+      if (e instanceof SqlError) throw e;
+      const message = said(e);
+      // the WebAssembly ended: what is left of it can't be trusted
+      if (e instanceof WebAssembly.RuntimeError || /Aborted|memory access/.test(message)) {
+        this.#broken = true;
+        throw new SqlError("memory", message);
+      }
+      throw new SqlError(/Out of Memory/i.test(message) ? "memory" : "sql", message);
+    }
+  }
+}
+
+function joined(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const all = new Uint8Array(a.length + b.length);
+  all.set(a);
+  all.set(b, a.length);
+  return all;
+}

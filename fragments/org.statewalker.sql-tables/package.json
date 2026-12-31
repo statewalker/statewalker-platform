@@ -1,0 +1,118 @@
+{
+  "name": "@statewalker/fragment.sql-tables",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The fragment `org.statewalker.sql-tables`: data files (CSV, TSV, Parquet, Excel) as tables, queried with SQL by people, agents and MCP; DuckDB as WebAssembly in the page and in the fragment's server part, on every host whose application ships it. Translations: de, fr, ru.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/org.statewalker.sql-tables#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/org.statewalker.sql-tables"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
+    },
+    "./engine": {
+      "source": "./src/engine/index.ts",
+      "types": "./dist/engine/index.d.ts",
+      "import": "./dist/engine/index.js",
+      "default": "./dist/engine/index.js"
+    },
+    "./node": {
+      "source": "./src/engine/node.ts",
+      "types": "./dist/engine/node.d.ts",
+      "import": "./dist/engine/node.js",
+      "default": "./dist/engine/node.js"
+    },
+    "./engine/*": "./engine/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "client",
+    "dist",
+    "engine",
+    "src"
+  ],
+  "scripts": {
+    "build": "node scripts/engine.ts && tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist engine",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@codemirror/lang-sql": "catalog:",
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-views-react": "catalog:",
+    "@tanstack/react-virtual": "catalog:",
+    "fflate": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@duckdb/duckdb-wasm": "catalog:",
+    "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/core.host": "workspace:^",
+    "@statewalker/core.host.browser": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/devkit.app.node": "workspace:^",
+    "@tailwindcss/cli": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "playwright-core": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "rolldown": "catalog:",
+    "tailwindcss": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "workerd": "catalog:"
+  },
+  "sideEffects": [
+    "./tests/hosts/src/hosts/*.ts"
+  ],
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
+  }
+}
