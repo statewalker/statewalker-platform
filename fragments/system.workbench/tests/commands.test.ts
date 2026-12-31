@@ -62,7 +62,7 @@ test("its menu items and keys, and the groups of the View menu", () => {
   expect(registry.menus("view")).toEqual([
     {
       command: "system.workbench/toggle-theme",
-      access: "write",
+      access: "read",
       title: "Toggle Dark Mode",
       menu: "view",
       group: "appearance",

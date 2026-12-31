@@ -9,11 +9,11 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
 const { adapter, change, command, key } = declare(ID);
-/** The page's theme, "light", "dark" or "system" (as the device's): a setting, set in the User scope
- * (the profile). */
+/** The page's theme, "light", "dark" or "system" (as the device's): a setting, set in the User scope.
+ * There it is the caller's own: in the owner's profile, and for any other member in this workspace. */
 export const THEME_SETTING = key("theme");
 /** A named style and an accent colour (`#rrggbb`) of the person's own, where the application lets them
- * choose (`branding.personal`); "" is the application's. Set in the User scope. */
+ * choose (`branding.personal`); "" is the application's. Set in the User scope, as the theme is. */
 export const STYLE_SETTING = key("style");
 export const ACCENT_SETTING = key("accent");
 /** Whether the menu bar shows; hidden, one button opens its menus. */
@@ -425,9 +425,10 @@ export const SetLanguage = command("set-language", {
     ),
   },
 });
-/** Switches the theme between light and dark, for the user (the User scope). */
+/** Switches the theme between light and dark, for whoever runs it (the User scope). */
 export const ToggleTheme = command("toggle-theme", {
   title: "Toggle dark mode",
+  access: "read", // it changes how the page looks to whoever runs it, nothing else
   input: {
     shown: s.optional(
       s.enum(["light", "dark"], {

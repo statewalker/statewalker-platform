@@ -6,7 +6,7 @@
 //            them), the dialog on show, notifications, focus
 //            (the view last brought to the front: { id, n }, n counting requests), and
 //            the user's preferences the page applies: locale, texts (the page's own, in it),
-//            theme. Every title is in the interface language (fragments/l10n).
+//            the workspace's theme, style and accent. Every title is in the interface language (fragments/l10n).
 //            actions: run {command, args}  runs a command WITHOUT waiting for it (a command may
 //                                          ask a dialog, answered by this object's own action);
 //                                          its failure becomes an error notification; the view
@@ -19,7 +19,8 @@
 //   dialogs (one per member, `params.user`: served to that member alone, #328)  data: dialog (the
 //            oldest waiting for them), notifications (their own, #415), focus (the
 //            view last brought to the front on one of their pages, `page`), level (what they may
-//            do here: the page leaves out the menu items above it); actions: answer {id,
+//            do here: the page leaves out the menu items above it), look (their theme, style and
+//            accent; `chosen`: those of their own); actions: answer {id,
 //            choice, values}, run {command, args}, dismiss {id}. The page draws it as a modal
 //            (`WorkbenchDialog`) and toasts, not as a panel.
 //   settings (open while the settings dialog shows)  data: groups (the settings groups as a tree,
@@ -60,11 +61,11 @@ import {
   STARTBAR,
   STATUSBAR,
   STYLE_SETTING,
-  THEME_SETTING,
   ID as WORKBENCH,
   Workbench,
   WorkbenchChanged,
 } from "./api.js";
+import { chooseLook, ownLook, sharedLook } from "./look.js";
 import { DIALOGS_TYPE, levelOf, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
@@ -111,13 +112,6 @@ async function everySetting(workspace: Workspace) {
       settings.push({ ...spec, key: `${p.source}/${spec.key}`, source: p.source });
   }
   return { groups, settings };
-}
-
-/** A setting that is the person's own (how the page looks to them): their value before the workspace's,
- * which only stands for those who chose nothing. */
-export async function ownSetting(ctx: Ctx, key: string): Promise<unknown> {
-  const settings = ctx.get(Settings);
-  return (await settings.inspect(key)).user ?? (await settings.get(key));
 }
 
 const stateOf = (ctx: Ctx) => ctx.workspace.require(Workbench) as WorkbenchState;
@@ -213,6 +207,8 @@ export const views = () => [
       "style",
       "accent",
       "menuBar",
+      // the views the settings' groups show: drawn in the dialog, never as tabs
+      "settingsViews",
     ],
     async load(object, ctx) {
       const { workspace } = ctx;
@@ -259,9 +255,14 @@ export const views = () => [
           return text ? [[key, text]] : [];
         }),
       );
-      object.data.theme = (await ownSetting(ctx, THEME_SETTING)) ?? "light";
-      object.data.style = (await ownSetting(ctx, STYLE_SETTING)) ?? "";
-      object.data.accent = (await ownSetting(ctx, ACCENT_SETTING)) ?? "";
+      // the workspace's: what a member chose is in their own view (`dialogs`)
+      const look = await sharedLook(ctx);
+      object.data.theme = look.theme ?? "light";
+      object.data.style = look.style ?? "";
+      object.data.accent = look.accent ?? "";
+      object.data.settingsViews = workspace.registry
+        .settings()
+        .groups.flatMap((g) => (g.view ? [g.view.id] : []));
       object.data.menuBar = (await ctx.get(Settings).get(MENU_BAR_SETTING)) !== false;
     },
     components: () => [{ id: "root", component: "Workbench" }],
@@ -287,7 +288,7 @@ export const views = () => [
   viewType({
     type: DIALOGS_TYPE,
     on: [DialogsChanged],
-    data: ["dialog", "onPages", "notifications", "focus", "moves", "level"],
+    data: ["dialog", "onPages", "notifications", "focus", "moves", "level", "look", "chosen"],
     async load(object, ctx) {
       const user = object.params.user;
       const state = stateOf(ctx);
@@ -298,6 +299,9 @@ export const views = () => [
       object.data.focus = member ? state.focusedOf(member) : null;
       object.data.moves = member ? state.movesOf(member) : [];
       object.data.level = member ? (levelOf(ctx.runtime, member) ?? null) : null;
+      // how the page looks to them, and what of it they chose themselves
+      object.data.chosen = member ? await ownLook(ctx, member) : {};
+      object.data.look = { ...(await sharedLook(ctx)), ...(object.data.chosen as object) };
     },
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
     // for those who only read too: what a text shows is drawn (`fill` runs reading commands
@@ -421,7 +425,7 @@ export const views = () => [
         const key = { style: STYLE_SETTING, accent: ACCENT_SETTING }[String(input.key)];
         if (!key) return;
         const value = String(input.value ?? "") || null;
-        await ctx.runtime.run(SetSetting, { key, value, scope: "user" });
+        await chooseLook(ctx, callerOf(ctx), key, value);
       },
     },
   }),

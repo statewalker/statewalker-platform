@@ -70,6 +70,11 @@ export { titleOf };
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
 
+/** Whether nobody used a session yet: its first message gives it a title, and it is about nothing
+ * chosen. `StartChat` opens such a one again, and the page's column leaves it out. */
+export const isNew = ({ title, about, rests, own }: ChatSession) =>
+  !title && !about && !rests && !own;
+
 /** A session's thread on the agents' harness (statewalker/statewalker-root#943): each chat session
  * is a harness session of its member, which keeps its history. */
 export const threadOf = (id: string) => `${ID}/${id}`;
@@ -271,12 +276,8 @@ export const commands = () => [
       const user = whose(ctx);
       await adopt(ctx, user);
       const chats = ctx.get(Chats);
-      // one without a title: its first message gives it one
-      for (const session of await chats.list(user))
-        if (!session.title && !session.about && !session.rests) {
-          const said = await chats.events(user, session.id);
-          if (!said.length) return openSession(ctx, session.id);
-        }
+      const unused = (await chats.list(user)).find(isNew);
+      if (unused) return openSession(ctx, unused.id);
       return openSession(ctx, (await chats.create(user, "", Date.now())).id);
     },
     { menu: { menu: STARTBAR, icon: "square-pen" } },
@@ -303,6 +304,9 @@ export const commands = () => [
     const session = await theirs(ctx, SendMessage, id);
     if (!said) return fail(SendMessage, "empty", {});
     const { within } = session.rests ? await heldOn(ctx, SendMessage, session.rests) : {};
+    // its title from the start: a chat whose first answer is still being written, or failed, is no
+    // new one for `StartChat`, and the list has it
+    if (!session.title) await ctx.get(Chats).rename(user, id, titleOf(said), Date.now());
     // the turn's progress goes to `stream` (the assistant's TurnStreams) while it runs
     const { events } = await ctx.runtime.run(RunTurn, {
       text: said,

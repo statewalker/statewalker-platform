@@ -8,9 +8,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import { ACCENT_LIMITS, accentCorrection, lookOf, offeredStyles } from "../styles/index.js";
 import { applicationBrand } from "./appearance.js";
-import { runOn, useModel, useT } from "./workbench.js";
-
-const WORKBENCH = "workbench";
+import { runOn, useLook, useT } from "./workbench.js";
 
 const STYLE_TITLES: Record<StyleName, string> = {
   paper: "Paper",
@@ -76,11 +74,11 @@ const chosenRing = "ring-2 ring-primary ring-offset-2 ring-offset-background";
 
 export function AppearanceSettings({ client, surfaceId }: ComponentProps) {
   const t = useT();
-  const wb = useModel(client, WORKBENCH);
+  const { look } = useLook(client);
   const brand = applicationBrand();
   const styles = offeredStyles(brand);
-  const style = styles.find((name) => name === wb.style) ?? "";
-  const accent = brand.personal?.accent ? String(wb.accent ?? "") : "";
+  const style = styles.find((name) => name === look.style) ?? "";
+  const accent = brand.personal?.accent ? String(look.accent ?? "") : "";
   // the colour as it is picked, until it is chosen
   const [picked, setPicked] = useState(accent);
   useEffect(() => setPicked(accent), [accent]);
@@ -96,7 +94,7 @@ export function AppearanceSettings({ client, surfaceId }: ComponentProps) {
     runOn(client, surfaceId, "choose", { key, value });
   const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
   const correction = accent ? accentCorrection(accent, theme) : undefined;
-  const custom = !!accent && !COLOURS.some(([, , colour]) => colour === accent);
+  const custom = !!picked && !COLOURS.some(([, , colour]) => colour === picked);
   const swatch =
     "flex size-8 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 pointer-coarse:size-11";
   const own = t("appearance.own", "{title}’s own", { title: brand.title ?? "" });
@@ -175,8 +173,14 @@ export function AppearanceSettings({ client, surfaceId }: ComponentProps) {
                 aria-label={t("appearance.other", "Another colour…")}
                 className="absolute inset-0 cursor-pointer opacity-0"
                 value={/^#[0-9a-f]{6}$/i.test(picked) ? picked : "#1d5fd0"}
+                ref={(input) => {
+                  // the browser's own `change`, which React does not tell apart from each step of
+                  // the picker: the colour is chosen, before Escape or the keys can lose it
+                  const chosen = () => input && choose("accent", input.value);
+                  input?.addEventListener("change", chosen);
+                  return () => input?.removeEventListener("change", chosen);
+                }}
                 onChange={(e) => setPicked(e.target.value)}
-                onBlur={() => picked !== accent && choose("accent", picked)}
               />
             </label>
           </div>

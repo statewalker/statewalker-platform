@@ -46,6 +46,8 @@ import {
   setAssetBase,
 } from "@statewalker/core.ui.view-shadcn";
 import {
+  APPEARANCE_VIEW,
+  BROWSER_DATA_VIEW,
   DIALOGS_VIEW_PREFIX,
   type FileMoved,
   isEditor,
@@ -53,6 +55,7 @@ import {
   OpenViewStates,
   ShowSettings,
   ShowWorkbench,
+  YOU_VIEW,
 } from "@statewalker/system.workbench/api";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
 import {
@@ -202,6 +205,7 @@ import {
   StatusBar,
   takesKeys,
   useCoarse,
+  useLook,
   useMenus,
   useModel,
   useNarrow,
@@ -213,8 +217,11 @@ const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** The views the groups of the settings dialog show (what this browser keeps, the model's key): they
  * stay open once the dialog is closed. */
-const inSettings = new Set<string>();
+const inSettings = new Set<string>([APPEARANCE_VIEW, BROWSER_DATA_VIEW, YOU_VIEW]);
 const isInSettings = (id: string) => {
+  // told while the dialog is closed too: one left open is no tab
+  const { settingsViews } = (pageClient?.model(WORKBENCH) ?? {}) as { settingsViews?: string[] };
+  for (const view of settingsViews ?? []) inSettings.add(view);
   const { groups } = (pageClient?.model(SETTINGS) ?? {}) as {
     groups?: { view?: { id: string } }[];
   };
@@ -1944,14 +1951,14 @@ function usePageItems(): Record<string, Placed[]> {
   };
 }
 
-/** The user's preferences, from the workbench object (the settings it reads): the texts and the
- * language for everything under it, the theme, and `lang` and `dir` on the document. */
+/** The user's preferences: the texts and the language for everything under it (from the workbench
+ * object), their theme, style and accent (from their own view), and `lang` and `dir` on the document. */
 function Preferences({ client, children }: { client: ClientStub; children: React.ReactNode }) {
   const wb = useModel(client, WORKBENCH);
   const locale = String(wb.locale ?? "en");
   const texts = wb.texts as Record<string, string> | undefined;
   const value = useMemo(() => ({ locale, texts: texts ?? {} }), [locale, texts]);
-  const { theme, style, accent } = wb;
+  const { theme, style, accent } = useLook(client).look;
   // not before the settings are here: until then the page is drawn as this browser kept it
   useEffect(() => {
     if (theme !== undefined) applyAppearance({ theme, style, accent });

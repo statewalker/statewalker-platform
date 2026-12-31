@@ -47,7 +47,7 @@ import { RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
 import { pageFrame } from "./frame.js";
 import { matches, typesNothing, typing } from "./keys.js";
-import { allowed, memberOf, onRefused, useAllowed, useLevel } from "./member.js";
+import { allowed, memberOf, onRefused, useAllowed, useLevel, useMemberView } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
@@ -126,6 +126,13 @@ export function useT() {
 export function useModel(client: ClientStub, surfaceId: string): Json {
   useClientChanges(client, surfaceId);
   return client.model(surfaceId) ?? {};
+}
+
+/** How the page looks to its member (their own view says it) and what of it they chose themselves.
+ * Empty until that view is here: the workbench object has the workspace's alone. */
+export function useLook(client: ClientStub): { look: Json; chosen: Json } {
+  const { look, chosen } = useModel(client, useMemberView(client) ?? "");
+  return { look: look ?? {}, chosen: chosen ?? {} };
 }
 
 /** Until when a view that comes to the front takes the keys (ms): a command was just run here (a menu,

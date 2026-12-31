@@ -173,6 +173,41 @@ test("a chat where nothing was said is opened again, not one more; a named one i
   expect((await run(StartChat)).surfaceId).not.toBe(surfaceId);
 });
 
+test("New Chat leaves a chat whose first answer runs or failed; the list has it", async () => {
+  let fail = (_: Error) => {};
+  // the harness stand-in: a turn that lasts until the test ends it
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: () => new Promise((_, no) => (fail = no)),
+          }) as never,
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(harness as never);
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId: list } = await run(ShowSessions);
+  const listed = () => tab.model(list)?.sessions ?? [];
+  const { surfaceId } = await run(StartChat);
+  await tab.until(() => tab.model(surfaceId)?.labels && listed()[0]?.fresh);
+  const turn = tab.act(surfaceId, "send", { text: "plan the trip" });
+  // while it runs
+  await tab.until(() => tab.model(surfaceId).busy && listed()[0]?.title === "plan the trip");
+  expect(listed()[0].fresh).toBeUndefined();
+  const { surfaceId: second } = await run(StartChat);
+  expect(second).not.toBe(surfaceId);
+  fail(new Error("no answer"));
+  await turn;
+  expect(tab.model(surfaceId).unsent).toMatchObject([{ text: "plan the trip" }]);
+  expect((await run(StartChat)).surfaceId).toBe(second);
+  app.sleep();
+});
+
 test("sessions are renamed and deleted; the commands are not agents' tools", async () => {
   const { app, run } = await chatRuntime();
   const { id } = await run(NewSession);
@@ -673,6 +708,9 @@ test("a chat rests on a collection, without the documents left out: its turns ar
     choosing: true,
     rests: { collection, title: "Papers", without: [] },
   });
+  // chosen for these documents: no chat nobody used yet
+  expect(tab.model(surfaceId).fresh).toBe(false);
+  expect((await run("alice", StartChat)).surfaceId).not.toBe(surfaceId);
   await run("alice", SendMessage, { id, text: "one" });
   expect(turns.at(-1)).toMatchObject({ text: "one", within: ["notes/papers", NO_COLLECTIONS] });
   expect(turns.at(-1)?.told).toContain('collection of documents the user chose, "Papers"');

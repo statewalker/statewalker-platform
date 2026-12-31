@@ -96,10 +96,13 @@ it("is drawn at once as this browser kept it", () => {
   expect(root.classList.contains("dark")).toBe(true);
 });
 
-function settings(model: object) {
+const MINE = "workbench-dialogs-bob";
+function settings(look: object) {
   const client = new ClientStub("test");
+  vi.spyOn(client, "surfaceIds").mockReturnValue(["workbench", MINE]);
+  // the workspace's own is not what the member chose
   vi.spyOn(client, "model").mockImplementation(((id: string) =>
-    id === "workbench" ? model : {}) as never);
+    id === MINE ? { look } : { style: "ember", accent: "#b3261e" }) as never);
   const run = vi.spyOn(client, "run").mockResolvedValue({ accepted: true, seq: 1 });
   const props = { client, surfaceId: "appearance", props: {}, node: {} };
   return { run, view: render(<AppearanceSettings {...(props as unknown as ComponentProps)} />) };
@@ -117,8 +120,10 @@ it("offers the styles and colours, says which is chosen and that a colour is cor
   fireEvent.click(screen.getByRole("button", { name: "Teal" }));
   fireEvent.click(screen.getByRole("button", { name: "The style’s" }));
   const other = screen.getByLabelText("Another colour…");
+  // each step of the picker is only shown; its `change` chooses, before the field is left
+  fireEvent.input(other, { target: { value: "#123455" } });
+  expect(run).toHaveBeenCalledTimes(3);
   fireEvent.change(other, { target: { value: "#123456" } });
-  fireEvent.blur(other);
   expect(run.mock.calls.map(([, action]) => (action as { context: object }).context)).toEqual([
     { key: "style", value: "mono" },
     { key: "accent", value: "#0f766e" },

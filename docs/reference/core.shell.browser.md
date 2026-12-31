@@ -89,7 +89,7 @@ The settings (Appearance) hold the theme of each person: light, dark, or as the 
 | `styles: true`, or a list of names | A style in place of the application's colours, fonts and shapes |
 | `accent: true` | An accent colour, in place of the application's or the style's |
 
-The application's name, logo and icon stay, and one button goes back to its own look. The choices are settings of the person (`system.workbench/theme`, `style` and `accent`, scope `user`), so they hold on every device of theirs and show at once. The browser keeps the last ones, and a page loaded again starts in them.
+The application's name, logo and icon stay, and one button goes back to its own look. The choices are settings of the person (`system.workbench/theme`, `style` and `accent`, scope `user`), so they hold on every device of theirs and show at once. The owner's are in their profile, for every workspace of theirs; any other member's are kept in the workspace they choose them in. Nobody sees another's choice, and the workspace's own value is for those who chose nothing. The browser keeps the last ones, and a page loaded again starts in them.
 
 Any accent is drawn as dark (or, in the dark theme, as light) as text needs, and never stronger than the styles' own: a yellow turns brown under white text. The settings say so beside the colour. The build copies the fonts of every style that `personal` offers.
 

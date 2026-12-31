@@ -38,7 +38,7 @@ import {
   SendMessage,
   type Unsent,
 } from "./api.js";
-import { adopt, questionsAbout, shownSteps, takeStopped, whose } from "./commands.js";
+import { adopt, isNew, questionsAbout, shownSteps, takeStopped, whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -105,7 +105,7 @@ export const views = () => [
       object.data.sessions = (await ctx.get(Chats).list(user)).map((s) => ({
         ...s,
         title: s.title || untitled,
-        ...(s.title ? {} : { fresh: true }),
+        ...(isNew(s) ? { fresh: true } : {}),
       }));
       object.data.labels = {
         new: await ctx.t("sessions.new", "New chat"),
@@ -240,7 +240,7 @@ export const views = () => [
       object.data.choosing = !!session && !!ctx.workspace.registry.command(ListCollections.id);
       // its tab says the session's title (the view type's, translated, until it has one)
       const name = about && shownPath(about).split("/").pop();
-      object.data.fresh = !session?.title && !about;
+      object.data.fresh = !!session && isNew(session);
       object.data.title =
         session?.title ||
         (name

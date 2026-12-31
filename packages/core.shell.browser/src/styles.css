@@ -180,6 +180,10 @@
   background: transparent;
   border-color: transparent;
 }
+/* a drawer lies over the page: it brings the ground with it */
+[data-sw-shape~="sheet"] .sw-page [role="dialog"].sw-bar {
+  background: var(--ground, var(--sidebar));
+}
 [data-sw-shape~="sheet"] .sw-sheet {
   margin-inline-end: 0.5rem;
   border-radius: var(--sw-sheet-radius);
