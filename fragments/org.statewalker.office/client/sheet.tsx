@@ -73,6 +73,10 @@ function workbook({ name, bytes }: OfficeFile): Book | undefined {
 function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
   const book = useMemo(() => workbook(file), [file]);
+  /** What comes after the cells: Tab goes on from there. */
+  const after = useRef<HTMLDivElement>(null);
+  /** The cells have the keys, which came by the keyboard: they say how to leave them. */
+  const [keyed, setKeyed] = useState(false);
   /** Someone tried to write in it. */
   const [tried, setTried] = useState(false);
   if (!book) return <Failed>{t("viewer.tooLarge")}</Failed>;
@@ -95,13 +99,36 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
             <ReadOnlyNote t={t} uri={book.rows && file.uri} close={() => setTried(false)} />
           ) : null
         }
-        foot={<SheetTabs />}
+        foot={
+          <div ref={after} tabIndex={-1} className="-outline-offset-2">
+            {keyed ? (
+              <p role="status" className="border-t px-3 py-1 text-xs text-muted-foreground">
+                {t("sheet.leave")}
+              </p>
+            ) : null}
+            <SheetTabs />
+          </div>
+        }
       >
         <SheetDocument surfaceId={surfaceId} t={t} rows={book.rows} />
         {/* biome-ignore lint/a11y/noStaticElementInteractions: it hears what the grid in it lets by */}
         <div
           className="flex min-h-0 min-w-0 flex-1"
           onDoubleClick={() => setTried(true)}
+          onFocus={(e) => setKeyed(e.target.matches(":focus-visible"))}
+          onBlur={() => setKeyed(false)}
+          onKeyDownCapture={(e) => {
+            // the engine keeps Tab for its cells: Escape is the way out of them
+            // (a menu of its own has its own Escape)
+            const menu = e.currentTarget.querySelector("[role=menu], [role=dialog], [role=listbox]");
+            if (e.key !== "Escape" || menu || !after.current) return;
+            e.preventDefault();
+            e.stopPropagation();
+            (
+              after.current.querySelector<HTMLElement>("[role=tab][aria-selected=true]") ??
+              after.current
+            ).focus();
+          }}
           onKeyDown={(e) => writes(e) && setTried(true)}
         >
           <XlsxViewer

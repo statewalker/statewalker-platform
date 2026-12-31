@@ -80,7 +80,7 @@ function spoken(live: readonly PortableTextBlock[], written: readonly PortableTe
   const said = written.map(saying);
   for (const { a, b } of gaps(pairs(own, said), own.length, said.length)) {
     const full = a.filter((i) => !isEmpty(live[i] as PortableTextBlock));
-    if (full.length === b.length) full.forEach((i, k) => (own[i] = said[b[k] as number] as string));
+    if (full.length === b.length) for (const [k, i] of full.entries()) own[i] = said[b[k] as number] as string;
   }
   return own;
 }

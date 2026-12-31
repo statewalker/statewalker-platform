@@ -12,8 +12,24 @@ function around(element: Element | null): HTMLElement[] {
   return all;
 }
 
+/** What had the keys last: a button that waits for the dialog's answer is disabled meanwhile, and the
+ * browser takes the keys from it before the dialog is drawn. */
+let last: Element | null = null;
+if (typeof document !== "undefined")
+  document.addEventListener("focusin", (e) => (last = e.target as Element), true);
+
+/** How long such a button is waited for as the dialog closes. */
+const WAITS = 3000;
+
 /** Gives the keys to the first of `places` still on the page that takes them. */
-function give(places: HTMLElement[]) {
+function give(places: HTMLElement[], until = Date.now() + WAITS) {
+  const first = places.find((place) => place.isConnected);
+  if (first?.matches(":disabled") && Date.now() < until) {
+    setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) give(places, until);
+    }, 50);
+    return;
+  }
   for (const place of places) {
     if (!place.isConnected) continue;
     place.focus({ preventScroll: true });
@@ -28,7 +44,8 @@ type Before = { places: HTMLElement[] };
  * a field in it takes them. */
 export function RememberFocus({ before }: { before: Before }): null {
   React.useState(() => {
-    before.places = around(document.activeElement);
+    const at = document.activeElement;
+    before.places = around(at && at !== document.body ? at : last?.matches(":disabled") ? last : at);
   });
   return null;
 }

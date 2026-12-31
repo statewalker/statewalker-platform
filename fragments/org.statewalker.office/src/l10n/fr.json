@@ -28,6 +28,7 @@
   "viewer.more": "Plus",
   "sheet.readOnly": "Cette vue montre le fichier et ne le modifie pas.",
   "sheet.asText": "Modifier comme texte",
+  "sheet.leave": "Appuyez sur Échap pour quitter les cellules.",
   "sheet.close": "Fermer",
   "edit.save": "Enregistrer",
   "edit.unsaved": "Non enregistré",
