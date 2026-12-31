@@ -281,3 +281,37 @@ test("a name is found in small letters, on a host whose people sign in with keys
   const { members: all } = await m.setRole({ name: "Bob", role: "editor" });
   expect(all.map((x) => x.name)).toEqual(["alice", "bob"]);
 }, 60_000);
+
+test("whoever invited a person hears how they answered, and a member what they may do now", async () => {
+  const { app, m, page } = await team();
+  await app.run(ShowWorkbench, {});
+  await m.setRole({ name: "bob", role: "viewer" });
+  const alice = await page("alice");
+  await page("bob");
+  const said = ({ tab }: typeof alice, user: string) =>
+    ((tab.model(dialogsView(user)) as Json)?.notifications ?? []).map((n: Json) => n.message);
+  const runtime = (method: string, ...args: unknown[]) =>
+    app.host.api("runtime", app.runtime, method, ...args);
+  for (const [id, name] of [
+    ["i1", "cleo"],
+    ["i2", "dan"],
+  ])
+    await runtime(
+      "recordInvite",
+      { id, name, level: "read", expires: Date.now() + 60_000 },
+      "alice",
+    );
+  await runtime("answerInvite", "i1", "accepted");
+  await runtime("answerInvite", "i2", "declined");
+  await m.setRole({ name: "bob", role: "editor" });
+  await alice.tab.until(() => said(alice, "alice").length === 2);
+  expect(said(alice, "alice").sort()).toEqual([
+    "cleo joined this workspace.",
+    "dan declined your invitation.",
+  ]);
+  // their page connects again, with what they may do now
+  const again = await page("bob");
+  await app.runAs("bob", ShowWorkbench, {});
+  await again.tab.until(() => said(again, "bob").length === 1);
+  expect(said(again, "bob")).toEqual(["You can now change what is in this workspace."]);
+}, 60_000);

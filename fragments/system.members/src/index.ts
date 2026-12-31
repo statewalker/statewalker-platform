@@ -33,6 +33,7 @@ import {
   TEAM_TYPE,
   teamView,
 } from "./api.js";
+import { teller } from "./told.js";
 import { invitationsType, teamType } from "./views.js";
 
 const callerOf = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
@@ -99,8 +100,13 @@ export default defineFragment({
   client: { source: "../client/client.tsx", components: [INVITE_BUTTON, INVITATIONS_PANEL] },
   requires: [L10n, Views, Workbench, Members],
   // a change made anywhere (these commands, the runtime's `share`), or a page come or gone
-  start: ({ workspace }) =>
-    workspace.require(Members).onChange(() => void workspace.publish(MembersChanged, {})),
+  start: ({ workspace }) => {
+    const tell = teller(workspace);
+    return workspace.require(Members).onChange(() => {
+      void workspace.publish(MembersChanged, {});
+      void tell().catch((e) => console.error(`${ID}: the team's news was not told:`, e));
+    });
+  },
   contributes: [
     command(ListMembers, async (ctx) => listOf(ctx)),
     command(SetRole, async (ctx, { name: given, role }) => {
