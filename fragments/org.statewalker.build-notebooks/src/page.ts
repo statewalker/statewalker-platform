@@ -19,6 +19,7 @@ import {
   isCarried,
   isLocal,
   isMarkdown,
+  localPath,
   pagePath,
   placed,
   scriptPath,
@@ -51,15 +52,62 @@ const slugOf = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-|-$/g, "") || "section";
 
-/** Markdown as the page shows it: a heading has an id, and a link to a notebook goes to its page. */
-function renderer(outline: Heading[], shown: (html: string) => string) {
+const isAddress = (href: string) => /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href);
+type Token = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number];
+
+/** Whether a link of the page `path` names a file outside of the project, which no site holds. */
+const leadsOut = (path: string, link: Token | undefined) => {
+  const href = String((link?.type === "link_open" && link.attrGet("href")) || "");
+  return !!href && !/^#/.test(href) && !isAddress(href) && localPath(path, href) === undefined;
+};
+
+/** An entry of a page's list of sources, which begins with a link to a file outside of the project,
+ * is where a citation goes: `source-<number>`. */
+function markSources(path: string, tokens: Token[]): void {
+  const open: { level: number; number: number }[] = [];
+  for (const [i, token] of tokens.entries()) {
+    if (token.type === "ordered_list_open")
+      open.push({ level: token.level, number: Number(token.attrGet("start") ?? 1) });
+    if (token.type === "ordered_list_close") open.pop();
+    const list = open.at(-1);
+    if (token.type !== "list_item_open" || token.level !== (list?.level ?? -1) + 1 || !list)
+      continue;
+    // its paragraph's text
+    if (leadsOut(path, tokens[i + 2]?.children?.[0])) token.attrSet("id", `source-${list.number}`);
+    list.number++;
+  }
+}
+
+/** Links to files outside of the project: a number that shows the words it rests on goes to its
+ * entry in the list of sources, any other is its text alone. */
+function keepIn(path: string, children: Token[]): void {
+  for (const [i, link] of children.entries()) {
+    if (!leadsOut(path, link)) continue;
+    const number = /^\d+$/.exec(children[i + 1]?.content ?? "")?.[0];
+    if (number && link.attrGet("title") && children[i + 2]?.type === "link_close") {
+      link.attrSet("href", `#source-${number}`);
+      link.attrSet("class", "cite");
+      continue;
+    }
+    const close = children.slice(i).find((t) => t.type === "link_close" && t.level === link.level);
+    link.attrs = (link.attrs ?? []).filter(([name]) => name !== "href");
+    link.tag = "span";
+    if (close) close.tag = "span";
+  }
+}
+
+/** The Markdown of the page `path` as the site shows it: a heading has an id, a link to a notebook
+ * goes to its page, and none leads out of the site's project. */
+function renderer(path: string, outline: Heading[], shown: (html: string) => string) {
   const markdown = new MarkdownIt({ html: true });
   const used = new Set<string>();
   markdown.core.ruler.push("site", ({ tokens }) => {
+    markSources(path, tokens);
     for (const [i, token] of tokens.entries()) {
+      keepIn(path, token.children ?? []);
       for (const child of token.children ?? []) {
         const href = String((child.type === "link_open" && child.attrGet("href")) || "");
-        if (href && !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href))
+        if (href && !isAddress(href))
           child.attrSet(
             "href",
             href.replace(/^([^?#]*)/, (path) => (isMarkdown(path) ? pagePath(path) : path)),
@@ -195,7 +243,7 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
     let sources: string[] = [];
     const shown = (html: string) =>
       html.replace(PLACEHOLDER, (_, n) => escapeHtml(`\${${sources[Number(n)] ?? ""}}`));
-    const markdown = renderer(outline, shown);
+    const markdown = renderer(path, outline, shown);
     const main = parts.map((part, i) => {
       const ids = numbered[i] ?? [];
       if (part.kind === "cell") {

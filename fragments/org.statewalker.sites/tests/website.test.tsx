@@ -27,6 +27,11 @@ See [Planning](planning.md), [the plan](../src/plan.md), [away](https://example.
 
 1. a person's own list
 
+\`\`\`js
+FileAttachment("data/costs.csv").csv({ typed: true })
+\`\`\`
+*Data: [src/costs.csv](../src/costs.csv)*
+
 ## Sources
 
 1. [src/contract.md, line 3](../src/contract.md): “The budget agreed is 1200 euros.”
@@ -82,6 +87,9 @@ test("a page: citations go to their words, files open in the application, nothin
   expect(link("Planning").getAttribute("href")).toBe("/planning.md");
   expect(link("away").getAttribute("target")).toBe("_blank");
   expect(link("x")).toBeUndefined();
+  // a chart draws in the built site alone: its table is named here
+  expect(doc.body.textContent).not.toContain("FileAttachment");
+  expect(link("src/costs.csv")).toBeDefined();
   expect(doc.querySelector("script")).toBeNull();
   expect(doc.body.textContent).not.toContain("owner: alice");
   expect(doc.querySelector("img")?.getAttribute("src")).toMatch(/^\/_image\?uri=/);

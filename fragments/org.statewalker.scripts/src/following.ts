@@ -28,7 +28,7 @@ import {
   ScriptsChanged,
   ShowScripts,
 } from "./api.js";
-import { hasScripts, scriptProjects } from "./commands.js";
+import { scriptProjects } from "./commands.js";
 import type { ScriptGrant } from "./grant.js";
 import type { PlatformAsk } from "./harness.js";
 import { answering } from "./page.js";
@@ -62,16 +62,9 @@ async function now(ctx: Ctx, uri: string): Promise<Followed> {
   const there = workspace.mounts().some(({ root }) => uri === root || uri.startsWith(`${root}/`));
   const project = there ? await workspace.requireFor(Projects, undefined).of(uri) : undefined;
   if (project?.damaged) throw new Error(`The manifest of ${uri} is damaged`);
-  const own = project?.uri === uri && hasScripts(project) ? project : undefined;
+  const own = project?.uri === uri && project.natures.includes(ID) ? project : undefined;
   return { triggers: schedulesOf(own?.manifest), limits: await limits(ctx) };
 }
-
-/** The same, for who has the workspace alone: a runtime that started follows its projects. */
-export const nowOf = (workspace: Workspace, uri: string): Promise<Followed> => {
-  const ctx = asked.get(workspace.id);
-  if (!ctx) throw new Error("The scripts of this runtime have not started");
-  return now(ctx, uri);
-};
 
 /** Tells the project's instance its schedules. */
 export async function followSchedules(ctx: Ctx, uri: string): Promise<void> {

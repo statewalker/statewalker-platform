@@ -102,16 +102,10 @@ function menuHtml(menu: readonly MenuItem[], here: string): string {
 const count = (menu: readonly MenuItem[]): number =>
   menu.reduce((n, { items }) => n + (items ? count(items) : 1), 0);
 
-/** notebook-kit's styles, its inputs' (the CDN's module of them brings none), and its themes for a
- * light and a dark page; or the stylesheet the manifest names. */
-const KIT_STYLES = [
-  ["styles/index"],
-  ["runtime/stdlib/inputs"],
-  ["styles/theme-air", "light"],
-  ["styles/theme-near-midnight", "dark"],
-] as const;
+/** notebook-kit's themes for a light and a dark page, or the stylesheet the manifest names. */
+const KIT_STYLES = [["index"], ["theme-air", "light"], ["theme-near-midnight", "dark"]] as const;
 type Styles = Pick<PageUrls, "cdn" | "origin" | "styles">;
-const kitStyle = (cdn: string, name: string) => `${cdn}${NOTEBOOK_KIT}/dist/src/${name}.css`;
+const kitStyle = (cdn: string, name: string) => `${cdn}${NOTEBOOK_KIT}/dist/src/styles/${name}.css`;
 
 /** The addresses of the style sheets that pages link. */
 export const stylesOf = ({ cdn, styles }: Styles): string[] =>
@@ -150,6 +144,8 @@ body { margin: 0; padding: 0; }
 .site .outline { display: none; }
 .site .outline .deeper { padding-left: .75rem; }
 .site pre { overflow-x: auto; max-width: 100%; box-sizing: border-box; margin-inline: 0; }
+.site .cite { padding: 0 .3em; border-radius: .25rem; background: color-mix(in srgb, currentColor 10%, transparent); font-size: .7em; vertical-align: super; text-decoration: none; }
+.site li:target { background: color-mix(in srgb, currentColor 10%, transparent); }
 .cell { margin: 1rem 0; overflow-x: auto; }
 .cell:empty { display: none; }
 .cell-error, .observablehq--error { color: var(--theme-error, #b91c1c); }

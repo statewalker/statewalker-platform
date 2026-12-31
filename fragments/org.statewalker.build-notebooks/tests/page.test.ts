@@ -106,7 +106,6 @@ test("a cell can't close the page's script, and a title can't open a tag", () =>
 test("the styles: notebook-kit's for a light and a dark page, or the manifest's alone", () => {
   const { page = "" } = make("# A\n");
   expect(page).toContain("https://cdn/@observablehq/notebook-kit@2.12.0/dist/src/styles/index.css");
-  expect(page).toContain("/dist/src/runtime/stdlib/inputs.css");
   expect(page).toContain('media="(prefers-color-scheme: dark)"');
   const own = pageOf("a.md", "# A\n", { ...URLS, styles: "/my.css" }, SITE).page ?? "";
   expect(own.match(/<link [^>]*>/g)).toEqual(['<link rel="stylesheet" href="/my.css">']);
@@ -143,4 +142,24 @@ test("an html cell holds templates in its expressions, and a mark in its text", 
 test("a notebook whose name would end an address: its cells and its links hold", () => {
   const { page = "" } = make(block("js", "1"), "C# 50%?.md");
   expect(page).toContain('src="./C%23%2050%25%3F.html.js"');
+});
+
+test("a citation goes to its entry in the list of sources, and no link leaves the project", () => {
+  const { html, problems } = make(
+    [
+      '# Budget\n\nIt is 1200 euros. [1](../src/a.md "1200 euros") [2](../src/b.md "And more")\n',
+      "See [the plan](../src/plan.md), [another page](b.md) and [the web](https://example.com/).\n",
+      "## Sources\n",
+      "1. [src/a.md, line 3](../src/a.md): “1200 euros”\n2. [src/b.md](../src/b.md): “And more”\n",
+      "1. [b](b.md)\n",
+    ].join("\n"),
+  );
+  expect(problems).toEqual([]);
+  expect(html).toContain('<a href="#source-1" title="1200 euros" class="cite">1</a>');
+  expect(html).toMatch(/<li id="source-2">\s*<p><span>src\/b\.md<\/span>: “And more”/);
+  expect(html).not.toContain("source-3");
+  expect(html).toContain("See <span>the plan</span>");
+  expect(html).toContain('<a href="b.html">another page</a>');
+  expect(html).toContain('<a href="https://example.com/">');
+  expect(html).not.toContain("../src");
 });

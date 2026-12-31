@@ -250,3 +250,20 @@ test("the words a pattern can't do without", () => {
     expect(wordsIn(pattern), pattern).toEqual(words);
   }
 });
+
+test("the texts of a search's results fit in the size asked for, around what was found", async () => {
+  const filler = Array.from({ length: 150 }, (_, i) => `Line ${i} of the log.`).join("\n");
+  const { run, ok, alice } = await seeded({
+    "site/log.md": `# Log\n${filler}\nThe zeppelin landed.\n${filler}`,
+    "site/note.md": "# Note\nA zeppelin is coming.",
+  });
+  const { results } = await ok(alice, Search, { query: "zeppelin", size: 900 });
+  const text = Object.fromEntries(results.map((r: Json) => [r.path, r.text]));
+  // the short one whole, the long one with what is left
+  expect(text["note.md"]).toBe("A zeppelin is coming.");
+  expect(text["log.md"]).toContain("The zeppelin landed.");
+  expect(text["log.md"].length).toBeGreaterThan(700);
+  expect(text["log.md"].length).toBeLessThan(882);
+  expect((await ok(alice, Search, { query: "zeppelin" })).results[0].text).toBeUndefined();
+  expect((await run(alice, Search, { query: "zeppelin", size: 1 })).code).toBe("invalid-input");
+});

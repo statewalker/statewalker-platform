@@ -17,7 +17,7 @@ import { server as chatServer } from "@statewalker/fragment.chat/server";
 import searchRuntime from "@statewalker/fragment.search";
 import { server as searchServer } from "@statewalker/fragment.search/server";
 import agentsRuntime from "@statewalker/system.agents";
-import { SetProviderKey } from "@statewalker/system.agents/api";
+import { GetModelUsage, SetProviderKey } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import filesRuntime from "@statewalker/system.files";
@@ -32,9 +32,11 @@ import {
   Ask,
   DeleteSnapshot,
   GetSnapshot,
+  ID,
   ListSnapshots,
   RunReport,
   SaveAnswer,
+  SearchWiki,
 } from "../src/api.js";
 import { build, markdown } from "./app-catalog.js";
 
@@ -73,11 +75,42 @@ afterEach(() => {
 });
 
 /** The scripted model at an OpenAI-compatible endpoint: `SAY <text>` answers the text. */
-async function provider(): Promise<{ base: string; model: ScriptedModel }> {
+async function provider(
+  /** What it answers instead of the script's own, with the messages it was sent. */
+  says: (asked: Json) => Json | undefined = () => undefined,
+): Promise<{ base: string; model: ScriptedModel; asked: Json[] }> {
   const model = scriptedModel();
+  const asked: Json[] = [];
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
+    const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    if (body.messages) asked.push(body);
+    const said = body.messages && says(body);
+    if (said) {
+      // a stream of one piece, or a whole answer
+      const finish_reason = said.tool_calls ? "tool_calls" : "stop";
+      const id = { id: "said", created: 0, model: "scripted-model" };
+      const message = { role: "assistant", content: null, ...said };
+      const delta = {
+        ...message,
+        tool_calls: said.tool_calls?.map((c: Json, index: number) => ({ index, ...c })),
+      };
+      res.writeHead(200, {
+        "content-type": body.stream ? "text/event-stream" : "application/json",
+      });
+      res.end(
+        body.stream
+          ? `data: ${JSON.stringify({ ...id, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\ndata: [DONE]\n\n`
+          : JSON.stringify({
+              ...id,
+              object: "chat.completion",
+              choices: [{ index: 0, message, finish_reason }],
+              usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            }),
+      );
+      return;
+    }
     const answer = await model.fetch(
       new Request(`http://127.0.0.1${req.url}`, {
         method: req.method,
@@ -92,7 +125,7 @@ async function provider(): Promise<{ base: string; model: ScriptedModel }> {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   servers.push(server);
-  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, model };
+  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, model, asked };
 }
 
 async function setup() {
@@ -114,6 +147,28 @@ async function setup() {
   });
   return { app, h, run };
 }
+
+/** The owner chooses the model at `endpoint`. */
+async function choose(run: Awaited<ReturnType<typeof setup>>["run"], endpoint: string) {
+  await run(SetProviderKey, { key: KEY });
+  for (const [key, value] of Object.entries({
+    provider: "openai",
+    endpoint,
+    model: "scripted-model",
+  }))
+    await run(SetSetting, { key: SETTING(key), value, scope: "user" });
+}
+
+/** The model's call for other searches. */
+const searching = (...searches: string[]) => ({
+  tool_calls: [
+    {
+      id: `call-${searches.join("-")}`,
+      type: "function",
+      function: { name: "search", arguments: JSON.stringify({ searches }) },
+    },
+  ],
+});
 
 test("without a provider, an answer quotes the sections found, each cited", async () => {
   const { run } = await setup();
@@ -137,13 +192,7 @@ test("without a provider, an answer quotes the sections found, each cited", asyn
 test("with the owner's model, it answers from the sections; a citation found nowhere is dropped", async () => {
   const p = await provider();
   const { run } = await setup();
-  await run(SetProviderKey, { key: KEY });
-  for (const [key, value] of Object.entries({
-    provider: "openai",
-    endpoint: p.base,
-    model: "scripted-model",
-  }))
-    await run(SetSetting, { key: SETTING(key), value, scope: "user" });
+  await choose(run, p.base);
   const question =
     "SAY On disk [[/setup.md#vector-index]], not in the cloud [[/nope.md#x]]. Where does the vector index persist embeddings?";
   const answer = await run(Ask, { question, wiki: "notes/guide" });
@@ -152,18 +201,107 @@ test("with the owner's model, it answers from the sections; a citation found now
     "On disk [[/setup.md#vector-index]], not in the cloud. Where does the vector index persist embeddings?",
   );
   expect(answer.citations.map((c: Json) => c.cite)).toEqual(["[[/setup.md#vector-index]]"]);
-  // one request: the sources as the system prompt, then the question; no tools; the owner's key
+  // one request: the sources as the system prompt, then the question; it may ask for another search;
+  // the owner's key
   expect(p.model.requests).toHaveLength(1);
   const [sent] = p.model.requests;
-  expect(sent?.tools).toEqual([]);
+  expect(sent?.tools).toHaveLength(1);
   expect(sent?.system).toContain("[[/setup.md#vector-index]]");
   expect(sent?.system).toContain("persists embeddings to disk");
   expect(sent?.messages.map((m) => m.role)).toEqual(["system", "user"]);
   expect(sent?.messages.at(-1)?.text).toBe(question);
   expect(sent?.authorization).toBe(`Bearer ${KEY}`);
-  // nothing found: the model is not asked
-  await run(Ask, { question: "kubernetes" });
-  expect(p.model.requests).toHaveLength(1);
+  // the owner sees what it used under the wiki
+  expect((await run(GetModelUsage)).lines.map((l: Json) => l.for)).toEqual([ID]);
+  // nothing found, and the model names no other words: it is not taken at its word
+  const none = await run(Ask, { question: "kubernetes" });
+  expect([none.mode, none.text]).toEqual(["extractive", expect.stringMatching(/nothing/i)]);
+  expect(p.model.requests).toHaveLength(2);
+});
+
+test("where the sources do not answer, it searches again with the model's words, and answers from all it found", async () => {
+  const p = await provider(({ messages }) => {
+    const sources = JSON.stringify(messages[0]);
+    return sources.includes("restart")
+      ? { content: "Run it, then restart [[/setup.md#install]]." }
+      : searching("installer restart", "Rayleigh scattering");
+  });
+  const { run } = await setup();
+  await choose(run, p.base);
+  const answer = await run(Ask, { question: "Comment mettre le programme en place ?" });
+  expect(answer).toMatchObject({
+    mode: "model",
+    text: "Run it, then restart [[/setup.md#install]].",
+  });
+  expect(answer.citations.map((c: Json) => c.section)).toEqual(["install"]);
+  expect(p.asked).toHaveLength(2);
+  const [first, second] = p.asked.map(({ messages }) => JSON.stringify(messages[0]));
+  expect(first).not.toContain("restart");
+  // what each of its searches found
+  expect(second).toContain("Rayleigh");
+});
+
+test("it searches three times at most, never twice for the same, and then has to answer", async () => {
+  const words = ["installer", "sky", "vector", "disk"];
+  const p = await provider(({ tools }) =>
+    tools?.length ? searching(words.shift() ?? "none") : { content: "The documents do not say." },
+  );
+  const { run } = await setup();
+  await choose(run, p.base);
+  const answer = await run(Ask, { question: "kubernetes" });
+  expect(answer.text).toBe("The documents do not say.");
+  expect(p.asked.map(({ tools }) => tools?.length ?? 0)).toEqual([1, 1, 0]);
+  expect(words).toEqual(["vector", "disk"]);
+
+  // words that find nothing new: it answers from what it has, with no further search
+  const same = await provider(({ tools }) =>
+    tools?.length ? searching("Install", "kubernetes") : { content: "Restart it." },
+  );
+  await choose(run, same.base);
+  expect((await run(Ask, { question: "installer restart" })).text).toBe("Restart it.");
+  expect(same.asked).toHaveLength(2);
+});
+
+test("other words find another part of a long section it has read a part of", async () => {
+  const p = await provider(({ messages }) =>
+    JSON.stringify(messages[0]).includes("0.42 euro")
+      ? { content: "0.42 euro [[/rules.md#rules]]." }
+      : searching("reimbursement mileage"),
+  );
+  const { run } = await setup();
+  const long = Array.from({ length: 900 }, (_, i) => `Rule ${i} of the office.`).join("\n");
+  await run(WriteFile, {
+    uri: "resource://notes/guide/rules.md",
+    text: `# Rules\nA private vehicle is parked behind.\n${long}\nThe reimbursement of mileage is 0.42 euro.`,
+  });
+  await choose(run, p.base);
+  const answer = await run(Ask, { question: "private vehicle" });
+  expect(answer.text).toBe("0.42 euro [[/rules.md#rules]].");
+  expect(answer.citations).toHaveLength(1);
+});
+
+test("what the model says beside a search it made before is not its answer", async () => {
+  const p = await provider(({ tools }) =>
+    tools?.length
+      ? { content: "Let me search the documents again.", ...searching("sky") }
+      : { content: "The documents do not say." },
+  );
+  const { run } = await setup();
+  await choose(run, p.base);
+  expect((await run(Ask, { question: "kubernetes" })).text).toBe("The documents do not say.");
+});
+
+test("a search of the wikis gives the sections' texts, cut to the size asked for", async () => {
+  const { run } = await setup();
+  const long = Array.from({ length: 200 }, (_, i) => `Line ${i} of the log.`).join("\n");
+  await run(WriteFile, {
+    uri: "resource://notes/guide/log.md",
+    text: `# Log\n${long}\nThe zeppelin landed.\n${long}`,
+  });
+  const { results } = await run(SearchWiki, { query: "zeppelin", size: 500 });
+  expect(results[0].text).toContain("The zeppelin landed.");
+  expect(results[0].text.length).toBeLessThan(510);
+  expect((await run(SearchWiki, { query: "zeppelin" })).results[0].text).toBeUndefined();
 });
 
 test("answers and reports are saved, frozen, listed, read and deleted; they survive a sleep", async () => {

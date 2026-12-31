@@ -217,6 +217,12 @@
         "text": {
           "type": "boolean",
           "description": "With each block's whole text"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 100000,
+          "description": "With the blocks' texts, at most about this many characters together (500 to 100000): short ones whole, long ones cut around what was found"
         }
       },
       "required": ["query"],

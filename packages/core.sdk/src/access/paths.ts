@@ -169,8 +169,8 @@ export function covers(
   return true;
 }
 
-/** Whether a rule hides `uri` from someone from whom no rule hides all of `folder`: what is shown to
- * whoever sees the folder is then not to come from there. */
+/** Whether a rule hides `uri` from someone without hiding all of `folder`, which holds it: what is
+ * shown to whoever sees the folder is then not to come from there. */
 export function hidesWithin(
   rules: readonly PathRule[],
   defaults: readonly PathRule[],
@@ -179,23 +179,9 @@ export function hidesWithin(
 ): boolean {
   const source = resourceOf(uri);
   const target = resourceOf(folder).replace(/\/+$/, "");
-  // the owner's rules at the folder: those that hide it, but for one that a closer rule may lift
-  const there = rules.map((rule) => ({ rule, ...compiled(rule) })).filter((c) => c.test(target));
-  const over = there
-    .filter((h) => h.mode === "hidden")
-    .filter((h) => !there.some((c) => c.mode !== "hidden" && c.length > h.length))
-    .map(({ rule }) => rule);
-  // whoever `rule` names, one of those names too
-  const outside = ({ user, role, agent }: PathRule) =>
-    over.some(
-      (o) =>
-        (o.user === undefined || o.user === user) &&
-        (o.role === undefined || o.role === role) &&
-        (!o.agent || !!agent),
-    );
   return [...rules, ...defaults].some((rule) => {
     const c = compiled(rule);
-    return rule.mode === "hidden" && c.test(source) && !c.test(target) && !outside(rule);
+    return rule.mode === "hidden" && c.test(source) && !c.test(target);
   });
 }
 

@@ -15,7 +15,7 @@ const commands = Object.values(api).filter(
 
 test("the fragment is its api's ID; every command is under it; which ones agents have", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands).toHaveLength(32);
+  expect(commands).toHaveLength(33);
   for (const c of commands) expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
   // a person's alone: the grant, the variables, erasing all data, and what a view does
   const people = commands.filter((c) => !c.expose).map((c) => c.id.slice(api.ID.length + 1));
@@ -46,6 +46,7 @@ test("the fragment is its api's ID; every command is under it; which ones agents
     api.DeleteBlob,
     api.CopyData,
     api.EraseData,
+    api.NewProject,
     api.UseVersion,
     api.SetDeploy,
     api.SetPage,
@@ -77,10 +78,6 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "adapter",
     "adapter",
     "adapter",
-    "adapter",
-    "adapter",
-    "adapter",
-    "adapter",
     ...commands.map(() => "command"),
     "viewType",
     "viewType",
@@ -101,8 +98,6 @@ test("the runtime half stands alone; the package pairs it with its server part",
       ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "tablesOf"],
       // the main one's, over the others
       ...["eraseOf", "copyOf", "keyOf", "moved", "used", "load", "notMade"],
-      // a release's
-      ...["eraseAll", "stopAll", "take", "portable", "install"],
       ...["export", "import"],
     ].sort(),
   );

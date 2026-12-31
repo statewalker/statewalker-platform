@@ -1,0 +1,157 @@
+week,person,project,hours,note
+14,Marc,2417 Kervégan,13,
+14,Marc,2409 Rezé,13,calls
+14,Odile,internal,18,site visit
+14,Odile,2409 Rezé,25,details
+14,Lena,2409 Rezé,29,site visit
+14,Lena,2502 Couëron,12,
+14,Karim,2417 Kervégan,27,
+14,Karim,internal,21,details
+14,Yann,2409 Rezé,18,
+14,Yann,2511 Vertou,25,
+14,Inès,2511 Vertou,30,details
+14,Inès,internal,20,tender
+15,Marc,2502 Couëron,14,
+15,Marc,2409 Rezé,30,
+15,Odile,2409 Rezé,5,site visit
+15,Odile,2511 Vertou,8,model
+15,Lena,2417 Kervégan,27,calls
+15,Lena,internal,17,site visit
+15,Karim,2409 Rezé,25,
+15,Karim,2417 Kervégan,16,model
+15,Yann,internal,11,details
+15,Yann,2502 Couëron,13,calls
+15,Inès,2417 Kervégan,9,
+15,Inès,2511 Vertou,18,site visit
+16,Marc,2417 Kervégan,14,site visit
+16,Marc,2502 Couëron,14,details
+16,Odile,2409 Rezé,10,site visit
+16,Odile,2417 Kervégan,9,site visit
+16,Lena,2417 Kervégan,6,tender
+16,Lena,2502 Couëron,12,tender
+16,Karim,internal,20,
+16,Karim,2409 Rezé,4,model
+16,Yann,2417 Kervégan,6,model
+16,Yann,2502 Couëron,16,
+16,Inès,internal,4,tender
+16,Inès,2417 Kervégan,13,site visit
+17,Marc,2409 Rezé,20,details
+17,Marc,2417 Kervégan,28,model
+17,Odile,2409 Rezé,14,model
+17,Odile,2511 Vertou,19,calls
+17,Lena,2409 Rezé,23,calls
+17,Lena,2502 Couëron,8,calls
+17,Karim,2417 Kervégan,26,calls
+17,Karim,2511 Vertou,20,model
+17,Yann,2409 Rezé,25,model
+17,Yann,2417 Kervégan,29,details
+17,Inès,2409 Rezé,5,
+17,Inès,2417 Kervégan,24,
+18,Marc,2502 Couëron,30,tender
+18,Marc,2417 Kervégan,21,tender
+18,Odile,2417 Kervégan,21,calls
+18,Odile,internal,11,calls
+18,Lena,2511 Vertou,18,
+18,Lena,2502 Couëron,6,model
+18,Karim,internal,20,calls
+18,Karim,2417 Kervégan,27,
+18,Yann,2511 Vertou,6,model
+18,Yann,2502 Couëron,12,model
+18,Inès,2409 Rezé,27,
+18,Inès,internal,18,calls
+19,Marc,2511 Vertou,19,
+19,Marc,internal,13,calls
+19,Odile,2417 Kervégan,23,
+19,Odile,2409 Rezé,14,
+19,Lena,2502 Couëron,22,details
+19,Lena,internal,4,
+19,Karim,2511 Vertou,12,tender
+19,Karim,2417 Kervégan,7,calls
+19,Yann,2409 Rezé,26,site visit
+19,Yann,2511 Vertou,13,details
+19,Inès,2511 Vertou,28,tender
+19,Inès,internal,21,
+20,Marc,2409 Rezé,19,
+20,Marc,2502 Couëron,13,
+20,Odile,2511 Vertou,20,model
+20,Odile,2417 Kervégan,12,tender
+20,Lena,2511 Vertou,6,
+20,Lena,2409 Rezé,6,details
+20,Karim,2409 Rezé,8,site visit
+20,Karim,2502 Couëron,30,details
+20,Yann,internal,26,
+20,Yann,2502 Couëron,11,site visit
+20,Inès,2511 Vertou,4,tender
+20,Inès,internal,4,
+21,Marc,2511 Vertou,13,tender
+21,Marc,internal,8,calls
+21,Odile,2511 Vertou,14,tender
+21,Odile,2502 Couëron,30,
+21,Lena,2502 Couëron,28,site visit
+21,Lena,2417 Kervégan,30,site visit
+21,Karim,2511 Vertou,26,
+21,Karim,2417 Kervégan,27,
+21,Yann,2502 Couëron,6,site visit
+21,Yann,internal,16,tender
+21,Inès,internal,17,site visit
+21,Inès,2417 Kervégan,12,model
+22,Marc,2417 Kervégan,5,
+22,Marc,2502 Couëron,25,model
+22,Odile,2502 Couëron,12,
+22,Odile,2409 Rezé,20,tender
+22,Lena,2502 Couëron,15,model
+22,Lena,2409 Rezé,17,model
+22,Karim,2417 Kervégan,21,details
+22,Karim,2511 Vertou,27,
+22,Yann,2417 Kervégan,17,calls
+22,Yann,internal,23,tender
+22,Inès,2409 Rezé,19,"competition drawings, two nights"
+22,Inès,2502 Couëron,5,"competition drawings, two nights"
+23,Marc,internal,19,
+23,Marc,2409 Rezé,14,tender
+23,Odile,2502 Couëron,27,site visit
+23,Odile,internal,24,calls
+23,Lena,2502 Couëron,11,calls
+23,Lena,2511 Vertou,19,site visit
+23,Karim,internal,9,
+23,Karim,2511 Vertou,9,calls
+23,Yann,2417 Kervégan,29,details
+23,Yann,2409 Rezé,21,tender
+23,Inès,2409 Rezé,28,site visit
+23,Inès,2511 Vertou,17,tender
+24,Marc,2409 Rezé,6,
+24,Marc,internal,14,
+24,Odile,internal,11,site visit
+24,Odile,2417 Kervégan,12,site visit
+24,Lena,internal,27,
+24,Lena,2409 Rezé,17,model
+24,Karim,2511 Vertou,20,calls
+24,Karim,internal,16,
+24,Yann,2502 Couëron,5,model
+24,Yann,internal,12,tender
+24,Inès,internal,25,
+24,Inès,2502 Couëron,20,details
+25,Marc,2409 Rezé,11,site visit
+25,Marc,2417 Kervégan,16,tender
+25,Odile,2511 Vertou,30,site visit
+25,Odile,internal,4,model
+25,Lena,2409 Rezé,26,tender
+25,Lena,2417 Kervégan,29,model
+25,Karim,2511 Vertou,6,
+25,Karim,internal,30,tender
+25,Yann,internal,11,tender
+25,Yann,2511 Vertou,7,model
+25,Inès,2409 Rezé,20,
+25,Inès,internal,7,calls
+26,Marc,2511 Vertou,28,details
+26,Marc,2417 Kervégan,4,
+26,Odile,2409 Rezé,5,details
+26,Odile,internal,26,calls
+26,Lena,2502 Couëron,12,calls
+26,Lena,2409 Rezé,24,details
+26,Karim,2511 Vertou,6,
+26,Karim,2417 Kervégan,20,site visit
+26,Yann,internal,12,tender
+26,Yann,2409 Rezé,29,
+26,Inès,internal,21,
+26,Inès,2417 Kervégan,18,site visit

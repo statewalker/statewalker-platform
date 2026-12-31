@@ -6,15 +6,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { NEW_PROJECT, NOTICES, TEXTS } from "../src/texts.js";
+import { NOTICES, TEXTS } from "../src/texts.js";
 
 const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const KEYS = [
   ...Object.keys(TEXTS),
   ...Object.keys(NOTICES),
-  ...Object.keys(NEW_PROJECT),
   "menus.view.org.statewalker.build/show",
-  "menus.file.org.statewalker.build/new-project",
   "menus.run.org.statewalker.build/build",
   "menus.run.org.statewalker.build/rebuild",
   "menus.run.org.statewalker.build/clean",
@@ -24,10 +22,6 @@ const KEYS = [
   "error.no-builder",
   "error.several-projects",
   "error.bad-manifest",
-  "error.not-a-name",
-  "error.exists",
-  "error.no-storage",
-  "error.no-template",
   "views.problems",
   "settings.notify.title",
   "settings.notify.choices.toast",

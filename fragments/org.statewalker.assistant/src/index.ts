@@ -20,10 +20,20 @@ import {
   settingsGroup,
   Views,
 } from "@statewalker/core.sdk";
+import { Search } from "@statewalker/fragment.search/api";
+import { GUIDE, GUIDE_TOOLS } from "@statewalker/fragment.search/guide";
 import { Agents } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { MoreSettings, Workbench } from "@statewalker/system.workbench/api";
-import { ID, Suggested, suggested, Transcripts, TurnStreams, turnStreams } from "./api.js";
+import {
+  AgentPlugin,
+  ID,
+  Suggested,
+  suggested,
+  Transcripts,
+  TurnStreams,
+  turnStreams,
+} from "./api.js";
 import { commands } from "./commands.js";
 import { commandPolicies, DECISIONS, GROUP, LEVELS } from "./policy.js";
 import { gate, type Settings } from "./session.js";
@@ -58,6 +68,19 @@ export default defineFragment({
     // what each member was last suggested, to their views
     provide(Suggested, { level: "workspace", create: () => suggested() }),
     ...commands(),
+    // how to find something in the files, where there is a search: here, as the search fragment can't
+    // name this one's tokens
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: ({ registry }) => {
+        const there = registry.has(Search.id);
+        return {
+          name: "search",
+          instructions: there ? GUIDE : "",
+          tools: there ? [...GUIDE_TOOLS] : [],
+        };
+      },
+    }),
     settingsGroup({
       id: GROUP,
       title: "Agent policy",

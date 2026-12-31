@@ -10,14 +10,14 @@
 
 import assert from "node:assert/strict";
 import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { Build, ListProblems, NewProject } from "@statewalker/fragment.build/api";
+import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { askPage } from "@statewalker/fragment.preview/pages";
 import {
   ChangeData,
   ID,
   ListRuns,
   ListScripts,
-  NOTES_TEMPLATE,
+  NewProject,
   QueryData,
   ReadRun,
   RunScript,
@@ -311,7 +311,7 @@ await runOnHost(app, host, async (run) => {
   say("a mistake leaves the last good version in use");
 
   // a project of the template, its folder renamed: it keeps its data, also over a restart
-  await command(NewProject, { uri: "resource://w", name: "mine", template: NOTES_TEMPLATE });
+  await command(NewProject, { uri: "resource://w", name: "mine" });
   const mine = { project: "resource://w/mine" };
   const listed = await command<{ page?: string; schedules: Schedule[] }>(ListScripts, mine);
   assert.equal(listed.page, "main.ts");
