@@ -4615,6 +4615,16 @@ export class RuntimeCell {
         const subject = this.#subject(user, this.#teamsOf(user));
         return this.#accessOf(subject) ?? this.#levelOnly(subject);
       },
+      who: ({ caller }) => {
+        if (!caller) return undefined;
+        try {
+          const { user, level } = this.principal(caller);
+          return { user, level };
+        } catch (e) {
+          if (e instanceof AuthError) return undefined;
+          throw e;
+        }
+      },
       assert: (uri, need, { caller }) => {
         if (caller) this.#check(this.#callerAccess(caller), uri, need);
       },

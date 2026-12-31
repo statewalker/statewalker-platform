@@ -46,7 +46,7 @@ import { createPortal } from "react-dom";
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
 import { matches, typing } from "./keys.js";
-import { allowed, memberOf, useAllowed, useLevel } from "./member.js";
+import { allowed, memberOf, onRefused, useAllowed, useLevel } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
@@ -150,10 +150,10 @@ export function takesKeys(): boolean {
   return takes;
 }
 
-/** Runs an action of a view object. */
-export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
+/** Runs an action of a view object; answers whether the runtime took it. */
+export const askOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
   if (name === "run" || (name === "answer" && context.choice !== "cancel")) follows();
-  void client.run(surfaceId, {
+  return client.run(surfaceId, {
     name,
     context: name === "run" ? { page: PAGE, ...context } : context,
   });
@@ -165,6 +165,11 @@ export function runCommand(client: ClientStub, surfaceId: string, context: Json)
   const { view, level } = memberOf(client);
   runOn(client, view && level === "read" ? view : surfaceId, "run", context);
 }
+
+/** `askOn`, its answer left to the page, which tells a refusal. */
+export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
+  void askOn(client, surfaceId, name, context);
+};
 
 /** The workbench object's menus, without what the page's member may not run. */
 export function useMenus(client: ClientStub, menus: Json): Json {
@@ -619,6 +624,20 @@ export function MenuBar({
 /** What the bell lists: this page's runtime's notices, in this browser. */
 export const pageNotices = new Notices(() => `statewalker.notices:${RUNTIME}`);
 
+/** Over a file open in an editor, for a member who only reads (`text`: what an editor's view holds;
+ * a viewer has none). */
+export function OnlyReadNote({ client, surfaceId }: { client: ClientStub; surfaceId: string }) {
+  const t = useT();
+  const level = useLevel(client);
+  const model = useModel(client, surfaceId);
+  if (level !== "read" || typeof model.text !== "string") return null;
+  return (
+    <p role="note" className="mb-2 rounded-md border px-3 py-1.5 text-muted-foreground text-xs">
+      {t("reading.file", "You can read this file. To change it, ask the owner to let you edit.")}
+    </p>
+  );
+}
+
 /** Notifications shown as shadcn's toasts (Sonner): each shown for 6 s once it arrives on this
  * page (those already there are not shown again). A notification's actions are its buttons
  * (Sonner's action and cancel: two at most), each running its command as a menu item does;
@@ -684,6 +703,17 @@ export function Toasts({
 }) {
   const t = useT();
   useToasts("workbench", notes, run, dismiss);
+  useEffect(
+    () =>
+      onRefused(() =>
+        // one, however often it is tried
+        toast.info(
+          t("reading.refused", "You can only read here. Ask the owner to let you change things."),
+          { id: "reading.refused" },
+        ),
+      ),
+    [t],
+  );
   // in the body, as the dialogs are: inside the page's fixed root an open dialog would cover them
   return createPortal(
     <Toaster

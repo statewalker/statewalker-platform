@@ -6,6 +6,7 @@
 // bytes (the items' `page` actions, core.shell.browser/src/page-actions.ts).
 
 import {
+  adapter,
   defineFragment,
   messages,
   provide,
@@ -79,8 +80,8 @@ export default defineFragment({
   requires: [ProjectFiles, FileContent, Views, Settings, Workbench, L10n],
   contributes: [
     provide(State, { level: "workspace", create: (ws) => new FilesState(ws) }),
-    // what the files commands act on when they get no `uri`
-    provide(FileSelection, { level: "workspace", create: (ws) => ws.require(State) }),
+    // what the files commands act on when they get no `uri`: the caller's own
+    adapter(FileSelection, (f) => f.workspace.require(State).for(f.caller)),
     ...views(),
     // the files commands' items, then its own commands with theirs: each group keeps its order
     ...menuGroups(),

@@ -1,17 +1,18 @@
-// The explorer's state in the app runtime, one per workspace: which view was used last (an
-// explorer, or a file panel: the files commands with no `uri` act on that view's selection),
-// which view with a file is in front (File Properties shows that file: an editor's, else that
-// selection), and each explorer's flattened tree (its whole list of rows, of which the explorer
-// sends only the window shown), kept until anything in the workspace changes. The selections
-// themselves are the views' fields (shared by every connection), read through `Views.get`.
+// The explorer's state in the app runtime: for each member (`Desk`) which view they used last (an
+// explorer, or a file panel: the files commands with no `uri` act on that view's selection) and
+// which view with a file is in front of them (File Properties shows that file: an editor's, else that
+// selection); and one per workspace (`FilesState`), each explorer's flattened tree (its whole list of
+// rows, of which the explorer sends only the window shown), kept until anything in the workspace
+// changes. The selections themselves are the views' fields (shared by every connection of the
+// member), read through `Views.get`.
 //
-// It is the files fragment's `FileSelection`: the files commands read the selection from it,
+// A member's desk is the files fragment's `FileSelection`: the files commands read the selection from it,
 // reveal what they create, and tell it what moved or went away.
 //
 // Source: statewalker-platform apps/files fragments/system.files/client/selection.ts.
 
 import type { Workspace } from "@statewalker/core.sdk";
-import { SettingChanged, Views } from "@statewalker/core.sdk";
+import { Access, SettingChanged, Views } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
 import {
   FileActions,
@@ -29,7 +30,9 @@ import {
   FilesRefreshed,
   ID,
   isExplorerId,
+  isMainExplorer,
   MOUNTS_VIEW,
+  ownView,
   ShownChanged,
 } from "./api.js";
 import { kindOf, locate, parentUri, within } from "./paths.js";
@@ -78,16 +81,129 @@ export function toggled(object: {
   };
 }
 
-/** Publishes the main explorer (the whole tree), or finds it open. */
-export const showExplorer = (workspace: Workspace) =>
-  workspace.require(Views).open({ id: EXPLORER_VIEW, type: EXPLORER_TYPE });
+/** Whose a view is: the member it is for, "" when everyone's. */
+const userOf = (view: { params: Record<string, unknown> } | undefined) =>
+  typeof view?.params.user === "string" ? view.params.user : "";
 
-export class FilesState implements FileSelectionApi {
+/** The files as one member works with them ("": the runtime's own work, and pages of no one): the
+ * view they used last, and the selection in it. */
+export class Desk implements FileSelectionApi {
+  readonly user: string;
+  /** Whether they may have the views named without a member (`explorer`): an owner does. */
+  owns = false;
   #workspace: Workspace;
-  lastView = EXPLORER_VIEW;
+  #state: FilesState;
+  /** The view used last; none: their main explorer. */
+  lastView: string | undefined;
   /** The view in front whose file File Properties shows: an explorer, a panel or an editor (a
    * view with `params.uri`), as the page reports it (the workbench's `active`). */
-  active = EXPLORER_VIEW;
+  active: string | undefined;
+
+  constructor(workspace: Workspace, state: FilesState, user: string) {
+    this.#workspace = workspace;
+    this.#state = state;
+    this.user = user;
+  }
+
+  /** The params of a view of theirs. */
+  get params(): { user?: string } {
+    return this.user ? { user: this.user } : {};
+  }
+
+  /** The id of their view `base` ("explorer"), open or not. */
+  async #idOf(base: string): Promise<string> {
+    if (!this.user) return base;
+    const own = ownView(base, this.user);
+    const views = this.#workspace.require(Views);
+    if (await views.get(own)) return own;
+    const shared = await views.get(base);
+    if (userOf(shared) === this.user) return base;
+    return this.owns && !userOf(shared) ? base : own;
+  }
+
+  /** Opens their view `base`, or finds it open. */
+  async open(base: string, type: string): Promise<string> {
+    const views = this.#workspace.require(Views);
+    const id = await this.#idOf(base);
+    // one that everybody shared, from before each had their own
+    if (this.user && id === base && (await views.get(id)) && !userOf(await views.get(id)))
+      views.close(id);
+    return views.open({ id, type, params: this.params });
+  }
+
+  /** Their main explorer (the whole tree). */
+  showExplorer = () => this.open(EXPLORER_VIEW, EXPLORER_TYPE);
+
+  /** The view `id` is worked in: the files commands act on its selection, which File Properties
+   * shows. */
+  use(id: string): void {
+    this.lastView = id;
+    this.active = id;
+    this.#workspace.publish(ShownChanged, { view: id });
+  }
+
+  async #last() {
+    const views = this.#workspace.require(Views);
+    const last = this.lastView && (await views.get(this.lastView));
+    return last || views.get(await this.#idOf(EXPLORER_VIEW));
+  }
+
+  /** The explorer last used, else the main one, when it is open. */
+  async lastExplorer() {
+    const views = this.#workspace.require(Views);
+    const last =
+      this.lastView && isExplorerId(this.lastView) ? await views.get(this.lastView) : undefined;
+    return last ?? views.get(await this.#idOf(EXPLORER_VIEW));
+  }
+
+  /** The selection of the view last used (a panel's whole selection), or []. */
+  async selection(): Promise<string[]> {
+    return [...((await this.#last())?.fields.selection ?? [])];
+  }
+
+  /** What File Properties shows: the file of the editor in front, else the selection. */
+  async shown(): Promise<string[]> {
+    const { active } = this;
+    const view = active ? await this.#workspace.require(Views).get(active) : undefined;
+    const uri = view?.params.uri;
+    return typeof uri === "string" && uri ? [uri] : this.selection();
+  }
+
+  /** Where new entries go: the folder `uri` (or its parent when it is a file), else the
+   * selection's, else the last panel's own folder, else the first project's root. */
+  async folder(uri?: string): Promise<string> {
+    const picked = uri ?? (await this.selection())[0];
+    if (!picked) {
+      const view = await this.#last();
+      if (view && listsFolder(view.type) && view.fields.folder) return view.fields.folder;
+      const first = this.#workspace.storages()[0];
+      if (!first) throw new Error("No project to create in");
+      return first.root;
+    }
+    const at = locate(this.#workspace, picked);
+    return (await kindOf(at)) === "directory" ? at.uri : parentUri(at.uri);
+  }
+
+  /** Selects `uri` in the explorer last used, if it holds it (an explorer on a folder holds only
+   * what is under it), else in the main one; its root and every folder above it open, and the
+   * list mode shows the folder it is in. */
+  async reveal(uri: string): Promise<string> {
+    const last = await this.lastExplorer();
+    const id = last && holds(last.params.root ?? TOP, uri) ? last.id : await this.showExplorer();
+    await this.#state.select(id, uri);
+    this.lastView = id;
+    return id;
+  }
+
+  // what moved or went away, everybody's views follow
+  moved = (from: string, to: string) => this.#state.moved(from, to);
+  removed = (uris: string[]) => this.#state.removed(uris);
+  refresh = () => this.#state.refresh();
+}
+
+export class FilesState {
+  #workspace: Workspace;
+  #desks = new Map<string, Desk>();
 
   /** Each explorer's rows, by the inputs they were computed from (`key`). */
   readonly trees = new Map<string, { key: string; rows: unknown[] }>();
@@ -117,24 +233,37 @@ export class FilesState implements FileSelectionApi {
       if (change === FilesRefreshed.id) this.generation++;
     });
     // the page reports the view it shows in front; File Properties follows one with a file
-    workspace.require(Workbench).onActive(async (id) => {
+    workspace.require(Workbench).onActive(async (id, user) => {
       const views = workspace.require(Views);
       const view = await views.get(id);
       const file = typeof view?.params.uri === "string" && !!view.params.uri;
       if (!view || !(file || isExplorerId(id) || view.type === PANEL_TYPE)) return;
-      this.active = id;
-      if (!file) this.lastView = id;
+      const desk = this.of(user);
+      desk.active = id;
+      if (!file) desk.lastView = id;
       workspace.publish(ShownChanged, { view: id });
-      if (file) await this.follow(view.params);
+      if (file) await this.follow(view.params, user);
     });
   }
 
-  /** The view `id` is worked in: the files commands act on its selection, which File Properties
-   * shows. */
-  use(id: string): void {
-    this.lastView = id;
-    this.active = id;
-    this.#workspace.publish(ShownChanged, { view: id });
+  /** The files as `user` works with them. */
+  of(user = ""): Desk {
+    let desk = this.#desks.get(user);
+    if (!desk) {
+      desk = new Desk(this.#workspace, this, user);
+      this.#desks.set(user, desk);
+    }
+    return desk;
+  }
+
+  /** The files as whoever calls works with them. */
+  for(caller: string | undefined): Desk {
+    const { registry } = this.#workspace;
+    const access = registry.has(Access.id) ? this.#workspace.require(Access) : undefined;
+    const who = caller ? access?.who?.({ caller }) : undefined;
+    const desk = this.of(who?.user);
+    if (who) desk.owns = who.level === "admin";
+    return desk;
   }
 
   /** When to ask what other fragments know about files: a page showing files asks (`FilesInfo`,
@@ -145,45 +274,10 @@ export class FilesState implements FileSelectionApi {
     return sources.some((s) => registry.has(s.id)) ? `${this.generation}.${this.#said}` : "";
   }
 
-  /** The explorer last used, else the main one. */
-  get lastExplorer(): string {
-    return isExplorerId(this.lastView) ? this.lastView : EXPLORER_VIEW;
-  }
-
-  /** The selection of the view last used (a panel's whole selection), or []. */
-  async selection(): Promise<string[]> {
-    const views = this.#workspace.require(Views);
-    const view = (await views.get(this.lastView)) ?? (await views.get(EXPLORER_VIEW));
-    if (!view) return [];
-    return [...(view.fields.selection ?? [])];
-  }
-
-  /** What File Properties shows: the file of the editor in front, else the selection. */
-  async shown(): Promise<string[]> {
-    const view = await this.#workspace.require(Views).get(this.active);
-    const uri = view?.params.uri;
-    return typeof uri === "string" && uri ? [uri] : this.selection();
-  }
-
-  /** Where new entries go: the folder `uri` (or its parent when it is a file), else the
-   * selection's, else the last panel's own folder, else the first project's root. */
-  async folder(uri?: string): Promise<string> {
-    const picked = uri ?? (await this.selection())[0];
-    if (!picked) {
-      const view = await this.#workspace.require(Views).get(this.lastView);
-      if (view && listsFolder(view.type) && view.fields.folder) return view.fields.folder;
-      const first = this.#workspace.storages()[0];
-      if (!first) throw new Error("No project to create in");
-      return first.root;
-    }
-    const at = locate(this.#workspace, picked);
-    return (await kindOf(at)) === "directory" ? at.uri : parentUri(at.uri);
-  }
-
-  /** Selects the file of the view in front, by its `params`, in every explorer that follows it
-   * (its field `follow`) and holds it. The view last used stays the one the files commands act
+  /** Selects the file of the view in front of `user`, by its `params`, in every explorer of theirs
+   * that follows it (its field `follow`) and holds it. The view last used stays the one the files commands act
    * on. Nobody waits for it, so it fails in the log alone. */
-  async follow({ uri: shown, source }: Record<string, unknown>): Promise<void> {
+  async follow({ uri: shown, source }: Record<string, unknown>, user = ""): Promise<void> {
     // a rendition (`resource+html://…`) names the file it is made from
     const uri = String(source ?? shown);
     try {
@@ -196,29 +290,16 @@ export class FilesState implements FileSelectionApi {
       for (const id of await views.list()) {
         const view = isExplorerId(id) ? await views.get(id) : undefined;
         if (view?.fields.follow !== true || view.fields.selected === uri) continue;
-        if (holds(view.params.root ?? TOP, uri)) await this.#select(id, uri);
+        if (userOf(view) && userOf(view) !== user) continue;
+        if (holds(view.params.root ?? TOP, uri)) await this.select(id, uri);
       }
     } catch (e) {
       console.warn(`the explorer does not follow ${uri}`, e);
     }
   }
 
-  /** Selects `uri` in the explorer last used, if it holds it (an explorer on a folder holds only
-   * what is under it), else in the main one; its root and every folder above it open, and the
-   * list mode shows the folder it is in. */
-  async reveal(uri: string): Promise<string> {
-    const workspace = this.#workspace;
-    const views = workspace.require(Views);
-    const last = await views.get(this.lastExplorer);
-    const id = last && holds(last.params.root ?? TOP, uri) ? last.id : EXPLORER_VIEW;
-    if (id === EXPLORER_VIEW) await showExplorer(workspace);
-    await this.#select(id, uri);
-    this.lastView = id;
-    return id;
-  }
-
   /** Selects `uri` in the explorer `id`, its folders open. */
-  async #select(id: string, uri: string): Promise<void> {
+  async select(id: string, uri: string): Promise<void> {
     const views = this.#workspace.require(Views);
     const view = await views.get(id);
     const top = view?.params.root ?? TOP;
@@ -279,7 +360,7 @@ export class FilesState implements FileSelectionApi {
     for (const id of await views.list()) {
       const view = await views.get(id);
       if (!view || !(isExplorerId(id) || view.type === PANEL_TYPE)) continue;
-      if (id !== EXPLORER_VIEW && gone(view.fields.folder ?? view.params.root)) views.close(id);
+      if (!isMainExplorer(id) && gone(view.fields.folder ?? view.params.root)) views.close(id);
       else if (
         isExplorerId(id) &&
         (gone(view.fields.selected) || (view.fields.selection ?? []).some(gone))

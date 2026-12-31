@@ -820,7 +820,8 @@ const Transfer = s.strict({
   onClash: OnClashSchema,
 });
 
-/** What the person picked, from whoever shows files (the explorer provides it, per workspace).
+/** What the person picked, from whoever shows files (the explorer provides it, for each caller: every
+ * member has their own).
  * The files commands work without one: they then need their `uri`. */
 export interface FileSelectionApi {
   /** The entries picked last (an explorer's or a panel's selection). */
@@ -859,6 +860,7 @@ const AskedEditor = optional(s.string(), "The editor (its provider id); asked wh
  * the view gives, reloaded when its file changes. */
 export const OpenResource = command("open", {
   title: "Open",
+  access: "read",
   input: s.strict({
     uri: Target("The file, folder or view URI; the selection's when absent"),
     editor: optional(s.string(), "An editor (its provider id); the file's default when absent"),
@@ -884,6 +886,7 @@ export const ShowFile = command("show-file", {
 /** Picks one of the file's editors in a dialog (or `editor`). */
 export const OpenWith = command("open-with", {
   title: "Open With…",
+  access: "read",
   input: s.strict({ uri: Target("The file; the selection's when absent"), editor: AskedEditor }),
   output: s.union([Shown, Cancelled]),
   errors: opening,
@@ -891,6 +894,7 @@ export const OpenWith = command("open-with", {
 /** Asks for a URI (or takes `path`) and opens it. */
 export const OpenFile = command("open-file", {
   title: "Open File…",
+  access: "read",
   input: s.strict({ path: optional(s.string(), "The resource URI to open; asked when absent") }),
   output: s.union([Shown, Cancelled]),
   errors: opening,
@@ -1123,6 +1127,7 @@ const Picked = s.strict({
 });
 export const Copy = command("copy", {
   title: "Copy",
+  access: "read",
   input: Picked,
   output: Clipboard,
   errors: { "no-selection": NoSelection },
@@ -1175,6 +1180,7 @@ export const MoveTo = command("move-to", {
 /** The URI, as a notification (the page copies it). */
 export const CopyPath = command("copy-path", {
   title: "Copy Path",
+  access: "read",
   input: s.strict({ uri: Target("The entry; the selection's when absent") }),
   output: AtUri,
   errors: { "no-selection": NoSelection },

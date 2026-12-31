@@ -259,5 +259,7 @@
   "page.tools.format": "Форматировать документ",
   "page.tools.breakpoint": "Точка останова",
   "page.tools.position": "Стр {line}, стлб {column}",
-  "page.notices.times": "повторов: {count}"
+  "page.notices.times": "повторов: {count}",
+  "page.reading.refused": "Здесь вы можете только читать. Попросите владельца разрешить вам изменения.",
+  "page.reading.file": "Вы можете читать этот файл. Чтобы изменить его, попросите у владельца право на редактирование."
 }

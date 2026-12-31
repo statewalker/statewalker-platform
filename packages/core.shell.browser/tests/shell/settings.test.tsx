@@ -32,7 +32,7 @@ const MODEL = {
     setting("w/dark", "look", "Dark"),
     setting("e/hidden", "files.tree", "Hidden files", { description: "Show them", user: true }),
     setting("g/save", "git", "Checkpoints", { workspace: true }),
-    setting("m/model", "model", "Model", { type: "string", scope: "user", workspace: "theirs" }),
+    setting("m/model", "model", "Model", { type: "string", default: "", scope: "user", workspace: "theirs" }),
     setting("a/git", "policy.git", "Commit"),
     setting("a/shell", "policy.shell", "Run"),
   ],
@@ -114,7 +114,7 @@ it("a setting read from the user's own alone is set there, and offers no value f
   screen.getByText("Your own settings");
   // the workspace's value is not used: nothing says that it wins
   expect(screen.queryByText(/there it wins/)).toBeNull();
-  const field = screen.getByLabelText<HTMLInputElement>("Model");
+  const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Model" });
   expect(field.value).toBe("");
   fireEvent.change(field, { target: { value: "m-1" } });
   fireEvent.blur(field);

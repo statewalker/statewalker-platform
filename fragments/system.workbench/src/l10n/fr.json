@@ -259,5 +259,7 @@
   "page.tools.format": "Mettre le document en forme",
   "page.tools.breakpoint": "Point d’arrêt",
   "page.tools.position": "Li {line}, Col {column}",
-  "page.notices.times": "{count} fois"
+  "page.notices.times": "{count} fois",
+  "page.reading.refused": "Ici, vous pouvez seulement lire. Demandez au propriétaire le droit de modifier.",
+  "page.reading.file": "Vous pouvez lire ce fichier. Pour le modifier, demandez au propriétaire le droit d’édition."
 }

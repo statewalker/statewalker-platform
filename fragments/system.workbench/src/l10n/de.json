@@ -259,5 +259,7 @@
   "page.tools.format": "Dokument formatieren",
   "page.tools.breakpoint": "Haltepunkt umschalten",
   "page.tools.position": "Zeile {line}, Spalte {column}",
-  "page.notices.times": "{count}-mal"
+  "page.notices.times": "{count}-mal",
+  "page.reading.refused": "Hier können Sie nur lesen. Bitten Sie den Eigentümer um das Recht zu ändern.",
+  "page.reading.file": "Sie können diese Datei lesen. Um sie zu ändern, bitten Sie den Eigentümer um das Bearbeitungsrecht."
 }

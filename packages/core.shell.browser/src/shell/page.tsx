@@ -149,6 +149,7 @@ import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
 import { NewDevice } from "./link-device.js";
+import { tellRefused } from "./member.js";
 import type { Placed } from "./menus.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
@@ -173,6 +174,7 @@ import {
   commandList,
   focusRequest,
   type MenuItem,
+  OnlyReadNote,
   PAGE,
   PageItems,
   PageTexts,
@@ -412,6 +414,13 @@ function MemberDialogs({ mirror }: { mirror: SurfaceMirror }) {
   );
 }
 
+/** Over a file that is edited here, for a member who only reads: why nothing can be typed. */
+function OnlyRead({ surfaceId }: { surfaceId: string }) {
+  return pageClient && isEditor(surfaceId) ? (
+    <OnlyReadNote client={pageClient} surfaceId={surfaceId} />
+  ) : null;
+}
+
 /** What a panel shows: its view, drawn anew when a tab shows another file. */
 function PanelView({
   mirror,
@@ -432,6 +441,7 @@ function PanelView({
     <PanelId.Provider value={panelId}>
       {/* the panel is the frame: a view's cards draw none of their own */}
       <CardChrome.Provider value="flat">
+        <OnlyRead surfaceId={surfaceId} />
         <ViewsSurface key={surfaceId} mirror={mirror} surfaceId={surfaceId} />
       </CardChrome.Provider>
     </PanelId.Provider>
@@ -1701,9 +1711,11 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   });
   const client = new ClientStub(PAGE);
   pageClient = client;
+  pageSurfaces.open = () => client.surfaceIds();
   // a file's own Close button closes this page's tab of it
   const send = client.run.bind(client);
-  const act: typeof send = (surfaceId, event) => running(send(surfaceId, event));
+  const act: typeof send = (surfaceId, event) =>
+    tellRefused(event.name, running(send(surfaceId, event)));
   const close = (surfaceId: string) => act(surfaceId, { name: "close" });
   client.run = (surfaceId, event) => {
     if (event.name !== "close" || !isEditor(surfaceId)) return act(surfaceId, event);

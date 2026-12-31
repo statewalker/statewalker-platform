@@ -422,11 +422,11 @@ export function activate(renderer: ClientRenderer): void {
         placeholder: props.placeholder,
         fromTop: !!props.fromTop,
         ask: props.cells === "ask",
-        reading: context.state?.get("reading") === true,
+        reading: context.reading || context.state?.get("reading") === true,
       };
       const cursor = { at: context.state?.get("cursor") as KeptSelection | undefined };
       const unkeep = [
-        context.state?.keep("reading", () => shown.reading || undefined),
+        context.state?.keep("reading", () => (shown.reading && !context.reading) || undefined),
         context.state?.keep("cursor", () => cursor.at),
       ];
       // the Markdown these blocks save as; someone else's changes may be ahead of it (`draft.text`)
@@ -468,6 +468,7 @@ export function activate(renderer: ClientRenderer): void {
             key={shown.revision}
             shown={shown}
             setReading={(reading) => {
+              if (context.reading) return;
               leaving.flush?.();
               shown = { ...shown, reading };
               context.state?.changed();

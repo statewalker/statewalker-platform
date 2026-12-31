@@ -679,7 +679,9 @@ export const operations = () => [
     CopyPath,
     refusing(CopyPath, async (ctx, { uri }) => {
       const target = await targetOf(ctx, uri);
-      ctx.get(Workbench).notify("info", await ctx.t("path", "Path: {uri}", { uri: target }));
+      const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+      const path = await ctx.t("path", "Path: {uri}", { uri: target });
+      ctx.get(Workbench).notify("info", path, user ? { user } : {});
       return { uri: target };
     }),
   ),

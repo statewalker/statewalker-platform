@@ -5,7 +5,7 @@
 import type { CommandAccess } from "@statewalker/core.sdk";
 import { levelCovers } from "@statewalker/core.sdk/access";
 import { DIALOGS_VIEW_PREFIX } from "@statewalker/system.workbench/api";
-import type { ClientStub } from "@statewalker/webrun-views";
+import type { ClientStub, RunOutcome } from "@statewalker/webrun-views";
 import { useCallback, useSyncExternalStore } from "react";
 
 export interface PageMember {
@@ -39,3 +39,28 @@ export const useAllowed = <T extends { access?: CommandAccess }>(
   client: ClientStub,
   items: readonly T[] | undefined,
 ): T[] => allowed(items, useLevel(client));
+
+const refused = new Set<() => void>();
+/** Hears that the runtime refused what the person just asked for, since they only read. */
+export function onRefused(listener: () => void): () => void {
+  refused.add(listener);
+  return () => refused.delete(listener);
+}
+
+/** What the page's views tell the runtime by themselves, as they are drawn or come to the front. */
+const TOLD = new Set(["activate", "scroll", "own", "check", "fill"]);
+
+/** An action a member only reading may not run is answered with a refusal, which the views leave to
+ * the page: it tells the person (`onRefused`), when a click or a key of theirs asked for it. */
+export function tellRefused(action: string, answer: Promise<RunOutcome>): Promise<RunOutcome> {
+  const event = globalThis.window?.event;
+  if (!event?.isTrusted || TOLD.has(action)) return answer;
+  void answer.then(
+    (outcome) => {
+      if ("refusal" in outcome && outcome.refusal === "not-writable")
+        for (const tell of refused) tell();
+    },
+    () => undefined,
+  );
+  return answer;
+}

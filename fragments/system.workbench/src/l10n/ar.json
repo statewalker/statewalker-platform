@@ -251,5 +251,7 @@
   "page.tools.rename": "إعادة تسمية الرمز…",
   "page.tools.format": "تنسيق المستند",
   "page.tools.breakpoint": "تبديل نقطة التوقف",
-  "page.tools.position": "السطر {line}، العمود {column}"
+  "page.tools.position": "السطر {line}، العمود {column}",
+  "page.reading.refused": "يمكنك القراءة فقط هنا. اطلب من المالك السماح لك بالتغيير.",
+  "page.reading.file": "يمكنك قراءة هذا الملف. لتغييره، اطلب من المالك السماح لك بالتحرير."
 }

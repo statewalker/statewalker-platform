@@ -17,6 +17,7 @@ import {
 import { connectionViewOf } from "@statewalker/core.sdk/views";
 import filesRuntime from "@statewalker/system.files";
 import {
+  CopyPath,
   CopyTo,
   Delete,
   FileInfoChanged,
@@ -421,4 +422,64 @@ test("two file panes, in which each connection has its own folders and selection
   expect(tab.model(left).folder).toBe("resource://notes/docs");
   await run(Rename, { uri: "resource://notes/docs", name: "papers" });
   await tab.until(() => tab.model(left).folder === "resource://notes/papers");
+}, 60_000);
+
+test("each member has their own explorer: what one selects or opens is not the other's", async () => {
+  const { app, run, tab } = await explorerRuntime();
+  await app.call("share", "bob", "write");
+  const bobs = new Subscriber("bob-tab", await app.connect("bob"));
+  const [mine, his] = [await run(ShowExplorer), await app.runAs("bob", ShowExplorer)] as Json[];
+  expect([mine?.surfaceId, his?.surfaceId]).toEqual(["explorer", "explorer:bob"]);
+  await tab.until(() => tab.model("explorer")?.rows);
+  await bobs.until(() => bobs.model("explorer:bob")?.rows);
+  expect(bobs.surfaces()).not.toContain("explorer");
+  expect(tab.surfaces()).not.toContain("explorer:bob");
+
+  const [plan, todo] = ["plan.md", "todo.txt"].map((n) => `resource://notes/docs/${n}`);
+  await run(Reveal, { uri: plan });
+  await app.runAs("bob", Reveal, { uri: todo });
+  await bobs.act("explorer:bob", "click", { uri: "resource://notes/docs", kind: "directory" });
+  await bobs.until(() => !names(bobs.model("explorer:bob").rows).includes("todo.txt"));
+  await tab.until(() => tab.model("explorer").selection?.[0] === plan);
+  expect(names(tab.model("explorer").rows)).toContain("todo.txt");
+  // the files commands act on the caller's own selection
+  await app.runAs("bob", Reveal, { uri: todo });
+  expect(await run(CopyPath)).toEqual({ uri: plan });
+  expect(await app.runAs("bob", CopyPath)).toEqual({ uri: todo });
+  // File Properties shows each their own; a deleted file leaves both
+  const [props, his2] = [await run(Properties), await app.runAs("bob", Properties)] as Json[];
+  await tab.until(() => tab.model(props?.surfaceId)?.uri === plan);
+  await bobs.until(() => bobs.model(his2?.surfaceId)?.uri === todo);
+  await run(Delete, { uri: todo, confirm: false });
+  await bobs.until(() => !bobs.model("explorer:bob").selection?.length);
+  expect(tab.model("explorer").selection).toEqual([plan]);
+}, 60_000);
+
+test("a member who only reads opens folders and files, and is told what they may not do", async () => {
+  const { app } = await explorerRuntime();
+  await app.call("share", "carol", "read");
+  const carols = new Subscriber("carol-tab", await app.connect("carol"));
+  const { surfaceId } = (await app.runAs("carol", ShowExplorer)) as Json;
+  const rows = () => names(carols.model(surfaceId)?.rows);
+  await carols.until(() => rows().includes("docs"));
+  const act = (name: string, context: object) => carols.act(surfaceId, name, context);
+  await act("click", { uri: "resource://notes/docs", kind: "directory" });
+  await carols.until(() => rows().includes("plan.md"));
+  await act("scroll", { start: 0, count: 20 });
+  await act("click", { uri: "resource://notes/docs/plan.md", kind: "file" });
+  await carols.until(() => carols.model("editor:resource://notes/docs/plan.md")?.text);
+  const { surfaceId: panel } = (await app.runAs("carol", NewPanel)) as Json;
+  await carols.until(() => names(carols.model(panel)?.rows).length);
+  await carols.act(panel, "open", { uri: "resource://notes/docs", kind: "directory" });
+  await carols.until(() => names(carols.model(panel).rows).includes("todo.txt"));
+
+  await act("run", { command: Delete.id, uri: "resource://notes/docs/plan.md" });
+  const told = () =>
+    carols
+      .surfaces()
+      .flatMap((id) => carols.model(id)?.notifications ?? [])
+      .map((n: Json) => n.message);
+  await carols.until(() => told().length > 0);
+  expect(told().join()).toMatch(/may not run/);
+  await expect(app.runAs("carol", Delete, { uri: "resource://notes/docs" })).rejects.toThrow();
 }, 60_000);

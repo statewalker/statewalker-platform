@@ -260,3 +260,30 @@ test("walking through the page with Tab changes no text; Tab indents once the pe
   expect(tab()).toBe(true);
   editor.dispose();
 });
+
+test("for one who only reads: nothing to save or change, the rest of its tools there", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  let tools: readonly EditorTool[] = [];
+  const editor = createCodeEditor(
+    parent,
+    "one",
+    languageOf("a.txt"),
+    { onChange: vi.fn(), onSave: vi.fn() },
+    {
+      readOnly: true,
+      tools: (given) => {
+        tools = given;
+      },
+      more: [{ id: "bold", label: "Bold", run: vi.fn() }],
+    },
+  );
+  expect(editor.view.state.readOnly).toBe(true);
+  const ids = tools.map((tool) => tool.id);
+  for (const id of ["save", "undo", "redo", "bold"]) expect(ids).not.toContain(id);
+  expect(ids).toContain("find");
+  // others' changes still come
+  editor.setText("one two");
+  expect(editor.view.state.doc.toString()).toBe("one two");
+  editor.dispose();
+});
