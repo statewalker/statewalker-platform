@@ -68,15 +68,23 @@ export function decodeMove(body: Uint8Array): Sent {
 const MAX_MOVE = 512 * 1024 * 1024;
 
 /** The move in a request or a response, up to the most a move may carry. */
-export async function readMove({ body }: { body: ReadableStream | null }): Promise<Sent> {
+export const readMove = async (from: { body: ReadableStream | null }): Promise<Sent> =>
+  decodeMove(await readUpTo(from, MAX_MOVE, "The application is too large to move"));
+
+/** A body of at most `max` bytes; `why` it is refused otherwise. */
+export async function readUpTo(
+  { body }: { body: ReadableStream | null },
+  max: number,
+  why: string,
+): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   const reader = body?.getReader();
   for (let next = await reader?.read(); next && !next.done; next = await reader?.read()) {
     size += next.value.byteLength;
-    if (size > MAX_MOVE) {
+    if (size > max) {
       await reader?.cancel();
-      throw new MoveRefused(413, "The application is too large to move");
+      throw new MoveRefused(413, why);
     }
     chunks.push(next.value);
   }
@@ -86,5 +94,5 @@ export async function readMove({ body }: { body: ReadableStream | null }): Promi
     out.set(chunk, at);
     at += chunk.byteLength;
   }
-  return decodeMove(out);
+  return out;
 }

@@ -693,3 +693,22 @@ test("an application that can't go on after a failed send is put right later", a
   await vi.waitFor(async () => expect(await lives(server)).toBe(true));
   expect(await log.get(ID)).toBeUndefined();
 });
+
+test("a request whose body never ends holds up no other step", async () => {
+  const [tab, server] = [host(), host()];
+  await create(server);
+  const ends = await between(tab, server);
+  const hold = (token: string) =>
+    server.fetch(
+      new Request(`${THERE}/moves/${encodeURIComponent(ID)}/x/send`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: new ReadableStream(),
+        duplex: "half",
+      } as RequestInit),
+    );
+  void hold(ends.theirToken);
+  // a stranger's is refused unread
+  expect((await hold(await server.login("bob"))).status).toBe(403);
+  expect(await ends.take(ends.request)).toMatchObject({ ok: true });
+});

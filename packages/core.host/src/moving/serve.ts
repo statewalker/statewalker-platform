@@ -19,7 +19,7 @@ import {
   stepOf,
 } from "./host.js";
 import { cancelHere, movedBefore, stopAll } from "./stop.js";
-import { encodeMove, readMove, type Sent } from "./wire.js";
+import { encodeMove, readMove, readUpTo, type Sent } from "./wire.js";
 
 /** How long an application that was sent waits for its hand-over, before it goes on here. */
 const CLAIM_MS = 120_000;
@@ -35,6 +35,16 @@ const gone = ({ before: _, ...note }: MoveNote): MoveNote => ({
 
 /** Of an application that never moved. */
 const NONE: Partial<MoveNote> = {};
+
+/** What `send` brings: the name of the place that asks. */
+async function placeIn(request: Request): Promise<unknown> {
+  const text = new TextDecoder().decode(await readUpTo(request, 10_000, "Too much to ask"));
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new MoveRefused(400, "Not the place it goes to");
+  }
+}
 
 /** An application with nothing in it, to ask whether its address may be taken. */
 const nothingAt = (id: string): RuntimeParts => ({
@@ -164,8 +174,13 @@ export function arrivals(
     (claim as { unref?(): void }).unref?.();
   };
 
-  /** `body`: what `receive` read before its turn, however long that took. */
-  type Does = (request: Request, runtime: string, moveId: string, body?: Sent) => Promise<unknown>;
+  /** `body`: what the step brought, read before its turn, however long that took. */
+  type Does = (
+    request: Request,
+    runtime: string,
+    moveId: string,
+    body?: unknown,
+  ) => Promise<unknown>;
   const steps: Record<Step, Does> = {
     async receive(request, runtime, moveId, body) {
       const { parts, moved } = body as Sent;
@@ -204,8 +219,8 @@ export function arrivals(
         await host.moves.cancel(moveId);
     },
 
-    async send(request, runtime, moveId) {
-      const { to } = (await request.json()) as { to?: unknown };
+    async send(request, runtime, moveId, body) {
+      const { to } = (body ?? {}) as { to?: unknown };
       // only who may hear what the application is made of, its owners
       const parts = () => partsOf(asCaller(request), runtime);
       const { owner } = await parts();
@@ -274,10 +289,13 @@ export function arrivals(
       if (!at) return undefined;
       try {
         const { step, runtime, moveId } = at;
-        let body: Sent | undefined;
+        let body: unknown;
         if (step === "receive") {
           await mayBring(request, runtime); // before its body is read
           body = await readMove(request);
+        } else if (step === "send") {
+          await mover(request, runtime);
+          body = await placeIn(request);
         }
         const value = await inTurn(runtime, () => steps[step](request, runtime, moveId, body));
         return value instanceof Response ? value : Response.json({ value: value ?? null });

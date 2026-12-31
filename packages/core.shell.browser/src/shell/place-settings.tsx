@@ -113,8 +113,8 @@ export interface Keeping {
   isProtected(): Promise<boolean>;
 }
 const thisPage: Keeping = {
-  kept: offline.kept,
-  whenKept: offline.whenKept,
+  kept: () => offline.kept(),
+  whenKept: () => offline.whenKept(),
   isProtected: async () => (await navigator.storage?.persisted?.().catch(() => false)) ?? false,
 };
 
