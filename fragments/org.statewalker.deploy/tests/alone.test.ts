@@ -4,7 +4,7 @@ import { testHost } from "@statewalker/core.host.node/testing";
 import * as scriptsApi from "@statewalker/fragment.scripts/api";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
-import { LIVE, start, startAlone } from "./app.js";
+import { LIVE, SITE, start, startAlone } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 
@@ -19,6 +19,9 @@ inWorkerd("an exported deployment runs in an application without builders or git
     "index.md": "# One",
   });
   await on.deploy({});
+  await scripts.setSchedule({ project: SITE, file: "main.ts", every: "1 hour" });
+  await on.deploy({});
+  await scripts.setSchedule({ project: LIVE, file: "main.ts", on: false });
   await scripts.runScript({ project: LIVE, file: "main.ts" });
   const bundle = JSON.parse(JSON.stringify(await app.call("exportRuntime", { data: true })));
   const alone = await startAlone();
@@ -42,7 +45,7 @@ inWorkerd("an exported deployment runs in an application without builders or git
     return value;
   };
   expect(await there(`${ID}/list`)).toMatchObject({
-    deployments: [{ uri: LIVE, release: "1", releases: [{ id: "1" }] }],
+    deployments: [{ uri: LIVE, release: "2", releases: [{ id: "2" }] }],
   });
   expect(await there("system.files/read", { uri: `${LIVE}/build/index.html` })).toMatchObject({
     text: expect.stringMatching(/>One</),
@@ -50,6 +53,10 @@ inWorkerd("an exported deployment runs in an application without builders or git
   await expect
     .poll(async () => (await there(`${scriptsApi.ID}/list`, { project: LIVE })).version)
     .toBeTruthy();
+  // paused before the export: nothing turns it on
+  expect(await there(`${scriptsApi.ID}/list`, { project: LIVE })).toMatchObject({
+    schedules: [{ file: "main.ts", on: false }],
+  });
   expect(await there(`${scriptsApi.ID}/run`, { project: LIVE, file: "main.ts" })).toMatchObject({
     state: "ok",
     answer: "2",

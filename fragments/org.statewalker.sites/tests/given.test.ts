@@ -36,7 +36,7 @@ test("a text's own marks stay few: no link, no HTML, no cell of code", () => {
   );
   expect(evil).not.toMatch(/^\s*```/m);
   expect(evil).toContain("\\<script\\>");
-  expect(evil).toContain("\\${y}");
+  expect(evil).toContain("$&#123;y}");
   expect(evil).toContain("!\\[z\\](");
   expect(evil).not.toMatch(/^ {4}/m);
   expect(numbersNamed("a [1], b [2, 3]. c[4]")).toEqual([1, 2, 3, 4]);

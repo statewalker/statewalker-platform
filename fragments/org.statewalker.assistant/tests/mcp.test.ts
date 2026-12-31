@@ -65,6 +65,13 @@ const AddNote = commandToken(`${NB}/add`, {
   }),
   output: s.json<{ items: string[] }>({ type: "object" }),
 });
+/** A write whose approval shows what it would change. */
+const Rename = commandToken(`${NB}/rename`, {
+  title: "Rename",
+  expose: ["agent", "mcp"],
+  input: s.json<{ to: string }>({ type: "object", properties: { to: { type: "string" } } }),
+  output: s.json<{ to: string }>({ type: "object" }),
+});
 /** What goes on by itself afterwards: never unasked. */
 const Repeat = commandToken(`${NB}/repeat`, {
   title: "Repeat",
@@ -72,13 +79,6 @@ const Repeat = commandToken(`${NB}/repeat`, {
   expose: ["agent", "mcp"],
   input: s.json<Record<string, never>>({ type: "object", additionalProperties: false }),
   output: s.json<{ items: string[] }>({ type: "object" }),
-});
-/** A write whose approval shows what it would change. */
-const Rename = commandToken(`${NB}/rename`, {
-  title: "Rename",
-  expose: ["agent", "mcp"],
-  input: s.json<{ to: string }>({ type: "object", properties: { to: { type: "string" } } }),
-  output: s.json<{ to: string }>({ type: "object" }),
 });
 /** The notebook's stored state: its items. */
 const notesState = { items: s.array(s.string(), { default: [] }) };
@@ -105,7 +105,6 @@ const notebook = defineFragment({
   contributes: [
     adapter(Notebook, forward("list", "add")),
     command(ListNotes, async (ctx) => ({ items: await ctx.get(Notebook).list() })),
-    command(Repeat, async (ctx) => ({ items: await ctx.get(Notebook).add("again") })),
     command(Rename, async (_, { to }) => ({ to })),
     provide(CallPreview, {
       level: "workspace",
@@ -117,6 +116,7 @@ const notebook = defineFragment({
         },
       }),
     }),
+    command(Repeat, async (ctx) => ({ items: await ctx.get(Notebook).add("again") })),
     command(AddNote, async (ctx, { text }) => ({ items: await ctx.get(Notebook).add(text) })),
   ],
 });

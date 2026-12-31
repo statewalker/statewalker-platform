@@ -15,6 +15,7 @@ export default fragmentConfig(import.meta.url, {
     "tests/sources.test.ts",
     "tests/versions.test.ts",
     "tests/views.test.ts",
+    "tests/told.test.ts",
     "tests/waiting.test.ts",
   ],
   testTimeout: 60_000,

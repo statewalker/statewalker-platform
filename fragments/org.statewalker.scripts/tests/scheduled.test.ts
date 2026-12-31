@@ -203,6 +203,41 @@ inWorkerd(
   },
 );
 
+inWorkerd("a manifest damaged for a while turns no schedule off", async () => {
+  const { app, on, write, pass, ring, runs, ended, schedule } = await scheduled({ "a.ts": TOLD });
+  await on.setSchedule({ file: "a.ts", every: "15 minutes" });
+  const uri = `${SITE}/.project/manifest.json`;
+  const { text } = (await app.run(ReadFile, { uri })) as { text: string };
+  await write(".project/manifest.json", text.replace(/}\s*$/, ",}"));
+  pass(15 * MINUTE);
+  await ring();
+  await write(".project/manifest.json", text);
+  await ended();
+  expect(await runs()).toHaveLength(1);
+  expect(await schedule()).toMatchObject({ on: true });
+  // no project of scripts any more
+  await write(".project/manifest.json", JSON.stringify({ ...JSON.parse(text), natures: [] }));
+  await ring();
+  await write(".project/manifest.json", text);
+  await until(async () => (await schedule())?.on === false);
+});
+
+inWorkerd("times changed in the manifest, by an agent say, wait for a person", async () => {
+  const { app, on, write, runs, pass, ring, schedule } = await scheduled({ "a.ts": TOLD });
+  await on.setSchedule({ file: "a.ts", every: "1 day" });
+  const { text } = (await app.run(ReadFile, { uri: `${SITE}/.project/manifest.json` })) as {
+    text: string;
+  };
+  expect(text).toContain("1 day");
+  await write(".project/manifest.json", text.replace("1 day", "1 minute"));
+  await until(async () => (await schedule())?.every === "1 minute");
+  expect(await schedule()).toMatchObject({ on: false });
+  pass(2 * MINUTE);
+  await ring();
+  expect(await runs()).toHaveLength(0);
+  expect(await on.setSchedule({ file: "a.ts" })).toMatchObject({ on: true, every: "1 minute" });
+});
+
 inWorkerd("the least time between two scheduled runs is a setting", async () => {
   const { app, on, pass, ring, ended, schedule, now } = await scheduled({ "a.ts": TOLD });
   await app.run(SetSetting, { key: `${ID}/minutes`, value: "15", scope: "workspace" });

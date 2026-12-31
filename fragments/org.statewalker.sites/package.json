@@ -43,6 +43,12 @@
       "import": "./dist/server.js",
       "default": "./dist/server.js"
     },
+    "./checked": {
+      "source": "./src/checked.ts",
+      "types": "./dist/checked.d.ts",
+      "import": "./dist/checked.js",
+      "default": "./dist/checked.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",

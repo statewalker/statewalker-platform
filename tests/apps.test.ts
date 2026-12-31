@@ -116,6 +116,9 @@ describe("every application is a folder of configuration, hosts and tests", () =
       // a test's own host, that takes installs when the application's does not
       // (statewalker-root#1102)
       /^tests\/installs\/(catalog\.ts|wrangler\.jsonc|\.gitignore|src\/hosts\/entry-[a-z]+\.ts)$/,
+      // the questions its answers are measured by, and the files they are about
+      // (statewalker-root#1188)
+      /^tests\/questions\/([a-z]+\.ts|files\/.+)$/,
       // its views' screenshots (statewalker-platform#338: `node scripts/run.ts screenshots`)
       /^tests\/screenshots\/[a-z0-9-]+\.png$/,
     ];

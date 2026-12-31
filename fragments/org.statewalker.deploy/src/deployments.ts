@@ -141,6 +141,7 @@ export const nameFor = (project: string) =>
 
 type Refused =
   | { refused: "not-built" | "nothing" | "uncommitted" }
+  | { refused: "hidden"; uri: string }
   | { refused: "taken"; by: string };
 
 /** Makes a release of `project` and puts it in use. */
@@ -159,6 +160,9 @@ export async function deploy(
     const { project: from } = await infoOf(workspace, had.mount);
     if (from !== project.uri) return { refused: "taken", by: from };
   }
+  const uri = `resource://deployed/${name}`;
+  // whoever sees the deployment reads the release
+  if (workspace.require(Access).hides?.(project.uri, uri)) return { refused: "hidden", uri };
   const before = await commitOf(ctx, project.uri);
   if (stable && !before) return { refused: "uncommitted" };
   if (workspace.registry.command(Build.id)) {
@@ -174,13 +178,13 @@ export async function deploy(
   const scripts = await releasesOf(workspace)?.take(project.uri);
   let release: Release;
   try {
-    const { pages, ...size } = await fill(ctx, its, files);
+    const { pages, ...size } = await fill(ctx, its, files, uri);
     if (!pages && !scripts) return { refused: "nothing" };
     const manifest = await manifestOf(ctx, name, its.manifest);
     await files.write(MANIFEST, [new TextEncoder().encode(JSON.stringify(manifest, null, 2))]);
-    // changed while it was copied: it is no commit's
+    // changed while it was copied, or an earlier version of the scripts in use: it is no commit's
     const after = before && (await commitOf(ctx, project.uri));
-    const commit = after === before ? before : undefined;
+    const commit = after === before && scripts?.newest !== false ? before : undefined;
     if (stable && !commit) return { refused: "uncommitted" };
     const by = whose(ctx);
     release = { id, at: Date.now(), ...(by && { by }), ...(commit && { commit }), stable, ...size };
@@ -217,8 +221,9 @@ async function use(ctx: Ctx, { name }: Mount, release: string): Promise<Mount> {
   const mount = workspace.mount(name);
   const project = await workspace.requireFor(Projects, undefined).of(mount.root);
   moved(workspace, mount, outputFolder(project ?? {}));
-  const scripts = await instance.scripts(release);
-  if (scripts) await releasesOf(workspace)?.put(mount.root, scripts, whose(ctx) || undefined);
+  // with none, those of the release before end
+  const scripts = (await instance.scripts(release)) ?? undefined;
+  await releasesOf(workspace)?.put(mount.root, scripts, whose(ctx) || undefined);
   const { releases } = await instance.read();
   const past = releases.filter((r) => !r.stable && r.id !== release).slice(KEPT_RELEASES);
   if (past.length) await instance.drop(past.map((r) => r.id));
@@ -307,14 +312,15 @@ export async function imported(workspace: Workspace, deployment: string): Promis
   await restore(workspace);
 }
 
-/** The scripts of the releases in use that an import, or a crash, left without: put in again. */
+/** The scripts of the releases in use that an import, or a crash, left without: put in again. What a
+ * person paused is not known here, so no schedule is turned on. */
 export async function restore(workspace: Workspace): Promise<void> {
   const releases = releasesOf(workspace);
   if (!releases) return;
   for (const { mount, spec } of deployed(workspace)) {
     const scripts = await instancesIn(workspace).of(spec.deployment).scripts(spec.release);
-    if (scripts && (await releases.kept(mount.root)).version !== scripts.version.id)
-      await releases.put(mount.root, scripts);
+    if ((await releases.kept(mount.root)).version !== scripts?.version.id)
+      await releases.put(mount.root, scripts ? { ...scripts, scheduled: undefined } : undefined);
   }
 }
 

@@ -68,6 +68,10 @@ export interface MadeProblem {
   line?: number;
 }
 
+/** Why a script's data is not used: `other`, first by name, makes it too. */
+export const usedFirst = (other: string, made: string): string =>
+  `${other} makes ${made} too: that one is used`;
+
 /** The scripts whose data file another one makes, or is a file of the project: the first by name
  * makes it, and a file of the project goes before both. */
 export async function clashes(
@@ -80,7 +84,7 @@ export async function clashes(
     const made = madeBy(path);
     if (!made) continue;
     const other = by.get(made);
-    if (other) found.push({ path, message: `${other} makes ${made} too: that one is used` });
+    if (other) found.push({ path, message: usedFirst(other, made) });
     else by.set(made, path);
     if (await exists(made))
       found.push({

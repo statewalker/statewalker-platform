@@ -4,14 +4,17 @@
 // project writable, and what they read is only what they see.
 
 import {
+  type ArgsOf,
   type CommandFailure,
   type CommandScope,
   type Ctx,
   childUri,
   command,
   fail,
+  provide,
 } from "@statewalker/core.sdk";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { AllowedCalls } from "@statewalker/fragment.assistant/api";
+import { CallPreview, Workbench } from "@statewalker/system.workbench/api";
 import { readText } from "@statewalker/webrun-files";
 import {
   AbortMerge,
@@ -32,6 +35,7 @@ import {
   Restore,
   ShowHistory,
   Stage,
+  type StatusEntry,
   Switch,
   Unstage,
 } from "./api.js";
@@ -65,6 +69,37 @@ function authorOf(scope: CommandScope, author?: string, email?: string) {
   const name = String(author || user || "runtime");
   return { name, email: String(email || `${name}@users.noreply.statewalker`) };
 }
+
+/** For what tells the history: open to agents, though the fragment hides `.git` from them. */
+const OPEN = { open: true };
+
+/** Whether this very commit was allowed to the caller's agent (a commit added, not one replaced). */
+const allowed = (scope: Ctx, args: { amend?: boolean }) =>
+  !args.amend &&
+  scope.workspace.registry.has(AllowedCalls.id) &&
+  scope.workspace.require(AllowedCalls).take(Commit.id, args, whose(scope));
+
+/** The entries of a status that a commit records: what is staged, and the changes at `paths` (all
+ * without them). Of a path that may be a pattern, every change is told. */
+const recorded = (
+  entries: readonly StatusEntry[],
+  { paths, staged }: { paths?: readonly string[]; staged?: boolean },
+) => {
+  const named = strings(paths).map((p) => clean(p).replace(/\/+$/, ""));
+  if (!named.length) return staged ? entries.filter((e) => e.staged) : entries;
+  if (named.some((p) => !p || /[*?[\\:]|(^|\/)\.{1,2}(\/|$)|\/\//.test(p))) return entries;
+  // (a new folder is one entry, "docs/")
+  return entries.filter(
+    ({ path, staged: ready }) =>
+      ready ||
+      named.some(
+        (p) =>
+          path === p ||
+          path.startsWith(`${p}/`) ||
+          (path.endsWith("/") && `${p}/`.startsWith(path)),
+      ),
+  );
+};
 
 const IGNORE_FILE = ".gitignore";
 
@@ -145,34 +180,87 @@ export const commands = () => [
   }),
   // without what the caller may not see
   command(GetStatus, async (scope, { project }) =>
-    withRepo(scope, project, "read", async (repo) => {
-      const status = await repo.run("status", {});
-      const told = await Promise.all(status.entries.map((e) => repo.tells(e.path)));
-      const entries = status.entries.filter((_, i) => told[i]);
-      return { ...status, clean: entries.length === 0, entries };
-    }),
-  ),
-  command(Diff, async (scope, { project, path, staged }) =>
-    withRepo(scope, project, "read", async (repo) => {
-      const { text } = await repo.run("diff", {
-        ...(path ? { path: clean(path) } : {}),
-        staged: !!staged,
-      });
-      return { text: visibleDiff(text, repo.visible) };
-    }),
-  ),
-  // a message of some text: the input's schema says so
-  command(Commit, async (scope, { project, message, paths, staged, amend, author, email }) =>
-    withRepo(scope, project, "tree", (repo) =>
-      repo.run("commit", {
-        message: message.trim(),
-        paths: strings(paths).map(clean),
-        staged: !!staged && !paths?.length,
-        amend: !!amend,
-        ...authorOf(scope, author, email),
-      }),
+    withRepo(
+      scope,
+      project,
+      "read",
+      async (repo) => {
+        const status = await repo.run("status", {});
+        const told = await Promise.all(status.entries.map((e) => repo.tells(e.path)));
+        const entries = status.entries.filter((_, i) => told[i]);
+        return { ...status, clean: entries.length === 0, entries };
+      },
+      OPEN,
     ),
   ),
+  command(Diff, async (scope, { project, path, staged }) =>
+    withRepo(
+      scope,
+      project,
+      "read",
+      async (repo) => {
+        const { text } = await repo.run("diff", {
+          ...(path ? { path: clean(path) } : {}),
+          staged: !!staged,
+        });
+        return { text: visibleDiff(text, repo.visible) };
+      },
+      OPEN,
+    ),
+  ),
+  // a message of some text: the input's schema says so
+  command(Commit, async (scope, args) => {
+    const { project, message, paths, staged, amend, author, email } = args;
+    return withRepo(
+      scope,
+      project,
+      "tree",
+      (repo) =>
+        repo.run("commit", {
+          message: message.trim(),
+          paths: strings(paths).map(clean),
+          staged: !!staged && !paths?.length,
+          amend: !!amend,
+          ...authorOf(scope, author, email),
+        }),
+      { open: allowed(scope, args) },
+    );
+  }),
+  // what an agent's person is asked to allow: the message, and every file it records
+  provide(CallPreview, {
+    level: "workspace",
+    create: (workspace) => ({
+      command: Commit.id,
+      async changes(args, { caller }) {
+        const { project, message, amend, author, email, ...which } = args as ArgsOf<typeof Commit>;
+        const { entries, merging, unseen } = await withRepo(
+          { workspace, caller },
+          project,
+          "read",
+          async (repo) => {
+            const status = await repo.run("status", {});
+            const all = recorded(status.entries, which);
+            const told = await Promise.all(all.map((e) => repo.tells(e.path)));
+            const entries = all.filter((_, i) => told[i]);
+            return { entries, merging: status.merging, unseen: all.length - entries.length };
+          },
+          OPEN,
+        );
+        const by = [author, email && `<${email}>`].filter(Boolean).join(" ");
+        return [
+          `${amend ? "Replaces the last commit" : "A commit"} in ${project}`,
+          ...(merging ? [`It ends the merge of ${merging}`] : []),
+          ...(by ? [`Author: ${by}`] : []),
+          "",
+          message.trim(),
+          "",
+          ...entries.map((e) => `${e.unstaged ?? e.staged ?? "?"} ${e.path}`),
+          ...(unseen ? [`and ${unseen} more, hidden from the agent`] : []),
+          ...(entries.length || unseen ? [] : ["No file is changed."]),
+        ].join("\n");
+      },
+    }),
+  }),
   command(Stage, async (scope, { project, paths }) =>
     withRepo(scope, project, "tree", (repo) =>
       repo.run("stage", { paths: strings(paths).map(clean) }),
@@ -214,15 +302,21 @@ export const commands = () => [
   }),
   // without the files the caller may not see
   command(ListCommitFiles, async (scope, { project, id }) =>
-    withRepo(scope, project, "read", async (repo) => {
-      const { files, parent } = await repo.run("commitFiles", { id });
-      return {
-        files: files
-          .filter((f) => repo.visible(f.path))
-          .map(({ from, ...f }) => (from && repo.visible(from) ? { ...f, from } : f)),
-        ...(parent ? { parent } : {}),
-      };
-    }),
+    withRepo(
+      scope,
+      project,
+      "read",
+      async (repo) => {
+        const { files, parent } = await repo.run("commitFiles", { id });
+        return {
+          files: files
+            .filter((f) => repo.visible(f.path))
+            .map(({ from, ...f }) => (from && repo.visible(from) ? { ...f, from } : f)),
+          ...(parent ? { parent } : {}),
+        };
+      },
+      OPEN,
+    ),
   ),
   command(Ignore, async (scope, { project, paths }) => {
     const at = projectOf(scope, project);
@@ -234,12 +328,17 @@ export const commands = () => [
     return { lines };
   }),
   command(Log, async (scope, { project, max, path, incoming }) =>
-    withRepo(scope, project, "read", (repo) =>
-      repo.run("log", { max, ...(path ? { path: clean(path) } : {}), incoming: !!incoming }),
+    withRepo(
+      scope,
+      project,
+      "read",
+      (repo) =>
+        repo.run("log", { max, ...(path ? { path: clean(path) } : {}), incoming: !!incoming }),
+      OPEN,
     ),
   ),
   command(ListBranches, async (scope, { project }) =>
-    withRepo(scope, project, "read", (repo) => repo.run("branches", {})),
+    withRepo(scope, project, "read", (repo) => repo.run("branches", {}), OPEN),
   ),
   command(CreateBranch, async (scope, { project, name, from }) =>
     withRepo(scope, project, "write", (repo) =>

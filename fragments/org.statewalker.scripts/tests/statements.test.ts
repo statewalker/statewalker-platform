@@ -46,6 +46,16 @@ test.each([
   expect(() => checked(sql)).toThrow(/not for a script/);
 });
 
+test.each([
+  ["with recursive c(x) as (select 1 union all select x + 1 from c) select x from c", true],
+  // the word may be left out
+  ['with "c" (x) as not materialized (select 1 union all select x + 1 from C) select 1', true],
+  ["with a as (select 1), b as (select * from a) select * from b, a", false],
+  ["select count(*) as n from (select 1)", false],
+])("%s: recursive, %s", (sql, is) => {
+  expect(checked(sql).recursive).toBe(is);
+});
+
 test("a quote that is not closed is told", () => {
   expect(() => checked("select 'a")).toThrow(/not closed/);
 });

@@ -30,7 +30,7 @@ import {
   ScriptsChanged,
   ShowScripts,
 } from "./api.js";
-import { scriptProjects } from "./commands.js";
+import { hasScripts, scriptProjects } from "./commands.js";
 import type { ScriptGrant } from "./grant.js";
 import type { PlatformAsk } from "./harness.js";
 import { answering, answeringVisitor } from "./page.js";
@@ -57,10 +57,14 @@ export async function limits(ctx: Ctx): Promise<Limits> {
   return { seconds, lines, days, minutes };
 }
 
-/** What the project at `uri` has now; no schedule when it is gone, or is no project of scripts. */
+/** What the project at `uri` has now; no schedule when it is gone, or is no project of scripts.
+ * Rejects where that can't be told now: its storage does not answer, or its manifest is damaged. */
 async function now(ctx: Ctx, uri: string): Promise<Followed> {
-  const project = (await scriptProjects(ctx)).find((p) => p.uri === uri);
-  const own = project && (await ctx.workspace.requireFor(Projects, undefined).of(uri));
+  const { workspace } = ctx;
+  const there = workspace.mounts().some(({ root }) => uri === root || uri.startsWith(`${root}/`));
+  const project = there ? await workspace.requireFor(Projects, undefined).of(uri) : undefined;
+  if (project?.damaged) throw new Error(`The manifest of ${uri} is damaged`);
+  const own = project?.uri === uri && hasScripts(project) ? project : undefined;
   return { triggers: schedulesOf(own?.manifest), limits: await limits(ctx) };
 }
 
@@ -151,9 +155,17 @@ async function tellOwner(ctx: Ctx, project: string, waiting: boolean) {
   untold.set(workspace, waits);
   if (waiting) waits.add(project);
   else waits.delete(project);
+  // only the runtime's owner has the vault, not another administrator; a team owns it by its members
+  const owner = workspace.registry.has(Members.id)
+    ? workspace
+        .require(Members)
+        .list()
+        .find((m) => m.owner)?.name
+    : undefined;
   const owners = (workspace.require(Views).members?.() ?? []).filter(({ user }) => {
     try {
-      return runtime.member(user).level === "admin";
+      const { level, teams = [] } = runtime.member(user);
+      return owner === undefined ? level === "admin" : [user, ...teams].includes(owner);
     } catch {
       return false;
     }

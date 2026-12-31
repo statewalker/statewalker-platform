@@ -254,14 +254,26 @@ async function pageAndScript(page: Page) {
     throw new Error(`the site and its script: ${JSON.stringify(ran)}`);
   const panel = page.locator('[data-panel^="preview-"]');
   const frame = panel.frameLocator("iframe:visible");
-  await toGuests(frame);
-  await frame.getByPlaceholder("Your name").fill("Alice");
-  await frame.getByRole("button", { name: "Sign" }).click();
   const heading = (text: string) => frame.getByRole("heading", { name: text, exact: true });
-  await heading("Guests").waitFor();
   const rows = () =>
-    heading("Guests").evaluate(() => fetch("/api/guests").then((r) => r.text())) as Promise<string>;
-  if ((await rows()) !== '[{"name":"Alice"}]') throw new Error(`the script said ${await rows()}`);
+    frame
+      .locator("html")
+      .evaluate(() => fetch("/api/guests").then((r) => r.text())) as Promise<string>;
+  // the build that just ended loads the page again where it was: over a link that is followed at
+  // that moment, or a form that is being filled
+  const signed = Date.now() + 60_000;
+  while (!(await rows().catch(() => "")).includes("Alice"))
+    try {
+      await toGuests(frame);
+      await frame.getByPlaceholder("Your name").fill("Alice", { timeout: 5000 });
+      await frame.getByRole("button", { name: "Sign" }).click({ timeout: 5000 });
+      await heading("Guests").waitFor({ timeout: 5000 });
+    } catch (e) {
+      if (Date.now() > signed) throw e;
+    }
+  // once, or once more for a try whose answer the page did not see
+  const all = await rows();
+  if (!/^\[(,?\{"name":"Alice"\})+\]$/.test(all)) throw new Error(`the script said ${all}`);
   console.log(
     "   a form of its page posts to the project's script, and a cell's fetch gets the row",
   );
@@ -269,11 +281,18 @@ async function pageAndScript(page: Page) {
     "server/guests.ts",
     (GUESTS["server/guests.ts"] ?? "").replace("select name", "select upper(name) as name"),
   );
-  const data = () =>
-    heading("Guests").evaluate(async () => {
-      const answer = await fetch("/data/now.json");
-      return `${answer.headers.get("x-data")} ${await answer.text()}`;
-    });
+  // the save loads the page again, maybe while it is asked
+  const data = async (left = 5): Promise<string> => {
+    try {
+      return await frame.locator("html").evaluate(async () => {
+        const answer = await fetch("/data/now.json");
+        return `${answer.headers.get("x-data")} ${await answer.text()}`;
+      });
+    } catch (e) {
+      if (!left) throw e;
+      return data(left - 1);
+    }
+  };
   if ((await data()) !== 'ok {"city":"Paris","high":12}')
     throw new Error(`the data file: ${await data()}`);
   if (await run("system.files/stat", { uri: `${LAB}/data/now.json` }).then((s) => s.exists))

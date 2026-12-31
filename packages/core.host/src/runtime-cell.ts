@@ -158,6 +158,7 @@ import {
 } from "@statewalker/core.sdk";
 import {
   AuthError,
+  agentOf,
   covers,
   hidesWithin,
   KEY_PREFIX,
@@ -3134,8 +3135,11 @@ export class RuntimeCell {
   }
 
   /** The subject's path rules, compiled once; undefined while no rule (the owner's or a
-   * fragment's default) exists anywhere here. */
-  #accessOf(subject: Subject): ((uri: string) => ResourceAccess) | undefined {
+   * fragment's default) exists anywhere here, and no files hold the agent. */
+  #accessOf(
+    subject: Subject,
+    defaults: PathRule[] = this.#defaults(),
+  ): ((uri: string) => ResourceAccess) | undefined {
     // a rule kept for a key the subject's name had before a recovery names them by that name again:
     // `pathAccess` then only narrows with it, so what it hides stays hidden from them
     const { people = {} } = this.config;
@@ -3147,9 +3151,9 @@ export class RuntimeCell {
         ? { ...r, user: subject.user }
         : r,
     );
-    const defaults = this.#defaults();
     const shown = this.#shown();
-    if (!rules.length && !defaults.length && !shown.length) return undefined;
+    const held = subject.agent !== undefined && agentOf(subject.agent).within.length > 0;
+    if (!rules.length && !defaults.length && !shown.length && !held) return undefined;
     const key = JSON.stringify([rules, defaults, subject, shown]);
     let compiled = this.#compiled.get(key);
     if (!compiled) {
@@ -3195,9 +3199,11 @@ export class RuntimeCell {
   }
 
   /** What the caller may do at a URI (their level wherever no rule applies). */
-  #callerAccess(caller: string | undefined): (uri: string) => ResourceAccess {
+  #callerAccess(caller: string | undefined, defaults = true): (uri: string) => ResourceAccess {
     const subject = this.#callerSubject(caller);
-    return this.#accessOf(subject) ?? this.#levelOnly(subject);
+    // an agent held to chosen files is told of nothing else: the defaults hold for it always
+    const all = defaults || agentOf(subject.agent ?? "").within.length > 0;
+    return this.#accessOf(subject, all ? undefined : []) ?? this.#levelOnly(subject);
   }
 
   /** With no rules, a subject's level everywhere: one function per subject, so what callers cache
@@ -4609,7 +4615,7 @@ export class RuntimeCell {
     // The caller's access list and path rules, for code that reaches storages or writes content
     // for a caller (fragments/system.files/ops.ts guards a project's FilesApi with it).
     const access: AccessApi = {
-      of: ({ caller }) => this.#callerAccess(caller),
+      of: ({ caller, defaults }) => this.#callerAccess(caller, defaults),
       ofMember: (user) => {
         const subject = this.#subject(user, this.#teamsOf(user));
         return this.#accessOf(subject) ?? this.#levelOnly(subject);

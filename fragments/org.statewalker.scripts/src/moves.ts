@@ -35,8 +35,8 @@ export const followMoves: FileMovesApi = {
     // the runtime's own work: the project is the same, whoever moved it
     const all = await ctx.workspace.requireFor(Projects, undefined).list();
     const its = projectMoves(moves, all.filter(hasScripts));
-    if (!its.length) return;
-    await ctx.workspace.requireFor(Building, undefined).moved(its);
+    // also with none: one that is in another project's folder now is no project there, and comes back
+    await ctx.workspace.requireFor(Building, undefined).moved(moves, its);
     for (const { to } of its) await followSchedules(ctx, to);
   },
 };

@@ -12,7 +12,7 @@ import type { CommandAccess } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.agents";
-const { adapter, command, key } = declare(ID);
+const { adapter, change, command, key } = declare(ID);
 
 /** The settings group where the owner chooses the model (`ShowSettings`' `group`). */
 export const MODEL_SETTINGS = key("model");
@@ -65,8 +65,11 @@ export interface AgentsStatus {
 export interface AgentMember {
   user: string;
   level: CommandAccess;
-  /** The member's token: their files are read through it, narrowed for an agent. */
+  /** The member's token: their files are read through it, narrowed for an agent. One held to chosen
+   * files (`withinFiles`) holds the turn's agent to them. */
   caller: string;
+  /** The agent that token names already (the runtime's principal), if any. */
+  agent?: string;
 }
 
 /** A tool of the runtime's the member's agent may call beside the harness's own (statewalker/
@@ -84,6 +87,25 @@ export interface AgentTool {
     args: Record<string, unknown>,
     signal: AbortSignal,
   ): Promise<{ output: string; isError?: boolean }>;
+}
+
+/** One run of a command of the shell's. */
+export interface AgentShellRun {
+  /** The words after its name. */
+  args: string[];
+  /** What is piped into it. */
+  stdin?: string;
+  /** The shell's folder: `/<project>/…`. */
+  cwd: string;
+}
+
+/** A command of the agent's `bash` tool that the runtime runs (statewalker/statewalker-root#1190):
+ * its output pipes into the shell's others. It runs in the runtime's realm and decides itself
+ * whether it may: the gate sees the `bash` call alone. */
+export interface AgentShellCommand {
+  /** Letters, digits, `.`, `_` and `-`; a name the shell has already is left out. */
+  name: string;
+  run(run: AgentShellRun): Promise<{ stdout?: string; stderr?: string; exitCode?: number }>;
 }
 
 /** The rule for one tool call: nothing (or allow) leaves it to the harness. */
@@ -113,6 +135,8 @@ export interface AgentApproval {
  * its tools, its rules, its run hooks and its instructions, and who answers its approvals. */
 export interface AgentTurnHost {
   tools?(): Promise<AgentTool[]>;
+  /** The runtime's commands of the agent's shell. */
+  commands?(): Promise<AgentShellCommand[]>;
   gate?(call: AgentCall): Promise<AgentRule | undefined>;
   /** Once before the turn's first tool call; a throw refuses that call with its message. */
   beforeTools?(): Promise<void>;
@@ -141,7 +165,9 @@ export interface AgentsApi {
     host?: AgentTurnHost,
     thread?: string,
   ): Promise<AgentEvent[]>;
-  /** The approvals the member's turns wait on. */
+  /** The approvals the member's turns wait on: not those of a conversation held to chosen files
+   * (`withinFiles`), which only its own turn asks (`host.approve`), so that no answer given later
+   * lets it go on held to nothing. */
   approvals(member: AgentMember): Promise<AgentApproval[]>;
   /** Answers an approval of the member's and follows the turn it continues: its events. */
   answer(
@@ -229,6 +255,8 @@ export const MAX_ANSWER_TOKENS = 32_000;
 export interface ModelStepOptions {
   /** Who the request is for. */
   caller?: string;
+  /** The id of the fragment that asks, under which the owner sees what it used ("Other" without). */
+  for?: string;
   /** Which of the owner's models: `strong` (the default) writes and reasons; `fast` is for many
    * small requests, such as choosing and summing up. The strong one where the owner chose no fast one. */
   use?: "fast" | "strong";
@@ -248,3 +276,92 @@ export interface ModelApi {
 
 /** The owner's model for one-shot requests (the wiki's ask, fsm-process's agent steps). */
 export const Model = adapter<ModelApi>("model");
+
+/** What the owner's model used, in tokens: `input` is all it read, `cached` the part of it the
+ * provider had in its cache (billed for less). */
+export interface ModelUse {
+  input: number;
+  output: number;
+  cached: number;
+  requests: number;
+}
+
+/** What one member's requests used on one day (UTC), for one fragment (`for`: this one's id for the
+ * chats, "" when it did not say), of one model. `user` is "" for the runtime's own work. */
+export interface UsageLine extends ModelUse {
+  day: string;
+  user: string;
+  for: string;
+  model: string;
+}
+
+/** A month (UTC) of the owner's model. */
+export interface ModelUsage {
+  month: string;
+  /** What was read and written. */
+  tokens: number;
+  /** The most of them the owner allows in a month; none when absent. */
+  limit?: number;
+  /** Why the limit they typed can't be read: nothing is asked of the model until it is put right. */
+  problem?: string;
+  lines: UsageLine[];
+}
+
+export interface UsageApi {
+  /** `month` as "2027-03", the current one when absent. */
+  month(month?: string): Promise<ModelUsage>;
+}
+
+/** What the owner's model used (statewalker/statewalker-root#1187): whom it is shown to is up to who
+ * asks, as `GetModelUsage` shows it to the owners alone. */
+export const Usage = adapter<UsageApi>("usage");
+
+/** The model was used: the open usage views read it again. */
+export const UsageChanged = change<Record<string, never>>("usage-changed");
+
+const tokens = (description: string) => s.integer({ minimum: 0, description });
+
+/** What the owner's model used in a month, by day, member, fragment and model. */
+export const GetModelUsage = command("usage", {
+  title: "Get the Model Usage",
+  access: "admin",
+  input: {
+    month: s.optional(
+      s.string({
+        pattern: /^\d{4}-(0[1-9]|1[0-2])$/,
+        description: "The month in UTC, such as 2027-03; the current one when absent",
+      }),
+    ),
+  },
+  output: s.object({
+    month: s.string({ description: "The month, in UTC" }),
+    tokens: tokens("The tokens read and written in it"),
+    limit: s.optional(tokens("The most tokens the owner allows in a month")),
+    problem: s.optional(s.string({ description: "Why the owner's limit can't be read" })),
+    lines: s.array(
+      s.object({
+        day: s.string({ description: "The day, in UTC" }),
+        user: s.string({ description: "Who asked; empty for the runtime's own work" }),
+        for: s.string({ description: "The fragment that asked; empty when it did not say" }),
+        model: s.string({ description: "The model asked" }),
+        input: tokens("The tokens read, cached ones included"),
+        output: tokens("The tokens written"),
+        cached: tokens("The tokens read from the provider's cache"),
+        requests: tokens("The requests made"),
+      }),
+      { description: "One line per day, member, fragment and model" },
+    ),
+  }),
+});
+
+/** Opens the caller's view of the model's usage. */
+export const ShowModelUsage = command("show-usage", {
+  title: "Model Usage",
+  access: "admin",
+  input: {},
+  output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),
+});
+
+/** An owner's view of the model's usage (`params.user`: the runtime serves it to them alone). */
+export const USAGE_TYPE = key("usage");
+export const usageView = (user: string) => `usage-${encodeURIComponent(user)}`;

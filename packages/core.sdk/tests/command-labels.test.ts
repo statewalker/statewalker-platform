@@ -54,3 +54,37 @@ test("a caller may ask for the commands of their level, their agent for those ex
   expect(ids({ level: "write", agent: "assistant" })).toEqual([Park.id]);
   expect(ids({ level: "admin", agent: "assistant" })).toEqual([Park.id, Sell.id]);
 });
+
+test("a command of one user is listed for them alone, and taken out again", () => {
+  const registry = registryOf(Park);
+  const add = (id: string, only?: string) =>
+    registry.addCommand({
+      id,
+      source: ID,
+      access: "read",
+      expose: ["agent"],
+      ...(only ? { only } : {}),
+      run: async () => ({}),
+    });
+  const remove = add(`${ID}/hers`, "ada");
+  const listed = (user?: string) => registry.commands(user).map((c) => c.id);
+  expect(listed()).toEqual([Park.id]);
+  expect(listed("bob")).toEqual([Park.id]);
+  expect(listed("ada")).toEqual([Park.id, `${ID}/hers`]);
+  const asked = (user?: string) =>
+    registry.commandsFor({ level: "admin", ...(user ? { user } : {}) }).map((c) => c.id);
+  expect(asked()).toEqual([Park.id]);
+  expect(asked("bob")).toEqual([Park.id]);
+  expect(asked("ada")).toEqual([Park.id, `${ID}/hers`]);
+  // the runtime's own work sees every one: the search indexes them
+  expect(registry.commandsFor()).toHaveLength(2);
+
+  const { revision } = registry;
+  remove();
+  expect(registry.command(`${ID}/hers`)).toBeUndefined();
+  expect(registry.revision).toBeGreaterThan(revision);
+  // an old remover leaves what took the id since
+  add(`${ID}/hers`);
+  remove();
+  expect(listed()).toEqual([Park.id, `${ID}/hers`]);
+});

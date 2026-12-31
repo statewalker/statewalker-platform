@@ -75,6 +75,35 @@ inWorkerd("what runs stays as it was deployed, with data and variables of its ow
   expect((await on.listDeployments({})).deployments).toHaveLength(1);
 });
 
+inWorkerd("a release with no scripts runs none of another's", async () => {
+  const { app, on, scripts, write } = await start({ "index.md": "# One" });
+  await on.deploy({ project: "tools" });
+  await write("count.ts", COUNT("two"));
+  await on.deploy({ project: "tools" });
+  const run = () => scripts.runScript({ project: LIVE, file: "count.ts" });
+  expect((await run()).state).toBe("ok");
+  // back to the one before the script was there
+  await on.useRelease({ deployment: "tools", release: "1" });
+  await expect(run()).rejects.toMatchObject({ code: expect.any(String) });
+  await on.useRelease({ deployment: "tools", release: "2" });
+  expect((await run()).state).toBe("ok");
+  // the script is gone, and then the project has none at all
+  await app.run(Delete, { uri: `${SITE}/count.ts`, confirm: false });
+  await on.deploy({ project: "tools" });
+  await expect(run()).rejects.toMatchObject({ code: expect.any(String) });
+  await write("count.ts", COUNT("three"));
+  await on.deploy({ project: "tools" });
+  expect((await run()).state).toBe("ok");
+  const { text } = (await app.run(ReadFile, { uri: `${SITE}/.project/manifest.json` })) as {
+    text: string;
+  };
+  const manifest = JSON.parse(text);
+  const natures = manifest.natures.filter((n: string) => n !== scriptsApi.ID);
+  await write(".project/manifest.json", JSON.stringify({ ...manifest, natures }));
+  await on.deploy({ project: "tools" });
+  await expect(run()).rejects.toMatchObject({ code: expect.any(String) });
+});
+
 inWorkerd("its page answers; what is kept is told and erased with it", async () => {
   const { app, on, scripts } = await start(
     { "main.ts": HTTP, "index.md": "# One" },
@@ -136,6 +165,25 @@ inWorkerd("a release names its commit; a stable one needs all of it committed", 
   expect(last.at(-1)).toMatchObject({ id: "1", stable: true });
 });
 
+inWorkerd("scripts of an earlier version are no commit's", async () => {
+  const { app, on, scripts, write } = await start({ "count.ts": COUNT("one") });
+  await on.deploy({});
+  const one = (await scripts.listScripts({ project: SITE })).version as string;
+  await write("count.ts", COUNT("two"));
+  await write(".gitignore", "node_modules\n");
+  await app.run(Init, { project: SITE });
+  await app.run(Stage, {
+    project: SITE,
+    paths: ["count.ts", ".gitignore", ".project/manifest.json"],
+  });
+  await app.run(Commit, { project: SITE, message: "two" });
+  await on.deploy({ stable: true });
+  await scripts.useVersion({ project: SITE, version: one });
+  await expect(on.deploy({ stable: true })).rejects.toMatchObject({ code: "uncommitted" });
+  const { releases } = (await on.deploy({})).deployment;
+  expect(releases[0]?.commit).toBeUndefined();
+});
+
 inWorkerd("who deploys, and what is left out", async () => {
   const { app, on, write } = await start({
     "count.ts": COUNT("one"),
@@ -171,6 +219,30 @@ inWorkerd("who deploys, and what is left out", async () => {
   await write("count.ts", "export default (");
   await expect(on.deploy({})).rejects.toMatchObject({ code: "not-built" });
   expect((await on.listDeployments({})).deployments[0]?.release).toBe("1");
+});
+
+inWorkerd("a project hidden from a member is deployed only where they don't see it", async () => {
+  const { app, on } = await start({ "count.ts": COUNT("one"), "pay.csv": "ada,100" });
+  await app.call("share", "bob", "viewer");
+  const hidden = { mode: "hidden", user: "bob" };
+  for (const path of [SITE, "resource://w"]) {
+    await app.call("setRules", [{ path, ...hidden }]);
+    await expect(on.deploy({}), path).rejects.toMatchObject({ code: "hidden" });
+  }
+  // one who sees the deployments alone
+  await app.call("setRules", [
+    { path: "resource://*", ...hidden },
+    { path: "resource://deployed", mode: "read", user: "bob" },
+  ]);
+  await expect(on.deploy({})).rejects.toMatchObject({ code: "hidden" });
+  expect((await on.listDeployments({})).deployments).toEqual([]);
+  await app.call("setRules", [
+    { path: SITE, ...hidden },
+    { path: LIVE, ...hidden },
+  ]);
+  await on.deploy({});
+  expect(await app.run(ReadFile, { uri: `${LIVE}/pay.csv` })).toMatchObject({ text: "ada,100" });
+  await expect(app.runAs("bob", ReadFile.id, { uri: `${LIVE}/pay.csv` })).rejects.toThrow();
 });
 
 inWorkerd("the view: what is deployed, and its buttons", async () => {

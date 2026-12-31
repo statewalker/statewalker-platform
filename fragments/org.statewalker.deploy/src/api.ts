@@ -98,6 +98,13 @@ export const Deploy = command("deploy", {
       {},
       { description: "A stable release needs every source committed in git" },
     ),
+    hidden: s.object(
+      { project: s.string(), deployment: s.string() },
+      {
+        description:
+          "{project} is hidden from someone who would see the deployment: an administrator first hides {deployment} from them too",
+      },
+    ),
     "too-large": s.object({}, { description: "A release has at most 10,000 files and 200 MB" }),
     taken: s.object(
       { name: s.string(), project: s.string() },

@@ -100,7 +100,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
       // the data instance's
       ...["asked", "blobs", "deleteBlob", "getBlob", "query", "tables", "tablesOf"],
       // the main one's, over the others
-      ...["eraseOf", "copyOf", "keyOf", "moved", "load", "notMade"],
+      ...["eraseOf", "copyOf", "keyOf", "moved", "used", "load", "notMade"],
       // a release's
       ...["eraseAll", "stopAll", "take", "portable", "install"],
       ...["export", "import"],

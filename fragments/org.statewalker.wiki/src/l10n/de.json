@@ -12,6 +12,8 @@
   "viewer.answerKind": "Antwort",
   "viewer.ask": "Fragen",
   "viewer.asking": "Durchsuche die Wikis…",
+  "viewer.reading": "Liest die gefundenen Abschnitte: {count}",
+  "viewer.again": "Sucht noch einmal: {words}",
   "viewer.delete": "Löschen",
   "viewer.documents": "Dokumente: {count}",
   "viewer.empty": "Stellen Sie eine Frage, um eine Antwort mit ihren Quellen zu sehen.",

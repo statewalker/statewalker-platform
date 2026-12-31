@@ -9,11 +9,14 @@ import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as BUILD } from "@statewalker/fragment.build/api";
 import { ID as CHARTS } from "@statewalker/fragment.charts/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
+import { ID as COLLECTIONS } from "@statewalker/fragment.collections/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
+import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
 import { ID as OCR } from "@statewalker/fragment.ocr/api";
 import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
+import { ID as REPORTS } from "@statewalker/fragment.reports/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as SITES } from "@statewalker/fragment.sites/api";
 import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
@@ -49,13 +52,19 @@ export const chatApp: Application = {
     AGENTS,
     ASSISTANT,
     CHAT,
+    // tools of outside MCP servers, for the agents (statewalker/statewalker-root#1191)
+    MCP_SERVERS,
     // the wikis' index (statewalker/statewalker-root#862)
     SEARCH,
+    // documents of one subject, which a chat may rest on
+    COLLECTIONS,
     WIKI,
     // sites written from the files (their text through the build fragment's chain), as jobs
     JOBS,
     BUILD,
     SITES,
+    // pages made from a collection: summaries, tables, quizzes, mind maps
+    REPORTS,
   ],
   branding: { title: "Chat", accent: "#0f766e" },
   settings: {},

@@ -65,8 +65,12 @@ export interface Portable {
 export interface BuildingApi {
   /** The key of the project's instance: it stays when its folder is moved. */
   key(uri: string): Promise<string>;
-  /** The projects that were at `from` are at `to`: their instances go with them. */
-  moved(moves: { from: string; to: string }[]): Promise<void>;
+  /** The folders that were at `from` are at `to`, and so are `projects` in them: the instances of
+   * all projects known there go with them. */
+  moved(
+    folders: { from: string; to: string }[],
+    projects: { from: string; to: string }[],
+  ): Promise<void>;
   /** Where the engines keep their state. */
   storage: FilesApi;
   /** Builds the scripts of the project whose folder is `uri`. */
@@ -88,7 +92,7 @@ export interface BuildingApi {
   take(uri: string): Promise<ScriptsBundle | undefined>;
   install(
     uri: string,
-    bundle: ScriptsBundle,
+    bundle: ScriptsBundle | undefined,
     now: { triggers: Trigger[]; limits: Limits },
     by?: string,
   ): Promise<void>;

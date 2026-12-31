@@ -11,28 +11,36 @@ import {
   type Command,
   type CommandScope,
   commandToken,
+  isUnderTag,
   jsonSchemaOf,
   Settings as SettingsApi,
   validate,
   withCaller,
 } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { CallPreview, type CallPreviewApi, Workbench } from "@statewalker/system.workbench/api";
 import {
   AGENT,
+  AgentCommands,
+  type AgentCommandsApi,
   AgentPlugin,
   type AgentPluginApi,
   type AgentRunHook,
   AgentRunHooks,
+  type AllowedCallsApi,
   ASK_FIRST,
+  AskUser,
   argsOf,
   type Decision,
   ID,
+  OUTSIDE,
   type SessionEvent,
   TurnStreams,
 } from "./api.js";
+import { shellCommands, shellInstructions } from "./shell.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
 
 /** An adapter acting as `scope`'s caller, as a command's `ctx.get` reaches it: the runtime's
@@ -57,12 +65,33 @@ const DEFAULTS: Settings = {
   [TOOLS]: "find",
 };
 
-/** The commands exposed to agents: the session's tools. */
-export function toolsOf({ workspace: { registry } }: Pick<CommandScope, "workspace">) {
-  return registry.commands().flatMap(({ id }) => {
+/** A workspace, and whose turn it is when it is a member's. */
+type Turn = Pick<CommandScope, "workspace"> & Partial<Pick<CommandScope, "runtime" | "caller">>;
+
+const isOutside = ({ tags }: Command) => !!tags?.some((tag) => isUnderTag(OUTSIDE, tag));
+
+/** The commands exposed to agents: the session's tools. Those of the member's own (`Command.only`)
+ * are in their turns alone. An agent held to chosen files (`RunTurn`'s `within`) gets none that
+ * answers with outside text: it answers from those files. */
+export function toolsOf({ workspace: { registry }, runtime, caller }: Turn) {
+  const { user, agent = "" } = (caller && runtime?.principal({ caller })) || {};
+  const held = agentOf(agent).within.length > 0;
+  return registry.commands(user).flatMap(({ id }) => {
     const c = registry.command(id);
-    return c?.expose.includes("agent") ? [c] : [];
+    return c?.expose.includes("agent") && !(held && isOutside(c)) ? [c] : [];
   });
+}
+
+/** Waits for the commands that fragments add while the runtime runs. A fragment that fails to add its
+ * own leaves the turn the others. */
+async function commandsReady({ workspace }: Turn): Promise<void> {
+  await Promise.all(
+    workspace.registry.match(workspace, AgentCommands.id).map((p) =>
+      (p.create(workspace) as AgentCommandsApi).ready().catch((e) => {
+        console.error(`${p.source}: its commands were not added:`, e);
+      }),
+    ),
+  );
 }
 
 /** The agent plugins the runtime's fragments carry (A6), with the fragment of each. */
@@ -136,6 +165,31 @@ function waitingOf({ workspace }: CommandScope): Map<string, string> {
   return known;
 }
 
+/** The calls let through and not run yet (`AllowedCalls`): until when each may run. */
+const allowed = new WeakMap<object, Map<string, number>>();
+const ALLOWED_FOR = 60_000;
+const allowedKey = (user: string, id: string, args: unknown) => JSON.stringify([user, id, args]);
+
+/** Lets a call of an `ASK_FIRST` command run, right after the policy passed it. */
+function allow(scope: CommandScope, id: string, args: unknown) {
+  if (!scope.workspace.registry.command(id)?.tags?.includes(ASK_FIRST)) return;
+  const now = Date.now();
+  const calls = allowed.get(scope.workspace) ?? new Map<string, number>();
+  allowed.set(scope.workspace, calls);
+  for (const [key, until] of calls) if (until < now) calls.delete(key);
+  calls.set(allowedKey(turnsUser(scope) ?? "", id, args), now + ALLOWED_FOR);
+}
+
+export const allowedCalls = (workspace: object): AllowedCallsApi => ({
+  take(command, args, user) {
+    const calls = allowed.get(workspace);
+    const key = allowedKey(user, command, args);
+    const until = calls?.get(key);
+    calls?.delete(key);
+    return until !== undefined && until >= Date.now();
+  },
+});
+
 /** The question as a dialog shows it. */
 const shown = (question: string) => {
   const at = question.indexOf(CHANGES);
@@ -183,6 +237,7 @@ export async function gate(
   if (decision === "block") throw new Error(`${command.id} is blocked by your policy.`);
   if (decision === "ask" && !(await approve(scope, command.id, args)))
     throw new Error(`You denied ${command.id}.`);
+  allow(scope, command.id, args);
 }
 
 /** Every `AgentRunHooks` of the runtime's fragments, in order, before a run's first tool call. */
@@ -229,7 +284,7 @@ const noCommand = (id: string) =>
 
 /** A turn's events, each tool's call with the command it runs: a call of `RUN` as a call of that
  * command. */
-export function withCommands(scope: Pick<CommandScope, "workspace">) {
+export function withCommands(scope: Turn) {
   const commands = new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   return (events: readonly AgentEvent[]): SessionEvent[] =>
     events.map((given) => {
@@ -299,6 +354,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     return all.flat();
   };
   const offered = async () => {
+    await commandsReady(scope);
     const choice = await use(scope, SettingsApi).get(`${ID}/${TOOLS}`);
     return turnTools(
       scope,
@@ -329,6 +385,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
         if (shown !== (await question(acting(), c.id, args)))
           return { output: changedSince(c.id), isError: true };
       }
+      allow(scope, c.id, args);
       const result = await acting().runtime.run(
         commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
         args,
@@ -349,7 +406,25 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
       return c ? run(c, args) : { output: noCommand(id), isError: true };
     },
   };
+  /** What a script may run: nothing that waits on the user, nor what answers with outside text,
+   * whose mark a pipe would drop. */
+  const scripted = () => toolsOf(scope).filter((c) => c.id !== AskUser.id && !isOutside(c));
   return {
+    async commands() {
+      await commandsReady(scope);
+      return shellCommands({
+        commands: scripted(),
+        async refused({ id, access }) {
+          const decision = await decide(scope, access ?? "write", id);
+          if (decision === "block") return `${id} is blocked by your policy.`;
+          if (decision === "ask")
+            return `the user is asked before ${id} runs, and a line of the shell cannot wait for the answer: call it as a tool.`;
+          return undefined;
+        },
+        run,
+        mounts: () => scope.workspace.mounts(),
+      });
+    },
     async tools() {
       const { given, others } = await offered();
       const tools = given.map(
@@ -365,6 +440,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     },
     async gate(call) {
       if (call.kind === "host") {
+        await commandsReady(scope);
         // a call of `RUN` is decided as a call of the command it runs, and nobody is asked to allow
         // one that would fail on its arguments
         const inner = call.tool === RUN ? asked(commands(), call.args) : undefined;
@@ -419,7 +495,8 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
     beforeTools: () => beforeRun(scope, text),
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
-      const all = [...(finding ? [finding] : []), ...(await plugins())];
+      const shell = shellInstructions(scripted());
+      const all = [finding, shell, ...(await plugins())].filter((x) => !!x);
       return all.length ? all.join("\n\n") : undefined;
     },
     approve: (approval) =>

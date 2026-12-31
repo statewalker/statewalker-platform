@@ -39,8 +39,8 @@ import {
 } from "./corpus.js";
 import { chosen } from "./masks.js";
 import { Measuring, type SiteNow } from "./measuring.js";
-import { asNotebooks, isNotebooks } from "./notebooks.js";
-import { blockHashes, type PageTexts } from "./page.js";
+import { asNotebooks, isNotebooks, readersIn } from "./notebooks.js";
+import { blockHashes, type PageTexts, withoutCode } from "./page.js";
 import { renderReport } from "./report.js";
 import { newRun, Writer } from "./run.js";
 import {
@@ -326,6 +326,31 @@ export class Sites {
       this.#tell(site);
     });
 
+  /** Takes what would run as code out of the pages written before `${` was kept out of them, for
+   * `caller`; false while the site is being written. */
+  withoutCode = (site: SitePlace, caller?: string): Promise<boolean> =>
+    this.#inTurn(site.uri, async () => {
+      const state = await this.state(site.uri);
+      const { run } = state;
+      const found = [];
+      for (const [file, { saved }] of Object.entries(state.pages)) {
+        const text = saved && (await textAt(this.#ws, `${site.uri}/${file}`));
+        const next = saved && text !== undefined && withoutCode(text, saved);
+        if (next) found.push({ file, saved, next, same: hashOf(text) === saved.hash });
+      }
+      if (!found.length) return true;
+      if (run && (await this.active(site.uri))?.id === run.job) return false;
+      for (const { file, saved, next, same } of found) {
+        const uri = addressOf(`${site.uri}/${file}`);
+        await this.#ws.resource(uri).requireFor(FileContent, caller).write(next.text);
+        saved.blocks = next.blocks;
+        if (same) saved.hash = hashOf(next.text);
+      }
+      await this.#keep(site.uri, state);
+      this.#tell(site.uri);
+      return true;
+    });
+
   async #begin(job: string, params: WriteParams): Promise<Begun> {
     if (!(await this.#owns(params.site, job))) return { ok: false };
     if (params.mode === "measure") {
@@ -474,7 +499,10 @@ export class Sites {
         record.mark ??= "outdated";
       forget(record, corpus);
     }
-    await followTables(state, this.#data(site, corpus), Object.keys(state.pages));
+    if (Object.keys(state.data ?? {}).length) {
+      const readers = new Set([...Object.keys(state.pages), ...(await readersIn(ws, site))]);
+      await followTables(state, this.#data(site, corpus), [...readers]);
+    }
     await this.#keep(site.uri, state);
     await this.#jobs().ended(site.uri, job);
     const { contents, pages } = await this.status(site);

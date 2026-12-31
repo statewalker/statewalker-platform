@@ -22,6 +22,17 @@ inWorkerd("a schedule that is on in the project is on there, and survives a rest
   await on.deploy({});
   expect(await schedules()).toMatchObject([{ on: false }]);
   await scripts.setSchedule({ project: LIVE, file: "count.ts", on: true });
+  // other times, and back: it stays on
+  await scripts.setSchedule({ project: SITE, file: "count.ts", every: "2 hours" });
+  const { deployment } = await on.deploy({});
+  expect(await schedules()).toMatchObject([
+    { on: true, every: "2 hours", next: expect.any(Number) },
+  ]);
+  const [, back] = deployment.releases;
+  await on.useRelease({ deployment: "tools", release: back?.id ?? "" });
+  expect(await schedules()).toMatchObject([
+    { on: true, every: "1 hour", next: expect.any(Number) },
+  ]);
   const { id } = await scripts.runScript({ project: LIVE, file: "count.ts" });
   const before = await schedules();
   const { url = "" } = await on.setVisitors({ deployment: LIVE, visitors: "everyone" });

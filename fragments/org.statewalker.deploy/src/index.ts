@@ -238,9 +238,11 @@ export default defineFragment({
               surfaceId: await openView(ctx),
               deployment: await infoOf(ctx.workspace, made),
             };
-          return made.refused === "taken"
-            ? fail(Deploy, "taken", { name: its, project: made.by })
-            : fail(Deploy, made.refused, {});
+          if (made.refused === "taken")
+            return fail(Deploy, "taken", { name: its, project: made.by });
+          if (made.refused === "hidden")
+            return fail(Deploy, "hidden", { project: project.name, deployment: made.uri });
+          return fail(Deploy, made.refused, {});
         } catch (e) {
           if (e instanceof TooLarge) return fail(Deploy, "too-large", {});
           throw e;

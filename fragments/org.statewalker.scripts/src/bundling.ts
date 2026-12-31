@@ -17,6 +17,7 @@ import {
 } from "@statewalker/webrun-bundler";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { ID } from "./api.js";
+import { namesOf } from "./grant.js";
 import { SCRIPTS_MODULE } from "./harness.js";
 
 /** The version of each package chosen, by `<name>@<range asked>`. */
@@ -95,6 +96,27 @@ export type Words = Record<string, string[]>;
 type Imports = Record<string, { imports: { path: string }[] }>;
 const OWN = "webrun:~/";
 
+/** Whether a file of esbuild's metafile is the project's own, not a package's. */
+const isOwn = (path: string) => path.startsWith(OWN) && !path.includes("/node_modules/");
+
+/** The imports of files closed to scripts, as they are when a script reads them (`namesOf`): what is
+ * bundled, a script answers as it likes. */
+function closedOf(inputs: Imports): Problem[] {
+  return Object.entries(inputs).flatMap(([from, { imports }]) => {
+    if (!isOwn(from) || from === `${OWN}${ENTRY.slice(1)}`) return [];
+    return imports.flatMap(({ path }) => {
+      if (!isOwn(path)) return [];
+      try {
+        namesOf(path.slice(OWN.length));
+        return [];
+      } catch (e) {
+        const message = (e as Error).message;
+        return [{ builder: ID, path: from.slice(OWN.length), severity: "error" as const, message }];
+      }
+    });
+  });
+}
+
 /** What each script's own files are now, by script: another text, another code. */
 export type Codes = Record<string, string>;
 
@@ -111,7 +133,6 @@ async function readScripts(
   inputs: Imports,
   pins: Pins,
 ): Promise<{ words: Words; codes: Codes }> {
-  const own = (path: string) => path.startsWith(OWN) && !path.includes("/node_modules/");
   const texts = new Map<string, Promise<string>>();
   const textOf = (path: string) => {
     const known =
@@ -124,7 +145,7 @@ async function readScripts(
   for (const script of scripts) {
     const reached = new Set([`${OWN}${script}`]);
     for (const path of reached)
-      for (const { path: next } of inputs[path]?.imports ?? []) if (own(next)) reached.add(next);
+      for (const { path: next } of inputs[path]?.imports ?? []) if (isOwn(next)) reached.add(next);
     const its = await Promise.all(
       [...reached].sort().map(async (path) => [path, await textOf(path)] as const),
     );
@@ -184,6 +205,8 @@ export async function bundleScripts(
         ],
       },
     });
+    const closed = closedOf(inputs);
+    if (closed.length) return { problems: closed };
     return {
       built: {
         code,

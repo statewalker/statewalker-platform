@@ -1,6 +1,6 @@
 // A site as a project of notebooks (statewalker/statewalker-root#1181): its folder gets a manifest
 // with the notebooks' builder (`org.statewalker.build-notebooks`), so its pages are built, seen in
-// the preview and deployed as any notebook's. It is still written from the files of the project
+// the preview as any notebook's. It is still written from the files of the project
 // around it. The builder's menu follows the contents page; that page, the reports and the pages no
 // longer in the contents are not built.
 
@@ -68,6 +68,26 @@ async function configOf(
     ],
   };
 }
+
+/** The files of the site's folder whose code may read its data: its pages, and a person's own
+ * notebooks and modules beside them. */
+export async function readersIn(ws: Workspace, site: SitePlace): Promise<string[]> {
+  const { mount, path } = ws.resource(addressOf(site.uri));
+  const folder = `/${path}`.replace(/\/+$/, "");
+  const found: string[] = [];
+  const look = async (within: string): Promise<void> => {
+    for await (const { name, kind } of mount.require(ProjectFiles).files.list(folder + within)) {
+      const file = `${within}/${name}`;
+      if (name.startsWith(".") || SKIPPED.has(file) || name === "node_modules") continue;
+      if (kind === "directory") await look(file);
+      else if (/\.(md|markdown|html?|[cm]?[jt]sx?|sql)$/i.test(name)) found.push(file.slice(1));
+    }
+  };
+  await look("");
+  return found;
+}
+/** What is made here, and tells of the site. */
+const SKIPPED = new Set(["/build", "/data", ...[CONTENTS, REPORT, COVERAGE].map((f) => `/${f}`)]);
 
 /** Makes the site a project of notebooks, or brings its manifest up to date with its contents; for
  * `caller`, who may write there. */

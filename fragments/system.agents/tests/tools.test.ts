@@ -18,7 +18,7 @@ import {
   Send,
   StopTurn,
 } from "@statewalker/fragment.assistant/api";
-import { WriteFile } from "@statewalker/system.files/api";
+import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { toolsApp } from "./app/application.ts";
@@ -150,6 +150,24 @@ test.each(HOSTS)(
       await policy("read", "allow");
       await policy("write", "ask");
 
+      // the app's commands in the shell (statewalker/statewalker-root#1190): as alice's agent, their
+      // answers piped; one that asks alice, or is blocked, is refused with the reason and never runs
+      const bash = async (command: string) =>
+        (await said(`CALL bash ${JSON.stringify({ command })}`)).join("\n");
+      expect(await bash("probe-whoami | jq -r '.user + \"+\" + .agent'")).toContain(
+        "tool: answered: alice+assistant",
+      );
+      expect(await bash("files-read-document /notes/a.md | jq -r .markdown")).toMatch(
+        /tool: answered: [\s\S]*\nA-TEXT\n/,
+      );
+      expect(await bash("echo /notes/a.md | doc-text | tr A-Z a-z")).toMatch(
+        /tool: answered: [\s\S]*\na-text\n/,
+      );
+      const { charges, wipes } = await run(alice, ProbeLog);
+      expect(await bash("probe-charge --amount 5")).toMatch(/is asked before .*call it as a tool/);
+      expect(await bash("probe-wipe")).toMatch(/blocked by your policy/);
+      expect(await run(alice, ProbeLog)).toMatchObject({ charges, wipes });
+
       // stop: a running turn ends
       // (one hold per host: the model is shared, and a released hold stays held)
       const hold = `stop-${host}`;
@@ -267,3 +285,101 @@ test("CellB on Node: an agent's calls pass the runtime entry's checks; a failing
     await run(alice, RefuseRuns, { refuse: false });
   });
 }, 600_000);
+
+test.each(HOSTS)(
+  "%s: a turn held to some files reaches no other, by any tool (statewalker/statewalker-platform#388)",
+  async (host) => {
+    await runOnHost(app, host, async (h) => {
+      const rt = `${RT}-held`;
+      await h.api("runtime", rt, "create", { id: rt, owner: "alice", application: toolsApp.id });
+      const alice = as(h, rt, "alice");
+      await ownerModel(h, rt, endpoint.base);
+      const key = `${ASSISTANT}/policy-write`;
+      await run(alice, SetSetting, { key, value: "allow", scope: "user" });
+      for (const [path, text] of [
+        ["guide/a.md", "A-TEXT"],
+        ["guide/drafts/c.md", "C-TEXT"],
+        ["other/b.md", "B-TEXT"],
+      ])
+        await run(alice, WriteFile, { uri: `resource://notes/${path}`, text: `${text}\n` });
+      const within = ["notes/guide", "!notes/guide/drafts"];
+      const said = async (text: string, held = true) =>
+        texts(
+          (await run(alice, RunTurn, { text, thread: "t", ...(held ? { within } : {}) })).events,
+        )
+          .slice(1)
+          .join("\n");
+      const shell = `CALL bash ${JSON.stringify({ command: "cat /notes/guide/a.md; ls -R /notes; cat /notes/other/b.md /notes/guide/drafts/c.md" })}`;
+      const write = 'CALL bash {"command":"echo new > /notes/other/new.md"}';
+
+      // the file tools and the shell
+      expect(await said('CALL read {"path":"/notes/guide/a.md"}')).toContain("A-TEXT");
+      expect(await said('CALL read {"path":"/notes/other/b.md"}')).toMatch(/tool: failed/);
+      const listed = await said(shell);
+      expect(listed).toContain("A-TEXT");
+      expect(listed).not.toMatch(/B-TEXT|C-TEXT|drafts:|other:/);
+      expect(await said(write)).toMatch(/tool: failed/);
+      // the commands
+      const read = (path: string) => call(ReadFile.id, { uri: `resource://notes/${path}` });
+      expect(await said(read("guide/a.md"))).toContain("A-TEXT");
+      expect(await said(read("other/b.md"))).toMatch(/tool: failed/);
+      const names = await said(call(ListFiles.id, { uri: "resource://notes" }));
+      expect(names).toContain("guide");
+      expect(names).not.toContain("other");
+      // the same conversation held to nothing goes on with everything; nothing was written there
+      const all = await said(shell, false);
+      expect(all).toMatch(/B-TEXT[\s\S]*C-TEXT/);
+      expect(all).not.toContain("new.md");
+      // held again, its agent does not know what it read meanwhile; held to the same, it goes on;
+      // held to less, it starts anew once more
+      const known = async (text: string, files: string[]) => {
+        const from = model.requests.length;
+        await run(alice, RunTurn, { text, thread: "t", within: files });
+        return JSON.stringify(model.requests.slice(from).map((r) => r.messages));
+      };
+      const again = await known('CALL read {"path":"/notes/guide/a.md"}', within);
+      expect(again).toContain("A-TEXT");
+      expect(again).not.toMatch(/B-TEXT|C-TEXT/);
+      expect(await known("the same", within)).toContain("A-TEXT");
+      expect(await known("more", ["notes/other", ...within])).toContain("A-TEXT");
+      expect(await known("less", ["notes/other"])).not.toContain("A-TEXT");
+      // nor can it find what it read before, or keep for later what it was not to know: by the
+      // harness's search in past sessions, or its memory
+      const memory = { kind: "user", actions: [{ op: "add", title: "kept", body: "KEPT-TEXT" }] };
+      expect(await said(`CALL memory ${JSON.stringify(memory)}`, false)).toMatch(/tool: answered/);
+      await said('CALL read {"path":"/notes/guide/drafts/c.md"}', false);
+      const search = (query: string) => `CALL session_search ${JSON.stringify({ query })}`;
+      expect(await said(search("TEXT"), false)).toMatch(/tool: answered/);
+      const found = await known(search("TEXT"), within);
+      expect(found).toMatch(/session_search/);
+      expect(found).not.toMatch(/C-TEXT|KEPT-TEXT/);
+      expect(JSON.stringify(model.requests.at(-1))).not.toContain("KEPT-TEXT");
+      // a turn of another chat of theirs, held to nothing, runs meanwhile: each keeps its own files,
+      // and so does a look at what was said
+      const slow = `CALL bash ${JSON.stringify({ command: "cat /notes/guide/a.md; sleep 3; cat /notes/guide/a.md /notes/other/b.md" })}`;
+      const holding = said(slow);
+      await new Promise((r) => setTimeout(r, 1000));
+      const free = await run(alice, RunTurn, { text: shell, thread: "free" });
+      expect(texts(free.events).join("\n")).toMatch(/B-TEXT/);
+      await run(alice, Approvals, {});
+      const kept = await holding;
+      expect(kept).toMatch(/A-TEXT[\s\S]*A-TEXT/);
+      expect(kept).not.toContain("B-TEXT");
+      // a conversation that read freely, held now: its agent starts anew, without what it read
+      const from = model.requests.length;
+      const { events } = await run(alice, RunTurn, { text: "and now?", thread: "free", within });
+      expect(texts(events).at(-1)).toBe("agent: OK");
+      const asked = JSON.stringify(model.requests.slice(from).map((r) => r.messages));
+      expect(asked).toContain("and now?");
+      expect(asked).not.toMatch(/B-TEXT|C-TEXT/);
+      // held to nothing that is there, it still answers, and finds nothing
+      const nowhere = { text: shell, thread: "free", within: ["elsewhere/x"] };
+      const lost = texts((await run(alice, RunTurn, nowhere)).events)
+        .slice(1)
+        .join("\n");
+      expect(lost).toMatch(/RESULT/);
+      expect(lost).not.toMatch(/[ABC]-TEXT/);
+    });
+  },
+  600_000,
+);

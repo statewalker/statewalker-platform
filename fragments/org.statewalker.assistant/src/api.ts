@@ -178,6 +178,7 @@ export const ClearSession = command("clear", {
  * and the agent plugins are this fragment's, the model the owner's (system.agents), and the calls
  * run as the caller. `thread` names the caller's harness session the turn goes to (one per chat
  * session, statewalker/statewalker-root#943), which keeps its history; none, their current one.
+ * `within` holds the turn's agent to these files, by its rights (statewalker/statewalker-platform#388).
  * Fails `unavailable`, with why, where no agents run (plain Node, no model chosen). Not exposed:
  * no agent runs turns. */
 export const RunTurn = command("turn", {
@@ -186,6 +187,13 @@ export const RunTurn = command("turn", {
     text: Said,
     stream: Stream,
     thread: s.optional(s.string({ description: "The caller's harness session the turn goes to" })),
+    within: s.optional(
+      s.array(s.string(), {
+        maxItems: 200, // MAX_WITHIN of core.sdk/access
+        description:
+          "The only files the agent may reach: <project>/<path>, with the masks *, ? and **, a folder for all it holds, ! first to leave some out; all of the caller's when absent",
+      }),
+    ),
   },
   output: Events,
   errors: { unavailable: Unavailable },
@@ -415,6 +423,15 @@ export const FirstQuestions = command("first-questions", {
  * on by itself afterwards, a schedule say. The owner's own choice for that command wins. */
 export const ASK_FIRST = "agents.ask-first";
 
+/** The calls of `ASK_FIRST` commands that the policy let through (their person allowed them, or chose
+ * that they run unasked). A command that opens something to agents for such a call alone takes it
+ * here: an agent's call that came another way, the JSON API say, finds none. */
+export interface AllowedCallsApi {
+  /** Whether `user`'s agent may run `command` with `args` now; true once for each call allowed. */
+  take(command: string, args: unknown, user: string): boolean;
+}
+export const AllowedCalls = adapter<AllowedCallsApi>("allowed-calls");
+
 /** An agent plugin a fragment carries (A6): instructions every session gets (as a function, those
  * for the turns of `thread`, `RunTurn`'s: none for the others), the ids of the commands those tell it
  * to call (each a tool of its own, even where the agent finds the others: tools.ts), the skills it
@@ -444,6 +461,18 @@ export interface AgentRunHook {
   before(run: { text: string; user?: string }): Promise<void>;
 }
 export const AgentRunHooks = adapter<AgentRunHook>("run-hook");
+
+/** Commands a fragment adds while the runtime runs (the tools of outside MCP servers), which may not
+ * be there yet when a runtime has just woken: `ready` ends once they are. Provided on the workspace;
+ * waited for before an agent is told its tools. */
+export interface AgentCommandsApi {
+  ready(): Promise<void>;
+}
+export const AgentCommands = adapter<AgentCommandsApi>("commands");
+
+/** The tag group of commands that answer with text from outside the application (`outside.<server>`).
+ * The agent calls them as tools only: in the shell a pipe would drop the mark that says so. */
+export const OUTSIDE = "outside";
 
 /** The name an agent's calls carry in their token (core.sdk/access `asAgent`): path rules for agents
  * hold for them. */

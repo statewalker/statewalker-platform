@@ -24,7 +24,7 @@ export async function standalone(
   if (!its) return undefined;
   const { variables, secrets, sources, version, scheduled } = its;
   const { words, codes } = JSON.parse(its.notes) as Pick<App, "words" | "codes">;
-  const schedules = triggers.filter((t) => scheduled.includes(t.file));
+  const schedules = triggers.filter((t) => scheduled?.includes(t.file));
   const page = pageOf(manifest);
   const blobs = data
     ? (await building.blobs(uri)).map((key, i) => ({ key, file: `blobs/${i + 1}` }))

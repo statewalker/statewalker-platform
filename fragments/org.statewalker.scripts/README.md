@@ -80,7 +80,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -115,7 +115,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 ```
 
 - `every` is a number of minutes, hours or days, or a cron expression of five fields. A cron expression is in `timeZone`, UTC without one, and follows its summer and winter time. A script runs at most once a minute.
-- **A schedule runs once someone has turned it on**: "Start" in the view, or `set-schedule`. That is not in the manifest, so a copied project, and an entry written there by hand, start paused.
+- **A schedule runs once someone has turned it on**: "Start" in the view, or `set-schedule`. That is not in the manifest, so a copied project, and an entry written there by hand, or whose times are changed there, start paused.
 - The script gets `{ lastRunAt }`: when its schedule last ran it (ms), `null` the first time.
 - The next time is kept before the script starts. When the host was off, what was missed runs once. A run cut off by a restart is `interrupted`, and is not tried again before its next time.
 - Two scheduled runs of a script are at least a minute apart, or what the setting says; the times in between are passed over.
@@ -185,9 +185,9 @@ export default async (text: string, { sql, blobs }: ScriptContext) => {
 - `blobs` has `get`, `put` (a text, bytes, a `Blob` or a `Response`, at most 10 MB), `delete` and `list(prefix?)`.
 - The names `kv`, `_job`, `_jobs`, `_job_log` and those that begin with `_cf_` or `fs_blobs_` are the platform's: a statement that has one is refused, also as a text. Give such a text as a value.
 - **Where it is.** In an instance of the server part that holds nothing else, so no SQL of a script reaches the runs or their logs. A restart and a new version of the scripts leave it as it is. A runtime's export and import carry it, when the export is asked with its data.
-- **By hand.** The Data view lists the tables and blobs, runs a query, and downloads or deletes a blob. `query-data` reads (it refuses a statement that writes) and needs read access to the project; `change-data`, `delete-blob` and `erase-data` need write access. A query shows at most 500 rows.
-- **Erasing it.** "Erase all data…" in the view, or `erase-data`, erases every table and blob for good; the runs stay. Removing the runtime erases it too. Deleting the project's folder does not: erase the data first.
-- **A project renamed or moved** by a command of the files, with a folder it is in too, keeps all that is kept beside it: data, variables, secrets, grant, runs, versions, and its schedules stay on. One moved in another way (by git, by another program, with a storage mounted under another name) starts with none, and finds all again when it is back at its address.
+- **By hand.** The Data view lists the tables and blobs, runs a query, and downloads or deletes a blob. `query-data` reads (it refuses a statement that writes, and a recursive one, which may have no end) and needs read access to the project; `change-data`, `delete-blob` and `erase-data` need write access. A query shows at most 500 rows.
+- **Erasing it.** "Erase all data…" in the view, or `erase-data`, erases every table and blob for good; the runs stay. Removing the runtime erases it too. Deleting the project's folder does not: erase the data first, or a project made there later finds it, as does one renamed to that address that was never built or run.
+- **A project renamed or moved** by a command of the files, with a folder it is in too, keeps all that is kept beside it: data, variables, secrets, grant, runs, versions, and its schedules stay on. So does one that was put in another project's folder, where it is no project of its own, once it is out again. One moved in another way (by git, by another program, with a storage mounted under another name) starts with none, and finds all again when it is back at its address. If a command of the files brings it back after it was built, run or given something there, it keeps what it has from there, and what it had before is no longer shown (it is not erased).
 - **A copy** of a project starts with no data, no variable and no grant, and its schedules are paused. "Copy the data" in the Data view, or `copy-data`, gives it the tables and blobs of another project, as long as it has none.
 
 **What scripts may do: files, commands, variables.** The second argument has these too:
@@ -204,7 +204,7 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
 };
 ```
 
-- **Without a grant** a script reads the files of its project and nothing more. No name that begins with a dot is open to it, so neither the manifest, `.git` nor `.env`; nor is a file that a path rule hides from some member or agent of the project, since whoever reads the project reads what its scripts log.
+- **Without a grant** a script reads the files of its project and nothing more. No name that begins with a dot is open to it, nor to an import, so neither the manifest, `.git` nor `.env`; nor is a file that a path rule hides from some member or agent of the project, since whoever reads the project reads what its scripts log.
 - **The grant** lets the scripts of a project write and delete files in one folder of it, and run the commands it names. An administrator sets it, in the view "Variables and grant" or with `set-grant`; never an agent. The commands offered are those agents may run, without the administrators', the system fragments', the sandbox's, the scripts' own, and those that ask an agent's user first (a deployment). Taking it back holds at once, also for a run in progress.
 - **Whose act it is.** A run acts under the grant, not as the person who pressed Run. A command it runs is the runtime's own work: it names no person, and path rules do not narrow it, so grant one only where all it can reach may be reached. A command that needs a person refuses. The run's log keeps each file written or deleted and each command run or refused, also beyond its 1000 lines; a run has at most 1000 of them.
 - **Variables** are set in the same view or with `set-variable`, and read as `vars.NAME`. They are kept beside the scripts, not in the project, so a copied project has none.
@@ -300,7 +300,7 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/runs.test.ts` (inside workerd): a script with its input, answer and log; a package of the registry; an error at its line; the time limit, a stop, and a loop without end, after which the next script runs; a log and an error too long; the fragment removed with its data and added again; no variable of the host in reach; the last good version stays in use.
 - `tests/runner.test.ts` (inside workerd): a run stopped or over its time does nothing more.
 - `tests/data.test.ts` (inside workerd): rows and blobs through scripts and commands; a batch applied whole or not at all; the platform's names refused; who may read and change; the export, the import and the erasure. `tests/statements.test.ts`: what a statement names and whether it only reads.
-- `tests/access.test.ts` (inside workerd): what is refused without a grant and with one, dot names, paths that leave the project, a hidden file; who changes the grant; a secret that is told nowhere. `tests/waiting.test.ts`: a scheduled run that waits for a locked secret, the one notice, and how it goes on.
+- `tests/access.test.ts` (inside workerd): what is refused without a grant and with one, dot names, paths that leave the project, a hidden file; who changes the grant; a secret that is told nowhere. `tests/waiting.test.ts`: a scheduled run that waits for a locked secret, and how it goes on; `tests/told.test.ts`: who is told.
 - `tests/sources.test.ts`: what each kind of data source is asked, and inside workerd, scripts that use the three by name; the key told nowhere; who connects one; a copied project.
 - `tests/versions.test.ts` (inside workerd): going back, deploying by hand, a run that finishes on its version, how many are kept, the git commit.
 - `tests/scheduled.test.ts` (inside workerd, on a clock the test sets): a schedule due, missed, still running, failing, paused and removed. `tests/schedules.test.ts`: when it comes next, in summer and winter time.
@@ -309,7 +309,7 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/sleep.test.ts` (inside workerd): the runs and their logs are there after the instance slept.
 - `tests/views.test.ts` (inside workerd): the views show a member the runs and the data, and what changed.
 - `tests/node.test.ts`: on the in-process Node host, scripts are listed and refused.
-- `tests/steps.test.ts`, `tests/parts.test.ts`: the counted steps, what is a script, on which host they run, an error traced to its source.
+- `tests/steps.test.ts`, `tests/parts.test.ts`, `tests/tables.test.ts`: the counted steps, the tables of an earlier version, what is a script, on which host they run, an error traced to its source.
 - `tests/client.test.tsx` (jsdom), `tests/contract.test.ts`, `tests/l10n.test.ts`: the panel, the contract, the translations.
 - `node tests/hosts/run.ts workerd|cellb|bun|browser|cloudflare`: the same on each host, with the memory limit, the private addresses, a restart in the middle of a run, and the data after it and after a new version, a grant given and taken back, a request to a page (except in the tab), and a schedule that the host's alarm runs after a restart.
 

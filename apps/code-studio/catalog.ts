@@ -68,6 +68,12 @@ import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import mcpServersRuntime from "@statewalker/fragment.mcp-servers";
+import mcpServersTexts from "@statewalker/fragment.mcp-servers/l10n";
+import mcpServersPackage from "@statewalker/fragment.mcp-servers/package.json" with {
+  type: "json",
+};
+import { server as mcpServersServer } from "@statewalker/fragment.mcp-servers/server";
 import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
@@ -95,6 +101,7 @@ import wikiTexts from "@statewalker/fragment.wiki/l10n";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
 import { server as wikiServer } from "@statewalker/fragment.wiki/server";
 import agentsRuntime from "@statewalker/system.agents";
+import agentsTexts from "@statewalker/system.agents/l10n";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import explorer from "@statewalker/system.explorer";
@@ -181,6 +188,11 @@ const fragments = withServer(fragmentsRuntime, fragmentsServer, {
 // so are the help's
 const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
+// the outside MCP servers' tools, for the agents
+const mcpServers = withServer(mcpServersRuntime, mcpServersServer, {
+  version: mcpServersPackage.version,
+});
+
 export const catalog = newCatalog(
   [codeStudioApp],
   [
@@ -204,6 +216,7 @@ export const catalog = newCatalog(
     deploy,
     agents,
     assistant,
+    mcpServers,
     chat,
     developer,
     git,
@@ -215,6 +228,7 @@ export const catalog = newCatalog(
     peers,
     peershare,
     fileSync,
+    agentsTexts,
     filesTexts,
     l10nTexts,
     workbenchTexts,
@@ -234,6 +248,7 @@ export const catalog = newCatalog(
     scriptsTexts,
     deployTexts,
     chatTexts,
+    mcpServersTexts,
     developerTexts,
     fileSyncTexts,
     gitTexts,

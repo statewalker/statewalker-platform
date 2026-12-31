@@ -11,7 +11,7 @@ import {
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import {
   answerOf,
   argsOf,
@@ -40,6 +40,7 @@ import {
   PageChat,
   pageChatView,
   RenameSession,
+  RestOn,
   SESSION_TYPE,
   SESSIONS_TYPE,
   SendMessage,
@@ -51,6 +52,7 @@ import {
   sessionView,
 } from "./api.js";
 import { entriesOf, matching } from "./mentions.js";
+import { heldOn } from "./rests.js";
 
 /** A title from the user's first message: its first line, at most 60 characters. */
 export const titleOf = (text: string) => {
@@ -141,6 +143,7 @@ type OnOne =
   | typeof StopSession
   | typeof SessionHistory
   | typeof RenameSession
+  | typeof RestOn
   | typeof DeleteSession
   | typeof OpenSession;
 
@@ -153,9 +156,12 @@ const theirs = async (ctx: Ctx, token: OnOne, id: string) =>
 const openSession = async (ctx: Ctx, id: string) => {
   const user = whose(ctx);
   // asked here, as the caller: a view loads as the runtime, which sees every file
-  const { questions } = (await ctx.get(Chats).events(user, id)).length
-    ? { questions: [] }
-    : await ctx.runtime.run(FirstQuestions, {});
+  // (none on a collection: they are asked of every document)
+  const chats = ctx.get(Chats);
+  const { questions } =
+    (await chats.find(user, id))?.rests || (await chats.events(user, id)).length
+      ? { questions: [] }
+      : await ctx.runtime.run(FirstQuestions, {});
   const views = ctx.get(Views);
   const open = (await views.list()).includes(sessionView(user, id));
   const surfaceId = await views.open({
@@ -173,14 +179,20 @@ const openSession = async (ctx: Ctx, id: string) => {
 export const commands = () => [
   command(
     NewSession,
-    async (ctx, { title, draft }) => {
-      const session = await ctx.get(Chats).create(whose(ctx), (title ?? "").trim(), Date.now());
+    async (ctx, { title, collection, draft }) => {
+      const user = whose(ctx);
+      // before there is a session: one that can't rest on it is not made
+      const on = collection && (await heldOn(ctx, NewSession, { collection, without: [] }));
+      const chats = ctx.get(Chats);
+      const session = await chats.create(user, (title ?? "").trim(), Date.now());
+      if (collection && on)
+        await chats.rest(user, session.id, { collection, title: on.title, without: [] });
       // as what they typed there and did not send: its view starts from it
       if (draft)
         await ctx
           .get(Views)
           .keepState?.(
-            sessionView(whose(ctx), session.id),
+            sessionView(user, session.id),
             { [DRAFT]: draft },
             ctx.caller ? { caller: ctx.caller } : {},
           );
@@ -188,6 +200,13 @@ export const commands = () => [
     },
     { menu: { menu: "file", group: "new", order: 3, key: "Ctrl+Alt+C" } },
   ),
+  command(RestOn, async (ctx, { id, collection, without = [] }) => {
+    await theirs(ctx, RestOn, id);
+    const chats = ctx.get(Chats);
+    if (!collection) return chats.rest(whose(ctx), id, null);
+    const { title } = await heldOn(ctx, RestOn, { collection, without });
+    return chats.rest(whose(ctx), id, { collection, title, without });
+  }),
   command(LastChat, async (ctx) => {
     const user = whose(ctx);
     await adopt(ctx, user);
@@ -209,10 +228,12 @@ export const commands = () => [
     // the caller's own session, whose history the harness keeps
     const session = await theirs(ctx, SendMessage, id);
     if (!said) return fail(SendMessage, "empty", {});
+    const { within } = session.rests ? await heldOn(ctx, SendMessage, session.rests) : {};
     // the turn's progress goes to `stream` (the assistant's TurnStreams) while it runs
     const { events } = await ctx.runtime.run(RunTurn, {
       text: said,
       ...inThread(session),
+      ...(within ? { within } : {}),
       ...(stream ? { stream } : {}),
     });
     await ctx.get(Chats).append(user, id, events, titleOf(said), Date.now());
@@ -232,10 +253,16 @@ export const commands = () => [
     }
     return { stopped: done };
   }),
-  command(FindFiles, async (ctx, { query }) => {
+  command(FindFiles, async (ctx, { query, id }) => {
     if (!ctx.caller) return { files: [] };
+    const { rests } = (id && (await ctx.get(Chats).find(whose(ctx), id))) || {};
+    // of a collection that can't be read, none: nothing can be sent either
+    const { within } = rests
+      ? await heldOn(ctx, SendMessage, rests).catch(() => ({ within: [] }))
+      : {};
     // as the member's agent, whose tools read them: what is hidden from it is not offered
-    const agent = asAgent(ctx.caller, AGENTS);
+    const own = asAgent(ctx.caller, AGENTS);
+    const agent = within ? withinFiles(own, within) : own;
     const found = await Promise.all(
       ctx.workspace.storages().map(async (project) => {
         const files = project.get(ProjectFiles);

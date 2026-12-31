@@ -367,6 +367,8 @@ export const commands = () => [
     if (around && plainUri(around).replace(/\/+$/, "") !== site.uri)
       return fail(BuildSite, "in-project", { uri, project: around });
     const sites = sitesOf(workspace);
+    if (!(await sites.withoutCode(site, ctx.caller)))
+      return fail(BuildSite, "busy", { job: (await sites.active(site.uri))?.id ?? "" });
     const [contents, { pages }] = await Promise.all([sites.contents(site), sites.state(site.uri)]);
     if (await asNotebooks(workspace, site, contents, Object.keys(pages), ctx.caller))
       return fail(BuildSite, "bad-manifest", { uri: manifest });

@@ -12,7 +12,9 @@
 //   share an isolate: nothing passes between them but these calls.
 // What the registry holds:
 // - one harness workspace per member of an app runtime (`workspaceOf`): their sessions are theirs
-//   alone, and their files are theirs as their agent may see them;
+//   alone, and their files are theirs as their agent may see them. A workspace's files are those of
+//   its latest turn, so a conversation held to chosen files (statewalker/statewalker-platform#388)
+//   has a workspace of its own: a turn of another one, running at once, never gives it more;
 // - callers: short-lived tokens the runtime side mints for a member's turn (`mint`), never the
 //   member's own token; each names its runtime, so the harness knows whom to ask;
 // - files: the runtime's projects, one first-level folder per mount, each as the member's agent may
@@ -37,7 +39,7 @@ import {
   newFilesRpcClient,
   newFilesRpcServer,
 } from "@statewalker/webrun-files-rpc";
-import { type AgentTurnHost, ID } from "./api.js";
+import { type AgentShellRun, type AgentTurnHost, ID } from "./api.js";
 
 /** The roles of the harness, by the platform's levels. */
 export type HarnessRole = "owner" | "editor" | "reader";
@@ -85,9 +87,10 @@ export function registry(): Registry {
 export const sessionKey = (workspace: string, session: string): string =>
   JSON.stringify([workspace, session]);
 
-/** The harness workspace of `user` in app runtime `runtime`. */
-export const workspaceOf = (runtime: string, user: string): string =>
-  `${encodeURIComponent(runtime)}:${encodeURIComponent(user)}`;
+/** The harness workspace of `user` in app runtime `runtime`; with `own`, the one of that
+ * conversation alone. */
+export const workspaceOf = (runtime: string, user: string, own?: string): string =>
+  [runtime, user, ...(own === undefined ? [] : [own])].map(encodeURIComponent).join(":");
 
 /** The app runtime a harness workspace belongs to. */
 export const runtimeOfWorkspace = (workspace: string): string =>
@@ -186,6 +189,15 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
       if (!tool) return { output: `${String(b)} is not a tool here`, isError: true };
       // the call's signal stays with the harness (statewalker-platform#490)
       return tool.run((c ?? {}) as Record<string, unknown>, new AbortController().signal);
+    }
+    // the shell's commands, by name, and one run of one (statewalker/statewalker-root#1190)
+    case "commands":
+      return ((await grantOf(workspace).turn?.commands?.()) ?? []).map(({ name }) => name);
+    case "command": {
+      const commands = (await grantOf(workspace).turn?.commands?.()) ?? [];
+      const command = commands.find(({ name }) => name === String(b));
+      if (!command) return { stderr: `${String(b)}: not a command here\n`, exitCode: 127 };
+      return command.run(c as AgentShellRun);
     }
     case "gate":
       return grantOf(workspace).turn?.gate?.(
@@ -290,5 +302,18 @@ export const remoteHost: EmbeddingHost = {
       session.workspace,
       session.session,
     ])) as string | undefined;
+  },
+  async commands(session, env) {
+    const runtime = runtimeOfWorkspace(session.workspace);
+    const names = (await callRuntime(env, runtime, "commands", [session.workspace])) as string[];
+    return names.map((name) => ({
+      name,
+      run: async ({ args, stdin, cwd }) =>
+        (await callRuntime(env, runtime, "command", [
+          session.workspace,
+          name,
+          { args, cwd, ...(stdin === undefined ? {} : { stdin }) },
+        ])) as { stdout?: string; stderr?: string; exitCode?: number },
+    }));
   },
 };

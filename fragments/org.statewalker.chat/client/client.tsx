@@ -48,6 +48,7 @@ import {
   DRAFT,
   FindFiles,
   type FoundSession,
+  type Rests as OnThese,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
@@ -56,6 +57,7 @@ import {
   type Unsent,
 } from "../src/api.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
+import { Rests } from "./rests.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
 let page: ClientContext | undefined;
@@ -261,13 +263,16 @@ function Waiting({
 /** The files a mention being typed may mean, asked from the runtime a moment after the last key:
  * undefined while none is typed or they cannot be asked. `pending`: they are still those of what was
  * typed before, shown so that the list does not blink, and not to be picked. */
-function useFiles(query: string | undefined): { files?: NamedFile[]; pending: boolean } {
+function useFiles(
+  query: string | undefined,
+  id: string,
+): { files?: NamedFile[]; pending: boolean } {
   const [found, setFound] = useState<{ query: string; files?: NamedFile[] }>();
   useEffect(() => {
     if (query === undefined) return setFound(undefined);
     let live = true;
     const timer = setTimeout(() => {
-      Promise.resolve(page?.run(FindFiles.id, { query }))
+      Promise.resolve(page?.run(FindFiles.id, { query, ...(id ? { id } : {}) }))
         .then((r) => live && setFound({ query, ...(r as { files: NamedFile[] }) }))
         .catch(() => live && setFound({ query }));
     }, 150);
@@ -275,7 +280,7 @@ function useFiles(query: string | undefined): { files?: NamedFile[]; pending: bo
       live = false;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, id]);
   if (query === undefined) return { pending: false };
   return { files: found?.files, pending: found?.query !== query };
 }
@@ -352,7 +357,7 @@ export function ChatSession(view: ComponentProps) {
   const [closed, setClosed] = useState<number>();
   const typed = mentionAt(text, caret);
   const mention = typed && typed.start !== closed ? typed : undefined;
-  const { files, pending } = useFiles(mention?.query);
+  const { files, pending } = useFiles(mention?.query, String(model.session ?? ""));
   const [chosen, setChosen] = useState("");
   const active = files?.find((f) => f.path === chosen) ?? files?.[0];
   const pick = (file: NamedFile) => {
@@ -611,6 +616,14 @@ export function ChatSession(view: ComponentProps) {
           {failed || String(model.status)}
         </p>
       ) : null}
+      {model.choosing === true && page && (
+        <Rests
+          session={String(model.session)}
+          rests={(model.rests ?? null) as OnThese | null}
+          labels={labels}
+          run={page.run}
+        />
+      )}
       <div className="relative flex items-end gap-2">
         {files && (
           <Files

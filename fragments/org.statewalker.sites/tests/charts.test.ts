@@ -1,5 +1,7 @@
 // The charts of a page: what the model asks for against the table, the cell, and the copies.
 
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: words of a file
+
 import { expect, test } from "vitest";
 import {
   cellOf,
@@ -11,7 +13,7 @@ import {
   notYours,
   type PageChart,
 } from "../src/charts.js";
-import { emptyState, readState } from "../src/state.js";
+import { emptyPage, emptyState, readState } from "../src/state.js";
 
 const rows = [
   { room: "Bath", year: "2025", cost: "1,5", note: "a" },
@@ -84,6 +86,53 @@ test("a person's own chart takes the place of the one it was made of", () => {
   const theirs = cellOf(other).replace("Other", "Mine");
   expect(notYours(charts, [theirs]).map((c) => c.title)).toEqual(['A "title"']);
   expect(notYours(charts, ["Some words."])).toHaveLength(2);
+});
+
+test("a column no chart draws any more goes from the copy, unless a person's code reads it", async () => {
+  const files = new Map<string, string>();
+  const folder: DataFolder = {
+    rows: async () => rows,
+    read: async (file) => files.get(file),
+    save: async (file, text) => void files.set(file, text),
+    remove: async (file) => void files.delete(file),
+  };
+  const head = () => files.get("data/a.csv")?.split("\n")[0];
+  const state = emptyState();
+  state.pages["p.md"] = { ...emptyPage(), charts: { drawn: [chart], dropped: [] } };
+  files.set("p.md", `# The year\n\n${cellOf(chart)}\n*Data: [data/a.csv](../data/a.csv)*\n`);
+  const all = ["room", "cost", "year"];
+  await keepCopy(state, folder, "a.csv", all);
+  await followTables(state, folder, ["p.md"]);
+  expect(head()).toBe("room,cost");
+  // a chart taken out and put back, and a page left with a link to the copy
+  const other = { ...chart, y: "year" };
+  state.pages["p.md"] = { ...emptyPage(), charts: { drawn: [chart, other], dropped: [] } };
+  files.set("p.md", `${cellOf(chart)}\n\n${cellOf(other)}\n`);
+  await followTables(state, folder, ["p.md"]);
+  expect(head()).toBe("room,cost,year");
+  files.set("p.md", "[The table](data/a.csv)\n");
+  await followTables(state, folder, ["p.md"]);
+  expect(head()).toBe("room,cost,year");
+  // in a cell, in a sentence, or whole: how they read it is theirs
+  for (const theirs of [
+    '```sql\nselect max(year) from t -- FileAttachment("data/a.csv")\n```',
+    'Latest: ${FileAttachment("data/a.csv").csv().then((t) => t.map(({ year: y }) => y))}',
+    '```js\nInputs.table(FileAttachment("data/a.csv").csv())\n```',
+    cellOf({ ...chart, y: "year" }),
+    "```js\nFileAttachment('./data/a.csv').url()\n```",
+  ])
+    for (const file of ["p.md", "q.md"]) {
+      files.set("p.md", cellOf(chart));
+      files.delete("q.md");
+      files.set(file, `${files.get(file) ?? ""}\n\n${theirs}\n`);
+      await keepCopy(state, folder, "a.csv", all);
+      await followTables(state, folder, ["p.md", "q.md"]);
+      expect(head()).toBe("room,cost,year");
+    }
+});
+
+test("a title is no code of the notebook", () => {
+  expect(cellOf({ ...chart, title: "${fetch(1)}" })).not.toContain("${");
 });
 
 test("copies take no file of a person's, and go with their table and their charts", async () => {

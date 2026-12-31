@@ -6,8 +6,9 @@
 // fragment runs what the model calls.
 
 import type { Workspace } from "@statewalker/core.sdk";
-import { hasOwnerKey, ownerKey, ownerModel } from "./agents.js";
-import type { ModelApi } from "./api.js";
+import { hasOwnerKey, monthlyLimit, ownerKey, ownerModel } from "./agents.js";
+import type { ModelApi, UsageApi } from "./api.js";
+import { monthNow, tokensOf } from "./ledger.js";
 import type { HarnessApi } from "./server.js";
 
 /** The `Model` adapter of `workspace`, its requests made by the fragment's `server` part. */
@@ -29,7 +30,32 @@ export function model(workspace: Workspace, server: Pick<HarnessApi, "step">): M
       return server.step(
         { api, endpoint, host, model, key, user, ...(maxTokens ? { maxTokens } : {}) },
         step,
+        options?.for ?? "",
+        await monthlyLimit(workspace),
       );
+    },
+  };
+}
+
+/** The `Usage` adapter: what the server part recorded, beside the owner's limit. */
+export function usage(workspace: Workspace, server: Pick<HarnessApi, "used">): UsageApi {
+  return {
+    async month(month = monthNow()) {
+      const lines = await server.used(month);
+      let limit: number | undefined;
+      let problem: string | undefined;
+      try {
+        limit = await monthlyLimit(workspace);
+      } catch (e) {
+        problem = (e as Error).message;
+      }
+      return {
+        month,
+        tokens: lines.reduce((sum, l) => sum + tokensOf(l), 0),
+        ...(limit ? { limit } : {}),
+        ...(problem ? { problem } : {}),
+        lines,
+      };
     },
   };
 }

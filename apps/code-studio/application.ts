@@ -25,6 +25,7 @@ import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
+import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
@@ -76,6 +77,8 @@ export const codeStudioApp: Application = {
     AGENTS,
     ASSISTANT,
     CHAT,
+    // tools of outside MCP servers, for the agents (statewalker/statewalker-root#1191)
+    MCP_SERVERS,
     // how the assistant works on a project (statewalker/statewalker-root#1171)
     DEVELOPER,
     // history, with checkpoints before agent runs (statewalker/statewalker-root#858)

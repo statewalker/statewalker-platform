@@ -36,6 +36,8 @@ export const KEPT_VERSIONS = 20;
 export const MAX_RUNS = 200;
 /** The most rows a query of a person or an agent answers. */
 export const MAX_ROWS = 500;
+/** How many of the others are counted, at most. */
+export const MAX_COUNTED = 100_000;
 /** The largest blob, in bytes. */
 export const MAX_BLOB = 10_000_000;
 /** The largest request and answer of a page, in bytes. */
@@ -833,7 +835,7 @@ const RowsSchema = s.object({
   columns: s.array(s.string()),
   /** Bytes are told by their length. */
   rows: s.array(s.record(s.unknown())),
-  /** How many rows there were beyond those answered. */
+  /** How many rows there were beyond those answered, `MAX_COUNTED` at most. */
   more: Count,
 });
 export type Rows = Infer<typeof RowsSchema>;
@@ -1097,12 +1099,14 @@ export const BUILT_NATURE = keyOf("built");
 /** Scripts as they were built, to run elsewhere. */
 export interface ScriptsBundle {
   version: ScriptsVersion & { files: string[] };
+  /** Whether it is the version built last; a person may have put an earlier one in use. */
+  newest?: boolean;
   code: string;
   map: string;
   /** What the build noted of each script. */
   notes: string;
-  /** The scripts whose schedule was on. */
-  scheduled: string[];
+  /** The scripts whose schedule was on; without it no schedule is turned on. */
+  scheduled?: string[];
 }
 
 /** A project's scripts as a Worker of their own (statewalker-root#1167). */
@@ -1126,8 +1130,9 @@ export interface ReleasesApi {
   /** The version in use of the project at `uri`; undefined for a project with none. */
   take(uri: string): Promise<ScriptsBundle | undefined>;
   /** Puts a bundle in use in the project at `uri`, of `BUILT_NATURE`: its data, variables, grant and
-   * runs stay. A schedule it had not is turned on, as `by`'s, where the bundle says so. */
-  put(uri: string, bundle: ScriptsBundle, by?: string): Promise<void>;
+   * runs stay. A schedule it had not is turned on, as `by`'s, where the bundle says so. With no
+   * bundle none of its scripts runs any more. */
+  put(uri: string, bundle: ScriptsBundle | undefined, by?: string): Promise<void>;
   /** What its page, or a data file its scripts make, answers a visitor who has no account; undefined
    * when no script is for that request. Why one failed is not told: its run says so. */
   answer(uri: string, request: VisitRequest): Promise<VisitAnswer | undefined>;

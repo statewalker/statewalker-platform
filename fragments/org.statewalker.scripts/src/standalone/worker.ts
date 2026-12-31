@@ -12,7 +12,7 @@ import { batch, blobs, type DataExport, deleteBlob, getBlob, imported, putBlob }
 import { namesOf } from "../grant.js";
 import type { Answered, DataAsk, PlatformAsk, RunCalls } from "../harness.js";
 import { MAX_BODY, MAX_LISTED } from "../limits.js";
-import { type Made, madeBy, madeKey, typeOf } from "../loaders.js";
+import { type Made, madeBy, madeKey, typeOf, usedFirst } from "../loaders.js";
 import { nextRun } from "../schedules.js";
 import { askSource, notOf } from "../sources.js";
 import told from "./app.js";
@@ -224,6 +224,9 @@ class Application extends DurableObject<Env> {
 
   async #makes(script: string): Promise<void> {
     const { storage } = this.ctx;
+    const makes = madeBy(script) as string;
+    const first = app.scripts.find((s) => madeBy(s) === makes);
+    if (first && first !== script) return console.error(`${script}: ${usedFirst(first, makes)}`);
     const at = Date.now();
     const code = app.codes[script] ?? "";
     const had = await this.#madeBy(script);
@@ -232,7 +235,7 @@ class Application extends DurableObject<Env> {
       const { made } = await this.#run(script, async (run, given) =>
         madeOf(await run({ lastRunAt: had?.at ?? null }, given), script),
       );
-      await putBlob(this.#data, madeKey(madeBy(script) as string), made);
+      await putBlob(this.#data, madeKey(makes), made);
       now = { at, bytes: made.length, code };
     } catch (e) {
       now = { ...had, failed: { at, code, message: messageOf(e) } };

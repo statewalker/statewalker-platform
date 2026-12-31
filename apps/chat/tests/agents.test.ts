@@ -21,6 +21,8 @@ import {
   StopSession,
   sessionView,
 } from "@statewalker/fragment.chat/api";
+import { MakeCollection } from "@statewalker/fragment.collections/api";
+import { GUIDE_TOOLS } from "@statewalker/fragment.search/guide";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
 import { EditDocument, NewDocument, ReadDocument, WriteFile } from "@statewalker/system.files/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -188,6 +190,11 @@ test.each(HOSTS)(
         ]),
       );
       expect(step?.tools).not.toContain("org_statewalker_wiki_ask");
+      // so are the search's and the reading of a document, with the guide on how to find something
+      expect(step?.system).toContain("go from what costs little to what costs much");
+      expect(step?.tools).toEqual(
+        expect.arrayContaining(GUIDE_TOOLS.map((id) => id.replace(/[./]/g, "_"))),
+      );
       expect(searched.at(-1)).toContain("[[/sky.md#sky]]");
 
       // the call and its answer are kept as data, so the session's view shows what was found, drawn
@@ -209,6 +216,34 @@ test.each(HOSTS)(
       expect(model.requests.length).toBe(from);
       if (h.edge)
         expect(await bob("run", ShowAnswer.id, { view: viewW, call })).toEqual({ shown: false });
+
+      // a chat that rests on a collection: its agent finds and reads those documents alone
+      await run(WriteFile, {
+        uri: "resource://notes/physics/sea.md",
+        text: "# Sea\nThe sea is blue because of absorption, not Rayleigh scattering.",
+      });
+      const { uri: collection } = await run(MakeCollection, {
+        title: "The sea",
+        files: ["notes/physics/sea.md"],
+      });
+      const c = await run(NewSession, { collection });
+      const say = async (text: string) =>
+        texts((await run(SendMessage, { id: c.id, text })).events)
+          .slice(1)
+          .join("\n");
+      const found = await say('CALL org_statewalker_wiki_search {"query":"rayleigh"}');
+      expect(found).toContain("sea.md");
+      expect(found).not.toContain("sky.md");
+      const cat = JSON.stringify({ command: "cat /notes/physics/*.md" });
+      const read = await say(`CALL bash ${cat}`);
+      expect(read).toContain("absorption");
+      expect(read).not.toContain("The sky");
+      // the application's commands in the shell are held to them too
+      const line = JSON.stringify({ command: "wiki-search rayleigh" });
+      const piped = await say(`CALL bash ${line}`);
+      expect(piped).toContain("sea.md");
+      expect(piped).not.toContain("sky.md");
+      await run(DeleteSession, { id: c.id });
 
       // a Word document changed by the agent: the approval shows the words before and after, and the
       // change is in the file once it is allowed; one that cannot be made is not asked about

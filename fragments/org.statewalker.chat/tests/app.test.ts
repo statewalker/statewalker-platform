@@ -8,11 +8,14 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { command, commandToken, defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 import { s } from "@statewalker/core.sdk/schema";
 import { viewStateId } from "@statewalker/core.sdk/views";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { Questions, type SessionEvent, Transcripts } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import collections from "@statewalker/fragment.collections";
+import { ChangeCollection, MakeCollection } from "@statewalker/fragment.collections/api";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import agentsRuntime from "@statewalker/system.agents";
@@ -37,6 +40,7 @@ import {
   OpenSession,
   PageChat,
   RenameSession,
+  RestOn,
   SendMessage,
   SessionHistory,
   ShowAnswer,
@@ -463,7 +467,7 @@ test("a message can name the files the member's agent may read, by their names",
 
 /** The notes project with a page, on a harness whose turns answer `answers` one after another. */
 async function pageRuntime(text: string, answers: (() => string)[] = []) {
-  const turns: { text: string; thread?: string; told?: string }[] = [];
+  const turns: { text: string; thread?: string; told?: string; within: string[] }[] = [];
   const harness = defineFragment({
     id: "system.agents",
     contributes: [
@@ -473,8 +477,9 @@ async function pageRuntime(text: string, answers: (() => string)[] = []) {
           ({
             status: async () => ({ available: true, configured: true }),
             clear: async () => undefined,
-            send: async (_: Json, said: string, __: Json, host: Json, thread?: string) => {
-              turns.push({ text: said, thread, told: await host.instructions() });
+            send: async (member: Json, said: string, __: Json, host: Json, thread?: string) => {
+              const within = agentOf(member.agent ?? "").within.flatMap((files) => [...files]);
+              turns.push({ text: said, thread, told: await host.instructions(), within });
               const answer = answers[turns.length - 1]?.() ?? "yes";
               const at = turns.length;
               return [
@@ -488,7 +493,7 @@ async function pageRuntime(text: string, answers: (() => string)[] = []) {
   });
   const markdown = withServer(markdownRuntime, markdownServer);
   const app = await testApplication(
-    [l10n, workbench, files, markdown, harness, assistant, chat] as never,
+    [l10n, workbench, files, markdown, collections, harness, assistant, chat] as never,
     { owner: "alice" },
   );
   await app.call("share", "bob", "write");
@@ -611,3 +616,80 @@ test("a page's chat whose answer shows the page: a line the second time", async 
   await tab.until(() => inside().length === 1);
   expect(tab.model(inside()[0] as string).why).toBe("repeated");
 });
+
+/** What keeps an agent from the files that say what it is held to. */
+const NO_COLLECTIONS = "!**/*.collection.json";
+
+test("a chat rests on a collection, without the documents left out: its turns are held to them", async () => {
+  const { app, run, turns } = await pageRuntime("The lamp.\n");
+  const write = (path: string) =>
+    run("alice", WriteFile, { uri: `resource://notes/${path}`, text: "x" });
+  for (const path of ["papers/a.md", "papers/b.md", "other/a.md"]) await write(path);
+  const { uri: collection } = await run("alice", MakeCollection, {
+    title: "Papers",
+    files: ["notes/papers"],
+  });
+  const { id, surfaceId } = await run("alice", NewSession, { collection });
+  const tab = new Subscriber("tab2", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId)).toMatchObject({
+    choosing: true,
+    rests: { collection, title: "Papers", without: [] },
+  });
+  await run("alice", SendMessage, { id, text: "one" });
+  expect(turns.at(-1)).toMatchObject({ text: "one", within: ["notes/papers", NO_COLLECTIONS] });
+  expect(turns.at(-1)?.told).toContain('collection of documents the user chose, "Papers"');
+  // what it takes is read at each turn; one of its documents is left out
+  await run("alice", ChangeCollection, { collection, add: ["notes/more"] });
+  const without = ["notes/papers/b.md"];
+  expect((await run("alice", RestOn, { id, collection, without })).rests.without).toEqual(without);
+  await tab.until(() => tab.model(surfaceId).rests.without.length === 1);
+  await run("alice", SendMessage, { id, text: "two" });
+  expect(turns.at(-1)?.within).toEqual([
+    "notes/papers",
+    "notes/more",
+    "!notes/papers/b.md",
+    NO_COLLECTIONS,
+  ]);
+  // the files a message can name are those
+  const named = async (args: object) =>
+    (await run("alice", FindFiles, { query: ".md", ...args })).files.map((f: Json) => f.path);
+  expect(await named({ id })).toEqual(["/notes/papers/a.md"]);
+  expect(await named({})).toContain("/notes/other/a.md");
+  // every document again
+  expect(await run("alice", RestOn, { id })).not.toHaveProperty("rests");
+  await run("alice", SendMessage, { id, text: "three" });
+  expect(turns.at(-1)).toMatchObject({ within: [] });
+  expect(turns.at(-1)?.told ?? "").not.toContain("collection of documents");
+
+  // a collection that is gone: nothing is sent, rather than asked of every document
+  await run("alice", RestOn, { id, collection });
+  const sent = turns.length;
+  await run("alice", WriteFile, { uri: collection, text: "{" });
+  await expect(run("alice", SendMessage, { id, text: "four" })).rejects.toMatchObject({
+    code: "no-collection",
+  });
+  expect(turns).toHaveLength(sent);
+  expect(await named({ id })).toEqual([]);
+  await expect(run("alice", NewSession, { collection })).rejects.toMatchObject({
+    code: "no-collection",
+  });
+  // another member's chat is not theirs to change
+  await expect(run("bob", RestOn, { id })).rejects.toMatchObject({ code: "not-found" });
+}, 60_000);
+
+test("too many documents left out one by one are refused", async () => {
+  const { run } = await pageRuntime("x");
+  const { uri: collection } = await run("alice", MakeCollection, {
+    title: "Papers",
+    files: ["notes/papers"],
+  });
+  const { id } = await run("alice", NewSession, {});
+  const without = Array.from({ length: 200 }, (_, i) => `notes/papers/${i}.md`);
+  await expect(run("alice", RestOn, { id, collection, without })).rejects.toMatchObject({
+    code: "too-many",
+  });
+  expect(await run("alice", RestOn, { id, collection, without: without.slice(2) })).toHaveProperty(
+    "rests",
+  );
+}, 60_000);

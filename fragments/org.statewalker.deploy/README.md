@@ -11,7 +11,7 @@ there, until someone deploys it again.
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `deploy` | Deploy Project | write | agent, mcp | `not-found`, `not-built`, `nothing`, `uncommitted`, `too-large`, `taken` |
+| `deploy` | Deploy Project | write | agent, mcp | `not-found`, `not-built`, `nothing`, `uncommitted`, `hidden`, `too-large`, `taken` |
 | `list` | List Deployments | read | agent, mcp |  |
 | `use-release` | Put a Release in Use | write | agent, mcp | `no-deployment`, `no-release` |
 | `remove` | Remove a Deployment | admin |  | `no-deployment` |
@@ -51,7 +51,9 @@ there, until someone deploys it again.
 **A release** holds what the project's build made, the project's files as they were (its scripts read
 them) and the scripts as they were built. `deploy` builds the project first, where the application has
 builders, and makes no release of a build that failed. Left out are names that begin with a dot,
-`node_modules`, and every file that a path rule hides from some member or agent of the project. A
+`node_modules`, and every file that a path rule hides from a member or agent who sees the deployment. A
+project that is hidden from one of them as a whole is not deployed (`hidden`): an administrator first
+hides the deployment's folder, `resource://deployed/<name>`, from them too. A
 release has at most 10,000 files and 200 MB.
 
 **A deployment** is a folder that nobody writes in, `resource://deployed/<name>`, with the files of the
@@ -61,12 +63,13 @@ starts with none of them. Every member of the runtime sees it, unless a path rul
 
 - **Its page** opens in the preview, with `open` or the view's "Open", and its `http` script answers it.
 - **Its schedules:** one that is on in the project when its release first has it is on there. From then
-  on it is as someone set it there, whatever later releases bring.
+  on it is on or off as someone set it there, whatever later releases bring, new times too. In a runtime
+  that was imported they are off, until someone turns them on.
 - **Going back,** `use-release`, puts an earlier release in use: its pages, files and scripts. The data,
   the variables and the grant stay as they are. A run in progress finishes on its own version.
 - **The releases kept** are the one in use, the last ten others and every stable one.
-- **A release names its commit** when the project's folder held just that commit. With `stable`, `deploy`
-  refuses unless every source is committed.
+- **A release names its commit** when the project's folder held just that commit, and its scripts were built from
+  it. With `stable`, `deploy` refuses any other.
 - **Removing it** erases its releases, data, variables and secrets, data sources, schedules and runs.
   The dialog says how many of each. Unmounting its folder erases nothing, and leaves them out of reach.
 

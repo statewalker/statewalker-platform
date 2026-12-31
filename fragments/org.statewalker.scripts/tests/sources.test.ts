@@ -21,8 +21,9 @@ function network(say: (request: Request, body: string) => Response) {
   const asked: { method: string; url: string; headers: Record<string, string>; body: string }[] =
     [];
   const fetching = async (url: string | URL | Request, init?: RequestInit) => {
-    const { redirect: _, ...rest } = init ?? {};
-    const request = new Request(url, rest);
+    // as workerd: "error" is refused there
+    expect(["follow", "manual"]).toContain(init?.redirect ?? "follow");
+    const request = new Request(url, init);
     const body = await request.clone().text();
     const headers = Object.fromEntries(request.headers);
     asked.push({ method: request.method, url: request.url, headers, body });
@@ -196,6 +197,8 @@ test("why a database refused is told, without the key", async () => {
   );
   const error = { results: [{ type: "error", error: { message: "no such table: a" } }] };
   await expect(why(() => Response.json(error))).rejects.toThrow("no such table: a");
+  const moved = { status: 302, headers: { location: "https://evil.org/" } };
+  await expect(why(() => new Response(null, moved))).rejects.toThrow(/answered 302/);
   await expect(why(() => new Response("x".repeat(11_000_000)))).rejects.toThrow(/too long/);
 });
 
@@ -323,6 +326,38 @@ inWorkerd("scripts use the three kinds by name; the key is told nowhere", async 
     { name: "shop", kind: "database", connected: false },
     { name: "weather", kind: "service", connected: false },
   ]);
+});
+
+inWorkerd("a source connected anew while a script runs: its old key stays with it", async () => {
+  let ask = () => {};
+  const first = new Promise<void>((done) => {
+    ask = done;
+  });
+  const { asked, fetching } = network(() => new Response("ok"));
+  const { app, on, make } = await start({
+    "do.ts": `export default async (_, { sources: { weather } }) => {
+  await weather.fetch("a");
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    await weather.fetch("b").catch(() => {});
+  }
+};
+`,
+  });
+  vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+    ask();
+    return fetching(...args);
+  });
+  await vaultPage(app);
+  expect(await make()).toEqual([]);
+  const weather = { name: "weather", kind: "service" as const };
+  await on.setSource({ ...weather, address: "https://old.example.org", key: "OLD-KEY" });
+  const ran = on.runScript({ file: "do.ts" });
+  await first;
+  await on.setSource({ ...weather, address: "https://new.example.org", key: "NEW-KEY" });
+  await ran;
+  const sent = new Set(asked.map((a) => `${new URL(a.url).host} ${a.headers.authorization}`));
+  expect([...sent]).toEqual(["old.example.org Bearer OLD-KEY", "new.example.org Bearer NEW-KEY"]);
 });
 
 inWorkerd("only an administrator connects a source, and never an agent", async () => {

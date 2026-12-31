@@ -47,7 +47,7 @@ async function site(sources: Record<string, string>) {
   const its = await start(sources);
   const problems = await its.make();
   const { app, on } = its;
-  const asking = async (user = "alice") => {
+  const asking = async (user = "alice", extension = "ts") => {
     const token = await app.host.login(user);
     return async (path: string, init?: RequestInit) => {
       const answer = await askPage(
@@ -59,7 +59,7 @@ async function site(sources: Record<string, string>) {
               body: body as BodyInit,
             }),
           ),
-        { project: SITE, file: childUri(SITE, `${path}.ts`) },
+        { project: SITE, file: childUri(SITE, `${path}.${extension}`) },
         new Request(`http://ps-x.localhost/${path}`, init),
       );
       return {
@@ -162,6 +162,65 @@ inWorkerd("a failure keeps the last good data and is a problem; new code runs ag
   await make();
   expect(await failing()).toEqual([]);
   expect(await read("w.json")).toMatchObject({ text: "3", state: "ok" });
+});
+
+inWorkerd("of two scripts that make one file, the first by name does", async () => {
+  const { read, on, write, make, asking } = await site({
+    "a.json.ts": "export default () => 'ts';\n",
+  });
+  expect((await read("a.json")).text).toBe("ts");
+  await write("a.json.js", "export default () => 'js';\n");
+  await make();
+  const js = await asking("alice", "js");
+  expect(await js("a.json")).toMatchObject({ text: "js", state: "ok" });
+  const ran = await on.runScript({ file: "a.json.ts" });
+  expect(ran).toMatchObject({
+    state: "failed",
+    error: { message: "a.json.js makes a.json too: that one is used" },
+  });
+  expect(await js("a.json")).toMatchObject({ text: "js", state: "ok" });
+  expect((await read("a.json")).status).toBe(404);
+  // alone again: the data of the other is not taken for its own
+  await write("a.json.js", "// nothing\n");
+  await make();
+  expect(await read("a.json")).toMatchObject({ text: "ts", state: "ok" });
+});
+
+inWorkerd("two runs that end together: the data is that of the one started last", async () => {
+  const { read, on } = await site({
+    "a.txt.ts": `export default async ({ until, is } = {}) => {
+  const text = (is ?? "-").repeat(5_000_000);
+  while (Date.now() < until) await new Promise((r) => setTimeout(r, 1));
+  return text;
+};
+`,
+  });
+  await read("a.txt");
+  for (const later of [0, 10, 30]) {
+    const until = Date.now() + 2000;
+    const older = on.runScript({ file: "a.txt.ts", input: { until: until + later, is: "o" } });
+    await new Promise((r) => setTimeout(r, 500));
+    const newer = on.runScript({ file: "a.txt.ts", input: { until, is: "n" } });
+    expect((await Promise.all([older, newer])).map((r) => r.state)).toEqual(["ok", "ok"]);
+    expect((await read("a.txt")).text.slice(0, 1)).toBe("n");
+  }
+});
+
+inWorkerd("asked while the code before a fix still runs: the fix answers", async () => {
+  const { read, write, make, runs } = await site({
+    "w.json.ts": `export default async () => {
+  await new Promise((r) => setTimeout(r, 4000));
+  throw new Error("old");
+};
+`,
+  });
+  const before = read("w.json");
+  while (!(await runs()).length) await new Promise((r) => setTimeout(r, 20));
+  await write("w.json.ts", "export default () => 3;\n");
+  await make();
+  expect((await runs())[0]).toMatchObject({ state: "running" });
+  expect(await read("w.json")).toMatchObject({ status: 200, text: "3", state: "ok" });
+  await before;
 });
 
 inWorkerd(
