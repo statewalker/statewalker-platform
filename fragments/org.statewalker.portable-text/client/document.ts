@@ -139,6 +139,29 @@ function hidesCells(markdown: string): boolean {
   return found;
 }
 
+/** A table whose header is empty, which reading leaves out, with that row again: a Markdown table
+ * always has one, and its first row of cells would be written in its place. */
+function withHeader(block: PortableTextBlock): PortableTextBlock {
+  const { headerRows, rows = [] } = block as Table;
+  const first = rows[0];
+  if (block._type !== "table" || headerRows || !first) return block;
+  const cells = first.cells?.map((cell) => ({
+    ...cell,
+    _key: newKey(),
+    value: [
+      {
+        _type: "block",
+        _key: newKey(),
+        style: "normal",
+        markDefs: [],
+        children: [{ _type: "span", _key: newKey(), text: "", marks: [] }],
+      },
+    ],
+  }));
+  const header = { ...first, _key: newKey(), cells };
+  return { ...block, headerRows: 1, rows: [header, ...rows] } as PortableTextBlock;
+}
+
 /** The blocks of a piece, or a `source` block when they would not say the same again. */
 function blocksOf(piece: { source: string; type: string }, definitions: string) {
   const { source, type } = piece;
@@ -151,7 +174,7 @@ function blocksOf(piece: { source: string; type: string }, definitions: string) 
     // only what stands in brackets can name one
     const named = definitions && type !== "code" && markdown.includes("]");
     const context = named ? `\n\n${definitions}` : "";
-    const blocks = markdownToBlocks(markdown + context);
+    const blocks = markdownToBlocks(markdown + context).map(withHeader);
     const exact = type === "code";
     const again = blocksToMarkdown(blocks);
     if (blocks.length && shows(again + context, exact) === shows(markdown + context, exact))

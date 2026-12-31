@@ -149,6 +149,25 @@ describe("a repository the fragment makes", () => {
     expect((await ok<Status>(alice, GetStatus, { project: "p" })).clean).toBe(true);
   });
 
+  test("init leaves out what the builds write, unless the project has a .gitignore", async () => {
+    const { alice, ok } = await start(["p", "q"]);
+    const write = (uri: string, text: string) =>
+      ok(alice, { id: "system.files/write" }, { uri: `resource://${uri}`, text });
+    for (const p of ["p", "q"]) {
+      await write(`${p}/.project/manifest.json`, `{"name":"${p}","output":"dist/www"}`);
+      await write(`${p}/dist/www/index.html`, "<p>built</p>");
+      await write(`${p}/index.html`, "<p>source</p>");
+    }
+    await write("q/.gitignore", "*.log\n");
+    const untracked = async (project: string) =>
+      (await ok<Status>(alice, GetStatus, { project })).entries.map((e) => e.path);
+    await ok(alice, Init, { project: "p" });
+    expect(await untracked("p")).not.toContain("dist/");
+    expect(await untracked("p")).toEqual(expect.arrayContaining([".gitignore", "index.html"]));
+    await ok(alice, Init, { project: "q" });
+    expect(await untracked("q")).toContain("dist/");
+  });
+
   test("a project that is no repository says so", async () => {
     const { alice, run } = await start(["p"]);
     const r = await run(alice, GetStatus, { project: "p" });

@@ -25,15 +25,22 @@ else if (command === "browser") {
         .locator(".dv-tab")
         .filter({ hasText: new RegExp(`^${title}$`) })
         .first();
-    for (const title of ["New chat", "Todos", "Tally"]) await tab(title).waitFor();
+    await tab("New chat").waitFor();
+    // the todos and the tally wait at the end, an icon each in the bar
+    for (const title of ["Todos", "Tally"]) {
+      await host.page.getByRole("button", { name: title, exact: true }).click();
+      await tab(title).waitFor();
+    }
     const x = async (title: string) => (await tab(title).boundingBox())?.x ?? 0;
     const chat = await x("New chat");
-    if (!((await x("Todos")) > chat && (await x("Tally")) > chat))
+    if (!((await x("Tally")) > chat))
       throw new Error("the todos and the tally are not aside, right of the chat");
-    console.log("   the chat, with the todos and the tally aside, each tab named by its view");
+    console.log(
+      "   the chat, the todos and the tally aside from the icon bar, each named by its view",
+    );
     // at phone width, one view at a time: the layout's first, the chat, in front
     await host.page.setViewportSize({ width: 390, height: 800 });
-    const front = host.page.locator("nav[aria-label='Views'] button.bg-background");
+    const front = host.page.locator("nav[aria-label='Views'] button[aria-current]");
     await front.waitFor();
     const shown = (await front.textContent())?.trim();
     if (shown !== "New chat") throw new Error(`at phone width ${shown} is in front, not the chat`);

@@ -46,8 +46,8 @@ type Json = any;
 type Scope = "user" | "workspace";
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const SCOPES: { id: Scope; label: string }[] = [
-  { id: "user", label: "User" },
-  { id: "workspace", label: "Workspace" },
+  { id: "user", label: "For me" },
+  { id: "workspace", label: "For everyone here" },
 ];
 const scopeLabel = (t: ReturnType<typeof useT>, scope: Scope) =>
   t(`settings.scope.${scope}`, SCOPES.find((s) => s.id === scope)?.label ?? scope);
@@ -64,6 +64,8 @@ const SECTIONS = [
   { id: "options", label: "Options" },
   { id: "features", label: "Features" },
 ] as const;
+
+const sectionOf = (g: Json): string => g.section ?? "features";
 
 /** The group shown last, shown again when the settings open again on this page. */
 let last: string | undefined;
@@ -86,7 +88,7 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
   const mirror = useContext(SurfaceCtx)?.mirror;
   const t = useT();
   const [query, setQuery] = useState("");
-  const [scope, setScope] = useState<Scope>("workspace");
+  const [chosenScope, setScope] = useState<Scope>();
   const [chosen, setChosen] = useState(last);
   // on a narrow page: the group is on show, not the list
   const [opened, setOpened] = useState(false);
@@ -136,7 +138,14 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
   const roots = new Set(groups.map(pageOf));
   const listed = all.filter((g) => roots.has(g));
   const asked = all.find((g) => g.id === chosen);
-  const current = asked ? pageOf(asked) : listed[0];
+  // the first one in the list as it is shown
+  const inOrder = SECTIONS.flatMap(({ id }) => listed.filter((g) => sectionOf(g) === id));
+  const current = asked
+    ? pageOf(asked)
+    : (listed.find((g) => g.id === "appearance") ?? inOrder[0] ?? listed[0]);
+  // the options (how it looks, what is told) are a person's own, a feature's settings everyone's
+  const scope: Scope =
+    chosenScope ?? (!q && current && sectionOf(current) === "options" ? "user" : "workspace");
   const shown = q ? hits : groups.filter((g) => pageOf(g) === current);
 
   const show = (id: string) => {
@@ -196,7 +205,7 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
             className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-auto", q && "max-md:hidden")}
           >
             {SECTIONS.map((section) => {
-              const own = listed.filter((g) => (g.section ?? "features") === section.id);
+              const own = listed.filter((g) => sectionOf(g) === section.id);
               const pages: Json[] = section.id === "features" ? (model.pages ?? []) : [];
               if (!own.length && !pages.length) return null;
               const title = `settings-${section.id}`;
@@ -289,6 +298,13 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
               </Tabs>
             )}
           </div>
+          {scoped ? (
+            <p className="px-6 pb-1 text-sm text-muted-foreground max-md:px-4">
+              {scope === "user"
+                ? t("settings.scope.user.hint", "Yours alone, in every workspace of yours.")
+                : t("settings.scope.workspace.hint", "For all who work in this workspace.")}
+            </p>
+          ) : null}
           <div
             key={q ? "found" : current?.id}
             id="settings-shown"
@@ -352,8 +368,8 @@ function SettingRow({ s, scope, set }: { s: Json; scope: Scope; set(value: unkno
     s.scope === "user" || s[other] === null
       ? null
       : scope === "user"
-        ? t("settings.overridden", "Workspace sets it too: there it wins")
-        : t("settings.alsoUser", "Also set in User");
+        ? t("settings.overridden", "Set for everyone here too: that wins")
+        : t("settings.alsoUser", "You have your own too, which this one replaces here");
   return (
     <div
       data-setting={s.key}

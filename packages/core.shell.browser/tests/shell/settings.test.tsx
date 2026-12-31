@@ -81,7 +81,7 @@ it("shows one group at a time, under its parent's name", () => {
   expect(screen.queryByText("Hidden files")).toBeNull();
   fireEvent.click(within(list).getByRole("button", { name: "Tree" }));
   expect(screen.getByRole("heading", { name: "Files › Tree" })).toBeTruthy();
-  expect(screen.getByText("Also set in User")).toBeTruthy();
+  expect(screen.getByText("You have your own too, which this one replaces here")).toBeTruthy();
   expect(screen.queryByText("Dark")).toBeNull();
   expect(screen.getByRole("switch", { name: "Hidden files" }).getAttribute("aria-checked")).toBe(
     "true",
@@ -115,10 +115,10 @@ it("sets and resets in the scope on show", () => {
 it("a setting read from the user's own alone is set there, and offers no value for the workspace (#919)", () => {
   const { act, list } = dialog();
   fireEvent.click(within(list).getByRole("button", { name: "Model" }));
-  expect(screen.queryByRole("tab", { name: "Workspace" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "For everyone here" })).toBeNull();
   screen.getByText("Your own settings");
   // the workspace's value is not used: nothing says that it wins
-  expect(screen.queryByText(/there it wins/)).toBeNull();
+  expect(screen.queryByText(/that wins/)).toBeNull();
   const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Model" });
   expect(field.value).toBe("");
   fireEvent.change(field, { target: { value: "m-1" } });
@@ -148,4 +148,17 @@ it("closes by itself where the application came to, moved from this dialog", () 
   cleanup();
   render(<SettingsDialog {...({ client, surfaceId: "settings" } as never as ComponentProps)} />);
   expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
+it("options are a person's own at first, a feature's settings everyone's, and each scope is explained (#965)", () => {
+  const { act, list } = dialog();
+  const chosen = () => screen.getByRole("tab", { selected: true }).textContent;
+  fireEvent.click(within(list).getByRole("button", { name: "Look" }));
+  expect(chosen()).toBe("For me");
+  screen.getByText("Yours alone, in every workspace of yours.");
+  fireEvent.click(screen.getByRole("switch", { name: "Dark" }));
+  expect(JSON.stringify(act.mock.calls)).toContain('"key":"w/dark","value":true,"scope":"user"');
+  fireEvent.click(within(list).getByRole("button", { name: "Git" }));
+  expect(chosen()).toBe("For everyone here");
+  screen.getByText("For all who work in this workspace.");
 });

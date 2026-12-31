@@ -97,6 +97,11 @@ const BuildInfoSchema = s.object({
   /** It judges the project after the other builds (tests): no output of theirs is in question when
    * it fails. */
   last: s.optional(s.boolean({ description: "It runs after the other builds and judges them" })),
+  /** The project changed since its last run, which another build that failed holds back (`last`):
+   * what it said then is no problem of now. */
+  waits: s.optional(
+    s.boolean({ description: "It has not run since a change, because another build failed" }),
+  ),
   /** When the last run ended (ms). */
   at: s.optional(s.number()),
   /** The last run's tasks: run, and run in this run so far while running. */

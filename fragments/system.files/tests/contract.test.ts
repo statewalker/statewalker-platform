@@ -96,7 +96,7 @@ test("a refusal is a declared error: its code, its data, its message", async () 
   expect(notFile).toMatchObject({
     code: "not-a-file",
     data: { uri: "resource://notes/docs" },
-    message: "Not a file: resource://notes/docs",
+    message: "Not a file: /notes/docs",
   });
 
   // a helper's refusal (a folder put inside itself) answers as the running command's error
@@ -149,6 +149,6 @@ test("a declared error is told in the interface language (its sidecar's error.<c
     (e: unknown) => e,
   )) as CommandFailure;
   expect(e.code).toBe("not-a-file");
-  expect(e.message).toBe("Keine Datei: resource://notes/none.md");
+  expect(e.message).toBe("Keine Datei: /notes/none.md");
   h.sleep();
 });

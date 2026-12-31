@@ -113,7 +113,7 @@ describe("versions", () => {
     // a file there is not overwritten
     const again = await run(alice, ReconstructVersion, { uri: DOC, id: a.id });
     expect([again.status, again.code]).toEqual([422, "exists"]);
-    expect(again.error).toBe("resource://p/report (v1).docx exists");
+    expect(again.error).toBe("/p/report (v1).docx exists");
     await ok(alice, ReconstructVersion, { uri: DOC, id: a.id, to: "resource://p/old/first.docx" });
     expect(textOfDocx(get(dir, "old/first.docx"))).toBe("Hello\nWorld");
     const down = await ok<{ name: string; base64: string }>(alice, DownloadVersion, {

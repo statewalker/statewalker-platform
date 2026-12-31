@@ -6,7 +6,6 @@
 // restyle the page at build time in its own web/styles.css.
 
 import type { Branding } from "@statewalker/core.sdk";
-import { Badge } from "@statewalker/core.ui.view-shadcn";
 import type { LinkState } from "../connection/index.js";
 import { LinkBadge } from "./link.js";
 import { useT } from "./workbench.js";
@@ -160,13 +159,13 @@ export function HostBadges({
 }) {
   const t = useT();
   return (
-    <span className="ms-auto flex items-center gap-2 max-md:hidden">
+    <span className="ms-auto flex items-center gap-3 text-muted-foreground text-xs max-md:hidden">
       {host === "browser" ? (
-        <Badge variant="secondary">{t("host.browser", "in this tab")}</Badge>
+        <span>{t("host.browser", "in this tab")}</span>
       ) : (
         <LinkBadge state={link} />
       )}
-      {brand.runtimeBadge === false ? null : <Badge variant="secondary">{runtime}</Badge>}
+      {brand.runtimeBadge === false ? null : <span>{runtime}</span>}
     </span>
   );
 }

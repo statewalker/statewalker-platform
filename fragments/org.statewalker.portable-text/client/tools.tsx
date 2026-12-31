@@ -103,6 +103,7 @@ export function PageTools({
   addProperty,
   editLink,
   onSave,
+  openSource,
   cells,
   codes,
   setCodes,
@@ -114,6 +115,8 @@ export function PageTools({
   addProperty(): void;
   editLink(): void;
   onSave(): void;
+  /** Opens the same file as its Markdown, where there is an editor of that. */
+  openSource?: () => void;
   /** The note's live cells, and whether their code is in view. */
   cells?: CellsState;
   codes: boolean;
@@ -131,8 +134,8 @@ export function PageTools({
       LISTS.find((l) => l.name === getActiveListItem(snapshot))?.id ?? "",
     ].join(" "),
   );
-  const now = useRef({ setReading, addProperty, editLink, onSave, setCodes });
-  now.current = { setReading, addProperty, editLink, onSave, setCodes };
+  const now = useRef({ setReading, addProperty, editLink, onSave, openSource, setCodes });
+  now.current = { setReading, addProperty, editLink, onSave, openSource, setCodes };
   useEffect(() => {
     const active = new Set(on.split(" "));
     const act = (run: () => void) => () => {
@@ -240,6 +243,15 @@ export function PageTools({
         }),
       ),
       {
+        id: "picture",
+        label: ["tools.picture", "Picture…"],
+        icon: "image",
+        group: "insert",
+        menu: "insert",
+        // as one types it: the project's pictures are listed there
+        run: act(() => editor.send({ type: "insert.text", text: "![" })),
+      },
+      {
         id: "property",
         label: ["tools.property", "Property"],
         icon: "list-tree",
@@ -258,6 +270,18 @@ export function PageTools({
       key: "Ctrl+S",
       run: () => now.current.onSave(),
     };
+    const source: EditorTool[] = openSource
+      ? [
+          {
+            id: "markdown-text",
+            label: ["tools.markdown-text", "Markdown Text"],
+            icon: "code",
+            group: "reading",
+            menu: "view",
+            run: () => now.current.openSource?.(),
+          },
+        ]
+      : [];
     const ofCells: EditorTool[] = [
       ...(cells?.waiting
         ? [
@@ -286,7 +310,9 @@ export function PageTools({
           ]
         : []),
     ];
-    const tools = reading ? [view, ...ofCells] : [save, ...writing, view, ...ofCells];
+    const tools = reading
+      ? [view, ...source, ...ofCells]
+      : [save, ...writing, view, ...source, ...ofCells];
     // Undo and Redo are the editor's own keys
     const pressed = tools.filter((tool) => tool.key && tool.group !== "undo");
     keys.press = (e, where) => {

@@ -430,7 +430,8 @@ export const ToggleTheme = command("toggle-theme", {
   input: {},
   output: s.object({ theme: s.enum(["light", "dark"]) }),
 });
-/** A notification, from anyone (an agent, say). No actions here: a button runs a command as
+/** A notification for whoever runs it (their page, their agent), and for everyone when the
+ * runtime itself does; a fragment tells others with the `Workbench` adapter. No actions here: a button runs a command as
  * whoever clicks it, so only a fragment's own code (the `Workbench` adapter) adds them, never a
  * caller of this command (an agent). */
 export const Notify = command("notify", {

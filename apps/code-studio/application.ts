@@ -106,7 +106,7 @@ export const codeStudioApp: Application = {
     { command: ShowHistory.id, place: { beside: EXPLORER_TYPE, side: "tab" } },
     { command: ShowPreview.id, place: { zone: "aside", width: 460 } },
     { command: ShowSessions.id, place: { beside: PREVIEW_TYPE, side: "tab" } },
-    { command: ShowProblems.id, place: { beside: PREVIEW_TYPE, side: "below", height: 240 } },
+    { command: ShowProblems.id, place: { zone: "below", height: 240 } },
     { command: ShowTests.id, place: { beside: PROBLEMS_TYPE, side: "tab" } },
   ],
 };

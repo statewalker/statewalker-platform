@@ -52,8 +52,8 @@ Press \`F1\` for help on the view in front. On a Mac, use Cmd where a key says C
       title: "Change the settings",
       text: `The settings are in groups. Search finds one by its name, its description or its key.
 
-- **User** settings are yours, in every workspace of yours.
-- **Workspace** settings are for this workspace only. Where both are set, the workspace wins.
+- **For me** holds your own, in every workspace of yours.
+- **For everyone here** holds this workspace's, for all who work in it. Where both are set, this one wins.
 - The round arrow beside a setting puts it back to what it was by default.
 
 The group Notifications says what shows as it happens and what the bell only lists.`,

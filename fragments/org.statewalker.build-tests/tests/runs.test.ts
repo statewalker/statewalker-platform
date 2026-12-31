@@ -3,6 +3,7 @@
 // builders, and what a test's code cannot reach. In workerd; on Node, where the test host gives no
 // Worker Loader, only what is said then.
 
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { defineFragment, provide } from "@statewalker/core.sdk";
 import {
@@ -14,7 +15,7 @@ import {
 import { readText, reportProblems } from "@statewalker/fragment.build/builder";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
-import { ListTests, RunTests, type TestReport } from "../src/api.js";
+import { ListTests, RunTests, ShowTests, type TestReport } from "../src/api.js";
 import { project, SITE } from "./app.js";
 
 const SUM = "export const sum = (a: number, b: number): number => a + b;\n";
@@ -54,6 +55,26 @@ test.runIf(testHost === "node")("without a Worker Loader each file says why", as
   const { app } = await project({ "tests/word.test.ts": WORD_TEST, "src/word.ts": WORD });
   const report = (await app.run(RunTests, { project: "sums" })) as TestReport;
   expect(report.files[0]?.tests[0]?.failures?.[0]?.message).toMatch(/no Worker Loader/);
+});
+
+test("the Tests view goes stale when a build moves on, not when its panel reads it", async () => {
+  const { app, until } = await project({ "tests/word.test.ts": WORD_TEST, "src/word.ts": WORD });
+  const page = new Subscriber("page", await app.connect());
+  const { surfaceId } = (await app.run(ShowTests)) as { surfaceId: string };
+  await page.until(() => page.model(surfaceId));
+  await app.run(RunTests, { project: "sums" });
+  await page.until(() => (page.model(surfaceId) as { stale?: number }).stale);
+  const stale = () => (page.model(surfaceId) as { stale?: number }).stale;
+  // the builds are still
+  let last = stale();
+  await until(async () => {
+    await new Promise((r) => setTimeout(r, 300));
+    const same = last === stale();
+    last = stale();
+    return same;
+  });
+  for (let n = 0; n < 3; n++) await page.act(surfaceId, "refresh", {});
+  expect(stale()).toBe(last);
 });
 
 test("a project it does not know is refused", async () => {
@@ -241,6 +262,7 @@ test("${n}", async () => {
     const { app, write, results, until } = await project(
       {
         ...both,
+        "src/word.ts": WORD.replace('"word"', '"other"'), // one test fails
         ".project/manifest.json": JSON.stringify({ name: "sums", builders: ["org.example.other"] }),
       },
       [other],
@@ -252,8 +274,18 @@ test("${n}", async () => {
     await until(async () => ran.at(-1) === "broken");
     await new Promise((r) => setTimeout(r, 1_000));
     expect((await results())["tests/sum.test.ts"]?.at).toBe(first?.at);
+    // what they said is of before: told so, and no problem of now
+    expect(await app.run(ListTests, { project: "sums" })).toMatchObject({ waits: true, failed: 1 });
+    const { problems } = (await app.run(ListProblems, { project: "sums" })) as {
+      problems: ProjectProblem[];
+    };
+    expect(problems.map((p) => p.message)).toEqual(["broken"]);
     await write("src/sum.ts", `${SUM}// mended\n`);
     await until(async () => (await results())["tests/sum.test.ts"]?.at !== first?.at);
     expect(ran.at(-1)).toBe("built");
+    await until(async () => !((await app.run(ListTests, { project: "sums" })) as TestReport).waits);
+    expect(await app.run(ListProblems, { project: "sums" })).toMatchObject({
+      problems: [{ path: "tests/word.test.ts" }],
+    });
   });
 });

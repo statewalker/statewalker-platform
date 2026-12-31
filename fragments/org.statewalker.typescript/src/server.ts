@@ -73,6 +73,14 @@ function serviceFor(tsconfig: string | undefined): Promise<TypeScriptProject> | 
   })();
 }
 
+/** A package that the platform declares. */
+const declared = (files: Readonly<Record<string, string>>): Package => ({
+  state: "here",
+  files: new Map(Object.entries(files)),
+  others: new Set(),
+  size: Object.values(files).reduce((n, text) => n + text.length, 0),
+});
+
 const methods = {
   async work({ storage }, id, { since, put, removed }, question) {
     const programs = instances.get(storage) ?? new Map<string, Program>();
@@ -119,7 +127,7 @@ const methods = {
     const missing = service.missing().map((p) => p.name);
     return { answer, missing, given: [...program.packages.keys()] };
   },
-  async types({ storage }, id, names) {
+  async types({ storage }, id, names, own = {}) {
     const program = instances.get(storage)?.get(id);
     const service = await program?.service?.made;
     if (!program || !service) return;
@@ -130,7 +138,7 @@ const methods = {
     const get = async () => {
       for (let next = wanted.shift(); next; next = wanted.shift()) {
         const { name, range } = next;
-        let got = await store.load(name, range);
+        let got = own[name] ? declared(own[name]) : await store.load(name, range);
         // the project asks for others meanwhile, or another question got it
         if (program.packages !== packages) return;
         const has = packages.get(name);

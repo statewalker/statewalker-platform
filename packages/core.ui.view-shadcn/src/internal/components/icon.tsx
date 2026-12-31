@@ -14,6 +14,7 @@ import {
   ArrowUp,
   ArrowUpNarrowWide,
   Bell,
+  Blocks,
   Bold,
   BookOpen,
   Bot,
@@ -39,6 +40,7 @@ import {
   Database,
   Download,
   Ellipsis,
+  Eraser,
   ExternalLink,
   Eye,
   EyeOff,
@@ -62,6 +64,7 @@ import {
   GitCommitHorizontal,
   GitMerge,
   Globe,
+  GripVertical,
   Hammer,
   HardDrive,
   History,
@@ -85,8 +88,10 @@ import {
   NotebookPen,
   OctagonX,
   Palette,
+  PanelBottom,
   PanelLeft,
   PanelRight,
+  PanelRightClose,
   Pencil,
   Pin,
   Play,
@@ -197,6 +202,10 @@ const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   "arrow-up": ArrowUp,
   "arrow-up-narrow-wide": ArrowUpNarrowWide,
   bell: Bell,
+  blocks: Blocks,
+  "grip-vertical": GripVertical,
+  "panel-bottom": PanelBottom,
+  "panel-right-close": PanelRightClose,
   "undo-2": Undo2,
   "redo-2": Redo2,
   italic: Italic,
@@ -227,6 +236,7 @@ const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   copy: Copy,
   download: Download,
   ellipsis: Ellipsis,
+  eraser: Eraser,
   list: List,
   "list-checks": ListChecks,
   "list-tree": ListTree,
@@ -370,6 +380,7 @@ export function Icon({
     <Lucide
       data-icon={name}
       aria-hidden
+      strokeWidth={1.75}
       className={cn(
         "size-4 shrink-0",
         DIRECTIONAL.has(name) && "rtl:-scale-x-100",

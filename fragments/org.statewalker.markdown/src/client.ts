@@ -44,6 +44,7 @@ import {
 } from "./api.js";
 import { drawDiagrams } from "./diagrams.js";
 import { formatting, formattingKeys } from "./formatting.js";
+import { linking } from "./linking.js";
 import { createRenderer, headingSources, placesOf } from "./render.js";
 import { tick, todoLines } from "./tasks.js";
 
@@ -284,7 +285,7 @@ export function activate(renderer: ClientRenderer): void {
     MARKDOWN_EDITOR,
     (props: MarkdownEditorProps, context) => {
       const text = props.text ?? "";
-      let { base } = props;
+      let { base, rich } = props;
       const element = el("div", "flex flex-col gap-2");
       element.dataset.markdownEditor = "";
       const panes = el("div", "sw-fill grid min-h-64");
@@ -355,7 +356,9 @@ export function activate(renderer: ClientRenderer): void {
       });
       let labels = layoutsOf(props);
       const saved = localStorage.getItem(LAYOUT_KEY) as Layout | null;
-      let layout: Layout = saved && saved in labels ? saved : "split";
+      // a phone has no room for both: the text is read first
+      const narrow = globalThis.matchMedia?.("(max-width: 767px)").matches;
+      let layout: Layout = saved && saved in labels ? saved : narrow ? "preview" : "split";
       /** The editor's own tools, and with them the layouts: which one is on changes with neither. */
       let told: readonly EditorTool[] = [];
       const tell = () =>
@@ -373,6 +376,21 @@ export function activate(renderer: ClientRenderer): void {
               run: () => show(id),
             }),
           ),
+          ...(rich
+            ? [
+                {
+                  id: "rich-text",
+                  label: ["tools.rich-text", "Rich Text"],
+                  icon: "text-cursor-input",
+                  group: "layout",
+                  menu: "view",
+                  run: () => {
+                    draft.flush();
+                    void context.run(OpenResource.id, { uri: props.uri, editor: rich });
+                  },
+                } satisfies EditorTool,
+              ]
+            : []),
         ]);
       const show = (to: Layout) => {
         layout = to;
@@ -405,6 +423,7 @@ export function activate(renderer: ClientRenderer): void {
           state: context.state,
           extensions: [
             formattingKeys,
+            linking(props.uri, context),
             ...(paged
               ? [
                   breakpointGutter(props.uri),
@@ -454,6 +473,7 @@ export function activate(renderer: ClientRenderer): void {
           draft.remote(next.text ?? "");
           if (next.base !== base) editor.rebase();
           base = next.base;
+          rich = next.rich;
           labels = layoutsOf(next as unknown as MarkdownEditorProps);
           tell();
         },
@@ -467,6 +487,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "editLabel", "splitLabel", "previewLabel", "cells", "base", "page"],
+    ["text", "uri", "editLabel", "splitLabel", "previewLabel", "cells", "base", "page", "rich"],
   );
 }

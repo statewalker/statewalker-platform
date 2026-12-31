@@ -19,5 +19,10 @@ export function matches(spec: string, e: KeyboardEvent): boolean {
   return e.key === key;
 }
 
+/** Whether a key press types nothing, for a text being written may hear it too: Alt and a letter, where
+ * they give the letter itself (on a Mac they type a sign; AltGr is Ctrl and Alt). */
+export const typesNothing = (e: KeyboardEvent) =>
+  e.altKey && !e.ctrlKey && !e.metaKey && /^[a-z]$/i.test(e.key);
+
 export const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));

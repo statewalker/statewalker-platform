@@ -28,6 +28,8 @@ export interface PointMenuEntry {
   /** The title of the group it starts, written above it. */
   heading?: string;
   destructive?: boolean;
+  /** It is there, but can't be chosen now. */
+  disabled?: boolean;
   /** The entries of the submenu it opens; its `onSelect` is not called. */
   items?: PointMenuEntry[];
   onSelect(): void;
@@ -65,6 +67,7 @@ function Entries({ items, onClose }: { items: PointMenuEntry[]; onClose(): void 
       ) : (
         <DropdownMenuItem
           variant={item.destructive ? "destructive" : "default"}
+          disabled={item.disabled}
           onSelect={() => {
             onClose();
             item.onSelect();

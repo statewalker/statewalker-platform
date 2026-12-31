@@ -102,6 +102,8 @@ export const views = () => [
         loading: await ctx.t("view.loading", "Loading…"),
         ask: await ctx.t("view.ask", "Ask about these documents"),
         summary: await ctx.t("view.summary", "Summary, written by the model"),
+        nothing: await ctx.t("view.nothing", "{file}: no document found"),
+        instead: await ctx.t("view.instead", "Take {file}"),
         documents: await ctx.t("view.documents", "Documents: {count}"),
         empty: await ctx.t(
           "view.empty",

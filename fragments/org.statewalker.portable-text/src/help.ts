@@ -10,10 +10,10 @@ export const richTextHelp: HelpContribution = {
       id: "writing",
       group: "notes",
       order: -1,
-      title: "Writing a note",
-      text: `A Markdown file opens as text you edit in place. It is saved as Markdown when you stop typing; what you don't change stays as it was in the file.
+      title: "Writing a note in place",
+      text: `The editor **Rich Text** shows a Markdown file as it reads, and you write in it. To open a file in it, choose **Rich Text** in the View menu of the Markdown editor, or **Open With…** on the file in the explorer. The setting **Markdown editor** makes it the first choice. A file is saved as Markdown when you stop typing; what you don't change stays as it was in the file.
 
-- The tools above the page make headings, lists, quotes, tables and code blocks. Each one shows its key.
+- The tools above the page make lists, quotes, tables, pictures and code blocks. **Heading 1** to **Heading 6** are in the Format menu. Each one shows its key.
 - Type **/** at the start of a line to choose what to insert there.
 - **Properties** stand in lines above the text. Click a name or a value to change it. **Property**, among the tools, adds one.
 - In a table, **Tab** goes to the next cell. In a code block, type the language above the code.
@@ -28,7 +28,7 @@ export const richTextHelp: HelpContribution = {
 
 **Ctrl+E** shows the note as it reads, and Ctrl+E again goes back to writing. While you read, a click follows a link and ticks a task.
 
-To see the Markdown itself, choose **Open With…** on the file in the explorer.`,
+To see the Markdown itself, choose **Markdown Text** in the View menu.`,
       keywords: [
         "markdown",
         "format",

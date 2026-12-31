@@ -9,7 +9,8 @@ import { Access, type Ctx, childUri, Projects, type Workspace } from "@statewalk
 import { AuthError } from "@statewalker/core.sdk/access";
 import { FileContent, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadText } from "@statewalker/webrun-files";
-import type { Answers } from "./halves.js";
+import { ModuleTypes, type ModuleTypesApi } from "./api.js";
+import type { Answers, OwnTypes } from "./halves.js";
 import { DECLARATIONS, MAX_DECLARATIONS } from "./packages.js";
 import { ask, getTypes } from "./programs.js";
 
@@ -215,8 +216,14 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
    * says so. Whether there may be more to answer with. */
   const get = async (names: string[]): Promise<boolean> => {
     const { found, others } = await look(names);
-    if (!others.length || !(await ctx.setting<boolean>(PACKAGE_TYPES))) return found;
-    await getTypes(workspace, key, others);
+    const own: OwnTypes = {};
+    for (const p of workspace.registry.match(workspace, ModuleTypes.id)) {
+      const its = p.create(workspace) as ModuleTypesApi | undefined;
+      if (its && others.includes(its.package)) own[its.package] = its.files();
+    }
+    const wanted = (await ctx.setting<boolean>(PACKAGE_TYPES)) ? others : Object.keys(own);
+    if (!wanted.length) return found;
+    await getTypes(workspace, key, wanted, own);
     return true;
   };
   return {

@@ -15,7 +15,20 @@
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.typescript";
-const { command } = declare(ID);
+const { adapter, command } = declare(ID);
+
+/** Declares the types of a module that the platform gives to code which runs on it, for no project
+ * holds that module and no registry has it:
+ *
+ *   provide(ModuleTypes, { level: "workspace", create: () => ({ package: "@acme/lib", files: () => ({ … }) }) })
+ */
+export interface ModuleTypesApi {
+  /** The package's name. */
+  package: string;
+  /** Its declarations (`.d.ts`) and its package.json, by path. */
+  files(): Readonly<Record<string, string>>;
+}
+export const ModuleTypes = adapter<ModuleTypesApi>("module-types");
 
 /** The page component of the TypeScript editor (client/client.ts, on CodeMirror): `text` is bound
  * to the view object's draft field, `uri` names the file. */
