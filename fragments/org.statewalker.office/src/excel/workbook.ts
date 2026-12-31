@@ -137,6 +137,11 @@ export class Sheet {
       }
       this.rows.set(row, { el: r, cells });
     }
+    // what else of the sheet is looked at
+    for (const name of ["sheetProtection", "cols", "mergeCells", "dimension"]) {
+      const el = kid(root, `${p}${name}`);
+      for (const one of el ? [el, ...el.kids] : []) asWritten(xml, one);
+    }
     if (missing.length) {
       this.arrays.length = 0;
       this.#read(spliced(xml, missing));
@@ -211,10 +216,10 @@ export class Sheet {
   }
 }
 
-/** Refuses a row, a cell or a formula whose attributes are not in double quotes: XML too, which no
+/** Refuses an element whose attributes are not in double quotes: XML too, which no
  * Office program writes, and which would be taken for one without attributes. */
 function asWritten(xml: string, el: El): void {
-  if (/'|\s=/.test(tagOf(xml, el))) throw new Unreadable("damaged");
+  if (/'|\s=|=\s/.test(tagOf(xml, el))) throw new Unreadable("damaged");
 }
 
 interface Written {

@@ -286,6 +286,7 @@ test("what cannot be changed is refused, with the reason", () => {
     ["={SUM(A1:A2)}", "only constants"],
     ['="Total " A2', "out of place"],
     ["=5 A2", "out of place"],
+    ["=SUMIFS()", "SUMIFS takes other arguments"],
     ["=IF()", "IF takes other arguments"],
     ["=ROUND(A2)", "ROUND takes other arguments"],
     [`="${"a".repeat(256)}"`, "255 letters"],
@@ -342,6 +343,13 @@ test("a file made to harm its reader is refused, or read in time", () => {
 test("a cell whose attributes are in single quotes is not taken for another", () => {
   const budget = "<row r='1'><c r='C1'><v>3</v></c></row>";
   expect(() => editExcel(workbook({ budget }), [set({ B1: 2 })])).toThrow("damaged");
+  for (const other of ['<row r="1"><c r= "C1"><v>3</v></c></row>'])
+    expect(() => editExcel(workbook({ budget: other }), [set({ B1: 2 })])).toThrow("damaged");
+  for (const after of [
+    "<sheetProtection sheet='1'/>",
+    "<mergeCells><mergeCell ref='A2:B2'/></mergeCells>",
+  ])
+    expect(() => editExcel(workbook({ after }), [set({ B2: 2 })])).toThrow("damaged");
   // words that look like one, elsewhere in the sheet, stay as they are
   const after = `<dataValidations><dataValidation prompt="Set status = 'open' -> go" sqref="A1"/></dataValidations>`;
   expect(
