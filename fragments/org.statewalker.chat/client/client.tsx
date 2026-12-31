@@ -48,6 +48,7 @@ import {
   ShowRunChange,
   stepsOf,
   type WaitingCall,
+  type WaitingFile,
   waits,
 } from "@statewalker/fragment.assistant/api";
 import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
@@ -546,6 +547,7 @@ export function ChatSession(view: ComponentProps) {
   const unsent = (model.unsent ?? []) as Unsent[];
   // what its agent wants to change, until the member said
   const waiting = (model.waiting ?? []) as WaitingCall[];
+  const waitingFiles = (model.waitingFiles ?? []) as WaitingFile[];
   // nobody would answer here (yet): why, and whether the settings change it
   const silent = model.silent as
     | { why: string; settings: boolean; set?: string }
@@ -621,7 +623,16 @@ export function ChatSession(view: ComponentProps) {
     // the conversation's own area alone: a page it is in stays where its reader is
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
     if (area) area.scrollTop = area.scrollHeight;
-  }, [events.length, busy, streamed, queue.length, unsent.length, lost.length, waiting.length]);
+  }, [
+    events.length,
+    busy,
+    streamed,
+    queue.length,
+    unsent.length,
+    lost.length,
+    waiting.length,
+    waitingFiles.length,
+  ]);
   // what an answer shows comes later than its words: whoever reads the end stays there
   useEffect(() => {
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
@@ -783,7 +794,8 @@ export function ChatSession(view: ComponentProps) {
               );
             if (!changes) return [drawn];
             return [
-              drawn,
+              // what was accepted for review says nothing itself
+              ...(step.event.role === "tool" && !step.event.text ? [] : [drawn]),
               <Changed
                 // the row stays while its changes are undone and made again
                 key={`changed-${step.event.at}-${i}`}
@@ -877,7 +889,15 @@ export function ChatSession(view: ComponentProps) {
           {failed || String(model.status)}
         </p>
       ) : null}
-      {page && <Review calls={waiting} labels={labels} run={page.run} />}
+      {page && (
+        <Review
+          session={String(model.session ?? "")}
+          calls={waiting}
+          files={waitingFiles}
+          labels={labels}
+          run={page.run}
+        />
+      )}
       {model.choosing === true && page && (
         <Rests
           session={String(model.session)}

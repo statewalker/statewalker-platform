@@ -26,7 +26,7 @@ import {
   MAX_DRAFT,
   MAX_DRAFT_ENTRIES,
   MAX_DRAFT_FILE,
-  type WaitingFile,
+  underPath,
 } from "./api.js";
 
 /** What a draft works with. */
@@ -37,7 +37,7 @@ export interface DraftOptions {
   kept: {
     entries(): Promise<DraftEntry[]>;
     content(path: string): Promise<Uint8Array | null>;
-    put(entry: Omit<DraftEntry, "thread">, content?: Uint8Array): Promise<boolean>;
+    put(entry: Omit<DraftEntry, "thread" | "uri">, content?: Uint8Array): Promise<boolean>;
     drop(paths: string[]): Promise<void>;
   };
   /** Whether a path is drafted: others (the agent's scratch folder) are written as they are. */
@@ -68,9 +68,6 @@ export async function versionOf(bytes: Uint8Array): Promise<string> {
   return Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const under = (path: string, folder: string) =>
-  folder === "/" ? path !== "/" : path.startsWith(`${folder}/`);
-
 /** The files as the agent of a conversation has them: its draft over what there is. */
 export class DraftFiles implements FilesApi {
   readonly #o: DraftOptions;
@@ -95,7 +92,7 @@ export class DraftFiles implements FilesApi {
     if (entry?.kind === "folder") return { kind: "directory" };
     // a folder is there as long as something is in it
     for (const e of entries.values())
-      if (e.kind !== "gone" && under(e.path, path)) return { kind: "directory" };
+      if (e.kind !== "gone" && underPath(e.path, path)) return { kind: "directory" };
     return entry && "gone";
   }
 
@@ -126,7 +123,7 @@ export class DraftFiles implements FilesApi {
     const entries = await this.#entries();
     const added = new Map<string, FileInfo>();
     for (const e of entries.values()) {
-      if (e.kind === "gone" || !under(e.path, at)) continue;
+      if (e.kind === "gone" || !underPath(e.path, at)) continue;
       const names = e.path.slice(at === "/" ? 1 : at.length + 1).split("/");
       for (let i = 1; i <= names.length; i++) {
         if (i > 1 && !options.recursive) break;
@@ -236,7 +233,7 @@ export class DraftFiles implements FilesApi {
       await this.write(to, this.read(from));
       return true;
     }
-    if (under(to, from)) throw refused("EINVAL", `${to} is inside ${from}`);
+    if (underPath(to, from)) throw refused("EINVAL", `${to} is inside ${from}`);
     await this.mkdir(to);
     const inside: FileInfo[] = [];
     for await (const info of this.list(from, { recursive: true })) inside.push(info);
@@ -292,17 +289,18 @@ function placeOf(workspace: Workspace, path: string): { root: string; uri: strin
   return root === undefined ? undefined : { root, uri: childUri(root, rest.join("/")) };
 }
 
-/** An entry's address; undefined when its storage is gone. */
-export const addressOf = (workspace: Workspace, { path }: DraftEntry): string | undefined =>
-  placeOf(workspace, path)?.uri;
-
 /** What `scope`'s member keeps for `thread`. */
 const keptOf = (scope: CommandScope, user: string, thread: string): DraftOptions["kept"] => {
   const drafts = scope.workspace.requireFor(Drafts, scope.caller);
   return {
     entries: () => drafts.entries(user, thread),
     content: (path) => drafts.content(user, thread, path),
-    put: (entry, content) => drafts.put(user, { ...entry, thread }, content),
+    put: (entry, content) =>
+      drafts.put(
+        user,
+        { ...entry, thread, uri: placeOf(scope.workspace, entry.path)?.uri ?? "" },
+        content,
+      ),
     drop: (paths) => drafts.undraft(user, thread, paths),
   };
 };
@@ -335,44 +333,22 @@ export function draftFiles(
   });
 }
 
-/** The files among `entries` that wait, as their member is shown them. A folder is named only when
- * nothing in it is. */
-export function waitingFiles(workspace: Workspace, entries: readonly DraftEntry[]): WaitingFile[] {
-  const waiting = entries.filter(({ state }) => state === "waiting");
-  return waiting.flatMap((e) => {
-    const uri = placeOf(workspace, e.path)?.uri;
-    const folder = e.kind === "folder" || e.base === "folder";
-    if (!uri || (folder && waiting.some((o) => under(o.path, e.path)))) return [];
-    return [
-      {
-        thread: e.thread,
-        uri,
-        change: e.kind === "gone" ? "deleted" : e.base ? "changed" : "new",
-        at: e.at,
-        ...(folder ? { folder: true as const } : {}),
-        ...(e.failed ? { failed: e.failed } : {}),
-      },
-    ];
-  });
-}
-
 /** The entries of a conversation's draft that `uris` name, and the folders that go with them: one that
  * is removed once all that waits in it is accepted too. */
 export function chosenEntries(
-  workspace: Workspace,
   entries: readonly DraftEntry[],
   uris: readonly string[],
 ): DraftEntry[] {
   const waiting = entries.filter(({ state }) => state === "waiting");
-  const named = new Set(
-    waiting.filter((e) => uris.includes(placeOf(workspace, e.path)?.uri ?? "")).map((e) => e.path),
-  );
+  const named = new Set(waiting.filter((e) => uris.includes(e.uri)).map((e) => e.path));
   return waiting.filter(
     (e) =>
       named.has(e.path) ||
       (e.base === "folder" &&
-        waiting.every((o) => !under(o.path, e.path) || named.has(o.path) || o.base === "folder") &&
-        waiting.some((o) => under(o.path, e.path) && named.has(o.path))),
+        waiting.every(
+          (o) => !underPath(o.path, e.path) || named.has(o.path) || o.base === "folder",
+        ) &&
+        waiting.some((o) => underPath(o.path, e.path) && named.has(o.path))),
   );
 }
 

@@ -78,7 +78,7 @@ function drafts({ storage }: Ctx) {
   const sql = (query: string, ...values: unknown[]) => storage.sql.exec(query, ...values).toArray();
   if (!ready.has(storage)) {
     sql(`CREATE TABLE IF NOT EXISTS draft (user TEXT NOT NULL, thread TEXT NOT NULL,
-      path TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL,
+      path TEXT NOT NULL, uri TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL,
       base TEXT NOT NULL, within TEXT NOT NULL, state TEXT NOT NULL, failed TEXT,
       PRIMARY KEY (user, thread, path))`);
     sql(`CREATE TABLE IF NOT EXISTS draft_part (user TEXT NOT NULL, thread TEXT NOT NULL,
@@ -104,6 +104,7 @@ const methods = {
     return rows.map((r) => ({
       thread: String(r.thread),
       path: String(r.path),
+      uri: String(r.uri),
       kind: r.kind as DraftEntry["kind"],
       size: Number(r.size),
       at: Number(r.at),
@@ -132,7 +133,7 @@ const methods = {
     return at === bytes.length ? bytes : null;
   },
   put: (ctx, user: string, entry: DraftEntry, content?: Uint8Array): boolean => {
-    const { thread, path, kind, size, at, base, within, state } = entry;
+    const { thread, path, uri, kind, size, at, base, within, state } = entry;
     const sql = drafts(ctx);
     const [kept] = sql(
       `SELECT count(*) AS n, coalesce(sum(size), 0) AS size FROM draft
@@ -145,9 +146,9 @@ const methods = {
     // (nothing is awaited in between: they are kept together, or not at all)
     dropParts(sql, user, thread, path);
     sql(
-      `INSERT OR REPLACE INTO draft (user, thread, path, kind, size, at, base, within, state)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ...[user, thread, path, kind, size, at, base, JSON.stringify(within), state],
+      `INSERT OR REPLACE INTO draft (user, thread, path, uri, kind, size, at, base, within, state)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ...[user, thread, path, uri, kind, size, at, base, JSON.stringify(within), state],
     );
     for (let n = 0; content && n * PART < content.length; n++) {
       const part = content.slice(n * PART, (n + 1) * PART);

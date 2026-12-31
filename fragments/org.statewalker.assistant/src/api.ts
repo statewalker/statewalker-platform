@@ -520,6 +520,7 @@ export interface DraftEntry {
   thread: string;
   /** Where, as the agent names it: `/<storage>/<path>`. */
   path: string;
+  uri: string;
   kind: "file" | "folder" | "gone";
   /** Its bytes, of a file. */
   size: number;
@@ -532,6 +533,28 @@ export interface DraftEntry {
   state: "waiting" | "accepted" | "discarded";
   /** Why it was not written when it was accepted. */
   failed?: string;
+}
+/** Whether a path is in a folder. */
+export const underPath = (path: string, folder: string): boolean =>
+  folder === "/" ? path !== "/" : path.startsWith(`${folder}/`);
+/** The files among `entries` that wait, as their member is shown them. A folder is named only when
+ * nothing in it is. */
+export function waitingFiles(entries: readonly DraftEntry[]): WaitingFile[] {
+  const waiting = entries.filter(({ state }) => state === "waiting");
+  return waiting.flatMap(({ thread, path, uri, kind, base, at, failed }) => {
+    const folder = kind === "folder" || base === "folder";
+    if (folder && waiting.some((o) => underPath(o.path, path))) return [];
+    return [
+      {
+        thread,
+        uri,
+        change: kind === "gone" ? "deleted" : base ? "changed" : "new",
+        at,
+        ...(folder ? { folder: true as const } : {}),
+        ...(failed ? { failed } : {}),
+      },
+    ];
+  });
 }
 /** The most that waits in one conversation's draft: bytes, and entries. */
 export const MAX_DRAFT = 20_000_000;

@@ -260,6 +260,25 @@ export const UndoTurn = command("undo-turn", {
     "no-changes": s.object({}, { description: "This answer has nothing to undo any more" }),
   },
 });
+/** Accepts or discards what waits for review in a session (the assistant's `DecideCalls`); what was
+ * accepted joins the session with its Undo, as a turn's changes do. With a file changed since that
+ * is not in `over` nothing is done, and `since` names it. */
+export const ReviewChanges = command("review-changes", {
+  title: "Accept or Discard What Waits in a Chat",
+  // each change is written, or run, with the checks of its own
+  access: "read",
+  input: {
+    id: Id,
+    ids: s.array(s.string(), { description: "The calls, by their ids" }),
+    uris: s.array(s.string(), { description: "The files, by their URIs" }),
+    accept: s.boolean({ description: "Whether they are made; discarded otherwise" }),
+    over: Changed("Files changed since, to write all the same: their URIs"),
+  },
+  output: s.object({
+    since: Changed("The files changed since, by their URIs: nothing was done"),
+  }),
+  errors: { "not-found": NotFound },
+});
 /** Renames a session. */
 export const RenameSession = command("rename", {
   title: "Rename Chat",

@@ -14,6 +14,7 @@ import { viewStateId } from "@statewalker/core.sdk/views";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import {
   AgentRunHooks,
+  Drafts,
   Questions,
   type SessionEvent,
   Transcripts,
@@ -51,6 +52,7 @@ import {
   PageChat,
   RenameSession,
   RestOn,
+  ReviewChanges,
   SendMessage,
   SessionHistory,
   ShowAnswer,
@@ -848,7 +850,7 @@ test("what an answer changed is undone by whichever fragment kept it, and its ev
         level: "workspace",
         create: () => ({
           before: async () => async () => ({ mark: "done", count: 1, files }),
-          undo: async (_, run) => {
+          undo: async ({ caller: _, ...run }) => {
             asked.push(run);
             if (!run.over.length) return { since: files };
             return { undone: { mark: "undone", count: 1, files, undone: true as const } };
@@ -919,4 +921,57 @@ test("a session shows the changes that wait in it, and they go with it", async (
   await run(DeleteSession, { id });
   const left = (await run({ id: "org.statewalker.assistant/waiting-calls" })).calls;
   expect(left).toMatchObject([{ about: "text: two" }]);
+});
+
+const Drafted = commandToken("test.keeps/drafted", {
+  title: "Drafted",
+  input: { thread: s.string() },
+  output: s.unknown(),
+});
+test("files of a draft are accepted in their session, which has their Undo; one changed since is asked about", async () => {
+  const uri = "resource://notes/a.md";
+  const changes = { mark: "m1", count: 1, files: [uri] };
+  const drafts = defineFragment({
+    id: "test.keeps",
+    contributes: [
+      provide(AgentRunHooks, {
+        level: "workspace",
+        create: () => ({ before: async () => async () => changes }),
+      }),
+      command(Drafted, async (ctx, { thread }) => {
+        const { user = "" } = ctx.runtime.principal();
+        const text = new TextEncoder().encode("agent");
+        return ctx.get(Drafts).put(
+          user,
+          {
+            ...{ thread: String(thread), path: "/notes/a.md", uri, kind: "file", within: [] },
+            ...{ size: text.length, at: 1, base: "", state: "waiting" },
+          },
+          text,
+        );
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(agents, drafts, files as never);
+  const { id, surfaceId } = await run(NewSession);
+  const tab = new Subscriber("tab", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.waitingFiles);
+  const thread = `org.statewalker.chat/${id}`;
+  await run(Drafted, { thread });
+  await tab.until(() => tab.model(surfaceId).waitingFiles.length);
+  expect(tab.model(surfaceId).waitingFiles).toMatchObject([{ thread, uri, change: "new" }]);
+  await run(WriteFile, { uri, text: "mine" });
+  const accept = { id, ids: [], uris: [uri], accept: true };
+  expect(await run(ReviewChanges, accept)).toEqual({ since: [uri] });
+  expect((await run(SessionHistory, { id })).events).toEqual([]);
+  expect(await run(ReviewChanges, { ...accept, over: [uri] })).toEqual({});
+  expect((await run(ReadFile, { uri })).text).toBe("agent");
+  expect((await run(SessionHistory, { id })).events).toMatchObject([
+    { role: "tool", text: "", changes: { by: "test.keeps", ...changes } },
+  ]);
+  await tab.until(() => !tab.model(surfaceId).waitingFiles.length);
+  // a deleted session's draft goes with it
+  await run(Drafted, { thread });
+  await run(DeleteSession, { id });
+  expect((await run({ id: "org.statewalker.assistant/waiting-calls" })).files).toEqual([]);
 });

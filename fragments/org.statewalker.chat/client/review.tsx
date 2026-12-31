@@ -5,8 +5,13 @@
 import { shownPath } from "@statewalker/core.sdk";
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
-import { DecideCalls, type WaitingCall } from "@statewalker/fragment.assistant/api";
+import {
+  ShowWaitingFile,
+  type WaitingCall,
+  type WaitingFile,
+} from "@statewalker/fragment.assistant/api";
 import { useState } from "react";
+import { ReviewChanges } from "../src/api.js";
 
 type Labels = Record<string, string>;
 
@@ -21,8 +26,42 @@ const subject = ({ about }: WaitingCall): string => {
   return first.startsWith("resource://") ? shownPath(first) : first;
 };
 
-/** One change: its command and first words, unfolded what it would do. */
-function Change({
+/** Accept and Discard of one change. */
+function Decide({
+  named,
+  labels,
+  disabled,
+  decide,
+}: {
+  named: string;
+  labels: Labels;
+  disabled: boolean;
+  decide: (accept: boolean) => void;
+}) {
+  return [true, false].map((accept) => (
+    <Button
+      key={String(accept)}
+      size="icon-sm"
+      variant="ghost"
+      disabled={disabled}
+      aria-label={`${accept ? labels.accept : labels.discard}: ${named}`}
+      title={accept ? labels.accept : labels.discard}
+      onClick={() => decide(accept)}
+    >
+      <Icon name={accept ? "check" : "x"} plain />
+    </Button>
+  ));
+}
+
+const ROW = "flex flex-col gap-1 border-t px-2 py-1";
+const Failed = ({ text }: { text: string | undefined }) => (
+  <p role="alert" className="ps-7 text-destructive text-sm">
+    {text}
+  </p>
+);
+
+/** One call: its command and first words, unfolded what it would do. */
+function Call({
   call,
   labels,
   disabled,
@@ -36,9 +75,8 @@ function Change({
   const [open, setOpen] = useState(false);
   const text = call.changes ?? call.about;
   const title = call.title.replace(/…$/, "");
-  const named = `${title} ${subject(call)}`.trim();
   return (
-    <li className="flex flex-col gap-1 border-t px-2 py-1">
+    <li className={ROW}>
       <div className="flex items-center gap-1">
         <Button
           size="sm"
@@ -52,32 +90,14 @@ function Change({
           <span className="shrink-0">{title}</span>
           <span className="truncate font-normal text-muted-foreground">{subject(call)}</span>
         </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
+        <Decide
+          named={`${title} ${subject(call)}`.trim()}
+          labels={labels}
           disabled={disabled}
-          aria-label={`${labels.accept}: ${named}`}
-          title={labels.accept}
-          onClick={() => decide(true)}
-        >
-          <Icon name="check" plain />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          disabled={disabled}
-          aria-label={`${labels.discard}: ${named}`}
-          title={labels.discard}
-          onClick={() => decide(false)}
-        >
-          <Icon name="x" plain />
-        </Button>
+          decide={decide}
+        />
       </div>
-      {call.failed !== undefined && (
-        <p role="alert" className="ps-7 text-destructive text-sm">
-          {call.failed || labels.started}
-        </p>
-      )}
+      {call.failed !== undefined && <Failed text={call.failed || labels.started} />}
       {open && (
         <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words ps-7 font-mono text-xs">
           {text.slice(0, SHOWN)}
@@ -92,52 +112,168 @@ function Change({
   );
 }
 
+const CHANGE = {
+  new: ["file-plus", "fileNew"],
+  changed: ["file-pen", "fileChanged"],
+  deleted: ["trash-2", "fileDeleted"],
+} as const;
+
+/** One file of the draft: it opens beside the file as it is now. */
+function DraftFile({
+  file,
+  labels,
+  disabled,
+  decide,
+  show,
+}: {
+  file: WaitingFile;
+  labels: Labels;
+  disabled: boolean;
+  decide: (accept: boolean) => void;
+  show: () => void;
+}) {
+  const [icon, label] = CHANGE[file.change];
+  const path = shownPath(file.uri);
+  const what = (
+    <>
+      <Icon name={icon} plain />
+      <span className="truncate">{path}</span>
+      <span className="shrink-0 font-normal text-muted-foreground">{labels[label]}</span>
+    </>
+  );
+  return (
+    <li className={ROW}>
+      <div className="flex items-center gap-1">
+        {file.folder ? (
+          <span className="flex min-w-0 flex-1 items-center gap-2 px-1 text-sm">{what}</span>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="min-w-0 flex-1 justify-start px-1"
+            title={labels.showFile}
+            onClick={show}
+          >
+            {what}
+          </Button>
+        )}
+        <Decide named={path} labels={labels} disabled={disabled} decide={decide} />
+      </div>
+      {file.failed && <Failed text={file.failed} />}
+    </li>
+  );
+}
+
 export function Review({
+  session,
   calls,
+  files,
   labels,
   run,
 }: {
+  session: string;
   calls: WaitingCall[];
+  files: WaitingFile[];
   labels: Labels;
   run: ClientContext["run"];
 }) {
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState("");
-  if (!calls.length) return null;
-  const decide = (ids: string[], accept: boolean) => {
+  /** Files changed since, of what was accepted: asked about. */
+  const [asked, setAsked] = useState<{ ids: string[]; uris: string[]; since: string[] }>();
+  if (!calls.length && !files.length) return null;
+  const why = (e: unknown) => setFailed(String((e as Error)?.message ?? e));
+  const decide = (ids: string[], uris: string[], accept: boolean, over?: string[]) => {
     setWorking(true);
     setFailed("");
+    setAsked(undefined);
     // what became of them comes with the view's next model
-    Promise.resolve(run(DecideCalls.id, { ids, accept }))
-      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)))
+    Promise.resolve(
+      run(ReviewChanges.id, { id: session, ids, uris, accept, ...(over ? { over } : {}) }),
+    )
+      .then((done) => {
+        const { since } = (done ?? {}) as { since?: string[] };
+        if (since) setAsked({ ids, uris, since });
+      })
+      .catch(why)
       .finally(() => setWorking(false));
   };
-  const all = calls.map(({ id }) => id);
-  const title = count(labels.review, calls.length);
+  const show = ({ thread, uri }: WaitingFile) => {
+    setFailed("");
+    Promise.resolve(run(ShowWaitingFile.id, { thread, uri })).catch(why);
+  };
+  const all = (accept: boolean) =>
+    decide(
+      calls.map(({ id }) => id),
+      files.map(({ uri }) => uri),
+      accept,
+    );
+  const title = count(labels.review, calls.length + files.length);
+  const busy = working || !!asked;
   return (
     <section aria-label={title} className="flex flex-col rounded-md border bg-muted/30">
       <div className="flex flex-wrap items-center gap-2 px-3 py-1.5">
         <span className={cn("flex-1 font-medium text-sm", working && "animate-pulse")}>
           {title}
         </span>
-        <Button size="sm" variant="outline" disabled={working} onClick={() => decide(all, false)}>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => all(false)}>
           {labels.discardAll}
         </Button>
-        <Button size="sm" disabled={working} onClick={() => decide(all, true)}>
+        <Button size="sm" disabled={busy} onClick={() => all(true)}>
           {labels.acceptAll}
         </Button>
       </div>
       <ul className="max-h-72 overflow-auto">
+        {files.map((file) => (
+          <DraftFile
+            key={file.uri}
+            file={file}
+            labels={labels}
+            disabled={busy}
+            decide={(accept) => decide([], [file.uri], accept)}
+            show={() => show(file)}
+          />
+        ))}
         {calls.map((call) => (
-          <Change
+          <Call
             key={call.id}
             call={call}
             labels={labels}
-            disabled={working}
-            decide={(accept) => decide([call.id], accept)}
+            disabled={busy}
+            decide={(accept) => decide([call.id], [], accept)}
           />
         ))}
       </ul>
+      {asked && (
+        <div role="alert" className="flex flex-col items-start gap-2 border-t px-3 py-2 text-sm">
+          <p>{labels.reviewSince}</p>
+          <ul className="list-disc break-all ps-6">
+            {asked.since.map((uri) => (
+              <li key={uri}>{shownPath(uri)}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => decide(asked.ids, asked.uris, true, asked.since)}
+            >
+              {labels.reviewOver}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const rest = asked.uris.filter((uri) => !asked.since.includes(uri));
+                if (rest.length || asked.ids.length) decide(asked.ids, rest, true);
+                else setAsked(undefined);
+              }}
+            >
+              {labels.reviewLeave}
+            </Button>
+          </div>
+        </div>
+      )}
       {failed && (
         <p role="alert" className="px-3 pb-2 text-destructive text-sm">
           {failed}

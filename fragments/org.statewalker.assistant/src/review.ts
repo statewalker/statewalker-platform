@@ -25,9 +25,10 @@ import {
   ListWaiting,
   ShowWaitingFile,
   WaitingCalls,
+  waitingFiles,
   waitingOf,
 } from "./api.js";
-import { addressOf, chosenEntries, draftWrites, waitingFiles } from "./drafts.js";
+import { chosenEntries, draftWrites } from "./drafts.js";
 import { allow, beforeRun, changesOf, decide, previewOf, toolsOf } from "./session.js";
 
 /** The longest answer kept, for the agent to be told. */
@@ -90,12 +91,11 @@ async function decideFiles(
   before: () => Promise<void>,
 ): Promise<{ since: string[] } | { files: { uri: string; failed?: string }[] }> {
   const drafts = ctx.get(Drafts);
-  const entries = chosenEntries(ctx.workspace, await drafts.entries(user, thread), uris);
+  const entries = chosenEntries(await drafts.entries(user, thread), uris);
   const told = (decided: { entry: DraftEntry; failed?: string }[]) => ({
-    files: decided.flatMap(({ entry, failed }) => {
-      const uri = addressOf(ctx.workspace, entry);
-      return uri && uris.includes(uri) ? [{ uri, ...(failed ? { failed } : {}) }] : [];
-    }),
+    files: decided.flatMap(({ entry: { uri }, failed }) =>
+      uris.includes(uri) ? [{ uri, ...(failed ? { failed } : {}) }] : [],
+    ),
   });
   if (!entries.length) return { files: [] };
   if (!accept) {
@@ -133,7 +133,7 @@ export const reviewCommands = () => [
     const kept = await ctx.get(WaitingCalls).calls(user, thread);
     return {
       calls: waitingOf(kept, (id) => ctx.workspace.registry.command(id)?.title),
-      files: waitingFiles(ctx.workspace, await ctx.get(Drafts).entries(user, thread)),
+      files: waitingFiles(await ctx.get(Drafts).entries(user, thread)),
     };
   }),
   command(DecideCalls, async (ctx, { ids, files, accept }) => {
@@ -209,7 +209,7 @@ export const draftVersions = provide(VersionSource, {
       workspace.require(Access).assert(uri, "read", { caller });
       const drafts = workspace.requireFor(Drafts, caller);
       const entry = (await drafts.entries(user, version)).find(
-        (e) => e.state === "waiting" && addressOf(workspace, e) === uri,
+        (e) => e.state === "waiting" && e.uri === uri,
       );
       return (
         (entry?.kind === "file" && (await drafts.content(user, version, entry.path))) || undefined

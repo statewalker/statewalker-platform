@@ -9,8 +9,8 @@ import { shownPath, type ViewTypeContribution } from "@statewalker/core.sdk";
 import {
   AgentPlugin,
   type AgentPluginApi,
-  DecideCalls,
   ShowRunChange,
+  ShowWaitingFile,
 } from "@statewalker/fragment.assistant/api";
 import { slotOf } from "@statewalker/system.files/embeds";
 import { ClientStub } from "@statewalker/webrun-views";
@@ -22,6 +22,7 @@ import {
   CHAT_SESSION,
   CHAT_SESSIONS,
   KeepAnswer,
+  ReviewChanges,
   SESSION_TYPE,
   SESSIONS_TYPE,
   sessionsView,
@@ -819,11 +820,26 @@ it("lists what waits for review above the message field: what it would do, accep
     await act(async () => fireEvent.click(screen.getByRole("button", { name })));
   };
   await press("Accept: Add Note one");
-  expect(run).toHaveBeenLastCalledWith(DecideCalls.id, { ids: ["c1"], accept: true });
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, {
+    id: "s1",
+    ids: ["c1"],
+    uris: [],
+    accept: true,
+  });
   await press(`Discard: Edit ${shownPath("resource://notes/a.md")}`);
-  expect(run).toHaveBeenLastCalledWith(DecideCalls.id, { ids: ["c2"], accept: false });
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, {
+    id: "s1",
+    ids: ["c2"],
+    uris: [],
+    accept: false,
+  });
   await press("Accept all");
-  expect(run).toHaveBeenLastCalledWith(DecideCalls.id, { ids: ["c1", "c2"], accept: true });
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, {
+    id: "s1",
+    ids: ["c1", "c2"],
+    uris: [],
+    accept: true,
+  });
   // why one failed; one that was started and never answered says so
   rerender(
     <ChatSession
@@ -839,4 +855,61 @@ it("lists what waits for review above the message field: what it would do, accep
   ]);
   rerender(<ChatSession {...shown([]).props} />);
   expect(screen.queryByRole("region", { name: /Waiting/ })).toBeNull();
+});
+
+it("lists the files of the agent's draft: each opens beside the one there is, and one changed since is asked about", async () => {
+  const a = "resource://notes/a.md";
+  const b = "resource://notes/b.md";
+  const answers: object[] = [{}, { since: [a] }, {}, { since: [a] }, {}];
+  const run = vi.fn(async (_id: string, _args?: object) => answers.shift());
+  start({ run } as never);
+  const file = (uri: string, change: string, more = {}) => ({
+    thread: "t",
+    uri,
+    change,
+    at: 1,
+    ...more,
+  });
+  const shown = clientWith("v", {
+    session: "s1",
+    events: [
+      { role: "agent", text: "Done.", at: 1 },
+      { role: "tool", text: "", at: 2, changes: { by: "git", mark: "m", count: 2, files: [a, b] } },
+    ],
+    waitingFiles: [file(a, "changed"), file(b, "new", { failed: "no room" })],
+    labels: {
+      ...labels,
+      changed: "Files changed: {count}",
+      undo: "Undo",
+      review: "Waiting: {count}",
+      accept: "Accept",
+      discard: "Discard",
+      acceptAll: "Accept all",
+      discardAll: "Discard all",
+      fileNew: "new",
+      fileChanged: "changed",
+      reviewSince: "Changed since",
+      reviewOver: "These too",
+      reviewLeave: "The others",
+    },
+  });
+  render(<ChatSession {...shown.props} />);
+  // what was accepted earlier: only its line with Undo
+  expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Waiting: 2" }).textContent).toContain("no room");
+  const press = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+  };
+  await press(`${shownPath(a)}changed`);
+  expect(run).toHaveBeenLastCalledWith(ShowWaitingFile.id, { thread: "t", uri: a });
+  const asked = { id: "s1", ids: [], uris: [a, b], accept: true };
+  await press("Accept all");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, asked);
+  expect(screen.getByText("Changed since")).toBeTruthy();
+  await press("These too");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { ...asked, over: [a] });
+  expect(screen.queryByText("Changed since")).toBeNull();
+  await press("Accept all");
+  await press("The others");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { ...asked, uris: [b] });
 });

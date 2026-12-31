@@ -45,7 +45,10 @@ async function layer(there: Record<string, string>) {
       entries: async () => [...kept.values()].map(({ entry }) => entry),
       content: async (path) => kept.get(path)?.content ?? null,
       put: async (entry, content) => {
-        kept.set(entry.path, { entry: { ...entry, thread: "" }, ...(content ? { content } : {}) });
+        kept.set(entry.path, {
+          entry: { ...entry, thread: "", uri: "" },
+          ...(content ? { content } : {}),
+        });
         return true;
       },
       drop: async (paths) => {

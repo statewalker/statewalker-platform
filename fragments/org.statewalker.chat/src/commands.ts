@@ -18,6 +18,8 @@ import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import {
   answerOf,
   argsOf,
+  DecideCalls,
+  Drafts,
   FirstQuestions,
   RunTurn,
   type SessionEvent,
@@ -50,6 +52,7 @@ import {
   pageChatView,
   RenameSession,
   RestOn,
+  ReviewChanges,
   SESSION_TYPE,
   SESSIONS_TYPE,
   SendMessage,
@@ -158,6 +161,7 @@ type OnOne =
   | typeof SessionHistory
   | typeof KeepAnswer
   | typeof UndoTurn
+  | typeof ReviewChanges
   | typeof RenameSession
   | typeof RestOn
   | typeof DeleteSession
@@ -406,6 +410,26 @@ export const commands = () => [
     if (undone) await chats.turned(user, id, mark, undone);
     return since ? { since } : {};
   }),
+  command(ReviewChanges, async (ctx, { id, ids, uris, accept, over }) => {
+    const session = await theirs(ctx, ReviewChanges, id);
+    const { since, changes } = await ctx.runtime.run(DecideCalls, {
+      ids,
+      accept,
+      ...(uris.length
+        ? {
+            files: { thread: inThread(session).thread ?? "", uris, ...(over ? { over } : {}) },
+          }
+        : {}),
+    });
+    // a line of the conversation that says nothing: what was changed, and its Undo
+    if (changes) {
+      const at = Date.now();
+      await ctx
+        .get(Chats)
+        .append(whose(ctx), id, [{ role: "tool", text: "", at, changes }], "", at);
+    }
+    return since ? { since } : {};
+  }),
   command(RenameSession, async (ctx, { id, title }) => {
     await theirs(ctx, RenameSession, id);
     if (!title.trim()) return fail(RenameSession, "no-title", {});
@@ -419,6 +443,7 @@ export const commands = () => [
       await ctx.get(Agents).clear(whose(ctx), inThread(session).thread);
     // what its agent wanted to change goes with it
     await ctx.get(WaitingCalls).dropCalls(whose(ctx), inThread(session).thread ?? "");
+    await ctx.get(Drafts).dropDraft(whose(ctx), inThread(session).thread ?? "");
     ctx.get(Views).close(sessionView(whose(ctx), id));
     return { ok: true as const };
   }),

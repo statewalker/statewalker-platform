@@ -11,6 +11,7 @@
 import { type Ctx, shownPath, viewType } from "@statewalker/core.sdk";
 import type { ViewSlot } from "@statewalker/core.sdk/views";
 import {
+  Drafts,
   Suggested,
   streamKey,
   TranscriptChanged,
@@ -18,6 +19,7 @@ import {
   throttled,
   WaitingCalls,
   WaitingChanged,
+  waitingFiles,
   waitingOf,
 } from "@statewalker/fragment.assistant/api";
 import { ListCollections } from "@statewalker/fragment.collections/api";
@@ -205,6 +207,7 @@ export const views = () => [
       "events",
       // the calls of its agent that wait for the member's review (`WaitingCall`s)
       "waiting",
+      "waitingFiles",
       "questions",
       "current",
       "labels",
@@ -254,6 +257,9 @@ export const views = () => [
             await ctx.get(WaitingCalls).calls(user, inThread(session).thread ?? ""),
             (id) => ctx.workspace.registry.command(id)?.title,
           )
+        : [];
+      object.data.waitingFiles = session
+        ? waitingFiles(await ctx.get(Drafts).entries(user, inThread(session).thread ?? ""))
         : [];
       // (after a sleep, an open view on a collection has those it was opened with, or none)
       const first = params?.questions ?? [];
@@ -306,6 +312,16 @@ export const views = () => [
           "It was started, and has not answered. Accepted again, it may run twice.",
         ),
         forReview: await ctx.t("session.forReview", "Sent for review"),
+        fileNew: await ctx.t("session.fileNew", "new"),
+        fileChanged: await ctx.t("session.fileChanged", "changed"),
+        fileDeleted: await ctx.t("session.fileDeleted", "deleted"),
+        showFile: await ctx.t("session.showFile", "Compare with the file as it is now"),
+        reviewSince: await ctx.t(
+          "session.reviewSince",
+          "Changed by someone since the agent did. Accept anyway? What is there now would be replaced:",
+        ),
+        reviewOver: await ctx.t("session.reviewOver", "Accept these too"),
+        reviewLeave: await ctx.t("session.reviewLeave", "Accept the others"),
         cut: await ctx.t("session.cut", "… and {count} more characters"),
         files: await ctx.t("session.files", "Files and folders"),
         noFiles: await ctx.t("session.noFiles", "No file of that name"),
