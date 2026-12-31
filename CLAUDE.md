@@ -32,3 +32,11 @@ runs `pnpm run docs` too. `tests/module-docs.test.ts` fails when a module has no
 reorders a section of the template, has no example under "Use", or holds a generated part that is
 out of date. `tests/modules-doc.test.ts` fails when `docs/modules.md` does not name a module, and
 `tests/architecture.test.ts` when the repository README's map is stale (`pnpm run map`).
+
+## CI
+
+- A new application or host run is an entry of `scripts/ci-hosts.mjs`; a new package's tests need
+  none. `scripts/ci-jobs.mjs` shares them between CI's jobs.
+- While you work, `pnpm run test:changed` tests the packages you changed only.
+- The version pull request and Dependabot's are not tested until asked: before the merge gate, start
+  the CI workflow on the branch (`workflow_dispatch` of `ci.yml`), up to date with `main`.

@@ -1,7 +1,7 @@
 // A refused argument is named as it was written: a JSON pointer's "~1" is a "/" to a reader
 // (statewalker-platform#932).
 
-import { command, commandToken } from "@statewalker/core.sdk";
+import { type Command, command, commandToken } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { checked } from "../src/command-checks.js";
 
@@ -15,7 +15,7 @@ test("a refused name with a slash or a tilde is told as it was written", async (
     output: { type: "object" },
   });
   const run = checked(
-    { ...command(Count, async () => ({})), access: "write", source: "org.example.names" },
+    { ...command(Count, async () => ({})), source: "org.example.names" } as Command,
     () => undefined,
   ).run;
   const refused = (await Promise.resolve(
