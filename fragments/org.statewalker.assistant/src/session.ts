@@ -356,10 +356,10 @@ const FILE_READS = new Set(["read", "ls", "list", "glob", "grep", "find", "stat"
 
 /** What members allowed for the rest of a conversation, by member, conversation and command (or file
  * tool): in memory alone, so that it is asked again once the runtime slept. */
-const allowed = new WeakMap<object, Set<string>>();
+const allowedForAll = new WeakMap<object, Set<string>>();
 function allowedOf({ workspace }: CommandScope): Set<string> {
-  const known = allowed.get(workspace) ?? new Set<string>();
-  allowed.set(workspace, known);
+  const known = allowedForAll.get(workspace) ?? new Set<string>();
+  allowedForAll.set(workspace, known);
   return known;
 }
 
