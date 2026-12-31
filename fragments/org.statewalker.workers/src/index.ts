@@ -31,7 +31,7 @@ import {
   Workers,
   type WorkersApi,
 } from "./api.js";
-import { ANSWERING, ASSET, CODE, SECRETS } from "./asks.js";
+import { ANSWERING, ASSET, CODE, RINGING, SECRETS } from "./asks.js";
 import { chosen, mayWrite } from "./chosen.js";
 import { workersHelp } from "./help.js";
 import { releases } from "./releases.js";
@@ -44,12 +44,23 @@ import { webApp } from "./web-app.js";
 /** The runtimes assembled here, by workspace id: an instance's question names only that. */
 const runtimes = new Map<string, Workspace>();
 
+/** Whether the project at `uri` is there with its Worker, and the instance `key` is its own. Rejects
+ * where that can't be told now. */
+async function rings(workspace: Workspace, uri: string, key: string): Promise<boolean> {
+  const there = workspace.mounts().some(({ root }) => uri === root || uri.startsWith(`${root}/`));
+  const project = there ? await workspace.requireFor(Projects, undefined).of(uri) : undefined;
+  if (project?.damaged) throw new Error(`The manifest of ${uri} is damaged`);
+  if (project?.uri !== uri || !(await siteOf(workspace, project, true))) return false;
+  return (await workspace.requireFor(Workers, undefined).key(uri)) === key;
+}
+
 /** The runtime's answer to what an instance asks of a project. */
 async function answer(op: string, args: unknown[]): Promise<unknown> {
   const [runtime, uri] = args as [string, string];
   const workspace = runtimes.get(runtime);
   if (!workspace) throw new Error(`Nothing answers "${op}" here`);
   if (op === ASSET) return assetAt(workspace, uri, String(args[2]), args[3] === true);
+  if (op === RINGING) return rings(workspace, uri, String(args[2]));
   if (op === SECRETS) return secretsOf(workspace, uri, args[2] as string[]);
   const project = await workspace.requireFor(Projects, undefined).of(uri);
   const site = project?.uri === uri ? await siteOf(workspace, project) : undefined;

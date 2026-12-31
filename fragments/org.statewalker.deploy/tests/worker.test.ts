@@ -81,6 +81,28 @@ inWorkerd("a release has its Worker, whose objects are not the project's", async
 });
 
 inWorkerd(
+  "one made again under the same name has none of the variables erased before",
+  async () => {
+    const { app, on, workers } = await start({
+      ...webApp("tools"),
+      "server/worker.ts": `export { GuestBook } from "./guest-book.ts";
+export default { fetch: (_: Request, env: { KEY?: string }) => new Response(env.KEY ?? "none") };
+`,
+    });
+    const visit = async () => {
+      const { url } = await on.setVisitors({ deployment: "tools", visitors: "everyone" });
+      return (await app.host.fetch(new Request(`${url}/api`))).text();
+    };
+    for (const value of ["old", "new"]) {
+      await on.deploy({ project: SITE });
+      await workers.setVariable({ project: LIVE, name: "KEY", value, secret: false });
+      expect(await visit()).toBe(value);
+      await on.removeDeployment({ deployment: "tools", confirm: false });
+    }
+  },
+);
+
+inWorkerd(
   "open to visitors, its Worker answers them, and tells no reason of an error",
   async () => {
     const { app, on, write } = await start(webApp("tools"));

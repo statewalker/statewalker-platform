@@ -36,7 +36,7 @@ import {
   type WorkerApi,
   WorkerChanged,
 } from "./api.js";
-import { ANSWERING, ASSET, CODE, SECRETS } from "./asks.js";
+import { ANSWERING, ASSET, CODE, RINGING, SECRETS } from "./asks.js";
 import {
   type Answered,
   APP,
@@ -77,8 +77,11 @@ const state = {
   config: s.json<WorkerConfig | null>({}, { default: null }),
   /** Those set here, which come before the settings' own; a secret has no value. */
   variables: s.json<Variable[]>({ type: "array" }, { default: [] }),
-  /** Grows with each change of them: the Worker is loaded anew. */
-  revision: s.integer({ default: 0 }),
+  /** Another one with each change of them, as the host may keep a Worker by its name: that of an
+   * instance erased since, too. */
+  revision: s.string({ default: "" }),
+  /** No alarm comes: the project was gone when one was due. */
+  paused: s.boolean({ default: false }),
   // the main instance's: where the projects' instances are
   ...places,
 };
@@ -90,6 +93,8 @@ const MAX_STEPS = 1_000_000_000;
 /** An alarm that fails is tried again so often, first after so long, then twice as long each time. */
 const TRIES = 6;
 const RETRY = 2000;
+/** The alarms wait so long for the vault, then ask again (ms). */
+const LOCKED = 5 * 60_000;
 /** How often the open views hear of the log, at most (ms). */
 const ANNOUNCE = 300;
 
@@ -238,6 +243,8 @@ async function unlocked(ctx: Ctx): Promise<void> {
   const told = (await ctx.ask(SECRETS, asked)) as Record<string, string> | null;
   if (!told) throw new Error("The secrets are locked: the owner has to unlock the vault");
   its.secrets = told;
+  // the alarms that waited for them
+  plan(ctx);
 }
 
 /** Runs `go`, for so long as an event may take. */
@@ -283,6 +290,7 @@ function take(ctx: Ctx, version: string): Promise<void> {
       stop(ctx, "The Worker was built again");
       await writeBytes(files, APP, now.code);
       await writeBytes(files, `${APP}.map`, now.map);
+      if (!ctx.state.get("revision")) ctx.state.put("revision", crypto.randomUUID());
       ctx.state.put("config", now.config);
       ctx.state.put("version", now.version);
     })
@@ -352,7 +360,9 @@ function change(ctx: Ctx, variables: Variable[]): void {
   stop(ctx, "Its variables were changed");
   awakeOf(ctx).secrets = undefined;
   ctx.state.put("variables", variables);
-  ctx.state.put("revision", ctx.state.get("revision") + 1);
+  ctx.state.put("revision", crypto.randomUUID());
+  // one that waited for a secret may need it no more
+  plan(ctx);
   announce(ctx);
 }
 
@@ -418,6 +428,7 @@ async function answers(ctx: Ctx, project: string, version: string, request: Aske
   if (scriptsHost(ctx.loader) !== "on") return said(503, "Workers do not run on this host");
   if (ctx.state.get("project") !== project) ctx.state.put("project", project);
   await take(ctx, version);
+  resume(ctx);
   if (ctx.state.get("config")?.assets) {
     const file = await assetOf(ctx, request);
     if (file.status !== 404 && file.status !== 405) return file;
@@ -471,8 +482,46 @@ async function object(
 /** Sets the instance's alarm to the first of its objects'. */
 function plan(ctx: Ctx): void {
   const [row] = sql(ctx, "select min(alarm) as at from objects");
-  if (row?.at == null) ctx.alarm.delete();
+  if (row?.at == null || ctx.state.get("paused")) ctx.alarm.delete();
   else ctx.alarm.set(Number(row.at));
+}
+
+/** The project is there: the alarms come again. */
+function resume(ctx: Ctx): void {
+  if (!ctx.state.get("paused")) return;
+  ctx.state.put("paused", false);
+  plan(ctx);
+}
+
+/** Whether the alarms may ring now: not those of a project that is gone, nor before the vault gave the
+ * secrets. Such an alarm stays, and counts no try. */
+async function ready(ctx: Ctx): Promise<boolean> {
+  // set before anything is asked: an instance that ends in the middle loses none
+  ctx.alarm.set(Date.now() + LOCKED);
+  const project = ctx.state.get("project");
+  try {
+    if (!(await ctx.ask(RINGING, [ctx.appRuntime, project, ctx.key]))) {
+      stop(ctx, "The project has no Worker any more");
+      ctx.state.put("paused", true);
+      plan(ctx);
+      return false;
+    }
+  } catch (e) {
+    console.error(
+      `${ID}: the alarms of ${project} come, as it can't be told whether it is gone:`,
+      e,
+    );
+  }
+  try {
+    await unlocked(ctx);
+    return true;
+  } catch (e) {
+    const text = messageOf(e);
+    const [last] = sql(ctx, "select text from log order by n desc limit 1");
+    if (last?.text !== text)
+      note(ctx, ctx.state.get("version"), [{ at: Date.now(), level: "error", text }]);
+    return false;
+  }
 }
 
 /** Runs the alarms that are due; one that fails comes again, later each time. */
@@ -498,10 +547,7 @@ async function ring(ctx: Ctx): Promise<void> {
       const [retryCount, facet] = [Number(row.tries), row.facet];
       const version = ctx.state.get("version");
       const event: ObjectEvent = { kind: "alarm", info: { isRetry: retryCount > 0, retryCount } };
-      const go = async () => {
-        await unlocked(ctx);
-        return object(ctx, className, id, name, event);
-      };
+      const go = () => object(ctx, className, id, name, event);
       const told = await inTime(ctx, version, go).catch(
         (e): Told<unknown> => ({ thrown: { name: "Error", message: messageOf(e) } }),
       );
@@ -558,7 +604,8 @@ const methods = {
     visited(ctx, () => answers(ctx, project, version, request)),
   /** An alarm of one of its Durable Objects came. */
   alarm: async (ctx): Promise<void> => {
-    if (ctx.key !== undefined && scriptsHost(ctx.loader) === "on") await ring(ctx);
+    if (ctx.key !== undefined && scriptsHost(ctx.loader) === "on" && (await ready(ctx)))
+      await ring(ctx);
   },
 
   objects: (ctx): ObjectInfo[] =>
@@ -608,6 +655,7 @@ const methods = {
     if (ctx.state.get("project") !== project) ctx.state.put("project", project);
     if (version) {
       await take(ctx, version);
+      ctx.state.put("paused", false);
       plan(ctx);
     } else {
       stop(ctx, "The project has no Worker any more");
@@ -626,8 +674,21 @@ const methods = {
     know(ctx, uri);
     return keyAt(ctx, uri);
   },
-  moved: (ctx, folders: FileMove[], projects: FileMove[]): Promise<void> =>
-    follow(ctx, folders, projects, (key) => holds(ctx, key)),
+  moved: async (ctx, folders: FileMove[], projects: FileMove[]): Promise<void> => {
+    await follow(ctx, folders, projects, (key) => holds(ctx, key));
+    // an alarm may come before a request tells an instance where its project is now
+    for (const uri of ctx.state.get("known"))
+      if (folders.some(({ to }) => uri === to || uri.startsWith(`${to}/`)))
+        await instancesOf<typeof server>(ctx)
+          .get(await keyAt(ctx, uri))
+          .at(uri);
+  },
+  /** A project's instance's: its folder is `uri` now. */
+  at: (ctx, uri: string): void => {
+    if (!ctx.state.get("project")) return;
+    ctx.state.put("project", uri);
+    resume(ctx);
+  },
   used: (ctx): boolean =>
     sql(ctx, "select 1 from objects limit 1").length > 0 || ctx.state.get("variables").length > 0,
 } satisfies ServerOf<WorkerApi, typeof state>;

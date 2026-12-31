@@ -2,6 +2,7 @@
 // that the Worker does not run there.
 
 import { expect, test } from "vitest";
+import { webApp } from "../src/web-app.js";
 import { devVars, readConfig } from "../src/wrangler.js";
 import { settings, start } from "./app.js";
 
@@ -74,4 +75,15 @@ test(".dev.vars, as wrangler reads it", () => {
     C: "",
     D: "a=b",
   });
+});
+
+test("a new web app has a name that npm and wrangler take, whatever the project's is", () => {
+  const names = (name: string) => {
+    const files = webApp(name);
+    const of = (file: string) => JSON.parse(files[file] ?? "").name;
+    return [of("package.json"), of("wrangler.json"), of(".project/manifest.json")];
+  };
+  expect(names("Guest Book")).toEqual(["guest-book", "guest-book", "Guest Book"]);
+  expect(names("Café 2")).toEqual(["cafe-2", "cafe-2", "Café 2"]);
+  expect(names("本")).toEqual(["web-app", "web-app", "本"]);
 });

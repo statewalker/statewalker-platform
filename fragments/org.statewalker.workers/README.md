@@ -41,7 +41,7 @@ log and its errors point at the lines of the source.
 
 **Halves**
 
-- Server part (its fragment instance): `fetch`, `answer`, `visit`, `alarm`, `objects`, `log`, `failing`, `clear`, `erase`, `variables`, `setVariable`, `removeVariable`, `use`, `forget`, `host`, `keyOf`, `moved`, `used`.
+- Server part (its fragment instance): `fetch`, `answer`, `visit`, `alarm`, `objects`, `log`, `failing`, `clear`, `erase`, `variables`, `setVariable`, `removeVariable`, `use`, `forget`, `host`, `keyOf`, `moved`, `at`, `used`.
 - Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**
@@ -61,7 +61,8 @@ next request. The project is an ordinary one for `wrangler`: `npx wrangler dev` 
   binding of its `assets`, and `ctx.waitUntil`. `env` of `cloudflare:workers` has the same.
 - **A Durable Object** has its SQLite and key-value storage, its alarm, its id and its name, methods called
   through its stub, and `fetch`. A new build starts it on the new code with the data it had. Its alarm
-  comes with no page open; one that fails comes again, up to six times.
+  comes with no page open; one that fails comes again, up to six times. The alarms of a project that is
+  gone, or has no Worker any more, wait until its Worker is asked again.
 - **The log** (`log`, and the view) has the last 1,000 lines: each request with its status and its time,
   what the console was told, and each error, with the file and the line.
 - **Problems** shows the errors of the version that answers at their lines, and each setting of
@@ -69,7 +70,8 @@ next request. The project is an ordinary one for `wrangler`: `npx wrangler dev` 
 - **`erase-data`** erases what the Durable Objects of the project keep here, after a dialog.
 - **Variables** set here (`set-variable`, `remove-variable`, and the view) come before those of
   `wrangler.json` and `.dev.vars`. A secret's value is in the owner's vault: only the owner sets it, and a
-  page of theirs has to be open with the vault unlocked when the Worker starts.
+  page of theirs has to be open with the vault unlocked when the Worker starts. An alarm that comes
+  before that waits for it.
 
 **Deployed** with `org.statewalker.deploy`, a release holds the Worker as it was built, and runs it with
 Durable Objects, variables and a log of its own. It has none of the project's secrets: `state` names in
@@ -139,10 +141,11 @@ await app.run(ReadLog, { project: "shop" }); // { lines: [{ level: "request", te
 ## Test
 
 - `tests/worker.test.ts` (inside workerd): requests, Durable Objects over a new build, static files,
-  alarms and their retries, objects that call each other, work after the answer, a Worker that does not
+  alarms and their retries, those of a project that is gone or renamed, objects that call each other, work after the answer, a Worker that does not
   start or never ends, settings without effect, who is answered, a renamed project, variables and
   secrets, a whole web app, the view.
-- `tests/sleep.test.ts` (inside workerd): an alarm that wakes the instance.
+- `tests/sleep.test.ts`, `tests/locked.test.ts` (inside workerd): an alarm that wakes the instance, and one that
+  waits for a locked secret.
 - `tests/node.test.ts`: the settings and `.dev.vars` as they are read, and plain Node.
 - `tests/hosts/run.ts <workerd|cellb|bun|cloudflare>`: the same on each host, over restarts.
 - `tests/contract.test.ts`, `tests/l10n.test.ts`: the contract as data, and every text translated.

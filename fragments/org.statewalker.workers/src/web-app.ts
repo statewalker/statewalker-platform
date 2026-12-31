@@ -3,6 +3,16 @@
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
+/** `name` as npm and wrangler take one. */
+const slugOf = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 63)
+    .replace(/^-+|-+$/g, "") || "web-app";
+
 /** Its files, by their path. */
 export const webApp = (name: string): Record<string, string> => ({
   ".project/manifest.json": json({
@@ -11,7 +21,7 @@ export const webApp = (name: string): Record<string, string> => ({
     builders: [{ id: "org.statewalker.build-modules", root: "client" }],
   }),
   "package.json": json({
-    name,
+    name: slugOf(name),
     private: true,
     type: "module",
     scripts: {
@@ -45,7 +55,7 @@ export const webApp = (name: string): Record<string, string> => ({
   }),
   ".gitignore": "node_modules\nbuild\n.wrangler\n.dev.vars\n",
   "wrangler.json": json({
-    name,
+    name: slugOf(name),
     main: "server/worker.ts",
     compatibility_date: "2026-11-01",
     assets: { directory: "./build" },
