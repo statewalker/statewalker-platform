@@ -47,8 +47,25 @@ docker compose logs -f
 ```
 
 **4. The web server in front.** Add the [Caddyfile](Caddyfile) to yours, with your address. The names below `s.` need a
-wildcard certificate, which Caddy gets with the module and a token of your DNS provider. If Caddy
-runs in a container too, put both on one Docker network and write `app:8080` for `127.0.0.1:8090`.
+wildcard certificate, which Caddy gets with the module and a token of your DNS provider.
+
+If Caddy runs in a container too, the application joins a Docker network of the two, and nothing
+else that its scripts should not reach. Write this file beside `compose.yaml`, then
+`docker compose up -d`, and in the Caddyfile `kitchen-sink:8080` for `127.0.0.1:8090`:
+
+```yaml
+# compose.override.yaml
+services:
+  app:
+    networks:
+      default:
+      proxy:
+        aliases: [kitchen-sink]
+networks:
+  proxy:
+    external: true
+    name: <the network Caddy is on>
+```
 
 **5. The first person.** This prints a link that works once, for seven days:
 
