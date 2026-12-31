@@ -71,7 +71,10 @@ export default defineFragment({
     // the calls that wait for their member's review, as the caller
     adapter(WaitingCalls, forward("keep", "calls", "take", "settle", "forget", "dropCalls")),
     // … and the files that the agent changed in its drafts
-    adapter(Drafts, forward("entries", "content", "put", "undraft", "decide", "told", "dropDraft")),
+    adapter(
+      Drafts,
+      forward("lately", "entries", "content", "put", "undraft", "decide", "told", "dropDraft"),
+    ),
     // a draft's side of a comparison
     draftVersions,
     // a running turn's progress, to the view action that streams it (#908)

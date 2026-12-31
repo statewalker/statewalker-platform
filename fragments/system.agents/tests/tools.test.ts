@@ -115,6 +115,29 @@ test.each(HOSTS)(
       await denying;
       expect((await run(alice, ProbeLog)).charges).toBe(1);
 
+      // an answer of two changes of files: each is asked about, one after the other, and the turn
+      // goes on once both are answered (statewalker-platform#490)
+      const change = (name: string) =>
+        `CALL write ${JSON.stringify({ path: `/notes/${name}.md`, content: name })}`;
+      const both = run(alice, Send, { text: `${change("no")}\n${change("yes")}` });
+      const seen = new Set<string>();
+      while (seen.size < 2) {
+        const next = () => tab.model(bench)?.dialog;
+        await tab.until(() => next() && !seen.has(next().id), 30_000);
+        const { id, message } = next();
+        seen.add(id);
+        await tab.act(bench, "answer", { id, choice: /no\.md/.test(message) ? "deny" : "allow" });
+      }
+      await both;
+      for (const [name, exists] of [
+        ["no", false],
+        ["yes", true],
+      ] as const)
+        expect(await run(alice, StatFile, { uri: `resource://notes/${name}.md` })).toMatchObject({
+          exists,
+        });
+      expect((await run(alice, Approvals)).approvals).toEqual([]);
+
       // get-context: what the open views describe
       const context = (await said(call("org.statewalker.assistant/get-context"))).join("\n");
       expect(context).toContain(CONTEXT);

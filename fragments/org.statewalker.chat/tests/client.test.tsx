@@ -9,6 +9,7 @@ import { shownPath, type ViewTypeContribution } from "@statewalker/core.sdk";
 import {
   AgentPlugin,
   type AgentPluginApi,
+  DecideCalls,
   ShowRunChange,
   ShowWaitingFile,
 } from "@statewalker/fragment.assistant/api";
@@ -17,11 +18,14 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, ChatSession, ChatSessions, start } from "../client/client.js";
+import { activate, ChatReviews, ChatSession, ChatSessions, start } from "../client/client.js";
 import {
+  CHAT_REVIEWS,
   CHAT_SESSION,
   CHAT_SESSIONS,
   KeepAnswer,
+  OpenSession,
+  REVIEWS_TYPE,
   ReviewChanges,
   SESSION_TYPE,
   SESSIONS_TYPE,
@@ -71,7 +75,7 @@ it("is the client half the fragment declares, and in the package", () => {
   const source = fragment.client?.source ?? "";
   expect(source).toBe("../client/client.tsx");
   expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
-  expect(fragment.client?.components).toEqual([CHAT_SESSION, CHAT_SESSIONS]);
+  expect(fragment.client?.components).toEqual([CHAT_SESSION, CHAT_SESSIONS, CHAT_REVIEWS]);
 });
 
 it("registers its components and places the Sessions view aside; a session's tab is its view type's", () => {
@@ -91,6 +95,7 @@ it("registers its components and places the Sessions view aside; a session's tab
   );
   expect(types.map((t) => [t.type, t.title, t.icon])).toEqual([
     [SESSIONS_TYPE, "Chats", "messages-square"],
+    [REVIEWS_TYPE, "Changes to Review", "list-checks"],
     [SESSION_TYPE, "Chat", "messages-square"],
   ]);
 });
@@ -919,4 +924,37 @@ it("lists the files of the agent's draft: each opens beside the one there is, an
   await press("Accept all");
   await press("The others");
   expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { ...asked, uris: [b] });
+});
+
+it("lists what waits in all chats, decided chat by chat, and what was decided lately", async () => {
+  const uri = "resource://notes/a.md";
+  const run = vi.fn(async (_id: string, _args?: object) => ({}));
+  start({ run } as never);
+  const call = { id: "c1", command: "x/keep", title: "Keep…", about: "text: one", at: 1 };
+  const file = { thread: "t2", uri, change: "new", at: 5 };
+  const { props } = clientWith("v", {
+    groups: [
+      { session: "s1", thread: "t1", title: "Dupont", calls: [call], files: [] },
+      { session: "", thread: "t2", title: "In no chat", calls: [], files: [file] },
+    ],
+    lately: [{ session: "s1", chat: "Dupont", about: uri, accepted: true, at: 3 }],
+    labels: { ...labels, review: "Waiting: {count}", acceptAll: "Accept all", lately: "Lately" },
+  });
+  render(<ChatReviews {...props} />);
+  const [first, second] = screen.getAllByRole("button", { name: "Accept all" });
+  await act(async () => fireEvent.click(first as HTMLElement));
+  const base = { ids: ["c1"], accept: true };
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { id: "s1", ...base, uris: [] });
+  // a conversation of no chat: the assistant's own command
+  await act(async () => fireEvent.click(second as HTMLElement));
+  expect(run).toHaveBeenLastCalledWith(DecideCalls.id, {
+    ids: [],
+    files: { thread: "t2", uris: [uri], shown: 5 },
+    accept: true,
+  });
+  expect(screen.getByRole("region", { name: "Lately" }).textContent).toContain(shownPath(uri));
+  await act(async () =>
+    fireEvent.click(screen.getAllByRole("button", { name: "Dupont" })[0] as HTMLElement),
+  );
+  expect(run).toHaveBeenLastCalledWith(OpenSession.id, { id: "s1" });
 });

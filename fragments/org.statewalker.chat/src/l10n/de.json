@@ -94,5 +94,15 @@
   "error.not-a-file": "Geben Sie eine Datei an",
   "help.chats.title": "Den Assistenten zu Ihren Dateien fragen",
   "help.chats.text": "**Datei › Neuer Chat** öffnet ein Gespräch mit dem Assistenten. Er durchsucht Ihre Dateien, liest, was er findet, und antwortet. Er kann auch für Sie arbeiten: eine Seite schreiben, eine Datei ändern, einen Build starten.\n\n- Tippen Sie **@** und einen Teil des Namens, um in der Frage eine Datei oder einen Ordner zu nennen.\n- Ein Rechtsklick auf eine Datei bietet an, nach ihr zu fragen.\n- Über dem Eingabefeld wählen Sie die Dokumente, auf die sich der Chat stützt: alle oder die einer Sammlung.\n- Was er nachgesehen oder ausgeführt hat, steht als eine Zeile in der Antwort. Ein Klick auf die Zeile zeigt das Ergebnis.\n- Hat eine Antwort Dateien geändert, steht darunter, wie viele. Ein Klick darauf nennt sie, **Rückgängig** setzt sie zurück. Eine Datei, die seitdem jemand geändert hat, bleibt, bis Sie zustimmen.\n- **Stoppen** beendet eine Antwort. Was Sie inzwischen senden, wartet, bis es dran ist.\n\n**Ansicht › Chats** zeigt Ihre Gespräche und findet Wörter darin. Sie gehören Ihnen allein: Niemand sonst im Arbeitsbereich sieht sie.\n\nEr kann sich irren: Öffnen Sie die genannten Dateien, bevor Sie sich auf eine Antwort verlassen. Sagt er, dass kein Modell gewählt ist, hilft [Ein Modell wählen und seinen Schlüssel angeben](help:system.agents/model).",
-  "help.chats.keywords": "chat, assistent, fragen, frage, antwort, ki, gespräch, agent"
+  "help.chats.keywords": "chat, assistent, fragen, frage, antwort, ki, gespräch, agent",
+  "sessions.review": "Zu prüfende Änderungen: {count}",
+  "reviews.elsewhere": "In keinem Chat",
+  "reviews.none": "Nichts wartet auf Ihre Prüfung.",
+  "reviews.how": "Mit der Regel „Zur Prüfung“ wartet hier und in seinem Chat, was ein Agent ändern will, bis Sie es annehmen.",
+  "reviews.lately": "Zuletzt entschieden",
+  "reviews.accepted": "Angenommen",
+  "reviews.discarded": "Verworfen",
+  "reviews.open": "Chat öffnen",
+  "views.reviews": "Änderungen zur Prüfung",
+  "menus.view.org.statewalker.chat/reviews": "Änderungen zur Prüfung"
 }

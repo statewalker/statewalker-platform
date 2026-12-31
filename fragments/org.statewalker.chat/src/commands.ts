@@ -50,14 +50,17 @@ import {
   OpenSession,
   PageChat,
   pageChatView,
+  REVIEWS_TYPE,
   RenameSession,
   RestOn,
   ReviewChanges,
+  reviewsView,
   SESSION_TYPE,
   SESSIONS_TYPE,
   SendMessage,
   SessionHistory,
   ShowAnswer,
+  ShowReviews,
   ShowSessions,
   StopSession,
   sessionsView,
@@ -495,6 +498,17 @@ export const commands = () => [
     );
     return { shown: !!shown };
   }),
+  command(
+    ShowReviews,
+    async (ctx) => ({
+      surfaceId: await ctx.get(Views).open({
+        id: reviewsView(whose(ctx)),
+        type: REVIEWS_TYPE,
+        params: { user: whose(ctx) },
+      }),
+    }),
+    { menu: { menu: "view", group: "assistant", order: 2, icon: "list-checks" } },
+  ),
   command(
     ShowSessions,
     async (ctx) => ({

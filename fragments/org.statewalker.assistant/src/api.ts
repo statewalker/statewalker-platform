@@ -543,11 +543,11 @@ export interface DraftEntry {
 /** Whether a path is in a folder. */
 export const underPath = (path: string, folder: string): boolean =>
   folder === "/" ? path !== "/" : path.startsWith(`${folder}/`);
-/** The files among `entries` that wait, as their member is shown them. A folder is named only when
- * nothing in it is. */
 /** Whether an entry is a folder made or removed, no file (one may stand where a folder was). */
 export const isFolderEntry = ({ kind, base }: Pick<DraftEntry, "kind" | "base">): boolean =>
   kind === "folder" || (kind === "gone" && base === "folder");
+/** The files among `entries` that wait, as their member is shown them. A folder is named only when
+ * nothing in it is. */
 export function waitingFiles(entries: readonly DraftEntry[]): WaitingFile[] {
   const waiting = entries.filter(({ state }) => state === "waiting");
   return waiting.flatMap(({ thread, path, uri, kind, base, at, failed }) => {
@@ -570,9 +570,24 @@ export const MAX_DRAFT = 20_000_000;
 export const MAX_DRAFT_ENTRIES = 1000;
 /** The largest file in a draft (bytes). */
 export const MAX_DRAFT_FILE = 5_000_000;
+/** A change that was accepted or discarded: what the member is reminded of. */
+export interface DecidedChange {
+  thread: string;
+  /** The command of a call; none: a file. */
+  command?: string;
+  /** The file's address, or the call's arguments, the first of them. */
+  about: string;
+  accepted: boolean;
+  /** When it was decided. */
+  at: number;
+}
+/** The decided changes kept for each member, the latest. */
+export const MAX_DECIDED = 50;
 /** Each member's drafts, by conversation (`thread`). In the fragment's instance, so they survive
  * the runtime's sleep. */
 export interface DraftsApi {
+  /** What the member decided lately, of files and of calls, in all conversations: the latest first. */
+  lately(user: string): Promise<DecidedChange[]>;
   /** The entries of one conversation, or of all; without their bytes. */
   entries(user: string, thread?: string): Promise<DraftEntry[]>;
   content(user: string, thread: string, path: string): Promise<Uint8Array | null>;

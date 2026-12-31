@@ -734,7 +734,10 @@ export function turnHost(
         what
           ? t("approve.title", 'Allow "{command}"?', { command: c?.title ?? what })
           : t("approve.call", "Allow the agent's call?"),
-        approval.reason || t("approve.go", "An agent asks to go on."),
+        // a file tool's reason is the mode's, the same for every file: the file is named before it
+        [c || method === RUN ? "" : approval.action?.path, approval.reason]
+          .filter((x) => !!x)
+          .join("\n\n") || t("approve.go", "An agent asks to go on."),
         // a command's question is this fragment's text; a file tool's is the harness's, shown as it is
         { own: !!c || method === RUN, ...(lasting ? { forAll: lasting } : {}) },
       );

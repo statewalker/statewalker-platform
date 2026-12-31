@@ -56,6 +56,7 @@ import {
   SendMessage,
   SessionHistory,
   ShowAnswer,
+  ShowReviews,
   ShowSessions,
   StopSession,
   sessionsView,
@@ -918,7 +919,31 @@ test("a session shows the changes that wait in it, and they go with it", async (
   await run(Keep, { thread: `org.statewalker.chat/${id}`, text: "one" });
   await tab.until(() => tab.model(surfaceId).waiting.length);
   expect(tab.model(surfaceId).waiting).toMatchObject([{ title: "Keep", about: "text: one" }]);
+  // all that waits, chat by chat; and how many, in the list of the chats
+  const { surfaceId: all } = await run(ShowReviews);
+  await tab.until(() => tab.model(all)?.groups);
+  const one = `org.statewalker.chat/${id}`;
+  const another = "org.statewalker.chat/another";
+  const groups = () => tab.model(all).groups.map((g: Json) => [g.session, g.thread, g.title]);
+  expect(groups()).toEqual([
+    ["", another, "In no chat"],
+    [id, one, "New chat"],
+  ]);
+  const { surfaceId: list } = await run(ShowSessions);
+  await tab.until(() => tab.model(list)?.sessions);
+  expect(tab.model(list)).toMatchObject({ waiting: 2, sessions: [{ id, waiting: 1 }] });
+  // one decided leaves the list, and is among those decided lately
+  await run(ReviewChanges, {
+    ...{ id, ids: [tab.model(surfaceId).waiting[0].id], uris: [], accept: false },
+  });
+  await tab.until(() => tab.model(all).lately.length);
+  expect(groups()).toEqual([["", another, "In no chat"]]);
+  expect(tab.model(all).lately).toMatchObject([
+    { session: id, chat: "New chat", title: "Keep", about: "text: one", accepted: false },
+  ]);
+  await run(Keep, { thread: one, text: "three" });
   await run(DeleteSession, { id });
+  await tab.until(() => !tab.model(all).lately.length);
   const left = (await run({ id: "org.statewalker.assistant/waiting-calls" })).calls;
   expect(left).toMatchObject([{ about: "text: two" }]);
 });

@@ -53,7 +53,7 @@ An agent session for each member of a runtime, which the chat fragment (`org.sta
 
 **Halves**
 
-- Server part (its fragment instance): `entries`, `content`, `put`, `undraft`, `decide`, `told`, `dropDraft`, `events`, `append`, `drop`, `clear`, `keep`, `calls`, `take`, `settle`, `forget`, `dropCalls`.
+- Server part (its fragment instance): `lately`, `entries`, `content`, `put`, `undraft`, `decide`, `told`, `dropDraft`, `events`, `append`, `drop`, `clear`, `keep`, `calls`, `take`, `settle`, `forget`, `dropCalls`.
 
 **Requires**
 

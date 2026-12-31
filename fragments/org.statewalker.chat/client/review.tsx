@@ -6,12 +6,13 @@ import { shownPath } from "@statewalker/core.sdk";
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
 import {
+  DecideCalls,
   ShowWaitingFile,
   type WaitingCall,
   type WaitingFile,
 } from "@statewalker/fragment.assistant/api";
 import { useState } from "react";
-import { ReviewChanges } from "../src/api.js";
+import { OpenSession, ReviewChanges, type ReviewedChange, type ReviewGroup } from "../src/api.js";
 
 type Labels = Record<string, string>;
 
@@ -166,12 +167,15 @@ function DraftFile({
 
 export function Review({
   session,
+  thread,
   calls,
   files,
   labels,
   run,
 }: {
   session: string;
+  /** The conversation, where it is in no chat (`session` is ""). */
+  thread?: string;
   calls: WaitingCall[];
   files: WaitingFile[];
   labels: Labels;
@@ -200,15 +204,15 @@ export function Review({
     setFailed("");
     setAsked(undefined);
     // what became of them comes with the view's next model
+    const more = { ...(uris.length ? { shown } : {}), ...(over ? { over } : {}) };
     Promise.resolve(
-      run(ReviewChanges.id, {
-        id: session,
-        ids,
-        uris,
-        accept,
-        ...(uris.length ? { shown } : {}),
-        ...(over ? { over } : {}),
-      }),
+      session
+        ? run(ReviewChanges.id, { id: session, ids, uris, accept, ...more })
+        : run(DecideCalls.id, {
+            ids,
+            ...(uris.length ? { files: { thread, uris, ...more } } : {}),
+            accept,
+          }),
     )
       .then((done) => {
         const { since } = (done ?? {}) as { since?: string[] };
@@ -299,5 +303,83 @@ export function Review({
         </p>
       )}
     </section>
+  );
+}
+
+/** All that waits for the member's review, chat by chat, and what they decided lately. */
+export function Reviews({
+  groups,
+  lately,
+  labels,
+  run,
+}: {
+  groups: ReviewGroup[];
+  lately: ReviewedChange[];
+  labels: Labels;
+  run: ClientContext["run"];
+}) {
+  const open = (id: string) => void Promise.resolve(run(OpenSession.id, { id })).catch(() => {});
+  const chat = (session: string, title: string) =>
+    session ? (
+      <Button
+        size="sm"
+        variant="link"
+        className="h-auto min-w-0 p-0"
+        title={labels.open}
+        onClick={() => open(session)}
+      >
+        <span className="truncate">{title}</span>
+      </Button>
+    ) : (
+      <span className="truncate text-sm">{title}</span>
+    );
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 py-2">
+      {groups.length === 0 && (
+        <div className="flex flex-col items-center gap-1 py-6 text-center text-sm">
+          <p>{labels.none}</p>
+          <p className="text-muted-foreground">{labels.how}</p>
+        </div>
+      )}
+      {groups.map(({ session, thread, title, calls, files }) => (
+        <div key={thread} className="flex min-w-0 flex-col gap-1">
+          <h3 className="flex min-w-0 font-medium">{chat(session, title)}</h3>
+          <Review {...{ session, thread, calls, files, labels, run }} />
+        </div>
+      ))}
+      {lately.length > 0 && (
+        <section aria-label={labels.lately} className="flex flex-col gap-1">
+          <h3 className="font-medium text-sm">{labels.lately}</h3>
+          <ul className="text-sm">
+            {lately.map(({ session, chat: name, title, about, accepted, at }, i) => (
+              <li
+                // the list only grows at its start, and nothing in a row is kept
+                key={`${at}-${lately.length - i}`}
+                className="flex min-w-0 flex-wrap items-center gap-x-2 border-t py-1"
+              >
+                <Icon name={accepted ? "check" : "x"} plain />
+                <span className="sr-only">{accepted ? labels.accepted : labels.discarded}</span>
+                <span className="min-w-0 flex-1 truncate" title={about}>
+                  {title ? `${title.replace(/…$/, "")} ` : ""}
+                  <span className={title && "text-muted-foreground"}>
+                    {title ? about : shownPath(about)}
+                  </span>
+                </span>
+                {name && <span className="flex max-w-40 min-w-0">{chat(session, name)}</span>}
+                <time
+                  className="shrink-0 text-muted-foreground text-xs"
+                  dateTime={new Date(at).toISOString()}
+                >
+                  {new Date(at).toLocaleString(undefined, {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  })}
+                </time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
   );
 }

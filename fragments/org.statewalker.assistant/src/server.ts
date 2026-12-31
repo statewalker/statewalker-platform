@@ -10,10 +10,14 @@
 import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import {
+  type DecidedChange,
   type DraftEntry,
   type DraftsApi,
   EventSchema,
+  isFolderEntry,
   type KeptCall,
+  linesOf,
+  MAX_DECIDED,
   MAX_DRAFT,
   MAX_DRAFT_ENTRIES,
   MAX_WAITING,
@@ -26,6 +30,9 @@ import {
 
 /** The events kept, the newest. */
 const KEEP = 200;
+
+/** The longest words kept of a decided change (characters). */
+const MAX_ABOUT = 500;
 
 const Events = s.array(EventSchema, { default: [] });
 
@@ -84,6 +91,10 @@ function drafts({ storage }: Ctx) {
     sql(`CREATE TABLE IF NOT EXISTS draft_part (user TEXT NOT NULL, thread TEXT NOT NULL,
       path TEXT NOT NULL, n INTEGER NOT NULL, bytes BLOB NOT NULL,
       PRIMARY KEY (user, thread, path, n))`);
+    // what each member decided lately, of files and calls
+    sql(`CREATE TABLE IF NOT EXISTS decided (n INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL,
+      thread TEXT NOT NULL, command TEXT, about TEXT NOT NULL, accepted INTEGER NOT NULL,
+      at INTEGER NOT NULL)`);
     ready.add(storage);
   }
   return sql;
@@ -94,7 +105,32 @@ const dropParts = (sql: Sql, user: string, thread: string, path: string) =>
   sql(`DELETE FROM draft_part WHERE ${AT}`, user, thread, path);
 const waitingChanged = (ctx: Ctx, user: string) => ctx.emit(changed(WaitingChanged, { user }));
 
+/** Remembers what a member decided, among the latest. */
+const remember = (
+  sql: Sql,
+  user: string,
+  { thread, command, about, accepted, at }: DecidedChange,
+) => {
+  sql(
+    "INSERT INTO decided (user, thread, command, about, accepted, at) VALUES (?, ?, ?, ?, ?, ?)",
+    ...[user, thread, command ?? null, about.slice(0, MAX_ABOUT), accepted ? 1 : 0, at],
+  );
+  sql(
+    `DELETE FROM decided WHERE user = ? AND n NOT IN
+     (SELECT n FROM decided WHERE user = ? ORDER BY n DESC LIMIT ?)`,
+    ...[user, user, MAX_DECIDED],
+  );
+};
+
 const methods = {
+  lately: (ctx, user: string): DecidedChange[] =>
+    drafts(ctx)("SELECT * FROM decided WHERE user = ? ORDER BY n DESC", user).map((r) => ({
+      thread: String(r.thread),
+      ...(r.command === null ? {} : { command: String(r.command) }),
+      about: String(r.about),
+      accepted: !!r.accepted,
+      at: Number(r.at),
+    })),
   entries: (ctx, user: string, thread?: string): DraftEntry[] => {
     const sql = drafts(ctx);
     const rows =
@@ -175,10 +211,17 @@ const methods = {
     for (const { path, at, state, failed } of entries) {
       const row = sql(
         `UPDATE draft SET state = ?, failed = ?${state === "waiting" ? "" : ", size = 0"}
-         WHERE ${AT} AND at = ? RETURNING path`,
+         WHERE ${AT} AND at = ? RETURNING uri, kind, base`,
         ...[state, failed ?? null, user, thread, path, at],
       );
-      if (row.length && state !== "waiting") dropParts(sql, user, thread, path);
+      if (!row[0] || state === "waiting") continue;
+      dropParts(sql, user, thread, path);
+      const { uri, kind, base } = row[0] as unknown as DraftEntry;
+      // a folder that went with its files is not told apart
+      if (!isFolderEntry({ kind, base }))
+        remember(sql, user, {
+          ...{ thread, about: uri, accepted: state === "accepted", at: Date.now() },
+        });
     }
     waitingChanged(ctx, user);
   },
@@ -189,7 +232,7 @@ const methods = {
   },
   dropDraft: (ctx, user: string, thread: string): void => {
     const sql = drafts(ctx);
-    for (const table of ["draft_part", "draft"])
+    for (const table of ["draft_part", "draft", "decided"])
       sql(`DELETE FROM ${table} WHERE user = ? AND thread = ?`, user, thread);
     waitingChanged(ctx, user);
   },
@@ -252,6 +295,12 @@ const methods = {
     if (!call) return; // its conversation was deleted meanwhile
     const { said: _, ...bare } = call;
     ctx.state.map("calls").put(callsOf(user) + id, { ...bare, ...became });
+    const { thread, command, args } = call;
+    if (became.state === "done" || became.state === "discarded")
+      remember(drafts(ctx), user, {
+        ...{ thread, command, about: linesOf(JSON.parse(args)).split("\n")[0] ?? "" },
+        ...{ accepted: became.state === "done", at: Date.now() },
+      });
     ctx.emit(changed(WaitingChanged, { user }));
   },
   forget: (ctx, user: string, ids: string[]): void => {

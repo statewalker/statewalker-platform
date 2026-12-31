@@ -65,6 +65,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  CHAT_REVIEWS,
   CHAT_SESSION,
   CHAT_SESSIONS,
   DRAFT,
@@ -73,17 +74,20 @@ import {
   KeepAnswer,
   NameFiles,
   type Rests as OnThese,
+  type ReviewedChange,
+  type ReviewGroup,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
   ShowAnswer,
+  ShowReviews,
   StopSession,
   UndoTurn,
   type Unsent,
 } from "../src/api.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
 import { Rests } from "./rests.js";
-import { Review } from "./review.js";
+import { Review, Reviews } from "./review.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
 let page: ClientContext | undefined;
@@ -968,13 +972,16 @@ export function ChatSession(view: ComponentProps) {
   );
 }
 
+/** A session as the list has it, with how many changes wait for review there. */
+type Listed = Session & { waiting?: number };
+
 function SessionRow({
   session,
   passage,
   labels,
   run,
 }: {
-  session: Session;
+  session: Listed;
   /** What was said there, where the list is narrowed to a search. */
   passage?: string;
   labels: Labels;
@@ -1011,13 +1018,23 @@ function SessionRow({
       <Button
         variant="ghost"
         className="h-auto min-w-0 flex-1 flex-col items-stretch gap-0 whitespace-normal px-2 py-1.5 text-start"
-        aria-label={session.title}
+        aria-label={[
+          session.title,
+          session.waiting && labels.review?.replace("{count}", String(session.waiting)),
+        ]
+          .filter(Boolean)
+          .join(", ")}
         onClick={() => run("open", { id: session.id })}
       >
         <span className="flex items-baseline gap-2">
           <span dir="auto" className="min-w-0 flex-1 truncate">
             {session.title}
           </span>
+          {session.waiting ? (
+            <Badge title={labels.review?.replace("{count}", String(session.waiting))}>
+              {session.waiting}
+            </Badge>
+          ) : null}
           <time
             dateTime={new Date(session.updated).toISOString()}
             className="shrink-0 text-xs font-normal text-muted-foreground"
@@ -1101,7 +1118,7 @@ const TYPING_MS = 200;
 export function ChatSessions({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
-  const sessions = (model.sessions ?? []) as Session[];
+  const sessions = (model.sessions ?? []) as Listed[];
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
   const [typed, setTyped] = useViewState(surfaceId, "find", "");
   const query = typed.trim();
@@ -1127,6 +1144,12 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
         <Icon name="messages-square" plain />
         {labels.new}
       </Button>
+      {Number(model.waiting) > 0 && (
+        <Button size="sm" variant="secondary" onClick={() => void page?.run(ShowReviews.id, {})}>
+          <Icon name="list-checks" plain />
+          {labels.review?.replace("{count}", String(model.waiting))}
+        </Button>
+      )}
       {sessions.length === 0 ? (
         <p className="text-sm text-muted-foreground">{labels.empty}</p>
       ) : (
@@ -1169,9 +1192,23 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** What waits for the member's review in all their chats. */
+export function ChatReviews({ client, surfaceId }: ComponentProps) {
+  const model = useModel(client, surfaceId);
+  return page ? (
+    <Reviews
+      groups={(model.groups ?? []) as ReviewGroup[]}
+      lately={(model.lately ?? []) as ReviewedChange[]}
+      labels={(model.labels ?? {}) as Labels}
+      run={page.run}
+    />
+  ) : null;
+}
+
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(CHAT_SESSION, ChatSession);
   renderer.component?.(CHAT_SESSIONS, ChatSessions);
+  renderer.component?.(CHAT_REVIEWS, ChatReviews);
   // the Sessions view's place: the aside column (its title and icon are its view type's too)
   renderer.surface?.({
     match: (id) => id.startsWith(SESSIONS_VIEW_PREFIX),

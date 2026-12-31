@@ -69,6 +69,7 @@ test("the runtime half stands alone; the package pairs it with its server part a
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   expect(fragment.version).toBe(pkg.version);
   expect(Object.keys(fragment.server ?? {})).toEqual([
+    "lately",
     "entries",
     "content",
     "put",
