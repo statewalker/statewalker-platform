@@ -223,6 +223,12 @@ inWorkerd("a project hidden from a member is deployed only where they don't see 
     await app.call("setRules", [{ path, ...hidden }]);
     await expect(on.deploy({}), path).rejects.toMatchObject({ code: "hidden" });
   }
+  // one who sees the deployments alone
+  await app.call("setRules", [
+    { path: "resource://*", ...hidden },
+    { path: "resource://deployed", mode: "read", user: "bob" },
+  ]);
+  await expect(on.deploy({})).rejects.toMatchObject({ code: "hidden" });
   expect((await on.listDeployments({})).deployments).toEqual([]);
   await app.call("setRules", [
     { path: SITE, ...hidden },

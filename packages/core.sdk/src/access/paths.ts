@@ -156,21 +156,28 @@ export function covers(
   for (const rule of [...rules, ...defaults]) {
     const c = compiled(rule);
     const base = resourceOf(rule.path).replace(/\/+$/, "");
-    const literal = base.split("*")[0] ?? "";
     const namesFrom = c.test(source);
     // a hiding rule covers a copy only when it hides the whole folder (a bundle mixes sources)
     if (rule.mode === "hidden" && namesFrom && !c.test(target)) return false;
-    const mayNameUnder =
-      c.test(target) ||
-      base.startsWith(`${target}/`) ||
-      (base.includes("*") && (literal.startsWith(target) || target.startsWith(literal)));
-    if (rule.mode !== "hidden" && mayNameUnder && !namesFrom) return false;
+    if (rule.mode !== "hidden" && mayNameUnder(c, base, target) && !namesFrom) return false;
   }
   return true;
 }
 
-/** Whether a rule hides `uri` from someone from whom no rule hides all of `folder`: what is shown to
- * whoever sees the folder is then not to come from there. */
+/** Whether `rule`, whose path is `base`, may name `target` or something under it. */
+const mayNameUnder = (c: { test(uri: string): boolean }, base: string, target: string): boolean => {
+  const literal = base.split("*")[0] ?? "";
+  return (
+    c.test(target) ||
+    base.startsWith(`${target}/`) ||
+    (base.includes("*") && (literal.startsWith(target) || target.startsWith(literal)))
+  );
+};
+
+/** Whether a rule hides `uri` from someone who may see `folder`, or something in it: what is shown to
+ * whoever sees the folder is then not to come from there. In its own folder, a rule that hides all of
+ * the folder does not count. For a folder elsewhere, a rule does not count where one of the owner's
+ * hides that folder from the same people, and no closer rule may show some of it again. */
 export function hidesWithin(
   rules: readonly PathRule[],
   defaults: readonly PathRule[],
@@ -179,24 +186,32 @@ export function hidesWithin(
 ): boolean {
   const source = resourceOf(uri);
   const target = resourceOf(folder).replace(/\/+$/, "");
-  // the owner's rules at the folder: those that hide it, but for one that a closer rule may lift
-  const there = rules.map((rule) => ({ rule, ...compiled(rule) })).filter((c) => c.test(target));
-  const over = there
-    .filter((h) => h.mode === "hidden")
-    .filter((h) => !there.some((c) => c.mode !== "hidden" && c.length > h.length))
-    .map(({ rule }) => rule);
-  // whoever `rule` names, one of those names too
-  const outside = ({ user, role, agent }: PathRule) =>
-    over.some(
-      (o) =>
-        (o.user === undefined || o.user === user) &&
-        (o.role === undefined || o.role === role) &&
-        (!o.agent || !!agent),
-    );
-  return [...rules, ...defaults].some((rule) => {
-    const c = compiled(rule);
-    return rule.mode === "hidden" && c.test(source) && !c.test(target) && !outside(rule);
-  });
+  const hiding = [...rules, ...defaults]
+    .map((rule) => ({ rule, ...compiled(rule) }))
+    .filter((c) => c.mode === "hidden" && c.test(source));
+  if (source === target || source.startsWith(`${target}/`))
+    return hiding.some((r) => !r.test(target));
+  const owners = rules.map((rule) => ({
+    rule,
+    base: resourceOf(rule.path).replace(/\/+$/, ""),
+    ...compiled(rule),
+  }));
+  const there = owners.filter((c) => c.mode === "hidden" && c.test(target));
+  const shows = owners.filter((c) => c.mode !== "hidden" && mayNameUnder(c, c.base, target));
+  /** Whether `o` names whoever `r` does. */
+  const names = ({ user, role, agent }: PathRule, r: PathRule) =>
+    (user === undefined || user === r.user) &&
+    (role === undefined || role === r.role) &&
+    (!agent || !!r.agent);
+  return hiding.some(
+    (r) =>
+      !there.some(
+        (o) =>
+          names(o.rule, r.rule) &&
+          // (one that shows the source as well shows nothing more)
+          !shows.some((c) => c.length > o.length && !(c.test(source) && c.length > r.length)),
+      ),
+  );
 }
 
 /**
