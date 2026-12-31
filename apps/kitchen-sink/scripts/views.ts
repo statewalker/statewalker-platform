@@ -177,20 +177,25 @@ async function walk(app: HostApp, browser: Browser, size: keyof typeof SIZES, ou
   const box = page.locator("[role=dialog][data-state=open], [role=alertdialog]").first();
   for (const item of dialogs) {
     where = item.command;
+    const told = await page.locator(toasts).count();
     try {
       await choose(page, item);
     } catch (e) {
       add(`it does not open: ${(e as Error).message}`);
       continue;
     }
-    const shown = await box.waitFor({ timeout: 3000 }).then(
-      () => true,
-      () => false,
-    );
+    let shown = false;
+    let answered = false;
+    for (let i = 0; i < 30 && !shown && !answered; i++) {
+      await page.waitForTimeout(100);
+      shown = await box.isVisible();
+      answered = (await page.locator(toasts).count()) > told;
+    }
     if (await page.locator(toasts).count()) for (const f of await look(page, toasts)) add(f);
     await shot(item.command);
     if (!shown) {
-      add("no dialog opens");
+      // "Select a file or folder first" is an answer too
+      if (!answered) add("no dialog opens");
       continue;
     }
     for (const f of await look(page, "[role=dialog][data-state=open], [role=alertdialog]")) add(f);

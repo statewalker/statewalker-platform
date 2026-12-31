@@ -30,7 +30,10 @@ if ((HOSTS as readonly string[]).includes(command)) {
   });
   console.log("\nOK: every step passed");
 } else if (command === "serve") await serve(app, kind, Number(port));
-else if (command === "views") await viewsRun(app, kind === "write");
-else if (command === "screenshots") await pageScreenshots(app, SHOTS);
+else if (command === "views") {
+  await viewsRun(app, kind === "write");
+  // the local host's timers would keep the process
+  process.exit();
+} else if (command === "screenshots") await pageScreenshots(app, SHOTS);
 else
   throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, views, serve or screenshots`);

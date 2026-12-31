@@ -17,6 +17,14 @@ export const HOST_RUNS = [
   // every fragment together, on the host of its server installation and in a tab
   { app: "kitchen-sink", host: "cellb" },
   { app: "kitchen-sink", host: "browser" },
+  // opens every view and dialog of its menus, and looks at each
+  {
+    app: "kitchen sink views",
+    host: "browser",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts views",
+  },
   { app: "notes", host: "node" },
   { app: "notes", host: "workerd" },
   { app: "notes", host: "cellb" },
