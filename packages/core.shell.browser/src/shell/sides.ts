@@ -119,6 +119,7 @@ export class Sides {
     const kept = SIDES.flatMap((side) => Object.keys(folded[side] ?? {}));
     for (const group of this.#api?.groups ?? [])
       if (!group.api.isVisible) setVisible(group, !kept.includes(group.id));
+    this.#toCentre();
     this.#changed();
   }
 
@@ -205,16 +206,21 @@ export class Sides {
         groups.map((g) => [g.id, side === "below" ? g.api.height : g.api.width]),
       ),
     };
-    const active = api.activeGroup;
     const hide = () => {
       for (const group of groups) setVisible(group, false);
     };
     if (side === "below") hide();
     else this.#change(hide);
-    // the keys go to what is still in view
-    if (active && groups.includes(active))
-      api.groups.find((g) => g.api.isVisible && this.#isMain(g))?.activePanel?.api.setActive();
+    this.#toCentre();
     this.#changed();
+  }
+
+  /** The keys, and what the menus act on, go to what is still in view: from a group out of view, to
+   * the centre. */
+  #toCentre() {
+    const api = this.#api;
+    if (!api?.activeGroup || api.activeGroup.api.isVisible) return;
+    api.groups.find((g) => g.api.isVisible && this.#isMain(g))?.activePanel?.api.setActive();
   }
 
   /** Folds away a group just added at `side`, before it is seen; `size`: how wide it is to be, or
@@ -227,6 +233,7 @@ export class Sides {
       [side]: { ...this.#folded[side], [group.id]: size ?? own },
     };
     this.#change(() => setVisible(group, false));
+    this.#toCentre();
     this.#changed();
   }
 

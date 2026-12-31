@@ -170,6 +170,6 @@ export function activate(renderer: ClientRenderer): void {
     match: (id) => id.startsWith(TESTS_VIEW_PREFIX),
     title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Tests"),
     icon: "list-checks",
-    zone: "aside",
+    zone: "below",
   });
 }

@@ -1016,7 +1016,16 @@ export interface ScriptsState {
   /** The last run of each file, by its path. */
   last: Record<string, ScriptRun>;
   /** The data files made, by the path of the script that makes each. */
-  made: Record<string, { at?: number; bytes?: number; failed: boolean }>;
+  made: Record<
+    string,
+    {
+      at?: number;
+      bytes?: number;
+      failed: boolean;
+      /** When a file it was made of was changed last by somebody else than a script. */
+      moved?: number;
+    }
+  >;
 }
 
 /** One project's scripts, in an instance of their own: their versions and their runs. */
