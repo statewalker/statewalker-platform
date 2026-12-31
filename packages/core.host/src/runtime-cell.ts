@@ -1331,13 +1331,28 @@ export class RuntimeCell {
     if (this.#mounts) void this.#refreshMounts(); // a new connection sees the user's mounts now
     let stop: (() => void) | undefined;
     let stopped = false;
+    let gone = false;
+    const end = () => {
+      stopped = true;
+      const last = stop;
+      stop = undefined;
+      last?.();
+    };
     void this.#views().then((hub) => {
       if (stopped) return;
       stop = hub.serve(
         {
           postMessage: (data) => {
             const out = token ? this.#redactFrame(token, data) : data;
-            if (out !== undefined) port.postMessage(out);
+            if (out === undefined || gone) return;
+            try {
+              port.postMessage(out);
+            } catch {
+              // a page that went away: it is served no more, and the change it was told of goes on
+              // for everybody else (a listener that throws would fail the command that made it)
+              gone = true;
+              end();
+            }
           },
           addEventListener: (_: "message", listener: (e: { data: unknown }) => void) => {
             deliver = listener;
@@ -1349,11 +1364,9 @@ export class RuntimeCell {
         },
         as,
       );
+      if (stopped) end(); // it went away while its first frames were sent
     });
-    return () => {
-      stopped = true;
-      stop?.();
-    };
+    return end;
   }
 
   /** What `token`'s user may see, for a view connection's frames: undefined while no rule
