@@ -20,6 +20,9 @@ export const STATUSBAR = key("statusbar");
 /** The activity bar at the page's side: a fragment's `menu()` items there are icon buttons (a view
  * to show, say), named by their titles. */
 export const ACTIVITYBAR = key("activitybar");
+/** What one starts with, at the top of the column of an assistant's page (`Application.frame`): a
+ * fragment's `menu()` items there are rows with their names (New Chat). */
+export const STARTBAR = key("start");
 
 /** The workbench's view object: menus, the current dialog, notifications. One per workspace. */
 export const WORKBENCH_VIEW = "workbench";

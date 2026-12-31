@@ -62,5 +62,7 @@
   "session.note": "Als Notiz speichern",
   "session.noted": "Als Notiz gespeichert",
   "menus.system.explorer/context.org.statewalker.chat/ask-about": "Zu dieser Datei fragen",
-  "error.not-a-file": "Geben Sie eine Datei an"
+  "error.not-a-file": "Geben Sie eine Datei an",
+  "session.greeting": "Womit kann ich helfen?",
+  "menus.system.workbench/start.org.statewalker.chat/start": "Neuer Chat"
 }

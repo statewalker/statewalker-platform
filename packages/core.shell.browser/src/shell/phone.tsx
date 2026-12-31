@@ -110,6 +110,7 @@ export function Drawer({
   closeLabel,
   onClose,
   leave,
+  className,
   children,
 }: {
   side: Column;
@@ -120,6 +121,7 @@ export function Drawer({
   onClose(): void;
   /** Closes the view shown, for good; none for one that stays. */
   leave?: { label: string; run(): void } | undefined;
+  className?: string;
   children: ReactNode;
 }) {
   const drawer = useRef<HTMLDivElement>(null);
@@ -164,6 +166,7 @@ export function Drawer({
         className={cn(
           "relative flex h-full w-[min(85vw,24rem)] flex-col bg-background shadow-lg outline-none",
           side === "end" && "ms-auto",
+          className,
         )}
       >
         {views.length > 1 ? (

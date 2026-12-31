@@ -105,6 +105,7 @@ export const views = () => [
       object.data.sessions = (await ctx.get(Chats).list(user)).map((s) => ({
         ...s,
         title: s.title || untitled,
+        ...(s.title ? {} : { fresh: true }),
       }));
       object.data.labels = {
         new: await ctx.t("sessions.new", "New chat"),
@@ -254,6 +255,7 @@ export const views = () => [
         send: await ctx.t("session.send", "Send"),
         stop: await ctx.t("session.stop", "Stop"),
         empty: await ctx.t("session.empty", "Start the conversation"),
+        greeting: await ctx.t("session.greeting", "What can I help with?"),
         suggest: await ctx.t("session.suggest", "To start, for example:"),
         thinking: await ctx.t("session.thinking", "Thinking…"),
         you: await ctx.t("session.you", "You"),

@@ -353,3 +353,26 @@ export function moveEntries(
     { text: ["tab.reset", "Reset location"], zone: undefined },
   ];
 }
+
+/** Where a view of the centre opens in the assistant's page: a chat (one `listed` by another view) in
+ * the middle, over the chat that is there; everything else beside it, over what is there. Undefined
+ * where nothing of the centre is open yet. `recent`: the panels, the last in front first. */
+export function assistantSpot(
+  api: DockviewApi,
+  surfaceId: string,
+  recent: readonly string[],
+  dir: TextDirection,
+): NonNullable<Spot["position"]> | undefined {
+  const isListed = (id: string) => !!pageSurfaces.info(id)?.listed;
+  const listed = isListed(surfaceId);
+  const at = (id: string) => (recent.includes(id) ? recent.indexOf(id) : recent.length);
+  const centre = api.panels
+    .filter((p) => p.id !== CENTRE && zoneOf(p) === "main" && p.group.api.location.type === "grid")
+    .sort((a, b) => at(a.id) - at(b.id));
+  const alike = centre.find((p) => isListed(viewIn(p)) === listed);
+  if (alike) return { referencePanel: alike.id, direction: "within" };
+  const [other] = centre;
+  if (!other) return undefined;
+  // the chat first, as one reads
+  return { referencePanel: other.id, direction: listed === (dir === "ltr") ? "left" : "right" };
+}

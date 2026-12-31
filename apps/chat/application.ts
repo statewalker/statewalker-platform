@@ -8,7 +8,7 @@ import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as BUILD } from "@statewalker/fragment.build/api";
 import { ID as CHARTS } from "@statewalker/fragment.charts/api";
-import { ID as CHAT, SESSIONS_TYPE, ShowSessions } from "@statewalker/fragment.chat/api";
+import { ID as CHAT, ShowSessions, StartChat } from "@statewalker/fragment.chat/api";
 import { ID as COLLECTIONS } from "@statewalker/fragment.collections/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
@@ -75,10 +75,12 @@ export const chatApp: Application = {
   branding: { title: "Chat", accent: "#0f766e" },
   settings: {},
   // its initial layout: the views its page opens, in order (statewalker-platform#340)
-  // the chats at the start, the files one icon away
+  // the chats listed at the start, a new one in the middle, the files one name away
+  frame: "assistant",
   layout: [
-    { command: ShowSessions.id, place: { zone: "side" } },
-    { command: ShowExplorer.id, place: { beside: SESSIONS_TYPE, side: "tab" } },
-    { command: ShowWiki.id },
+    { command: ShowSessions.id, zone: "column" },
+    { command: StartChat.id },
+    { command: ShowExplorer.id, zone: "side" },
+    { command: ShowWiki.id, zone: "aside" },
   ],
 };

@@ -270,5 +270,8 @@
   "page.tools.position": "Li {line}, Col {column}",
   "page.notices.times": "{count} fois",
   "page.reading.refused": "Ici, vous pouvez seulement lire. Demandez au propriétaire le droit de modifier.",
-  "page.reading.file": "Vous pouvez lire ce fichier. Pour le modifier, demandez au propriétaire le droit d’édition."
+  "page.reading.file": "Vous pouvez lire ce fichier. Pour le modifier, demandez au propriétaire le droit d’édition.",
+  "page.column.fold": "Replier la colonne",
+  "page.column.unfold": "Déplier la colonne",
+  "page.column.open": "Ouvrir la colonne"
 }

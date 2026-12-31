@@ -25,7 +25,7 @@ import {
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { STARTBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
   AskAbout,
   type ChatSession,
@@ -50,6 +50,7 @@ import {
   SessionHistory,
   ShowAnswer,
   ShowSessions,
+  StartChat,
   StopSession,
   sessionsView,
   sessionView,
@@ -225,6 +226,22 @@ export const commands = () => [
     const { title } = await heldOn(ctx, RestOn, { collection, without });
     return chats.rest(whose(ctx), id, { collection, title, without });
   }),
+  command(
+    StartChat,
+    async (ctx) => {
+      const user = whose(ctx);
+      await adopt(ctx, user);
+      const chats = ctx.get(Chats);
+      // one without a title: its first message gives it one
+      for (const session of await chats.list(user))
+        if (!session.title && !session.about && !session.rests) {
+          const said = await chats.events(user, session.id);
+          if (!said.length) return openSession(ctx, session.id);
+        }
+      return openSession(ctx, (await chats.create(user, "", Date.now())).id);
+    },
+    { menu: { menu: STARTBAR, icon: "square-pen" } },
+  ),
   command(LastChat, async (ctx) => {
     const user = whose(ctx);
     await adopt(ctx, user);

@@ -62,5 +62,7 @@
   "session.note": "Сохранить как заметку",
   "session.noted": "Сохранено как заметка",
   "menus.system.explorer/context.org.statewalker.chat/ask-about": "Спросить об этом файле",
-  "error.not-a-file": "Укажите файл"
+  "error.not-a-file": "Укажите файл",
+  "session.greeting": "Чем могу помочь?",
+  "menus.system.workbench/start.org.statewalker.chat/start": "Новый чат"
 }

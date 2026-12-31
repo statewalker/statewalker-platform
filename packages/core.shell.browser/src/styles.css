@@ -185,6 +185,33 @@
   --dv-activegroup-visiblepanel-tab-background-color: var(--selected);
   --dv-inactivegroup-visiblepanel-tab-background-color: var(--muted);
 }
+/* The assistant's page (`data-sw-frame`): a chat in the middle has its name alone above it, the
+   others are in the column's list. */
+[data-sw-frame="assistant"] .dv-tab.dv-inactive-tab:has([data-listed]) {
+  display: none;
+}
+[data-sw-frame="assistant"] .dv-tabs-and-actions-container:has([data-listed]) {
+  --dv-tabs-and-actions-container-background-color: var(--background);
+  border-bottom-color: transparent;
+}
+[data-sw-frame="assistant"] .dockview-theme-shadcn .dv-tab.dv-tab.dv-tab:has([data-listed]) {
+  background: transparent;
+  box-shadow: none;
+}
+/* a chat where nothing was said has no name yet */
+[data-sw-frame="assistant"] .dv-groupview:has([data-chat-start]) .dv-tab:has([data-listed]),
+[data-sw-frame="assistant"] .dv-groupview:has([data-chat-start]) .dv-tab:has([data-listed]) * {
+  visibility: hidden;
+}
+.sw-greeting {
+  font-family: var(--font-heading, inherit);
+  letter-spacing: -0.01em;
+}
+[data-sw-frame="assistant"] .sw-chat {
+  width: 100%;
+  max-width: var(--sw-text-width, 48rem);
+  margin-inline: auto;
+}
 /* a conversation, no wider than a text is read, over the ground a style may give it */
 [data-sw-shape~="textWidth"] .sw-chat {
   width: 100%;
@@ -194,20 +221,21 @@
 [data-panel]:has(> * .sw-chat:not([data-in-slot] *)) {
   background: var(--canvas, none);
 }
-/* the box a message is written in, its buttons inside */
-[data-sw-shape~="composer"] .sw-composer {
+/* the box a message is written in, its buttons inside: in a style that says so, and in the
+   assistant's page */
+:is([data-sw-shape~="composer"], [data-sw-frame="assistant"]) .sw-composer {
   align-items: center;
   margin-bottom: 0.5rem;
   padding: 0.5rem 0.5rem 0.5rem 0.875rem;
   border: 1px solid var(--input);
-  border-radius: var(--sw-composer-radius);
+  border-radius: var(--sw-composer-radius, 1rem);
   background: var(--card);
   box-shadow: var(--composer-shadow, none);
 }
-[data-sw-shape~="composer"] .sw-composer:focus-within {
+:is([data-sw-shape~="composer"], [data-sw-frame="assistant"]) .sw-composer:focus-within {
   border-color: var(--ring);
 }
-[data-sw-shape~="composer"] .sw-composer textarea {
+:is([data-sw-shape~="composer"], [data-sw-frame="assistant"]) .sw-composer textarea {
   min-height: 2.25rem;
   border: 0;
   background: transparent;

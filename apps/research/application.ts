@@ -7,7 +7,7 @@ import type { Application } from "@statewalker/core.sdk";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as BUILD } from "@statewalker/fragment.build/api";
 import { ID as CHARTS } from "@statewalker/fragment.charts/api";
-import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
+import { ID as CHAT, ShowSessions, StartChat } from "@statewalker/fragment.chat/api";
 import {
   ID as COLLECTIONS,
   COLLECTIONS_TYPE,
@@ -65,12 +65,15 @@ export const researchApp: Application = {
   ],
   branding: { title: "Research", accent: "#4338ca" },
   settings: {},
-  // its initial layout: the collections at the start with the files behind them, the chats in the
-  // centre, where documents and reports open too, and what is made at the end
+  // its initial layout: the chats listed at the start and a new one in the middle, documents and
+  // reports opening beside it; the collections with the files behind them at the start, and what is
+  // made at the end, each one name away
+  frame: "assistant",
   layout: [
+    { command: ShowSessions.id, zone: "column" },
+    { command: StartChat.id },
     { command: ShowCollections.id, place: { zone: "side", width: 340 } },
     { command: ShowExplorer.id, place: { beside: COLLECTIONS_TYPE, side: "tab" } },
     { command: ShowReports.id, place: { zone: "aside", width: 340 } },
-    { command: ShowSessions.id, place: { zone: "main" } },
   ],
 };

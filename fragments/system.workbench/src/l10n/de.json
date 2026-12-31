@@ -270,5 +270,8 @@
   "page.tools.position": "Zeile {line}, Spalte {column}",
   "page.notices.times": "{count}-mal",
   "page.reading.refused": "Hier können Sie nur lesen. Bitten Sie den Eigentümer um das Recht zu ändern.",
-  "page.reading.file": "Sie können diese Datei lesen. Um sie zu ändern, bitten Sie den Eigentümer um das Bearbeitungsrecht."
+  "page.reading.file": "Sie können diese Datei lesen. Um sie zu ändern, bitten Sie den Eigentümer um das Bearbeitungsrecht.",
+  "page.column.fold": "Spalte einklappen",
+  "page.column.unfold": "Spalte ausklappen",
+  "page.column.open": "Spalte öffnen"
 }

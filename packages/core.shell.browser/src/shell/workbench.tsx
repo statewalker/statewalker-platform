@@ -45,6 +45,7 @@ import {
 import { createPortal } from "react-dom";
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
+import { pageFrame } from "./frame.js";
 import { matches, typing } from "./keys.js";
 import { allowed, memberOf, onRefused, useAllowed, useLevel } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
@@ -184,6 +185,7 @@ export function useMenus(client: ClientStub, menus: Json): Json {
       context: allowed(menus?.context, level),
       status: allowed(menus?.status, level),
       activity: allowed(menus?.activity, level),
+      start: allowed(menus?.start, level),
     }),
     [menus, level],
   );
@@ -960,7 +962,12 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   return (
     <>
       <PageItems.Provider value={page}>
-        <MenuBar menus={bar} tools={tools} run={run} hidden={narrow || model.menuBar === false} />
+        <MenuBar
+          menus={bar}
+          tools={tools}
+          run={run}
+          hidden={narrow || model.menuBar === false || pageFrame() === "assistant"}
+        />
       </PageItems.Provider>
       <PickerDialog
         t={t}

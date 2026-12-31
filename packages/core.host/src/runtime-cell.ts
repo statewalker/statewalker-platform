@@ -4271,6 +4271,8 @@ export class RuntimeCell {
       repository: await repositoryVersion(config.resolved ?? {}),
       // the application's brand, as its page shows it (statewalker-platform#333)
       branding: { title: app.title ?? app.id, ...app.branding },
+      // how its page is arranged (statewalker/statewalker-root#1212)
+      ...(app.frame ? { frame: app.frame } : {}),
       // the views its page opens when it starts (statewalker-platform#340)
       layout: [
         ...(app.layout ?? []),

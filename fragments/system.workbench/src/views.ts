@@ -56,6 +56,7 @@ import {
   type MoreSettingsApi,
   OUTLINE_TYPE,
   SetSetting,
+  STARTBAR,
   STATUSBAR,
   THEME_SETTING,
   ID as WORKBENCH,
@@ -226,10 +227,11 @@ export const views = () => [
         ).filter((m) => m.items.length),
         commands: items.filter((m) => m.menu === "commands"),
         context: items.filter(
-          (m) => m.menu.includes("/") && m.menu !== STATUSBAR && m.menu !== ACTIVITYBAR,
+          (m) => m.menu.includes("/") && ![STATUSBAR, ACTIVITYBAR, STARTBAR].includes(m.menu),
         ),
         status: items.filter((m) => m.menu === STATUSBAR).map((m) => ({ align: "start", ...m })),
         activity: items.filter((m) => m.menu === ACTIVITYBAR),
+        start: items.filter((m) => m.menu === STARTBAR),
       };
       const state = stateOf(ctx);
       object.data.dialog = state.current();
