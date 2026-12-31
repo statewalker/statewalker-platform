@@ -423,6 +423,9 @@ catalogs:
     fflate:
       specifier: ^0.8.2
       version: 0.8.4
+    fzstd:
+      specifier: ^0.1.1
+      version: 0.1.1
     htl:
       specifier: ^1.0.0
       version: 1.0.0
@@ -5439,6 +5442,9 @@ importers:
       fflate:
         specifier: 'catalog:'
         version: 0.8.4
+      fzstd:
+        specifier: 'catalog:'
+        version: 0.1.1
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -12385,6 +12391,9 @@ packages:
 
   function-bind@1.1.2:
     resolution: {integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==}
+
+  fzstd@0.1.1:
+    resolution: {integrity: sha512-dkuVSOKKwh3eas5VkJy1AW1vFpet8TA/fGmVA5krThl8YcOVE/8ZIoEA1+U1vEn5ckxxhLirSdY837azmbaNHA==}
 
   gaxios@7.3.1:
     resolution: {integrity: sha512-kB3rzJV7d9juLZh8/56QTXCwQfxyhdOMdyYk1HdQKFtF8TJTDTZQJtixWIwXdE9Jji91mC41DUNpjleo4L4eAQ==}
@@ -20426,6 +20435,8 @@ snapshots:
     optional: true
 
   function-bind@1.1.2: {}
+
+  fzstd@0.1.1: {}
 
   gaxios@7.3.1:
     dependencies:

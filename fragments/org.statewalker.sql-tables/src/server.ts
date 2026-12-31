@@ -3,8 +3,8 @@
 // stored. A query gives the thread back ten times a second: the host answers others meanwhile.
 
 import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
-import type { EngineFile, EngineProblem, SqlEngineApi } from "./api.js";
-import { Database, SqlError } from "./engine/database.js";
+import { type EngineFile, type EngineProblem, MAX_SAVED, type SqlEngineApi } from "./api.js";
+import { Database, type Format, SqlError } from "./engine/database.js";
 import { duckDbParts, hasDuckDb } from "./engine/parts.js";
 
 /** The most databases at a time, and how long one waits for the next question (ms). */
@@ -98,10 +98,9 @@ async function on<T>(
       at.database ??= (async () =>
         Database.open(
           await duckDbParts(),
-          files.map(({ name, ranges }, i) => ({
-            name,
-            bytes: bytes?.[i] as Uint8Array,
-            ...(ranges && { ranges }),
+          files.map(({ size: _, ...file }, i) => ({
+            ...file,
+            ...(!file.problem && { bytes: bytes?.[i] as Uint8Array }),
           })),
           { stopped },
         ))();
@@ -190,6 +189,11 @@ export const methods = {
     sql: string,
     limits: { rows: number; size: number; time: number },
   ) => on(memoryOf(ctx), key, owner, (db, stopped) => db.query(sql, { ...limits, stopped })),
+  save: (ctx: Ctx, key: string, owner: string, sql: string, format: Format, time: number) =>
+    on(memoryOf(ctx), key, owner, async (db, stopped) => {
+      const bytes = await db.save(sql, format, { time, stopped });
+      return bytes.length > MAX_SAVED ? { problem: "large", message: "" } : { bytes };
+    }),
   stop: (ctx: Ctx, owner: string) => {
     const its = [...memoryOf(ctx).running].filter((r) => r.owner === owner && !r.stopped);
     for (const run of its) run.stopped = true;

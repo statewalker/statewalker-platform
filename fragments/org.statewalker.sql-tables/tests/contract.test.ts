@@ -1,5 +1,5 @@
 // The fragment's contract as a package: its id is its api's ID, every command is under it, the
-// tokens are plain data, and what agents have only reads.
+// tokens are plain data.
 
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
@@ -9,7 +9,7 @@ import runtimeHalf from "../src/index.js";
 
 const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
-test("the commands are the fragment's; what agents have only reads", () => {
+test("the commands are the fragment's, and what agents have", () => {
   expect(fragment.id).toBe(api.ID);
   expect(contractProblems(api)).toEqual([]);
   for (const c of [api.QuerySql, api.ListTables, api.StopQueries, api.OpenSql]) {
@@ -18,6 +18,10 @@ test("the commands are the fragment's; what agents have only reads", () => {
   }
   for (const c of [api.QuerySql, api.ListTables, api.StopQueries])
     expect(c.expose, c.id).toEqual(["agent", "mcp"]);
+  for (const c of [api.SaveAnswer, api.MakeDatabase, api.ChangeDatabase]) {
+    expect(c.access, c.id).toBe("write");
+    expect(c.expose, c.id).toEqual(["agent", "mcp"]);
+  }
   // a view is opened for a person
   expect((api.OpenSql as { expose?: unknown }).expose).toBeUndefined();
 });
@@ -30,7 +34,12 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "command",
     "command",
     "command",
+    "command",
+    "command",
+    "adapter",
+    "command",
     "viewType",
+    "adapter",
     "adapter",
     "adapter",
   ]);
@@ -39,6 +48,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "open",
     "put",
     "query",
+    "save",
     "stop",
     "tables",
   ]);

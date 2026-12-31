@@ -6,6 +6,8 @@ import { strFromU8, Unzip, UnzipInflate, unzipSync } from "fflate";
 
 export interface Sheet {
   name: string;
+  /** The table it is wanted as; absent when every tab is one. */
+  as?: string;
   /** The table's cells, `A3:F120`; absent when the tab is empty. */
   range?: string;
   /** Whether its first row are the names of its columns; absent where that is not known. */
@@ -149,11 +151,20 @@ export function tableAt(
   };
 }
 
-/** The tabs of the file, in its order; the cells of a tab's table as `ranges` say, where they do. */
+/** A table wanted of a file: the tab it is, the first when it says none, and its cells there. */
+export interface Wanted {
+  name: string;
+  sheet?: string;
+  range?: string;
+}
+
+/** The tabs of the file, in its order; the cells of a tab's table as `ranges` say, where they do.
+ * With `wanted`, those tables alone, in that order; one whose tab is gone has no cells. */
 export async function sheetsOf(
   file: Uint8Array,
   ranges: Readonly<Record<string, string>> = {},
-): Promise<Sheet[]> {
+  wanted?: readonly Wanted[],
+): Promise<(Sheet & { gone?: true })[]> {
   const small = unzipSync(file, {
     filter: ({ name }) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels)$/.test(name),
   });
@@ -186,7 +197,16 @@ export async function sheetsOf(
     unzip.push(file.subarray(at, at + 65_536), at + 65_536 >= file.length);
     if (at % (65_536 * 64) === 0) await new Promise((next) => setTimeout(next, 0));
   }
-  return tabs
-    .filter((t) => /worksheets\//.test(t.path))
-    .map(({ name, rows }) => ({ name, unsaved: rows.unsaved, ...tableAt(rows, ranges[name]) }));
+  const sheets = tabs.filter((t) => /worksheets\//.test(t.path));
+  if (!wanted)
+    return sheets.map(({ name, rows }) => ({
+      name,
+      unsaved: rows.unsaved,
+      ...tableAt(rows, ranges[name]),
+    }));
+  return wanted.map(({ name: as, sheet, range }) => {
+    const tab = sheet === undefined ? sheets[0] : sheets.find((t) => t.name === sheet);
+    if (!tab) return { name: sheet ?? "", as, unsaved: 0, gone: true };
+    return { name: tab.name, as, unsaved: tab.rows.unsaved, ...tableAt(tab.rows, range) };
+  });
 }

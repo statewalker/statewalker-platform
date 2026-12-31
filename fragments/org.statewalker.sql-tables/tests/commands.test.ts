@@ -22,6 +22,7 @@ inHost("a file is a table: its columns, and an answer in SQL", async () => {
     tables: [
       {
         name: "cities",
+        file: files[0],
         columns: [
           { name: "city", type: "VARCHAR" },
           { name: "country", type: "VARCHAR" },

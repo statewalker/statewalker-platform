@@ -1,6 +1,8 @@
 // The public contract of the SQL fragment: data files as tables, asked in SQL.
 
+import type { View } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 
 export const ID = "org.statewalker.sql-tables";
 const { command, adapter, key } = declare(ID);
@@ -20,13 +22,17 @@ export const PAGE_BYTES = 1_000_000_000;
 /** The seconds a command's query runs, when it does not say, and at the most. */
 export const SECONDS = 20;
 export const MAX_SECONDS = 120;
+/** The most files a question names, and the most tables a database's file has. */
 export const MAX_FILES = 10;
+export const MAX_TABLES = 50;
+/** The most bytes of an answer that a command saves as a file. */
+export const MAX_SAVED = 30_000_000;
 
 const Files = s.array(s.string(), {
   minItems: 1,
   maxItems: MAX_FILES,
   description:
-    "The files' resource URIs (resource://…/sales.csv): .csv, .tsv, .parquet or .xlsx. Each is a table named as the file without its extension, or, for .xlsx, one table per tab named as the tab",
+    "The files' resource URIs (resource://…/sales.csv): .csv, .tsv, .parquet, .json, .jsonl, .arrow, .feather or .xlsx. Each is a table named as the file without its extension, or, for .xlsx, one table per tab named as the tab. Or a database of several files (.database.json), or a query kept in a file (.sql), which asks the database of its folder, else the folder's data files",
 });
 const Ranges = s.optional(
   s.describe(
@@ -37,6 +43,7 @@ const Ranges = s.optional(
 const Column = s.object({ name: s.string(), type: s.string() });
 const TableSchema = s.object({
   name: s.string(),
+  file: s.optional(s.string({ description: "The URI of the file it is of" })),
   columns: s.array(Column),
   rows: s.integer(),
   sheet: s.optional(s.string()),
@@ -69,7 +76,10 @@ const reading = {
   "not-found": s.object({ file: s.string() }, { description: "There is no file {file}" }),
   "not-a-table": s.object(
     { file: s.string() },
-    { description: "{file} is no table: .csv, .tsv, .parquet and .xlsx files are" },
+    {
+      description:
+        "{file} is no table: .csv, .tsv, .parquet, .json, .jsonl, .arrow, .feather and .xlsx files are",
+    },
   ),
   "old-excel": s.object(
     { file: s.string() },
@@ -99,25 +109,47 @@ const reading = {
   ),
   "no-memory": s.object({}, { description: "It needs more memory than a query may take" }),
   stopped: s.object({}, { description: "It was stopped" }),
+  "not-a-database": s.object(
+    { file: s.string(), reason: s.string() },
+    { description: "{file} is no database of files: {reason}" },
+  ),
 };
+const asking = {
+  ...reading,
+  sql: s.object({ message: s.string() }, { description: "{message}" }),
+  "no-query": s.object(
+    {},
+    { description: "There is no query: give it as sql, or name the .sql file that holds it" },
+  ),
+};
+const Sql = s.optional(
+  s.string({
+    minLength: 1,
+    maxLength: 100_000,
+    description:
+      'One statement in DuckDB\'s SQL: select city, sum(amount) from sales group by city. A table or column named otherwise than one word stands in double quotes: "Budget 2026". When absent, the text of the .sql file among the files',
+  }),
+);
+const Seconds = s.optional(
+  s.integer({
+    minimum: 1,
+    maximum: MAX_SECONDS,
+    description: `The longest it runs, ${SECONDS} s when absent`,
+  }),
+);
 
 /** Asks files in SQL, as the caller may read them; on the host's own engine, with no page open. */
 export const QuerySql = command("query", {
   title: "Query Files with SQL",
   description:
-    "Runs a SQL query (DuckDB's SQL) over data files as tables: CSV, TSV, Parquet, Excel tabs. It reads those files alone and changes nothing. Ask for the tables first to know their columns.",
+    "Runs a SQL query (DuckDB's SQL) over data files as tables: CSV, TSV, Parquet, JSON, Arrow, Excel tabs, several together. It reads those files alone and changes nothing. Ask for the tables first to know their columns.",
   categories: ["Files"],
   keywords: ["sql", "duckdb", "csv", "parquet", "excel", "table", "query", "join"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({
     files: Files,
-    sql: s.string({
-      minLength: 1,
-      maxLength: 100_000,
-      description:
-        'One statement in DuckDB\'s SQL: select city, sum(amount) from sales group by city. A table or column named otherwise than one word stands in double quotes: "Budget 2026"',
-    }),
+    sql: Sql,
     ranges: Ranges,
     rows: s.optional(
       s.integer({
@@ -126,18 +158,118 @@ export const QuerySql = command("query", {
         description: `The most rows answered, 100 when absent, at most ${COMMAND_ROWS}; \`more\` tells that there are others`,
       }),
     ),
-    seconds: s.optional(
-      s.integer({
-        minimum: 1,
-        maximum: MAX_SECONDS,
-        description: `The longest it runs, ${SECONDS} s when absent`,
-      }),
-    ),
+    seconds: Seconds,
   }),
   output: AnswerSchema,
+  errors: asking,
+});
+
+/** Writes all rows of a query as a file. */
+export const SaveAnswer = command("save", {
+  title: "Save a SQL Answer as a File",
+  description:
+    "Runs a SQL query (DuckDB's SQL) over data files, as org.statewalker.sql-tables/query does, and writes all its rows into a CSV or Parquet file.",
+  categories: ["Files"],
+  keywords: ["sql", "export", "csv", "parquet", "convert", "answer", "result"],
+  access: "write",
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    files: Files,
+    sql: Sql,
+    ranges: Ranges,
+    to: s.string({ description: "The file's resource URI, which ends with .csv or .parquet" }),
+    replace: s.optional(
+      s.boolean({ description: "Whether it replaces a file that is there; refused when absent" }),
+    ),
+    seconds: Seconds,
+  }),
+  output: s.object({ uri: s.string(), size: s.integer() }),
+  errors: {
+    ...asking,
+    "not-saved-so": s.object(
+      { file: s.string() },
+      { description: "{file} is neither .csv nor .parquet, the files an answer is saved as" },
+    ),
+    exists: s.object({ file: s.string() }, { description: "There is a file {file} already" }),
+    "answer-large": s.object(
+      { megabytes: s.integer() },
+      { description: "Too large: a saved answer has at most {megabytes} MB" },
+    ),
+  },
+});
+
+const DatabaseOut = s.object({
+  uri: s.string(),
+  tables: s.array(s.string(), { description: "The names of its tables" }),
+});
+/** Makes a database of files: a file of its own, which names them. */
+export const MakeDatabase = command("make", {
+  title: "New SQL Database from Files",
+  description:
+    "Makes a database of data files, asked together in SQL: a small file (.database.json) that names each table and the file it is of. The files stay where they are, and their changes show in the tables.",
+  categories: ["Files"],
+  keywords: ["sql", "database", "tables", "join", "csv", "excel", "parquet"],
+  access: "write",
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    files: s.array(s.string(), {
+      minItems: 1,
+      maxItems: MAX_TABLES,
+      description: "The data files' resource URIs; every tab of an Excel file is a table",
+    }),
+    name: s.optional(
+      s.string({ maxLength: 80, description: "Its name; the first file's folder when absent" }),
+    ),
+    folder: s.optional(
+      s.string({ description: "The folder's URI it is made in; the first file's when absent" }),
+    ),
+    open: s.optional(s.boolean({ description: "Whether it is opened too" })),
+  }),
+  output: DatabaseOut,
+  errors: reading,
+});
+
+/** Changes which tables a database has, and their names. */
+export const ChangeDatabase = command("change", {
+  title: "Change a SQL Database",
+  description:
+    "Adds files as tables to a database of data files (.database.json), renames or removes its tables, or corrects the cells of an Excel tab's table. No data file is changed.",
+  categories: ["Files"],
+  keywords: ["sql", "database", "tables", "add", "rename", "remove"],
+  access: "write",
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    database: s.string({ description: "The database's resource URI (.database.json)" }),
+    add: s.optional(s.array(s.string(), { maxItems: MAX_TABLES, description: "Data files' URIs" })),
+    remove: s.optional(s.array(s.string(), { description: "The names of tables" })),
+    rename: s.optional(
+      s.describe(
+        s.record(s.string({ minLength: 1, maxLength: 200 })),
+        'New names by the old, { "Sheet1": "costs" }',
+      ),
+    ),
+    cells: s.optional(
+      s.describe(
+        s.record(s.string({ pattern: /^(\$?[A-Za-z]{1,3}\$?\d+:\$?[A-Za-z]{1,3}\$?\d+)?$/ })),
+        'The cells of tables of Excel tabs, { "costs": "A3:F120" }; "" to have them found',
+      ),
+    ),
+  }),
+  output: DatabaseOut,
   errors: {
     ...reading,
-    sql: s.object({ message: s.string() }, { description: "{message}" }),
+    "no-table": s.object(
+      { table: s.string() },
+      { description: "The database has no table {table}" },
+    ),
+    "name-taken": s.object(
+      { table: s.string() },
+      { description: "The database has a table {table} already" },
+    ),
+    "too-many": s.object(
+      { most: s.integer() },
+      { description: "A database has at most {most} tables" },
+    ),
   },
 });
 
@@ -169,7 +301,8 @@ export const StopQueries = command("stop", {
 /** Opens a data file as tables, with an editor for SQL and the rows it answers. */
 export const OpenSql = command("open", {
   title: "Query with SQL",
-  description: "Opens a CSV, TSV, Parquet or Excel file as tables, asked in SQL.",
+  description:
+    "Opens a data file (CSV, TSV, Parquet, JSON, Arrow, Excel), a database of several or a .sql file as tables, asked in SQL.",
   categories: ["Files"],
   keywords: ["sql", "duckdb", "csv", "parquet", "excel", "table", "query"],
   access: "read",
@@ -179,14 +312,20 @@ export const OpenSql = command("open", {
     "not-found": reading["not-found"],
     "not-a-table": reading["not-a-table"],
     "old-excel": reading["old-excel"],
+    "not-a-database": reading["not-a-database"],
   },
 });
 
 /** Files of a query, as the server part is told of them: it gets their bytes only when asked. */
 export interface EngineFile {
+  /** Its URI. */
+  id?: string;
   name: string;
   size: number;
   ranges?: Record<string, string>;
+  /** The tables wanted of it, and why it can't be read. */
+  tables?: { name: string; sheet?: string; range?: string }[];
+  problem?: string;
 }
 export type EngineProblem = { problem: string; message: string };
 
@@ -207,6 +346,16 @@ export interface SqlEngineApi {
     sql: string,
     limits: { rows: number; size: number; time: number },
   ): Promise<SqlAnswer | EngineProblem | "gone">;
+  save(
+    key: string,
+    owner: string,
+    sql: string,
+    format: "csv" | "parquet",
+    time: number,
+  ): Promise<{ bytes: Uint8Array } | EngineProblem | "gone">;
   stop(owner: string): Promise<number>;
 }
 export const SqlEngine = adapter<SqlEngineApi>("engine");
+
+/** What opens a database's file. */
+export const SqlEditor = adapter<View<ViewRef>>("editor");

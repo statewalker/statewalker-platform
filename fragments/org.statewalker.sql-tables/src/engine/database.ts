@@ -3,10 +3,11 @@
 // Object. A query runs in parts of a tenth of a second, and between two of them it can be stopped and
 // the host does its other work.
 
+import { arrowStream } from "./arrow.js";
 import { type Kind, kindOf } from "./kinds.js";
 import type { DuckDbParts } from "./parts.js";
 import type { ExtensionName } from "./realm.js";
-import { sheetsOf } from "./sheets.js";
+import { sheetsOf, type Wanted } from "./sheets.js";
 import { type ArrowColumn, type ArrowType, typeName, valueAt } from "./values.js";
 
 /** What a query does not return: why, in a word, and what DuckDB says. */
@@ -21,7 +22,13 @@ export class SqlError extends Error {
 export interface TableFile {
   /** Its name, `sales.csv`: a table of one file is named by it. */
   name: string;
-  bytes: Uint8Array;
+  /** Its content; absent when it could not be read, and why (`problem`). */
+  bytes?: Uint8Array;
+  problem?: string;
+  /** What its tables say they are of (`Table.file`). */
+  id?: string;
+  /** The tables wanted of it and their names; all it has when absent. */
+  tables?: readonly Wanted[];
   /** The cells of a tab's table, by the tab's name, instead of those found. */
   ranges?: Readonly<Record<string, string>>;
 }
@@ -30,6 +37,8 @@ export interface Table {
   name: string;
   columns: { name: string; type: string }[];
   rows: number;
+  /** The file it is of, by its `id`. */
+  file?: string;
   /** The tab it is, and its cells there. */
   sheet?: string;
   range?: string;
@@ -37,7 +46,8 @@ export interface Table {
   asText?: string[];
   /** How many formulas its file holds without their results: they read as NULL. */
   unsaved?: number;
-  /** Why there is no such table: the tab is empty, or can't be read. */
+  /** Why there is no such table: its tab is "empty" or "gone", it is "not-found", an "old-excel"
+   * file, or what the engine says. */
   problem?: string;
 }
 
@@ -72,6 +82,12 @@ interface Bindings {
   createPrepared(connection: number, sql: string): number;
   closePrepared(connection: number, statement: number): void;
   pollPendingQuery(connection: number): Uint8Array | null;
+  insertArrowFromIPCStream(
+    connection: number,
+    bytes: Uint8Array,
+    options: { name: string; schema: string; create: boolean },
+  ): void;
+  copyFileToBuffer(name: string): Uint8Array;
   cancelPendingQuery(connection: number): boolean;
   fetchQueryResults(connection: number): Uint8Array | null;
 }
@@ -105,6 +121,14 @@ const EXTENSIONS: Record<Kind, ExtensionName[]> = {
   csv: [],
   parquet: ["parquet"],
   xlsx: ["excel"],
+  json: ["json"],
+  arrow: [],
+};
+/** The files an answer is saved as, all that DuckDB may write. */
+export type Format = "csv" | "parquet";
+const SAVED: Record<Format, { path: string; options: string }> = {
+  csv: { path: "answer.csv", options: "format csv, header" },
+  parquet: { path: "answer.parquet", options: "format parquet, compression zstd" },
 };
 /** The most memory DuckDB takes for its tables and its work. */
 const MEMORY = "512MB";
@@ -120,12 +144,20 @@ const READS =
 
 const pause = () => new Promise<void>((next) => setTimeout(next, 0));
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
+/** A file's name without its end. */
+const stem = (name: string) => name.replace(/\.\w+$/, "");
 const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
 /** DuckDB's own words, without what is about its C++. */
 const said = (e: unknown) =>
   String((e as Error)?.message ?? e)
     .replace(/^Error: /, "")
     .trim();
+
+/** Whether a file that can't be read is a table with its problem, beside others that can. */
+const isLenient = (files: readonly TableFile[]) => files.length > 1 || !!files[0]?.tables;
+const old = (name: string): never => {
+  throw new SqlError("old-excel", name);
+};
 
 export class Database {
   readonly tables: Table[] = [];
@@ -148,11 +180,14 @@ export class Database {
     files: readonly TableFile[],
     limits: Partial<Limits> = {},
   ): Promise<Database> {
-    const kinds = files.map(({ name, bytes }) => {
+    const lenient = isLenient(files);
+    const kinds = files.map(({ name, bytes = new Uint8Array() }) => {
       const kind = kindOf(name);
+      // among several, one that can't be read is a table with its problem
+      if (lenient && (!kind || kind === "xls")) return "none";
       // an old Excel file, whatever its name says, or a protected one: both are of this format
       if (kind === "xls" || (kind === "xlsx" && bytes[0] === 0xd0 && bytes[1] === 0xcf))
-        throw new SqlError("old-excel", name);
+        return lenient ? "none" : old(name);
       if (!kind) throw new SqlError("kind", name);
       return kind;
     });
@@ -197,56 +232,90 @@ export class Database {
     return this.#broken;
   }
 
-  async #load(files: readonly TableFile[], kinds: Kind[], stopped?: () => boolean) {
+  async #load(files: readonly TableFile[], kinds: (Kind | "none")[], stopped?: () => boolean) {
     const limits = { rows: 100_000, time: LOADING, ...(stopped && { stopped }) };
     const run = (sql: string) => this.#run(sql, limits);
-    for (const name of new Set(kinds.flatMap((k) => EXTENSIONS[k])))
-      await run(`load '/${name}.duckdb_extension.wasm'`);
+    const wanted = new Set(kinds.flatMap((k) => (k === "none" ? [] : EXTENSIONS[k])));
+    // an answer is saved as Parquet, whatever it is of
+    for (const name of wanted.add("parquet")) await run(`load '/${name}.duckdb_extension.wasm'`);
     const paths = files.map((_, i) => `f${i}.${kinds[i]}`);
     files.forEach(({ bytes }, i) => {
-      this.#db.registerFileBuffer(paths[i] as string, bytes);
+      if (bytes && kinds[i] !== "none" && kinds[i] !== "arrow")
+        this.#db.registerFileBuffer(paths[i] as string, bytes);
     });
     await run(`set memory_limit = ${text(MEMORY)}`);
-    await run(`set allowed_paths = [${paths.map(text).join(", ")}]`);
+    const may = [...paths, ...Object.values(SAVED).map((s) => s.path)];
+    await run(`set allowed_paths = [${may.map(text).join(", ")}]`);
     await run("set enable_external_access = false");
     for (const [i, file] of files.entries()) {
-      const path = paths[i] as string;
-      try {
-        if (kinds[i] === "xlsx") await this.#sheets(file, path, run);
-        else {
-          const name = this.#free(file.name.replace(/\.\w+$/, ""));
-          // Parquet is read as it is asked, and in parts; a text once
-          await run(
-            kinds[i] === "parquet"
-              ? `create view ${quoted(name)} as select * from read_parquet(${text(path)})`
-              : `create table ${quoted(name)} as select * from read_csv(${text(path)}, sample_size = 100000)`,
-          ).catch((e) => {
-            if (kinds[i] !== "csv" || !(e instanceof SqlError) || e.code !== "sql") throw e;
-            // a column holds something else further down: its type is found from all its rows
-            return run(
-              `create table ${quoted(name)} as select * from read_csv(${text(path)}, sample_size = -1)`,
-            );
-          });
-          this.tables.push({ name, columns: [], rows: 0 });
+      const kind = kinds[i] as Kind | "none";
+      const before = this.tables.length;
+      let problem = file.problem ?? (file.bytes ? undefined : "not-found");
+      if (!problem && kind === "none") problem = "old-excel";
+      if (!problem)
+        try {
+          if (kind === "xlsx") await this.#sheets(file, paths[i] as string, run);
+          else await this.#whole(file, kind as Exclude<Kind, "xlsx">, paths[i] as string, run);
+        } catch (e) {
+          if (e instanceof SqlError && e.code !== "sql") throw e;
+          problem = said(e);
+          if (!isLenient(files)) throw new SqlError("unreadable", problem);
         }
-      } catch (e) {
-        if (e instanceof SqlError && e.code !== "sql") throw e;
-        throw new SqlError("unreadable", said(e));
+      if (problem) {
+        this.tables.length = before;
+        for (const { name } of file.tables ?? [{ name: stem(file.name) }])
+          this.tables.push({ name: this.#free(name), columns: [], rows: 0, problem });
       }
-      if (kinds[i] !== "parquet") this.#db.dropFile(path);
+      if (file.id !== undefined) for (const t of this.tables.slice(before)) t.file = file.id;
+      if (file.bytes && kind !== "parquet") this.#db.dropFile(paths[i] as string);
     }
     await run("set lock_configuration = true");
     await this.#describe(run);
   }
 
+  /** A file that is one table. */
+  async #whole(
+    file: TableFile,
+    kind: Exclude<Kind, "xlsx">,
+    path: string,
+    run: (sql: string) => Promise<Answer>,
+  ) {
+    const name = this.#free(file.tables?.[0]?.name ?? stem(file.name));
+    const bytes = file.bytes as Uint8Array;
+    // Parquet is read as it is asked, and in parts; a text once
+    if (kind === "parquet")
+      await run(`create view ${quoted(name)} as select * from read_parquet(${text(path)})`);
+    else if (kind === "arrow") {
+      try {
+        const options = { name, schema: "main", create: true };
+        this.#db.insertArrowFromIPCStream(this.#connection, arrowStream(bytes), options);
+      } catch (e) {
+        throw this.#problem(e);
+      }
+    } else {
+      const make = (options: string) =>
+        run(
+          `create table ${quoted(name)} as select * from read_${kind}(${text(path)}, ${options})`,
+        );
+      await make("sample_size = 100000").catch((e) => {
+        if (!(e instanceof SqlError) || e.code !== "sql") throw e;
+        // a column holds something else further down: its type is found from all its rows; and a
+        // JSON file may be one large object
+        const large = Math.max(16_777_216, Math.min(bytes.length + 1, 200_000_000));
+        return make(`sample_size = -1${kind === "json" ? `, maximum_object_size = ${large}` : ""}`);
+      });
+    }
+    this.tables.push({ name, columns: [], rows: 0 });
+  }
+
   async #sheets(file: TableFile, path: string, run: (sql: string) => Promise<Answer>) {
-    for (const sheet of await sheetsOf(file.bytes, file.ranges)) {
-      const name = this.#free(sheet.name);
+    for (const sheet of await sheetsOf(file.bytes as Uint8Array, file.ranges, file.tables)) {
+      const name = this.#free(sheet.as ?? sheet.name);
       const { range, header, unsaved } = sheet;
       const table: Table = { name, columns: [], rows: 0, sheet: sheet.name };
       this.tables.push(table);
       if (!range) {
-        table.problem = "empty";
+        table.problem = sheet.gone ? "gone" : "empty";
         continue;
       }
       table.range = range;
@@ -332,7 +401,29 @@ export class Database {
   }
 
   /** Runs one statement, which reads and changes no table, and answers its first rows. */
-  async query(sql: string, limits: Limits): Promise<Answer> {
+  query(sql: string, limits: Limits): Promise<Answer> {
+    return this.#reading(sql, () => this.#run(sql, limits));
+  }
+
+  /** All rows of one statement as a file. */
+  save(sql: string, format: Format, limits: Omit<Limits, "rows">): Promise<Uint8Array> {
+    const { path, options } = SAVED[format];
+    return this.#reading(sql, async () => {
+      this.#db.registerFileBuffer(path, new Uint8Array());
+      try {
+        // the statement is one, and whole: a comment at its end stays on its line
+        const one = sql.replace(/[\s;]+$/, "");
+        const copy = `copy (${one}\n) to ${text(path)} (${options}, use_tmp_file false)`;
+        await this.#run(copy, { ...limits, rows: 1 });
+        return this.#db.copyFileToBuffer(path);
+      } finally {
+        if (!this.#broken) this.#db.dropFile(path);
+      }
+    });
+  }
+
+  /** `act` on a statement that reads, alone, while no table can change. */
+  async #reading<T>(sql: string, act: () => Promise<T>): Promise<T> {
     if (!READS.test(sql.replace(LEADING, "")))
       throw new SqlError("sql", "Only a query is run here: select, from, with, describe, pivot…");
     const whole = { rows: 1, time: Number.POSITIVE_INFINITY };
@@ -345,7 +436,7 @@ export class Database {
       } catch (e) {
         throw this.#problem(e);
       }
-      return await this.#run(sql, limits);
+      return await act();
     } finally {
       if (!this.#broken)
         await this.#run("rollback", whole).catch(() => {

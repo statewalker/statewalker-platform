@@ -1,59 +1,109 @@
-// "Query with SQL": the action on a data file, the command behind it, and the view, one per member
-// and file. The view names the file and says when it changed; its bytes go to the page, whose worker
-// answers the queries (client/).
+// "Query with SQL": the action on a data file, a database of several or a query kept in a file, the
+// command behind it, and the view, one per member and file. The view names the files and says when
+// they changed; their bytes go to the page, whose worker answers the queries (client/).
 
-import { command, provide, type Resource, Views, viewType } from "@statewalker/core.sdk";
-import { watchesOwn } from "@statewalker/core.sdk/a2ui";
-import { FileActions, FileContent } from "@statewalker/system.files/api";
+import { type Ctx, command, provide, type Resource, Views, viewType } from "@statewalker/core.sdk";
+import { Editor } from "@statewalker/core.sdk/a2ui";
+import type { ViewRef } from "@statewalker/core.sdk/views";
+import { FileActions } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID, OpenSql, SQL_PANEL, SQL_TYPE } from "./api.js";
-import { kindOf, nameIn } from "./engine/kinds.js";
-import { fileAt, refusing, whose } from "./files.js";
+import { ID, MakeDatabase, OpenSql, SQL_PANEL, SQL_TYPE, SqlEditor } from "./api.js";
+import { DATABASE, isDatabase, isQuery, kindOf, nameIn } from "./engine/kinds.js";
+import { fileAt, whose } from "./files.js";
+import { Refused, refusing } from "./refused.js";
+import { mayRead, type Sources, sourcesOf } from "./sources.js";
 import { TEXTS, type TextKey } from "./texts.js";
+
+export const refOf = (uri: string, user: string): ViewRef => ({
+  id: `sql-${encodeURIComponent(user)}-${encodeURIComponent(uri)}`,
+  type: SQL_TYPE,
+  params: { uri, ...(user ? { user } : {}) },
+});
+export const showSql = (ctx: Ctx, uri: string) => ctx.get(Views).open(refOf(uri, whose(ctx)));
 
 export const openSql = command(OpenSql, (ctx, { file }) =>
   refusing(OpenSql, async () => {
-    await fileAt(ctx, file);
-    const user = whose(ctx);
-    const surfaceId = await ctx.get(Views).open({
-      id: `sql-${encodeURIComponent(user)}-${encodeURIComponent(file)}`,
-      type: SQL_TYPE,
-      params: { uri: file, ...(user ? { user } : {}) },
-    });
-    return { surfaceId };
+    const may = mayRead(ctx);
+    const { sources, database, query } = await sourcesOf(ctx, [file], may);
+    if (!database && !query) for (const source of sources) await fileAt(ctx, source, may);
+    return { surfaceId: await showSql(ctx, file) };
   }),
 );
 
 export const sqlView = viewType({
   type: SQL_TYPE,
   icon: "database",
-  data: ["title", "uri", "size", "rev", "labels"],
+  data: ["title", "uri", "sources", "database", "query", "rev", "problem", "labels"],
   async load({ data, params }, ctx) {
     const uri = String(params.uri);
-    const { files, path } = ctx.workspace.resource(uri).require(FileContent);
-    const stats = await files.stats(path);
+    const user = params.user ? String(params.user) : undefined;
+    const may = mayRead(ctx, user);
+    let found: Sources = { sources: [] };
+    data.problem = "";
+    try {
+      found = await sourcesOf(ctx, [uri], may);
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+      data.problem =
+        e.code === "not-a-database"
+          ? await ctx.t("view.nodatabase", TEXTS["view.nodatabase"], e.data as { reason: string })
+          : await ctx.t("view.unread", TEXTS["view.unread"]);
+    }
     data.title = await ctx.t("view.title", TEXTS["view.title"], { name: nameIn(uri) });
     data.uri = uri;
-    const { size = 0, lastModified = 0 } = stats?.kind === "file" ? stats : {};
-    data.size = size;
-    data.rev = `${size}-${lastModified}`;
+    // where they are, and that something changed: a view loads as the runtime, and the page asks as
+    // its member what they are like
+    data.sources = found.sources;
+    data.database = found.database ?? "";
+    data.query = found.query ?? "";
+    data.rev = Number(data.rev ?? 0) + 1;
     data.labels = Object.fromEntries(
       await Promise.all(
         (Object.keys(TEXTS) as TextKey[]).map(async (key) => [key, await ctx.t(key, TEXTS[key])]),
       ),
     );
   },
-  watches: watchesOwn,
+  watches: ({ params, data }, uri) =>
+    uri === params.uri ||
+    uri === data.database ||
+    ((data.sources as Sources["sources"] | undefined) ?? []).some((s) => s.uri === uri),
   components: () => [{ id: "root", component: SQL_PANEL }],
+});
+
+/** A database's file opens as its tables. */
+export const databaseEditor = provide(SqlEditor, {
+  level: "resource",
+  extensions: [DATABASE],
+  title: "SQL",
+  view: Editor,
+  create: (resource: Resource) => ({ open: async () => refOf(resource.uri, "") }),
 });
 
 export const fileActions = provide(FileActions, {
   level: "workspace",
   create: (workspace: Resource["workspace"]) => ({
-    async offer([uri, ...others]: readonly string[]) {
-      const kind = uri && kindOf(nameIn(uri));
-      if (!kind || kind === "xls" || others.length) return [];
+    async offer(uris: readonly string[]) {
+      const [uri, ...others] = uris;
+      if (!uri) return [];
+      const names = uris.map(nameIn);
+      const isData = (name: string) => {
+        const kind = kindOf(name);
+        return !!kind && kind !== "xls";
+      };
       const t = await workspace.require(L10n).translator(ID);
+      if (others.length)
+        return names.every(isData)
+          ? [
+              {
+                title: t("action.make", "New SQL Database from These Files"),
+                icon: "database",
+                command: MakeDatabase.id,
+                args: { files: [...uris], open: true },
+              },
+            ]
+          : [];
+      const name = names[0] as string;
+      if (!isData(name) && !isDatabase(name) && !isQuery(name)) return [];
       return [
         {
           title: t("action.query", "Query with SQL"),

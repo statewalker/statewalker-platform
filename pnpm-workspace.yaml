@@ -226,6 +226,7 @@ catalog:
   # Versioned documents (statewalker/statewalker-root#863): ZIP archives (.docx, .odt) taken apart
   # into their parts and put back together, on every host (Node, workerd, the browser).
   fflate: ^0.8.2
+  fzstd: ^0.1.1
   # Data files queried with SQL (fragments/org.statewalker.sql-tables): DuckDB as WebAssembly. One version
   # exactly: its extensions are built for the DuckDB in it (that package's scripts/engine.ts).
   "@duckdb/duckdb-wasm": 1.33.1-dev119.0

@@ -93,6 +93,7 @@
     "@statewalker/webrun-views-react": "catalog:",
     "@tanstack/react-virtual": "catalog:",
     "fflate": "catalog:",
+    "fzstd": "catalog:",
     "react": "catalog:"
   },
   "devDependencies": {

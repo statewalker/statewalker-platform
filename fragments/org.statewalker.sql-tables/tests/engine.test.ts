@@ -179,3 +179,74 @@ test("values as JSON: large numbers and decimals keep their digits, dates are wr
       .flatMap((t) => (t.startsWith("number ") ? t.split(" ") : [t])),
   );
 });
+
+test("JSON and Arrow files are tables, Arrow's compressed as pandas writes it too", async () => {
+  const csv = await (await open(await file("small.csv"))).query(TOTAL, LIMITS);
+  for (const name of ["small.arrows", "small.feather", "zstd.arrow"]) {
+    const arrow = await open({ ...(await file(name)), tables: [{ name: "small" }] });
+    expect((await arrow.query(TOTAL, LIMITS)).rows, name).toEqual(csv.rows);
+  }
+  const text = (name: string, content: string) => ({
+    name,
+    bytes: new TextEncoder().encode(content),
+  });
+  const json = await open(
+    text("orders.json", '[{"id": 1, "lines": [{"sku": "a", "n": 2}]}, {"id": 2, "lines": []}]'),
+    text(
+      "log.jsonl",
+      '{"at": "2026-01-02", "n": 1}\n{"at": "2026-01-03", "n": 2.5, "who": "Ada"}\n',
+    ),
+  );
+  expect(json.tables.map((t) => [t.name, t.rows, t.columns.map((c) => c.type)])).toEqual([
+    ["orders", 2, ["BIGINT", "STRUCT(sku VARCHAR, n BIGINT)[]"]],
+    ["log", 2, ["DATE", "DOUBLE", "VARCHAR"]],
+  ]);
+  await expect(open(text("bad.arrow", "FEA1 of long ago"))).rejects.toMatchObject({
+    code: "unreadable",
+    message: expect.stringContaining("first version of Feather"),
+  });
+  await expect(open(text("cut.arrow", "ARROW1\0\0 and no more"))).rejects.toMatchObject({
+    code: "unreadable",
+  });
+});
+
+test("tables of several files, named as wanted; one that can't be read says why", async () => {
+  const db = await open(
+    { ...(await file("small.csv")), id: "a", tables: [{ name: "sales" }] },
+    {
+      ...(await file("book.xlsx")),
+      id: "b",
+      tables: [
+        { name: "costs", sheet: "Costs" },
+        { name: "lost", sheet: "No such tab" },
+      ],
+    },
+    { name: "gone.csv", tables: [{ name: "gone" }] },
+    { name: "bad.parquet", bytes: new Uint8Array(20) },
+  );
+  expect(db.tables.map((t) => [t.name, t.file, !!t.problem])).toEqual([
+    ["sales", "a", false],
+    ["costs", "b", false],
+    ["lost", "b", true],
+    ["gone", undefined, true],
+    ["bad", undefined, true],
+  ]);
+  const joined = await db.query("select count(*) from sales, (from costs limit 2)", LIMITS);
+  expect(joined.rows).toEqual([[2000]]);
+});
+
+test("an answer as a file is read again as the same table", async () => {
+  const db = await open(await file("small.csv"));
+  const before = await db.query(TOTAL, LIMITS);
+  for (const format of ["csv", "parquet"] as const) {
+    const bytes = await db.save(`${TOTAL}; -- all`.replace(";", ""), format, { time: 20_000 });
+    const again = await open({ name: `small.${format}`, bytes });
+    expect((await again.query("from small", LIMITS)).rows).toEqual(before.rows);
+  }
+  await expect(
+    db.save("select 1) to 'answer.csv'; copy (select 2", "csv", { time: 1000 }),
+  ).rejects.toMatchObject({ code: "sql" });
+  await expect(db.query("copy (select 1) to 'answer.csv'", LIMITS)).rejects.toMatchObject({
+    code: "sql",
+  });
+});
