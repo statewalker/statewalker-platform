@@ -38,6 +38,9 @@ test("the databases with their tables, and the data files in none", async () => 
   });
   // a folder whose name only begins so is another
   expect((await app.run(ListDatabases, { under: uri("dat") })).files).toEqual([]);
+  // a path that is no URI is refused, not taken for everywhere
+  // biome-ignore lint/suspicious/noExplicitAny: what an agent may write
+  await expect(app.run(ListDatabases, { under: "notes/data" } as any)).rejects.toThrow();
   await expect(app.runAs("mallory", ListDatabases, {})).rejects.toThrow();
 });
 
@@ -64,7 +67,16 @@ inHost(
       return (await res.json()) as any;
     };
     expect((await run(ListDatabases, {})).value).toMatchObject({
-      databases: [{ uri: both }],
+      databases: [
+        {
+          uri: both,
+          // the name is in the database's file, where the hidden file is isn't told
+          tables: [
+            { name: "sales", file: files[0] },
+            { name: "pay", file: null },
+          ],
+        },
+      ],
       files: [uri("data/cities.csv")],
     });
     expect((await run(QuerySql, { files: [files[0]], sql: "from sales" })).value.rows).toHaveLength(

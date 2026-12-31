@@ -302,6 +302,7 @@ export const ListDatabases = command("databases", {
   input: s.strict({
     under: s.optional(
       s.string({
+        pattern: /^resource:\/\/[^/]+/,
         description:
           "A project's or a folder's resource URI, to look there only; everywhere when absent",
       }),
@@ -316,7 +317,9 @@ export const ListDatabases = command("databases", {
         tables: s.array(
           s.object({
             name: s.string(),
-            file: s.string({ description: "The URI of the file it is of" }),
+            file: s.nullable(s.string(), {
+              description: "The URI of the file it is of; null when you may not read that file",
+            }),
             tab: s.optional(s.string({ description: "The tab of an Excel file" })),
           }),
         ),
