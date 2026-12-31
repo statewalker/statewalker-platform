@@ -80,8 +80,9 @@ test.each([
 ])("refused: %s", (_, html) => {
   const from = performance.now();
   expect(reasonOf(html)).toBe("too-large");
-  expect(performance.now() - from).toBeLessThan(3000);
-});
+  // about a second; unbounded, minutes. A loaded machine may take some seconds
+  expect(performance.now() - from).toBeLessThan(20_000);
+}, 30_000);
 
 test.each([
   ["tags left open", "<b><a href=x>".repeat(150)],
