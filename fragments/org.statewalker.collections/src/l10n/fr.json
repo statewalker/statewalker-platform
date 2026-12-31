@@ -13,7 +13,7 @@
   "error.not-found": "Aucune collection {collection}",
   "error.too-many": "Trop de chemins : {most} au plus. Nommez leurs dossiers, ou utilisez des masques",
   "help.collections.keywords": "collection, documents, sources, dossier, masque, sujet",
-  "help.collections.text": "Une collection nomme les documents d’un sujet, de tout projet que vous voyez, pour ne travailler qu’avec eux. Affichage › Collections montre les vôtres et en crée de nouvelles.\n\nChaque ligne d’une collection est un chemin, le projet en premier :\n\n- `notes/plan.md` est un fichier, `notes/papers` un dossier avec tout ce qu’il contient ;\n- `notes/papers/*.pdf` désigne les fichiers PDF d’un dossier, `notes/**/*.pdf` ceux de tous ses dossiers aussi ;\n- une ligne qui commence par `!` écarte : `!notes/papers/drafts`.\n\nOuvrez une collection pour voir ses documents et si la recherche a lu chacun. Un document illisible dit pourquoi : il est numérisé, protégé par un mot de passe, trop grand, ou ne contient pas de texte.\n\nLes fichiers que vous déposez ou ajoutez dans une collection ouverte vont dans son propre dossier, à côté de son fichier ; de même pour les pages web et le texte collé que vous y ajoutez.\n\nUne collection est un petit fichier du dossier `collections` d’un projet. Qui peut lire ce fichier voit la collection, et n’y voit que les documents qu’il peut lire.",
+  "help.collections.text": "Une collection nomme les documents d’un sujet, de tout projet que vous voyez, pour ne travailler qu’avec eux. Affichage › Collections montre les vôtres et en crée de nouvelles : un titre suffit, les documents peuvent venir plus tard.\n\nChaque ligne d’une collection est un chemin, le projet en premier :\n\n- `notes/plan.md` est un fichier, `notes/papers` un dossier avec tout ce qu’il contient ;\n- `notes/papers/*.pdf` désigne les fichiers PDF d’un dossier, `notes/**/*.pdf` ceux de tous ses dossiers aussi ;\n- une ligne qui commence par `!` écarte : `!notes/papers/drafts`.\n\nOuvrez une collection pour voir ses documents et si la recherche a lu chacun. Un document illisible dit pourquoi : il est numérisé, protégé par un mot de passe, trop grand, ou ne contient pas de texte.\n\nLes fichiers que vous déposez ou ajoutez dans une collection ouverte vont dans son propre dossier, à côté de son fichier ; de même pour les pages web et le texte collé que vous y ajoutez.\n\nUne collection est un petit fichier du dossier `collections` d’un projet. Qui peut lire ce fichier voit la collection, et n’y voit que les documents qu’il peut lire.",
   "help.collections.title": "Collections de documents",
   "menus.view.org.statewalker.collections/show": "Collections",
   "reason.failed": "n’a pas pu être mis dans l’index",
@@ -33,8 +33,8 @@
   "view.documents": "Documents : {count}",
   "view.drop": "Les fichiers déposés ici vont dans le dossier propre à la collection.",
   "view.edit": "Modifier",
-  "view.empty": "Elle ne contient aucun document que vous pouvez lire.",
-  "view.files": "Documents et dossiers, un par ligne",
+  "view.empty": "Aucun document pour l’instant : déposez des fichiers ici, ou ajoutez des fichiers, une page web ou un texte.",
+  "view.files": "Documents et dossiers, un par ligne (ou aucun pour l’instant)",
   "view.hint": "Par exemple notes/papers, ou notes/**/*.pdf. Une ligne qui commence par ! écarte.",
   "view.instead": "Prendre {file}",
   "view.loading": "Chargement…",
@@ -47,5 +47,6 @@
   "view.summary": "Résumé, écrit par le modèle",
   "view.title": "Titre",
   "views.collection": "Collection",
-  "views.collections": "Collections"
+  "views.collections": "Collections",
+  "view.ask": "Poser une question sur ces documents"
 }

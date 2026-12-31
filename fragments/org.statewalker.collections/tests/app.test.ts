@@ -148,6 +148,22 @@ test("a collection that leaves its own folder out: nothing is added to it", asyn
   }
 }, 60_000);
 
+test("a collection made with nothing named takes what is added to its own folder", async () => {
+  const { app, write, c } = await start();
+  const made = await c.makeCollection({ title: "New roof", files: [] });
+  const uri = `${N}/collections/new-roof.collection.json`;
+  expect(made).toEqual({ uri, title: "New roof", files: ["notes/collections/new-roof"] });
+  expect(pathsOf(await c.listDocuments({ collection: uri }))).toEqual([]);
+  expect(await c.ownFolder({ collection: uri })).toEqual({ folder: `${N}/collections/new-roof` });
+  await write("collections/new-roof/a.md", "x");
+  expect(pathsOf(await c.listDocuments({ collection: uri }))).toEqual([
+    "notes/collections/new-roof/a.md",
+  ]);
+  // who writes nowhere makes none
+  await app.call("share", "bob", "viewer");
+  await expect(app.runAs("bob", api.MakeCollection, { title: "x", files: [] })).rejects.toThrow();
+});
+
 test("what is refused", async () => {
   const { app, write, c } = await start();
   const make = (files: string[], title = "x") => c.makeCollection({ title, files });

@@ -86,7 +86,8 @@
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
-    "marked": "catalog:"
+    "marked": "catalog:",
+    "mermaid": "catalog:"
   },
   "devDependencies": {
     "@codemirror/lang-markdown": "catalog:",

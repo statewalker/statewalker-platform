@@ -64,7 +64,13 @@ export default defineFragment({
           const names = [...user.matchAll(/<file path="([^"]+)">/g)].map((m) => m[1]);
           const line = /<file>\n(?:```\w*\n)?#*\s*(.*)/.exec(user)?.[1] ?? "";
           const args = names.length
-            ? { summary: `A set: ${names.join(", ")}`, topics: ["a group"] }
+            ? {
+                summary: `A set: ${names.join(", ")}`,
+                topics: ["a group"],
+                ...(said("system").includes('"questions"')
+                  ? { questions: ["What is it?", " ", 7, "Why\nso?"] }
+                  : {}),
+              }
             : { summary: `About ${line}`, topics: [`${line.split(" ")[0]}ology`] };
           return { toolCalls: [{ name: "description", args }] };
         },

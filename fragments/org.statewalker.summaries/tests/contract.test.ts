@@ -33,6 +33,8 @@ test("a folder's summary is of exactly the files it holds; one that holds little
   const [one, two] = files(["x", "y"]) as [TextFile, TextFile];
   expect(collectionKey([one])).toBeUndefined();
   expect(collectionKey([one, two])).toBe(collectionKey([two, one]));
+  // not the key of those kept before they had questions
+  expect(collectionKey([one, two])).toMatch(/^collection-questions\//);
 });
 
 const piece = (text: string): DocumentPiece => ({

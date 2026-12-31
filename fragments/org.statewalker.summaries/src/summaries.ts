@@ -167,12 +167,17 @@ export class Summaries {
       const kept = known.get(key);
       return kept && !kept.failed ? { text: kept.text } : {};
     };
-    const set = (key: string, parts: { path: string; key: string }[]): Missing => ({
+    const set = (
+      key: string,
+      parts: { path: string; key: string }[],
+      questions = false,
+    ): Missing => ({
       key,
       make: (model) =>
         describeSet(
           model,
           parts.map(({ path, key }) => ({ path, ...textOf(key) })),
+          questions,
         ),
     });
     await look(
@@ -208,6 +213,7 @@ export class Summaries {
             set(
               key,
               documents.map((d) => ({ path: d.path, key: fileKey(d.hash) })),
+              true,
             ),
           );
       }

@@ -56,6 +56,7 @@ import {
   DRAFT,
   FindFiles,
   type FoundSession,
+  KeepAnswer,
   NameFiles,
   type Rests as OnThese,
   SESSIONS_VIEW_PREFIX,
@@ -202,11 +203,12 @@ function Words({ text, view }: { text: string; view: ComponentProps }) {
         ref={element}
         className="sw-markdown min-w-0 break-words"
         onClick={(e) => {
-          const uri = (e.target as HTMLElement).closest("a")?.dataset.fileUri;
+          const { fileUri: uri, fileSection: section } =
+            (e.target as HTMLElement).closest("a")?.dataset ?? {};
           // a view among the words follows its own links
           if (!uri || e.defaultPrevented) return;
           e.preventDefault();
-          void openFile(uri);
+          void openFile(uri, section ? { place: { section } } : {});
         }}
       />
       {embeds.map(({ id, at, slot }) =>
@@ -249,11 +251,14 @@ function Message({
   event,
   labels,
   view,
+  keep,
   noting,
 }: {
   event: SessionEvent;
   labels: Labels;
   view: ComponentProps;
+  /** Saves it as a page; none: it is no answer to keep (yet). */
+  keep?: () => void;
   /** It can be kept as a note: an answer that is whole. */
   noting?: boolean;
 }) {
@@ -269,7 +274,19 @@ function Message({
     >
       <span className="sr-only">{mine ? labels.you : labels.agent}: </span>
       {mine ? event.text : <Words text={event.text} view={view} />}
-      {noting && !mine ? <SaveAsNote text={event.text} labels={labels} /> : null}
+      {noting && !mine ? (
+        <SaveAsNote text={event.text} labels={labels} />
+      ) : keep ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ms-2 mt-1 text-muted-foreground"
+          onClick={keep}
+        >
+          <Icon name="file-plus" plain />
+          {labels.keep}
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -506,6 +523,25 @@ export function ChatSession(view: ComponentProps) {
       .then(() => setFailed(""))
       .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
   };
+  /** Saves an answer as a page, and opens it. */
+  const keep = async (event: SessionEvent) => {
+    try {
+      const made = await page?.run(KeepAnswer.id, {
+        id: String(model.session ?? ""),
+        event: events.indexOf(event),
+      });
+      setFailed("");
+      if (made) await openFile((made as { uri: string }).uri);
+    } catch (e) {
+      setFailed(String((e as Error)?.message ?? e));
+    }
+  };
+  // the last words of a turn that ended are its answer
+  const isAnswer = (i: number) => {
+    const { event } = steps[i] as SessionStep;
+    const next = steps[i + 1]?.event;
+    return event.role === "agent" && events.includes(event) && (!next || next.role === "user");
+  };
   // the next in the queue once the turn ends; one not answered holds the rest back
   const [next] = queue;
   useEffect(() => {
@@ -595,6 +631,7 @@ export function ChatSession(view: ComponentProps) {
                 noting={
                   model.noting === true && !!step.event.text.trim() && !current.includes(step.event)
                 }
+                {...(isAnswer(i) ? { keep: () => void keep(step.event) } : {})}
               />
             ),
           )}

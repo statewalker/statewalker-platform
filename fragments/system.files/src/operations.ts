@@ -37,6 +37,7 @@ import {
   FileDeletes,
   type FileDeletesApi,
   FileSelection,
+  MarkdownAdapter,
   Mount,
   Move,
   MoveTo,
@@ -48,6 +49,7 @@ import {
   Paste,
   PlaceFiles,
   Rename,
+  type SectionPlace,
   ShowFile,
   Unmount,
   Upload,
@@ -82,6 +84,19 @@ const clipboards = new WeakMap<Workspace, { uris: string[]; cut: boolean }>();
 const selectionOf = (ctx: Ctx) => ctx.workspace.getFor(FileSelection, ctx.caller);
 
 const noSelection = () => new Refusal("no-selection", {}, "Select a file or folder first");
+
+/** Where the section `key` is in the file; undefined when it has none, or can't be read. */
+async function placeOf(
+  workspace: Workspace,
+  uri: string,
+  key: string,
+): Promise<SectionPlace | undefined> {
+  const document = await resourceAt(workspace, uri)
+    .get(MarkdownAdapter)
+    ?.document()
+    .catch(() => undefined);
+  return document?.sections.find((s) => s.key === key)?.place;
+}
 
 /** `uri`, else the selection's first entry; refused when there is none. */
 async function targetOf(ctx: Ctx, uri: string | undefined): Promise<string> {
@@ -287,7 +302,7 @@ function mountPoint<K extends typeof Mount | typeof EditMount>(token: K, value: 
 export const operations = () => [
   command(
     OpenResource,
-    refusing(OpenResource, async (ctx, { uri, editor, reveal: show = true, focus }) => {
+    refusing(OpenResource, async (ctx, { uri, editor, reveal: show = true, focus, section }) => {
       if (uri && parseUri(uri).kind === "view")
         return { surfaceId: await openRendition(ctx, uri, focus) };
       const target = await targetOf(ctx, uri);
@@ -297,7 +312,8 @@ export const operations = () => [
       if (kind === "directory") return { surfaceId: (await reveal(ctx, at.uri)) ?? "" };
       const surfaceId = await openEditor(ctx, at.uri, editor, focus);
       if (show) await reveal(ctx, at.uri);
-      return { surfaceId };
+      const place = section && (await placeOf(ctx.workspace, at.uri, section));
+      return { surfaceId, ...(place ? { place } : {}) };
     }),
   ),
 

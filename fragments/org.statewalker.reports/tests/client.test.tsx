@@ -16,6 +16,7 @@ import {
   MakeReport,
   RemakeReport,
   RetryReport,
+  SaveReportAs,
 } from "../src/api.js";
 
 const opened = vi.hoisted(() => vi.fn());
@@ -25,7 +26,7 @@ vi.mock("@statewalker/core.shell.browser", async (original) => ({
 }));
 
 const labels = Object.fromEntries(
-  "collection about make all none noCollections making stop outdated unknown again loading retry remove"
+  "collection about make all none noCollections making stop outdated unknown again loading saveAs docx xlsx pptx retry remove"
     .split(" ")
     .map((key) => [key, key]),
 );
@@ -87,12 +88,39 @@ it("makes a report of the collection chosen; stops one, opens one, makes one aga
   await waitFor(() => expect(run).toHaveBeenCalledWith(RemakeReport.id, { report: "r1" }));
 });
 
+it("saves a report as what is made here, a workbook for a table alone, and opens it", async () => {
+  const table = { ...report, uri: "r2", title: "Table: One", table: true };
+  const { props, run } = page(
+    { formats: ["docx", "xlsx", "pptx"] },
+    {
+      ...answers,
+      [ListReports.id]: { reports: [report, table], making: [] },
+      [SaveReportAs.id]: { uri: "f" },
+    },
+  );
+  render(<ReportsPanel {...props} />);
+  const open = async (title: string) => {
+    fireEvent.keyDown(await screen.findByLabelText(`saveAs: ${title}`), { key: "Enter" });
+    return (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+  };
+  expect(await open("Quiz: One")).toEqual(["docx", "pptx"]);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  expect(await open("Table: One")).toEqual(["docx", "xlsx", "pptx"]);
+  fireEvent.click(screen.getByText("xlsx"));
+  await waitFor(() =>
+    expect(run).toHaveBeenCalledWith(SaveReportAs.id, { report: "r2", format: "xlsx" }),
+  );
+  await waitFor(() => expect(opened).toHaveBeenCalledWith("f"));
+});
+
 it("who only reads sees the reports; a refusal is told; no collection says how to make one", async () => {
-  const reader = page({ reader: true }, answers);
+  const reader = page({ reader: true, formats: ["docx"] }, answers);
   render(<ReportsPanel {...reader.props} />);
   await screen.findByText("Quiz: One");
   expect(screen.queryByText("make")).toBeNull();
   expect(screen.queryByLabelText("again: Quiz: One")).toBeNull();
+  expect(screen.queryByLabelText("saveAs: Quiz: One")).toBeNull();
   cleanup();
   const refused = page({}, { ...answers, [MakeReport.id]: new Error("No model is chosen") });
   render(<ReportsPanel {...refused.props} />);
