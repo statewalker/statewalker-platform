@@ -310,5 +310,6 @@
   "page.appearance.style.aurora": "شفق",
   "views.browser-data": "البيانات المحفوظة في هذا المتصفح",
   "views.you": "أنت",
-  "menus.view.system.workbench/outline": "المخطط"
+  "menus.view.system.workbench/outline": "المخطط",
+  "views.appearance": "المظهر"
 }
