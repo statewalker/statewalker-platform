@@ -27,6 +27,7 @@
   "page.notices.new": "{count} جديدة",
   "page.notices.none": "لا جديد.",
   "page.notices.none.hint": "تظهر هنا إشعارات آخر 30 يومًا، في هذا المتصفح فقط.",
+  "page.notices.times": "{count} مرات",
   "page.notices.clear": "إفراغ القائمة",
   "page.menu.bar": "شريط القوائم",
   "page.menu.context": "قائمة السياق",

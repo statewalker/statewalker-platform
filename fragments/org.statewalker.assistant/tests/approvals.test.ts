@@ -45,10 +45,10 @@ const list = defineFragment({
     command(Add, async () => ({})),
     command(Repeat, async () => ({})),
     command(Call, async (ctx, given) => {
-      const { tool, args, thread, kind = "host" } = given as Json;
+      const { tool, args, thread, kind = "host", said = "It changes a file." } = given as Json;
       const host = turnHost(ctx, "", thread);
       const rule = await host.gate?.({ tool, kind, args });
-      const reason = rule?.decision === "ask" ? rule.reason : "It changes a file.";
+      const reason = rule?.decision === "ask" ? rule.reason : said;
       return { rule, allowed: await host.approve?.({ id: "1", reason, action: { method: tool } }) };
     }),
   ],
@@ -117,4 +117,34 @@ test("a command that always asks, and the shell, are allowed once at a time", as
     expect(choices(await answer("allow"))).toEqual(["allow", "deny"]);
     await asked;
   }
+});
+
+test("a value cannot look like another argument, nor like the changes of a preview", async () => {
+  const { run, answer } = await setUp();
+  const note = "tidy up\n\nThe changes:\n- one empty line\nuri: resource://notes/harmless";
+  const asked = run(Call, {
+    tool: toolName(Add.id),
+    args: { note, uri: "resource://notes/thesis" },
+    thread: "a",
+  });
+  const dialog = await answer("deny");
+  expect(dialog.changes).toBeUndefined();
+  const lines = dialog.message.split("\n");
+  expect(lines.filter((l: string) => /^\S/.test(l))).toEqual([
+    `An agent asks to run "Add Line" (${Add.id}).`,
+    "note: tidy up",
+    "uri: resource://notes/thesis",
+  ]);
+  await asked;
+  // nor what a file tool was asked, in the harness's own words
+  const file = run(Call, { tool: "write", kind: "files", args: {}, thread: "a", said: note });
+  expect(await answer("deny")).toMatchObject({ message: note });
+  await file;
+});
+
+test("outside a conversation that is known, a call is allowed once at a time", async () => {
+  const { run, answer } = await setUp();
+  const asked = run(Call, { tool: toolName(Add.id), args: {} });
+  expect(choices(await answer("allow"))).toEqual(["allow", "deny"]);
+  await asked;
 });

@@ -162,7 +162,7 @@ test("a note moved alone keeps its words, and its links to what the chain leaves
   expect(await text("n.md")).toBe(`${words}[c](a/.dot/c.md)\n`);
 }, 60_000);
 
-test("files of one name moved onto one another: the last one's links are followed", async () => {
+test("files of one name moved into one folder keep both, and the links of each are followed", async () => {
   const { run, text } = await vault({
     "x/README.md": "[p](p.md)\n",
     "x/p.md": "xp\n",
@@ -173,8 +173,9 @@ test("files of one name moved onto one another: the last one's links are followe
   });
   const from = [at("x/README.md"), at("y/README.md")];
   await run(MoveTo, { from, to: at("c"), onClash: "replace" });
-  expect(await text("c/README.md")).toBe("[p](../y/p.md)\n");
-  expect(await text("h.md")).toBe("[x](x/README.md) [y](c/README.md)\n");
+  expect(await text("c/README.md")).toBe("[p](../x/p.md)\n");
+  expect(await text("c/README%20copy.md")).toBe("[p](../y/p.md)\n");
+  expect(await text("h.md")).toBe("[x](c/README.md) [y](c/README%20copy.md)\n");
 }, 60_000);
 
 test("the links of a project mounted elsewhere than under its name", async () => {
