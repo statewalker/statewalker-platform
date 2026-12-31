@@ -78,6 +78,11 @@ want in its `application.ts` and `catalog.ts`, as this application does.
 
 - `tests/kitchen-sink.test.ts`: every fragment of the repository is in it, or is named there as left
   out, with its languages; the list of samples names every sample file.
+- `tests/agent.test.ts`: [use cases](../../docs/use-cases.md) carried out by an agent from outside, over MCP
+  alone, with no page open and no model: a person answers what its client is asked.
+- `node scripts/agent-cases.ts [case …]`: ten use cases given to the application's assistant in a person's
+  words, with a real model behind `MODEL_ENDPOINT`. `agent-cases.json` tells which were done, the calls made
+  and those that failed. It spends the model's budget, so no CI job runs it.
 - `tests/server.test.ts`: the build its hosts run, installed by the server's commands; a person let in by a
   link runs a script; projects' pages have a domain of their own.
 - `node scripts/run.ts cellb` and `browser` (the CI jobs `kitchen-sink (cellb)` and

@@ -19,6 +19,7 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
+import { Build } from "@statewalker/fragment.build/api";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { showAccess } from "./access-view.js";
@@ -182,6 +183,30 @@ export async function start(ctx: Ctx, name: string | undefined, file: string, in
   return fail(RunScript, code, {});
 }
 
+/** How long a run waits for the build of its scripts: one that a restart cut may never
+ * end (under `wrangler dev`), and holds no script back. */
+const BUILT_WITHIN = 30_000;
+
+/** Waits for the build of the scripts as their files are now, and tells whether it holds: a script just
+ * written runs as it was written. Where a version is put in use by hand, or the application has no
+ * builders (a deployment on its own), the one that is there runs. */
+async function builtNow(ctx: Ctx, { uri, manifest }: ProjectData): Promise<boolean> {
+  if (deployOf(manifest) === "hand" || !ctx.workspace.registry.command(Build.id)) return true;
+  const waited = new AbortController();
+  const late = new Promise<undefined>((r) => {
+    const timer = setTimeout(r, BUILT_WITHIN);
+    waited.signal.addEventListener("abort", () => clearTimeout(timer));
+  });
+  const built = ctx.command(Build)({ project: uri, builder: ID });
+  built.catch(() => {}); // it may fail after nobody waits for it
+  try {
+    const done = await Promise.race([built, late]);
+    return !!done && done.builds.every((b) => b.errors === 0 && !b.error);
+  } finally {
+    waited.abort();
+  }
+}
+
 /** Starts a script that nobody waits for: the call that waits keeps its instance awake. */
 export async function startAlone(...[ctx, ...which]: Parameters<typeof start>) {
   const started = await start(ctx, ...which);
@@ -286,9 +311,13 @@ export const commands = (): Contribution[] => [
       ...(page && sees({ file: page }) && { page }),
     };
   }),
-  command(RunScript, async (ctx, { project, file, input }) => {
-    const { scripts, run } = await start(ctx, project, file, input);
-    return (await scripts.wait(run.id)) ?? run;
+  command(RunScript, async (ctx, { project: name, file, input }) => {
+    const { project, sees } = await scriptsOf(ctx, RunScript, name);
+    mayWrite(ctx, project.uri);
+    if (!sees({ file })) return fail(RunScript, "no-script", { file });
+    const outdated = !(await builtNow(ctx, project));
+    const { scripts, run } = await start(ctx, project.uri, file, input);
+    return { ...((await scripts.wait(run.id)) ?? run), ...(outdated && { outdated }) };
   }),
   command(
     RunFile,

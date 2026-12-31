@@ -193,7 +193,8 @@ export const ListParts = command("parts", {
  * part's change as unified diff text (an XML part a tag per line). */
 export const CompareVersions = command("compare", {
   title: "Versions: Compare",
-  description: "Tells how two versions of an Office document differ, part by part.",
+  description:
+    "Tells how two versions of an Office document differ, part by part, as the XML in the file. For what the text says, read each version as text with org.statewalker.compare/read (its side: the uri, the version's id, and org.statewalker.doc-versions as the source).",
   categories: ["Versions"],
   tags: ["versions.compare"],
   keywords: ["diff", "changes", "word", "excel", "powerpoint"],

@@ -26,7 +26,7 @@ import {
   RemoveRemote,
   Sync,
 } from "./api.js";
-import { accessOf, projectOf, serial, tellWritten } from "./project.js";
+import { accessOf, projectNamed, projectOf, serial, tellWritten } from "./project.js";
 import { perform, Refused, withRepo } from "./repositories.js";
 import { TOKEN } from "./texts.js";
 
@@ -174,7 +174,7 @@ export const remoteCommands = () => [
     return { pulled: false, pushed: true };
   }),
   command(Clone, async (scope, { project, url, token }) => {
-    const at = projectOf(scope, project);
+    const at = projectOf(scope, await projectNamed(scope, project));
     const access = accessOf(scope, at);
     access.assert("", "write");
     access.assertGit("write");

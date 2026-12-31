@@ -154,6 +154,10 @@
           "label": "All modules"
         },
         {
+          "page": "use-cases",
+          "label": "Use cases"
+        },
+        {
           "generated": "modules"
         },
         {
@@ -164,6 +168,7 @@
   ],
   "files": {
     "docs/modules.md": "modules",
+    "docs/use-cases.md": "use-cases",
     "docs/architecture.md": "parts",
     "docs/guide/README.md": "guide",
     "docs/guide/legend.md": "guide/legend",

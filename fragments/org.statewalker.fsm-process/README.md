@@ -15,15 +15,15 @@ Runs state-machine processes in an application: people and agents start a proces
 | `open-request` | Open Request | read |  | `not-found`, `refused` |
 | `show-debugger` | Debugger | admin |  |  |
 | `open-debugger` | Open Debugger | admin |  | `not-found`, `refused` |
-| `processes` | List Processes | read | agent | `not-found`, `refused` |
-| `runs` | List Runs | read | agent | `not-found`, `refused` |
+| `processes` | List Processes | read | agent, mcp | `not-found`, `refused` |
+| `runs` | List Runs | read | agent, mcp | `not-found`, `refused` |
 | `import-run` | Import Run | admin |  | `not-found`, `refused` |
-| `download-files` | Download Files | read | agent | `not-found`, `refused` |
-| `start` | Start Run | write | agent | `not-found`, `refused` |
-| `answer` | Answer Request | write | agent | `not-found`, `refused` |
-| `decline` | Decline Request | write | agent | `not-found`, `refused` |
-| `terminate` | Terminate Run | admin | agent | `not-found`, `refused` |
-| `cancel` | Cancel Run | write | agent | `not-found`, `refused` |
+| `download-files` | Download Files | read | agent, mcp | `not-found`, `refused` |
+| `start` | Start Run | write | agent, mcp | `not-found`, `refused` |
+| `answer` | Answer Request | write | agent, mcp | `not-found`, `refused` |
+| `decline` | Decline Request | write | agent, mcp | `not-found`, `refused` |
+| `terminate` | Terminate Run | admin | agent, mcp | `not-found`, `refused` |
+| `cancel` | Cancel Run | write | agent, mcp | `not-found`, `refused` |
 
 **View types**
 

@@ -8,7 +8,14 @@
 // request or a process the caller does not see, `refused` for an act it refuses, each with the
 // engine's reason.
 
-import { CommandFailure, type CommandToken, type Ctx, command, fail } from "@statewalker/core.sdk";
+import {
+  CommandFailure,
+  type CommandToken,
+  type Ctx,
+  command,
+  fail,
+  validate,
+} from "@statewalker/core.sdk";
 import {
   AnswerRequest,
   CancelRun,
@@ -25,6 +32,7 @@ import {
   RUN_TYPE,
   RUNS_TYPE,
   type RunFixture,
+  type RunView,
   ShowDebugger,
   ShowProcesses,
   ShowRuns,
@@ -68,6 +76,18 @@ async function engineAct<R>(token: EngineToken, act: () => Promise<R>): Promise<
   }
 }
 
+/** `schema` as the engine holds an answer to it: with no field that it does not name. */
+const closed = (schema: object) => ({ ...schema, additionalProperties: false });
+
+/** What keeps `value` from answering `asked`, by its schema; undefined when it fits. */
+function unfit(asked: RunView["requests"][number], value: unknown): string | undefined {
+  // an approval's yes or no is its decision; anything but an object is a one-field answer (accept)
+  if (!asked.schema || (asked.kind === "approval" && typeof value === "boolean")) return undefined;
+  const given = value && typeof value === "object" ? value : { answer: value };
+  const wrong = validate(closed(asked.schema) as never, given);
+  return wrong.length ? wrong.map((e) => `${e.at}: ${e.message}`).join("; ") : undefined;
+}
+
 export const commands = [
   command(
     ShowProcesses,
@@ -107,7 +127,26 @@ export const commands = [
   command(ListRuns, (scope) =>
     engineAct(ListRuns, async () => {
       const caller = callerOf(scope);
-      return visibleRuns(caller, await scope.get(Engine).runs(caller.who));
+      const engine = scope.get(Engine);
+      const runs = visibleRuns(caller, await engine.runs(caller.who));
+      // a run that waits says what its answers must be: an agent has no form to read it from
+      return Promise.all(
+        runs.map(async (r) => {
+          if (!r.requests.length) return r;
+          const { requests } = await engine.run(caller.who, r.run);
+          return {
+            ...r,
+            requests: r.requests.map((q) => {
+              const form = requests.find((f) => f.instance === q.instance && f.key === q.key);
+              return {
+                ...q,
+                ...(form?.schema ? { schema: closed(form.schema) } : {}),
+                ...(form?.options ? { options: form.options } : {}),
+              };
+            }),
+          };
+        }),
+      );
     }),
   ),
   command(ImportRun, (scope, fixture) =>
@@ -126,9 +165,16 @@ export const commands = [
     ),
   ),
   command(AnswerRequest, (scope, { run, key, value }) =>
-    engineAct(AnswerRequest, async () =>
-      scope.get(Engine).answer(await onRunOf(scope, run), run, key, value),
-    ),
+    engineAct(AnswerRequest, async () => {
+      const who = await onRunOf(scope, run);
+      const engine = scope.get(Engine);
+      // the engine asks again after an answer that does not fit, without a word: a person sees it
+      // in the form, a command's caller is told here
+      const asked = (await engine.run(who, run)).requests.find((q) => q.key === key);
+      const problems = asked && unfit(asked, value);
+      if (problems) throw new RangeError(`The answer does not fit what is asked: ${problems}`);
+      return engine.answer(who, run, key, value);
+    }),
   ),
   command(DeclineRequest, (scope, { run, key, reason }) =>
     engineAct(DeclineRequest, async () =>

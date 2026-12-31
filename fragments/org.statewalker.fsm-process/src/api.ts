@@ -456,6 +456,10 @@ const OpenRequestSchema = s.object({
   kind: s.string(),
   message: s.string(),
   surface: s.string(),
+  schema: s.optional(
+    s.record(s.unknown(), { description: "The JSON Schema of its answer (`value` of `answer`)" }),
+  ),
+  options: s.optional(s.array(s.unknown(), { description: "A choice's options" })),
 });
 
 /** Opens the caller's Processes view (the library). */
@@ -488,7 +492,7 @@ export const ListProcesses = command("processes", {
   tags: ["processes.inspect"],
   keywords: ["workflow", "automation"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {},
   output: s.array(
     s.object({
@@ -510,12 +514,12 @@ export const ListProcesses = command("processes", {
 export const ListRuns = command("runs", {
   title: "List Runs",
   description:
-    "Lists the runs of processes, with their state and the requests that wait for an answer.",
+    "Lists the runs of processes, with their state and the requests that wait for an answer: what each asks, and the schema of its answer.",
   categories: ["Processes"],
   tags: ["processes.inspect"],
   keywords: ["workflow", "instances", "pending"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {},
   output: s.array(s.object({ ...runInfoShape, requests: s.array(OpenRequestSchema) }), {
     description: "The runs the caller may read, with their open requests; newest first",
@@ -529,9 +533,11 @@ export const StartRun = command("start", {
   tags: ["processes.run"],
   keywords: ["workflow", "run", "launch", "automation"],
   access: "write",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {
-    process: s.string({ description: "The process to start, by its name" }),
+    process: s.string({
+      description: "The process to start, by its name (as `processes` gives it)",
+    }),
     params: s.optional(
       s.record(s.unknown(), { description: "Its parameters, by name (the library lists them)" }),
     ),
@@ -541,16 +547,21 @@ export const StartRun = command("start", {
 });
 export const AnswerRequest = command("answer", {
   title: "Answer Request",
-  description: "Answers a request that a running process waits for.",
+  description:
+    "Answers a request that a running process waits for. Ask the person what to answer, unless they told you: a process asks what it needs them to decide.",
   categories: ["Processes"],
   tags: ["processes.requests"],
   keywords: ["workflow", "approve", "reply", "form"],
   access: "write",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {
     run: Run,
     key: Key,
-    value: s.optional(s.unknown({ description: "The answer, as the request asks it" })),
+    value: s.optional(
+      s.unknown({
+        description: "The answer: a value that fits the request's `schema`, as `runs` gives it",
+      }),
+    ),
   },
   output: RunInfoOutput,
   errors,
@@ -562,7 +573,7 @@ export const DeclineRequest = command("decline", {
   tags: ["processes.requests"],
   keywords: ["workflow", "reject", "refuse"],
   access: "write",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: { run: Run, key: Key, reason: s.string({ description: "Why it is declined" }) },
   output: RunInfoOutput,
   errors,
@@ -574,7 +585,7 @@ export const CancelRun = command("cancel", {
   tags: ["processes.run"],
   keywords: ["workflow", "stop", "abort"],
   access: "write",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: { run: Run },
   output: RunInfoOutput,
   errors,
@@ -587,7 +598,7 @@ export const TerminateRun = command("terminate", {
   tags: ["processes.run"],
   keywords: ["workflow", "kill", "stop", "force"],
   access: "admin",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: { run: Run },
   output: RunInfoOutput,
   errors,
@@ -639,7 +650,7 @@ export const DownloadFiles = command("download-files", {
   tags: ["processes.inspect"],
   keywords: ["workflow", "zip", "export"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {
     run: Run,
     instance: s.string({ description: "The run's instance whose files to archive" }),
