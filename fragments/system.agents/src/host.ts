@@ -39,7 +39,7 @@ import {
   newFilesRpcClient,
   newFilesRpcServer,
 } from "@statewalker/webrun-files-rpc";
-import { type AgentShellRun, type AgentTurnHost, ID } from "./api.js";
+import { type AgentShellRun, type AgentTurnHost, DRAFT_MODE, ID } from "./api.js";
 
 /** The roles of the harness, by the platform's levels. */
 export type HarnessRole = "owner" | "editor" | "reader";
@@ -141,11 +141,44 @@ const turnOf = (workspace: string, session: unknown): AgentTurnHost | undefined 
   return registry().turns.get(sessionKey(workspace, String(session))) ?? turn;
 };
 
-/** The files of a workspace, or of one session of it: as its turn has them. */
+/** `files`, to read only. */
+function readOnly(files: FilesApi): FilesApi {
+  const no = async () => {
+    throw coded(
+      "EACCES",
+      "files are not changed in this conversation now: how the person reviews changes was switched while it ran. Stop, and tell them to send their message again",
+    );
+  };
+  return new Proxy(files, {
+    get(target, key) {
+      if (WRITES.has(key)) return no;
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+const WRITES = new Set<string | symbol>([
+  ...["write", "createExclusive", "mkdir", "remove", "move", "copy"],
+]);
+const locked = new WeakMap<FilesApi, FilesApi>();
+
+/** The files of a workspace, or of one session of it: as its turn has them, and only its own. The
+ * harness's mode is the member's, one for all their sessions: while it is `DRAFT_MODE`, where no
+ * change is asked about, a session that keeps none apart writes nothing. */
 const drafted = new WeakMap<AgentTurnHost, { base: FilesApi; files: Promise<FilesApi> }>();
 async function filesOf(workspace: string, session: unknown): Promise<FilesApi> {
-  const { files: base } = grantOf(workspace);
-  const turn = session === undefined ? undefined : turnOf(workspace, session);
+  const { files: base, turn: latest } = grantOf(workspace);
+  const turn =
+    session === undefined
+      ? undefined
+      : registry().turns.get(sessionKey(workspace, String(session)));
+  if (session !== undefined && !turn)
+    throw coded("EAGAIN", "the application runtime does not follow this conversation's turn now");
+  if (latest?.mode === DRAFT_MODE && turn?.mode !== DRAFT_MODE) {
+    const kept = locked.get(base) ?? readOnly(base);
+    locked.set(base, kept);
+    return kept;
+  }
   if (!turn?.files) return base;
   let known = drafted.get(turn);
   if (known?.base !== base) {

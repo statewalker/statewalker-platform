@@ -3,7 +3,14 @@
 // file, one somebody changed since only when they say so, under the path rules of then.
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { command, commandToken, defineFragment, withServer } from "@statewalker/core.sdk";
+import {
+  command,
+  commandToken,
+  defineFragment,
+  provide,
+  withCaller,
+  withServer,
+} from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import compare from "@statewalker/fragment.compare";
@@ -21,6 +28,7 @@ import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import {
+  AgentRunHooks,
   ID as ASSISTANT,
   DecideCalls,
   type DraftEntry,
@@ -169,13 +177,34 @@ const Turn = commandToken(`${EXAMPLE}/turn`, {
   input: s.json<Json>({ type: "object" }),
   output: s.json<Json>({}),
 });
+/** A side of a comparison, as the member's agent reads it. */
+const AsAgent = commandToken(`${EXAMPLE}/as-agent`, {
+  title: "As Agent",
+  input: s.json<Json>({ type: "object" }),
+  output: s.json<Json>({}),
+});
 const STORE = "resource://notes";
 const at = (path: string) => `${STORE}/${path}`;
 
 async function setUp() {
+  let hook: (() => Promise<unknown>) | undefined;
   const example = defineFragment({
     id: EXAMPLE,
     contributes: [
+      provide(AgentRunHooks, {
+        level: "workspace",
+        create: () => ({
+          async before() {
+            const task = hook;
+            hook = undefined;
+            await task?.();
+            return undefined;
+          },
+        }),
+      }),
+      command(AsAgent, (ctx, args: Json) =>
+        withCaller(ctx, asAgent(ctx.caller as string, "assistant")).runtime.run(ReadSide, args),
+      ),
       command(Turn, async (ctx, { write = {}, remove = [], read = [], thread = "a" }: Json) => {
         const host = turnHost(ctx as never, "", thread);
         const base = new CompositeFilesApi(new MemFilesApi());
@@ -215,7 +244,9 @@ async function setUp() {
     run(DecideCalls, { ids: [], files: { thread, uris: paths.map(at), ...more }, accept: true });
   const discard = (paths: string[], thread = "a") =>
     run(DecideCalls, { ids: [], files: { thread, uris: paths.map(at) }, accept: false });
-  return { app, run, policy, text, write, waiting, accept, discard };
+  /** Runs `task` once, where a checkpoint is made. */
+  const during = (task: () => Promise<unknown>) => (hook = task);
+  return { app, run, policy, text, write, waiting, accept, discard, during };
 }
 
 test("files wait in their conversation's draft; accepted by file they are written, and the agent is told", async () => {
@@ -314,7 +345,67 @@ test("a file of a draft is compared with the one there is, for its member alone"
   await run(Turn, { write: { "a.md": "agent" } });
   const side = { uri: at("a.md"), source: ASSISTANT, version: "a" };
   expect(await run(ReadSide, { side })).toMatchObject({ text: "agent" });
+  // no agent, of another conversation or of this one
+  expect(await run(AsAgent, { side })).toEqual({ kind: "absent" });
   await app.call("share", "bob", "write");
   expect(await app.runAs("bob", ReadSide, { side })).toEqual({ kind: "absent" });
   expect(((await app.runAs("bob", ListWaiting, {})) as Json).files).toEqual([]);
+});
+
+test("a file in place of a folder is shown, and waits for its own yes", async () => {
+  const { run, text, write, waiting, accept } = await setUp();
+  await write("dir/b.md", "two");
+  await run(Turn, { remove: ["dir"] });
+  await run(Turn, { write: { dir: "a file" } });
+  expect(await waiting()).toMatchObject([
+    { uri: at("dir"), change: "new" },
+    { uri: at("dir/b.md"), change: "deleted" },
+  ]);
+  // it can't take the place of a folder with files in it
+  expect((await accept(["dir"])).files).toMatchObject([
+    { uri: at("dir"), failed: expect.stringContaining("a folder with files in it") },
+  ]);
+  expect((await accept(["dir/b.md"])).files).toEqual([{ uri: at("dir/b.md") }]);
+  expect(await waiting()).toMatchObject([{ uri: at("dir") }]);
+  await accept(["dir"]);
+  expect(await text("dir")).toBe("a file");
+});
+
+test("a file the agent changed again after it was shown is not written before it is seen", async () => {
+  const { run, text, write, waiting, accept } = await setUp();
+  await write("a.md", "one");
+  await run(Turn, { write: { "a.md": "seen", "b.md": "b" } });
+  const shown = Math.max(...(await waiting()).map((f: Json) => f.at));
+  await new Promise((r) => setTimeout(r, 2));
+  await run(Turn, { write: { "a.md": "not seen" } });
+  const { files } = await accept(["a.md", "b.md"], { shown });
+  expect(files).toEqual([{ uri: at("a.md"), failed: expect.stringContaining("look at it again") }]);
+  expect([await text("a.md"), await text("b.md")]).toEqual(["one", null]);
+  const again = await waiting();
+  expect(again).toMatchObject([{ failed: expect.stringContaining("look at it again") }, {}]);
+  await accept(["a.md", "b.md"], { shown: Math.max(...again.map((f: Json) => f.at)) });
+  expect([await text("a.md"), await text("b.md")]).toEqual(["not seen", "b"]);
+});
+
+test("two conversations' drafts of one file accepted at once: the second is asked about", async () => {
+  const { run, text, write, accept } = await setUp();
+  await write("a.md", "one");
+  await run(Turn, { write: { "a.md": "from a" } });
+  await run(Turn, { write: { "a.md": "from b" }, thread: "b" });
+  const [a, b] = await Promise.all([accept(["a.md"]), accept(["a.md"], {}, "b")]);
+  expect(a.files).toEqual([{ uri: at("a.md") }]);
+  expect(b).toEqual({ decided: [], since: [at("a.md")] });
+  expect(await text("a.md")).toBe("from a");
+});
+
+test("a file somebody saves while the checkpoint is made is not replaced", async () => {
+  const { run, text, write, waiting, accept, during } = await setUp();
+  await write("a.md", "one");
+  await run(Turn, { write: { "a.md": "agent" } });
+  during(() => write("a.md", "mine"));
+  expect((await accept(["a.md"])).files).toMatchObject([
+    { failed: expect.stringContaining("changed this file just now") },
+  ]);
+  expect(await text("a.md")).toBe("mine");
+  expect(await waiting()).toMatchObject([{ uri: at("a.md") }]);
 });

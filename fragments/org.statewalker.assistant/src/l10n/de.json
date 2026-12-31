@@ -14,6 +14,8 @@
   "review.now": "Jetzt",
   "review.draft": "Entwurf des Agenten",
   "review.changed": "Was er ändern würde, ist nicht mehr das Gezeigte: Sehen Sie es noch einmal an, bevor Sie es annehmen.",
+  "review.later": "Der Agent hat sie inzwischen noch einmal geändert: Sehen Sie sie noch einmal an, bevor Sie sie annehmen.",
+  "review.changedNow": "Jemand hat diese Datei gerade geändert: Sie wurde nicht ersetzt.",
   "settingsGroups.agent-policy.title": "Regeln für Agenten",
   "settings.policy-read.title": "Lesen",
   "settings.policy-read.choices.allow": "Erlauben",

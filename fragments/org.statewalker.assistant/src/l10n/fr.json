@@ -14,6 +14,8 @@
   "review.now": "Maintenant",
   "review.draft": "Brouillon de l’agent",
   "review.changed": "Ce qu’elle changerait n’est plus ce qui était montré : regardez-le à nouveau avant de l’accepter.",
+  "review.later": "L’agent l’a encore modifié entre-temps : regardez-le à nouveau avant de l’accepter.",
+  "review.changedNow": "Quelqu’un vient de modifier ce fichier : il n’a pas été remplacé.",
   "settingsGroups.agent-policy.title": "Règles des agents",
   "settings.policy-read.title": "Lectures",
   "settings.policy-read.choices.allow": "Autoriser",

@@ -410,14 +410,19 @@ export const commands = () => [
     if (undone) await chats.turned(user, id, mark, undone);
     return since ? { since } : {};
   }),
-  command(ReviewChanges, async (ctx, { id, ids, uris, accept, over }) => {
+  command(ReviewChanges, async (ctx, { id, ids, uris, accept, over, shown }) => {
     const session = await theirs(ctx, ReviewChanges, id);
     const { since, changes } = await ctx.runtime.run(DecideCalls, {
       ids,
       accept,
       ...(uris.length
         ? {
-            files: { thread: inThread(session).thread ?? "", uris, ...(over ? { over } : {}) },
+            files: {
+              thread: inThread(session).thread ?? "",
+              uris,
+              ...(over ? { over } : {}),
+              ...(shown === undefined ? {} : { shown }),
+            },
           }
         : {}),
     });

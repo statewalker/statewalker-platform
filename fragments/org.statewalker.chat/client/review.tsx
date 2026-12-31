@@ -180,20 +180,39 @@ export function Review({
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState("");
   /** Files changed since, of what was accepted: asked about. */
-  const [asked, setAsked] = useState<{ ids: string[]; uris: string[]; since: string[] }>();
+  const [asked, setAsked] = useState<{
+    ids: string[];
+    uris: string[];
+    since: string[];
+    shown: number;
+  }>();
   if (!calls.length && !files.length) return null;
   const why = (e: unknown) => setFailed(String((e as Error)?.message ?? e));
-  const decide = (ids: string[], uris: string[], accept: boolean, over?: string[]) => {
+  const decide = (
+    ids: string[],
+    uris: string[],
+    accept: boolean,
+    // what the person sees now, or saw when they were asked
+    shown = Math.max(0, ...files.map(({ at }) => at)),
+    over?: string[],
+  ) => {
     setWorking(true);
     setFailed("");
     setAsked(undefined);
     // what became of them comes with the view's next model
     Promise.resolve(
-      run(ReviewChanges.id, { id: session, ids, uris, accept, ...(over ? { over } : {}) }),
+      run(ReviewChanges.id, {
+        id: session,
+        ids,
+        uris,
+        accept,
+        ...(uris.length ? { shown } : {}),
+        ...(over ? { over } : {}),
+      }),
     )
       .then((done) => {
         const { since } = (done ?? {}) as { since?: string[] };
-        if (since) setAsked({ ids, uris, since });
+        if (since) setAsked({ ids, uris, since, shown });
       })
       .catch(why)
       .finally(() => setWorking(false));
@@ -256,7 +275,7 @@ export function Review({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => decide(asked.ids, asked.uris, true, asked.since)}
+              onClick={() => decide(asked.ids, asked.uris, true, asked.shown, asked.since)}
             >
               {labels.reviewOver}
             </Button>
@@ -265,7 +284,7 @@ export function Review({
               variant="outline"
               onClick={() => {
                 const rest = asked.uris.filter((uri) => !asked.since.includes(uri));
-                if (rest.length || asked.ids.length) decide(asked.ids, rest, true);
+                if (rest.length || asked.ids.length) decide(asked.ids, rest, true, asked.shown);
                 else setAsked(undefined);
               }}
             >

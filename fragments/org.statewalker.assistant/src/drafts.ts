@@ -6,7 +6,7 @@
 import { Access, type CommandScope, childUri, pathIn, type Workspace } from "@statewalker/core.sdk";
 import { agentOf } from "@statewalker/core.sdk/access";
 import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
-import { ProjectFiles } from "@statewalker/system.files/api";
+import { FileInfoChanged, ProjectFiles } from "@statewalker/system.files/api";
 import {
   comparePaths,
   dirname,
@@ -23,6 +23,7 @@ import {
   AGENT,
   type DraftEntry,
   Drafts,
+  isFolderEntry,
   MAX_DRAFT,
   MAX_DRAFT_ENTRIES,
   MAX_DRAFT_FILE,
@@ -276,7 +277,7 @@ export class DraftFiles implements FilesApi {
     for (let at = dirname(path); at !== "/"; at = dirname(at)) {
       const entry = entries.get(at);
       // (a file that was removed stays so: a folder took its place)
-      if (entry && (entry.kind === "folder" || entry.base === "folder")) above.push(at);
+      if (entry && isFolderEntry(entry)) above.push(at);
     }
     if (above.length) await this.#o.kept.drop(above);
   }
@@ -295,12 +296,13 @@ const keptOf = (scope: CommandScope, user: string, thread: string): DraftOptions
   return {
     entries: () => drafts.entries(user, thread),
     content: (path) => drafts.content(user, thread, path),
-    put: (entry, content) =>
-      drafts.put(
-        user,
-        { ...entry, thread, uri: placeOf(scope.workspace, entry.path)?.uri ?? "" },
-        content,
-      ),
+    async put(entry, content) {
+      const uri = placeOf(scope.workspace, entry.path)?.uri ?? "";
+      const done = await drafts.put(user, { ...entry, thread, uri }, content);
+      // a comparison that shows it is read again
+      if (done && uri) scope.workspace.publish(FileInfoChanged, { uris: [uri] });
+      return done;
+    },
     drop: (paths) => drafts.undraft(user, thread, paths),
   };
 };
@@ -344,20 +346,23 @@ export function chosenEntries(
   return waiting.filter(
     (e) =>
       named.has(e.path) ||
-      (e.base === "folder" &&
-        waiting.every(
-          (o) => !underPath(o.path, e.path) || named.has(o.path) || o.base === "folder",
-        ) &&
+      (e.kind === "gone" &&
+        isFolderEntry(e) &&
+        waiting.every((o) => !underPath(o.path, e.path) || named.has(o.path) || isFolderEntry(o)) &&
         waiting.some((o) => underPath(o.path, e.path) && named.has(o.path))),
   );
 }
+
+/** Why a file was not written: somebody changed it while the others were (review.ts words it). */
+export const CHANGED_NOW = "changed-now";
 
 /** Accepted files, written where they belong. */
 export interface DraftWrites {
   /** Those somebody changed since the agent did, by their addresses. */
   since(): Promise<string[]>;
-  /** Writes them all, as the agent that made them: those that failed, with why. */
-  write(): Promise<{ entry: DraftEntry; failed?: string }[]>;
+  /** Writes them all, as the agent that made them: those that failed, with why. One changed since is
+   * not written, unless it is among `over`. */
+  write(over: readonly string[]): Promise<{ entry: DraftEntry; failed?: string }[]>;
 }
 export function draftWrites(
   scope: CommandScope,
@@ -386,13 +391,36 @@ export function draftWrites(
     if (entry.kind === "file") {
       const content = await kept.content(entry.path);
       if (!content) throw new Error(`${entry.path}: its text is no longer here`);
+      // where a folder was, once nothing is in it any more
+      if ((await files.stats(path))?.kind === "directory") {
+        for await (const _ of files.list(path))
+          throw new Error(`${entry.path}: a folder with files in it is there`);
+        await files.remove(path);
+      }
       return files.write(path, [content]);
     }
     // a folder only when nothing is in it any more
-    if (entry.base === "folder") for await (const _ of files.list(path)) return;
+    if (isFolderEntry(entry)) for await (const _ of files.list(path)) return;
     await files.remove(path);
   };
-  const one = async (entry: DraftEntry) => {
+  /** Whether somebody changed it since the agent did, and not to the same. */
+  const changedSince = async (entry: DraftEntry): Promise<boolean> => {
+    if (entry.kind === "gone" && isFolderEntry(entry)) return false;
+    const { files, path } = reached(entry);
+    const now = await versionAt(files, path);
+    if (now === entry.base) return false;
+    // changed to the same, or removed already
+    if (entry.kind === "gone") return !!now;
+    if (entry.kind === "folder") return now !== "folder";
+    // (a folder that was there went with the files in it)
+    if (!now && entry.base === "folder") return false;
+    const content = now && (await kept.content(entry.path));
+    return !content || (await versionOf(content)) !== now;
+  };
+  const one = async (entry: DraftEntry, over: readonly string[]) => {
+    // looked at again right before: they were asked about, and a checkpoint made, in between
+    if (!over.includes(reached(entry).uri) && (await changedSince(entry)))
+      throw new Error(CHANGED_NOW);
     await write(entry);
     // open views and editors show it
     workspace.changed(reached(entry).uri);
@@ -405,24 +433,14 @@ export function draftWrites(
   return {
     async since() {
       const changed: string[] = [];
-      for (const entry of sorted) {
-        if (entry.base === "folder") continue;
-        const { files, path, uri } = reached(entry);
-        const now = await versionAt(files, path);
-        if (now === entry.base) continue;
-        // changed to the same, or removed already
-        if (entry.kind === "gone" ? !now : entry.kind === "folder" && now === "folder") continue;
-        const content = entry.kind === "file" && now && (await kept.content(entry.path));
-        if (content && (await versionOf(content)) === now) continue;
-        changed.push(uri);
-      }
+      for (const entry of sorted) if (await changedSince(entry)) changed.push(reached(entry).uri);
       return changed;
     },
-    async write() {
+    async write(over) {
       const written: { entry: DraftEntry; failed?: string }[] = [];
       for (const entry of sorted)
         written.push(
-          await one(entry).then(
+          await one(entry, over).then(
             () => ({ entry }),
             (e: unknown) => ({ entry, failed: String((e as Error)?.message ?? e) }),
           ),

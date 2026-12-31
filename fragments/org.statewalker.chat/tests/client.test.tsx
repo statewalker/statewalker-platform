@@ -909,7 +909,7 @@ it("lists the files of the agent's draft: each opens beside the one there is, an
   };
   await press(`${shownPath(a)}changed`);
   expect(run).toHaveBeenLastCalledWith(ShowWaitingFile.id, { thread: "t", uri: a });
-  const asked = { id: "s1", ids: [], uris: [a, b], accept: true };
+  const asked = { id: "s1", ids: [], uris: [a, b], accept: true, shown: 1 };
   await press("Accept all");
   expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, asked);
   expect(screen.getByText("Changed since")).toBeTruthy();

@@ -14,6 +14,8 @@
   "review.now": "Сейчас",
   "review.draft": "Черновик агента",
   "review.changed": "Изменения уже не те, что были показаны: посмотрите их ещё раз, прежде чем принять.",
+  "review.later": "Агент за это время изменил его ещё раз: посмотрите его снова, прежде чем принять.",
+  "review.changedNow": "Кто-то только что изменил этот файл: он не был заменён.",
   "settingsGroups.agent-policy.title": "Правила для агентов",
   "settings.policy-read.title": "Чтение",
   "settings.policy-read.choices.allow": "Разрешать",

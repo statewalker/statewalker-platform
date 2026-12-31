@@ -273,6 +273,12 @@ export const ReviewChanges = command("review-changes", {
     uris: s.array(s.string(), { description: "The files, by their URIs" }),
     accept: s.boolean({ description: "Whether they are made; discarded otherwise" }),
     over: Changed("Files changed since, to write all the same: their URIs"),
+    shown: s.optional(
+      s.number({
+        description:
+          "The latest `at` of the files that were shown: one the agent changed after it is not written",
+      }),
+    ),
   },
   output: s.object({
     since: Changed("The files changed since, by their URIs: nothing was done"),

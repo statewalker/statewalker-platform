@@ -21,6 +21,7 @@ import {
   type DraftEntry,
   Drafts,
   ID,
+  isFolderEntry,
   type KeptCall,
   ListWaiting,
   ShowWaitingFile,
@@ -28,7 +29,7 @@ import {
   waitingFiles,
   waitingOf,
 } from "./api.js";
-import { chosenEntries, draftWrites } from "./drafts.js";
+import { CHANGED_NOW, chosenEntries, draftWrites } from "./drafts.js";
 import { allow, beforeRun, changesOf, decide, previewOf, toolsOf } from "./session.js";
 
 /** The longest answer kept, for the agent to be told. */
@@ -41,6 +42,18 @@ const runningOf = (workspace: Workspace) => {
   running.set(workspace, known);
   return known;
 };
+
+/** The drafts' files are accepted one request after the other, whichever conversation's: two may hold
+ * the same file. */
+const queues = new WeakMap<Workspace, Promise<unknown>>();
+function inTurn<T>(workspace: Workspace, task: () => Promise<T>): Promise<T> {
+  const done = (queues.get(workspace) ?? Promise.resolve()).then(task, task);
+  queues.set(
+    workspace,
+    done.catch(() => {}),
+  );
+  return done;
+}
 
 const whose = (scope: CommandScope) => (scope.caller ? (scope.runtime.principal().user ?? "") : "");
 
@@ -86,7 +99,12 @@ async function perform(ctx: Ctx, call: KeptCall): Promise<Became> {
 async function decideFiles(
   ctx: Ctx,
   user: string,
-  { thread, uris, over = [] }: { thread: string; uris: string[]; over?: string[] },
+  {
+    thread,
+    uris,
+    over = [],
+    shown = Number.POSITIVE_INFINITY,
+  }: { thread: string; uris: string[]; over?: string[]; shown?: number },
   accept: boolean,
   before: () => Promise<void>,
 ): Promise<{ since: string[] } | { files: { uri: string; failed?: string }[] }> {
@@ -110,11 +128,32 @@ async function decideFiles(
     const failed = await ctx.t("review.blockedFiles", "Your policy blocks changing files now.");
     return told(entries.map((entry) => ({ entry, failed })));
   }
+  // the agent went on, and changed them after they were shown: they are shown anew
+  const later = entries.filter((entry) => entry.at > shown && !isFolderEntry(entry));
+  if (later.length) {
+    const failed = await ctx.t(
+      "review.later",
+      "The agent changed it again meanwhile: look at it again before you accept it.",
+    );
+    await drafts.decide(
+      user,
+      thread,
+      later.map(({ path, at }) => ({ path, at, state: "waiting", failed })),
+    );
+    return told(later.map((entry) => ({ entry, failed })));
+  }
   const writes = draftWrites(ctx, user, thread, entries);
   const since = (await writes.since()).filter((uri) => !over.includes(uri));
   if (since.length) return { since };
   await before();
-  const written = await writes.write();
+  const changedNow = await ctx.t(
+    "review.changedNow",
+    "Somebody changed this file just now: it was not replaced.",
+  );
+  const written = (await writes.write(over)).map(({ entry, failed }) => ({
+    entry,
+    ...(failed ? { failed: failed === CHANGED_NOW ? changedNow : failed } : {}),
+  }));
   await drafts.decide(
     user,
     thread,
@@ -146,10 +185,7 @@ export const reviewCommands = () => [
       ({ id, state }) =>
         ids.includes(id) && (state === "waiting" || state === "failed") && !now.has(keyOf(id)),
     );
-    // the files of one draft are decided one request after the other
-    const draft = files && JSON.stringify([user, "draft", files.thread]);
-    if (draft && now.has(draft)) return { decided };
-    const held = [...asked.map(({ id }) => keyOf(id)), ...(draft ? [draft] : [])];
+    const held = asked.map(({ id }) => keyOf(id));
     for (const key of held) now.add(key);
     // as before a turn's first call: the git fragment's checkpoint, once
     let told: Awaited<ReturnType<typeof beforeRun>> | undefined;
@@ -157,7 +193,8 @@ export const reviewCommands = () => [
       told ??= await beforeRun(ctx, "");
     };
     try {
-      const became = files && (await decideFiles(ctx, user, files, accept, before));
+      const became =
+        files && (await inTurn(ctx.workspace, () => decideFiles(ctx, user, files, accept, before)));
       if (became && "since" in became) return { decided, since: became.since };
       // calls may rest on the files
       const failing = became?.files.some(({ failed }) => failed);
@@ -203,7 +240,9 @@ export const draftVersions = provide(VersionSource, {
   level: "workspace",
   create: (workspace) => ({
     id: ID,
-    async read(uri, version, { caller }) {
+    async read(uri, version, { caller, agent }) {
+      // no agent: it reads its own draft with its file tools, and no other conversation's
+      if (agent) return undefined;
       const user = caller && workspace.require(Access).who?.({ caller })?.user;
       if (!user) return undefined;
       workspace.require(Access).assert(uri, "read", { caller });

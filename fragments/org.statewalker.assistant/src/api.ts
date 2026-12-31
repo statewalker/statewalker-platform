@@ -256,6 +256,12 @@ export const DecideCalls = command("decide-calls", {
           over: s.optional(
             s.array(Uri("A file"), { description: "Written also when changed since" }),
           ),
+          shown: s.optional(
+            s.number({
+              description:
+                "The latest `at` of the files that were shown: one the agent changed after it is not written",
+            }),
+          ),
         },
         { description: "The files, of one conversation" },
       ),
@@ -539,16 +545,19 @@ export const underPath = (path: string, folder: string): boolean =>
   folder === "/" ? path !== "/" : path.startsWith(`${folder}/`);
 /** The files among `entries` that wait, as their member is shown them. A folder is named only when
  * nothing in it is. */
+/** Whether an entry is a folder made or removed, no file (one may stand where a folder was). */
+export const isFolderEntry = ({ kind, base }: Pick<DraftEntry, "kind" | "base">): boolean =>
+  kind === "folder" || (kind === "gone" && base === "folder");
 export function waitingFiles(entries: readonly DraftEntry[]): WaitingFile[] {
   const waiting = entries.filter(({ state }) => state === "waiting");
   return waiting.flatMap(({ thread, path, uri, kind, base, at, failed }) => {
-    const folder = kind === "folder" || base === "folder";
+    const folder = isFolderEntry({ kind, base });
     if (folder && waiting.some((o) => underPath(o.path, path))) return [];
     return [
       {
         thread,
         uri,
-        change: kind === "gone" ? "deleted" : base ? "changed" : "new",
+        change: kind === "gone" ? "deleted" : base && base !== "folder" ? "changed" : "new",
         at,
         ...(folder ? { folder: true as const } : {}),
         ...(failed ? { failed } : {}),
