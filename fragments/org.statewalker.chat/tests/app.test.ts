@@ -721,6 +721,30 @@ test("an empty chat on a collection offers the first questions of its documents"
   app.sleep();
 });
 
+test("an answer made from a document hidden from others is kept where they do not read it, or not at all", async () => {
+  const secret = "resource://notes/private/a (1).md";
+  const { app, run } = await pageRuntime("The lamp.\n", [
+    () => `It says so: [a](<${secret}#p1>).`,
+    () => "yes",
+  ]);
+  await run("alice", WriteFile, { uri: secret, text: "x" });
+  await app.call("setRules", [{ path: "resource://notes/private", mode: "hidden", user: "bob" }]);
+  const { uri: collection } = await run("alice", MakeCollection, {
+    title: "All",
+    files: ["notes/private", "notes/Lamp room.md"],
+  });
+  const keep = async (id: string) => run("alice", KeepAnswer, { id, event: 1 });
+  // named by the answer; one of the collection; that one left out
+  const plain = await run("alice", NewSession);
+  await run("alice", SendMessage, { id: plain.id, text: "One?" });
+  await expect(keep(plain.id)).rejects.toMatchObject({ code: "not-for-all" });
+  const { id } = await run("alice", NewSession, { collection });
+  await run("alice", SendMessage, { id, text: "Two?" });
+  await expect(keep(id)).rejects.toMatchObject({ code: "not-for-all" });
+  await run("alice", RestOn, { id, collection, without: ["notes/private/a (1).md"] });
+  expect(await keep(id)).toEqual({ uri: "resource://notes/answers/two.md" });
+}, 60_000);
+
 test("an answer is kept as a page beside what the chat rests on, once", async () => {
   const { run } = await pageRuntime("The lamp.\n");
   await run("alice", WriteFile, { uri: "resource://notes/papers/a.md", text: "x" });

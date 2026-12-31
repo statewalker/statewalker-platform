@@ -21,4 +21,4 @@ export const GUIDE = `To find something in the user's files (documents, tables, 
 2. If they do not answer, search again with other words, at most twice: words the files would use, a synonym, a name you have just read, and the language of the files, which may not be the user's.
 3. For an exact name, a number or a word of code, ${SearchPattern.id}.
 4. For the whole text of one section, ${GetBlock.id} with its \`uri\` and \`key\`. Read a whole document with ${READ_DOCUMENT} only when it is short, or when the question is about all of it.
-Do not read files one after the other to look for something. Name where you found each thing with a Markdown link to that place: the result's \`uri\`, \`#\` and its \`key\`, as in [Offers](resource://notes/offers.pdf#page-3). If you found nothing, say so.`;
+Do not read files one after the other to look for something. Name where you found each thing with a Markdown link to that place: the result's \`uri\`, \`#\` and its \`key\`, between < and >, as in [Offers](<resource://notes/my offers.pdf#page-3>). If you found nothing, say so.`;

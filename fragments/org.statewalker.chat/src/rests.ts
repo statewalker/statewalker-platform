@@ -4,7 +4,7 @@
 
 import { type Ctx, fail, isFail, type Workspace } from "@statewalker/core.sdk";
 import { MAX_WITHIN, MAX_WITHIN_LETTERS } from "@statewalker/core.sdk/access";
-import { GetCollection, SUFFIX } from "@statewalker/fragment.collections/api";
+import { GetCollection, ListDocuments, SUFFIX } from "@statewalker/fragment.collections/api";
 import { Chats, type NewSession, type RestOn, type Rests, type SendMessage } from "./api.js";
 
 type OfDocuments = typeof NewSession | typeof RestOn | typeof SendMessage;
@@ -37,6 +37,17 @@ export async function heldOn(
       return refuse(token, collection);
     throw e;
   }
+}
+
+/** The documents a session rests on, as its member may read them; none of a collection that is gone. */
+export async function documentsOn(ctx: Ctx, { collection, without }: Rests): Promise<string[]> {
+  if (!ctx.workspace.registry.command(ListDocuments.id)) return [];
+  const found = await ctx.runtime.run(ListDocuments, { collection }).catch((e) => {
+    if (isFail(e, ListDocuments, "not-found") || isFail(e, ListDocuments, "not-a-collection"))
+      return { documents: [] };
+    throw e;
+  });
+  return found.documents.filter(({ path }) => !without.includes(path)).map(({ uri }) => uri);
 }
 
 /** What the agent is told of it, so that it says what it can't find rather than guess. */

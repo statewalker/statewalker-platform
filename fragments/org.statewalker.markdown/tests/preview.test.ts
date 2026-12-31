@@ -131,6 +131,10 @@ test("a link's section stays with it", () => {
   expect(html).toContain('"resource://notes/a%23b.pdf" data-file-section="page-3"');
   expect(html).toContain('data-file-section="été"');
   expect(html).toMatch(/d\.md">d</);
+  // as agents are told to write them: an address with spaces and parentheses, between < and >
+  expect(createRenderer(undefined)("[o](<resource://notes/My offers (1).pdf#page-3>)")).toContain(
+    'data-file-uri="resource://notes/My offers (1).pdf" data-file-section="page-3"',
+  );
 });
 
 test("a section ends at the next heading as high", () => {

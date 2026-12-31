@@ -55,9 +55,9 @@ import {
   sessionsView,
   sessionView,
 } from "./api.js";
-import { ANSWERS, pageName, pageOfAnswer, titleOf } from "./keep.js";
+import { ANSWERS, filesNamed, pageName, pageOfAnswer, titleOf } from "./keep.js";
 import { entriesOf, matching } from "./mentions.js";
-import { heldOn } from "./rests.js";
+import { documentsOn, heldOn } from "./rests.js";
 
 export { titleOf };
 
@@ -316,17 +316,30 @@ export const commands = () => [
   }),
   command(KeepAnswer, async (ctx, { id, event }) => {
     const { about, rests } = await theirs(ctx, KeepAnswer, id);
-    const page = pageOfAnswer(await ctx.get(Chats).events(whose(ctx), id), event);
+    const events = await ctx.get(Chats).events(whose(ctx), id);
+    const page = pageOfAnswer(events, event);
     if (!page) return fail(KeepAnswer, "no-answer", {});
     const { workspace } = ctx;
     const near = fileAt(workspace, rests?.collection ?? about);
-    const may = ctx.get(Access).of({ caller: ctx.caller });
+    const access = ctx.get(Access);
+    const may = access.of({ caller: ctx.caller });
     const writes = (root: string) => ["write", "admin"].includes(may(childUri(root, ANSWERS)));
-    const root = [
+    const roots = [
       ...(near ? [workspace.projectOf(near.uri)?.root ?? near.mount.root] : []),
       ...workspace.storages().map((project) => project.root),
-    ].find(writes);
-    if (!root) return fail(KeepAnswer, "no-project", {});
+    ].filter(writes);
+    if (!roots.length) return fail(KeepAnswer, "no-project", {});
+    // who reads the page reads words of them
+    const sources = [
+      ...filesNamed(events, event),
+      ...(about ? [about] : []),
+      ...(rests ? await documentsOn(ctx, rests) : []),
+    ];
+    const root = roots.find((root) => {
+      const at = childUri(root, `${ANSWERS}/${pageName(page.title)}`);
+      return sources.every((uri) => access.covers?.(uri, at) ?? true);
+    });
+    if (!root) return fail(KeepAnswer, "not-for-all", {});
     for (let n = 1; ; n++) {
       const uri = childUri(root, `${ANSWERS}/${pageName(page.title, n)}`);
       if (!(await ctx.runtime.run(StatFile, { uri })).exists) {

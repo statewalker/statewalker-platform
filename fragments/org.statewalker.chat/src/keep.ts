@@ -22,6 +22,19 @@ export function pageName(title: string, n = 1): string {
   return `${name || "answer"}${n > 1 ? `-${n}` : ""}.md`;
 }
 
+/** The files that the turn of the answer `at` that place names: what its tools were asked and
+ * answered, and its links. */
+export function filesNamed(events: readonly SessionEvent[], at: number): string[] {
+  const start = events.slice(0, at).findLastIndex((e) => e.role === "user");
+  const texts = events
+    .slice(start + 1, at + 1)
+    .flatMap(({ text }) => [
+      ...[...text.matchAll(/["<](resource:\/\/[^"\\<>\n]+)/g)].map((m) => m[1] as string),
+      ...[...text.matchAll(/\]\((resource:\/\/[^\s)]+)/g)].map((m) => m[1] as string),
+    ]);
+  return [...new Set(texts.map((uri) => uri.replace(/#.*$/s, "")))];
+}
+
 /** The page of the answer `at` that place of `events`, and its title; undefined when there is no
  * answer there. The front matter says that an agent wrote it: the page may be a source one day. */
 export function pageOfAnswer(

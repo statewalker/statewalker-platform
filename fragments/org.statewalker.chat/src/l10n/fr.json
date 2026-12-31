@@ -56,5 +56,6 @@
   "error.too-many": "Trop de documents sont écartés un par un : modifiez plutôt la collection",
   "session.keep": "Enregistrer comme page",
   "error.no-answer": "Il n’y a pas de réponse à enregistrer ici",
-  "error.no-project": "Aucun projet où vous pouvez écrire"
+  "error.no-project": "Aucun projet où vous pouvez écrire",
+  "error.not-for-all": "Tous ceux qui pourraient lire la page ne peuvent pas lire les documents de cette réponse : voir les règles de chemins"
 }

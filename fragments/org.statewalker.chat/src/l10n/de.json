@@ -56,5 +56,6 @@
   "error.too-many": "Zu viele Dokumente sind einzeln ausgelassen: Ändern Sie stattdessen die Sammlung",
   "session.keep": "Als Seite speichern",
   "error.no-answer": "Dort gibt es keine Antwort zu speichern",
-  "error.no-project": "Es gibt kein Projekt, in das Sie schreiben dürfen"
+  "error.no-project": "Es gibt kein Projekt, in das Sie schreiben dürfen",
+  "error.not-for-all": "Nicht alle, die die Seite lesen könnten, dürfen die Dokumente dieser Antwort lesen: siehe die Pfadregeln"
 }
