@@ -213,7 +213,7 @@ inWorkerd("of two scripts that make one file, the first by name does", async () 
 });
 
 inWorkerd("two runs that end together: the data is that of the one started last", async () => {
-  const { read, on } = await site({
+  const { read, on, runs } = await site({
     "a.txt.ts": `export default async ({ until, is } = {}) => {
   const text = (is ?? "-").repeat(5_000_000);
   while (Date.now() < until) await new Promise((r) => setTimeout(r, 1));
@@ -223,9 +223,11 @@ inWorkerd("two runs that end together: the data is that of the one started last"
   });
   await read("a.txt");
   for (const later of [0, 10, 30]) {
-    const until = Date.now() + 2000;
+    const until = Date.now() + 3000;
     const older = on.runScript({ file: "a.txt.ts", input: { until: until + later, is: "o" } });
-    await new Promise((r) => setTimeout(r, 500));
+    // it runs, and the clock of the next one is a later one
+    await vi.waitFor(async () => expect((await runs())[0]?.state).toBe("running"), WAIT);
+    await new Promise((r) => setTimeout(r, 50));
     const newer = on.runScript({ file: "a.txt.ts", input: { until, is: "n" } });
     expect((await Promise.all([older, newer])).map((r) => r.state)).toEqual(["ok", "ok"]);
     expect((await read("a.txt")).text.slice(0, 1)).toBe("n");
