@@ -149,7 +149,7 @@ import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
 import { NewDevice } from "./link-device.js";
-import { tellRefused } from "./member.js";
+import { onMayWrite, tellRefused } from "./member.js";
 import type { Placed } from "./menus.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
@@ -1710,6 +1710,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     changes,
   });
   const client = new ClientStub(PAGE);
+  onMayWrite(client, () => location.reload());
   pageClient = client;
   pageSurfaces.open = () => client.surfaceIds();
   // a file's own Close button closes this page's tab of it

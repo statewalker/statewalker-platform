@@ -170,7 +170,8 @@ export const fragmentsType = viewType({
         may: admin ? [{ id, range, build, change }] : [],
       })),
     );
-    const own = fragments.filter((f) => f.own);
+    // a fragment's translations come as one of their own: nothing to tell a person apart
+    const own = fragments.filter((f) => f.own && !f.id.endsWith(".l10n"));
     const development = await ctx.t("view.development", "development build");
     data.installed = fragments
       .filter((f) => !f.own)

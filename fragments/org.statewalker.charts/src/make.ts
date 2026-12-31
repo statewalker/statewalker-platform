@@ -206,18 +206,9 @@ export const makeType = viewType({
     });
     const names = (all: unknown) => ((all ?? []) as string[]).map((c) => ({ value: c, label: c }));
     return [
-      column("root", [
-        "heading",
-        "file",
-        "kind",
-        "x",
-        "y",
-        "by",
-        "titled",
-        "acts",
-        "status",
-        "drawn",
-      ]),
+      column("root", ["heading", "file", "drawn", "status", "choices", "titled", "acts"]),
+      // beside each other, so that the chart they change stays in view
+      { ...row("choices", ["kind", "x", "y", "by"]), align: "start" },
       text("heading", bind("/title"), "h4"),
       text("file", bind("/file"), "caption"),
       pick("kind", [

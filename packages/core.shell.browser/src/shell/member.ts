@@ -22,6 +22,24 @@ export function memberOf(client: ClientStub): PageMember {
   return { ...(view ? { view } : {}), ...(level ? { level } : {}) };
 }
 
+/** Runs `again` once the page's member, who only read, may write. What a view was opened with says
+ * which of its fields may be written, and is never sent again: typing into one opened before would
+ * be refused as `stale` and lost. The page starts again, with its tabs and places. */
+export function onMayWrite(client: ClientStub, again: () => void): () => void {
+  let was = memberOf(client).level;
+  const stop = client.onChange(() => {
+    const { level } = memberOf(client);
+    if (!level || level === was) return;
+    const promoted = was === "read";
+    was = level;
+    if (promoted) {
+      stop();
+      again();
+    }
+  });
+  return stop;
+}
+
 /** The level of the page's member, followed as it changes. */
 export function useLevel(client: ClientStub): CommandAccess | undefined {
   const subscribe = useCallback((changed: () => void) => client.onChange(changed), [client]);

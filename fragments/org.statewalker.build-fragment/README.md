@@ -60,6 +60,7 @@ The project follows the layout of a fragment:
 
 Each build is a commit in the project's hidden folder `.git-dist`, a bare git repository that has nothing to do with the sources' own: `fragment.json`, `runtime.js`, and `server.js`, `client.js` and `client.css` when the fragment has them. [Builds of a project](../../docs/reference/fragment-repositories.md#builds-of-a-project) says what stays there and how it runs. [Loading fragments at run time](../../docs/reference/run-time-loading.md#the-manifest) describes the manifest.
 
+- **`new`** (File › New › **New Feature (Fragment)…**, and **New…** in the Fragments view) makes a project from the template it brings: one command in the View menu, a `README.md` with the next steps, and a manifest that names this builder.
 - **`run-here`** asks the workspace's owner to run the project's builds here. The owner agrees once, in the Fragments view, and each new build then replaces the one that runs.
 - **`release`** builds the project and keeps the result as a stable version, tagged `<id>@<version>`. All the sources have to be committed, and the version's manifest names their commit.
 - **It runs the definition alone, and apart.** The built runtime half is loaded in a Worker of its own, with no bindings and no network, which answers what the fragment declares: its commands, what it requires, its admin commands. None of the project's code runs with the host's authority. A definition that fails there, or takes more than 10 s, fails the build, and its Worker is ended. workerd on a server of your own can neither end a Worker nor limit its time: there, a definition with a loop that never ends blocks the process.
@@ -70,6 +71,7 @@ Each build is a commit in the project's hidden folder `.git-dist`, a bare git re
 
 - `@statewalker/fragment.build` (`Build`, `Builder`, `./builder`), and `@statewalker/fragment.build-bundle` (`./esbuild`): a host other than Node sets esbuild up in its entry, as for that builder.
 - `@statewalker/system.fragments` (`FragmentBuilds`), which writes the repository of builds, and `@statewalker/fragment.git` (`GetStatus`, `ListRemotes`), which says what the sources' last commit is.
+- `@statewalker/system.workbench`: its message when a project is no fragment, and its help page (`HelpSource`).
 - `@statewalker/core.sdk/archive`: what an archive holds, which the devkit's Node tooling follows too.
 - `tailwindcss`, for the styles of a client half, and `@statewalker/webrun-bundler`, `@statewalker/webrun-builder`, `@statewalker/webrun-files`.
 - A Worker Loader on the host, to run the definition. Without one the fragment is built, but does not say the commands, the requirements and the declared permissions, and a warning says so.
