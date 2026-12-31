@@ -5,7 +5,7 @@
 // and the modules those cells import. Data is copied. Configured by the manifest's entry for it:
 // `builders: [{ "id": "org.statewalker.build-notebooks", "cdn": "https://esm.sh/" }]`.
 
-import { declare } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { FetchedPackage } from "./packages.js";
@@ -13,7 +13,21 @@ import type { Site } from "./site.js";
 import type { Mapped } from "./source-map.js";
 
 export const ID = "org.statewalker.build-notebooks";
-const { adapter } = declare(ID);
+const { adapter, command } = declare(ID);
+
+/** How a notebook is written, for agents and MCP clients (statewalker/statewalker-root#1173). */
+export const ReadGuide = command("guide", {
+  title: "Notebooks: How to Write One",
+  description:
+    "Tells how a notebook is written: its project, its cells, its data, its charts and its site. To be read before writing or changing one.",
+  categories: ["Development"],
+  tags: ["notebooks.inspect"],
+  keywords: ["notebook", "cell", "chart", "plot", "data", "dashboard", "report", "observable"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {},
+  output: s.object({ guide: s.string({ description: "Markdown" }) }),
+});
 
 /** Where packages come from. */
 export interface Cdn {

@@ -232,6 +232,9 @@ export const BuildStatus = command("status", {
 });
 /** The problems of the projects the caller sees (one project's, with `project`), those of files
  * they may not read left out. */
+/** The tag of a command that asks for help with what is wrong in a project (`{ project }` in): the
+ * Problems view offers it beside a build with errors. */
+export const FIXES = "code.fix";
 export const ListProblems = command("problems", {
   title: "Build: Problems",
   description: "Lists the errors and warnings that the builds found, with their files and lines.",

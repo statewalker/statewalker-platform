@@ -62,6 +62,7 @@
   "dependencies": {
     "@jridgewell/sourcemap-codec": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.build": "workspace:^",
     "@statewalker/notebook-build": "catalog:",
     "@statewalker/system.files": "workspace:^",

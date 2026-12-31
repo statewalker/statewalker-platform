@@ -83,7 +83,7 @@
     "title": "Git: Commit",
     "description": "Records the changes of a project, all or some files, with a message.",
     "categories": ["Git"],
-    "tags": ["git.commit"],
+    "tags": ["git.commit", "agents.ask-first"],
     "keywords": ["save", "changes", "version control"],
     "expose": ["agent", "mcp"],
     "input": {
