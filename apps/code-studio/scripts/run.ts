@@ -710,8 +710,8 @@ async function dashboard(page: Page) {
   await dialog.getByRole("button", { name: "Create" }).click();
   await page
     .locator(".dv-tab")
-    .filter({ hasText: /sales\/index\.md/ })
-    .last()
+    // another project has one of the same name
+    .filter({ hasText: /index\.md · sales/ })
     // opens after the first build, which takes over a minute in a tab of a busy machine
     .waitFor({ timeout: 240_000 });
   await run("org.statewalker.deploy/deploy", { project: "sales" });

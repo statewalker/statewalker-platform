@@ -21,11 +21,11 @@ const runIn =
 
 const tab = (page: Page, title: string) => page.locator(".dv-tab", { hasText: title }).first();
 
-/** Shows the view of an icon of the page's bar. */
-const show = (page: Page, title: string) =>
+/** Shows a view by its icon in the page's bar. */
+const show = (page: Page, title: RegExp) =>
   page
     .locator("[data-rail]")
-    .and(page.getByRole("button", { name: title, exact: true }))
+    .and(page.getByRole("button", { name: title }))
     .click();
 
 /** The samples are written, the page of welcome is open with its chart, and the app of `web` runs in
@@ -33,7 +33,7 @@ const show = (page: Page, title: string) =>
 async function welcomed(page: Page) {
   await tab(page, "welcome.md").waitFor({ timeout: 60_000 });
   await page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor();
-  await show(page, "Preview");
+  await show(page, /^Preview/);
   await page
     .frameLocator('iframe[title="web"]')
     .getByRole("heading", { name: "Hello, Alice!" })

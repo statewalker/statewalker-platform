@@ -159,9 +159,9 @@ const paneOf = (api: DockviewApi, id: string | undefined): IDockviewPanel | unde
   return panel?.group.api.location.type === "grid" ? panel : undefined;
 };
 
-/** The pane last used, of `recent` (the panels, the last in front first). */
+/** The pane last used, of `recent` (the panels, the last in front first), else the one there is. */
 export const lastPane = (api: DockviewApi, recent: readonly string[]): string | undefined =>
-  recent.find((id) => paneOf(api, id));
+  [...recent, ...api.panels.map((p) => p.id)].find((id) => paneOf(api, id));
 
 /** The panel by which the side opposite the pane `id` is known: the other pane, else a file opened
  * from this one (`opener`), else any other file of the centre (opened from the explorer), docked in

@@ -800,16 +800,30 @@ function Dock({
   // the tab in front is whole in its row, however many there are and however narrow a side makes it
   useEffect(() => {
     if (!api) return;
+    const front = () => dock.current?.querySelectorAll(".dv-tab.dv-active-tab") ?? [];
+    // its row gives way to the button of the tabs without room, and its title comes with its data
+    const sized =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(() => {
+            for (const tab of front()) whole(tab);
+          });
     let asked = 0;
     const show = () => {
       cancelAnimationFrame(asked);
       asked = requestAnimationFrame(() => {
-        for (const tab of dock.current?.querySelectorAll(".dv-tab.dv-active-tab") ?? []) whole(tab);
+        sized?.disconnect();
+        for (const tab of front()) {
+          whole(tab);
+          sized?.observe(tab);
+          if (tab.parentElement) sized?.observe(tab.parentElement);
+        }
       });
     };
     const offs = [api.onDidLayoutChange(show), api.onDidActivePanelChange(show)];
     return () => {
       cancelAnimationFrame(asked);
+      sized?.disconnect();
       for (const off of offs) off.dispose();
     };
   }, [api]);
@@ -898,8 +912,11 @@ function Dock({
     if (!api) return;
     if (!restored.current && ids.length) {
       restored.current = true;
+      const kept = layouts.load(RUNTIME, mode, dir) as { panels?: object } | undefined;
       const saved = pruneLayout(
-        layouts.load(RUNTIME, mode, dir),
+        // one without the centre's page was kept before there were places to a side: the views open
+        // where they belong instead
+        kept?.panels && CENTRE in kept.panels ? kept : undefined,
         ids,
         (id) => !!pageSurfaces.info(pageTabs.surfaceOf(id))?.embeds,
       );
