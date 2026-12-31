@@ -8,5 +8,6 @@ export default fragmentConfig(import.meta.url, {
     "tests/sleep.test.ts",
     "tests/templates.test.ts",
   ],
-  testTimeout: 60_000,
+  // a template's build fetches its packages: 15 s alone, over 60 beside two other suites on CI
+  testTimeout: 120_000,
 });

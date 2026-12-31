@@ -9,9 +9,17 @@ describe("mergeTexts", () => {
   const cases: [name: string, base: string, mine: string, theirs: string, both: string][] = [
     ["different lines", "a\nb\nc\n", "a1\nb\nc\n", "a\nb\nc2\n", "a1\nb\nc2\n"],
     ["one of them alone", "a", "a", "ab", "ab"],
-    ["the same change", "a b", "a x b", "a x b", "a x b"],
+    ["the same words replaced by the same", "a b c", "a x c", "a x c", "a x c"],
+    // two sentences sent a few letters at a time often have the same ones
+    ["the same letter typed at one place by both", "x ", "x l", "x l", "x ll"],
+    [
+      "at one place, letters that begin the other's",
+      "Diary\n",
+      "Diary\nl",
+      "Diary\nlast",
+      "Diary\nlastl",
+    ],
     ["the same place, both typing", "end.", "end. Mine", "end. Theirs", "end. Theirs Mine"],
-    ["one ahead of the other", "", "Hello", "Hel", "Hello"],
     ["the same word", "cat", "cats", "cart", "carts"],
     [
       "typing in a line the other rewrote",

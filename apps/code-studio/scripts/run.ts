@@ -701,7 +701,8 @@ async function dashboard(page: Page) {
     .locator(".dv-tab")
     .filter({ hasText: /sales\/index\.md/ })
     .last()
-    .waitFor({ timeout: 90_000 });
+    // opens after the first build, which takes over a minute in a tab of a busy machine
+    .waitFor({ timeout: 240_000 });
   await run("org.statewalker.deploy/deploy", { project: "sales" });
   const uri = "resource://notes/sales";
   const { text } = await run("system.files/read", { uri: `${uri}/index.md` });
