@@ -39,5 +39,6 @@ test("the runtime half stands alone; the package pairs it with its server part",
   expect(Object.keys(fragment.server ?? {})).toEqual([
     ...["fetch", "answer", "visit", "alarm", "objects", "log", "failing", "clear", "erase"],
     ...["variables", "setVariable", "removeVariable", "use", "forget", "host", "keyOf", "moved"],
+    "used",
   ]);
 });

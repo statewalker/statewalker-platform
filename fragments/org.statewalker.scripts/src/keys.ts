@@ -1,9 +1,13 @@
 // Which instance of a fragment's server part holds a project's: one by the project's folder, that
 // goes with the folder when a member's command renames or moves it.
 
-import { type ProjectData, Projects, type Ctx as RuntimeCtx } from "@statewalker/core.sdk";
+import {
+  type ProjectData,
+  Projects,
+  type Ctx as RuntimeCtx,
+  type ServerContext,
+} from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import type { ServerContext } from "@statewalker/core.sdk/server";
 import type { FileMove, FileMovesApi } from "@statewalker/system.files/api";
 
 /** The key of the instance of the project whose folder is `uri`, unless a project was moved there

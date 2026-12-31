@@ -283,13 +283,22 @@ inWorkerd("only who may read the project is answered, and an agent never", async
 });
 
 inWorkerd("a project that is renamed keeps its objects", async () => {
-  const { app, make, ask, on } = await start(SOURCES);
+  const { app, make, ask, write, on } = await start(SOURCES);
   await make();
   await ask("/add");
+  const objects = async (project: string) =>
+    (await on.readWorker({ project })).objects.map((object) => object.name);
   await app.run(Rename, { uri: SITE, name: "store" });
-  expect((await on.readWorker({ project: "resource://w/store" })).objects).toMatchObject([
-    { name: "a" },
-  ]);
+  expect(await objects("resource://w/store")).toEqual(["a"]);
+  // one made where it was has nothing of it, and it keeps its own when it goes on
+  const files = { ".project/manifest.json": JSON.stringify({ name: "second" }), ...SOURCES };
+  for (const [path, text] of Object.entries(files)) await write(path, text);
+  await app.run(Build, { project: "second" });
+  expect(await objects(SITE)).toEqual([]);
+  await ask("/add?name=b");
+  await app.run(Rename, { uri: "resource://w/store", name: "depot" });
+  expect(await objects("resource://w/depot")).toEqual(["a"]);
+  expect(await objects(SITE)).toEqual(["b"]);
 });
 
 inWorkerd("the view shows the Worker its member works on", async () => {

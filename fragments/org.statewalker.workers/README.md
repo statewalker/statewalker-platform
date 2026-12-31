@@ -41,7 +41,7 @@ log and its errors point at the lines of the source.
 
 **Halves**
 
-- Server part (its fragment instance): `fetch`, `answer`, `visit`, `alarm`, `objects`, `log`, `failing`, `clear`, `erase`, `variables`, `setVariable`, `removeVariable`, `use`, `forget`, `host`, `keyOf`, `moved`.
+- Server part (its fragment instance): `fetch`, `answer`, `visit`, `alarm`, `objects`, `log`, `failing`, `clear`, `erase`, `variables`, `setVariable`, `removeVariable`, `use`, `forget`, `host`, `keyOf`, `moved`, `used`.
 - Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**
