@@ -125,8 +125,15 @@ export const denied = ({ answer }: SessionStep): boolean =>
   answer?.tool?.ok === false &&
   /^failed: [^\n]*(?:denied by the user\b|\bThe person denied\b)/.test(answer.text);
 
-/** What the policy says for a command's access level. */
-export type Decision = "allow" | "ask" | "block";
+/** How the answer to a call under Review begins: it did not run. */
+export const WAITS = "Waits for review:";
+/** Whether a step's call was kept for its person's review rather than run. */
+export const waits = ({ event, answer }: SessionStep): boolean =>
+  !!event.tool?.command && !!answer?.text.startsWith(`${ANSWERED}${WAITS}`);
+
+/** What the policy says for a command's access level. `review`: the call is kept in its member's list
+ * (`WaitingCalls`) and the agent goes on; it runs once they accept it. Not for reads. */
+export type Decision = "allow" | "review" | "ask" | "block";
 
 const Events = s.object({
   events: s.array(EventSchema, { description: "The session's events" }),
@@ -185,6 +192,60 @@ export const AnswerApproval = command("answer-approval", {
   output: Events,
   errors: { unavailable: Unavailable },
 });
+const WaitingCallSchema = s.object({
+  id: s.string(),
+  command: s.string({ description: "The command it runs" }),
+  title: s.string({ description: "What the command is called" }),
+  about: s.string({ description: "Its arguments, a line each" }),
+  changes: s.optional(s.string({ description: "What it would change, when the command tells" })),
+  at: s.number({ description: "When the agent made it (ms)" }),
+  failed: s.optional(
+    s.string({
+      description:
+        'Accepted already, it failed: why ("": it was started, and has not answered). Accepted again, it runs again',
+    }),
+  ),
+});
+/** A call that waits for its member's review, as they are shown it. */
+export type WaitingCall = Infer<typeof WaitingCallSchema>;
+/** The calls of the caller's agent that wait for their review (statewalker/statewalker-root#1241),
+ * oldest first. Not exposed: an agent neither reads nor decides them. */
+export const ListWaiting = command("waiting-calls", {
+  title: "Changes Waiting for Review",
+  access: "read",
+  input: {
+    thread: s.optional(
+      s.string({
+        description: 'Those of this conversation alone, as `turn` names it ("": of none)',
+      }),
+    ),
+  },
+  output: s.object({ calls: s.array(WaitingCallSchema) }),
+});
+/** Accepts or discards calls that wait. The accepted run in the order the agent made them, as the
+ * caller's agent, held to the files its turn was held to, under the policy and the rights of now.
+ * One that fails, or would change something else than what was shown, stays in the list with why, and
+ * those after it are not run. Not exposed: no agent decides. */
+export const DecideCalls = command("decide-calls", {
+  title: "Accept or Discard Waiting Changes",
+  // each call that runs has the checks of its own command
+  access: "read",
+  input: {
+    ids: s.array(s.string(), { minItems: 1, description: "The calls, by their ids" }),
+    accept: s.boolean({ description: "Whether they run; discarded otherwise" }),
+  },
+  output: s.object({
+    decided: s.array(
+      s.object({
+        id: s.string(),
+        state: s.enum(["done", "failed", "discarded"]),
+        said: s.optional(s.string({ description: "What it answered, or why it failed" })),
+      }),
+      { description: "What became of each; the others still wait" },
+    ),
+  }),
+});
+
 /** Stops the caller's running turn: whether one was running. `thread` names the harness session
  * whose turn it is (as `RunTurn` takes it); none, their own session's. */
 export const StopTurn = command("stop", {
@@ -354,6 +415,82 @@ export const Transcripts = adapter<TranscriptsApi>("transcripts");
 
 /** A member's transcript changed (`user`): whatever shows it reads again. */
 export const TranscriptChanged = change<{ user: string }>("transcript-changed");
+
+/** A call kept for review, as the server part keeps it. */
+export interface KeptCall {
+  id: string;
+  /** The conversation it was made in, as `RunTurn` names it; "": the member's own session. */
+  thread: string;
+  command: string;
+  /** Its arguments, as JSON. */
+  args: string;
+  /** The files its turn's agent was held to (core.sdk's `agentOf`): the call is, when it runs. */
+  within: string[][];
+  /** What it would change, as it was last shown (`CallPreview`). */
+  changes?: string;
+  at: number;
+  state: "waiting" | "failed" | "done" | "discarded";
+  /** What it answered, or why it failed; "" for one that was started and has not answered. */
+  said?: string;
+}
+/** The most calls that wait for one member. */
+export const MAX_WAITING = 100;
+/** The longest arguments, or changes, of a call that waits (characters). */
+export const MAX_CALL = 200_000;
+/** Each member's calls that wait for their review, and what became of those decided, until their
+ * agent was told. In the fragment's instance, so they survive the runtime's sleep. */
+export interface WaitingCallsApi {
+  /** Keeps a call; false when too many wait already. */
+  keep(user: string, call: Omit<KeptCall, "id" | "state" | "said">): Promise<boolean>;
+  /** The member's calls, oldest first, of one conversation when `thread` says which. */
+  calls(user: string, thread?: string): Promise<KeptCall[]>;
+  /** Marks a call as started and answers it: null when it no longer waits. Until `settle` it counts
+   * as failed, so one that a crash interrupts is never taken for done, nor lost. */
+  take(user: string, id: string): Promise<KeptCall | null>;
+  /** What became of a call: `waiting`, with what it would change now, to be looked at again. */
+  settle(
+    user: string,
+    id: string,
+    became: Pick<KeptCall, "state" | "said" | "changes">,
+  ): Promise<void>;
+  /** Forgets decided calls: their agent was told. */
+  forget(user: string, ids: string[]): Promise<void>;
+  /** Forgets every call of a conversation, which is gone. */
+  dropCalls(user: string, thread: string): Promise<void>;
+}
+export const WaitingCalls = adapter<WaitingCallsApi>("waiting-calls");
+/** The calls that wait for a member (`user`) changed: whatever shows them reads again. */
+export const WaitingChanged = change<{ user: string }>("waiting-changed");
+
+/** A call's arguments as a person reads them, a line each. The further lines of a value are indented:
+ * no value looks like another argument, nor like the changes a preview tells. */
+export const linesOf = (args: unknown): string =>
+  Object.entries((args ?? {}) as object)
+    .filter(([, v]) => v !== undefined)
+    .map(([name, v]) =>
+      `${name}: ${typeof v === "string" ? v : JSON.stringify(v)}`.replace(
+        /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g,
+        "\n    ",
+      ),
+    )
+    .join("\n");
+
+/** The calls among `kept` that wait, as their member is shown them; `titleOf` names a command. */
+export const waitingOf = (
+  kept: readonly KeptCall[],
+  titleOf: (command: string) => string | undefined,
+): WaitingCall[] =>
+  kept
+    .filter((c) => c.state === "waiting" || c.state === "failed")
+    .map(({ id, command, args, changes, at, state, said }) => ({
+      id,
+      command,
+      title: titleOf(command) ?? command,
+      about: linesOf(JSON.parse(args)),
+      ...(changes === undefined ? {} : { changes }),
+      at,
+      ...(state === "failed" ? { failed: said ?? "" } : {}),
+    }));
 
 /** An agent's question to the user, as a dialog form (A4): `fields` names its inputs, else one,
  * `answer`. Answers `{ answers }`, or `{ cancelled: true }`; with no page to ask, it fails

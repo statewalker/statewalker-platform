@@ -34,10 +34,12 @@ import {
   Transcripts,
   TurnStreams,
   turnStreams,
+  WaitingCalls,
 } from "./api.js";
 import { commands } from "./commands.js";
 import { assistantHelp } from "./help.js";
-import { commandPolicies, DECISIONS, GROUP, LEVELS } from "./policy.js";
+import { choicesOf, commandPolicies, GROUP, LEVELS } from "./policy.js";
+import { reviewCommands } from "./review.js";
 import { allowedCalls, gate, instructions, type Settings } from "./session.js";
 import { TOOLS } from "./tools.js";
 
@@ -48,7 +50,7 @@ const policy = (level: keyof typeof LEVELS) =>
     title: LEVELS[level],
     description: `What an agent's call of ${level === "admin" ? "an" : "a"} ${level} command does`,
     type: "choice",
-    choices: DECISIONS,
+    choices: choicesOf(level),
   });
 
 export default defineFragment({
@@ -65,11 +67,14 @@ export default defineFragment({
   contributes: [
     // the Chat views' transcripts, as the caller
     adapter(Transcripts, forward("events", "append", "clear", "drop")),
+    // the calls that wait for their member's review, as the caller
+    adapter(WaitingCalls, forward("keep", "calls", "take", "settle", "forget", "dropCalls")),
     // a running turn's progress, to the view action that streams it (#908)
     provide(TurnStreams, { level: "workspace", create: () => turnStreams() }),
     // what each member was last suggested, to their views
     provide(Suggested, { level: "workspace", create: () => suggested() }),
     ...commands(),
+    ...reviewCommands(),
     // how to find something in the files, where there is a search: here, as the search fragment can't
     // name this one's tokens
     provide(AgentPlugin, {

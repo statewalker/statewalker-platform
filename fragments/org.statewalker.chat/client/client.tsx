@@ -47,6 +47,8 @@ import {
   type SessionStep,
   ShowRunChange,
   stepsOf,
+  type WaitingCall,
+  waits,
 } from "@statewalker/fragment.assistant/api";
 import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
 import { NewNote } from "@statewalker/fragment.notes/api";
@@ -80,6 +82,7 @@ import {
 } from "../src/api.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
 import { Rests } from "./rests.js";
+import { Review } from "./review.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
 let page: ClientContext | undefined;
@@ -165,6 +168,11 @@ function ToolCall({
         {answer?.tool?.ok === false && (
           <Badge variant={denied(step) ? "outline" : "destructive"} className="shrink-0">
             {denied(step) ? labels.refused : labels.failed}
+          </Badge>
+        )}
+        {waits(step) && (
+          <Badge variant="outline" className="shrink-0">
+            {labels.forReview}
           </Badge>
         )}
       </CollapsibleTrigger>
@@ -536,6 +544,8 @@ export function ChatSession(view: ComponentProps) {
   const streamed = current.map((e) => e.text).join("\n").length;
   const stopped = model.stopped === true;
   const unsent = (model.unsent ?? []) as Unsent[];
+  // what its agent wants to change, until the member said
+  const waiting = (model.waiting ?? []) as WaitingCall[];
   // nobody would answer here (yet): why, and whether the settings change it
   const silent = model.silent as
     | { why: string; settings: boolean; set?: string }
@@ -611,7 +621,7 @@ export function ChatSession(view: ComponentProps) {
     // the conversation's own area alone: a page it is in stays where its reader is
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
     if (area) area.scrollTop = area.scrollHeight;
-  }, [events.length, busy, streamed, queue.length, unsent.length, lost.length]);
+  }, [events.length, busy, streamed, queue.length, unsent.length, lost.length, waiting.length]);
   // what an answer shows comes later than its words: whoever reads the end stays there
   useEffect(() => {
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
@@ -867,6 +877,7 @@ export function ChatSession(view: ComponentProps) {
           {failed || String(model.status)}
         </p>
       ) : null}
+      {page && <Review calls={waiting} labels={labels} run={page.run} />}
       {model.choosing === true && page && (
         <Rests
           session={String(model.session)}

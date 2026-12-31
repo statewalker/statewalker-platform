@@ -39,11 +39,17 @@ import {
   argsOf,
   type Decision,
   ID,
+  linesOf,
+  MAX_CALL,
+  MAX_WAITING,
   OUTSIDE,
   type RunChanges,
   type SessionEvent,
   TurnStreams,
+  WAITS,
+  WaitingCalls,
 } from "./api.js";
+import { outcomes } from "./outcomes.js";
 import { shellCommands, shellInstructions } from "./shell.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
 
@@ -106,9 +112,8 @@ export function pluginsOf(scope: CommandScope): (AgentPluginApi & { source: stri
     .map((p) => ({ ...(p.create(ws) as AgentPluginApi), source: p.source }));
 }
 
-const STRICTNESS: Decision[] = ["allow", "ask", "block"];
-const asDecision = (v: unknown): Decision | undefined =>
-  v === "allow" || v === "ask" || v === "block" ? v : undefined;
+const STRICTNESS: Decision[] = ["allow", "review", "ask", "block"];
+const asDecision = (v: unknown): Decision | undefined => STRICTNESS.find((d) => d === v);
 
 /** A command's own policy setting: `<fragment>:<command>`, a setting's key having one "/". */
 export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/", ":")}`;
@@ -116,8 +121,9 @@ export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/
 /** The policy for a call: what is chosen for its command (`id`), else for its level, and at least Ask
  * for a command that asks first (`ASK_FIRST`). The owner's
  * (their profile), else the default; the runtime's own setting may only make it stricter, since
- * an editor of the runtime writes it (gate of #302). */
-async function decide(scope: CommandScope, level: string, id?: string): Promise<Decision> {
+ * an editor of the runtime writes it (gate of #302). A read is not kept for review: its answer is all
+ * there is to it, so it asks. */
+export async function decide(scope: CommandScope, level: string, id?: string): Promise<Decision> {
   const settings = use(scope, SettingsApi);
   const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS>;
   const byLevel = await settings.inspect(`${ID}/${key}`);
@@ -126,9 +132,10 @@ async function decide(scope: CommandScope, level: string, id?: string): Promise<
   const own = chosen ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
   const runtime = asDecision(byCommand?.workspace) ?? asDecision(byLevel.workspace);
   const asks = id && scope.workspace.registry.command(id)?.tags?.includes(ASK_FIRST);
-  return [own, runtime, asks && !chosen ? ("ask" as const) : undefined]
+  const decided = [own, runtime, asks && !chosen ? ("ask" as const) : undefined]
     .filter((d): d is Decision => !!d)
     .reduce((a, b) => (STRICTNESS.indexOf(b) > STRICTNESS.indexOf(a) ? b : a));
+  return decided === "review" && level === "read" ? "ask" : decided;
 }
 
 /** Who answers an approval: the user whose turn it is (none for the runtime's own). */
@@ -139,7 +146,7 @@ const turnsUser = (scope: CommandScope) =>
 const CHANGES = "\n\nThe changes:\n";
 
 /** What tells the changes a call of the command `id` would make. */
-const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
+export const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
   ws.registry
     .match(ws, CallPreview.id)
     .map((p) => p.create(ws) as CallPreviewApi)
@@ -147,19 +154,6 @@ const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
 
 /** This fragment's texts in the interface language: a gate's scope and a turn's have no `t`. */
 const textsOf = (scope: CommandScope) => use(scope, L10n).translator(ID);
-
-/** A call's arguments as a person reads them, a line each. The further lines of a value are indented:
- * no value looks like another argument, nor like the changes a preview tells. */
-const given = (args: unknown): string =>
-  Object.entries((args ?? {}) as object)
-    .filter(([, v]) => v !== undefined)
-    .map(([name, v]) =>
-      `${name}: ${typeof v === "string" ? v : JSON.stringify(v)}`.replace(
-        /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g,
-        "\n    ",
-      ),
-    )
-    .join("\n");
 
 /** What a command is called, to a person. */
 const titleOf = ({ workspace: { registry } }: CommandScope, id: string) =>
@@ -178,7 +172,7 @@ async function question(scope: CommandScope, id: string, args: unknown): Promise
     id,
   });
   if (changes) return `${asks}${CHANGES}${changes}`;
-  const values = given(args);
+  const values = linesOf(args);
   return values ? `${asks}\n\n${values}` : asks;
 }
 /** Told when what a call changes is no longer what its approval showed. */
@@ -201,7 +195,7 @@ const ALLOWED_FOR = 60_000;
 const allowedKey = (user: string, id: string, args: unknown) => JSON.stringify([user, id, args]);
 
 /** Lets a call of an `ASK_FIRST` command run, right after the policy passed it. */
-function allow(scope: CommandScope, id: string, args: unknown) {
+export function allow(scope: CommandScope, id: string, args: unknown) {
   if (!scope.workspace.registry.command(id)?.tags?.includes(ASK_FIRST)) return;
   const now = Date.now();
   const calls = allowed.get(scope.workspace) ?? new Map<string, number>();
@@ -279,7 +273,8 @@ export async function gate(
       "blocked",
       `${id} is blocked by the policy in the assistant's settings. Nothing ran.`,
     );
-  if (decision === "ask") {
+  // an outside agent has no conversation here that could show a list: Review asks, as Ask does
+  if (decision !== "allow") {
     if (!reachable(scope))
       throw refuse(
         "nobody-to-ask",
@@ -303,7 +298,7 @@ export const hookOf = (scope: CommandScope, by: string): AgentRunHook | undefine
 
 type Told = () => Promise<RunChanges | undefined>;
 /** Runs every hook before a run's first tool call: what tells, once it ended, what it changed. */
-async function beforeRun(scope: CommandScope, text: string): Promise<Told[]> {
+export async function beforeRun(scope: CommandScope, text: string): Promise<Told[]> {
   const user = turnsUser(scope);
   const { caller } = scope;
   const told: Told[] = [];
@@ -478,6 +473,9 @@ export function turnHost(
   ended(events: SessionEvent[]): Promise<SessionEvent[]>;
 } {
   let told: Told[] = [];
+  /** What became of the calls the member reviewed since the last turn: read once a turn, and
+   * forgotten when it ended with the agent told. */
+  let decided: ReturnType<typeof outcomes> | undefined;
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   const plugins = () => pluginInstructions(scope, thread);
   const offered = async () => {
@@ -502,10 +500,38 @@ export function turnHost(
   const askedOf = new Map<string, Command>();
   /** The scope of the member's agent. */
   const acting = () => withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
+  /** Keeps a call for the member's review: nothing runs, and the agent goes on. */
+  const review = async (c: Command, args: Record<string, unknown>) => {
+    const refused = (output: string) => ({ output, isError: true });
+    const as = acting();
+    // throws when the call would fail
+    const changes = await previewOf(scope, c.id)?.changes(args, { caller: as.caller });
+    const text = JSON.stringify(args);
+    if (text.length > MAX_CALL || (changes?.length ?? 0) > MAX_CALL)
+      return refused(`${c.id} was not run: the call is too large to wait for review. Split it.`);
+    const { agent = "" } = (as.caller && scope.runtime.principal({ caller: as.caller })) || {};
+    const kept = await use(scope, WaitingCalls).keep(turnsUser(scope) ?? "", {
+      thread: thread ?? "",
+      command: c.id,
+      args: text,
+      within: agentOf(agent).within.map((files) => [...files]),
+      ...(changes ? { changes } : {}),
+      at: Date.now(),
+    });
+    if (!kept)
+      return refused(
+        `${c.id} was not run: ${MAX_WAITING} changes wait for the person's review already. Stop, and ask them to review those first.`,
+      );
+    return {
+      output: `${WAITS} ${c.id} has not run and nothing changed yet. The person accepts or discards it later, and you are told then. Go on without its result, do not call it again for the same thing, and say in your answer that it waits for their review.`,
+    };
+  };
   const run = async (c: Command, args: Record<string, unknown>) => {
     const invalid = wrong(c, args);
     if (invalid) return { output: invalid, isError: true };
     try {
+      if ((await decide(scope, c.access ?? "write", c.id)) === "review")
+        return await review(c, args);
       // a call that waited on the user runs only as it was shown
       if (previewOf(scope, c.id) && (await decide(scope, c.access ?? "write", c.id)) === "ask") {
         const asked = waitingOf(scope);
@@ -546,6 +572,8 @@ export function turnHost(
         async refused({ id, access }) {
           const decision = await decide(scope, access ?? "write", id);
           if (decision === "block") return `${id} is blocked by your policy.`;
+          if (decision === "review")
+            return `${id} waits for the user's review before it runs, and a line of the shell cannot go on without it: call it as a tool.`;
           if (decision === "ask")
             return `the user is asked before ${id} runs, and a line of the shell cannot wait for the answer: call it as a tool.`;
           return undefined;
@@ -585,6 +613,7 @@ export function turnHost(
         const decision = await decide(scope, c.access ?? "write", c.id);
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
+        // `run` keeps it for review
         if (decision === "ask")
           try {
             const reason = await question(acting(), c.id, args);
@@ -626,6 +655,8 @@ export function turnHost(
       told = await beforeRun(scope, text);
     },
     async ended(events) {
+      const ids = (await decided)?.decided ?? [];
+      if (ids.length) await use(scope, WaitingCalls).forget(turnsUser(scope) ?? "", ids);
       const last = events.at(-1);
       for (const tell of last ? told : []) {
         // the turn did its work, whatever can be told of it
@@ -640,7 +671,8 @@ export function turnHost(
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
       const shell = shellInstructions(scripted());
-      const all = [finding, shell, ...(await plugins())].filter((x) => !!x);
+      decided ??= outcomes(scope, turnsUser(scope) ?? "", thread);
+      const all = [finding, shell, ...(await plugins()), (await decided).text].filter((x) => !!x);
       return all.length ? all.join("\n\n") : undefined;
     },
     async approve(approval) {

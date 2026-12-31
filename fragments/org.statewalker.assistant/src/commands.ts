@@ -36,6 +36,7 @@ import {
   Suggested,
   Transcripts,
   UndoRun,
+  WaitingCalls,
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
 import { hookOf, modeOf, progressOf, turnHost, withCommands } from "./session.js";
@@ -282,6 +283,7 @@ export const commands = () => [
     const user = whose(ctx);
     // the next message starts a new harness session; the old one stays there
     await (await agentsOf(ctx)).agents?.clear(user);
+    await ctx.get(WaitingCalls).dropCalls(user, "");
     return { events: await ctx.get(Transcripts).clear(user) };
   }),
 ];

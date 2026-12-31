@@ -25,6 +25,7 @@ import {
   stepsOf,
   Transcripts,
   UndoRun,
+  WaitingCalls,
 } from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
@@ -77,7 +78,7 @@ export const threadOf = (id: string) => `${ID}/${id}`;
 
 /** The thread a session's turns run in. The one that took over the assistant's conversation goes on
  * in the member's own session there, so the agent remembers what was said. */
-const inThread = ({ id, own }: ChatSession): { thread?: string } =>
+export const inThread = ({ id, own }: ChatSession): { thread?: string } =>
   own ? {} : { thread: threadOf(id) };
 
 /** Takes over, as one of `user`'s chats, what was said in their own session of the assistant (its
@@ -416,6 +417,8 @@ export const commands = () => [
     // its harness session is forgotten (it stays in the harness, as the assistant's do)
     if (ctx.workspace.registry.has(Agents.id))
       await ctx.get(Agents).clear(whose(ctx), inThread(session).thread);
+    // what its agent wanted to change goes with it
+    await ctx.get(WaitingCalls).dropCalls(whose(ctx), inThread(session).thread ?? "");
     ctx.get(Views).close(sessionView(whose(ctx), id));
     return { ok: true as const };
   }),

@@ -18,7 +18,9 @@ When it asks, a dialog says which command it wants to run and what would change:
 - **Allow in this conversation** runs it, and does not ask again about the same command in this chat.
 - **Deny** leaves everything as it is. The assistant is told, and goes on without it.
 
-The rules are in **File › Settings… › Agent policy**: Allow, Ask or Block for reading, for writing and for administration, and below them for each command alone. The choice for one command wins.
+Under **Review** it does not ask and goes on: what it wants to change by a command waits above the message field of the chat. You **accept** or **discard** it, one change at a time or all together, and nothing happens before.
+
+The rules are in **File › Settings… › Agent policy**: Allow, Ask or Block for reading, for writing and for administration, Review too for the last two, and below them for each command alone. The choice for one command wins.
 
 To take back what it did: where the application has git, **Undo** under an answer puts back the files it changed, and the **Checkpoints** of the project in the Git view hold its files as they were before each run, and **Restore** brings them back.`,
       keywords: [
@@ -29,6 +31,9 @@ To take back what it did: where the application has git, **Undo** under an answe
         "block",
         "permission",
         "policy",
+        "review",
+        "accept",
+        "discard",
         "agent",
         "undo",
         "take back",

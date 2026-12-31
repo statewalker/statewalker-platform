@@ -5,10 +5,11 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { ViewTypeContribution } from "@statewalker/core.sdk";
+import { shownPath, type ViewTypeContribution } from "@statewalker/core.sdk";
 import {
   AgentPlugin,
   type AgentPluginApi,
+  DecideCalls,
   ShowRunChange,
 } from "@statewalker/fragment.assistant/api";
 import { slotOf } from "@statewalker/system.files/embeds";
@@ -786,4 +787,56 @@ it("says how many files a turn changed, lists them, undoes them, and asks about 
   // while a turn runs nothing is put back
   rerender(<ChatSession {...clientWith("v", { ...shown({}), busy: true }).props} />);
   expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("lists what waits for review above the message field: what it would do, accepted or discarded alone or together", async () => {
+  const run = vi.fn(async (_id: string, _args?: object) => ({ decided: [] }));
+  start({ run } as never);
+  const said = { ...labels, review: "Waiting for your review: {count}", accept: "Accept" };
+  const more = { discard: "Discard", acceptAll: "Accept all", discardAll: "Discard all" };
+  const shown = (waiting: object[]) =>
+    clientWith("v", {
+      session: "s1",
+      events: [],
+      waiting,
+      labels: { ...said, ...more, started: "It was started" },
+    });
+  const one = { id: "c1", command: "x/add", title: "Add Note", about: "text: one", at: 1 };
+  const two = {
+    id: "c2",
+    command: "x/edit",
+    title: "Edit",
+    about: "uri: resource://notes/a.md",
+    changes: "+ b",
+    at: 2,
+  };
+  const { rerender } = render(<ChatSession {...shown([one, two]).props} />);
+  const list = screen.getByRole("region", { name: "Waiting for your review: 2" });
+  expect(list.textContent).not.toContain("+ b");
+  fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
+  expect(list.textContent).toContain("+ b");
+  const press = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+  };
+  await press("Accept: Add Note one");
+  expect(run).toHaveBeenLastCalledWith(DecideCalls.id, { ids: ["c1"], accept: true });
+  await press(`Discard: Edit ${shownPath("resource://notes/a.md")}`);
+  expect(run).toHaveBeenLastCalledWith(DecideCalls.id, { ids: ["c2"], accept: false });
+  await press("Accept all");
+  expect(run).toHaveBeenLastCalledWith(DecideCalls.id, { ids: ["c1", "c2"], accept: true });
+  // why one failed; one that was started and never answered says so
+  rerender(
+    <ChatSession
+      {...shown([
+        { ...one, failed: "no such file" },
+        { ...two, failed: "" },
+      ]).props}
+    />,
+  );
+  expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+    "no such file",
+    "It was started",
+  ]);
+  rerender(<ChatSession {...shown([]).props} />);
+  expect(screen.queryByRole("region", { name: /Waiting/ })).toBeNull();
 });

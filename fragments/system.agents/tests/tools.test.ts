@@ -14,6 +14,8 @@ import {
   AnswerApproval,
   Approvals,
   ID as ASSISTANT,
+  DecideCalls,
+  ListWaiting,
   RunTurn,
   Send,
   StopTurn,
@@ -217,6 +219,50 @@ test.each(HOSTS)(
       expect(answered.join("\n")).toMatch(/answered: \{"charges":\d+\}/);
       expect((await run(alice, ProbeLog)).charges).toBe(count + 1);
       expect((await run(alice, Approvals)).approvals).toEqual([]);
+    });
+  },
+  600_000,
+);
+
+test.each(HOSTS)(
+  "%s: under Review a write waits while the agent goes on, and runs once accepted (statewalker/statewalker-root#1242)",
+  async (host) => {
+    await runOnHost(app, host, async (h) => {
+      const RT4 = "alice/agents-review";
+      await h.api("runtime", RT4, "create", { id: RT4, owner: "alice", application: toolsApp.id });
+      const alice = as(h, RT4, "alice");
+      const bob = as(h, RT4, "bob");
+      await alice("share", "bob", "write");
+      await ownerModel(h, RT4, endpoint.base);
+      await run(alice, SetSetting, {
+        key: `${ASSISTANT}/policy-write`,
+        value: "review",
+        scope: "user",
+      });
+      const said = async (text: string) =>
+        texts((await run(alice, RunTurn, { text, thread: "a" })).events);
+      // no page is open, and nobody is asked: the agent goes on to its answer in the same turn
+      const charged = await said(call(Charge.id, { amount: 5 }));
+      expect(charged.join("\n")).toContain("tool: answered: Waits for review:");
+      expect(charged.at(-1)).toMatch(/^agent: RESULT: Waits for review:/);
+      expect((await run(alice, ProbeLog)).charges).toBe(0);
+      await h.restart();
+      await aliceVault(h, RT4);
+      const { calls } = (await run(alice, ListWaiting, { thread: "a" })) as Json;
+      expect(calls).toMatchObject([{ command: Charge.id, about: "amount: 5" }]);
+      // bob, an editor, neither sees nor decides it
+      const ids = [calls[0].id];
+      expect((await run(bob, ListWaiting, {})).calls).toEqual([]);
+      expect((await run(bob, DecideCalls, { ids, accept: true })).decided).toEqual([]);
+      expect((await run(alice, ProbeLog)).charges).toBe(0);
+      const { decided } = await run(alice, DecideCalls, { ids, accept: true });
+      expect(decided).toMatchObject([{ state: "done", said: '{"charges":1}' }]);
+      expect((await run(alice, ProbeLog)).charges).toBe(1);
+      // the next turn is told
+      const before = model.requests.length;
+      await said("go on");
+      const sent = model.requests.slice(before).filter((r) => !r.summary && !r.classifier);
+      expect(sent[0]?.system).toContain('accepted, it ran, and answered: {"charges":1}');
     });
   },
   600_000,

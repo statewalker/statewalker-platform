@@ -16,6 +16,9 @@ import {
   TranscriptChanged,
   TurnStreams,
   throttled,
+  WaitingCalls,
+  WaitingChanged,
+  waitingOf,
 } from "@statewalker/fragment.assistant/api";
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { NewNote } from "@statewalker/fragment.notes/api";
@@ -38,7 +41,7 @@ import {
   SendMessage,
   type Unsent,
 } from "./api.js";
-import { adopt, questionsAbout, shownSteps, takeStopped, whose } from "./commands.js";
+import { adopt, inThread, questionsAbout, shownSteps, takeStopped, whose } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -176,7 +179,7 @@ export const views = () => [
     type: SESSION_TYPE,
     title: "Chat",
     icon: "messages-square",
-    on: [ChatsChanged],
+    on: [ChatsChanged, WaitingChanged],
     // one for each tool's call: what it answered is shown there (`ShowAnswer`); and one for each
     // `view` block of the agent's messages, whose call runs as the page draws it. A chat goes on
     // growing: each message and each call has its own limit of views
@@ -200,6 +203,8 @@ export const views = () => [
       // whether an answer can be kept as a note
       "noting",
       "events",
+      // the calls of its agent that wait for the member's review (`WaitingCall`s)
+      "waiting",
       "questions",
       "current",
       "labels",
@@ -244,6 +249,12 @@ export const views = () => [
           : await ctx.t("session.untitled", "New chat"));
       object.data.noting = !!ctx.workspace.registry.command(NewNote.id);
       object.data.events = session ? await chats.events(user, session.id) : [];
+      object.data.waiting = session
+        ? waitingOf(
+            await ctx.get(WaitingCalls).calls(user, inThread(session).thread ?? ""),
+            (id) => ctx.workspace.registry.command(id)?.title,
+          )
+        : [];
       // (after a sleep, an open view on a collection has those it was opened with, or none)
       const first = params?.questions ?? [];
       object.data.questions = about
@@ -284,6 +295,18 @@ export const views = () => [
           "Undo puts files back. It does not undo what scripts stored, commits, deployments, or what was sent outside.",
         ),
         refused: await ctx.t("session.refused", "Refused by you"),
+        review: await ctx.t("session.review", "Waiting for your review: {count}"),
+        accept: await ctx.t("session.accept", "Accept"),
+        discard: await ctx.t("session.discard", "Discard"),
+        acceptAll: await ctx.t("session.acceptAll", "Accept all"),
+        discardAll: await ctx.t("session.discardAll", "Discard all"),
+        details: await ctx.t("session.details", "What it would do"),
+        started: await ctx.t(
+          "session.started",
+          "It was started, and has not answered. Accepted again, it may run twice.",
+        ),
+        forReview: await ctx.t("session.forReview", "Sent for review"),
+        cut: await ctx.t("session.cut", "… and {count} more characters"),
         files: await ctx.t("session.files", "Files and folders"),
         noFiles: await ctx.t("session.noFiles", "No file of that name"),
         stopped: await ctx.t("session.stopped", "Stopped"),
