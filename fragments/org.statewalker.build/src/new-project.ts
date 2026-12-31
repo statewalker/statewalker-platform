@@ -149,12 +149,12 @@ export async function newProject(
   for (const [path, text] of Object.entries({ ...files, [MANIFEST]: manifest ?? "{}" }))
     await write({ uri: childUri(project, path), text });
   const its = await ctx.workspace.requireFor(Projects, undefined).of(project);
-  await ctx.command(Build)({ project: its?.uri ?? project });
   // to the person who asked for it, not to an agent's
   if (given.name === undefined) {
-    // what they run next is of this project, also before their page tells what it shows in front
+    // what they run next is of this project, also while it is built for the first time
     if (its && ctx.caller) ctx.get(Workbench).workOn(its.uri, whose(ctx));
     await ctx.command(OpenFile)({ path: childUri(project, template.open) });
   }
+  await ctx.command(Build)({ project: its?.uri ?? project });
   return { project, template: template.id };
 }
