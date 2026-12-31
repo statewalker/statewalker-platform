@@ -55,10 +55,10 @@
   --ring: color-mix(in oklab, var(--sw-accent) 70%, var(--background));
   /* the header, the bars and the columns: a tint, so that the documents stand out in white */
   --sidebar: oklch(0.972 0.004 262);
-  --sidebar-foreground: oklch(0.205 0.008 262);
+  --sidebar-foreground: var(--foreground);
   --sidebar-accent: var(--selected);
   --sidebar-accent-foreground: oklch(0.205 0.008 262);
-  --sidebar-border: oklch(0.9 0.006 262);
+  --sidebar-border: var(--border);
   /* the message a person sends in a chat */
   --message: var(--primary);
   --message-foreground: var(--primary-foreground);
@@ -66,6 +66,9 @@
   /* What is drawn on the bars has the bars' own colours, the documents' unless a brand gives
      others: `sw-bar` below puts them in the place of the page's. */
   --sidebar-muted-foreground: var(--muted-foreground);
+  --sidebar-selected: var(--selected);
+  --sidebar-card: var(--card);
+  --sidebar-card-foreground: var(--card-foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-hover: var(--accent);
@@ -111,10 +114,10 @@
   --input: oklch(0.38 0.012 262);
   --ring: color-mix(in oklab, var(--sw-accent) 70%, var(--background));
   --sidebar: oklch(0.215 0.008 262);
-  --sidebar-foreground: oklch(0.97 0.003 262);
+  --sidebar-foreground: var(--foreground);
   --sidebar-accent: var(--selected);
   --sidebar-accent-foreground: oklch(0.97 0.003 262);
-  --sidebar-border: oklch(0.31 0.01 262);
+  --sidebar-border: var(--border);
   --chart-1: #338ced;
   --chart-2: #e76624;
   --chart-3: #00a888;
@@ -142,7 +145,9 @@
   --muted-foreground: var(--sidebar-muted-foreground);
   --primary: var(--sidebar-primary);
   --primary-foreground: var(--sidebar-primary-foreground);
-  --selected: var(--sidebar-accent);
+  --selected: var(--sidebar-selected);
+  --card: var(--sidebar-card);
+  --card-foreground: var(--sidebar-card-foreground);
   --accent: var(--sidebar-hover);
   --accent-foreground: var(--sidebar-hover-foreground);
   --muted: var(--sidebar-muted);
@@ -154,6 +159,10 @@
 .sw-bar {
   --background: var(--sidebar-raised);
   background-color: var(--sidebar);
+}
+/* the ground a style gives a conversation is the documents' */
+.dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) {
+  --canvas: none;
 }
 
 /* What a brand's shapes draw another way (`data-sw-shape` on the root element, brand.tsx). The
