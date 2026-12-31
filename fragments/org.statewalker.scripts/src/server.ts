@@ -108,8 +108,6 @@ interface Version {
 interface Kept extends Schedule {
   /** Who turned it on. */
   by?: string;
-  /** Someone chose whether it is on, or a release did: another release leaves it so. */
-  chosen?: true;
   /** They were told that it fails. */
   told?: boolean;
 }
@@ -138,6 +136,9 @@ const state = {
   grant: s.json<ScriptGrant>({ type: "object" }, { default: EMPTY_GRANT }),
   /** The data files that its scripts made, by the script's path; their bytes are blobs. */
   made: s.json<Record<string, Made>>({ type: "object" }, { default: {} }),
+  /** Whether a script's schedule is on, as someone set it last, or the release that brought it: the
+   * releases after leave it so, also one that changes its times. */
+  choices: s.json<Record<string, boolean>>({ type: "object" }, { default: {} }),
   /** The owner was told that runs wait for a secret. */
   toldWaiting: s.boolean({ default: false }),
   /** The main instance's: the keys of the projects whose folders were moved, by where they are now
@@ -827,7 +828,7 @@ const itsRun = (ctx: Ctx, file: string) =>
     ([name, r]) => r.scheduled === file && name.startsWith(`${ctx.appRuntime}:${ctx.key}/`),
   )?.[1];
 
-const shownSchedule = ({ by: _, told: __, chosen: ___, ...schedule }: Kept): Schedule => schedule;
+const shownSchedule = ({ by: _, told: __, ...schedule }: Kept): Schedule => schedule;
 
 /** Runs what is due. The next times are kept before anything runs, so ending the host in the middle
  * of a run loses none; those missed while it was off run once. */
@@ -957,7 +958,8 @@ async function bundleOf(ctx: Ctx): Promise<ScriptsBundle | null> {
   );
   const notes = JSON.stringify(await notesOf(ctx, id));
   const scheduled = ctx.state.get("schedules").flatMap((s) => (s.on ? [s.file] : []));
-  return { version: { ...shownVersion(ctx, version), files }, code, map, notes, scheduled };
+  const newest = id === ctx.state.get("built");
+  return { version: { ...shownVersion(ctx, version), files }, newest, code, map, notes, scheduled };
 }
 
 const methods = {
@@ -1164,18 +1166,15 @@ const methods = {
     ctx.state.put("inUse", id);
     await keep(ctx, [its, ...ctx.state.get("versions").filter((v) => v.id !== id)]);
     methods.follow(ctx, uri, now);
-    plan(
-      ctx,
-      ctx.state
-        .get("schedules")
-        .map((s) =>
-          s.chosen
-            ? s
-            : scheduled.includes(s.file)
-              ? onward(ctx, { ...s, on: true, chosen: true, ...(by && { by }) })
-              : { ...s, chosen: true },
-        ),
-    );
+    const choices = { ...ctx.state.get("choices") };
+    const schedules = ctx.state.get("schedules").map((s) => {
+      const on = choices[s.file] ?? scheduled?.includes(s.file);
+      if (on === undefined) return s;
+      choices[s.file] = on;
+      return on === s.on ? s : onward(ctx, { ...(by && { by }), ...s, on });
+    });
+    ctx.state.put("choices", choices);
+    plan(ctx, schedules);
     announce(ctx, id);
   },
 
@@ -1237,8 +1236,8 @@ const methods = {
     if (!had) return failed("no-schedule", { file });
     const { by: _, next: __, failing: ___, told: ____, ...rest } = had;
     const by = ctx.envelope.principal;
-    const its =
-      had.on === on ? had : onward(ctx, { ...rest, on, chosen: true, ...(on && by && { by }) });
+    const its = had.on === on ? had : onward(ctx, { ...rest, on, ...(on && by && { by }) });
+    ctx.state.put("choices", { ...ctx.state.get("choices"), [file]: on });
     plan(
       ctx,
       all.map((s) => (s === had ? its : s)),

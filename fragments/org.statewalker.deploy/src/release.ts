@@ -1,6 +1,6 @@
 // What a release holds: the built pages and the project's own files, those that its scripts may read.
 // Left out are names that begin with a dot, installed packages, and what a path rule hides from some
-// member or agent of the project, since every member may read the deployment.
+// member or agent who sees the deployment.
 
 import type { ProjectManifest } from "@statewalker/core.sdk";
 import { Access, type Ctx, childUri, type ProjectData } from "@statewalker/core.sdk";
@@ -32,8 +32,8 @@ export async function manifestOf(ctx: Ctx, name: string, from: ProjectManifest =
 
 export class TooLarge extends Error {}
 
-/** Copies the project into `to`; answers how much, and whether there is a built page. */
-export async function fill({ workspace }: Ctx, project: ProjectData, to: FilesApi) {
+/** Copies the project into `to`, which is shown at `uri`; answers how much, and whether there is a built page. */
+export async function fill({ workspace }: Ctx, project: ProjectData, to: FilesApi, uri: string) {
   const { mount, path: root } = workspace.resource(project.uri);
   const { files: from } = mount.require(ProjectFiles);
   const access = workspace.require(Access);
@@ -46,7 +46,7 @@ export async function fill({ workspace }: Ctx, project: ProjectData, to: FilesAp
       const inside = path.startsWith(`${output}/`);
       if (!builds && !inside && (entry.name.startsWith(".") || entry.name === "node_modules"))
         continue;
-      if (access.hides?.(childUri(project.uri, path), project.uri)) continue;
+      if (access.hides?.(childUri(project.uri, path), uri)) continue;
       if (entry.kind === "directory") {
         await walk(path);
         continue;

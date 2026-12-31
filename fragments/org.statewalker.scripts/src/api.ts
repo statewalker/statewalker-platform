@@ -1097,12 +1097,14 @@ export const BUILT_NATURE = keyOf("built");
 /** Scripts as they were built, to run elsewhere. */
 export interface ScriptsBundle {
   version: ScriptsVersion & { files: string[] };
+  /** Whether it is the version built last; a person may have put an earlier one in use. */
+  newest?: boolean;
   code: string;
   map: string;
   /** What the build noted of each script. */
   notes: string;
-  /** The scripts whose schedule was on. */
-  scheduled: string[];
+  /** The scripts whose schedule was on; without it no schedule is turned on. */
+  scheduled?: string[];
 }
 
 /** A project's scripts as a Worker of their own (statewalker-root#1167). */
