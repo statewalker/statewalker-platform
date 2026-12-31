@@ -58,6 +58,10 @@ export function aiRefusal(
     : `This visitor used what one may of the model in a day: ${today} of ${grant.visitor} tokens`;
 }
 
+/** Whether it is `asker` alone who may not ask now: another one still may. */
+export const aiRefusesOnly = (ctx: Ctx, grant: AiGrant | undefined, asker: Asker | undefined) =>
+  !!aiRefusal(ctx, grant, asker) && !aiRefusal(ctx, grant, undefined);
+
 /** Counts what a request used. */
 export function countAi(ctx: Ctx, asker: Asker | undefined, tokens: number): void {
   if (!tokens) return;

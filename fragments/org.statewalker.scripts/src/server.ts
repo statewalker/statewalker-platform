@@ -21,7 +21,15 @@ import { s } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
 import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragment.build/builder";
 import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.preview/pages";
-import { type Asker, aiRefusal, aiState, aiUsed, askerOf, countAi } from "./ai-limits.js";
+import {
+  type Asker,
+  aiRefusal,
+  aiRefusesOnly,
+  aiState,
+  aiUsed,
+  askerOf,
+  countAi,
+} from "./ai-limits.js";
 import {
   AT_A_TIME,
   type Connection,
@@ -566,15 +574,25 @@ async function inTime(its: Promise<Answered>): Promise<Answered> {
 
 /** What a run asks of the owner's model: the runtime makes it, while the grant allows more. One
  * request at a time for each run, or for each who asks a page, and so many for the project. What it
- * used is counted, and noted in the run's log. */
-function thinking(ctx: Ctx, log: Log, run: string, asker: Asker | undefined, over: () => boolean) {
+ * used is counted, and noted in the run's log. `refusedAlone` is told of a refusal that is of this
+ * `asker` and of nobody else. */
+function thinking(
+  ctx: Ctx,
+  log: Log,
+  run: string,
+  asker: Asker | undefined,
+  over: () => boolean,
+  refusedAlone: (why: string) => void,
+) {
   const one = async (ask: AiAsk): Promise<Answered> => {
     if (over()) return { refused: "This run is over" };
     const { appRuntime, state } = ctx;
     let answer: Answered & { used?: number };
     const why = aiRefusal(ctx, state.get("grant").ai, asker);
-    if (why) answer = { refused: why };
-    else
+    if (why) {
+      answer = { refused: why };
+      if (aiRefusesOnly(ctx, state.get("grant").ai, asker)) refusedAlone(why);
+    } else
       try {
         const folders = Object.entries(state.get("sources")).flatMap(([name, to]) =>
           to.kind === "folder" ? [[name, to.uri]] : [],
@@ -673,7 +691,17 @@ function begin(
   const log = logger(ctx, id, limits.lines);
   const reads = makes ? new Reads() : undefined;
   let over = false;
-  const think = thinking(ctx, log, id, asker, () => over);
+  let alone: string | undefined;
+  const think = thinking(
+    ctx,
+    log,
+    id,
+    asker,
+    () => over,
+    (why) => {
+      alone = why;
+    },
+  );
   const its = runScript({
     loader,
     bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
@@ -695,10 +723,19 @@ function begin(
     .then(async ({ answer, error, stopped, made }) => {
       over = true;
       let told = error && (await placedError(ctx, version.id, error));
+      // data for all is not kept as one made it who may not ask the model, whatever the script did then
+      if (makes && alone) told ??= { message: alone };
       if (makes && !stopped)
         told = await keepMade(
           ctx,
-          { file, makes, at: started, version: version.id, ...(reads && { reads }) },
+          {
+            file,
+            makes,
+            at: started,
+            version: version.id,
+            ...(reads && { reads }),
+            ...(alone && { who: asker?.who }),
+          },
           made,
           told,
         );
@@ -762,14 +799,14 @@ const makerOf = (ctx: Ctx, makes: string) => inUse(ctx)?.files.find((f) => madeB
 
 /** Keeps what a run made of its data file, or that it failed: the data before it stays. Answers why
  * it failed. A run that started before the one whose data is kept changes nothing, nor does one of a
- * script whose data file another one makes. */
+ * script whose data file another one makes. `who`: the one whom it failed for, and nobody else. */
 async function keepNow(
   ctx: Ctx,
-  run: { file: string; makes: string; at: number; version: string; reads?: Reads },
+  run: { file: string; makes: string; at: number; version: string; reads?: Reads; who?: string },
   bytes: Uint8Array | undefined,
   failure: RunError | undefined,
 ): Promise<RunError | undefined> {
-  const { file, makes, at } = run;
+  const { file, makes, at, who } = run;
   const first = makerOf(ctx, makes);
   if (first && first !== file) return failure ?? { message: usedFirst(first, makes) };
   const code = await codeOf(ctx, run.version, file);
@@ -786,7 +823,17 @@ async function keepNow(
   const again = !error && !!run.reads?.old(run.reads.outside);
   const moved = again ? Date.now() : had?.moved;
   const now: Made = error
-    ? { ...had, failed: { at, code, message, ...(path && { path }), ...(line && { line }) } }
+    ? {
+        ...had,
+        failed: {
+          at,
+          code,
+          message,
+          ...(who && { who }),
+          ...(path && { path }),
+          ...(line && { line }),
+        },
+      }
     : {
         at,
         bytes: bytes?.length ?? 0,
@@ -885,17 +932,28 @@ async function load(
     return { its, bytes };
   };
   let { its, bytes } = await kept();
-  const { failed, stale = 0 } = its ?? {};
-  const failedNow = failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY;
   let refused: PageAnswer | undefined;
   const asker = await askerFor(ctx, by, headers);
-  if (!(bytes && its?.code === code && !stale) && !failedNow) {
-    const now = making.get(name) ?? inTurn(waits(ctx), () => make(ctx, file, by.limits, asker));
+  let again = false;
+  // one who joins a run that failed for another alone has it made again, once
+  for (let last = false; !last; ) {
+    const { failed, stale = 0 } = its ?? {};
+    const mine = !failed?.who || failed.who === asker.who;
+    const failedNow =
+      failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY && mine;
+    if ((bytes && its?.code === code && !stale) || failedNow) break;
+    const joined: Promise<PageAnswer | undefined> | undefined = again
+      ? undefined
+      : making.get(name);
+    last = !joined;
+    const now = joined ?? inTurn(waits(ctx), () => make(ctx, file, by.limits, asker));
     making.set(name, now);
     refused = await now.finally(() => {
       if (making.get(name) === now) making.delete(name);
     });
     ({ its, bytes } = await kept());
+    if (!its?.failed?.who) break;
+    again = true;
   }
   if (!bytes) {
     if (refused) return refused;

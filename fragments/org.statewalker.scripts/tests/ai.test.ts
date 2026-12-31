@@ -306,6 +306,31 @@ inWorkerd("data that a visitor has made: it is their request too", async () => {
   expect(await sum()).toEqual({ status: 200, text: '{"said":"Fine"}' });
 });
 
+inWorkerd("one who may ask no more does not keep data from the others", async () => {
+  const { app, on } = await thinking({
+    "sum.json.ts": `export default async (_, { ai }) => {
+  try {
+    return { said: await ai.text("Hi") };
+  } catch {
+    return { said: "nothing" };
+  }
+};\n`,
+    "main.ts":
+      "export default async (_, { ai }) => new Response(await ai.text('Hi').catch(() => 'no'));\n",
+  });
+  await on.setGrant({ ai: { tokens: 1000, visitor: 100 } });
+  const get = (from: string, path: string) => app.run(Visit, { from, path });
+  const [first, second] = ["1.1.1.1", "2.2.2.2"];
+  expect((await get(first, "/")).text).toBe("Fine");
+  expect((await get(first, "/sum.json")).status).toBe(500);
+  const asked = owner.asked.length;
+  const both = await Promise.all([get(first, "/sum.json"), get(second, "/sum.json")]);
+  expect(both[1]).toEqual({ status: 200, text: '{"said":"Fine"}' });
+  expect(owner.asked.length).toBe(asked + 1);
+  // made: it is there for all
+  expect((await get(first, "/sum.json")).text).toBe('{"said":"Fine"}');
+});
+
 test("where a visitor comes from: the nearest server says", () => {
   const from = (value: string, name = "X-Forwarded-For") => addressOf([[name, value]]);
   expect(from("1.1.1.1, 2.2.2.2")).toBe("2.2.2.2");
