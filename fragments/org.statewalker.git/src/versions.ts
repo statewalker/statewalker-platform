@@ -7,6 +7,7 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import { Compare, type Side, VersionSource } from "@statewalker/fragment.compare/api";
 import { FileBaseline } from "@statewalker/system.files/api";
 import { ID, ListCommitFiles } from "./api.js";
+import { checkpointOf, readCheckpoint } from "./checkpoints.js";
 import { repositories } from "./file-status.js";
 import { GIT_DIR, projectOf } from "./project.js";
 import { withRepo } from "./repositories.js";
@@ -44,6 +45,8 @@ export const fileVersions = () =>
     create: (workspace) => ({
       id: ID,
       async read(uri, version, { caller }) {
+        const checkpoint = checkpointOf(version);
+        if (checkpoint) return readCheckpoint(workspace, uri, checkpoint, caller);
         const root = await repositories(workspace)(uri);
         return root ? versionOf(workspace, root, uri, version, caller) : undefined;
       },

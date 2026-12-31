@@ -249,6 +249,8 @@ catalog:
   "@statewalker/webrun-builder": ^0.5.1
   "@statewalker/webrun-bundler": ^0.4.2
   "@statewalker/webrun-modules": ^0.5.2
+  # Tailwind compiled with the classes a page uses, on every host (build-modules).
+  "@statewalker/webrun-tailwind": ^0.5.2
   "esbuild-wasm": ^0.28.2
   # CellB's Node half (`@statewalker/cellb/node`) loads it, an optional peer: core.host.node and the
   # devkit declare it, so a clean install has it.

@@ -6,7 +6,11 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ViewTypeContribution } from "@statewalker/core.sdk";
-import { AgentPlugin, type AgentPluginApi } from "@statewalker/fragment.assistant/api";
+import {
+  AgentPlugin,
+  type AgentPluginApi,
+  ShowRunChange,
+} from "@statewalker/fragment.assistant/api";
 import { slotOf } from "@statewalker/system.files/embeds";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -21,6 +25,7 @@ import {
   SESSIONS_TYPE,
   sessionsView,
   sessionView,
+  UndoTurn,
 } from "../src/api.js";
 
 const SESSIONS_VIEW = sessionsView("alice");
@@ -730,4 +735,55 @@ it("names the files dragged from the explorer where the caret is", async () => {
   fireEvent.drop(box, { dataTransfer });
   await waitFor(() => expect(box.value).toBe('Compare "/notes/a b.md" /notes/sub/ '));
   expect(command).toHaveBeenCalledWith("org.statewalker.chat/name-files", { uris });
+});
+
+it("says how many files a turn changed, lists them, undoes them, and asks about those changed since", async () => {
+  const run = vi.fn(async (id: string, args: object): Promise<object> => {
+    if (id !== UndoTurn.id) return {};
+    return "over" in args || "leave" in args ? {} : { since: ["resource://p/b.txt"] };
+  });
+  start({ run } as never);
+  const files = ["resource://p/a.txt", "resource://p/b.txt"];
+  const changes = { by: "org.example.keeps", mark: "m1", count: 3, files };
+  const text = {
+    ...labels,
+    changed: "Files changed: {count}",
+    undone: "Files put back: {count}",
+    undo: "Undo",
+    redo: "Make the changes again",
+    moreFiles: "and {count} more",
+    over: "Put back as well",
+    leave: "Leave them",
+  };
+  const shown = (more: object) => ({
+    session: "s1",
+    labels: text,
+    events: [
+      { role: "user", text: "go", at: 1 },
+      { role: "agent", text: "Done.", at: 2, changes: { ...changes, ...more } },
+    ],
+  });
+  const { rerender } = render(<ChatSession {...clientWith("v", shown({})).props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Files changed: 3" }));
+  expect(screen.getByText("and 1 more")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "/p/a.txt" }));
+  expect(run).toHaveBeenLastCalledWith(ShowRunChange.id, {
+    by: changes.by,
+    mark: "m1",
+    uri: files[0],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(run).toHaveBeenLastCalledWith(UndoTurn.id, { id: "s1", mark: "m1" });
+  expect((await screen.findByRole("alert")).textContent).toContain("p/b.txt");
+  fireEvent.click(screen.getByRole("button", { name: "Leave them" }));
+  expect(run).toHaveBeenLastCalledWith(UndoTurn.id, { id: "s1", mark: "m1", leave: [files[1]] });
+  await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  rerender(<ChatSession {...clientWith("v", shown({ mark: "m2", undone: true })).props} />);
+  expect(screen.getByRole("button", { name: "Files put back: 3" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Make the changes again" }));
+  expect(run).toHaveBeenLastCalledWith(UndoTurn.id, { id: "s1", mark: "m2" });
+  await vi.waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+  // while a turn runs nothing is put back
+  rerender(<ChatSession {...clientWith("v", { ...shown({}), busy: true }).props} />);
+  expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(true);
 });

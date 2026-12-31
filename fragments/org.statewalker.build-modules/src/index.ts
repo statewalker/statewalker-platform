@@ -5,16 +5,17 @@
 // halves).
 
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
-import { Build, Builder } from "@statewalker/fragment.build/api";
+import { Build, Builder, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { instanceStorage } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
 import { type BuilderState, ID, State } from "./api.js";
 import { pipeline } from "./modules.js";
 import type { server } from "./server.js";
+import { TEMPLATES } from "./templates.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
-const BUILDER = { id: ID, title: "Client modules", version: "2" };
+const BUILDER = { id: ID, title: "Client modules", version: "3" };
 const NATURE = { id: ID, title: "Web page", fragments: ["org.statewalker.build", ID] };
 
 export default defineFragment({
@@ -28,14 +29,15 @@ export default defineFragment({
       return {
         storage: instanceStorage(runtime),
         transform: (path, source, options) => runtime.server.transform(path, source, options),
+        style: (sheet) => runtime.server.style(sheet),
       };
     }),
     provide(Builder, {
       level: "workspace",
       facts: BUILDER,
       create: (workspace) => {
-        const { storage, transform } = workspace.requireFor(State, undefined);
-        return { ...BUILDER, storage, pipeline: (target) => pipeline(target, transform) };
+        const { storage, ...work } = workspace.requireFor(State, undefined);
+        return { ...BUILDER, storage, pipeline: (target) => pipeline(target, work) };
       },
     }),
     provide(Nature, {
@@ -46,5 +48,8 @@ export default defineFragment({
         detect: (project) => project.has("index.html"),
       }),
     }),
+    ...TEMPLATES.map((template) =>
+      provide(ProjectTemplate, { level: "workspace", create: () => template }),
+    ),
   ],
 });

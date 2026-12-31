@@ -7,7 +7,7 @@ import { detectFormat, newEsmTransform } from "@statewalker/webrun-modules";
 import { ID, type Transformed, type TransformOptions } from "./api.js";
 
 /** A specifier as the built modules reach it. */
-export function rewriter(cdn: string | false) {
+export function rewriter(cdn: string | false, versions: Record<string, string> = {}) {
   return (spec: string): string => {
     if (spec.startsWith("./") || spec.startsWith("../") || spec.startsWith("/"))
       return /\.(tsx?|mts|jsx|mjs)$/.test(spec)
@@ -15,7 +15,12 @@ export function rewriter(cdn: string | false) {
         : spec;
     if (/^[a-z][a-z0-9+.-]*:/i.test(spec) && !spec.startsWith("npm:")) return spec; // a URL, data:, node:
     if (cdn === false) return spec;
-    return `${cdn}${spec.replace(/^npm:/, "")}`;
+    const bare = spec.replace(/^npm:/, "");
+    // `react-dom/client` is `react-dom@^19.0.0/client`
+    const name = /^(@[^/]+\/)?[^/@]+(?=\/|$)/.exec(bare)?.[0];
+    const version =
+      name !== undefined && Object.hasOwn(versions, name) ? versions[name] : undefined;
+    return `${cdn}${name && version ? `${name}@${version}${bare.slice(name.length)}` : bare}`;
   };
 }
 
@@ -41,13 +46,13 @@ function problemOf(path: string, e: unknown): Problem {
 export async function transformModule(
   path: string,
   source: string,
-  { production, cdn }: TransformOptions,
+  { production, cdn, versions }: TransformOptions,
 ): Promise<Transformed> {
   try {
     const format = detectFormat(path, source);
     const { code } = await newEsmTransform(production).transform(
       { path, source, format: format === "cjs" ? "esm" : format },
-      rewriter(cdn),
+      rewriter(cdn, versions),
     );
     return { code };
   } catch (e) {

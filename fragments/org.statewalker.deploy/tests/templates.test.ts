@@ -3,6 +3,7 @@
 
 import { testHost } from "@statewalker/core.host.node/testing";
 import { ListProblems, NewProject, type Problem } from "@statewalker/fragment.build/api";
+import { ID as MODULES } from "@statewalker/fragment.build-modules/api";
 import { ID as NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api";
 import { askPage } from "@statewalker/fragment.preview/pages";
 import { NOTES_TEMPLATE, ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
@@ -65,6 +66,36 @@ inWorkerd("the report: a page with its data beside it", async () => {
     expect(await page(project, "data/readings.csv")).toMatch(/^day,indoor,outdoor\n/);
   }
 });
+
+inWorkerd(
+  "the app: its page and its styles, what is behind it, and nothing of that in the page",
+  async () => {
+    const { both, asking, page } = await made(`${MODULES}/app`);
+    for (const project of both) {
+      expect(await page(project, "index.html")).toContain("<title>mine</title>");
+      expect(await page(project, "src/app.js")).toContain("https://esm.sh/react@^19.0.0");
+      const css = await page(project, "src/styles.css");
+      for (const rule of [".bg-primary", ".sm\\:py-16", ".hover\\:bg-muted", "light-dark("])
+        expect(css).toContain(rule);
+      for (const path of ["server/api.js", "AGENTS.md"])
+        await expect(page(project, path)).rejects.toThrow();
+      const ask = async (path: string, method?: string, body?: unknown) => {
+        const answer = await asking(project, "server/api.ts")(`api/${path}`, method, body);
+        return [answer.status, await answer.json()];
+      };
+      const tea = { id: 1, text: "tea", done: false };
+      expect(await ask("tasks")).toEqual([200, []]);
+      expect(await ask("tasks", "POST", { text: " tea " })).toEqual([200, tea]);
+      expect(await ask("tasks/1", "PUT", { done: true })).toEqual([200, { ...tea, done: true }]);
+      expect(await ask("tasks")).toEqual([200, [{ ...tea, done: true }]]);
+      expect((await ask("tasks", "POST", { text: "" }))[0]).toBe(400);
+      expect((await ask("tasks/9", "DELETE"))[0]).toBe(404);
+      expect((await ask("others"))[0]).toBe(404);
+      expect((await ask("tasks/1", "DELETE"))[0]).toBe(200);
+      expect(await ask("tasks")).toEqual([200, []]);
+    }
+  },
+);
 
 inWorkerd("the small API: each route, on data of its own", async () => {
   const { both, asking } = await made(`${SCRIPTS}/api`);

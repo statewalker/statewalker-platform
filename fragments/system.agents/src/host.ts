@@ -204,7 +204,10 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
         b as { tool: string; kind: string; args: Record<string, unknown> },
       );
     case "beforeTools":
-      return grantOf(workspace).turn?.beforeTools?.();
+      // the turn that calls the tools, whichever of the member's began last
+      return (
+        registry().turns.get(sessionKey(workspace, String(b))) ?? grantOf(workspace).turn
+      )?.beforeTools?.();
     case "instructions": {
       const { turn } = grantOf(workspace);
       // the session's own: they may be about it alone (the page a chat is in)
@@ -295,7 +298,10 @@ export const remoteHost: EmbeddingHost = {
     ])) as HostGateAnswer | undefined;
   },
   async beforeTools(turn, env) {
-    await callRuntime(env, runtimeOfWorkspace(turn.workspace), "beforeTools", [turn.workspace]);
+    await callRuntime(env, runtimeOfWorkspace(turn.workspace), "beforeTools", [
+      turn.workspace,
+      turn.session,
+    ]);
   },
   async instructions(session, env) {
     return (await callRuntime(env, runtimeOfWorkspace(session.workspace), "instructions", [

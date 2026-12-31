@@ -7,7 +7,7 @@
 
 import { changed, defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import { EventSchema } from "@statewalker/fragment.assistant/api";
+import { EventSchema, type RunChanges } from "@statewalker/fragment.assistant/api";
 import {
   type ChatSession,
   type ChatsApi,
@@ -149,6 +149,18 @@ const methods = {
     save(ctx, user, next);
     ctx.emit(changed(ChatsChanged, { user, id }));
     return next;
+  },
+  /** What a turn changed was undone, or made again: its event says so. */
+  turned: (ctx, user: string, id: string, mark: string, changes: RunChanges): boolean => {
+    found(ctx, user, id);
+    const events = eventsOf(ctx).get(`${user}/${id}`);
+    if (!events.some((e) => e.changes?.mark === mark)) return false;
+    eventsOf(ctx).put(
+      `${user}/${id}`,
+      events.map((e) => (e.changes?.mark === mark ? { ...e, changes } : e)),
+    );
+    ctx.emit(changed(ChatsChanged, { user, id }));
+    return true;
   },
 } satisfies ServerOf<ChatsApi, typeof state>; // the gateway's methods, each with its context (and `get`)
 

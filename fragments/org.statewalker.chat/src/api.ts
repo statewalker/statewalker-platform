@@ -9,7 +9,11 @@
 // from the id written once.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
-import { EventSchema, type SessionEvent } from "@statewalker/fragment.assistant/api";
+import {
+  EventSchema,
+  type RunChanges,
+  type SessionEvent,
+} from "@statewalker/fragment.assistant/api";
 
 export type { SessionEvent };
 
@@ -236,6 +240,26 @@ export const KeepAnswer = command("keep-answer", {
     "no-project": s.object({}, { description: "There is no project you may write to" }),
   },
 });
+const Changed = (description: string) => s.optional(s.array(s.string(), { description }));
+/** Puts back the files that a turn of a session changed, and no others; undone already, makes the
+ * changes again. With a file changed since that is in neither `over` nor `leave` nothing is done,
+ * and `since` names it. */
+export const UndoTurn = command("undo-turn", {
+  title: "Undo What an Answer Changed",
+  input: {
+    id: Id,
+    mark: s.string({ description: "The turn's changes: the `mark` of its last event's `changes`" }),
+    over: Changed("Files changed since, to put back all the same: their URIs"),
+    leave: Changed("Files changed since, to leave as they are: their URIs"),
+  },
+  output: s.object({
+    since: Changed("The files changed since, by their URIs: nothing was done"),
+  }),
+  errors: {
+    "not-found": NotFound,
+    "no-changes": s.object({}, { description: "This answer has nothing to undo any more" }),
+  },
+});
 /** Renames a session. */
 export const RenameSession = command("rename", {
   title: "Rename Chat",
@@ -349,6 +373,8 @@ export interface ChatsApi {
     title: string,
     now: number,
   ): Promise<ChatSession>;
+  /** The turn whose changes had `mark` has `changes` now; whether a session of theirs had it. */
+  turned(user: string, id: string, mark: string, changes: RunChanges): Promise<boolean>;
 }
 export const Chats = adapter<ChatsApi>("chats");
 
