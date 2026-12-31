@@ -68,6 +68,8 @@ test("its contributions are data; the runtime half has no version", () => {
     "command",
     "adapter",
     "viewType",
+    // its page of the help
+    "adapter",
   ]);
 });
 

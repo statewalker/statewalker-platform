@@ -8,7 +8,9 @@ import {
   adapterToken,
   provide,
   type Rendition,
+  type Resource,
   ResourceView,
+  shownPath,
   type View,
   viewType,
 } from "@statewalker/core.sdk";
@@ -24,12 +26,21 @@ import {
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
-import { CODE_EDITOR, ID as FILES, FileContent, OpenResource, Text } from "./api.js";
+import {
+  CODE_EDITOR,
+  DOWNLOAD_BUTTON,
+  ID as FILES,
+  FileContent,
+  OpenResource,
+  Text,
+} from "./api.js";
 import { baseMayMove, newBase } from "./baseline.js";
 
 const TEXT_EDITOR = `${FILES}/text-editor`;
 const TextEditor = adapterToken<View<ViewRef>>(TEXT_EDITOR);
 const TextOf = adapterToken<View<Rendition & { body: string }>>(`${FILES}/text`);
+/** Instead of the text editor, for a file that is no text: that nothing shows it, and Download. */
+const NO_VIEWER = `${FILES}/no-viewer`;
 /** A read-only viewer of what a view URI gives (statewalker-root#705). */
 export const RENDITION_VIEWER = `${FILES}/rendition-viewer`;
 
@@ -51,6 +62,25 @@ const shown = (r: Rendition) =>
     : r.body instanceof Uint8Array
       ? `${r.mime}, ${r.body.length} bytes`
       : JSON.stringify(r.body, null, 2);
+
+/** How much of a file tells whether it is text. */
+const SNIFFED = 8000;
+
+/** Whether a file is no text: a zero byte near its start, as git tells. */
+async function isBinary(resource: Resource): Promise<boolean> {
+  const { files, path } = resource.require(FileContent);
+  let read = 0;
+  try {
+    for await (const chunk of files.read(path, { length: SNIFFED })) {
+      if (chunk.includes(0)) return true;
+      read += chunk.length;
+      if (read >= SNIFFED) break;
+    }
+  } catch {
+    // a file that can't be read: its editor says why
+  }
+  return false;
+}
 
 export const views = () => [
   provide(TextOf, {
@@ -105,7 +135,43 @@ export const views = () => [
     title: "Text Editor",
     view: Editor,
     priority: -10,
-    create: (resource) => ({ open: async () => editorRef(TEXT_EDITOR, resource.uri) }),
+    create: (resource) => ({
+      open: async () =>
+        editorRef((await isBinary(resource)) ? NO_VIEWER : TEXT_EDITOR, resource.uri),
+    }),
+  }),
+  viewType({
+    type: NO_VIEWER,
+    data: ["title", "message", "hint", "labels"],
+    async load(object, ctx) {
+      const { path, uri } = ctx.workspace.resource(object.params.uri);
+      const name = path.split("/").pop() ?? path;
+      const dot = name.lastIndexOf(".");
+      object.data.title = shownPath(uri);
+      object.data.message =
+        dot > 0
+          ? await ctx.t("noViewer.kind", "Nothing here can show {kind} files", {
+              kind: name.slice(dot),
+            })
+          : await ctx.t("noViewer.file", "Nothing here can show this file");
+      object.data.hint = await ctx.t(
+        "noViewer.hint",
+        "It is not text. Download it to open it with a program of your computer.",
+      );
+      object.data.labels = { download: await ctx.t("noViewer.download", "Download") };
+    },
+    components: (object) => [
+      column("root", ["head", "message", "hint", "download"]),
+      ...editorHead(bind("/title")),
+      text("message", bind("/message"), "h4"),
+      text("hint", bind("/hint"), "caption"),
+      {
+        id: "download",
+        component: DOWNLOAD_BUTTON,
+        text: bind("/labels/download"),
+        uri: object.params.uri,
+      },
+    ],
   }),
   viewType({
     type: TEXT_EDITOR,

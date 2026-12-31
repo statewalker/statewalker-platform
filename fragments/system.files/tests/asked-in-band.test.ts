@@ -33,7 +33,7 @@ test("Delete asks in band, with no page open: accepted it deletes, declined it d
   await run(WriteFile, { uri: A, text: "a" });
   const { asks } = await call(Delete.id, { uri: A });
   expect(Object.values(asks ?? {})).toEqual([
-    { title: "Delete a.md?", message: `${A}\n\nThis cannot be undone.` },
+    { title: "Delete a.md?", message: `/notes/a.md\n\nThis cannot be undone.` },
   ]);
   expect((await call(Delete.id, { uri: A }, { accepted: false })).result).toEqual({
     cancelled: true,

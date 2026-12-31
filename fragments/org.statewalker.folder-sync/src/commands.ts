@@ -39,7 +39,8 @@ export const whose = (scope: Pick<Ctx, "runtime" | "caller">) =>
 
 /** Whether a version may be replaced: a person's own act is their answer; a tool's call is asked
  * about, by the agents' policy where there is one (`AllowedCalls`), else here, in its client.
- * Undefined when there is nobody to ask. */
+ * Undefined when there is nobody to ask. Without that policy, a client that takes no questions and
+ * uses the person's own token can't be told from the person. */
 async function agreed(ctx: Ctx, args: ArgsOf<typeof ResolveConflict>) {
   const { registry } = ctx.workspace;
   if (registry.has(AllowedCalls.id))

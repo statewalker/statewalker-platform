@@ -40,7 +40,7 @@
   "session.noFiles": "Aucun fichier de ce nom",
   "session.placeholderFiles": "Posez une question, @ désigne un fichier",
   "session.failed": "Échec",
-  "session.placeholderPage": "Posez une question sur cette page",
+  "session.placeholderPage": "Posez une question sur ce fichier",
   "settings.under-pages.title": "Interroger une page sous son texte",
   "settings.under-pages.description": "Affiche sous l’éditeur d’un fichier une discussion à son sujet, propre à chaque lecteur",
   "error.no-page": "Indiquez le fichier de la page dans `about`",
@@ -53,5 +53,10 @@
   "session.noDocuments": "Elle ne contient aucun document que vous pouvez lire.",
   "session.notRead": "la recherche ne l’a pas lu",
   "error.no-collection": "La collection de ce chat est illisible : {collection}. Choisissez-en une autre, ou tous les documents",
-  "error.too-many": "Trop de documents sont écartés un par un : modifiez plutôt la collection"
+  "error.too-many": "Trop de documents sont écartés un par un : modifiez plutôt la collection",
+  "session.about": "À propos de {name}",
+  "session.note": "Enregistrer comme note",
+  "session.noted": "Enregistré comme note",
+  "menus.system.explorer/context.org.statewalker.chat/ask-about": "Poser une question sur ce fichier",
+  "error.not-a-file": "Indiquez un fichier"
 }

@@ -246,5 +246,6 @@
   "page.tools.rename": "Renommer le symbole…",
   "page.tools.format": "Mettre le document en forme",
   "page.tools.breakpoint": "Point d’arrêt",
-  "page.tools.position": "Li {line}, Col {column}"
+  "page.tools.position": "Li {line}, Col {column}",
+  "page.notices.times": "{count} fois"
 }
