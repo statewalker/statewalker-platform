@@ -77,8 +77,30 @@ import { incomingOf, place, writeAll } from "./uploads.js";
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
 
-/** Copy's and Cut's entries, per workspace (in memory: a runtime put to sleep forgets them). */
-const clipboards = new WeakMap<Workspace, { uris: string[]; cut: boolean }>();
+type Clipboard = { uris: string[]; cut: boolean };
+
+/** Copy's and Cut's entries, each member's own, per workspace (in memory: a runtime put to sleep
+ * forgets them). */
+const clipboards = new WeakMap<Workspace, Map<string, Clipboard>>();
+
+/** The caller's name; none for the runtime itself. */
+const userOf = (ctx: Ctx) =>
+  ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+
+const clipboardOf = (ctx: Ctx) => clipboards.get(ctx.workspace)?.get(userOf(ctx) ?? "");
+
+function keep(ctx: Ctx, clipboard: Clipboard | undefined) {
+  const all = clipboards.get(ctx.workspace) ?? new Map<string, Clipboard>();
+  clipboards.set(ctx.workspace, all);
+  if (clipboard) all.set(userOf(ctx) ?? "", clipboard);
+  else all.delete(userOf(ctx) ?? "");
+}
+
+/** Tells the caller alone, or everyone for the runtime itself. */
+const tell = (ctx: Ctx, message: string) => {
+  const user = userOf(ctx);
+  ctx.get(Workbench).notify("info", message, user ? { user } : {});
+};
 
 /** Whoever shows files to the caller, if anything does (the explorer). */
 const selectionOf = (ctx: Ctx) => ctx.workspace.getFor(FileSelection, ctx.caller);
@@ -609,9 +631,9 @@ export const operations = () => [
     Copy,
     refusing(Copy, async (ctx, { uri, uris }) => {
       const picked = await targetsOf(ctx, uri, uris);
-      clipboards.set(ctx.workspace, { uris: picked, cut: false });
+      keep(ctx, { uris: picked, cut: false });
       const what = await describe(ctx, picked);
-      ctx.get(Workbench).notify("info", await ctx.t("copied", "Copied {what}", { what }));
+      tell(ctx, await ctx.t("copied", "Copied {what}", { what }));
       return { clipboard: picked };
     }),
   ),
@@ -620,9 +642,9 @@ export const operations = () => [
     Cut,
     refusing(Cut, async (ctx, { uri, uris }) => {
       const picked = await targetsOf(ctx, uri, uris);
-      clipboards.set(ctx.workspace, { uris: picked, cut: true });
+      keep(ctx, { uris: picked, cut: true });
       const what = await describe(ctx, picked);
-      ctx.get(Workbench).notify("info", await ctx.t("cut", "Cut {what}", { what }));
+      tell(ctx, await ctx.t("cut", "Cut {what}", { what }));
       return { clipboard: picked };
     }),
   ),
@@ -630,16 +652,14 @@ export const operations = () => [
   command(
     Paste,
     refusing(Paste, async (ctx, { uri, onClash }) => {
-      const { workspace } = ctx;
-      const clipboard = clipboards.get(workspace);
+      const clipboard = clipboardOf(ctx);
       if (!clipboard) return fail(Paste, "nothing-to-paste", {});
       const folder = await folderOf(ctx, uri);
       const pasted = await transfer(ctx, clipboard.uris, folder, clipboard.cut, onClash);
       if (clipboard.cut) {
         // those that did not move can be pasted again
         const left = pasted.failed?.map((f) => f.uri) ?? [];
-        if (left.length) clipboards.set(workspace, { uris: left, cut: true });
-        else clipboards.delete(workspace);
+        keep(ctx, left.length ? { uris: left, cut: true } : undefined);
       }
       return pasted;
     }),
@@ -695,9 +715,7 @@ export const operations = () => [
     CopyPath,
     refusing(CopyPath, async (ctx, { uri }) => {
       const target = await targetOf(ctx, uri);
-      const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
-      const path = await ctx.t("path", "Path: {uri}", { uri: target });
-      ctx.get(Workbench).notify("info", path, user ? { user } : {});
+      tell(ctx, await ctx.t("path", "Path: {uri}", { uri: target }));
       return { uri: target };
     }),
   ),
