@@ -208,7 +208,11 @@ export async function runTest(
   }
   try {
     const timeout = whole(config.timeout) || undefined;
-    return await resultOf(await answerOf(load(loader, bundle, platform), path, timeout), path, bundle);
+    return await resultOf(
+      await answerOf(load(loader, bundle, platform), path, timeout),
+      path,
+      bundle,
+    );
   } catch (e) {
     return failed(path, [{ message: text((e as Error)?.message ?? e), path }]);
   }

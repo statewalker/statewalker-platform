@@ -23,10 +23,11 @@ Turns a project that holds a fragment's sources into a commit that a running app
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.build/project-template` | workspace | any |  |
+| `org.statewalker.build/project-template` | workspace | any |  |
 | `system.fragments/start` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.build-fragment/state` | workspace | any |  |
-| `org.statewalker.typescript/package-types` | workspace | any |  |
+| `org.statewalker.typescript/module-types` | workspace | any |  |
 | `org.statewalker.build/builder` | workspace | any |  |
 
 **Default path rules**
@@ -139,6 +140,6 @@ In the application, both commands are in the Run menu.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.fragments`](../system.fragments), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.typescript`](../org.statewalker.typescript), [`system.files`](../system.files), [`system.fragments`](../system.fragments), [`system.workbench`](../system.workbench).
 - Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->
