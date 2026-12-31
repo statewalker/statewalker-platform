@@ -34,6 +34,7 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.folder-sync/store` | workspace | any |  |
+| `system.files/deletes` | workspace | any |  |
 | `system.files/file-marks` | workspace | any |  |
 | `system.files/file-progress` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
@@ -85,6 +86,7 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
   fragment takes it all away and keeps the pairs for when it comes back.
 - **The engine alone**: `openSync({ a, b, state })` from `./engine` keeps any two `FilesApi` the same,
   with what it knows kept in a third one. It needs nothing of the platform.
+- Deleting a file in a synchronized folder deletes its copy too: the question before a delete names the copies (`FileDeletes` of system.files), of those that the person may see.
 
 ## Requires
 

@@ -17,7 +17,8 @@ export const TEXTS = {
   "sharer.starting": "Reaching the relay…",
   "sharer.on": "Sharing",
   "sharer.tab": "Sharing stops when this view or tab closes.",
-  "sharer.no-relay": "You can share once a relay is set.",
+  "sharer.no-relay":
+    "Sharing needs a relay: a small server through which two browsers find each other. The help (F1) says more.",
   "sharer.set-relay": "Set a relay",
   // the Services
   "services.title": "Services",
@@ -117,6 +118,7 @@ export const TEXTS = {
   "guest.no-link": "Open an invite link to join someone's services.",
   "guest.link": "Invite link",
   "guest.join": "Join",
+  "guest.needs-link": "Paste the invite link you were sent.",
   "guest.joining": "Joining…",
   "guest.invited": "{name} invited you to see their services",
   "guest.returning": "You joined {name}'s services before",

@@ -15,6 +15,7 @@ const FRAGMENTS = join(ROOT, "fragments");
 /** What a build or a run leaves in an application's folder (its .gitignore), from its root. */
 const GENERATED = new Set([
   "data",
+  "shipped",
   "workerd",
   "cloudflare",
   "web/build",

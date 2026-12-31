@@ -1,6 +1,7 @@
 {
   "error.busy": "Il est déjà en cours de création",
   "error.no-model": "Aucun modèle n'est choisi : le propriétaire le fait dans les réglages",
+  "error.not-failed": "Ce rapport n’est pas parmi ceux qui ont échoué",
   "error.no-recipe": "Pas de recette {recipe}",
   "error.not-a-report": "{report} n'est pas un rapport",
   "error.not-found": "Pas de collection {collection}, ou elle ne peut pas être lue",
@@ -45,6 +46,9 @@
   "view.none": "Pas encore de rapports",
   "view.outdated": "ses documents ont changé",
   "view.stop": "Arrêter",
+  "view.failed": "N’a pas pu être créé : {error}",
+  "view.retry": "Réessayer",
+  "view.remove": "Retirer",
   "view.unknown": "sa collection ne peut pas être lue",
   "views.reports": "Rapports"
 }

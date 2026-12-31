@@ -7,7 +7,8 @@
     "properties": {
       "employee": { "type": "string", "title": "Employee", "minLength": 1 },
       "currency": { "type": "string", "title": "Currency", "enum": ["EUR", "USD"] },
-      "urgent": { "type": "boolean", "title": "Urgent" }
+      "urgent": { "type": "boolean", "title": "Urgent" },
+      "approver": { "type": "string", "title": "Approver" }
     },
     "required": ["employee"]
   }

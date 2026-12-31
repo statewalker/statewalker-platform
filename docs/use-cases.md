@@ -59,11 +59,12 @@ Fragments: `system.workbench`, `system.l10n`.
 #### S3. Put my files in order (Alice)
 
 1. Bring three files from her computer: a letter, a table and a photo.
-2. Make a folder "Permits", move two of them into it, rename one.
-3. Make a mistake: delete the wrong file. Learn, before or after, whether it can come back.
-4. Take one file back to her computer.
+2. Make a folder "Permits", move two of them into it, rename one. Try a name that is taken.
+3. Bring all three again into "Permits", where two have the same names: replace one, keep both of the other. One of the three is too large or cannot be read.
+4. Make a mistake: delete the wrong file. Learn, before or after, whether it can come back.
+5. Take one file back to her computer.
 
-**Done when** `system.files/list` shows the folder with its two files, nothing is lost without a warning, and the downloaded file equals the one she brought.
+**Done when** `system.files/list` shows the folder with its two files, no file was replaced without her choice, a file that failed to arrive is named and the one it would replace is whole, and the downloaded file equals the one she brought.
 Fragments: `system.files`, `system.explorer`, `org.statewalker.image`.
 
 ### Documents
@@ -108,8 +109,9 @@ Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.sta
 2. Open the slides and say what the third one is about.
 3. Keep a web page and a pasted text as documents beside them.
 4. Find the text of a scanned page or of a photo of a letter.
+5. Open a file that nothing here can show: a `.zip`, a drawing in `.dwg`.
 
-**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read.
+**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them.
 Fragments: `org.statewalker.pdf`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
 
 #### D5. Notes and what is left to do (Alice)
@@ -141,10 +143,13 @@ Fragments: `org.statewalker.search`.
 2. See whether every document of it was read, and why not if not.
 3. Ask a question whose answer is in the offer, and open the source of the answer.
 4. Ask something the documents do not say.
-5. Make a report from the collection.
+5. Keep the answer to 3 as a note, with its sources.
+6. Make a report from the collection.
+7. Turn on the summaries of the project, having seen what they will cost, and see what each document is about.
 
-**Done when** the answer names its source, the source opens at its words, and the answer to 4 is "not in these documents".
-Fragments: `org.statewalker.collections`, `org.statewalker.chat`, `org.statewalker.assistant`, `system.agents`, `org.statewalker.reports`.
+**Done when** the answer names its source, the source opens at its words, from the kept note too, and the answer to 4 is "not in these documents". The overview names a
+document by what it is about, and only those Dan may read.
+Fragments: `org.statewalker.collections`, `org.statewalker.chat`, `org.statewalker.assistant`, `system.agents`, `org.statewalker.reports`, `org.statewalker.notes`, `org.statewalker.summaries`.
 
 #### F3. A wiki of what we know (Dan)
 
@@ -160,10 +165,11 @@ Fragments: `org.statewalker.wiki`, `org.statewalker.sites`, `org.statewalker.bui
 1. Choose a model and give its key.
 2. Ask for a change of the offer in plain words.
 3. See what the assistant wants to do before it does it. Refuse once, then agree.
-4. See what changed, and take it back.
-5. Give the assistant a tool of an outside server.
+4. Ask for a change of three files. Agree to all of them in this conversation, without a question for each, and see that another conversation asks again.
+5. See what changed, and take it back.
+6. Give the assistant a tool of an outside server.
 
-**Done when** nothing changed before she agreed, and the file is as before after 4. Without a model, the application says what is missing and where to set it.
+**Done when** nothing changed before she agreed, and the files are as before after 5. Without a model, the application says what is missing and where to set it.
 Fragments: `system.agents`, `org.statewalker.assistant`, `org.statewalker.chat`, `org.statewalker.mcp-servers`, `org.statewalker.git`.
 
 ### Make
@@ -341,7 +347,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.markdown`](../fragments/org.statewalker.markdown) | S1, D2, D3 |
 | [`org.statewalker.matrix`](../fragments/org.statewalker.matrix) | K4 |
 | [`org.statewalker.mcp-servers`](../fragments/org.statewalker.mcp-servers) | F4 |
-| [`org.statewalker.notes`](../fragments/org.statewalker.notes) | D3, D5 |
+| [`org.statewalker.notes`](../fragments/org.statewalker.notes) | D3, D5, F2 |
 | [`org.statewalker.notes-export`](../fragments/org.statewalker.notes-export) | D5 |
 | [`org.statewalker.ocr`](../fragments/org.statewalker.ocr) | D4 |
 | [`org.statewalker.office`](../fragments/org.statewalker.office) | D1, D2, D4 |
@@ -353,6 +359,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.scripts`](../fragments/org.statewalker.scripts) | M4 |
 | [`org.statewalker.search`](../fragments/org.statewalker.search) | F1 |
 | [`org.statewalker.sites`](../fragments/org.statewalker.sites) | F3 |
+| [`org.statewalker.summaries`](../fragments/org.statewalker.summaries) | F2 |
 | [`org.statewalker.todos`](../fragments/org.statewalker.todos) | D5 |
 | [`org.statewalker.typescript`](../fragments/org.statewalker.typescript) | M1 |
 | [`org.statewalker.web-pages`](../fragments/org.statewalker.web-pages) | D4 |

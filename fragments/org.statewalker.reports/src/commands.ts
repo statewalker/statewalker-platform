@@ -4,6 +4,7 @@ import { type Ctx, command, fail, isFail, type JobInfo, Jobs, Views } from "@sta
 import { ListDocuments } from "@statewalker/fragment.collections/api";
 import { Model } from "@statewalker/system.agents/api";
 import {
+  ForgetReport,
   ID,
   ListRecipes,
   ListReports,
@@ -13,6 +14,7 @@ import {
   RemakeReport,
   type Report,
   ReportJobs,
+  RetryReport,
   reportsView,
   ShowReports,
 } from "./api.js";
@@ -20,18 +22,32 @@ import { documentsFor, documentsOf, freeFor, nothingSeen, rightsOf, tableOf } fr
 import { allRecipes, allReports, findRecipe, pageFor, reportAt, titleOf } from "./reports.js";
 import { sayIn } from "./texts.js";
 
-/** The reports being made, as the caller sees the jobs. */
-async function making(ctx: Ctx): Promise<JobInfo[]> {
+/** The jobs that make reports, as the caller sees them. */
+async function jobsOf(ctx: Ctx): Promise<JobInfo[]> {
   const { workspace: ws, caller } = ctx;
   if (!ws.registry.has(Jobs.id)) return [];
   const all = await ws.require(Jobs).list(caller ? { caller } : {});
-  return all.filter((j) => j.fragment === ID && j.ended === undefined);
+  return all.filter((j) => j.fragment === ID);
 }
+/** Those under way. */
+const making = async (ctx: Ctx) => (await jobsOf(ctx)).filter((j) => j.ended === undefined);
+
+/** The caller's that failed, with what each was asked; not one asked for again since. */
+async function failedOf(ctx: Ctx, all: JobInfo[]) {
+  const failed = all.filter((j) => j.status === "errored" && j.starter === whose(ctx));
+  if (!failed.length) return [];
+  const asked = await ctx.get(ReportJobs).asked();
+  return failed.flatMap((job) => {
+    const params = asked[job.id];
+    return params ? [{ job, params }] : [];
+  });
+}
+const whose = (ctx: Ctx) => (ctx.caller ? (ctx.runtime.principal().user ?? "") : "");
 
 /** Starts a report as the caller's job. */
 async function start(
   ctx: Ctx,
-  token: typeof MakeReport | typeof RemakeReport,
+  token: typeof MakeReport | typeof RemakeReport | typeof RetryReport,
   asked: Omit<MakeParams, "uri"> & { uri?: string },
 ): Promise<{ job: string; uri: string }> {
   const { collection } = asked;
@@ -83,8 +99,31 @@ export const commands = () => [
     return start(ctx, RemakeReport, { collection, recipe, ...(about && { about }), uri });
   }),
 
+  command(RetryReport, async (ctx, { job }) => {
+    const failed = (await failedOf(ctx, await jobsOf(ctx))).find((f) => f.job.id === job);
+    if (!failed) return fail(RetryReport, "not-failed", {});
+    const { collection, recipe, about, uri } = failed.params;
+    const started = await start(ctx, RetryReport, {
+      collection,
+      recipe,
+      ...(about && { about }),
+      uri,
+    });
+    await ctx.get(ReportJobs).forget([job]);
+    return started;
+  }),
+  command(ForgetReport, async (ctx, { job }) => {
+    const failed = (await failedOf(ctx, await jobsOf(ctx))).some((f) => f.job.id === job);
+    if (!failed) return fail(ForgetReport, "not-failed", {});
+    await ctx.get(ReportJobs).forget([job]);
+    return { job };
+  }),
+
   command(ListReports, async (ctx, { collection }) => {
-    const [found, jobs] = await Promise.all([allReports(ctx, collection), making(ctx)]);
+    const [found, all] = await Promise.all([allReports(ctx, collection), jobsOf(ctx)]);
+    const failed = (await failedOf(ctx, all)).filter(
+      ({ params }) => !collection || params.collection === collection,
+    );
     // each collection's documents as they are now, looked up once for all its reports
     const seen = nothingSeen();
     const now = new Map(
@@ -103,14 +142,21 @@ export const commands = () => [
     );
     return {
       reports,
-      making: jobs.map((j) => ({ job: j.id, title: j.title, uri: j.resources?.[0] ?? "" })),
+      failed: failed.map(({ job }) => ({
+        job: job.id,
+        title: job.title,
+        error: job.error ?? "",
+      })),
+      making: all
+        .filter((j) => j.ended === undefined)
+        .map((j) => ({ job: j.id, title: j.title, uri: j.resources?.[0] ?? "" })),
     };
   }),
 
   command(
     ShowReports,
     async (ctx) => {
-      const user = ctx.caller ? (ctx.runtime.principal().user ?? "") : "";
+      const user = whose(ctx);
       return {
         surfaceId: await ctx
           .get(Views)

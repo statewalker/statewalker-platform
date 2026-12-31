@@ -40,6 +40,7 @@
   "storages.s3.pathStyle.label": "Adresses en chemin (MinIO, RustFS)",
   "storages.s3.accessKeyId.label": "ID de clé d'accès",
   "storages.s3.secretAccessKey.label": "Clé d'accès secrète",
+  "error.no-s3": "Ce serveur ne connecte aucun stockage S3",
   "help.bucket.title": "Connecter un bucket S3",
   "help.bucket.text": "Fichier › Monter un stockage… demande le bucket, son adresse et ses clés, et dit ce qui ne va pas quand il ne répond pas.\n\nQuand cette application tourne dans votre navigateur, le bucket doit aussi autoriser l’adresse de la page. C’est sa règle **CORS**. Dans les réglages du bucket, collez cette règle et mettez l’adresse de cette page à la place de `https://files.example.com` :\n\n```json\n[\n  {\n    \"AllowedOrigins\": [\"https://files.example.com\"],\n    \"AllowedMethods\": [\"GET\", \"PUT\", \"POST\", \"DELETE\", \"HEAD\"],\n    \"AllowedHeaders\": [\"*\"],\n    \"ExposeHeaders\": [\"ETag\", \"Content-Length\", \"Content-Range\", \"Last-Modified\"]\n  }\n]\n```\n\nDonnez les clés d’un compte qui ne peut utiliser que ce bucket.",
   "help.bucket.keywords": "cors, aws, minio, r2, cloud, stockage, erreur réseau, pas de réponse"

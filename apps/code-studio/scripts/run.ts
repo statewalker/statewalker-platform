@@ -553,6 +553,7 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
   await page.getByRole("button", { name: "Set", exact: true }).click();
   const vault = page.getByRole("dialog");
   await vault.getByLabel("Vault password").fill("correct horse");
+  await vault.getByLabel("The same password again").fill("correct horse");
   await vault.getByRole("button", { name: "Create" }).click();
   await page.getByLabel("Remove: API_KEY").waitFor();
   // a data source of two kinds: the key of the service goes to the same vault
@@ -700,7 +701,8 @@ async function dashboard(page: Page) {
     .locator(".dv-tab")
     .filter({ hasText: /sales\/index\.md/ })
     .last()
-    .waitFor({ timeout: 90_000 });
+    // opens after the first build, which takes over a minute in a tab of a busy machine
+    .waitFor({ timeout: 240_000 });
   await run("org.statewalker.deploy/deploy", { project: "sales" });
   const uri = "resource://notes/sales";
   const { text } = await run("system.files/read", { uri: `${uri}/index.md` });

@@ -95,7 +95,7 @@ export class WorkbenchState implements WorkbenchApi {
   /** Which editors each page shows. */
   readonly #tabs: OpenTabs;
   active: string | null = null;
-  #onActive = new Set<(surfaceId: string) => void>();
+  #onActive = new Set<(surfaceId: string, user?: string) => void>();
 
   constructor(workspace: Workspace) {
     this.#workspace = workspace;
@@ -271,7 +271,11 @@ export class WorkbenchState implements WorkbenchApi {
   }
 
   focus(surfaceId: string, on?: FocusedPage): void {
-    const focused = { id: surfaceId, n: ++this.#focuses };
+    this.#focus({ id: surfaceId }, on);
+  }
+
+  #focus(view: { id: string; ran?: true }, on?: FocusedPage): void {
+    const focused = { ...view, n: ++this.#focuses };
     if (on) this.#focused.set(on.user, { ...focused, ...(on.page ? { page: on.page } : {}) });
     else this.focused = focused;
     this.#show(on?.user);
@@ -328,19 +332,24 @@ export class WorkbenchState implements WorkbenchApi {
   focusOutput(output: unknown, { user, page }: { user: string | undefined; page: unknown }): void {
     const surfaceId = (output as { surfaceId?: unknown } | null | undefined)?.surfaceId;
     if (typeof surfaceId === "string" && user && typeof page === "string" && page)
-      this.focus(surfaceId, { user, page });
+      this.#focus({ id: surfaceId, ran: true }, { user, page });
   }
 
-  onActive(listener: (surfaceId: string) => void): () => void {
+  onActive(listener: (surfaceId: string, user?: string) => void): () => void {
     this.#onActive.add(listener);
     return () => this.#onActive.delete(listener);
   }
 
-  /** A page shows `surfaceId` in front (a tab clicked, a view focused). */
-  activate(surfaceId: string): void {
-    if (surfaceId === this.active) return;
+  /** What each member's pages last brought to the front. */
+  #fronts = new Map<string, string>();
+
+  /** A page of `user`'s shows `surfaceId` in front (a tab clicked, a view focused). It tells so by
+   * the workbench object and by the member's own view: it is one time. */
+  activate(surfaceId: string, user?: string): void {
+    if (surfaceId === this.#fronts.get(user ?? "")) return;
+    this.#fronts.set(user ?? "", surfaceId);
     this.active = surfaceId;
-    for (const listener of this.#onActive) listener(surfaceId);
+    for (const listener of this.#onActive) listener(surfaceId, user);
   }
 
   #projects = new Map<string, string>();

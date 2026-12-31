@@ -20,6 +20,7 @@ import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as REPORTS, ShowReports } from "@statewalker/fragment.reports/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
+import { ID as SUMMARIES } from "@statewalker/fragment.summaries/api";
 import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
@@ -55,6 +56,8 @@ export const researchApp: Application = {
     BUILD,
     SEARCH,
     COLLECTIONS,
+    // what each document, folder and collection is about, where an owner turns it on
+    SUMMARIES,
     AGENTS,
     ASSISTANT,
     CHAT,

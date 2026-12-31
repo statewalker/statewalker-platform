@@ -99,6 +99,7 @@ export function activate(renderer: ClientRenderer): void {
         },
         {
           label: labelOf(uri),
+          readOnly: context.reading,
           baseline: baselineOf(context, uri),
           extensions: [breakpointGutter(uri), ...server.extensions],
           outline: (o) => context.outline?.(o),

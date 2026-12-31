@@ -13,10 +13,13 @@ export const TEXTS = {
   "action.facts": "Add the Facts Left Out",
   "new.title": "Write a site",
   "new.message":
-    "The assistant writes its pages from the files you choose, and links each statement to its source.",
+    "The assistant writes its pages from the files you choose, and links each statement to its source. It is a new folder of {place}, and reads files of {place}.",
+  "new.wrong.name": "Give the site a name that a folder can have: not empty, with no / \\ or :.",
+  "new.wrong.files":
+    "No file that can be read is there. Write paths in {place}, such as documents/**, or a file's name.",
   "new.name": "Name",
   "new.default": "{folder} site",
-  "new.sources": "Files to read (paths and masks, separated by commas; ! leaves files out)",
+  "new.sources": "Files to read: folders, files or masks, separated by commas (! leaves some out)",
   "new.next": "Propose the contents",
   "ready.title": "Write its pages now?",
   "ready.message":
@@ -171,9 +174,10 @@ export const TEXTS = {
   "contents.when.mark": "When these files change, its pages are only marked.",
   "contents.when.to.mark": "Only Mark Them",
   "contents.when.to.rewrite": "Write Them Again",
-  "new.where": "In which project?",
-  "new.project": "Project",
-  "new.where.message": "The site is a folder of it, and is written from its files.",
+  "new.where": "Where are its files?",
+  "new.project": "Project or storage",
+  "new.where.message":
+    "Choose the project or storage that holds the documents. The site is a new folder there.",
   // the notifications
   "notice.written": "{site} is up to date with its files. Pages written: {count}",
   "notice.left":

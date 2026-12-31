@@ -387,7 +387,10 @@ export function ChatSession(view: ComponentProps) {
   const stopped = model.stopped === true;
   const unsent = (model.unsent ?? []) as Unsent[];
   // nobody would answer here (yet): why, and whether the settings change it
-  const silent = model.silent as { why: string; settings: boolean } | null | undefined;
+  const silent = model.silent as
+    | { why: string; settings: boolean; set?: string }
+    | null
+    | undefined;
   // what is typed and not sent; and, for a view drawn again, what waited to be: it is not sent by
   // itself then, as another page of its member may start from it too
   const [draft, keepDraft] = useViewState(surfaceId, DRAFT, "");
@@ -669,7 +672,7 @@ export function ChatSession(view: ComponentProps) {
               variant="outline"
               onClick={() => runOn(client, surfaceId, "choose", {})}
             >
-              {labels.choose}
+              {silent.set ?? labels.choose}
             </Button>
           ) : null}
         </div>

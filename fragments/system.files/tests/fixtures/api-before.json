@@ -148,6 +148,7 @@
     "kind": "command",
     "id": "system.files/copy",
     "title": "Copy",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -191,6 +192,7 @@
     "kind": "command",
     "id": "system.files/copy-path",
     "title": "Copy Path",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -462,6 +464,13 @@
               "items": {
                 "type": "string"
               }
+            },
+            "failed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Those that could not be deleted; the others are"
             }
           },
           "required": ["deleted"]
@@ -1958,6 +1967,7 @@
     "kind": "command",
     "id": "system.files/open-file",
     "title": "Open File…",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -2080,6 +2090,7 @@
     "kind": "command",
     "id": "system.files/open",
     "title": "Open",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -2201,6 +2212,7 @@
     "kind": "command",
     "id": "system.files/open-with",
     "title": "Open With…",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {

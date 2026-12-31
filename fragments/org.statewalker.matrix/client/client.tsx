@@ -78,6 +78,23 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
 
   const retry = () => runOn(client, surfaceId, "refresh", {});
   if (m.frame === undefined) return null;
+  const settings = (
+    <Button size="sm" variant="outline" onClick={() => runOn(client, surfaceId, "settings", {})}>
+      {t("settings", "Open the settings")}
+    </Button>
+  );
+  if (!m.client)
+    return (
+      <div className="flex max-w-prose flex-col items-start gap-3 p-3 text-sm">
+        <p>
+          {t(
+            "unset",
+            "Matrix is an open network for chats between people. To chat here, give the address of a Matrix client's page, and of your server, in the settings.",
+          )}
+        </p>
+        {settings}
+      </div>
+    );
   return (
     <div className="flex h-full flex-col gap-2 p-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -89,6 +106,7 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
         <Button size="sm" variant="outline" onClick={retry}>
           {t("retry", "Retry")}
         </Button>
+        {m.frame && state !== "down" ? null : settings}
         {m.frame && state === "up" ? (
           <Button size="sm" variant="ghost" asChild>
             <a href={m.frame} target="_blank" rel="noreferrer">
@@ -100,32 +118,41 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
       {!m.frame ? (
         <Alert variant="destructive">
           <AlertDescription>
-            {t("badclient", "The client setting is not an http(s) address: {client}", {
-              client: m.client ?? "",
-            })}
+            {t(
+              "badclient",
+              "The address of the client in the settings is not a web address: {client}",
+              { client: m.client ?? "" },
+            )}
           </AlertDescription>
         </Alert>
       ) : state === "down" ? (
         <Alert variant="destructive" data-matrix="down">
           <AlertDescription>
-            {t("down", "No Matrix homeserver answers at {homeserver}.", { homeserver: hs })}{" "}
-            {t("start", "Start it with {command} in cellb.dev's apps/matrix, then press Retry.", {
-              command: m.command ?? "pnpm matrix node",
-            })}
+            {t("down", "No Matrix server answers at {homeserver}.", { homeserver: hs })}{" "}
+            {/^https?:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(hs)
+              ? // a developer's own
+                t(
+                  "start",
+                  "Start it with {command} in cellb.dev's apps/matrix, then press Retry.",
+                  {
+                    command: m.command ?? "pnpm matrix node",
+                  },
+                )
+              : t(
+                  "check",
+                  "Check its address in the settings, or ask whoever runs it whether it is on. Then press Retry.",
+                )}
           </AlertDescription>
         </Alert>
       ) : state === "checking" ? (
         <p className="text-muted-foreground text-sm">
-          {t("checking", "Looking for the Matrix homeserver…")}
+          {t("checking", "Looking for the Matrix server…")}
         </p>
       ) : (
         <>
           {!hs ? (
             <p className="text-muted-foreground text-sm">
-              {t(
-                "nohomeserver",
-                "No homeserver set: the client uses its own origin (the browser installation; keep its host tab open).",
-              )}
+              {t("nohomeserver", "No server is set: the client uses its own.")}
             </p>
           ) : null}
           <iframe

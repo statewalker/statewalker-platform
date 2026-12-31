@@ -103,8 +103,9 @@ test("an edit rebuilds that notebook alone; a cell that does not compile is its 
   const app = await project();
   await app.ok(app.alice, Build, { project: "nb" });
   const kit = await mtime(app, `${NB}/build/sub/kit.html`);
-  await app.write(app.alice, `${NB}/hello.md`, "# Hello again\n");
-  await until(async () => (await text(app, `${NB}/build/hello.html`)).includes("Hello again"));
+  // the same title: another one is in the menu of every page
+  await app.write(app.alice, `${NB}/hello.md`, "# Hello\n\nAnother text.\n");
+  await until(async () => (await text(app, `${NB}/build/hello.html`)).includes("Another text."));
   expect(await mtime(app, `${NB}/build/sub/kit.html`)).toBe(kit);
 
   await app.write(app.alice, `${NB}/hello.md`, "# Broken\n\n```js\nconst = ;\n```\n");

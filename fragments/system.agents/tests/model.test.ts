@@ -123,7 +123,7 @@ test("a step goes to the owner's model with her key: its text and tool calls com
   const { run, model } = await setup();
   expect(await model().ready()).toBe(false);
   await expect(model().step({ messages: [{ role: "user", text: "hello" }] })).rejects.toThrow(
-    /not chosen a model provider/,
+    /No model provider is chosen/,
   );
   await chooseModel(run);
   // a model, but no key yet

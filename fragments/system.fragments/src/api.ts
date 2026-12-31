@@ -410,4 +410,11 @@ export interface FragmentBuildsApi {
     by: string,
   ): Promise<{ id: string; version: string; commit: string }>;
 }
+/** How a person starts a fragment of their own here: the command that makes one, given by whoever
+ * builds fragments in this application. The Fragments view offers it. */
+export interface FragmentStartApi {
+  command: string;
+}
+export const FragmentStart = adapter<FragmentStartApi>("start");
+
 export const FragmentBuilds = adapter<FragmentBuildsApi>("builds");

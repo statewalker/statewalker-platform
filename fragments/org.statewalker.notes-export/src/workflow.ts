@@ -23,7 +23,7 @@ export class ExportFlow extends WorkflowEntrypoint<ExportJobParams> {
     const { notes, batch, delayMs, version } = event.payload;
     const texts = event.payload.texts ?? {
       batch: "Notes {from} to {to} of {total}",
-      done: "Exported {count} notes",
+      done: "Notes exported: {count}",
     };
     const total = notes.length;
     const exported: Note[] = [];

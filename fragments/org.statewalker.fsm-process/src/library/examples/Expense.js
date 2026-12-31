@@ -14,7 +14,11 @@ function Collect(ctx) {
   ctx.form("details");
 }
 function Review(ctx) {
-  ctx.form("ok");
+  const { title, amount, approver } = ctx.variables.expense ?? {};
+  ctx.form("ok", {
+    ...title ? { message: `Approve "${title}", ${amount}?` } : {},
+    ...approver ? { to: { kind: "person", id: approver } } : {}
+  });
 }
 
 // process:triggers/expense.ts

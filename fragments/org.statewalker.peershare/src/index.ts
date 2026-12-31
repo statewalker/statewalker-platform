@@ -12,13 +12,16 @@ import {
   adapter,
   defineFragment,
   forward,
+  provide,
   setting,
   settingsGroup,
   Views,
 } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, Sharers } from "./api.js";
 import { commands } from "./commands.js";
+import { peershareHelp } from "./help.js";
 import { views } from "./views.js";
 
 export default defineFragment({
@@ -43,12 +46,14 @@ export default defineFragment({
     adapter(Sharers, forward("sharer", "setName", "add", "edit", "remove", "toggle", "setDefault")),
     ...views,
     ...commands,
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => peershareHelp }) }),
     settingsGroup({ id: "peershare", title: "PeerShare", icon: "share-2", order: 40 }),
     setting({
       key: "relay",
       group: "peershare",
       title: "Relay",
-      description: "The relay every peer reaches the mesh through: its multiaddrs, comma separated",
+      description:
+        "The address of the relay through which browsers find each other, such as /dns4/relay.example.com/tcp/443/wss/p2p/12D3Koo…; several, separated by commas. Whoever runs your servers can give you one",
       type: "string",
     }),
     setting({

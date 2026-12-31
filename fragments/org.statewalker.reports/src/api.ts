@@ -44,6 +44,14 @@ export type Report = Infer<typeof ReportSchema>;
 
 const MakingSchema = s.object({ job: s.string(), title: s.string(), uri: s.string() });
 
+const FailedSchema = s.object({
+  job: s.string(),
+  title: s.string(),
+  error: s.string({ description: "Why it was not made" }),
+});
+const FailedJob = s.string({ description: "The job, of the `failed` ones in list" });
+const NotFailed = s.object({}, { description: "This report is not among those that failed" });
+
 const Collection = s.string({ description: "The collection: its file's URI" });
 const NotFound = s.object(
   { collection: s.string() },
@@ -56,6 +64,15 @@ const NotForAll = s.object(
   { page: s.string() },
   { description: "Not everyone who can read {page} may read the documents: see the path rules" },
 );
+/** Why making one does not begin. */
+const notStarted = {
+  "not-found": NotFound,
+  "no-recipe": s.object({ recipe: s.string() }, { description: "No recipe {recipe}" }),
+  "no-model": NoModel,
+  nothing: Nothing,
+  "not-for-all": NotForAll,
+  busy: Busy,
+};
 const Started = s.object({
   job: s.string({ description: "The job that makes it" }),
   uri: s.string({ description: "The page it will be" }),
@@ -96,12 +113,7 @@ export const MakeReport = command("make", {
   },
   output: Started,
   errors: {
-    "not-found": NotFound,
-    "no-recipe": s.object({ recipe: s.string() }, { description: "No recipe {recipe}" }),
-    "no-model": NoModel,
-    nothing: Nothing,
-    "not-for-all": NotForAll,
-    busy: Busy,
+    ...notStarted,
   },
 });
 
@@ -119,12 +131,7 @@ export const RemakeReport = command("again", {
   output: Started,
   errors: {
     "not-a-report": s.object({ report: s.string() }, { description: "{report} is no report" }),
-    "not-found": NotFound,
-    "no-recipe": s.object({ recipe: s.string() }, { description: "No recipe {recipe}" }),
-    "no-model": NoModel,
-    nothing: Nothing,
-    "not-for-all": NotForAll,
-    busy: Busy,
+    ...notStarted,
   },
 });
 
@@ -139,7 +146,28 @@ export const ListReports = command("list", {
   access: "read",
   expose: ["agent", "mcp"],
   input: { collection: s.optional(s.string({ description: "Only those of this collection" })) },
-  output: s.object({ reports: s.array(ReportSchema), making: s.array(MakingSchema) }),
+  output: s.object({
+    reports: s.array(ReportSchema),
+    making: s.array(MakingSchema),
+    failed: s.array(FailedSchema, {
+      description: "The caller's that could not be made, until tried again or removed",
+    }),
+  }),
+});
+
+/** Makes a report that failed again, as it was asked for. */
+export const RetryReport = command("retry", {
+  title: "Try a Failed Report Again",
+  input: { job: FailedJob },
+  output: Started,
+  errors: { "not-failed": NotFailed, ...notStarted },
+});
+/** Takes a report that failed off the list. */
+export const ForgetReport = command("forget", {
+  title: "Remove a Failed Report",
+  input: { job: FailedJob },
+  output: s.object({ job: s.string() }),
+  errors: { "not-failed": NotFailed },
 });
 
 /** Opens the Reports view. */
@@ -168,5 +196,9 @@ export interface MakeParams {
 /** The jobs, started by the fragment's server part. */
 export interface ReportJobsApi {
   start(title: string, params: MakeParams): Promise<string>;
+  /** What each job was asked, by its id: those made since are not kept. */
+  asked(): Promise<Record<string, MakeParams>>;
+  /** Keeps no more what these jobs were asked. */
+  forget(jobs: string[]): Promise<void>;
 }
 export const ReportJobs = adapter<ReportJobsApi>("jobs");

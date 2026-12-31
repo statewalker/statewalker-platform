@@ -9,6 +9,7 @@ import { CancelJob } from "@statewalker/system.jobs/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ForgetReport,
   ListRecipes,
   ListReports,
   MakeReport,
@@ -16,6 +17,7 @@ import {
   type Recipe,
   RemakeReport,
   type Report,
+  RetryReport,
 } from "../src/api.js";
 
 /** Runs a command as the page's member; held from the page's start. */
@@ -29,6 +31,7 @@ const MAKING_MS = 3000;
 interface Listed {
   reports: Report[];
   making: { job: string; title: string; uri: string }[];
+  failed?: { job: string; title: string; error: string }[];
 }
 
 const SELECT =
@@ -167,7 +170,7 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
         )}
         <h2 className="border-t pt-3 font-medium text-sm">{labels.all}</h2>
         {!listed && !failed && <p className="text-sm text-muted-foreground">{labels.loading}</p>}
-        {listed && !listed.reports.length && !making && (
+        {listed && !listed.reports.length && !making && !listed.failed?.length && (
           <p className="text-sm text-muted-foreground">{labels.none}</p>
         )}
         <ul className="flex flex-col">
@@ -185,6 +188,41 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
               >
                 {labels.stop}
               </Button>
+            </li>
+          ))}
+          {listed?.failed?.map(({ job, title, error }) => (
+            <li key={job} className="flex items-center justify-between gap-2 px-2 py-1">
+              <span className="min-w-0">
+                <span className="block truncate text-sm">{title}</span>
+                <span className="block break-words text-destructive text-xs">
+                  {(labels.failed ?? "").replace("{error}", () => error)}
+                </span>
+              </span>
+              {model.reader !== true && (
+                <span className="flex shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`${labels.retry}: ${title}`}
+                    disabled={busy}
+                    onClick={() => void start(RetryReport, { job })}
+                  >
+                    {labels.retry}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    title={labels.remove}
+                    aria-label={`${labels.remove}: ${title}`}
+                    disabled={busy}
+                    onClick={() => void start(ForgetReport, { job })}
+                  >
+                    <Icon name="x" plain />
+                  </Button>
+                </span>
+              )}
             </li>
           ))}
           {listed?.reports.map(({ uri, title, collection: of, state }) => (

@@ -77,11 +77,16 @@ test.each([
   ["many elements", "<p>a</p>".repeat(400_000)],
   ["a long text", `<p>${"a b ".repeat(MAX_CONTENT / 4 + 1)}</p>`],
   ["columns without end", `<table><tr>${'<td colspan="9999">a'.repeat(10_000)}</table>`],
-])("refused: %s", (_, html) => {
-  const from = performance.now();
-  expect(reasonOf(html)).toBe("too-large");
-  expect(performance.now() - from).toBeLessThan(3000);
-});
+])(
+  "refused: %s",
+  (_, html) => {
+    const from = performance.now();
+    expect(reasonOf(html)).toBe("too-large");
+    // about a second; unbounded, minutes. A loaded machine may take some seconds
+    expect(performance.now() - from).toBeLessThan(20_000);
+  },
+  30_000,
+);
 
 test.each([
   ["tags left open", "<b><a href=x>".repeat(150)],

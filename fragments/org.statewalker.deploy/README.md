@@ -89,6 +89,8 @@ token allows.
 `org.statewalker.preview` for the pages: neither builders, editors nor git. A release comes there with a
 runtime's export, which takes the release in use of each deployment, and its data.
 
+- The Deployments view says who can open one: the members of the workspace, and nobody else.
+
 ## Requires
 
 - `@statewalker/system.files` (`ProjectFiles`, `StorageTypes`), `system.workbench` (the dialog) and

@@ -317,18 +317,21 @@ test("an instance with derived data checks its URIs; the runtime's safety net dr
 test("a shared view never shows a connection what its principal may not read", async () => {
   const { h, run, alice, carol } = await shared();
   expect((await run(alice, ShowExplorer.id, {})).status).toBe(200);
+  const { surfaceId: hers } = (await run(carol, ShowExplorer.id, {})).value;
   expect((await run(alice, OpenResource.id, { uri: PLAN })).status).toBe(200);
   const own = new Subscriber("tab", await h.connectWith(alice, RT));
   const tab = new Subscriber("tab", await h.connectWith(carol, RT));
   await own.until(() => own.model(`editor:${PLAN}`));
-  await tab.until(() => tab.model("explorer")?.rows?.length);
+  await tab.until(() => tab.model(hers)?.rows?.length);
+  // nor is another's explorer hers to see
+  expect(tab.surfaces()).not.toContain("explorer");
   const json = JSON.stringify(tab.surfaces().map((id) => [id, tab.model(id)]));
   expect(json).not.toContain("private");
   expect(tab.surfaces()).not.toContain(`editor:${PLAN}`);
   // an action naming a hidden URI is not run for her: it is refused, as a command is (404,
   // naming nothing), within the request (#365)
   const clicked = await Promise.race([
-    tab.act("explorer", "click", { uri: PLAN }),
+    tab.act(hers, "click", { uri: PLAN }),
     new Promise((r) => setTimeout(() => r("no answer"), 2000)),
   ]);
   expect(clicked).toEqual({ ok: false, error: "Not found" });
@@ -336,7 +339,7 @@ test("a shared view never shows a connection what its principal may not read", a
   const onHidden = await tab.act(`editor:${PLAN}`, "save", {});
   const onMissing = await tab.act("editor:resource://notes/docs/none.md", "save", {});
   expect(onHidden).toEqual(onMissing);
-  expect(JSON.stringify(tab.model("explorer"))).not.toContain("private");
+  expect(JSON.stringify(tab.model(hers))).not.toContain("private");
   h.sleep();
 });
 

@@ -137,6 +137,7 @@
   "page.settings.none": "Keine Einstellungen gefunden",
   "page.settings.overridden": "Auch im Arbeitsbereich gesetzt: dort gilt es",
   "page.settings.alsoUser": "Auch beim Benutzer gesetzt",
+  "page.settings.ownOnly": "Ihre eigenen Einstellungen",
   "page.settings.reset": "{title} zurücksetzen",
   "page.settings.resetIn": "Zurücksetzen ({scope})",
   "menus.view.system.workbench/set-language": "Anzeigesprache…",
@@ -145,6 +146,13 @@
   "language.cancel": "Abbrechen",
   "page.vault.usePasskey": "Passkey verwenden",
   "page.vault.remember": "Auf diesem Gerät mit einem Passkey merken",
+  "page.vault.createMessage": "Ihre Schlüssel und Passwörter anderer Dienste liegen versiegelt in Ihrem Profil. Wählen Sie das Passwort, das sie öffnet. Es bleibt in diesem Browser, und niemand kann es Ihnen wiedergeben: Bewahren Sie es gut auf.",
+  "page.vault.unlockMessage": "Die App braucht einen Schlüssel aus Ihrem Tresor.",
+  "page.vault.unlockFor": "„{by}“ braucht einen Schlüssel aus Ihrem Tresor.",
+  "page.vault.repeat": "Dasselbe Passwort noch einmal",
+  "page.vault.differ": "Die beiden Passwörter sind nicht gleich.",
+  "page.vault.wrong": "Das ist nicht das Passwort Ihres Tresors. Versuchen Sie es noch einmal.",
+  "page.vault.wrongPasskey": "Der Passkey hat Ihren Tresor nicht geöffnet. Geben Sie sein Passwort ein.",
   "page.browserData.used": "{size} belegt",
   "page.browserData.quota": "von etwa {size}, die dieser Browser erlaubt",
   "page.browserData.full": "Dieser Browser ist fast voll und kann diese Daten löschen. Löschen Sie Dateien, die Sie nicht mehr brauchen.",
@@ -251,5 +259,7 @@
   "page.tools.format": "Dokument formatieren",
   "page.tools.breakpoint": "Haltepunkt umschalten",
   "page.tools.position": "Zeile {line}, Spalte {column}",
-  "page.notices.times": "{count}-mal"
+  "page.notices.times": "{count}-mal",
+  "page.reading.refused": "Hier können Sie nur lesen. Bitten Sie den Eigentümer um das Recht zu ändern.",
+  "page.reading.file": "Sie können diese Datei lesen. Um sie zu ändern, bitten Sie den Eigentümer um das Bearbeitungsrecht."
 }

@@ -262,7 +262,7 @@ export const views = () => [
       async activate({ input, ctx }) {
         if (!input.id) return;
         const id = String(input.id);
-        stateOf(ctx).activate(id);
+        stateOf(ctx).activate(id, callerOf(ctx));
         await workOnFile(ctx, id);
       },
     },
@@ -294,7 +294,10 @@ export const views = () => [
       fill,
       /** Its member's page shows this view in front (`{ id }`). */
       async activate({ input, ctx }) {
-        if (input.id) await workOnFile(ctx, String(input.id));
+        if (!input.id) return;
+        const id = String(input.id);
+        stateOf(ctx).activate(id, callerOf(ctx));
+        await workOnFile(ctx, id);
       },
       // a notification's button, and a menu item of a member who only reads: its command, run as
       // whoever clicks it (the member)

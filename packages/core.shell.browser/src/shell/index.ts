@@ -19,6 +19,7 @@ export { unsavedEdits, useUnsaved } from "./unsaved.js";
 export { Embed, Slot, useInSlot } from "./view-slot.js";
 export { useInstanceState, useViewState } from "./view-states.js";
 export {
+  askOn,
   DRAG_TYPE,
   dragProps,
   type MenuItem,

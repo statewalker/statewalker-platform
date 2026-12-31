@@ -18,7 +18,8 @@ import {
 import type { FilesApi } from "@statewalker/webrun-files";
 import { ID } from "./api.js";
 import { namesOf } from "./grant.js";
-import { SCRIPTS_MODULE } from "./harness.js";
+import { HARNESS_MODULE, SCRIPTS_MODULE, WHERE } from "./harness.js";
+import type { Again } from "./trace.js";
 
 /** The version of each package chosen, by `<name>@<range asked>`. */
 export type Pins = Record<string, string>;
@@ -157,6 +158,50 @@ async function readScripts(
     codes[script] = await hashOf(JSON.stringify([its, Object.entries(pins).sort()]));
   }
   return { words, codes };
+}
+
+/** The loaded `code` (`located`) bundled again as CellB does on a server's process, where the code that
+ * imports it and it become one module: what tells the places of its stacks (`traced`). Undefined when
+ * it can't be. */
+export async function bundledAgain(code: string): Promise<Again | undefined> {
+  const { build } = await esbuild();
+  const texts: Record<string, string> = {
+    [HARNESS_MODULE]: `export const run = () => import("./${SCRIPTS_MODULE}");`,
+    [SCRIPTS_MODULE]: code,
+  };
+  const { outputFiles = [] } = await build({
+    entryPoints: [HARNESS_MODULE],
+    bundle: true,
+    write: false,
+    outfile: "out.js",
+    format: "esm",
+    platform: "neutral",
+    target: "es2022",
+    sourcemap: "external",
+    logLevel: "silent",
+    external: ["cloudflare:*", "node:*"],
+    plugins: [
+      {
+        name: "loaded",
+        setup(b) {
+          b.onResolve({ filter: /^(\.\/)?(harness|scripts)\.js$/ }, ({ path }) => ({
+            path: path.replace("./", ""),
+            namespace: "loaded",
+          }));
+          b.onLoad({ filter: /.*/, namespace: "loaded" }, ({ path }) => ({
+            contents: texts[path] ?? "",
+            loader: "js",
+          }));
+        },
+      },
+    ],
+  });
+  const text = (map: boolean) => outputFiles.find((f) => f.path.endsWith(".map") === map)?.text;
+  const lines = text(false)?.split("\n") ?? [];
+  const functions = lines.findIndex((l) => l.includes(`function ${WHERE}`)) + 2;
+  const end = lines.findIndex((l) => l.includes(`stack: ${WHERE}()`)) + 1;
+  const map = text(true);
+  return functions > 1 && end > functions && map ? { map, functions, end } : undefined;
 }
 
 export interface Bundled {

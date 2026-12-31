@@ -1,5 +1,5 @@
 // The Matrix view on the Node host: Show opens one view per runtime with the addresses of its
-// settings (by default the ones `pnpm matrix node` prints), and Retry (its `refresh` action) takes
+// settings (here the ones `pnpm matrix node` prints), and Retry (its `refresh` action) takes
 // a setting changed since and asks again.
 
 import { Subscriber } from "@statewalker/core.host/testing";
@@ -8,12 +8,14 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { ShowMatrix } from "../src/api.js";
+import { DEFAULT_CLIENT, DEFAULT_HOMESERVER, ID, ShowMatrix } from "../src/api.js";
 
 const matrix = await fragmentPackage(new URL("..", import.meta.url));
 
 test("the view frames the client pointed at the homeserver; Retry takes a changed setting", async () => {
   const app = await testApplication([l10n, workbench, matrix], { owner: "alice" });
+  await app.run(SetSetting, { key: `${ID}/client`, value: DEFAULT_CLIENT });
+  await app.run(SetSetting, { key: `${ID}/homeserver`, value: DEFAULT_HOMESERVER });
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await app.run(ShowMatrix);
   expect(surfaceId).toBe("matrix");
@@ -26,7 +28,7 @@ test("the view frames the client pointed at the homeserver; Retry takes a change
     "http://localhost:5173/__cellb/client.html?hs=http%3A%2F%2F127.0.0.1%3A8008",
   );
   expect(m.command).toBe("pnpm matrix node");
-  expect(m.labels.down).toBe("No Matrix homeserver answers at {homeserver}.");
+  expect(m.labels.down).toBe("No Matrix server answers at {homeserver}.");
   expect(m.checks).toBe(0);
 
   await app.run(SetSetting, { key: "org.statewalker.matrix/homeserver", value: "" });

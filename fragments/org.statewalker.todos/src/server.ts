@@ -46,6 +46,8 @@ const methods = {
     return done ? save(ctx, left, [text, ...to]) : save(ctx, [...to, text], left);
   },
   clear: (ctx): string[] => save(ctx, [], []),
+  restore: (ctx, items: string[], done: string[]): string[] =>
+    save(ctx, [...items, ...itemsOf(ctx)], [...doneOf(ctx), ...done]),
 } satisfies ServerOf<TodosApi, typeof state>; // checked against the gateway's interface in api.ts
 
 export const server = defineServer(methods, { state });

@@ -7,17 +7,27 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { AddNote, notesViewOf, ShowNotes } from "@statewalker/fragment.notes/api";
+import { ListFiles, Mount, ReadFile, Unmount, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
-import { EXPORTS_VIEW, ExportNotes, ListExports, ShowExports, VERSION } from "../src/api.js";
-import { notes, notesExport } from "./app.js";
+import {
+  EXPORTS_VIEW,
+  ExportNotes,
+  ListExports,
+  OpenExport,
+  ShowExports,
+  VERSION,
+} from "../src/api.js";
+import { files, notes, notesExport } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
 
 async function exportRuntime() {
-  const app = await testApplication([l10n, workbench, notes, notesExport], { owner: "alice" });
+  const app = await testApplication([l10n, workbench, files, notes, notesExport], {
+    owner: "alice",
+  });
   const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
   return { app, run };
 }
@@ -53,7 +63,7 @@ test("the notes view offers Export; the Exports view lists what it made", async 
 
   const { surfaceId: exportsView } = await run(ShowExports);
   expect(exportsView).toBe(EXPORTS_VIEW);
-  await tab.until(() => JSON.stringify(tab.model(exportsView) ?? {}).includes(VERSION));
+  await tab.until(() => JSON.stringify(tab.model(exportsView) ?? {}).includes("1 note, "));
 }, 60_000);
 
 test("a reader lists the exports but makes none", async () => {
@@ -64,4 +74,34 @@ test("a reader lists the exports but makes none", async () => {
   expect((await app.runAs("carol", ListExports)).exports).toHaveLength(1);
   await expect(app.runAs("carol", ExportNotes)).rejects.toThrow(/may not/);
   expect((await run(ListExports)).exports).toHaveLength(1);
+}, 60_000);
+
+test("an export opens as a file of the project, written once", async () => {
+  const { app, run } = await exportRuntime();
+  await run(AddNote, { text: "buy bread" });
+  await run(AddNote, { text: "call Ada" });
+  const { id } = await run(ExportNotes);
+  // nowhere to keep it: the view says so
+  for (const { uri } of (await run(ListFiles, {})).entries)
+    await run(Unmount, { name: uri.replace("resource://", ""), confirm: false });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(ShowExports);
+  await tab.until(() => tab.model(surfaceId)?.exports?.length);
+  await tab.act(surfaceId, "open", { id });
+  await tab.until(() => /no project/.test(tab.model(surfaceId).error));
+
+  await run(Mount, { name: "p", backend: "sqlite" });
+  await tab.act(surfaceId, "open", { id });
+  await tab.until(() => tab.model(surfaceId).error === "");
+  const { entries } = await run(ListFiles, { uri: "resource://p/Exports" });
+  expect(entries).toHaveLength(1);
+  const { uri } = entries[0];
+  expect((await run(ReadFile, { uri })).text).toMatch(
+    /^# Notes of \d{4}-\d\d-\d\d\n\nbuy bread\n\n---\n\ncall Ada\n$/,
+  );
+  // what was changed in it since stays
+  await run(WriteFile, { uri, text: "mine\n" });
+  expect(await run(OpenExport, { id })).toEqual({ uri });
+  expect((await run(ReadFile, { uri })).text).toBe("mine\n");
+  await expect(run(OpenExport, { id: "e9" })).rejects.toMatchObject({ code: "not-found" });
 }, 60_000);

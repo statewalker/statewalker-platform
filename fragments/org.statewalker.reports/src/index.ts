@@ -51,6 +51,8 @@ export default defineFragment({
     // a report is its caller's job
     adapter<ReportJobsApi, typeof server>(ReportJobs, (f) => ({
       start: (title, params) => f.server.start(title, params),
+      asked: () => f.server.asked(),
+      forget: (jobs) => f.server.forget(jobs),
     })),
     ...commands(),
     ...views(),

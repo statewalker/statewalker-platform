@@ -39,18 +39,24 @@ it("names this page with each command it runs, and with nothing else", () => {
 
 it("gives the keys to the view a command shows, once, unless the person went on elsewhere", async () => {
   const client = { run: vi.fn(async () => ({ ok: true })) } as unknown as ClientStub;
+  const asked = { focus: { id: "search", n: 1, page: PAGE, ran: true } };
   Object.assign(window, { matchMedia: () => ({ matches: false }) });
-  takesKeys(); // what was asked before
+  takesKeys(asked); // what was asked before
   runOn(client, "workbench", "run", { command: "x/show" });
-  expect(takesKeys()).toBe(true);
-  expect(takesKeys()).toBe(false);
+  expect(takesKeys(asked)).toBe(true);
+  expect(takesKeys(asked)).toBe(false);
   runOn(client, "workbench", "run", { command: "x/show" });
   await new Promise((done) => setTimeout(done));
   dispatchEvent(new Event("keydown"));
-  expect(takesKeys()).toBe(false);
+  expect(takesKeys(asked)).toBe(false);
   // an answer to a dialog goes on with its command; Cancel does not
   runOn(client, "workbench", "answer", { id: 1, choice: "cancel" });
-  expect(takesKeys()).toBe(false);
+  expect(takesKeys(asked)).toBe(false);
   runOn(client, "workbench", "answer", { id: 1, choice: "ok" });
-  expect(takesKeys()).toBe(true);
+  expect(takesKeys(asked)).toBe(true);
+  // a file clicked just before the command comes first: the keys wait for the
+  // command's own view
+  runOn(client, "workbench", "run", { command: "x/show" });
+  expect(takesKeys({ focus: { id: "editor:resource://w/a.md", n: 2, page: PAGE } })).toBe(false);
+  expect(takesKeys(asked)).toBe(true);
 });

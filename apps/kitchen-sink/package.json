@@ -66,6 +66,7 @@
     "@statewalker/fragment.scripts": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.sites": "workspace:^",
+    "@statewalker/fragment.summaries": "workspace:^",
     "@statewalker/fragment.todos": "workspace:^",
     "@statewalker/fragment.typescript": "workspace:^",
     "@statewalker/fragment.web-pages": "workspace:^",

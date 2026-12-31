@@ -4545,6 +4545,11 @@ export class RuntimeCell {
 
     // The vault: the profile keeps it sealed; a page seals and unseals (page-files.ts),
     // and a secret unsealed for this runtime stays in its memory.
+    /** Whose secret `key` is ("<fragment id>/…"), as the person knows it. */
+    const ownerOf = (key: string) => {
+      const title = this.#catalog.fragments.get(key.slice(0, key.indexOf("/")))?.title;
+      return title ? { by: title } : {};
+    };
     const secret = (key: string) => {
       let value = this.#secrets.get(key);
       if (!value) {
@@ -4552,7 +4557,12 @@ export class RuntimeCell {
           const header = (await profile().call("vaultHeader", [])) as VaultHeader | undefined;
           const sealed = (await profile().call("vaultGet", [key])) as Sealed | undefined;
           if (!header || !sealed) throw new Error(`No secret "${key}" in the vault`);
-          const answer = await this.#pageFiles.vault({ op: "unseal", header, sealed });
+          const answer = await this.#pageFiles.vault({
+            op: "unseal",
+            header,
+            sealed,
+            ...ownerOf(key),
+          });
           return (answer as { value: unknown }).value;
         })();
         this.#secrets.set(key, value);
@@ -4577,10 +4587,12 @@ export class RuntimeCell {
         const header = ((await profile().call("vaultHeader", [])) ?? undefined) as
           | VaultHeader
           | undefined;
-        const answer = (await this.#pageFiles.vault({ op: "seal", header, value })) as Extract<
-          VaultAnswer,
-          { sealed: Sealed }
-        >;
+        const answer = (await this.#pageFiles.vault({
+          op: "seal",
+          header,
+          value,
+          ...ownerOf(key),
+        })) as Extract<VaultAnswer, { sealed: Sealed }>;
         if (answer.header) await profile().call("vaultCreate", [answer.header]);
         await profile().call("vaultPut", [key, answer.sealed]);
         this.#secrets.set(key, Promise.resolve(value));
@@ -4602,6 +4614,16 @@ export class RuntimeCell {
       ofMember: (user) => {
         const subject = this.#subject(user, this.#teamsOf(user));
         return this.#accessOf(subject) ?? this.#levelOnly(subject);
+      },
+      who: ({ caller }) => {
+        if (!caller) return undefined;
+        try {
+          const { user, level } = this.principal(caller);
+          return { user, level };
+        } catch (e) {
+          if (e instanceof AuthError) return undefined;
+          throw e;
+        }
       },
       assert: (uri, need, { caller }) => {
         if (caller) this.#check(this.#callerAccess(caller), uri, need);

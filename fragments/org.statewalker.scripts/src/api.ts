@@ -272,9 +272,38 @@ export const ListScripts = command("list", {
   errors: { "not-found": notFound },
 });
 
+/** Why a script does not start. */
+const notStarted = {
+  "not-found": notFound,
+  "not-built": s.object(
+    { project: s.string() },
+    { description: 'The scripts of "{project}" are not built yet: see Problems' },
+  ),
+  "not-used": s.object(
+    { project: s.string() },
+    { description: 'No version of the scripts of "{project}" is in use yet: put one in use' },
+  ),
+  "no-script": s.object(
+    { file: s.string() },
+    { description: 'No script "{file}": a script is a file with a default export' },
+  ),
+  off: s.object(
+    {},
+    {
+      description:
+        "Scripts are off on this server, because here they could read its files and its environment. Its operator turns them on",
+    },
+  ),
+  none: s.object({}, { description: "Scripts do not run on this host: it loads no Worker" }),
+  locked: s.object(
+    { names: s.string(), reason: s.string() },
+    { description: "The script needs a secret, {names}, and does not get it: {reason}" },
+  ),
+};
+
 /** Runs a script with `input`, and waits for its end: as its files are now, so their build is waited
- * for first, or the version put in use by hand. While they do not build, the last version that did
- * runs, and the answer says so (`outdated`). */
+ * for first (30 seconds at most), or the version put in use by hand. While they do not build, the last
+ * version that did runs, and the answer says so (`outdated`). */
 export const RunScript = command("run", {
   title: "Scripts: Run",
   description:
@@ -293,49 +322,31 @@ export const RunScript = command("run", {
     outdated: s.optional(
       s.boolean({
         description:
-          "true: the files as they are now do not build (see the problems of the project's build), and the last version that did was run",
+          "true: the files as they are now do not build (see the problems of the project's build) or their build is not done, and the last version that did was run",
       }),
     ),
   }),
-  errors: {
-    "not-found": notFound,
-    "not-built": s.object(
-      { project: s.string() },
-      { description: 'The scripts of "{project}" are not built yet: see Problems' },
-    ),
-    "not-used": s.object(
-      { project: s.string() },
-      { description: 'No version of the scripts of "{project}" is in use yet: put one in use' },
-    ),
-    "no-script": s.object(
-      { file: s.string() },
-      { description: 'No script "{file}": a script is a file with a default export' },
-    ),
-    off: s.object(
-      {},
-      {
-        description:
-          "Scripts are off on this server, because here they could read its files and its environment. Its operator turns them on",
-      },
-    ),
-    none: s.object({}, { description: "Scripts do not run on this host: it loads no Worker" }),
-    locked: s.object(
-      { names: s.string(), reason: s.string() },
-      { description: "The script needs a secret, {names}, and does not get it: {reason}" },
-    ),
-  },
+  errors: notStarted,
 });
 
-/** Runs the script in front of the caller, with no input, and shows it. */
+/** Runs the script in front of the caller, else the one their Scripts view shows, with no input: built
+ * first when its files changed, and shown there. */
 export const RunFile = command("run-file", {
   title: "Run Script",
   access: "write",
-  input: { uri: s.optional(s.string({ description: "The file; by default the one in front" })) },
+  input: {
+    uri: s.optional(
+      s.string({
+        description: "The file; by default the one in front, else the one the Scripts view shows",
+      }),
+    ),
+  },
   output: s.object({ surfaceId: s.string() }),
   errors: {
-    "no-script": s.object(
-      { file: s.string() },
-      { description: 'No script "{file}": a script is a file with a default export' },
+    ...notStarted,
+    "no-file": s.object(
+      {},
+      { description: "Open a script to run it, or choose one in the Scripts view" },
     ),
   },
 });

@@ -1,7 +1,7 @@
 // What an index holds of a file, as pure functions: its sections and their pieces, as the build
 // fragment's chain read and cut them, each piece without what its section's title already says.
 
-import type { DocumentPiece } from "@statewalker/fragment.build/api";
+import type { DocumentPiece, SummaryRow } from "@statewalker/fragment.build/api";
 import type { SectionPlace } from "@statewalker/system.files/api";
 
 /** A section of a file, as an index keeps it: its texts are in the index only. */
@@ -11,6 +11,9 @@ export interface IndexedSection extends SectionPlace {
 }
 /** A piece as an index takes it: `<section's number>.<part>`, and the text it is found by. */
 export type IndexedBlock = [id: string, content: string];
+
+/** The key of a file's summary among its sections: no section has it, a slug holds no "~". */
+export const SUMMARY = "~summary";
 
 /** The longest text answered of a section. */
 const TEXT_MAX = 8000;
@@ -83,8 +86,11 @@ export function textsOf(pieces: readonly DocumentPiece[]): DocumentPiece[] {
   });
 }
 
-/** What an index takes of a file's pieces. */
-export function indexed(pieces: readonly DocumentPiece[]): {
+/** What an index takes of a file's pieces, and of its summary where it has one. */
+export function indexed(
+  pieces: readonly DocumentPiece[],
+  summary?: SummaryRow,
+): {
   sections: IndexedSection[];
   blocks: IndexedBlock[];
 } {
@@ -93,6 +99,11 @@ export function indexed(pieces: readonly DocumentPiece[]): {
   for (const { section, part, title, place, text } of textsOf(pieces)) {
     if (sections.at(-1)?.key !== section) sections.push({ key: section, title, ...place });
     blocks.push([`${sections.length - 1}.${part}`, `${title}\n${text}`]);
+  }
+  // the last, so that the numbers of the others do not depend on it
+  if (summary) {
+    sections.push({ key: SUMMARY, title: "" });
+    blocks.push([`${sections.length - 1}.0`, [summary.text, ...summary.topics].join("\n")]);
   }
   return { sections, blocks };
 }

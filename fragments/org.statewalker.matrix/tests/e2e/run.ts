@@ -122,7 +122,7 @@ try {
   await stopped(matrix.child);
   await page.getByRole("button", { name: "Retry" }).click();
   await page
-    .getByText("No Matrix homeserver answers at http://127.0.0.1:8008.", { exact: false })
+    .getByText("No Matrix server answers at http://127.0.0.1:8008.", { exact: false })
     .waitFor({ timeout: 30_000 });
   await page.getByText("Start it with pnpm matrix node", { exact: false }).waitFor();
   console.log("   the view says so, and names pnpm matrix node");

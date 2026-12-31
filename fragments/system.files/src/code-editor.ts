@@ -367,6 +367,8 @@ const REST = 120;
 export interface CodeEditorOptions {
   /** What is edited, told to a screen reader (`labelOf` a file's URI). */
   label?: string;
+  /** Nobody types in it (the page's `context.reading`): it has no Save, nor what changes the text. */
+  readOnly?: boolean | undefined;
   extensions?: readonly Extension[];
   /** The file's base version (`baselineOf`): the lines that differ from it are marked. */
   baseline?: Baseline;
@@ -454,7 +456,7 @@ export function createCodeEditor(
       // these open a panel of the editor's, which takes the focus
       if (command !== openSearchPanel && command !== gotoLine) view.focus();
     };
-    options.tools([
+    const changing: EditorTool[] = [
       ...(callbacks.onSave
         ? [
             {
@@ -488,6 +490,9 @@ export function createCodeEditor(
         enabled: redoes,
         run: act(redo),
       },
+    ];
+    options.tools([
+      ...(options.readOnly ? [] : changing),
       {
         id: "find",
         label: ["tools.find", "Find…"],
@@ -521,7 +526,7 @@ export function createCodeEditor(
         menuOnly: true,
         run: act(unfoldAll),
       },
-      ...(options.more ?? []),
+      ...(options.readOnly ? [] : (options.more ?? [])),
       ...(options.acts ?? []).map((tool) => ({ ...tool, run: () => tool.run(view) })),
       ...status,
     ]);
@@ -539,6 +544,7 @@ export function createCodeEditor(
       drawSelection(),
       dropCursor(),
       EditorState.allowMultipleSelections.of(true),
+      EditorState.readOnly.of(!!options.readOnly),
       indentOnInput(),
       bracketMatching(),
       PAIRED.has(language.id) ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : [],
@@ -552,7 +558,7 @@ export function createCodeEditor(
           key: "Mod-s",
           preventDefault: true,
           run: () => {
-            callbacks.onSave?.();
+            if (!options.readOnly) callbacks.onSave?.();
             return true;
           },
         },

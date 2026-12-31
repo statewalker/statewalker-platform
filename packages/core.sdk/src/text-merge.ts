@@ -108,10 +108,10 @@ function between(x: readonly string[], y: readonly string[]): TextEdit[] {
 }
 
 /** `base` with what `mine` and `theirs` each changed in it. Changes of the same place are both
- * kept, theirs first (once, when they are the same, or one goes on with what the other begins):
- * nothing either typed is dropped. */
+ * kept, theirs first (once, when both replaced the same words by the same): nothing either typed is
+ * dropped. */
 export function mergeTexts(base: string, mine: string, theirs: string): string {
-  if (mine === base || mine === theirs) return theirs;
+  if (mine === base) return theirs;
   if (theirs === base) return mine;
   const a = textEdits(base, theirs);
   const b = textEdits(base, mine);
@@ -160,9 +160,8 @@ function place(
   if (!mine.length) return after(theirs);
   if (!theirs.length) return after(mine);
   const [x, y] = [after(theirs), after(mine)];
-  if (x === y) return x;
-  if (from === to && x.startsWith(y)) return x;
-  if (from === to && y.startsWith(x)) return y;
+  // the same words replaced by the same; what both only added is two people's typing, kept twice
+  if (x === y && from !== to) return x;
   const typed = (edits: readonly TextEdit[]) => edits.map((e) => e.insert).join("");
   // both changed the same words: what each took away goes, what each wrote stays
   const pure = (edits: readonly TextEdit[]) => edits.every((e) => e.from === e.to);

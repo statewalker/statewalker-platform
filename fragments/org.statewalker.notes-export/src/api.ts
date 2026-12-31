@@ -89,6 +89,16 @@ export const ListExports = command("list", {
   input: {},
   output: s.object({ exports: s.array(ExportSchema) }),
 });
+/** Writes an export as a Markdown file of the first project, once, and opens it. */
+export const OpenExport = command("open", {
+  title: "Open Export",
+  input: { id: s.string({ description: "The export's id (from list)" }) },
+  output: s.object({ uri: s.string({ description: "The file" }) }),
+  errors: {
+    "not-found": s.object({ id: s.string() }, { description: 'No export "{id}"' }),
+    "no-project": s.object({}, { description: "There is no project to keep the file in" }),
+  },
+});
 /** Opens the Exports view. */
 export const ShowExports = command("show", {
   title: "Exports",
