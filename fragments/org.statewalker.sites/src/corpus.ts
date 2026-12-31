@@ -3,6 +3,7 @@
 // those of a site, or a site would cite itself, and those that fewer people may read than the site.
 
 import { Access, Projects, plainUri, uriPath, type Workspace } from "@statewalker/core.sdk";
+import { chosen } from "@statewalker/core.sdk/access";
 import {
   CONTENT,
   type ContentRow,
@@ -15,8 +16,8 @@ import {
 import { FileContent } from "@statewalker/system.files/api";
 import { ID } from "./api.js";
 import { CONTENTS, isContents } from "./contents.js";
-import { chosen } from "./masks.js";
 import type { Fact } from "./page.js";
+import { type Repository, repositoryOf } from "./repository.js";
 import { Finder, hashOf, plain } from "./words.js";
 
 /** The most files a site reads, and letters of them. */
@@ -158,6 +159,18 @@ function mayRead(ws: Workspace, site: Pick<SitePlace, "uri" | "project">, sites:
 const counted = new WeakMap<Workspace, Set<string>>();
 const SOON = 500;
 
+const code = new WeakMap<Corpus, Promise<Repository | undefined>>();
+/** The files as a repository of code; undefined: they are none. */
+export function codeOf(ws: Workspace, site: Pick<SitePlace, "project">, corpus: Corpus) {
+  const known =
+    code.get(corpus) ??
+    repositoryOf(corpus.passages, (path) =>
+      textAt(ws, `${site.project}/${path}`).catch(() => undefined),
+    );
+  code.set(corpus, known);
+  return known;
+}
+
 /** How many of the project's files each source takes, or leaves out of what the others take.
  * Undefined while the files are still read for the first time; `later` is called after that. */
 export async function countOf(
@@ -191,7 +204,11 @@ export async function countOf(
   const may = mayRead(ws, site, sites);
   const takes = sources.filter((s) => !s.startsWith("!"));
   const files = content.flatMap(({ path }) => (chosen(takes, path) && may(path) ? [path] : []));
-  return sources.map((s) => files.filter((path) => chosen([s.replace(/^!/, "")], path)).length);
+  return sources.map(
+    (s) =>
+      files.filter((path) => (s.startsWith("!") ? !chosen([...takes, s], path) : chosen([s], path)))
+        .length,
+  );
 }
 
 /** The files `sources` name in the site's project, brought up to date first. `site`: who may read

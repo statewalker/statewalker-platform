@@ -5,7 +5,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
-import { dialogsView, SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
+import { dialogsView, Notify, SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
 import { NOTIFIER, NotifyKind, NotifySeen, NotifyTo, start, Withdraw } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
@@ -38,6 +38,14 @@ test("a text to everyone shows on every page; one to a member on theirs alone", 
   });
   expect(alice.model(dialogsView("bob"))).toBeUndefined();
   expect(notes(alice, WORKBENCH_VIEW).map((n) => n.message)).toEqual(["to all"]);
+});
+
+test("the notify command tells whoever runs it, nobody else", async () => {
+  const { app, alice, bob, notes } = await members();
+  await app.runAs("bob", Notify, { message: "kept for you" });
+  await bob.until(() => notes(bob, dialogsView("bob")).length === 1);
+  expect(notes(alice, WORKBENCH_VIEW)).toEqual([]);
+  expect(notes(bob, WORKBENCH_VIEW)).toEqual([]);
 });
 
 test("a text per member: each who sees gets theirs, one who does not is told nothing", async () => {

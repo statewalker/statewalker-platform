@@ -756,24 +756,66 @@ button.h-7.justify-start {
   color: var(--foreground);
   text-decoration: underline;
 }
-/* A live cell: its result, and the button that opens its code in the margin beside it. */
+/* A live cell: its result, and its buttons in the margin beside it. */
 .sw-pt-cell {
   position: relative;
   color: var(--foreground);
 }
-.sw-pt-cell-code {
+.sw-pt-cell-tools {
   position: absolute;
-  inset-inline-end: 100%;
+  inset-inline-start: 100%;
   top: 0;
-  margin-inline-end: 4px;
+  margin-inline-start: 4px;
+  display: flex;
+  flex-direction: column;
   opacity: 0.45;
 }
-.sw-pt-cell:hover .sw-pt-cell-code,
+.sw-pt-cell:hover .sw-pt-cell-tools,
+.sw-pt-cell-tools:focus-within,
+.sw-pt-cell[data-open] .sw-pt-cell-tools {
+  opacity: 1;
+}
+/* The pin waits for the cell to be worked in: a short cell has no room for two buttons. */
+.sw-pt-cell:not(:hover, :focus-within, [data-open]) .sw-pt-cell-tools > :nth-child(2) {
+  visibility: hidden;
+}
+.sw-pt-cell:is(:hover, :focus-within) .sw-pt-cell-tools {
+  z-index: 1;
+}
+/* The button of a shown view (./nodes.tsx). */
+.sw-pt-cell-code {
+  position: absolute;
+  inset-inline-start: 100%;
+  top: 0;
+  margin-inline-start: 4px;
+  opacity: 0.45;
+}
+.sw-pt-cell:hover > .sw-pt-cell-code,
 .sw-pt-cell-code:focus-visible {
   opacity: 1;
 }
-.sw-pt-cell .sw-pt-language,
-.sw-pt-cell .sw-pt-pre {
+/* A cell that shows nothing: a line that says what it is, and opens it. */
+.sw-pt-cell-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-family:
+    ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 0.8em;
+  text-align: start;
+  opacity: 0.75;
+}
+.sw-pt-cell-line:is(:hover, :focus-visible) {
+  background: var(--muted);
+  opacity: 1;
+}
+.sw-pt-cell > .sw-pt-language,
+.sw-pt-cell > .sw-pt-pre:not(.sw-pt-language + *) {
   margin-top: 6px;
 }
 .sw-pt-source:focus-visible {
@@ -834,11 +876,49 @@ button.h-7.justify-start {
   padding: 6px 12px;
   text-align: start;
 }
-.sw-pt-callout {
-  border-inline-start: 3px solid var(--primary);
-  background: var(--muted);
+/* A special block (`> [!NOTE]`), in the rich text and in a Markdown preview: its kind's colour on its
+   edge, its title and, faintly, its ground. */
+.sw-callout {
+  --tone: light-dark(#0969da, #6cb6ff);
+  border-inline-start: 3px solid var(--tone);
+  background: color-mix(in oklab, var(--tone) 7%, transparent);
   border-radius: 4px;
-  padding: 8px 12px;
+  margin: 0 0 1em;
+  padding: 10px 14px;
+}
+.sw-callout[data-tone="tip"] {
+  --tone: light-dark(#1a7f37, #57c46b);
+}
+.sw-callout[data-tone="important"] {
+  --tone: light-dark(#8250df, #b392f0);
+}
+.sw-callout[data-tone="warning"] {
+  --tone: light-dark(#8f5f00, #dba83a);
+}
+.sw-callout[data-tone="caution"] {
+  --tone: light-dark(#cf222e, #ff8a80);
+}
+.sw-callout-title,
+.sw-callout-title button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tone);
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.sw-callout-title {
+  margin-bottom: 4px;
+}
+.sw-callout-title button {
+  border-radius: 4px;
+  min-height: 0;
+}
+.sw-callout-title button:is(:hover, :focus-visible) {
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+}
+.sw-callout > :last-child {
+  margin-bottom: 0;
 }
 
 /* The style menu shows each style as it looks. */

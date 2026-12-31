@@ -14,6 +14,7 @@ import {
   withServer,
 } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
+import compare from "@statewalker/fragment.compare";
 import explorer from "@statewalker/system.explorer";
 import filesRuntime from "@statewalker/system.files";
 import {
@@ -47,7 +48,7 @@ const also = defineFragment({
     }),
   ],
 });
-const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, explorer, sync, also];
+const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, explorer, compare, sync, also];
 /** Any application with files and an explorer, which does not list this fragment. */
 export const without: Application = {
   id: "org.statewalker.folder-sync.tests.without",

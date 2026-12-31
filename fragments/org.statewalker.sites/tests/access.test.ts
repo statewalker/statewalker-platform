@@ -26,7 +26,7 @@ const twice = defineFragment({
       const params = { site: SITE, mode: "write" } as const;
       const both = async <T>(step: () => Promise<T>) => (await Promise.all([step(), step()]))[1];
       await both(() => sites.begin("j1", params));
-      while (!(await both(() => sites.work("j1", params, undefined, "alice"))).done);
+      while (!(await both(() => sites.work("j1", params, undefined, "alice", ctx.runtime))).done);
       await both(() => sites.finish("j1", params));
       return {};
     }),

@@ -94,7 +94,7 @@ export const NOTES_FOLDER_SETTING = key("notes-folder");
 export const ListNotes = command("list", {
   title: "List Notes",
   description:
-    "Lists the quick notes, in the order they were added: Markdown files of the notes folder.",
+    "Lists the notes, in the order they were added: the quick notes, and the note of each day. Each is a Markdown file.",
   categories: ["Notes"],
   tags: ["notes.inspect"],
   keywords: ["memo", "show"],
@@ -132,7 +132,7 @@ export const NewNote = command("new-note", {
 /** Removes a note. */
 export const RemoveNote = command("remove", {
   title: "Remove Note",
-  description: "Removes a quick note and its file.",
+  description: "Removes a note of the list and its file.",
   categories: ["Notes"],
   tags: ["notes.write"],
   keywords: ["delete", "erase", "memo"],

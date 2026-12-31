@@ -15,7 +15,7 @@ interface Cell {
 }
 /** What the tests' objects answer. */
 type TestObject = new (ctx: never, env: never) => Cell & { restart(): Promise<void> };
-type ClassName = "AppRuntimeDO" | "FragmentDO" | "ProfileDO" | "ArchiveStoreDO";
+type ClassName = "AppRuntimeDO" | "FragmentDO" | "ProfileDO" | "ArchiveStoreDO" | "AddressesDO";
 
 /** Has the runtime of `cell`, once created, run the fragment under test from its archive, where it
  * has it: what installing it from the store writes. */
@@ -74,6 +74,7 @@ export const AppRuntimeDO = objectOf("AppRuntimeDO");
 export const FragmentDO = objectOf("FragmentDO");
 export const ProfileDO = objectOf("ProfileDO");
 export const ArchiveStoreDO = objectOf("ArchiveStoreDO");
+export const AddressesDO = objectOf("AddressesDO");
 
 export class TestWorkflow extends WorkflowEntrypoint<TestEnv> {
   run(

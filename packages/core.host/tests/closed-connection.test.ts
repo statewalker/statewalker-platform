@@ -80,7 +80,7 @@ function connection(id: string) {
   return page;
 }
 
-test("a page that went away stops no command, and is told nothing more", async () => {
+async function runtime() {
   const stub = () => ({ getByName: () => ({ call: async () => undefined }) });
   const cell = new RuntimeCell(
     storage(),
@@ -88,6 +88,25 @@ test("a page that went away stops no command, and is told nothing more", async (
     newCatalog([{ id: "org.example.app", version: "1.0.0", fragments: [ID] }], [page]),
   );
   await cell.create({ id: RT, owner: "alice", application: "org.example.app" });
+  return cell;
+}
+
+test("code that gives way closes every connection still open, once", async () => {
+  const cell = await runtime();
+  const [one, two, gone] = [connection("one"), connection("two"), connection("gone")];
+  const closed: string[] = [];
+  const as = { user: "alice", readOnly: false, token: alice };
+  cell.connect("runtime", one.port as never, as, () => closed.push("one"));
+  cell.connect("events", two.port as never, as, () => closed.push("two"));
+  cell.connect("runtime", gone.port as never, as, () => closed.push("gone"))();
+  cell.leave();
+  cell.leave();
+  expect(closed).toEqual(["one", "two"]);
+  for (const { port } of [one, two, gone]) port.close();
+});
+
+test("a page that went away stops no command, and is told nothing more", async () => {
+  const cell = await runtime();
   const show = async (id: string) => {
     const reply = await cell.entry(alice, RT, "run", [Show.id, { id }]);
     return (reply as { value: { surfaceId: string } }).value.surfaceId;

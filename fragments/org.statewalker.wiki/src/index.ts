@@ -43,7 +43,6 @@ export default defineFragment({
         name: "wiki",
         instructions: INSTRUCTIONS,
         tools: [ListWikis.id, SearchWiki.id],
-        skills: ["wiki-search"],
       }),
     }),
     // what a new session can ask about the wikis, from their documents' names

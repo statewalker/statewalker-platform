@@ -9,10 +9,12 @@ import {
   defineFragment,
   fail,
   isChangeEvent,
+  isPublicName,
   type Mount,
   Projects,
   provide,
   Views,
+  Visited,
 } from "@statewalker/core.sdk";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { ProjectFiles, StorageTypes } from "@statewalker/system.files/api";
@@ -20,6 +22,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import {
   Deploy,
+  type Deployment,
   DeploymentImported,
   Deployments,
   type DeploymentsApi,
@@ -28,10 +31,14 @@ import {
   ListDeployments,
   OpenDeployment,
   RemoveDeployment,
+  SetVisitors,
   ShowDeployments,
   UseRelease,
+  VISITORS,
+  type Visitors,
 } from "./api.js";
 import {
+  addressesOf,
   as,
   asPerson,
   deploy,
@@ -41,9 +48,11 @@ import {
   inTurn,
   isDeployed,
   keptOf,
+  linkOf,
   list,
   mayWrite,
   nameFor,
+  openTo,
   remove,
   restore,
   seenBy,
@@ -57,6 +66,7 @@ import { TooLarge } from "./release.js";
 import type { server } from "./server.js";
 import { deploymentStorage, Instances, type InstancesApi, specOf } from "./storage.js";
 import { deploymentsType, openView } from "./views.js";
+import { visits } from "./visits.js";
 
 /** Asks where a deployment is exported to; undefined when the person cancels. */
 async function askWhere(ctx: Ctx, mount: Mount, data: boolean) {
@@ -89,6 +99,68 @@ async function askWhere(ctx: Ctx, mount: Mount, data: boolean) {
   });
   if (choice !== "export") return undefined;
   return { to: String(values.to ?? ""), data: values.data === true };
+}
+
+/** Asks who may open a deployment; undefined when the person cancels. */
+async function askWho(
+  ctx: Ctx,
+  { name, address }: Deployment,
+  wanted?: string,
+): Promise<{ visitors: Visitors; address?: string; newLink?: boolean } | undefined> {
+  const who = {
+    everyone: await ctx.t("visitors.everyone", "Everyone"),
+    link: await ctx.t("visitors.link", "People with a secret link"),
+    nobody: await ctx.t("visitors.nobody", "Nobody"),
+  };
+  const { choice, values } = await ctx.get(Workbench).ask({
+    title: await ctx.t("visitors.title", "Who may open {name}?", { name }),
+    message: address
+      ? address.url
+      : await ctx.t(
+          "visitors.message",
+          "Visitors need no account. They get its pages, the data files beside them and what its scripts answer, and nothing else of this application. Its address is its own, and stays.",
+        ),
+    inputs: [
+      {
+        name: "visitors",
+        label: await ctx.t("visitors.who", "Visitors"),
+        type: "select",
+        value: address?.visitors ?? "link",
+        options: VISITORS.map((value) => ({ value, label: who[value] })),
+      },
+      ...(address
+        ? [
+            {
+              name: "newLink",
+              label: await ctx.t("visitors.new", "Make a new secret link: the old one ends"),
+              type: "checkbox" as const,
+              value: false,
+            },
+          ]
+        : [
+            {
+              name: "address",
+              label: await ctx.t("visitors.address", "Its name in the address"),
+              value: wanted ?? "",
+              placeholder: name,
+              help: await ctx.t("visitors.help", "Small letters, digits and -. By default {name}", {
+                name,
+              }),
+            },
+          ]),
+    ],
+    choices: [
+      { id: "ok", label: await ctx.t("visitors.ok", "Save"), variant: "primary" },
+      { id: "cancel", label: await ctx.t("remove.cancel", "Cancel") },
+    ],
+  });
+  if (choice !== "ok") return undefined;
+  const at = String(values.address ?? "").trim();
+  return {
+    visitors: VISITORS.find((v) => v === values.visitors) ?? "nobody",
+    ...(at && { address: at }),
+    ...(values.newLink === true && { newLink: true }),
+  };
 }
 
 /** The folder at `uri`; undefined where none can be. */
@@ -134,6 +206,8 @@ export default defineFragment({
           return {
             rpc: (...args) => its.rpc(...args),
             read: () => its.read(),
+            open: (opened) => its.open(opened),
+            visited: (...args) => its.visited(...args),
             next: () => its.next(),
             add: (...args) => its.add(...args),
             scripts: (release) => its.scripts(release),
@@ -145,6 +219,7 @@ export default defineFragment({
       };
     }),
     deploymentStorage(),
+    provide(Visited, { level: "workspace", create: visits }),
     command(
       Deploy,
       async (ctx, { project: wanted, name, stable = false }) => {
@@ -167,6 +242,8 @@ export default defineFragment({
             return fail(Deploy, "taken", { name: its, project: made.by });
           if (made.refused === "hidden")
             return fail(Deploy, "hidden", { project: project.name, deployment: made.uri });
+          if (made.refused === "not-built")
+            return fail(Deploy, made.refused, { project: project.name, builders: made.builders });
           return fail(Deploy, made.refused, {});
         } catch (e) {
           if (e instanceof TooLarge) return fail(Deploy, "too-large", {});
@@ -223,6 +300,33 @@ export default defineFragment({
         exportTo(ctx, mount, at.files, at.path, asked.data ?? false),
       );
       return { uri, ...made };
+    }),
+    command(SetVisitors, async (ctx, { deployment, ...given }) => {
+      asPerson(ctx);
+      const { workspace } = ctx;
+      const mount = find(ctx, deployment);
+      if (!mount) return fail(SetVisitors, "no-deployment", { deployment });
+      if (!addressesOf(workspace)) return fail(SetVisitors, "no-addresses", {});
+      const { visitors } = given;
+      const wanted = visitors
+        ? { ...given, visitors }
+        : await askWho(ctx, await infoOf(workspace, mount), given.address);
+      if (wanted) {
+        const { address = "" } = wanted;
+        if (address && !isPublicName(address))
+          return fail(SetVisitors, "address-taken", { address });
+        const no = await inTurn(workspace, mount.title, () =>
+          openTo(ctx, mount, wanted.visitors, wanted),
+        );
+        if (no?.refused === "address-taken") return fail(SetVisitors, no.refused, { address });
+        if (no) {
+          const { url = "" } = (await infoOf(workspace, mount)).address ?? {};
+          return fail(SetVisitors, no.refused, { url });
+        }
+      }
+      const { address } = await infoOf(workspace, mount);
+      const link = await linkOf(workspace, mount);
+      return { visitors: "nobody" as const, ...address, ...(link && { link }) };
     }),
     command(OpenDeployment, async (ctx, { deployment }) => {
       const mount = find(ctx, deployment);

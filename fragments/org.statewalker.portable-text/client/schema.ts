@@ -51,7 +51,22 @@ export const schemaDefinition = {
       title: "Callout",
       fields: [
         { name: "tone", type: "string" },
-        { name: "content", type: "array" },
+        {
+          name: "content",
+          type: "array",
+          // what stands in it as in the document (./document.ts IN_CALLOUT)
+          of: [
+            { type: "block" },
+            {
+              type: "object",
+              name: "code",
+              fields: [
+                { name: "language", type: "string" },
+                { name: "code", type: "string" },
+              ],
+            },
+          ],
+        },
       ],
     },
     {

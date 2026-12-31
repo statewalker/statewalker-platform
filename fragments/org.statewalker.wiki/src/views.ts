@@ -187,6 +187,7 @@ export const views = () => [
       "wikis",
       "snapshots",
       "answer",
+      "kept",
       "snapshot",
       "source",
       "busy",
@@ -206,6 +207,7 @@ export const views = () => [
       watch(ctx, object.id);
       object.data.snapshots = await ctx.get(WikiStore).snapshots(String(params?.user ?? ""));
       object.data.answer ??= null;
+      object.data.kept ??= false;
       object.data.snapshot ??= null;
       object.data.source ??= null;
       object.data.busy ??= false;
@@ -220,6 +222,7 @@ export const views = () => [
         answer: await ctx.t("viewer.answer", "Answer"),
         saved: await ctx.t("viewer.saved", "Saved"),
         save: await ctx.t("viewer.save", "Save"),
+        kept: await ctx.t("viewer.kept", "Saved: it is under Saved"),
         keep: await ctx.t("viewer.keep", "Add to a Site…"),
         delete: await ctx.t("viewer.delete", "Delete"),
         reindex: await ctx.t("viewer.reindex", "Index again"),
@@ -270,6 +273,7 @@ export const views = () => [
         await flush();
         try {
           const wiki = String(input.wiki ?? "") || undefined;
+          object.data.kept = false;
           object.data.answer = await ctx.runtime.run(Ask, {
             question: String(input.question ?? ""),
             ...(wiki ? { wiki } : {}),
@@ -290,12 +294,15 @@ export const views = () => [
       cite,
       async save({ object, ctx }) {
         const answer = object.data.answer as Answer | null;
-        if (!answer) return;
+        // pressed twice, or saved from another page of the member's
+        if (!answer || object.data.kept) return;
+        object.data.kept = true;
         try {
           await ctx.runtime.run(SaveAnswer, { answer });
           object.data.snapshots = (await ctx.runtime.run(ListSnapshots, {})).snapshots;
           object.data.status = "";
         } catch (e) {
+          object.data.kept = false;
           object.data.status = failure(e);
         }
       },
@@ -322,6 +329,7 @@ export const views = () => [
       async "delete-snapshot"({ object, input, ctx }) {
         try {
           await ctx.runtime.run(DeleteSnapshot, { id: String(input.id) });
+          object.data.kept = false;
           if ((object.data.snapshot as Snapshot | null)?.id === input.id)
             object.data.snapshot = null;
           object.data.snapshots = (await ctx.runtime.run(ListSnapshots, {})).snapshots;

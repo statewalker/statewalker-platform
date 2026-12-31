@@ -7,11 +7,17 @@
   "settings.theme.choices.plain": "Schlicht",
   "settings.theme.choices.notes-light": "Notizen (hell)",
   "editor.body": "Markdown",
-  "editor.saved": "{uri} gespeichert",
+  "editor.saved": "{name} gespeichert",
   "editor.edit": "Bearbeiten",
   "editor.split": "Geteilt",
   "editor.preview": "Vorschau",
   "editor.conflict": "Diese Datei wurde anderswo geändert, während Sie getippt haben. Ihre Fassung behalten oder die andere übernehmen?",
   "editor.keepMine": "Meine behalten",
-  "editor.takeTheirs": "Andere übernehmen"
+  "editor.takeTheirs": "Andere übernehmen",
+  "tools.rich-text": "Formatierter Text",
+  "tools.picture": "Bild…",
+  "help.groups.notes": "Notizen",
+  "help.markdown.title": "In Markdown schreiben",
+  "help.markdown.text": "Der **Markdown-Editor** zeigt den Text der Datei selbst, daneben die Vorschau. **Bearbeiten**, **Geteilt** und **Vorschau** im Menü Ansicht wählen, was zu sehen ist.\n\n- Das Menü **Format** macht Überschriften, Listen, Zitate und Auszeichnungen. Das Menü **Einfügen** fügt eine Tabelle, einen Codeblock oder ein Bild ein. Jeder Eintrag zeigt seine Taste.\n- **Strg+K** macht aus den ausgewählten Wörtern einen Link. Tippen Sie einen Teil eines Dateinamens und wählen Sie die Datei, oder tippen Sie eine Webadresse.\n- Tippen Sie **[[** und einen Teil eines Namens für einen Link zu einer Notiz oder Datei. Nach dem Namen zeigt **#** deren Überschriften; **[[#** zeigt die dieser Notiz.\n- Tippen Sie **![** und einen Teil eines Namens, um ein Bild zu zeigen, oder wählen Sie **Bild…** im Menü Einfügen.\n- Ein Klick in der Vorschau folgt einem Link und hakt eine Aufgabe ab.\n\nUm im formatierten Text zu schreiben, wählen Sie **Formatierter Text** im Menü Ansicht.",
+  "help.markdown.keywords": "markdown, format, link, bild, vorschau, überschrift, geteilt"
 }

@@ -159,21 +159,30 @@ const isName = (name: string) => !!name && !name.includes("/") && name !== "." &
  * used, or that `taken` finds in use, is asked again, with the reason and what was typed. */
 async function nameFor(
   ctx: Ctx,
+  /** Where it is made, when the title does not say. */
+  folder: string | undefined,
   given: string | undefined,
   title: string,
   value: string,
   taken: (name: string) => Promise<boolean>,
+  /** A new file's: the name typed, with the ending it gets when it has none. */
+  complete?: (name: string) => string,
+  /** What to say, once, about a name that can be meant but seldom is. */
+  doubt?: (name: string) => Promise<string | undefined>,
 ): Promise<string | undefined> {
   if (given !== undefined) {
     const name = given.trim();
     if (!isName(name)) throw new Refusal("not-a-name", { name }, 'Not a name: "{name}"');
     return name;
   }
+  const message = folder && (await ctx.t("name.in", "In {folder}", { folder: shownPath(folder) }));
   let typed = value;
   let problem: string | undefined;
+  let doubted: string | undefined;
   for (;;) {
     const answer = await ask(ctx, {
       title,
+      ...(message ? { message } : {}),
       ...(problem ? { problem } : {}),
       inputs: [
         {
@@ -182,6 +191,14 @@ async function nameFor(
           value: typed,
           // typing keeps the extension
           select: "stem",
+          ...(complete
+            ? {
+                help: await ctx.t(
+                  "newFile.ending",
+                  "Without an ending, it is a page (.md). For another file, type its ending: data.csv.",
+                ),
+              }
+            : {}),
         },
       ],
       choices: [
@@ -191,15 +208,28 @@ async function nameFor(
     });
     if (answer.choice !== "ok") return undefined;
     typed = String(answer.values.name ?? "").trim();
+    if (complete && isName(typed)) typed = complete(typed);
     if (!isName(typed))
       problem = await ctx.t("name.unusable", 'A name can\'t be empty, "." or "..", or have a "/".');
     else if (await taken(typed))
       problem = await ctx.t("name.taken", '"{name}" exists here already. Choose another name.', {
         name: typed,
       });
-    else return typed;
+    else {
+      problem = typed === doubted ? undefined : await doubt?.(typed);
+      if (!problem) return typed;
+      doubted = typed;
+    }
   }
 }
+
+/** Files known by a name without an ending. */
+const BARE = /^(\.|(makefile|dockerfile|license|caddyfile)$)/i;
+
+/** The name of a new file: a page (.md), unless it has an ending of its own. "St. Moritz" and
+ * "Plan 1.2" have none. */
+export const newFileName = (name: string) =>
+  BARE.test(name) || /\.(?!\d+$)[a-z0-9]+$/i.test(name) ? name : `${name}.md`;
 
 /** Whether `folder` has an entry of that name. */
 const takenIn = (ctx: Ctx, folder: string) => async (name: string) => {
@@ -278,7 +308,9 @@ const extOf = (uri: string) => {
 };
 
 const describe = async (ctx: Ctx, uris: string[]) =>
-  uris.length === 1 ? (uris[0] ?? "") : ctx.t("items", "{count} items", { count: uris.length });
+  uris.length === 1
+    ? nameOf(uris[0] ?? "")
+    : ctx.t("items", "{count} items", { count: uris.length });
 
 /** The mount point `value` as stored; refused when it is not one. */
 function mountPoint<K extends typeof Mount | typeof EditMount>(token: K, value: string) {
@@ -463,7 +495,15 @@ export const operations = () => [
     refusing(NewFile, async (ctx, { uri, name }) => {
       const folder = await folderOf(ctx, uri);
       const title = await ctx.t("newFile.title", "New File");
-      const picked = await nameFor(ctx, name, title, "untitled.md", takenIn(ctx, folder));
+      const picked = await nameFor(
+        ctx,
+        folder,
+        name,
+        title,
+        await ctx.t("newFile.untitled", "Untitled"),
+        takenIn(ctx, folder),
+        newFileName,
+      );
       if (!picked) return cancelled;
       const at = locate(ctx, childUri(folder, picked));
       if (await at.files.exists(at.path)) return fail(NewFile, "exists", { uri: at.uri });
@@ -480,7 +520,7 @@ export const operations = () => [
     refusing(NewFolder, async (ctx, { uri, name }) => {
       const folder = await folderOf(ctx, uri);
       const title = await ctx.t("newFolder.title", "New Folder");
-      const picked = await nameFor(ctx, name, title, "folder", takenIn(ctx, folder));
+      const picked = await nameFor(ctx, folder, name, title, "folder", takenIn(ctx, folder));
       if (!picked) return cancelled;
       const at = locate(ctx, childUri(folder, picked));
       if (await at.files.exists(at.path)) return fail(NewFolder, "exists", { uri: at.uri });
@@ -500,10 +540,22 @@ export const operations = () => [
       const title = await ctx.t("rename.title", "Rename {name}", { name: from.name });
       const picked = await nameFor(
         ctx,
+        undefined,
         name,
         title,
         from.name,
         async (other) => other !== from.name && (await takenIn(ctx, parentUri(from.uri))(other)),
+        undefined,
+        async (other) => {
+          const ending = extOf(from.uri);
+          if (!ending || extOf(childUri("resource://a", other)) || (await kindOf(from)) !== "file")
+            return undefined;
+          return ctx.t(
+            "rename.ending",
+            'Without its ending "{ending}", this file opens as plain text. Choose OK again to rename it so.',
+            { ending },
+          );
+        },
       );
       if (!picked) return cancelled;
       if (picked === from.name) return { uri: from.uri };

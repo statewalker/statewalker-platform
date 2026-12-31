@@ -84,7 +84,7 @@ export const linksStep = provide(Step, {
   level: "workspace",
   create: () => ({
     id: LINKS_STEP,
-    version: "2",
+    version: "3",
     builders: ({ sections }) => [
       {
         id: LINKS_STEP,

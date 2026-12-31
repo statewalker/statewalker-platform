@@ -177,7 +177,7 @@ test("a note shows other files, its own calls, and a section", async () => {
   expect(tree).toEqual([
     "b",
     "data.csv",
-    "Show a file: No resource://notes/gone.md",
+    "Show a file: No /notes/gone.md",
     expect.stringContaining("can't be run from a text"),
   ]);
   const part = () =>

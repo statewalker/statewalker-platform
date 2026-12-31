@@ -5,7 +5,14 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { ListFiles } from "@statewalker/system.files/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
-import { ListPairs, PairFolders, PairWith, ShowPairs } from "../src/api.js";
+import {
+  ListPairs,
+  PairFolders,
+  PairWith,
+  pairsView,
+  ShowPairs,
+  UnpairFolders,
+} from "../src/api.js";
 import { type App, start, until } from "./app.js";
 
 const [A, B] = ["resource://a", "resource://b"];
@@ -39,18 +46,26 @@ test("each pair with where it stands, a conflict settled from it, and its end", 
     buttons: [{ label: "Synchronize Now" }, { label: "Stop" }],
     lines: [
       {
-        text: "n.md changed in both folders",
-        buttons: [{ label: "Keep the One in a" }, { label: "Keep the One in b" }],
+        text: expect.stringMatching(
+          /^n\.md is not the same in the two folders\n\na: .+, 4 byte.*\n\nb: .+, 6 byte/,
+        ),
+        buttons: [
+          { label: "Compare" },
+          { label: "Keep the One in a" },
+          { label: "Keep the One in b" },
+        ],
       },
     ],
   });
+  expect(await press(pair.lines[0].buttons[0])).toMatchObject({ ok: true });
+  await tab.until(() => tab.surfaces().some((id) => id.includes("compare")));
   // a viewer sees it, and has no button
   const carol = await page("carol");
   expect(carol.now().pairs).toMatchObject([
     { title: "a ⇄ b", buttons: [], lines: [{ buttons: [] }] },
   ]);
 
-  expect(await press(pair.lines[0].buttons[1])).toMatchObject({ ok: true });
+  expect(await press(pair.lines[0].buttons[2])).toMatchObject({ ok: true });
   await tab.until(() => now().pairs[0]?.detail === "The same. Files: 1");
   expect(await it.read(`${A}/n.md`)).toBe("theirs");
   await press(pair.buttons[1]);
@@ -77,4 +92,13 @@ test("a folder is paired from the explorer: the other one is asked for, and made
   // the folder refused was not made
   expect((await it.run(ListFiles, { uri: `${A}/docs` })).entries).toHaveLength(1);
   expect((await it.run(ListPairs)).pairs).toHaveLength(1);
+  // told where it goes on, once it is done, and when it stops
+  await tab.until(() => tab.surfaces().includes(pairsView("alice")));
+  const told = () =>
+    ((tab.model(dialogsView("alice")) as Json)?.notifications ?? []).map((n: Json) => n.message);
+  await tab.until(() => told().length === 1);
+  expect(told()[0]).toMatch(/are the same now, and are kept so\. Files: 1$/);
+  await it.run(UnpairFolders, { id: ((await it.run(ListPairs)).pairs[0] as Json).id });
+  await tab.until(() => told().length === 2);
+  expect(told()[1]).toMatch(/no longer synchronized\. Both keep their files\.$/);
 }, 60_000);

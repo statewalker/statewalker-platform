@@ -148,5 +148,9 @@
   "info.contains": "Contient",
   "info.location": "Emplacement",
   "info.storage": "Stockage",
-  "info.opensIn": "S'ouvre dans"
+  "info.opensIn": "S'ouvre dans",
+  "menus.file.system.explorer/new-explorer": "Nouvel explorateur",
+  "menus.system.explorer/context.system.explorer/new-explorer": "Ouvrir dans un nouvel explorateur",
+  "settingsGroups.files.mounts.title": "Stockages",
+  "settingsGroups.files.mounts.description": "Chaque stockage et le dossier de l’arborescence où il se trouve. Ajoutez-en un, modifiez-en un ou reconnectez-le."
 }

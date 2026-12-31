@@ -26,6 +26,37 @@ export const fill = (label: string | undefined, params: Record<string, unknown>)
     name in params ? String(params[name]) : whole,
   );
 
+/** What the words of a search look like in a text, to mark them there: each with the end it may have
+ * ("window" marks "windows"), or inside other words when `parts` are found. Short words ("the") are
+ * marked only when there is no other. */
+export function wordsPattern(query: string, parts = false): RegExp | undefined {
+  const words = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  const long = words.filter((word) => word.length > 3);
+  const marked = [...new Set(long.length ? long : words)].join("|");
+  if (!marked) return undefined;
+  return new RegExp(parts ? marked : `(?<![\\p{L}\\p{N}_])(?:${marked})[\\p{L}\\p{N}_]*`, "giu");
+}
+
+/** Patterns ready to use, which `refusedPattern` takes: a date is written with the months of
+ * `language`, or with digits. */
+export function readyPatterns(language?: string): Record<"date" | "amount" | "email", string> {
+  const months = Array.from({ length: 12 }, (_, month) => {
+    const parts = new Intl.DateTimeFormat(language || undefined, {
+      day: "numeric",
+      month: "long",
+    }).formatToParts(new Date(2024, month, 14));
+    return parts.find((part) => part.type === "month")?.value.slice(0, 3) ?? "";
+  });
+  return {
+    date: [
+      "[0-9][./-][0-9]?[0-9][./-][0-9]",
+      ...new Set(months.map((month) => `[0-9.] ${month}`)),
+    ].join("|"),
+    amount: "[0-9] ?[€$£₽]|[€$£] ?[0-9]|[0-9] EUR|[0-9] USD",
+    email: "[\\w.-]+@\\w",
+  };
+}
+
 /** Where a section is in its file: its lines, its page, its slide, or its sheet and rows. */
 export function placeOf(hit: Block, labels: Labels): string[] {
   if (hit.page) return [fill(labels.page, { page: hit.page })];

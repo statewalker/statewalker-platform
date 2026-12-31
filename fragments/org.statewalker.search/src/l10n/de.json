@@ -66,8 +66,8 @@
   "view.page": "Seite {page}",
   "view.partial": "Dieses Projekt hat zu viele Dateien: Einige werden nicht gelesen und hier nicht aufgeführt.",
   "view.pattern": "Muster",
-  "view.patternHint": "Findet jede Zeile, die passt. Ohne Gruppen und mit einer Wiederholung: import .*react",
-  "view.patternQuery": "Ein regulärer Ausdruck: TODO|FIXME",
+  "view.patternHint": "Findet jede Zeile, die so aussieht, wie ein regulärer Ausdruck es sagt: [0-9] ist eine Ziffer, .* irgendetwas, | heißt oder. Höchstens ein + oder * und keine Klammern.",
+  "view.patternQuery": "Wie die Zeilen aussehen: [0-9]+. März",
   "view.protected": "durch ein Passwort geschützt",
   "view.query": "Die Projekte durchsuchen",
   "view.read": "Gelesene Dateien: {count}",
@@ -88,5 +88,9 @@
   "views.indexes": "Indizes",
   "views.search-pattern-result": "Suche nach Muster",
   "views.search-result": "Suche",
-  "views.view": "Suche"
+  "views.view": "Suche",
+  "view.noneHint": "Versuchen Sie es mit weniger oder anderen Wörtern. Leeren Sie das Feld, um zu sehen, welche Dateien nicht gelesen sind.",
+  "view.ready.date": "Ein Datum",
+  "view.ready.amount": "Ein Geldbetrag",
+  "view.ready.email": "Eine E-Mail-Adresse"
 }

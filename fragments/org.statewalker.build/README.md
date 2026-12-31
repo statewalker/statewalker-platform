@@ -43,7 +43,7 @@ Builds Projects as their files change: builder fragments (a server bundle, clien
 
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
-| `org.statewalker.build/notify` | `"toast"` | A build fails, or works again (choice, group `notifications`) |
+| `org.statewalker.build/notify` | `"bell"` | A build fails, or works again (choice, group `notifications`) |
 
 **Halves**
 

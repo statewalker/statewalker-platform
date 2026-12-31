@@ -1,5 +1,7 @@
 {
   "ask.nothing": "Nichts in den Wikis passt zu dieser Frage.",
+  "ask.nothingHere": "In der Sammlung passt nichts zu dieser Frage.",
+  "error.no-collection": "Keine Sammlung {collection}",
   "error.no-query": "Nichts zu suchen",
   "error.no-question": "Nichts zu fragen",
   "error.no-questions": "Ein Bericht braucht eine Frage",
@@ -30,6 +32,7 @@
   "viewer.reindex": "Neu indizieren",
   "viewer.report": "Bericht",
   "viewer.save": "Speichern",
+  "viewer.kept": "Gespeichert: unter „Gespeichert“",
   "viewer.saved": "Gespeichert",
   "viewer.show": "Zeigen",
   "viewer.sources": "Quellen",

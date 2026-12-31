@@ -27,6 +27,7 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 | `org.statewalker.markdown/html` | resource | text/markdown | `html` |
 | `org.statewalker.markdown/editor` | resource | text/markdown, ..md, ..markdown | `editor` |
 | `org.statewalker.markdown/note` | resource | text/markdown, ..md, ..markdown | `inline` |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 
@@ -54,7 +55,8 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 - system.files' `MarkdownAdapter` for `.md`, `.markdown` and `.mdx` files: a section for each heading, its Markdown as it is written, its blocks in Portable Text without the properties at the top.
 - The client half (`./client`): `MarkdownEditor`, the source in CodeMirror beside the preview in an Edit, Split or Preview layout the browser remembers. The preview runs the note's live cells (`js cell` code blocks) where the application has the rich-text editor, which draws them (system.files' `./cells`), after the same question and under the same setting; only the parts of a preview whose text changed are drawn anew. A `mermaid` code block is drawn as a diagram (`src/diagrams.ts`): Mermaid is loaded when a text has one, and the diagram is shown as a picture, which runs no script and loads nothing from other sites; one that can't be drawn keeps its code, with the reason under it. `./formatting` gives the Format and Insert tools and their keys to another CodeMirror editor of Markdown (the Notes view). Links to files open them with `OpenResource`, `#heading` links scroll, images are read through the runtime, the properties at the top are shown as they are, and a todo (`- [ ]`) is ticked in the preview: its line changes as if typed there, so it is saved after the pause and Undo takes it back. Its `contributes(link)` provides `Outline` on the client's Workspace over the `outline` command.
 - A link to a file may name a section after its `#`, by its key: a heading's words (`plan.md#the-budget`), a page of a PDF (`offers.pdf#page-3`), a slide or a sheet by its title. It opens the file there. A key the file does not have opens it at its start.
-- system.files' setting `system.files/markdown-editor` chooses this editor or another for Markdown files.
+- system.files' setting `system.files/markdown-editor` chooses the editor of Markdown files: the rich text (`org.statewalker.portable-text`) where the application has it, unless Default Markdown Editor, in this editor's View menu, makes it this one.
+- Special blocks (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) are in the Insert menu, and drawn as such in the preview. The preview's diagrams are given to other editors too (`@statewalker/system.files/diagrams`).
 
 ## Requires
 
@@ -108,6 +110,6 @@ Its tests pair the halves by its package's entries and take its version from `pa
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.web-pages`](../org.statewalker.web-pages), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/research`](../../apps/research).
 <!-- layer:end -->

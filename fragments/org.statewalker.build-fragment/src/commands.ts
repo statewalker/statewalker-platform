@@ -1,7 +1,7 @@
 // What a person does with a fragment's builds: a stable version made of committed sources, and the
 // development builds run in this workspace, once its owner agrees.
 
-import { type Ctx, childUri, command, Fragments, fail } from "@statewalker/core.sdk";
+import { type Ctx, childUri, command, Fragments, fail, nameOf } from "@statewalker/core.sdk";
 import { Build, type BuildInfo, NewProject } from "@statewalker/fragment.build/api";
 import { GetStatus, ListRemotes } from "@statewalker/fragment.git/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
@@ -12,6 +12,7 @@ import {
   ProposeFragment,
   ShowFragments,
 } from "@statewalker/system.fragments/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { ID, NewFeature, Release, RunHere } from "./api.js";
 import { FEATURE } from "./templates.js";
@@ -20,6 +21,13 @@ const no = (reason: string): never => {
   throw new Error(reason);
 };
 
+/** How a refusal names the project a command was about: the one given, else the one worked in. */
+function calledOf(ctx: Ctx, given: string | undefined): string {
+  const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+  const about = given ?? ctx.get(Workbench).projectOf(user ?? "");
+  return about ? `The project ${nameOf(about)}` : "This project";
+}
+
 /** Builds `project` now; throws when it is no fragment, or has errors. */
 async function built(ctx: Ctx, project: string | undefined): Promise<BuildInfo> {
   const r = await ctx.command(Build).settle({ ...(project ? { project } : {}), builder: ID });
@@ -27,7 +35,7 @@ async function built(ctx: Ctx, project: string | undefined): Promise<BuildInfo> 
   const [build] = r.value.builds;
   if (!build)
     return no(
-      `This project is no fragment: its hidden file .project/manifest.json has to say "builders": ["${ID}"]. "New Feature (Fragment)…" in the File menu makes a project that has it`,
+      `${calledOf(ctx, project)} is no fragment: its hidden file .project/manifest.json has to say "builders": ["${ID}"]. "New Feature (Fragment)…" in the File menu makes a project that has it`,
     );
   if (build.state !== "ok")
     return no(build.error ?? `${build.name} was not built: the Problems view says why`);

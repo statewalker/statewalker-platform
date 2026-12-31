@@ -48,7 +48,10 @@ const StatusSchema = s.object({
   /** HEAD's commit; absent before the first commit. */
   head: s.optional(s.string()),
   clean: s.boolean(),
+  /** A new folder is one entry, named with a "/" at its end. */
   entries: s.array(StatusEntrySchema),
+  /** Asked for: the files and folders the ignore rules leave out, a folder as one. */
+  ignored: s.optional(s.array(s.string())),
   /** The remote's branch this one follows ("origin/main"), as last fetched, and how many commits
    * each has that the other has not. `gone`: the remote has no such branch (yet, or any more). */
   upstream: s.optional(
@@ -184,7 +187,8 @@ const tools = { expose: ["agent", "mcp"] as const };
 /** Makes the project a repository (`git init`), or reopens the one it is. */
 export const Init = command("init", {
   title: "Git: Init",
-  description: "Makes a project a git repository.",
+  description:
+    "Makes a project a git repository. Without a .gitignore, it gets one that leaves out what its builds write.",
   categories: ["Git"],
   tags: ["git.commit"],
   keywords: ["repository", "create", "version control"],
@@ -201,7 +205,7 @@ export const GetStatus = command("status", {
   keywords: ["changes", "modified", "version control"],
   access: "read",
   ...tools,
-  input: { project },
+  input: { project, ignored: flag("Also what .gitignore leaves out") },
   output: StatusSchema,
   errors: onRepo,
 });
@@ -345,7 +349,11 @@ export const Stage = command("stage", {
   tags: ["git.commit"],
   keywords: ["add", "index", "version control"],
   ...tools,
-  input: { project, paths: s.optional(paths) },
+  input: {
+    project,
+    paths: s.optional(paths),
+    ask: flag("Ask the person first, on their page, about files that still hold conflict marks"),
+  },
   output: s.object({ paths: s.array(s.string()) }),
   errors: onRepo,
 });

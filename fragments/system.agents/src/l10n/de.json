@@ -42,5 +42,9 @@
   "key.replace": "Schlüssel ersetzen…",
   "key.set": "Schlüssel eingeben…",
   "key.forget": "Schlüssel vergessen",
-  "views.model-key": "Schlüssel"
+  "views.model-key": "Schlüssel",
+  "help.groups.assistant": "Assistent",
+  "help.model.title": "Ein Modell wählen und seinen Schlüssel angeben",
+  "help.model.text": "Der Assistent, das Wiki und die Berichte antworten mit einem Modell. Der Eigentümer des Arbeitsbereichs wählt es, für alle.\n\n1. Öffnen Sie **Datei › Einstellungen…** und wählen Sie **Modell der Agenten**.\n2. Wählen Sie den Anbieter: die Claude API oder einen Dienst, der das Protokoll von OpenAI spricht, auch ein Modell auf dem eigenen Rechner.\n3. Geben Sie Adresse und Modell an, wo der Anbieter sie braucht. Für die Claude API kann beides leer bleiben.\n4. Drücken Sie den Knopf neben dem Schlüssel und fügen Sie den Schlüssel ein, den der Anbieter Ihnen gegeben hat. Er liegt in Ihrem Tresor, und niemand hier kann ihn lesen.\n\nDer Anbieter zählt in Token, was das Modell liest und schreibt, und verlangt dafür Geld. Das monatliche Limit hält die Agenten an, wenn die Token eines Monats es erreichen. Die Ansicht der Modellnutzung zeigt, wer wie viele wofür verbraucht hat.",
+  "help.model.keywords": "api-schlüssel, modell, ki, llm, claude, openai, anbieter, adresse, token, kosten, preis, limit"
 }

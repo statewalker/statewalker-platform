@@ -25,6 +25,8 @@ export interface TestApplicationOptions {
   messages?: Application["messages"];
   /** The host's bindings for the fragments that declare them (a Worker Loader); none by default. */
   bindings?: HostBindings;
+  /** The host's variables (`PUBLIC_ORIGIN`). */
+  env?: Record<string, string>;
   /** The folder of its shipped files (core.sdk shipped.ts), each fragment's under its id. */
   shipped?: string;
   /** Where the host keeps its objects (a directory, on Node), in memory by default: an application
@@ -49,6 +51,7 @@ export interface TestHost {
 /** What a test application asks of the host it starts on. */
 export interface TestHostOptions {
   debug: boolean;
+  env?: Record<string, string>;
   bindings?: HostBindings;
   shipped?: string;
   data?: string;
@@ -74,6 +77,7 @@ export async function testApplicationOn<H extends TestHost>(
   const host = start(newCatalog([application], [...fragments, ...(options.offered ?? [])]), {
     debug: true,
     ...(options.bindings ? { bindings: options.bindings } : {}),
+    ...(options.env ? { env: options.env } : {}),
     ...(options.shipped ? { shipped: options.shipped } : {}),
     ...(options.data ? { data: options.data } : {}),
     ...(options.compiled ? { compiled: true } : {}),

@@ -1,4 +1,5 @@
-// The quick notes: each a Markdown file of one folder of the first project (the setting "Folder of
+// The notes of the list: the quick ones, and the note of each day (daily.ts), told by its name in
+// the folder of those. The quick notes: each a Markdown file of one folder of the first project (the setting "Folder of
 // the quick notes"), so the explorer, the search, links and tags see them as any other note. The
 // server part keeps when each was added, and, for an application with no project, the notes
 // themselves: those it kept before notes were files become files the first time there is a project.
@@ -12,7 +13,7 @@ import { isNote } from "@statewalker/system.files/addresses";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type Note, type NotesApi, NotesChanged } from "./api.js";
-import { addressIn } from "./daily.js";
+import { addressIn, DAILY_FOLDER, dayOf } from "./daily.js";
 import type { server } from "./server.js";
 
 export const NOTES_FOLDER = "notes-folder";
@@ -78,10 +79,16 @@ const inFolder = ({ path }: Folder, name: string) => `${path ? `/${path}` : ""}/
 const uriIn = (folder: Folder, name: string) =>
   folder.mount.resource(inFolder(folder, name).slice(1)).uri;
 
+interface Entry {
+  name: string;
+  changed: number;
+  size?: number;
+}
+
 /** The notes of the folder: name and time of the last change. */
 async function entriesOf(folder: Folder, files: FilesApi) {
   const at = `/${folder.path}`;
-  const found: { name: string; changed: number; size?: number }[] = [];
+  const found: Entry[] = [];
   if (folder.path && !(await files.exists(at))) return found;
   for await (const e of files.list(at)) {
     const name = e.path.split("/").pop() ?? "";
@@ -94,10 +101,7 @@ async function entriesOf(folder: Folder, files: FilesApi) {
 /** The texts read last, by address, with what tells that a file is the same since. */
 const read = new WeakMap<Workspace, Map<string, { same: string; text: string }>>();
 /** The text of a file that `entriesOf` found for the caller: read again only once it changed. */
-async function textOf(
-  folder: Folder,
-  { name, changed, size }: { name: string; changed: number; size?: number },
-) {
+async function textOf(folder: Folder, { name, changed, size }: Entry) {
   const { workspace } = folder.mount;
   const texts = read.get(workspace) ?? new Map<string, { same: string; text: string }>();
   read.set(workspace, texts);
@@ -157,11 +161,13 @@ function inTurn<T>(workspace: Workspace, work: () => Promise<T>): Promise<T> {
   return done;
 }
 
-export function quickNotes(f: AdapterLink<typeof server, { [NOTES_FOLDER]: string }>): NotesApi {
+export function quickNotes(
+  f: AdapterLink<typeof server, { [NOTES_FOLDER]: string; [DAILY_FOLDER]: string }>,
+): NotesApi {
   const { workspace } = f;
   const { server: kept } = f.asRuntime();
-  const folder = async () =>
-    folderOf(f as unknown as AdapterLink, String((await f.setting(NOTES_FOLDER)) ?? "").trim());
+  const folder = async (setting: typeof NOTES_FOLDER | typeof DAILY_FOLDER = NOTES_FOLDER) =>
+    folderOf(f as unknown as AdapterLink, String((await f.setting(setting)) ?? "").trim());
 
   /** Turns the notes kept here into files, each dropped once its file is written. */
   const convert = (to: Folder) =>
@@ -192,23 +198,32 @@ export function quickNotes(f: AdapterLink<typeof server, { [NOTES_FOLDER]: strin
     return { id, text, at: await f.server.added(id, there, at) };
   };
 
+  /** The files that are notes: the quick ones and those of the days, each once, with when it was
+   * added: a day's note is of its day. */
+  const filesOf = async (quick: Folder, added: Record<string, number>) => {
+    const daily = await folder(DAILY_FOLDER);
+    const found = new Map<string, { from: Folder; entry: Entry; id: string; at: number }>();
+    for (const from of daily ? [daily, quick] : [quick])
+      for (const entry of await entriesOf(from, from.own)) {
+        const id = uriIn(from, entry.name);
+        const day = from === daily ? dayOf(entry.name) : undefined;
+        if (found.has(id) || (from !== quick && day === undefined)) continue;
+        found.set(id, { from, entry, id, at: day ?? added[id] ?? entry.changed });
+      }
+    return [...found.values()];
+  };
+
   return {
     async list() {
       const from = await ready();
       // asked as the caller: a stranger gets nothing
       const { notes, added } = await f.server.kept();
       if (!from) return notes;
-      const newest = (await entriesOf(from, from.own))
-        .map((entry) => {
-          const id = uriIn(from, entry.name);
-          return { entry, id, at: added[id] ?? entry.changed };
-        })
-        .sort((a, b) => b.at - a.at)
-        .slice(0, MAX_NOTES);
+      const newest = (await filesOf(from, added)).sort((a, b) => b.at - a.at).slice(0, MAX_NOTES);
       const files: Note[] = [];
       for (let n = 0; n < newest.length; n += AT_ONCE) {
         const some = await Promise.all(
-          newest.slice(n, n + AT_ONCE).map(async ({ entry, id, at }) => {
+          newest.slice(n, n + AT_ONCE).map(async ({ from, entry, id, at }) => {
             const text = await textOf(from, entry);
             return text === undefined ? [] : [{ id, text, at }];
           }),
@@ -224,13 +239,13 @@ export function quickNotes(f: AdapterLink<typeof server, { [NOTES_FOLDER]: strin
       return inTurn(workspace, async () => noted(to, await writeNote(to, to.own, said), said));
     },
     async remove(id) {
-      const from = await ready();
-      if (!from || !isFile(id)) return f.server.remove(id);
-      const found = (await entriesOf(from, from.own)).find(({ name }) => uriIn(from, name) === id);
+      const quick = await ready();
+      if (!quick || !isFile(id)) return f.server.remove(id);
+      const found = (await filesOf(quick, (await f.server.kept()).added)).find((n) => n.id === id);
       if (!found) return failed("not-found", { id });
-      const path = inFolder(from, found.name);
+      const { from, at } = found;
+      const path = inFolder(from, found.entry.name);
       const text = ((await tryReadText(from.own, path)) ?? "").trim();
-      const at = (await f.server.kept()).added[id] ?? found.changed;
       await from.own.remove(path);
       from.mount.resource(path.slice(1)).changed();
       await f.server.gone(id);
@@ -242,6 +257,16 @@ export function quickNotes(f: AdapterLink<typeof server, { [NOTES_FOLDER]: strin
       return inTurn(workspace, async () => {
         // its own name, while it is one of this folder and free
         const own = decodeURIComponent(id.split("/").pop() ?? "");
+        const daily = dayOf(own) === undefined ? undefined : await folder(DAILY_FOLDER);
+        if (
+          daily &&
+          uriIn(daily, own) === id &&
+          !(await daily.files.exists(inFolder(daily, own)))
+        ) {
+          await writeText(daily.own, inFolder(daily, own), `${text}\n`);
+          daily.mount.resource(inFolder(daily, own).slice(1)).changed();
+          return { id, text, at };
+        }
         const path = inFolder(to, own);
         const free = isNote(own) && uriIn(to, own) === id && !(await to.files.exists(path));
         if (!free) return noted(to, await writeNote(to, to.own, text), text, at);

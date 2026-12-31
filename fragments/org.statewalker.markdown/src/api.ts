@@ -28,6 +28,10 @@ export interface MarkdownEditorProps {
   /** "yes": the slot `PAGE_SLOT` shows the page its project makes of the note, in place of the
    * preview, and breakpoints can be set beside its lines. */
   page?: string;
+  /** The editor that shows the same file as rich text, where there is one. */
+  rich?: string;
+  /** "yes" when Markdown files open in this editor. */
+  first?: string;
 }
 
 /** The slot of the editor that holds the page a build makes of its note. */
