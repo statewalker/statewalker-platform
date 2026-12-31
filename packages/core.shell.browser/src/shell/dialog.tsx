@@ -1,6 +1,6 @@
 // The page's modal dialog: a title, a description, a body and a footer of buttons, over
 // `@statewalker/core.ui.view-shadcn`'s Dialog (Radix). Escape and the close button call `onEscape`;
-// a click outside does nothing (the dialog waits for an answer). The first input, else the
+// a click outside does nothing (the dialog waits for an answer). The first input or text area, else the
 // button marked `data-primary`, takes the focus.
 
 import {
@@ -34,7 +34,9 @@ export function Dialog({
         {...(description ? {} : { "aria-describedby": undefined })}
         onPointerDownOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => {
-          const first = box.current?.querySelector<HTMLElement>("input, button[data-primary]");
+          const first = box.current?.querySelector<HTMLElement>(
+            "input, textarea, button[data-primary]",
+          );
           if (first) {
             e.preventDefault();
             first.focus();

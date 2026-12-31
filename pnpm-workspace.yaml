@@ -244,6 +244,10 @@ catalog:
   "linkedom": ^0.18.15
   # and the source maps of their cells, joined into their page's
   "@jridgewell/sourcemap-codec": ^1.6.0
+  # Web pages and e-books (fragments/org.statewalker.web-pages): the main text of a page, and the
+  # reader of its HTML, at linkedom's version.
+  "@mozilla/readability": ^0.6.0
+  htmlparser2: ^10.1.0
   # The Astro builder (statewalker/statewalker-root#859): cellb.dev's astro-builder, vendored, runs
   # Astro's compiler-rs as WebAssembly (wasm32-wasi, a shared memory) through napi-rs' runtime.
   "@napi-rs/wasm-runtime": 1.2.7

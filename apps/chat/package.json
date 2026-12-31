@@ -40,6 +40,7 @@
     "@statewalker/fragment.reports": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.sites": "workspace:^",
+    "@statewalker/fragment.web-pages": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",

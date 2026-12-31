@@ -14,6 +14,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 | `get` | Collection | read |  | `not-found`, `not-a-collection` |
 | `documents` | Documents of a Collection | read | agent, mcp | `not-found`, `not-a-collection` |
 | `change` | Change a Collection | write | agent, mcp | `not-found`, `not-a-collection`, `not-a-path`, `too-many` |
+| `own-folder` | Folder of a Collection | write |  | `not-found`, `not-a-collection`, `too-many`, `left-out` |
 | `show` | Collections | read |  |  |
 
 **View types**
@@ -43,13 +44,14 @@ Collections of documents: the files of one subject, from any project, chosen by 
 - A collection is a small file, `<name>.collection.json`: `{ "title": "Papers", "files": ["notes/papers", "!notes/papers/drafts"] }`. So it is shared, moved, versioned and protected as any file of a project is. `files` holds up to 100 paths, each `<project>/<path>`: a file, or a folder with all it holds; `*` and `?` stand for letters of a name and `**` for any folders; `!` first leaves out, a folder with all it holds. The project itself is always named. A file with a path that can't be read is no collection at all, so that nothing is added by a mistake.
 - `make` (`{ title, files, folder? }`) writes one, into the folder `collections` of the project of its first path unless `folder` says another, and fails `exists` where a file of that name is. `change` (`{ collection, title?, add?, remove? }`) changes its title and its paths. `list` finds them in every project; `get` reads one. A collection is deleted with its file.
 - `documents` (`{ collection }`) lists its documents, at most 1000 (`partial` when there are more), as the caller may read them: one they may not read is not named. Dot files, dot folders and `node_modules` are left out, as the search leaves them out. Where the application has `org.statewalker.search`, each has a `state`: `read`, `reading`, `waiting` for its turn, `unread` with its `reason` (it holds no text, is scanned, protected by a password, too large, or its reading failed), or `off`, when the index of its project does not take it.
+- `own-folder` (`{ collection }`) answers the folder where a collection keeps documents of its own: beside its file, with its name (`collections/papers` of `collections/papers.collection.json`). It makes the folder when there is none, and adds it to `files` once, unless they take it already; a collection that leaves this folder out is refused as `left-out`. The page asks for it before it adds something.
 - An agent is held to a collection by its rights: `withinFiles(token, files)` of `@statewalker/core.sdk/access/tokens` takes a collection's `files` as they are. The chat (`org.statewalker.chat`) does it for a session that rests on one.
-- The Collections view (`show`) lists them and makes new ones; a collection's file opens as its documents, with a form that changes what it takes. Both ask with commands, as the page's member: a view's data may reach an agent of the member, and holds only its texts.
+- The Collections view (`show`) lists them and makes new ones; a collection's file opens as its documents, with a form that changes what it takes. Files dropped on it, or chosen with Add files, go to its own folder; so do a web page and a pasted text, where the application has `org.statewalker.web-pages`. Both ask with commands, as the page's member: a view's data may reach an agent of the member, and holds only its texts.
 
 ## Requires
 
-- `@statewalker/system.files` for the files, `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`. `org.statewalker.search` when the application has it: without it the documents have no state.
-- `@statewalker/core.sdk`; for the client half `@statewalker/core.shell.browser`, `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`.
+- `@statewalker/system.files` for the files, `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`. `org.statewalker.search` when the application has it: without it the documents have no state. `org.statewalker.web-pages` when the application has it, for web pages and pasted text.
+- `@statewalker/core.sdk`; for the client half `@statewalker/core.shell.browser`, `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react` and `@statewalker/system.explorer/drop-files`, which sends files to a folder.
 
 ## Use
 
@@ -70,7 +72,7 @@ An application includes it by listing `org.statewalker.collections` in `Applicat
 
 ## Test
 
-- `tests/app.test.ts`, on its own test application: collections made, listed, changed and gone with their file; what is refused; documents hidden from a member; the state of each document with the search; an agent held to a collection; the views.
+- `tests/app.test.ts`, on its own test application: collections made, listed, changed and gone with their file; a collection's own folder; what is refused; documents hidden from a member; the state of each document with the search; an agent held to a collection; the views.
 - `tests/contract.test.ts`: the contract; paths however they are written; file names.
 - `tests/client.test.tsx`: the client half in jsdom. `tests/l10n.test.ts`: every text in German, French and Russian.
 
@@ -79,6 +81,6 @@ An application includes it by listing `org.statewalker.collections` in `Applicat
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.search`](../org.statewalker.search), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.web-pages`](../org.statewalker.web-pages), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.reports`](../org.statewalker.reports), [`apps/chat`](../../apps/chat), [`apps/research`](../../apps/research).
 <!-- layer:end -->
