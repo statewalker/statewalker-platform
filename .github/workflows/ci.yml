@@ -15,8 +15,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # `ci / ci` is the one check the branch rules require, so it starts only once the packages' tests
+  # passed: after a failed one it is missing, and the pull request cannot be merged.
   ci:
-    needs: plan
+    needs: [plan, unit]
     if: needs.plan.outputs.test == 'true'
     uses: statewalker/statewalker-ci/.github/workflows/ci.yml@main
     with:

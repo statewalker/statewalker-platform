@@ -74,3 +74,11 @@ test("the release jobs run only after a passed run, on main", () => {
   ])
     expect(job(name as string)).toContain(`!cancelled() && needs.${before}.result == 'success'`);
 });
+
+test("the required check, ci / ci, runs only after the packages' tests passed", () => {
+  const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  // no always() or cancelled(): a failed or skipped job before it leaves the check missing
+  expect(ci).toContain(
+    "  ci:\n    needs: [plan, unit]\n    if: needs.plan.outputs.test == 'true'\n    uses:",
+  );
+});
