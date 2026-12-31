@@ -18,6 +18,7 @@ import { ID as BUILD_MODULES } from "@statewalker/fragment.build-modules/api";
 import { ID as BUILD_NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api";
 import { ID as BUILD_TESTS, ShowTests } from "@statewalker/fragment.build-tests/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
+import { ID as COLLECTIONS } from "@statewalker/fragment.collections/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as DEPLOY } from "@statewalker/fragment.deploy/api";
 import { ID as DEVELOPER } from "@statewalker/fragment.developer/api";
@@ -28,6 +29,7 @@ import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
+import { ID as REPORTS } from "@statewalker/fragment.reports/api";
 import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as SITES } from "@statewalker/fragment.sites/api";
@@ -91,6 +93,10 @@ export const codeStudioApp: Application = {
     WIKI,
     JOBS,
     SITES,
+    // chosen documents, which a chat or an agent is held to, and reports made from them
+    // (statewalker/statewalker-root#1198)
+    COLLECTIONS,
+    REPORTS,
     // HTTPeers: which peers reach the runtime, PeerShare, a project kept in sync with a peer
     PEERS,
     PEERSHARE,
