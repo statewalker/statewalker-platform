@@ -177,6 +177,8 @@ export async function servePage({
     }
     const file = resolve(web, `.${path === "/" ? "/index.html" : path}`);
     if (!file.startsWith(`${web}${sep}`)) return void res.writeHead(404).end();
+    // it keeps the page, not only the build it is in (core.host.browser offline.ts)
+    if (file === resolve(web, "build/offline.js")) res.setHeader("service-worker-allowed", "/");
     if (zone && file === resolve(web, "index.html")) return sendPage(file, zone, res);
     await sendFile(file, res);
   };

@@ -145,3 +145,20 @@ it("the server's page says who has the application, and takes it back only once 
   fireEvent.click(screen.getByRole("button", { name: "Take Back the Copy" }));
   await vi.waitFor(() => expect(reload).toHaveBeenCalled());
 });
+
+it("work taken offline says whether the page is kept, and whether the browser may clear it", async () => {
+  const elsewhere = async () => ({
+    host: "notes.test",
+    name: "bob",
+    lent: { since: "2026-12-31T10:00:00Z" },
+  });
+  const keeping = {
+    kept: async () => "keeping" as const,
+    whenKept: () => new Promise<"yes">((r) => setTimeout(r, 50, "yes")),
+    isProtected: async () => false,
+  };
+  render(<PlaceSettings place={place({ elsewhere })} keeping={keeping} />);
+  expect(await screen.findByText(/Keeping this page/)).toBeTruthy();
+  expect(await screen.findByText(/opens without a network too/)).toBeTruthy();
+  expect(screen.getByText(/may clear the application/)).toBeTruthy();
+});

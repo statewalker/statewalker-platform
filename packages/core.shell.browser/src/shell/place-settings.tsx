@@ -15,9 +15,11 @@ import { type ReactNode, useEffect, useState } from "react";
 import {
   type Away,
   type Elsewhere,
+  type Kept,
   type MoveAnswer,
   type MoveNote,
   moving,
+  offline,
 } from "../connection/index.js";
 import { useT } from "./workbench.js";
 
@@ -103,13 +105,75 @@ function useMove(act: (without: boolean) => Promise<MoveAnswer>, then: () => voi
   return { reasons, setReasons, busy, error, setError, start };
 }
 
-type Props = { place?: Moving; go?: (href: string) => void };
+/** What the page in this tab can promise without a network: that it opens, and that the browser does
+ * not clear it. */
+export interface Keeping {
+  whenKept(): Promise<Kept>;
+  kept(): Promise<Kept>;
+  isProtected(): Promise<boolean>;
+}
+const thisPage: Keeping = {
+  kept: offline.kept,
+  whenKept: offline.whenKept,
+  isProtected: async () => (await navigator.storage?.persisted?.().catch(() => false)) ?? false,
+};
+
+function WithoutNetwork({ keeping }: { keeping: Keeping }) {
+  const t = useT();
+  const [kept, setKept] = useState<Kept>();
+  const [safe, setSafe] = useState(true);
+  useEffect(() => {
+    let shown = true;
+    const tell = (k: Kept) => shown && setKept(k);
+    keeping.kept().then(tell);
+    keeping.whenKept().then(tell);
+    keeping.isProtected().then((yes) => shown && setSafe(yes));
+    return () => {
+      shown = false;
+    };
+  }, [keeping]);
+  return (
+    <>
+      {kept ? (
+        <p role="status" className="text-muted-foreground">
+          {kept === "yes"
+            ? t("place.kept", "This page opens without a network too.")
+            : kept === "keeping"
+              ? t("place.keeping", "Keeping this page for use without a network…")
+              : t(
+                  "place.notKept",
+                  "This page can't be kept here: without a network, the application goes on only while this tab stays open.",
+                )}
+        </p>
+      ) : null}
+      {safe ? null : (
+        <Alert>
+          <Icon name="alert" />
+          <AlertTitle>
+            {t(
+              "place.unprotected",
+              "This browser may clear the application when its disk runs low",
+            )}
+          </AlertTitle>
+          <AlertDescription>
+            {t(
+              "place.unprotectedText",
+              "It did not agree to keep it. Bring the application back soon, or ask again under Data kept in this browser.",
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  );
+}
+
+type Props = { place?: Moving; keeping?: Keeping; go?: (href: string) => void };
 
 export function PlaceSettings({ place = moving, ...rest }: Props) {
   return place.here ? <InTab place={place} {...rest} /> : <OnServer place={place} {...rest} />;
 }
 
-function InTab({ place = moving, go: to = go }: Props) {
+function InTab({ place = moving, keeping = thisPage, go: to = go }: Props) {
   const t = useT();
   // null: there is no server behind this page
   const [server, setServer] = useState<Elsewhere | null>();
@@ -147,6 +211,7 @@ function InTab({ place = moving, go: to = go }: Props) {
             })
           : t("place.tab", "It runs in this browser tab, and stops when you close it.")}
       </p>
+      {back ? <WithoutNetwork keeping={keeping} /> : null}
       {server === null
         ? note(t("place.none", "This page has no server that the application could move to."))
         : !server

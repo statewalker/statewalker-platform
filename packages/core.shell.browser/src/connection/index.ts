@@ -6,6 +6,7 @@ export { type Entry, entryOf } from "./entry.js";
 export * from "./link.js";
 export * from "./moving.js";
 export * from "./narrow.js";
+export * from "./offline.js";
 export * from "./open.js";
 export * from "./page-actions.js";
 export * from "./person.js";

@@ -107,6 +107,14 @@ const mark = (moveId: string | undefined) => {
   }
 };
 
+const marked = (): string | null => {
+  try {
+    return localStorage.getItem(MARK + RUNTIME);
+  } catch {
+    return null;
+  }
+};
+
 /** This page's address with the application in this browser, or on the server. */
 const link = (host?: "browser"): string => {
   const page = new URL(location.pathname, location.href);
@@ -158,6 +166,8 @@ export const moving = {
    * behind. */
   take: async (without: boolean) => {
     const theirs = await tokenFor(RUNTIME);
+    // asked in the person's click: some browsers ask them in turn. A refusal is told once it is here
+    void navigator.storage?.persist?.().catch(() => false);
     return withTab(async (send) => {
       const local = await send("/auth/local", {
         method: "POST",
@@ -182,12 +192,20 @@ export const moving = {
     return note?.state === "gone" ? note : undefined;
   },
   /** Whether this browser is the one that took it. */
-  isOurs({ moveId }: Away): boolean {
-    try {
-      return localStorage.getItem(MARK + RUNTIME) === moveId;
-    } catch {
-      return false;
-    }
+  isOurs: ({ moveId }: Away): boolean => marked() === moveId,
+  /** Whether the server does not answer this page, and this browser took the application from it. */
+  async onlyHere(): Promise<boolean> {
+    if (HOST === "browser" || !marked()) return false;
+    return (await serverAuth()) === "away";
+  },
+  /** Whether the browser may clear the application it took from a server, told once a move. */
+  async unprotected(): Promise<boolean> {
+    const taken = HOST === "browser" && marked();
+    const told = `${MARK}told:${RUNTIME}`;
+    if (!taken || localStorage.getItem(told) === taken) return false;
+    if (await navigator.storage?.persisted?.().catch(() => false)) return false;
+    localStorage.setItem(told, taken);
+    return true;
   },
   /** The server opens the copy it kept: what the other place did since stays there. */
   takeBack: async (): Promise<void> => {

@@ -128,7 +128,35 @@ export async function moveCheck(browser: Browser) {
     // the dialog it was asked in did not come along, nor its group as a tab
     assert.equal(await page.locator(".dv-tab").filter({ hasText: "Where it runs" }).count(), 0);
     assert.equal(await page.getByRole("dialog").count(), 0);
+    // a headless browser never agrees to keep what a site stores
+    await page.getByText("This browser may clear the application").first().waitFor();
+    // with the network off, a reload and a new tab open it (#1224)
+    await page.waitForFunction(
+      async () => !!(await navigator.serviceWorker.getRegistration())?.active,
+      undefined,
+      { timeout: 60_000 },
+    );
+    await context.setOffline(true);
+    await page.reload();
+    await booted();
+    assert.match(JSON.stringify(await run(ID, ListNotes)), /Written in the tab/);
+    await found();
+    const offline = page.url();
+    await page.goto("about:blank");
+    // the server's own address leads to it too
+    await page.goto(`${origin}/?runtime=${ID}`);
+    await page.waitForURL(atTab);
+    await booted();
     await run(ID, AddNote, { text: "Written in the plane" });
+    assert.equal(page.url(), offline);
+    if (process.env.SHOTS) {
+      await moveTo();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${process.env.SHOTS}/nonet.png` });
+      await page.keyboard.press("Escape");
+    }
+    await context.setOffline(false);
+    console.log("   with the network off, a reload and a new page open it");
     assert.match(await open(`runtime=${ID}`), /offline in/);
     await page.getByRole("button", { name: "Open It in This Browser" }).waitFor();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/taken.png` });

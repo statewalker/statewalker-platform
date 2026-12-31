@@ -13,6 +13,7 @@ const url = (query: string) => workerUrl(base, new URLSearchParams(query)).toStr
 test("the worker is cellb-host.js beside the build; debug passes on", () => {
   expect(url("")).toBe("http://127.0.0.1:8790/build/cellb-host.js");
   expect(url("debug=1")).toBe("http://127.0.0.1:8790/build/cellb-host.js?debug=1");
+  expect(url("host=browser")).toBe("http://127.0.0.1:8790/build/cellb-host.js?host=browser");
   expect(url("debug=yes")).toBe("http://127.0.0.1:8790/build/cellb-host.js");
 });
 

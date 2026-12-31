@@ -103,6 +103,7 @@ import {
   nameOwnRuntime,
   narrow,
   needsNoLogin,
+  offline,
   onSignedOut,
   openRuntime,
   ownsRuntime,
@@ -1620,6 +1621,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     layout?: LayoutView[];
     fragments?: string[];
   };
+  // a new version of the page starts now, before there is any work
+  if (await offline.renewed()) return new Promise<void>(() => {});
   await signedIn();
   if (moving.here) {
     // the application may have left this tab: never made anew here
@@ -1630,6 +1633,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     // the server kept what was on its way here
     if (half === "taking" && !went) throw new Moved({ to: location.origin, state: "gone" });
     if (went && went.state !== "here") throw new Moved(went);
+    void offline.keep();
     await nameOwnRuntime();
   }
   if (!(await needsNoLogin())) onSignedOut(() => location.reload());
@@ -1904,7 +1908,12 @@ export function startPage({
       send: (id: number, data: string) => bridged[id]?.postMessage(data),
       handles: folderHandles,
       booted: BOOT
-        ? boot(onCreate, afterStart).catch((e) => {
+        ? boot(onCreate, afterStart).catch(async (e) => {
+            // no network, and the application is in this browser
+            if (await moving.onlyHere()) {
+              location.replace(moving.linkHere());
+              return;
+            }
             showFailure(e);
             throw e;
           })

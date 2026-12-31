@@ -152,6 +152,8 @@ Nobody can call a browser tab, so the tab's end, `departures(host, log)`, does e
 
 An application that a browser took is on loan: it may come back whatever `AUTH_ARRIVALS` says. The server refuses it once it took its copy back, as the two went separate ways.
 
+The page of an application that runs in a tab is kept in the browser with its build, by a ServiceWorker that the devkit's `buildWeb` writes as `build/offline.js`, so it opens without a network. It is not kept with `?debug=1`. A new version is fetched in the background, and used once no other page of the application is open. The worker keeps the page as well as the build, which a web server must allow with the header `Service-Worker-Allowed` on `build/offline.js`: `servePage` does.
+
 The `log` keeps one note per application, written before each step: `moveLog` of `core.host.node` in a file of the data directory, that of `core.host.browser` in IndexedDB, `memoryLog` for a test.
 
 The server believes nothing the received databases say of themselves: every object must have the id this host gives to a part of that runtime, and name that runtime and that owner, or the move is refused.

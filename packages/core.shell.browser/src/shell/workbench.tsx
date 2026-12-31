@@ -43,7 +43,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { RUNTIME, runPageItem } from "../connection/index.js";
+import { moving, RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
 import { matches, typing } from "./keys.js";
 import { allowed, memberOf, onRefused, useAllowed, useLevel } from "./member.js";
@@ -716,6 +716,16 @@ export function Toasts({
       ),
     [t],
   );
+  const unprotected = t(
+    "place.unprotected",
+    "This browser may clear the application when its disk runs low",
+  );
+  useEffect(() => {
+    // work taken offline in a browser that did not agree to keep it (place-settings.tsx)
+    void moving
+      .unprotected()
+      .then((yes) => yes && toast.warning(unprotected, { duration: 15_000 }));
+  }, [unprotected]);
   // in the body, as the dialogs are: inside the page's fixed root an open dialog would cover them
   return createPortal(
     <Toaster
