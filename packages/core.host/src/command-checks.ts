@@ -166,7 +166,11 @@ export async function inputFailure(
  * nearest schema on its way that has one, else the validator's message. */
 function told(input: JsonSchema, problem: Problem): string {
   if (problem.at === "/") return problem.message;
-  const steps = problem.at.split("/").slice(1);
+  // the names as they were written: a JSON pointer has "~1" for their "/"
+  const steps = problem.at
+    .split("/")
+    .slice(1)
+    .map((step) => step.replaceAll("~1", "/").replaceAll("~0", "~"));
   let schema: JsonSchema | undefined = input;
   let description: string | undefined;
   for (const step of steps) {

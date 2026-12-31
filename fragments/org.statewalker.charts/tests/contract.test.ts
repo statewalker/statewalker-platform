@@ -22,11 +22,14 @@ test("its tokens are plain data", () => {
     expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });
 
-test("it has no server part: a command, the view of its answer, its help", () => {
+test("it has no server part: its command, the view of its answer, the maker, a file's action, its help", () => {
   expect(charts.server).toBeUndefined();
   expect(declaredContributions(charts)?.map((c) => c.kind)).toEqual([
     "command",
     "viewType",
+    "command",
+    "viewType",
+    "adapter",
     "adapter",
   ]);
 });
