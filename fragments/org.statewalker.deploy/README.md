@@ -11,7 +11,7 @@ there, until someone deploys it again.
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `deploy` | Deploy Project | write | agent, mcp | `not-found`, `not-built`, `nothing`, `uncommitted`, `hidden`, `too-large`, `taken` |
+| `deploy` | Deploy Project | write |  | `not-found`, `not-built`, `nothing`, `uncommitted`, `hidden`, `too-large`, `taken` |
 | `list` | List Deployments | read | agent, mcp |  |
 | `use-release` | Put a Release in Use | write | agent, mcp | `no-deployment`, `no-release` |
 | `remove` | Remove a Deployment | admin |  | `no-deployment` |
