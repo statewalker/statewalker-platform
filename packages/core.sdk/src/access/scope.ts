@@ -14,6 +14,8 @@ export type Files = readonly string[];
 export interface HeldAgent {
   name: string;
   within: Files[];
+  /** It only reads (`onlyReading`, ./tokens), whatever its user may do. */
+  reads?: true;
 }
 
 /** The most masks a token holds, and letters of them all: they go with every call. */
@@ -21,19 +23,25 @@ export const MAX_WITHIN = 200;
 export const MAX_WITHIN_LETTERS = 20_000;
 
 const SEPARATOR = "\n";
+/** In the name, one that only reads. Where it is not known, it is a set that holds no file. */
+const READS = JSON.stringify("reads");
 
-/** The agent `name` held to `within`, as one name. */
-export const heldAgent = ({ name, within }: HeldAgent): string =>
-  within.length ? [name, ...within.map((files) => JSON.stringify(files))].join(SEPARATOR) : name;
+/** The agent `name` held to `within`, or to reading, as one name. */
+export const heldAgent = ({ name, within, reads }: HeldAgent): string =>
+  [name, ...(reads ? [READS] : []), ...within.map((files) => JSON.stringify(files))].join(
+    SEPARATOR,
+  );
 
 const isFiles = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((v) => typeof v === "string");
 
 /** What `heldAgent` made one name of. A set that can't be read holds no file at all. */
 export function agentOf(agent: string): HeldAgent {
-  const [name = "", ...sets] = agent.split(SEPARATOR);
+  const [name = "", ...held] = agent.split(SEPARATOR);
+  const sets = held.filter((set) => set !== READS);
   return {
     name,
+    ...(sets.length < held.length ? { reads: true as const } : {}),
     within: sets.map((set) => {
       try {
         const files: unknown = JSON.parse(set);

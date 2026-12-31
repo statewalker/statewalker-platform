@@ -14,11 +14,12 @@ import {
   AnswerApproval,
   Approvals,
   ID as ASSISTANT,
+  History,
   RunTurn,
   Send,
   StopTurn,
 } from "@statewalker/fragment.assistant/api";
-import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { ListFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { toolsApp } from "./app/application.ts";
@@ -217,6 +218,83 @@ test.each(HOSTS)(
       expect(answered.join("\n")).toMatch(/answered: \{"charges":\d+\}/);
       expect((await run(alice, ProbeLog)).charges).toBe(count + 1);
       expect((await run(alice, Approvals)).approvals).toEqual([]);
+    });
+  },
+  600_000,
+);
+
+test.each(HOSTS)(
+  "%s: a turn that plans changes nothing, by any tool, and the next one goes on from it (statewalker/statewalker-root#1237)",
+  async (host) => {
+    await runOnHost(app, host, async (h) => {
+      const rt = `${RT}-plan`;
+      await h.api("runtime", rt, "create", { id: rt, owner: "alice", application: toolsApp.id });
+      const alice = as(h, rt, "alice");
+      await ownerModel(h, rt, endpoint.base);
+      // the owner, whose settings allow everything
+      for (const level of ["write", "admin"])
+        await run(alice, SetSetting, {
+          key: `${ASSISTANT}/policy-${level}`,
+          value: "allow",
+          scope: "user",
+        });
+      const uri = "resource://notes/a.md";
+      await run(alice, WriteFile, { uri, text: "A-TEXT\n" });
+      const turn = async (text: string, plan = true, thread = "t") =>
+        (await run(alice, RunTurn, { text, thread, ...(plan ? { plan } : {}) })).events;
+      const said = async (text: string, plan = true) =>
+        texts(await turn(text, plan))
+          .slice(1)
+          .join("\n");
+      // its size, from the storage: what was read before may be kept of its text
+      const now = async () => (await run(alice, StatFile, { uri })).size;
+      const bash = (command: string) => `CALL bash ${JSON.stringify({ command })}`;
+
+      expect(await said("before the plan: B-WORD", false)).toBe("agent: OK");
+      const first = model.requests.length;
+      // the first of them is told what was said before, which the member is not shown
+      expect((await turn("what would you do?"))[0]?.text).toBe("what would you do?");
+      await run(alice, RunTurn, { text: "hello" });
+      await run(alice, RunTurn, { text: "and here?", plan: true });
+      expect(texts((await run(alice, History)).events)[0]).toBe("user: and here?");
+      const read = await turn('CALL read {"path":"/notes/a.md"}');
+      expect(texts(read).join("\n")).toContain("A-TEXT");
+      expect(read.at(-1)).toMatchObject({ role: "agent", plan: true });
+      const asked = JSON.stringify(model.requests.slice(first));
+      // it knows what was said, and that it plans; it is offered no command that writes
+      expect(asked).toContain("B-WORD");
+      expect(asked).toContain("The user chose");
+      expect(asked).not.toContain(WriteFile.id);
+
+      for (const write of [
+        call(WriteFile.id, { uri, text: "changed it" }),
+        `CALL run_command ${JSON.stringify({ command: WriteFile.id, args: { uri, text: "x" } })}`,
+        'CALL write {"path":"/notes/a.md","content":"changed it"}',
+        'CALL edit {"path":"/notes/a.md","oldText":"A-TEXT","newText":"changed it"}',
+        bash("echo changed it > /notes/a.md"),
+        bash("rm /notes/a.md"),
+        call(Charge.id, { amount: 5 }),
+      ]) {
+        const answer = await said(write);
+        expect(answer, write).toMatch(/tool: failed|Permission denied/);
+        expect(await now(), write).toBe("A-TEXT\n".length);
+      }
+      expect((await run(alice, ProbeLog)).charges).toBe(0);
+      // the shell reads
+      expect(await said(bash("cat /notes/a.md | wc -l"))).toContain("1");
+      // a turn of another chat that writes meanwhile gives this one nothing
+      const slow = said(bash("sleep 3; echo changed it > /notes/a.md; cat /notes/a.md"));
+      await new Promise((r) => setTimeout(r, 1000));
+      await turn(bash("echo other > /notes/b.md"), false, "other");
+      expect(await slow).toContain("A-TEXT");
+      expect(await now()).toBe("A-TEXT\n".length);
+      // built, by the same conversation, which knows the plan
+      const from = model.requests.length;
+      expect(await said(bash("echo it is built > /notes/a.md"), false)).not.toMatch(
+        /failed|denied/i,
+      );
+      expect(await now()).toBe("it is built\n".length);
+      expect(JSON.stringify(model.requests.slice(from))).toContain("sleep 3");
     });
   },
   600_000,

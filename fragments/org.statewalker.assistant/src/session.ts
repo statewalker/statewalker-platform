@@ -76,15 +76,27 @@ const isOutside = ({ tags }: Command) => !!tags?.some((tag) => isUnderTag(OUTSID
 
 /** The commands exposed to agents: the session's tools. Those of the member's own (`Command.only`)
  * are in their turns alone. An agent held to chosen files (`RunTurn`'s `within`) gets none that
- * answers with outside text: it answers from those files. */
+ * answers with outside text: it answers from those files. One that plans gets those that read. */
 export function toolsOf({ workspace: { registry }, runtime, caller }: Turn) {
   const { user, agent = "" } = (caller && runtime?.principal({ caller })) || {};
-  const held = agentOf(agent).within.length > 0;
+  const { within, reads } = agentOf(agent);
+  const held = within.length > 0;
   return registry.commands(user).flatMap(({ id }) => {
     const c = registry.command(id);
-    return c?.expose.includes("agent") && !(held && isOutside(c)) ? [c] : [];
+    if (!c?.expose.includes("agent") || (held && isOutside(c))) return [];
+    return reads && c.access !== "read" ? [] : [c];
   });
 }
+
+/** Whether the turn's agent only reads (`RunTurn`'s `plan`): its token says so. */
+const isPlanning = ({ runtime, caller }: Turn): boolean =>
+  !!caller && !!agentOf(runtime?.principal({ caller }).agent ?? "").reads;
+/** Why nothing is changed in such a turn, as its agent is told. */
+const PLANNING =
+  "This turn is a plan: nothing is changed in it. Say in your plan what is to be done instead.";
+/** What the agent of such a turn is asked for. */
+const PLAN = `The user chose "Plan": they want to read what you would do before anything is done. You can read files and run the commands that read; whatever would change something is refused.
+Look at what is there first. Then answer with the plan alone: what will be there when it is done, the steps in order, each with the files it changes and how, and how to check that it works. Say what you are not sure of, and ask with the command that asks the user when the answer changes the plan. Write it so that somebody who has not read this conversation can carry it out: the user may edit it, and it is then sent to you as a message, with the right to change things.`;
 
 /** Waits for the commands that fragments add while the runtime runs. A fragment that fails to add its
  * own leaves the turn the others. */
@@ -118,6 +130,7 @@ export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/
  * (their profile), else the default; the runtime's own setting may only make it stricter, since
  * an editor of the runtime writes it (gate of #302). */
 async function decide(scope: CommandScope, level: string, id?: string): Promise<Decision> {
+  if (level !== "read" && isPlanning(scope)) return "block";
   const settings = use(scope, SettingsApi);
   const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS>;
   const byLevel = await settings.inspect(`${ID}/${key}`);
@@ -277,7 +290,9 @@ export async function gate(
   if (decision === "block")
     throw refuse(
       "blocked",
-      `${id} is blocked by the policy in the assistant's settings. Nothing ran.`,
+      isPlanning(scope)
+        ? PLANNING
+        : `${id} is blocked by the policy in the assistant's settings. Nothing ran.`,
     );
   if (decision === "ask") {
     if (!reachable(scope))
@@ -577,7 +592,11 @@ export function turnHost(
         if (!c)
           return {
             decision: "deny",
-            reason: inner ? noCommand(inner.id) : `${call.tool} is no longer a tool here.`,
+            reason: isPlanning(scope)
+              ? PLANNING
+              : inner
+                ? noCommand(inner.id)
+                : `${call.tool} is no longer a tool here.`,
           };
         const args = inner ? inner.args : call.args;
         const invalid = inner && wrong(c, args);
@@ -617,16 +636,24 @@ export function turnHost(
                 ? "Reading files is blocked by your policy."
                 : "Your policy asks before reading files, and an agent cannot read files unasked.",
           };
+        // in a plan the shell reads: what it would write, its files refuse
+        if (isPlanning(scope))
+          return FILE_READS.has(call.tool) || call.tool === SHELL
+            ? undefined
+            : { decision: "deny", reason: PLANNING };
         if (!FILE_READS.has(call.tool) && (await decide(scope, "write")) === "block")
           return { decision: "deny", reason: "Changing files is blocked by your policy." };
       }
       return undefined;
     },
     async beforeTools() {
-      told = await beforeRun(scope, text);
+      // a plan changes nothing that would have to be kept first
+      if (!isPlanning(scope)) told = await beforeRun(scope, text);
     },
     async ended(events) {
       const last = events.at(-1);
+      if (last?.role === "agent" && isPlanning(scope))
+        return [...events.slice(0, -1), { ...last, plan: true }];
       for (const tell of last ? told : []) {
         // the turn did its work, whatever can be told of it
         const changes = await tell().catch((e: unknown) => {
@@ -640,10 +667,14 @@ export function turnHost(
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
       const shell = shellInstructions(scripted());
-      const all = [finding, shell, ...(await plugins())].filter((x) => !!x);
+      const all = [isPlanning(scope) ? PLAN : "", finding, shell, ...(await plugins())].filter(
+        (x) => !!x,
+      );
       return all.length ? all.join("\n\n") : undefined;
     },
     async approve(approval) {
+      // nobody is asked to allow what a plan would not do
+      if (isPlanning(scope)) return false;
       const method = approval.action?.method;
       // the reason names the command that `RUN` runs
       const c =
@@ -673,7 +704,9 @@ export function turnHost(
 }
 
 /** The harness mode for the member's turns: file changes run without asking when their policy
- * allows writes, else they wait on the member's approval. */
+ * allows writes, else they wait on the member's approval. A plan asks nobody: its files
+ * refuse what it would write. */
 export async function modeOf(scope: CommandScope): Promise<string> {
+  if (isPlanning(scope)) return "acceptEdits";
   return (await decide(scope, "write")) === "allow" ? "acceptEdits" : "default";
 }

@@ -13,7 +13,7 @@
 //   and a value that is itself such a URI is gone.
 
 import { type Level, principalsOf, type Role, roleOf } from "./levels.js";
-import { heldTo } from "./scope.js";
+import { agentOf, heldTo } from "./scope.js";
 
 /** What a path rule allows under its pattern. */
 export type PathMode = "hidden" | "read" | "write";
@@ -236,7 +236,8 @@ export function hidesWithin(
  * to another person, a rule that hides something from it must not stop hiding.
  *
  * And an agent held to chosen files (`withinFiles`, ./scope) reaches no other, whatever the rules
- * give: the folders on the way to them it may only list.
+ * give: the folders on the way to them it may only list. One that only reads (`onlyReading`) writes
+ * nowhere.
  */
 export function pathAccess(
   rules: readonly PathRule[],
@@ -244,6 +245,7 @@ export function pathAccess(
   defaults: readonly PathRule[] = [],
 ): (uri: string) => Access {
   const role = roleOf(subject.level);
+  const level = agentOf(subject.agent ?? "").reads ? lower(subject.level, "read") : subject.level;
   const principals = principalsOf(subject);
   const applies = (r: PathRule) =>
     (r.role === undefined || r.role === role) && (!r.agent || !!subject.agent);
@@ -266,7 +268,7 @@ export function pathAccess(
     const reach = held?.(resource) ?? "all";
     if (reach === "none") return "hidden";
     const u = first(user, resource);
-    let access: Access = u ? lower(subject.level, u.mode) : subject.level;
+    let access: Access = u ? lower(level, u.mode) : level;
     if (agent) {
       const a = first(agent, resource);
       if (a) access = lower(access, a.mode);

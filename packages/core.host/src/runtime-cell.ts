@@ -3141,7 +3141,9 @@ export class RuntimeCell {
   #subject(user: string, teams: readonly string[], config = this.config, agent?: string): Subject {
     const level = memberLevel({ user, teams }, config.owner, config.access ?? {});
     if (!level) throw new AuthError(403, `${user} is not a member of ${config.id}`, user);
-    return { user, teams: [...teams], level, ...(agent !== undefined ? { agent } : {}) };
+    if (agent === undefined) return { user, teams: [...teams], level };
+    // an agent that only reads is a reader here, whatever its user is
+    return { user, teams: [...teams], level: agentOf(agent).reads ? "read" : level, agent };
   }
 
   /** The subject's path rules, compiled once; undefined while no rule (the owner's or a
