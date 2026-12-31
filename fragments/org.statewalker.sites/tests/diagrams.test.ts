@@ -92,6 +92,8 @@ test("words can't leave their label", () => {
   expect(block).toContain('n1["a#34;]#59; click b"]');
   expect(block).toContain('n1 -->|"x|y $ z"| n2');
   expect(block).toContain("n2 --> n3");
+  // nothing is left of what it does: no label, which Mermaid would not read
+  expect(flowBlock([{ from: "a", to: "b", does: "{}`", facts: [] }])).toContain("  n1 --> n2\n");
   expect(notTheirs([{ block }], ["```js\nn2 --> n3\n```"])).toHaveLength(1);
   expect(notTheirs([{ block }], [block])).toHaveLength(0);
 });

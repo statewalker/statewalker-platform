@@ -15,8 +15,8 @@ export interface CommitNow {
   /** Where the site that hosts the repository shows its files at that commit; none: nobody else
    * has the commit, or it is not known how. */
   web?: string;
-  /** The files that are not as the commit has them. */
-  changed: ReadonlySet<string>;
+  /** Whether the commit has a file as it is now. */
+  has(path: string): boolean;
 }
 
 /** The runtime, as it runs commands. */
@@ -52,18 +52,28 @@ export async function commitOf(
   project: string,
 ): Promise<CommitNow | undefined> {
   if (!ws.registry.command(GetStatus.id)) return undefined;
-  const status = await runtime.run(GetStatus, { project }).catch(() => undefined);
+  const status = await runtime.run(GetStatus, { project, ignored: true }).catch(() => undefined);
   if (!/^[0-9a-f]{40,64}$/.test(status?.head ?? "")) return undefined;
   const { head, upstream } = status;
-  const changed = new Set<string>(status.entries.map((e: { path: string }) => e.path));
+  // a new folder, or an ignored one, stands for all it holds
+  const other = new Set<string>(
+    [...status.entries.map((e: { path: string }) => e.path), ...(status.ignored ?? [])].map(
+      (path) => path.replace(/\/$/, ""),
+    ),
+  );
+  const has = (path: string) => {
+    for (let at = path; at; at = at.slice(0, Math.max(0, at.lastIndexOf("/"))))
+      if (other.has(at)) return false;
+    return true;
+  };
   // one that was not pushed is nowhere else
-  if (!upstream || upstream.gone || upstream.ahead) return { id: head, changed };
+  if (!upstream || upstream.gone || upstream.ahead) return { id: head, has };
   const { remotes } = await runtime
     .run(ListRemotes, { project })
     .catch(() => ({ remotes: [] as { name: string; url: string }[] }));
   const remote = remotes.find((r: { name: string }) => upstream.name.startsWith(`${r.name}/`));
   const web = remote && webOf(remote.url, head);
-  return { id: head, changed, ...(web && { web }) };
+  return { id: head, has, ...(web && { web }) };
 }
 
 /** Where a quote is in its section: the lines of its words, when the section's are known. */
@@ -99,11 +109,10 @@ export function settle(
 ): void {
   for (const [id, { at: _, ...fact }] of Object.entries(facts)) {
     const place = placeOf(corpus, fact) ?? fact.place;
-    const at = commit &&
-      !commit.changed.has(fact.path) && {
-        commit: commit.id,
-        ...(commit.web && { web: commit.web }),
-      };
+    const at = commit?.has(fact.path) && {
+      commit: commit.id,
+      ...(commit.web && { web: commit.web }),
+    };
     facts[id] = { ...fact, place, ...(at && { at }) };
   }
 }

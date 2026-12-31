@@ -12,6 +12,7 @@ import {
   ReadDocument,
   WriteFile,
 } from "../src/api.js";
+import { symbolsOf } from "../src/content/code.js";
 import {
   blocksToMarkdown,
   decodeText,
@@ -501,4 +502,10 @@ test("a section's key finds its heading again, one of the same title too", () =>
   expect(["budget", "budget-2", "budget-3", ""].map((key) => headingAt(key, titles))).toEqual([
     0, 2, -1, -1,
   ]);
+});
+
+test("a script of many slashes takes no more time than another", () => {
+  const started = Date.now();
+  symbolsOf([`x=${"[/".repeat(200_000)}`], "js");
+  expect(Date.now() - started).toBeLessThan(2000);
 });

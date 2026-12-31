@@ -53,11 +53,14 @@ const TESTS =
   /(?:^|\/)(?:tests?|__tests__|spec|fixtures|examples?)\/|[._](?:test|spec|config)\.\w+$/i;
 const MARKDOWN = /\.(?:md|mdx|markdown|rst|adoc)$/i;
 
-/** The least files of code of a repository without a manifest. */
+/** The least files of code of a repository: without a manifest, and with one among many documents. */
 const LEAST = 5;
+const MANY = 20;
 /** With fewer parts than this, folders are parts too. */
 const FEW = 4;
 const NAMES = 40;
+/** The most names of one import. */
+const STEPS = 12;
 
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -75,6 +78,16 @@ function common(paths: readonly string[]): string {
     shared = shared.slice(0, n);
   }
   return shared.join("/");
+}
+
+/** An XML text without its elements of one name. */
+function without(text: string, name: string): string {
+  const [first = "", ...rest] = text.split(`<${name}>`);
+  const end = `</${name}>`;
+  return [
+    first,
+    ...rest.map((part) => (part.includes(end) ? part.slice(part.indexOf(end) + end.length) : "")),
+  ].join("");
 }
 
 /** What a manifest calls its package, and says of it. */
@@ -102,7 +115,7 @@ export function manifestOf(path: string, text: string): { name?: string; descrip
     return { ...(name && { name }), ...(description && { description }) };
   }
   if (/pom\.xml$/i.test(path)) {
-    const own = text.replace(/<(parent|dependencies|build)>[\s\S]*?<\/\1>/g, "");
+    const own = ["parent", "dependencies", "build"].reduce(without, text);
     const name = /<artifactId>([^<]+)</.exec(own)?.[1];
     const description = /<description>([^<]+)</.exec(own)?.[1];
     return { ...(name && { name }), ...(description && { description }) };
@@ -172,7 +185,7 @@ function finderOf(files: readonly string[], parts: readonly Part[], root: string
           else if (step && step !== ".") at.push(step);
         return partAt(at.join("/"));
       }
-      const names = written.split(/::|[./\\]/).filter(Boolean);
+      const names = written.split(/::|[./\\]/, STEPS).filter(Boolean);
       // a script names a package and what is in it; other languages, folders of the package too,
       // after the names of who publishes it and before the name of what is in the file
       if (!SCRIPT.test(extensionOf(from)))
@@ -192,9 +205,10 @@ function finderOf(files: readonly string[], parts: readonly Part[], root: string
 
 /** The first words of a README: what follows its title and its badges. */
 function introOf(text: string): string {
-  for (const paragraph of text.split(/\n\s*\n/)) {
+  for (const paragraph of text.slice(0, 20_000).split(/\n[ \t\r]*\n/)) {
     const plain = oneLine(
       paragraph
+        .slice(0, 2000)
         .replace(/^\s*#{1,6}\s.*$/gm, "")
         .replace(/<[^>\n]*>/g, "")
         .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, "")
@@ -242,11 +256,10 @@ export async function repositoryOf(
   const files = [...byFile.keys()];
   const code = files.filter((f) => isCode(extensionOf(f)));
   const manifests = files.filter((f) => MANIFEST.test(nameOf(f)));
-  if (
-    !code.length ||
-    (!manifests.length && (code.length < LEAST || code.length * 3 < files.length))
-  )
-    return undefined;
+  const enough = manifests.length ? 1 : LEAST;
+  const mostly = code.length >= enough && code.length * 3 >= files.length;
+  const partly = manifests.length && code.length >= MANY && code.length * 10 >= files.length;
+  if (!mostly && !partly) return undefined;
   const root = common(files);
 
   const said = new Map<string, { name?: string; description?: string }>();

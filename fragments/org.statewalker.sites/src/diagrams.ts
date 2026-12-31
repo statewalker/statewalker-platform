@@ -36,13 +36,15 @@ export const bare = (name: string) =>
     .replace(/\(\s*\)$/, "")
     .trim();
 
-/** Text within a diagram: its marks would end a label, or a page's block. */
-const label = (text: string) =>
-  `"${text
+/** Text within a diagram, in quotes: its marks would end a label, or a page's block. "" for none. */
+const label = (text: string) => {
+  const words = text
+    .slice(0, 400)
     .replace(/[\s{}`\\]+/g, " ")
     .trim()
-    .slice(0, 80)
-    .replace(/[#"<>&;]/g, (c) => `#${c.charCodeAt(0)};`)}"`;
+    .slice(0, 80);
+  return words && `"${words.replace(/[#"<>&;]/g, (c) => `#${c.charCodeAt(0)};`)}"`;
+};
 
 /** A diagram's block: its nodes in the order they are first named. */
 function mermaid(edges: readonly { from: string; to: string; does?: string }[], down: boolean) {
@@ -52,9 +54,10 @@ function mermaid(edges: readonly { from: string; to: string; does?: string }[], 
     "```mermaid",
     `flowchart ${down ? "TD" : "LR"}`,
     ...nodes.map((name) => `  ${id(name)}[${label(name)}]`),
-    ...edges.map(
-      ({ from, to, does }) => `  ${id(from)} -->${does ? `|${label(does)}|` : ""} ${id(to)}`,
-    ),
+    ...edges.map(({ from, to, does = "" }) => {
+      const said = label(does);
+      return `  ${id(from)} -->${said && `|${said}|`} ${id(to)}`;
+    }),
     "```",
   ].join("\n");
 }
@@ -129,7 +132,7 @@ export function wrongStep(
   exists: (name: string) => boolean,
 ): string | undefined {
   if (!statement) return "It names no sentence of the page.";
-  if (!from || !to || from === to) return "It leads from nothing to nothing else.";
+  if (!label(from) || !label(to) || from === to) return "It leads from nothing to nothing else.";
   for (const name of [from, to]) {
     if (!exists(name)) return `“${name}” is no name in the code.`;
     const said = [statement.text, ...statement.facts.map((id) => facts.get(id)?.quote ?? "")];

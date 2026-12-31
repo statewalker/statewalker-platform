@@ -112,6 +112,9 @@ export function declaredBy(whole: string, extension: string): string | undefined
 const LEADS =
   /^\s*(?:\/\/|\/?\*|#(?!\s*(?:include|define|if|endif|import|pragma)\b)|@|\[|--|"""|'''|;;)/;
 
+/** The characters read again for regular expressions that were none, of a small file. */
+const VAIN = 100_000;
+
 /** For each line of a script, whether it starts outside every bracket, string, template and comment.
  * Undefined when its brackets do not close: a regular expression was read as something else. */
 function outside(text: string): boolean[] | undefined {
@@ -120,6 +123,7 @@ function outside(text: string): boolean[] | undefined {
   /** The last character that means something: it tells a regular expression from a division. */
   let last = "";
   let word = "";
+  let vain = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i] as string;
     if (c === "\n") {
@@ -179,6 +183,11 @@ function outside(text: string): boolean[] | undefined {
       }
       // one that does not end on its line is a division, or JSX: </a>
       if (text[end] === "/" && last !== "<") i = end;
+      else {
+        // no code has so many of them: its lines are not worth the time
+        vain += end - i;
+        if (vain > VAIN + 8 * text.length) return undefined;
+      }
       last = "/";
       word = "";
       continue;

@@ -3,6 +3,7 @@
 // it goes on after a restart). It goes with the folder: synced, versioned and shared with it. A
 // member may have changed the file: what does not read as it should is as if it were not there.
 
+import { WEB } from "./addresses.js";
 import type { PageCharts } from "./charts.js";
 import type { PageFlow } from "./diagrams.js";
 import type { Fact, Statement, Written } from "./page.js";
@@ -138,6 +139,10 @@ export const emptyPage = (): PageRecord => ({
 
 export type Shape = (value: unknown) => boolean;
 export const str: Shape = (v) => typeof v === "string";
+const like =
+  (form: RegExp): Shape =>
+  (v) =>
+    typeof v === "string" && form.test(v);
 export const num: Shape = (v) => typeof v === "number";
 export const each =
   (is: Shape): Shape =>
@@ -187,8 +192,16 @@ const pageShape = has({
       quote: str,
       path: str,
       section: str,
-      place: record(() => true),
-      at: maybe(has({ commit: str, web: maybe(str) })),
+      place: has({
+        ...Object.fromEntries(
+          ["startLine", "endLine", "page", "startRow", "endRow", "slide"].map((k) => [
+            k,
+            maybe(num),
+          ]),
+        ),
+        sheet: maybe(str),
+      }),
+      at: maybe(has({ commit: like(/^[0-9a-f]{40,64}$/), web: maybe(like(WEB)) })),
     }),
   ),
   saved: maybe(savedShape),

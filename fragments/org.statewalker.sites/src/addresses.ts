@@ -27,10 +27,13 @@ export const linesOf = (path: string, { startLine, endLine }: SectionPlace) => {
   return `#L${startLine}${endLine && endLine > startLine ? `-L${endLine}` : ""}`;
 };
 
+/** Where a commit's files are on the web: nothing in it means anything in a page. */
+export const WEB = /^https:\/\/[\w.-]+(?:\/[\w.~-]+)+$/;
+
 /** The address of a fact's words in the commit it was read from, where that is known. */
 export function webAddress({ path, place, at }: Pick<Fact, "path" | "place" | "at">) {
   // the state it is kept in can be written by others
-  if (!at?.web || !/^https:\/\/[^\s()<>"]+$/.test(at.web)) return undefined;
+  if (!at?.web || !WEB.test(at.web)) return undefined;
   const { startLine, endLine } = place;
   const lines =
     startLine === undefined

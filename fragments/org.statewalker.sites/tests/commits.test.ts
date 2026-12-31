@@ -8,6 +8,7 @@ import { server as gitServer } from "@statewalker/fragment.git/server";
 import { beforeEach, expect, test } from "vitest";
 import { webAddress } from "../src/addresses.js";
 import { placeOf, webOf } from "../src/commits.js";
+import { emptyPage, readState } from "../src/state.js";
 import { ROOT, setup } from "./app.js";
 import { model, reset } from "./model.js";
 
@@ -53,6 +54,37 @@ test("a source names its lines and its commit; another commit leaves the other p
   await a.site({ uri: `${ROOT}/about/values.md`, page: true });
   expect(await a.read("about/values.md")).toContain(`(../src/sum.ts#L7) (${second})`);
 }, 60_000);
+
+test("a file in a new folder, or an ignored one, is in no commit", async () => {
+  const a = await setup(
+    CONTENTS.replace("src/**", "src/**\n  - gen/**"),
+    { ".gitignore": "gen/\n", "gen/print.ts": "// printing goes to the screen\nexport {};\n" },
+    [withServer(gitRuntime, gitServer)],
+  );
+  await a.run(Init, { project: ROOT });
+  await a.run(Commit, { project: ROOT, message: "One" });
+  await a.write("src/sum.ts", SUM);
+  await a.site();
+  expect(await a.read("about/values.md")).toContain("(../src/sum.ts#L5): “");
+  expect(await a.read("about/printing.md")).toContain("(../gen/print.ts#L1): “");
+}, 60_000);
+
+test("what others wrote in the state of a site is no address", () => {
+  const fact = { id: "a", statement: "", quote: "", path: "a.ts", section: "f" };
+  const page = (place: object, at?: object) => ({
+    version: 1,
+    pages: { "a.md": { ...emptyPage(), facts: { a: { ...fact, place, ...(at && { at }) } } } },
+  });
+  const read = (state: object) => Object.keys(readState(JSON.stringify(state)).pages).length;
+  const commit = "a".repeat(40);
+  expect(
+    read(page({ startLine: 1 }, { commit, web: `https://github.com/o/r/blob/${commit}` })),
+  ).toBe(1);
+  expect(read(page({ sheet: "A", startRow: 1 }))).toBe(1);
+  expect(read(page({ startLine: "1)![x](https://evil.example)" }))).toBe(0);
+  expect(read(page({}, { commit: "`x`" }))).toBe(0);
+  expect(read(page({}, { commit, web: "https://x/`y`" }))).toBe(0);
+});
 
 test("a commit's files on the web, from the address of a remote, without its keys", () => {
   const id = "a".repeat(40);

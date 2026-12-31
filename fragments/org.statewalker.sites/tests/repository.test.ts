@@ -96,7 +96,26 @@ test("folders are the parts of a repository of one package, in other languages t
   expect(go?.parts.find((p) => p.path === "cmd")?.uses).toEqual(["store"]);
 });
 
+test("a hostile file takes no more time than another", async () => {
+  const started = Date.now();
+  const map = await mapOf({
+    "setup.py": { p1: "x" },
+    "b.py": { p1: `import ${"a.".repeat(990)}a\n`.repeat(20) },
+    "README.md": { p1: "<".repeat(100_000) },
+    "java/pom.xml": { p1: `${"<build>".repeat(50_000)}<artifactId>x</artifactId>` },
+    "java/A.java": { A: "class A {}" },
+  });
+  expect(map?.parts.length).toBeGreaterThan(1);
+  expect(Date.now() - started).toBeLessThan(2000);
+  const pom =
+    "<parent><artifactId>up</artifactId></parent><artifactId>own</artifactId><build><artifactId>no</artifactId></build>";
+  expect(manifestOf("pom.xml", pom)).toEqual({ name: "own" });
+});
+
 test("documents are no repository, with a script beside them", async () => {
+  const notes = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`notes/${n}.md`, { a: "x" }]));
+  const beside = { "package.json": { p1: "{}" }, "build.js": { p1: "x" } };
+  expect(await mapOf({ ...notes, ...beside })).toBeUndefined();
   expect(
     await mapOf({ "a.md": { a: "x" }, "b.md": { a: "x" }, "c.py": { f: "def f(): ..." } }),
   ).toBe(undefined);
