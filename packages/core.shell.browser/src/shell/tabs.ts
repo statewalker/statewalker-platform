@@ -4,6 +4,7 @@
 // its place, Back returns. The tabs are kept in the window's session, so a page loaded again has
 // them, and in the browser, so a new window starts from the last ones.
 
+import type { DocumentPlace } from "@statewalker/core.sdk/client";
 import { isEditor, PageTabs as TellTabs } from "@statewalker/system.workbench/api";
 import type { ClientStub } from "@statewalker/webrun-views";
 import { fileOf } from "./recent.js";
@@ -211,6 +212,17 @@ export class PageTabs {
       });
     this.#want(tab.id);
     return tab.id;
+  }
+
+  /** Where a section of a file that is open is, by its key: `place` as it is when nothing tells. */
+  async placeOf(uri: string, section: string): Promise<DocumentPlace> {
+    const link = this.#link;
+    if (!link || !this.#opener) return { section };
+    const args = { uri, section, focus: false, reveal: false };
+    const reply = (await link.run(this.#opener, args).catch(() => undefined)) as
+      | { place?: DocumentPlace }
+      | undefined;
+    return { ...reply?.place, section };
   }
 
   /** Opens a file from the view `opener`, one of a pair, over the opposite one: in the tab of the

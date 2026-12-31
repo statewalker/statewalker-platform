@@ -24,7 +24,7 @@ import {
 import { Model, type ModelApi } from "@statewalker/system.agents/api";
 import { askData } from "@statewalker/system.agents/data";
 import { ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
-import { FOLDER, ID, type MakeParams, RECIPE_SUFFIX } from "./api.js";
+import { FOLDER, FORMATS, ID, type MakeParams, RECIPE_SUFFIX } from "./api.js";
 import { madeOf, pageOf } from "./page.js";
 import { recipeWith, reportAt, titleOf } from "./reports.js";
 import { type Draft, draftOf, SCHEMAS } from "./shapes.js";
@@ -47,12 +47,18 @@ function placeOf(ws: Workspace, uri: string): { project: string; path: string } 
   return { project, path: plainUri(uri).slice(project.length + 1) };
 }
 
-/** Whether a file is a report, its table, or what one is made by: a report is not made of others,
+/** Whether a file is a report, its table, an Office file saved of it, or what one is made by: a report is not made of others,
  * and does not change because one was made. */
 async function isOurs(scope: Scope, uri: string): Promise<boolean> {
   if (uri.endsWith(RECIPE_SUFFIX) || uri.endsWith(SUFFIX)) return true;
-  if (!uri.includes(`/${FOLDER}/`) || !/\.(?:md|csv)$/.test(uri)) return false;
-  return !!(await reportAt(scope, uri.replace(/\.csv$/, ".md")));
+  const [, name, ending] = /^(.*)\.([a-z]+)$/.exec(uri) ?? [];
+  if (!name || !ending || !uri.includes(`/${FOLDER}/`)) return false;
+  if (ending === "md" || ending === "csv") return !!(await reportAt(scope, `${name}.md`));
+  if (!(FORMATS as readonly string[]).includes(ending)) return false;
+  // the second one saved has a number
+  const pages = [...new Set([name, name.replace(/-\d+$/, "")])];
+  for (const page of pages) if (await reportAt(scope, `${page}.md`)) return true;
+  return false;
 }
 
 /** What the one a step or a command works for may do. A step's commands run as the runtime, for it

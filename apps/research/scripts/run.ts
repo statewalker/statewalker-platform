@@ -17,7 +17,7 @@ import {
 import { strToU8, zipSync } from "fflate";
 import type { Page } from "playwright-core";
 import { app } from "./build.ts";
-import { offersModel, SUMMARY } from "./scripted.ts";
+import { offersModel, QUESTION, SUMMARY } from "./scripted.ts";
 
 const RT = "alice/research";
 /** The password of the vault the scenario makes. */
@@ -40,10 +40,11 @@ const said = (name: string, price: number, roof: string, month: string) =>
   `Offer ${name}: ${price} euros, ${roof}, done by ${month}.`;
 const offer = (...of: Parameters<typeof said>) => `# Offer ${of[0]}\n\n${said(...of)}\n`;
 
-/** An offer printed to a PDF. */
+/** An offer printed to a PDF, on the second of its three pages. */
 async function printed(page: Page, text: string): Promise<string> {
   const made = await page.context().newPage();
-  await made.setContent(`<p>${text}</p>`);
+  const sheet = (words: string) => `<p style="break-after: page">${words}</p>`;
+  await made.setContent(`${sheet("A letter comes first.")}${sheet(text)}<p>The terms.</p>`);
   const base64 = (await made.pdf()).toString("base64");
   await made.close();
   return base64;
@@ -61,6 +62,22 @@ function workbook(sheet: string, cells: string[]): string {
   const entries = Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)]);
   return Buffer.from(zipSync(Object.fromEntries(entries))).toString("base64");
 }
+
+/** Waits until the PDF in front stands at its page `n`. */
+const atPage = (page: Page, n: number) =>
+  page.waitForFunction((n) => {
+    const all = [...document.querySelectorAll(`[data-page="${n}"]`)];
+    return all.some((sheet) => {
+      const { top, height } = sheet.getBoundingClientRect();
+      const box = sheet.closest("[data-keeps-scroll]")?.getBoundingClientRect();
+      return !!box && height > 0 && Math.abs(top - box.top) < box.height / 3;
+    });
+  }, n);
+
+/** A page of the web, for whoever asks for it. */
+const ADDRESS = "https://roofs.example.com/zinc";
+const WEB_PAGE = `<!doctype html><html><head><title>Zinc roofs</title></head><body><article><h1>Zinc roofs</h1>
+${"<p>A zinc roof lasts for sixty years, and needs no paint in all that time.</p>".repeat(8)}</article></body></html>`;
 
 /** Two offers, and the collection that names them. */
 async function offers(page: Page): Promise<string> {
@@ -132,6 +149,30 @@ else if (command === "browser") {
     await page.getByText("No collections yet", { exact: false }).waitFor();
     console.log("   the collections, the chats and the reports; an empty one says what to do");
 
+    console.log("\nA collection starts empty, and asks for documents");
+    await page.context().route(`${ADDRESS}**`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        headers: { "access-control-allow-origin": "*" },
+        body: WEB_PAGE,
+      }),
+    );
+    await page.getByRole("button", { name: "New collection" }).click();
+    await page.getByRole("textbox", { name: "Title" }).fill("Zinc");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByText("No documents yet", { exact: false }).waitFor();
+    await shot("empty-collection");
+    await page.getByRole("button", { name: "Add a web page" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox").fill(ADDRESS);
+    await dialog.getByRole("textbox").press("Enter");
+    // it opens; the collection is the tab beside it
+    await page.locator("[data-preview]:visible").getByText("sixty years").first().waitFor();
+    await tab(page, "zinc.collection.json").click();
+    await page.getByRole("button", { name: /collections\/zinc\/.*\.md/i }).waitFor();
+    await page.getByRole("button", { name: "Ask about these documents" }).waitFor();
+    console.log("   a page of the web is its first one");
+
     await withModel(run, page, async () => {
       console.log("\nA table made from a collection");
       const collection = await offers(page);
@@ -142,6 +183,7 @@ else if (command === "browser") {
         await runIn(page, "system.files/write", { uri: `resource://notes/roof/${name}`, base64 });
       // the views follow what is made elsewhere: no reload
       await page.getByRole("button", { name: /^New roof/ }).waitFor();
+      await page.getByRole("combobox").first().selectOption({ label: "New roof" });
       await page.getByRole("button", { name: "Make: Comparison Table" }).click();
       const made = page.getByRole("button", { name: "Comparison Table: New roof", exact: true });
       await made.waitFor({ timeout: 60_000 });
@@ -178,6 +220,46 @@ else if (command === "browser") {
       if (!text.includes("7900 euros")) throw new Error(`Not made again: ${text}`);
       console.log("   made again with the new price");
 
+      console.log("\nThe report as a workbook and as slides, and a mind map");
+      const saveAs = async (as: string, name: string) => {
+        await page
+          .getByRole("button", { name: "Save as an Office file: Comparison Table: New roof" })
+          .click();
+        await page.getByRole("menuitem", { name: as }).click();
+        await tab(page, name).waitFor();
+        await shot(name);
+        const { markdown } = await runIn(page, "system.files/read-document", {
+          uri: `resource://notes/reports/${name}`,
+        });
+        if (!/7900/.test(markdown)) throw new Error(`Not what the report says: ${markdown}`);
+      };
+      await saveAs("Excel workbook", "new-roof-table.xlsx");
+      await saveAs("Presentation", "new-roof-table.pptx");
+      const uri = "resource://notes/map.md";
+      await runIn(page, "system.files/write", {
+        uri,
+        text: '# Map\n\n```mermaid\nmindmap\n  root(("Offers"))\n    n0["zinc"]\n      n1["7900 euros"]\n    n2["slate"]\n```\n',
+      });
+      await runIn(page, "system.files/open", { uri });
+      const map = page.locator("[data-preview]:visible img[alt^=mindmap]:visible");
+      await map.waitFor();
+      if (
+        !(await map.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth)))
+      )
+        throw new Error("The mind map is not drawn");
+      await shot("mind-map");
+      console.log("   made beside its page, and drawn");
+
+      console.log("\nA source opens at the page that says it");
+      await made.click();
+      await report
+        .getByRole("link", { name: /offer-c\.pdf/ })
+        .first()
+        .click();
+      await atPage(page, 2);
+      await shot("source-pdf");
+      console.log("   the second page of the PDF");
+
       console.log("\nA chat that rests on the collection");
       const chat = await runIn(page, "org.statewalker.chat/new", { title: "Roof", collection });
       await runIn(page, "org.statewalker.search/reindex");
@@ -198,6 +280,18 @@ else if (command === "browser") {
       await shot("chat");
       console.log("   its search finds the offers, and not the diary");
 
+      console.log("\nThe answer is kept as a page, whose links open its sources");
+      await page.getByRole("button", { name: "Save as a page" }).last().click();
+      const answer = page.locator("[data-preview]:visible");
+      await answer.getByRole("link", { name: "offer C" }).waitFor();
+      await shot("answer-page");
+      await answer.getByRole("link", { name: "offer C" }).click();
+      await atPage(page, 2);
+      await runIn(page, "org.statewalker.chat/open", { id: chat.id });
+      await page.getByRole("link", { name: "offer B" }).last().click();
+      await tab(page, "offer-b.md").waitFor();
+      console.log("   and so do those of the chat");
+
       console.log("\nWhat the collection is about, once its owner turns summaries on");
       await runIn(page, "org.statewalker.summaries/show");
       await page.getByText("Files with text:", { exact: false }).waitFor();
@@ -212,7 +306,13 @@ else if (command === "browser") {
       const about = page.getByRole("region", { name: "Summary, written by the model" });
       await about.getByText(SUMMARY).waitFor({ timeout: 60_000 });
       await shot("collection");
-      console.log("   its page tells it, and what each offer says");
+      await page.getByRole("button", { name: QUESTION }).click();
+      await page.getByRole("textbox", { name: /^Ask/ }).last().waitFor();
+      await page.waitForFunction(
+        (q) => [...document.querySelectorAll("textarea")].some((t) => t.value === q),
+        QUESTION,
+      );
+      console.log("   its page tells it, what each offer says, and what to ask first");
     });
   });
   console.log("\nOK: every step passed");

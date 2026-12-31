@@ -42,6 +42,7 @@ import {
   OutlineOf,
   PAGE_SLOT,
 } from "./api.js";
+import { drawDiagrams } from "./diagrams.js";
 import { formatting, formattingKeys } from "./formatting.js";
 import { createRenderer, headingSources, placesOf } from "./render.js";
 import { tick, todoLines } from "./tasks.js";
@@ -94,7 +95,12 @@ function preview(
   /** Where its cells run: beside it, in the page. */
   const host = el("div", "sw-markdown contents");
   const live = cells && cellsDrawer()?.({ ask: cells === "ask", host });
-  const render = createRenderer(uri, { embeds: !!context.embed, remote, cells: !!live });
+  const render = createRenderer(uri, {
+    embeds: !!context.embed,
+    remote,
+    cells: !!live,
+    diagrams: true,
+  });
   const places = placesOf((at, slot) => context.embed?.(at, slot) ?? (() => undefined));
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Whether `node` is of this text, and not of a view shown among it. */
@@ -158,6 +164,7 @@ function preview(
     draw(render(text));
     tickable(text);
     places.drawn(element);
+    void drawDiagrams(own("[data-diagram]"));
     live?.show(text, [...element.querySelectorAll<HTMLElement>(":scope > [data-cell]")]);
     if (focused >= 0) boxes()[focused]?.focus();
     for (const h of own(HEADINGS)) h.id = slug(h.textContent ?? "");
@@ -177,9 +184,13 @@ function preview(
     if (!a || !isOwn(a)) return;
     if (a.dataset.fileUri) {
       e.preventDefault();
-      const uri = a.dataset.fileUri;
+      const { fileUri: uri, fileSection: section } = a.dataset;
       // in the preview's own tab, or in a new one, as a browser's links do
-      if (context.open) void context.open(uri, { newTab: e.ctrlKey || e.metaKey });
+      if (context.open)
+        void context.open(uri, {
+          newTab: e.ctrlKey || e.metaKey,
+          ...(section ? { place: { section } } : {}),
+        });
       else void context.run(OpenResource.id, { uri });
     } else if (a.getAttribute("href")?.startsWith("#")) {
       e.preventDefault();

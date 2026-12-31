@@ -24,19 +24,23 @@ Its page opens on three columns, at phone width one at a time:
   folder. The files themselves are the tab behind it.
 - **Chats** ([`org.statewalker.chat`](../../fragments/org.statewalker.chat)): a chat rests on the
   collection chosen under it, and its agent then finds and opens nothing else. Documents and reports
-  open beside it: Markdown, Word, Excel, PowerPoint, PDF, e-books and pictures.
+  open beside it: Markdown, Word, Excel, PowerPoint, PDF, e-books and pictures. **Save as a page**
+  keeps a good answer in the project's folder `answers`.
 - **Reports** ([`org.statewalker.reports`](../../fragments/org.statewalker.reports)): what can be made
   of a collection, what is being made, and the reports there are. One whose documents have changed
-  says so, and a button makes it again.
+  says so, and a button makes it again. Another saves one as a Word document, slides or, for a table,
+  an Excel workbook.
 - **Summaries** ([`org.statewalker.summaries`](../../fragments/org.statewalker.summaries), under
   View): off until the owner turns them on for a project. The model then writes what each file,
-  folder and collection is about; the search and the agents use it, and a collection shows it.
+  folder and collection is about; the search and the agents use it, and a collection shows it, with
+  what to ask first.
 
 It is a list of fragments and a layout, with no code of its own. Its views
 [at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) and
 [at phone width](tests/screenshots/3-phone.png).
 
-**Limits.** A link of a report opens its document at the start, not at the lines it quotes.
+The sources of an answer or a report are links that open the document at the page, slide, sheet or
+heading that says it.
 
 ## Requires
 
@@ -61,9 +65,10 @@ pnpm screenshots      # its views into tests/screenshots/
 
 Then, in the page:
 
-1. **New collection**: a title, and the folders or files it holds, one a line (`notes/roof`).
-2. Open it, and drop documents on it, or add a web page or a pasted text.
-3. **New chat**, and choose the collection under the message.
+1. **New collection**: a title, and the folders or files it holds, one a line (`notes/roof`), or none
+   yet.
+2. Drop documents on it, or add a web page or a pasted text.
+3. **Ask about these documents** starts a chat on it.
 4. In Reports, **Make** beside what you want of it.
 
 ## Test
@@ -72,9 +77,12 @@ Then, in the page:
   made and read, and a report refused while no model is chosen.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
 - `node scripts/run.ts browser` (the CI job `research (browser)`), with a scripted model: the three
-  columns; a table made from a collection of Markdown pages, a PDF and a workbook of two offers, each cell with the words it rests on; a source
-  opened from it and changed, the report told out of date and made again; a chat that rests on the
-  collection, whose search finds the offers and not the diary beside them.
+  columns; a collection that starts empty and gets a page of the web; a table made from a collection of Markdown pages, a PDF and a workbook of two offers, each cell with the words it rests on; a source
+  opened from it and changed, the report told out of date and made again, then saved as a workbook and as slides; a mind map drawn; a
+  source opened at the second page of a PDF; a chat that rests on the
+  collection, whose search finds the offers and not the diary beside them;
+  its answer saved as a page, whose links open its sources; the summary of the collection and its first
+  question.
 
 ## Layer
 

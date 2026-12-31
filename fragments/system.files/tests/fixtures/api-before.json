@@ -2109,6 +2109,10 @@
         "focus": {
           "type": "boolean",
           "description": "false: opened, but not brought to the front"
+        },
+        "section": {
+          "type": "string",
+          "description": "The key of a section of the file: its place is in the answer"
         }
       },
       "required": [],
@@ -2119,6 +2123,39 @@
       "properties": {
         "surfaceId": {
           "type": "string"
+        },
+        "place": {
+          "type": "object",
+          "properties": {
+            "startLine": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "endLine": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sheet": {
+              "type": "string"
+            },
+            "startRow": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "endRow": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "slide": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": []
         }
       },
       "required": ["surfaceId"]

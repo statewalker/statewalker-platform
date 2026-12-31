@@ -12,6 +12,8 @@ const told = (content: unknown): string =>
 
 /** What the model says a set of offers is about. */
 export const SUMMARY = "Offers for a new roof, with their prices, materials and dates.";
+/** What it says one may ask of them first. */
+export const QUESTION = "Which offer is done first?";
 
 export const offersModel = (): Promise<ServedModel> =>
   serveModel(({ messages }) => {
@@ -45,7 +47,11 @@ export const offersModel = (): Promise<ServedModel> =>
         });
       }
       case "description":
-        return JSON.stringify({ summary: SUMMARY, topics: ["roofing", "prices"] });
+        return JSON.stringify({
+          summary: SUMMARY,
+          topics: ["roofing", "prices"],
+          questions: [QUESTION],
+        });
       case "verdicts":
         return JSON.stringify({
           verdicts: [...user.matchAll(/^Sentence (\d+):/gm)].map(([, n]) => ({
@@ -57,6 +63,6 @@ export const offersModel = (): Promise<ServedModel> =>
     }
     // a chat's turn: its search, then what it found
     return last?.role === "tool"
-      ? "Offer B is the cheaper one: 7900 euros, done by July. Offer A costs 9200 euros and is done by May."
+      ? "Offer B is the cheaper one: 7900 euros, done by July ([offer B](resource://notes/roof/offer-b.md#offer-b)). Offer C costs 8300 euros ([offer C](resource://notes/roof/offer-c.pdf#page-2))."
       : undefined;
   });
