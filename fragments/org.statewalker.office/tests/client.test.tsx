@@ -65,7 +65,7 @@ vi.mock("@extend-ai/react-xlsx", () => ({
     opened.files.push({ name: p.fileName, size: p.file.byteLength });
     return p.children;
   },
-  XlsxViewer: () => <div tabIndex={0}>grid</div>,
+  XlsxViewer: () => <button type="button">grid</button>,
   useXlsxViewer: () => ({
     tabs: book.tabs,
     activeTabIndex: useSyncExternalStore(book.subscribe, () => book.active),

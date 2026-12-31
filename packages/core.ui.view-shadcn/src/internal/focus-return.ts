@@ -45,7 +45,9 @@ type Before = { places: HTMLElement[] };
 export function RememberFocus({ before }: { before: Before }): null {
   React.useState(() => {
     const at = document.activeElement;
-    before.places = around(at && at !== document.body ? at : last?.matches(":disabled") ? last : at);
+    before.places = around(
+      at && at !== document.body ? at : last?.matches(":disabled") ? last : at,
+    );
   });
   return null;
 }

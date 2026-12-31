@@ -520,8 +520,6 @@ export const SetSchedule = command("set-schedule", {
     "no-schedule": noSchedule,
     "bad-schedule": s.object({ reason: s.string() }, { description: "{reason}" }),
     "bad-manifest": badManifest,
-    off: notStarted.off,
-    none: notStarted.none,
   },
 });
 

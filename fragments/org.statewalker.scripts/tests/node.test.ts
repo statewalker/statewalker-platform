@@ -12,11 +12,8 @@ test("scripts are listed on plain Node, and do not run there", async () => {
   await make();
   expect(await on.listScripts({})).toMatchObject({ host: "none", scripts: [{ file: "a.ts" }] });
   await expect(on.runScript({ file: "a.ts" })).rejects.toMatchObject({ code: "none" });
-  // nor is a schedule promised that would never run
-  await expect(on.setSchedule({ file: "a.ts", every: "1 hour" })).rejects.toMatchObject({
-    code: "none",
-  });
-  expect(await on.listScripts({})).toMatchObject({ schedules: [] });
+  // a schedule is written all the same: the project may be exported to where it runs
+  await on.setSchedule({ file: "a.ts", every: "1 hour" });
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await app.run(ShowScripts);
   await tab.until(() => tab.model(surfaceId)?.host === "none");

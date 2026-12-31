@@ -321,7 +321,10 @@ it("Enter opens a file as a command of this page: the file takes the keys", () =
   const row = { index: 0, uri: "resource://notes/a.md", name: "a.md", kind: "file", depth: 0 };
   const run = tree("tree", { rows: [{ ...row, cursor: true, icon: "file" }], total: 1 });
   fireEvent.keyDown(screen.getByRole("tree"), { key: "Enter" });
-  const { name, context } = run.mock.calls.at(-1)?.[1] as { name: string; context: object };
+  const { name, context } = (run.mock.calls.at(-1) as unknown[])[1] as {
+    name: string;
+    context: object;
+  };
   expect(name).toBe("run");
   expect(context).toMatchObject({
     command: "system.files/open",
