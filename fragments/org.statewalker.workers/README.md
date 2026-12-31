@@ -153,5 +153,5 @@ await app.run(ReadLog, { project: "shop" }); // { lines: [{ level: "request", te
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.scripts`](../org.statewalker.scripts), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

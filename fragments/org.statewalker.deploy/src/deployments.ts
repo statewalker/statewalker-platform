@@ -183,7 +183,8 @@ export async function deploy(
   }
 
   const worker = await workersOf(workspace)?.take(project.uri);
-  if (worker === null) return { refused: "not-built" };
+  if (worker === null)
+    return { refused: "not-built", builders: await ctx.t("view.worker", "Worker") };
 
   const key = had?.spec.deployment ?? crypto.randomUUID();
   const instance = instancesIn(workspace).of(key);

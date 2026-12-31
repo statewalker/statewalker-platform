@@ -162,6 +162,10 @@ import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
 import { server as wikiServer } from "@statewalker/fragment.wiki/server";
+import workersRuntime from "@statewalker/fragment.workers";
+import workersTexts from "@statewalker/fragment.workers/l10n";
+import workersPackage from "@statewalker/fragment.workers/package.json" with { type: "json" };
+import { server as workersServer } from "@statewalker/fragment.workers/server";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsTexts from "@statewalker/system.agents/l10n";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
@@ -240,6 +244,7 @@ const buildTests = withServer(buildTestsRuntime, buildTestsServer, {
 });
 const deploy = withServer(deployRuntime, deployServer, { version: deployPackage.version });
 const scripts = withServer(scriptsRuntime, scriptsServer, { version: scriptsPackage.version });
+const workers = withServer(workersRuntime, workersServer, { version: workersPackage.version });
 const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 const assistant = withServer(assistantRuntime, assistantServer, {
   version: assistantPackage.version,
@@ -302,6 +307,7 @@ export const catalog = newCatalog(
     buildTests,
     preview,
     scripts,
+    workers,
     deploy,
     developer,
     agents,
@@ -351,6 +357,7 @@ export const catalog = newCatalog(
     buildTestsTexts,
     previewTexts,
     scriptsTexts,
+    workersTexts,
     deployTexts,
     developerTexts,
     agentsTexts,

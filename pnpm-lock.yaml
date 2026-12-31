@@ -1418,6 +1418,9 @@ importers:
       '@statewalker/fragment.wiki':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.wiki
+      '@statewalker/fragment.workers':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.workers
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../../fragments/system.agents
