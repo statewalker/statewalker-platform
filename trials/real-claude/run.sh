@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the Research application and the LLM wiki of Code studio against an OpenAI-compatible endpoint
 # (statewalker-ai's ai-claude-cli) and writes answers and screenshots.
-#   run.sh <empty work folder> <out folder> [research|wiki|all]
+#   run.sh <empty work folder> <out folder> [research|wiki|search|all]
 # MODEL_ENDPOINT (http://127.0.0.1:8790/v1), MODEL (sonnet), REPO (the public repository).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,23 +11,24 @@ export MODEL_ENDPOINT=${MODEL_ENDPOINT:-http://127.0.0.1:8790/v1} MODEL=${MODEL:
 mkdir -p "$work" "$out"
 work=$(cd "$work" && pwd)
 export OUT; OUT=$(cd "$out" && pwd)
-# the code under trial, by commit
-RESEARCH=f696058085ed512484a6531f7b4128950f30bd39
-WIKI=21501461a5b75687c674b9375e5fd2e1eb28fd24
-prepare() { # <commit> <app folder> <package>
-  local at="$work/$2"
-  if [ ! -d "$at/.git" ]; then
-    git init -q "$at"
-    git -C "$at" fetch -q --depth 1 "$repo" "$1"
-    git -C "$at" checkout -q FETCH_HEAD
-    (cd "$at" && pnpm install --frozen-lockfile && pnpm --filter "$3^..." run build) > "$OUT/$2-build.log" 2>&1
-  fi
-  mkdir -p "$at/apps/$2/real"
-  cp "$here"/scripts/*.ts "$at/apps/$2/real/"
+# the code under trial: main with the LLM wiki's pull request (888)
+COMMIT=${COMMIT:-797425b4bec93a24c9a7af978589d925a278b55d}
+at="$work/platform"
+if [ ! -f "$at/.built" ]; then
+  [ -d "$at/.git" ] || git init -q "$at"
+  git -C "$at" fetch -q --depth 1 "$repo" "$COMMIT"
+  git -C "$at" checkout -q FETCH_HEAD
+  (cd "$at" && pnpm install --frozen-lockfile \
+    && pnpm --filter "@statewalker/research.app^..." --filter "@statewalker/code-studio.app^..." --filter "@statewalker/chat.app^..." run build) > "$OUT/build.log" 2>&1
+  touch "$at/.built"
+fi
+app() { # <app folder> <script>
+  mkdir -p "$at/apps/$1/real"
+  cp "$here"/scripts/*.ts "$at/apps/$1/real/"
+  (cd "$at/apps/$1" && node "real/$2.ts" 2>&1 | tee "$OUT/$2.log")
 }
-case $what in research|all)
-  prepare $RESEARCH research @statewalker/research.app
-  (cd "$work/research/apps/research" && node real/research.ts 2>&1 | tee "$OUT/research.log") ;; esac
-case $what in wiki|all)
-  prepare $WIKI code-studio @statewalker/code-studio.app
-  (cd "$work/code-studio/apps/code-studio" && node real/wiki.ts 2>&1 | tee "$OUT/wiki.log") ;; esac
+case $what in research|all) app research research ;; esac
+case $what in wiki|all) app code-studio wiki ;; esac
+# the chat measurement of statewalker-root#1188, last: eight questions, one of each kind
+case $what in search|all)
+  (cd "$at/apps/chat" && env -u ONLY EACH=1 OUT="$OUT/search-chat.json" node tests/questions/run.ts chat 2>&1 | tee "$OUT/search-chat.log") ;; esac
