@@ -83,8 +83,12 @@ test("hidesWithin: what shows some of a folder elsewhere again, and a folder's o
   const all: PathRule = { path: "resource://*", mode: "hidden", user };
   expect(hides(all)).toBe(false);
   expect(hides(all, { path: "resource://deployed", mode: "read", user })).toBe(true);
-  // shown again there and here: they may read both
-  expect(hides(all, { path: "resource://*/web", mode: "read", user })).toBe(false);
+  // shown again there and here: a rule by the user's name still hides it here from who has a key
+  const again: PathRule = { path: "resource://*/web", mode: "read" };
+  const byName: PathRule = { path: "resource://w", mode: "hidden", user };
+  const everybody: PathRule = { path: "resource://*", mode: "hidden" };
+  expect(hides(everybody, again, byName)).toBe(true);
+  expect(hidesWithin([everybody, again], [byName], `${from}/a.ts`, to)).toBe(true);
   const both: PathRule[] = [
     { path: from, mode: "hidden", user },
     { path: to, mode: "hidden", user },
@@ -112,12 +116,17 @@ test("hidesWithin: nobody reads a copy elsewhere of what is hidden from them, wh
     ...["resource://w/web/data", "resource://deployed", "resource://deployed/*"],
     ...["resource://deployed/web", "resource://deployed/web/data", "resource://**/data"],
   ];
-  const [viewer, editor] = [
+  const people = [
     { user: "bob", level: "read" as const },
     { user: "carol", level: "write" as const },
+    // signed in with a key: a rule by their name only narrows
+    { user: "bob", teams: ["key:b"], level: "read" as const },
   ];
   const rule = (): PathRule => {
-    const [who, agent] = [one(["bob", "carol", undefined]), one([true, false, false])];
+    const [who, agent] = [
+      one(["bob", "carol", "key:b", undefined, undefined]),
+      one([true, false, false]),
+    ];
     return {
       path: one(paths),
       mode: one(["hidden", "hidden", "read", "write"] as const),
@@ -129,19 +138,21 @@ test("hidesWithin: nobody reads a copy elsewhere of what is hidden from them, wh
   const [from, to] = ["resource://w/web", "resource://deployed/web"];
   let copied = 0;
   for (let n = 0; n < 5000; n++) {
-    const rules = Array.from({ length: one([1, 2, 3]) }, rule);
+    const rules = Array.from({ length: one([1, 2, 3, 4]) }, rule);
+    const defaults = Array.from({ length: one([0, 0, 1]) }, rule);
     // as a release is made: the whole project, then each of its files
-    if (hidesWithin(rules, [], from, to)) continue;
+    if (hidesWithin(rules, defaults, from, to)) continue;
     for (const file of ["a.ts", "data/b.csv"]) {
-      if (hidesWithin(rules, [], `${from}/${file}`, to)) continue;
+      if (hidesWithin(rules, defaults, `${from}/${file}`, to)) continue;
       copied++;
-      for (const who of [viewer, editor])
+      for (const who of people)
         for (const agent of [undefined, "assistant"]) {
-          const access = pathAccess(rules, { ...who, ...(agent && { agent }) });
+          const access = pathAccess(rules, { ...who, ...(agent && { agent }) }, defaults);
           if (access(`${from}/${file}`) === "hidden")
-            expect(access(`${to}/${file}`), JSON.stringify([rules, who, agent, file])).toBe(
-              "hidden",
-            );
+            expect(
+              access(`${to}/${file}`),
+              JSON.stringify([rules, defaults, who, agent, file]),
+            ).toBe("hidden");
         }
     }
   }

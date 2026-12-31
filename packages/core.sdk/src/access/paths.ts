@@ -208,8 +208,9 @@ export function hidesWithin(
       !there.some(
         (o) =>
           names(o.rule, r.rule) &&
-          // (one that shows the source as well shows nothing more)
-          !shows.some((c) => c.length > o.length && !(c.test(source) && c.length > r.length)),
+          // (also one that shows the source as well: it does not lift `r` in every layer of
+          // `pathAccess`, a rule by user name or a default)
+          !shows.some((c) => c.length > o.length),
       ),
   );
 }
