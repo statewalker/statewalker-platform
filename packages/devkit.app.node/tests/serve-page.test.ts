@@ -65,6 +65,32 @@ test("a public address is the host's alone: none of the page's files, paths or h
   expect((await get(port, `localhost:${port}`, "/")).body).toContain("<title>t</title>");
 });
 
+test("the target of a request never chooses its host", async () => {
+  const hosts: string[] = [];
+  const { base } = await app(undefined, {
+    sites: { origin: "http://{name}.sites.localhost" },
+    fetch: async (req) => {
+      hosts.push(new URL(req.url).hostname);
+      return new Response("the host's");
+    },
+  });
+  const at = (host: string, path: string) => get(Number(new URL(base).port), host, path);
+  // a link to the page that names a site: what is there would run on the page's own origin
+  for (const path of [
+    "//tools.sites.localhost/api/x",
+    "/\\tools.sites.localhost/api/x",
+    "http://tools.sites.localhost/api/x",
+  ])
+    expect((await at("app.localhost", path)).body, path).not.toBe("the host's");
+  expect(hosts).toEqual([]);
+  // and a site's address that names the page's host
+  for (const path of ["//app.localhost/.well-known/host.json", "/\\app.localhost/api/x"])
+    await at("tools.sites.localhost", path);
+  expect((await at("tools.sites.localhost", "http://app.localhost/api/x")).status).toBe(400);
+  expect(hosts).toEqual(["tools.sites.localhost", "tools.sites.localhost"]);
+  for (const path of ["//", "//:x/"]) expect((await at("app.localhost", path)).status).toBe(404);
+});
+
 test("the origins untrusted code runs on get files under a policy, and no API or login", async () => {
   const { base, seen } = await app();
   const at = (path: string, host: string) => get(Number(new URL(base).port), host, path);
@@ -376,8 +402,10 @@ test("no request ends the server: a broken address, a client that leaves half wa
   });
   const upgrade =
     "Host: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: a\r\n\r\n";
-  expect(await raw(base, "GET // HTTP/1.1\r\nHost: x\r\n\r\n")).toContain("400");
-  expect(await raw(base, `GET // HTTP/1.1\r\n${upgrade}`)).toContain("400");
+  expect(await raw(base, "GET / HTTP/1.1\r\nHost: x:y\r\n\r\n")).toContain("400");
+  const broken = upgrade.replace("Host: x", "Host: x:y");
+  expect(await raw(base, `GET / HTTP/1.1\r\n${broken}`)).toContain("400");
+  expect(await raw(base, `GET // HTTP/1.1\r\n${upgrade}`)).toContain("404");
   await raw(base, "POST /auth/x HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nabc", true);
   await raw(base, `GET /runtimes/alice/x/ws/runtime?token=t HTTP/1.1\r\n${upgrade}`, true);
   await new Promise((r) => setTimeout(r, 200));

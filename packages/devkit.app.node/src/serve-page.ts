@@ -39,17 +39,18 @@ const APART_POLICY =
 /** The longest body of a request whose caller is not known (`ServePageOptions.known`). */
 const UNKNOWN_BODY = 1024 * 1024;
 
-/** A request's address, or undefined for one that is none ("//"). */
-const addressOf = (url: string | undefined) => {
+/** A request's address, at the host that its `Host` names; undefined for one that is none. Its target
+ * is only ever a path: `//other/api/x`, taken as a link is, would name another host than the one whose
+ * origin the browser gives the answer. */
+const addressOf = ({ url = "/", headers }: IncomingMessage) => {
   try {
-    return new URL(url ?? "/", "http://local");
+    return url.startsWith("/") ? new URL(`http://${headers.host || "local"}${url}`) : undefined;
   } catch {
     return undefined;
   }
 };
 
-const hostnameOf = (host: string | undefined) =>
-  (host ?? "").replace(/\.?(:\d+)?$/, "").toLowerCase();
+const hostnameOf = ({ hostname }: URL) => hostname.replace(/\.$/, "");
 
 /** A connection's kind: the page's views, the runtime's events, or the page's storages. */
 export type ConnectionKind = "runtime" | "events" | "storage";
@@ -111,9 +112,9 @@ export async function servePage({
   const isSite = (hostname: string) =>
     !isSession(hostname) && publicNameAt(sites?.origin, hostname, sites?.own) !== undefined;
   const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const url = addressOf(req.url);
+    const url = addressOf(req);
     if (!url) return void res.writeHead(400).end();
-    let hostname = hostnameOf(req.headers.host);
+    let hostname = hostnameOf(url);
     const site = isSite(hostname);
     const inZone = isSession(hostname);
     if (zone && inZone) hostname = `ps-${hostname.slice(0, -zone.length)}.localhost`;
@@ -149,7 +150,7 @@ export async function servePage({
       try {
         response = await fetch(
           // under the host the page is on, which a person's sign-in names
-          new Request(new URL(req.url ?? "/", `http://${req.headers.host ?? "local"}`), {
+          new Request(url, {
             method: req.method,
             headers,
             body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks),
@@ -199,7 +200,7 @@ export async function servePage({
     });
   });
   const upgrade = async (req: IncomingMessage, socket: Duplex): Promise<void> => {
-    const url = addressOf(req.url);
+    const url = addressOf(req);
     if (!url) return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     let at: ReturnType<typeof connectionOf>;
     try {
@@ -208,7 +209,7 @@ export async function servePage({
       // a malformed name: refused, never thrown out of the listener (it would stop the server)
       return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     }
-    const hostname = hostnameOf(req.headers.host);
+    const hostname = hostnameOf(url);
     if (!at || !connect || APART.test(hostname) || isSession(hostname) || isSite(hostname))
       return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
     const token = url.searchParams.get("token") ?? "";
