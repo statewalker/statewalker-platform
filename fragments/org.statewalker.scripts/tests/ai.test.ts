@@ -27,6 +27,7 @@ const owner = {
   ready: true,
   asked: [] as [ModelStep, ModelStepOptions | undefined][],
   reply: (_: ModelStep): ModelStepAnswer => ({ text: "Fine" }),
+  gate: undefined as Promise<void> | undefined,
   now: 0,
   most: 0,
 };
@@ -39,6 +40,7 @@ const agents = defineFragment({
       create: () => ({
         ready: async () => owner.ready,
         async step(step, options) {
+          await owner.gate;
           owner.asked.push([step, options]);
           owner.most = Math.max(owner.most, ++owner.now);
           await new Promise((r) => setTimeout(r, 5));
@@ -180,6 +182,8 @@ inWorkerd("a text and data: what the model is told, and what it may not be", asy
     ["data", "Hi", { type: "string" }],
     ["data", "Hi"],
     ["data", "Hi", slow],
+    ["data", "Hi", { type: "object", properties: { n: { pattern: ["(a+)+$"] } } }],
+    ["data", "Hi", { type: "object", $ref: "#/$defs/a", $defs: { a: {} } }],
   ];
   for (const it of wrong) expect(await did(it)).toEqual([expect.stringMatching(/^no: /)]);
   expect(owner.asked.length).toBe(4);
@@ -266,6 +270,40 @@ inWorkerd("a run asks one thing at a time", async () => {
   // at once they would all pass under the limit
   expect((await on.runScript({ file: "many.ts" })).answer).toBe("10");
   expect(owner.most).toBe(1);
+});
+
+inWorkerd("what a run left behind is counted before the same one asks again", async () => {
+  const { on, visit } = await thinking({
+    "main.ts": `export default async (_, { ai }) => {
+  ai.text("Hi").catch(() => {});
+  await new Promise((r) => setTimeout(r, 50));
+  return new Response("gone");
+};\n`,
+  });
+  await on.setGrant({ ai: { tokens: 1000, visitor: 100 } });
+  let open = () => {};
+  owner.gate = new Promise((resolve) => {
+    open = resolve;
+  });
+  for (let i = 0; i < 4; i++) expect(await visit("1.2.3.4")).toBe("gone");
+  open();
+  owner.gate = undefined;
+  await expect.poll(async () => (await on.readGrant({})).ai.used).toBe(100);
+  expect(await visit("1.2.3.4")).toBe("gone");
+  expect(owner.asked.length).toBe(1);
+});
+
+inWorkerd("data that a visitor has made: it is their request too", async () => {
+  const { app, on } = await thinking({
+    "sum.json.ts": "export default async (_, { ai }) => ({ said: await ai.text('Hi') });\n",
+  });
+  await on.setGrant({ ai: { tokens: 1000 } });
+  const sum = () => app.run(Visit, { path: "/sum.json" });
+  expect((await sum()).status).toBe(500);
+  expect(owner.asked.length).toBe(0);
+  // made by hand it is there for them
+  await on.runScript({ file: "sum.json.ts" });
+  expect(await sum()).toEqual({ status: 200, text: '{"said":"Fine"}' });
 });
 
 test("where a visitor comes from: the nearest server says", () => {

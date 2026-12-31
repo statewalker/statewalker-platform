@@ -506,6 +506,11 @@ export async function runServer(
       edge: { fetch: fetcher, login },
     });
     for (const ws of sockets.splice(0)) ws.close();
+  } catch (e) {
+    // wrangler prints a Worker's error a moment later, its stack read from the source maps: stopped at
+    // once, it prints that its esbuild is gone in place of what went wrong
+    await new Promise((r) => setTimeout(r, 2000));
+    throw e;
   } finally {
     await stop();
   }

@@ -1,8 +1,8 @@
 // What a project's scripts used of the owner's model (statewalker/statewalker-root#1201), and
 // whether they may ask it again: under the grant's tokens of a month, all together, and under those
 // of a day for each who opens their page. Kept in the project's instance of the server part. A
-// request is counted once it is answered, and a run makes one at a time: what goes over a limit is
-// at most one request of each run that goes on then.
+// request is counted once it is answered. A run, and each who opens a page, makes one at a time, and
+// the project a few (server.ts): what goes over a limit is at most those that go on then.
 
 import type { ServerContext } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
@@ -73,8 +73,9 @@ export function countAi(ctx: Ctx, asker: Asker | undefined, tokens: number): voi
 }
 
 /** The network address a visitor comes from, as the nearest server in front says: what the visitor
- * wrote themselves stands before it. Of IPv6 the part that one household or office has. "" where
- * nothing says: those visitors count as one. */
+ * wrote themselves stands before it (with no server in front, all of it is theirs,
+ * statewalker/statewalker-platform#1006). Of IPv6 the part that one household or office has. ""
+ * where nothing says: those visitors count as one. */
 export function addressOf(headers: ScriptRequest["headers"]): string {
   const of = (name: string) =>
     headers
@@ -95,11 +96,11 @@ export function addressOf(headers: ScriptRequest["headers"]): string {
  * what `salt` and they give. */
 export async function askerOf(
   salt: string,
-  request: ScriptRequest,
+  headers: ScriptRequest["headers"],
   member: string | undefined,
 ): Promise<Asker> {
   const visitor = member === undefined;
-  const text = `${salt}/${dayNow()}/${visitor ? `visitor ${addressOf(request.headers)}` : `member ${member}`}`;
+  const text = `${salt}/${dayNow()}/${visitor ? `visitor ${addressOf(headers)}` : `member ${member}`}`;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   const who = [...new Uint8Array(digest).slice(0, 12)]
     .map((byte) => byte.toString(16).padStart(2, "0"))

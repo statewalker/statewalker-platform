@@ -71,20 +71,39 @@ const messagesOf = (prompt: unknown, system: string | undefined): ModelStep["mes
   { role: "user", text: textOf("What the model is asked", prompt, MAX_PROMPT) },
 ];
 
-/** A schema that the answer is checked against here: with no pattern, since one can take for ever. */
+/** The keywords a schema may have, and which of them hold schemas. No others: the answer is checked
+ * in the runtime, where a pattern, or a schema that refers to itself, could take for ever. */
+const PLAIN = new Set([
+  ...["type", "title", "description", "enum", "const", "required", "default", "examples"],
+  ...["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"],
+  ...["minLength", "maxLength", "minItems", "maxItems"],
+]);
+
+function checkSchema(schema: unknown): void {
+  if (typeof schema === "boolean") return;
+  if (typeof schema !== "object" || !schema || Array.isArray(schema))
+    throw new Error("The schema has a part that is no schema");
+  for (const [key, value] of Object.entries(schema)) {
+    if (PLAIN.has(key)) continue;
+    if (key === "items" || key === "additionalProperties") checkSchema(value);
+    else if (key === "properties" && value && typeof value === "object")
+      Object.values(value).forEach(checkSchema);
+    else if (key === "anyOf" && Array.isArray(value)) value.forEach(checkSchema);
+    else
+      throw new Error(
+        `The schema has "${key}", which is not taken here: check that in the script instead`,
+      );
+  }
+}
+
 function schemaOf(given: unknown) {
   const text = JSON.stringify(given) ?? "";
   if (text.length > MAX_SCHEMA)
     throw new Error(`The schema is too long: ${text.length} characters, at most ${MAX_SCHEMA}`);
-  let pattern = false;
-  const schema = JSON.parse(text || "null", (key, value) => {
-    if ((key === "pattern" && typeof value === "string") || key === "patternProperties")
-      pattern = true;
-    return value;
-  });
+  const schema = JSON.parse(text || "null");
   if (schema?.type !== "object")
     throw new Error('The schema is a JSON Schema of an object: { type: "object", properties: … }');
-  if (pattern) throw new Error("The schema has a pattern: check the text in the script instead");
+  checkSchema(schema);
   return schema;
 }
 

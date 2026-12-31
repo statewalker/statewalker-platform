@@ -376,7 +376,7 @@ export interface BuildApi {
 export interface PageCalls {
   answer(asked: ScriptRequest, by: Answering): Promise<PageAnswer>;
   /** The data file that the script `by.file` makes. */
-  load(by: Answering): Promise<PageAnswer>;
+  load(by: Answering, headers: ScriptRequest["headers"]): Promise<PageAnswer>;
 }
 
 /** What a script's run asks of its project's data instance. */
@@ -535,10 +535,39 @@ function wrote(ctx: Ctx, [what, path]: PlatformAsk): void {
   }
 }
 
-/** What a run asks of the owner's model, one request at a time: the runtime makes it, while the grant
- * allows more. What it used is counted, and noted in the run's log. */
-function thinking(ctx: Ctx, log: Log, asker: Asker | undefined, over: () => boolean) {
-  let last: Promise<unknown> = Promise.resolve();
+/** How long one request of the model may take, in milliseconds. */
+const ASK_TIME = 10 * 60_000;
+
+/** The last request of the model of each run, or of each who asks a page, by instance. */
+const asking = new Map<string, Promise<unknown>>();
+
+/** Asks once those before it, of the same `line`, are answered: also those that a run which is over
+ * left behind, which are counted only then. */
+function inLine<T>(line: string, ask: () => Promise<T>): Promise<T> {
+  const its = (asking.get(line) ?? Promise.resolve()).then(ask);
+  const last = its
+    .catch(() => {})
+    .then(() => {
+      if (asking.get(line) === last) asking.delete(line);
+    });
+  asking.set(line, last);
+  return its;
+}
+
+/** `its` answer, or a refusal after a while: a model that never answers does not hold up the others.
+ * An answer that comes later is counted all the same. */
+async function inTime(its: Promise<Answered>): Promise<Answered> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<Answered>((resolve) => {
+    timer = setTimeout(() => resolve({ refused: "The model did not answer in time" }), ASK_TIME);
+  });
+  return Promise.race([its, late]).finally(() => clearTimeout(timer));
+}
+
+/** What a run asks of the owner's model: the runtime makes it, while the grant allows more. One
+ * request at a time for each run, or for each who asks a page, and so many for the project. What it
+ * used is counted, and noted in the run's log. */
+function thinking(ctx: Ctx, log: Log, run: string, asker: Asker | undefined, over: () => boolean) {
   const one = async (ask: AiAsk): Promise<Answered> => {
     if (over()) return { refused: "This run is over" };
     const { appRuntime, state } = ctx;
@@ -564,11 +593,9 @@ function thinking(ctx: Ctx, log: Log, asker: Asker | undefined, over: () => bool
     if (text) await log([{ at: Date.now(), level: "act", text: text.slice(0, MAX_LINE) }], 0);
     return its;
   };
-  return (ask: AiAsk): Promise<Answered> => {
-    const its = last.then(() => one(ask));
-    last = its.catch(() => {});
-    return its;
-  };
+  const line = nameOf(ctx, asker ? `ask ${asker.who}` : `ask ${run}`);
+  return (ask: AiAsk): Promise<Answered> =>
+    inLine(line, () => inTurn(`${waits(ctx)}/ask`, () => inTime(one(ask))));
 }
 
 /** What a run asks of the platform: the runtime does it, under the grant as it stands now. Each
@@ -646,7 +673,7 @@ function begin(
   const log = logger(ctx, id, limits.lines);
   const reads = makes ? new Reads() : undefined;
   let over = false;
-  const think = thinking(ctx, log, asker, () => over);
+  const think = thinking(ctx, log, id, asker, () => over);
   const its = runScript({
     loader,
     bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
@@ -783,11 +810,20 @@ async function keepNow(
  * code: one asked for after a save does not wait for the code before it. */
 const making = new Map<string, Promise<PageAnswer | undefined>>();
 
-/** Runs the script of a data file; answers why it could not start. */
-async function make(ctx: Ctx, file: string, limits: Limits): Promise<PageAnswer | undefined> {
+/** Whose request of the page a run answers, for the limits of the model. */
+const askerFor = (ctx: Ctx, by: Answering, headers: ScriptRequest["headers"]): Promise<Asker> =>
+  askerOf(nameOf(ctx, ""), headers, by.visitor ? undefined : (ctx.envelope.principal ?? ""));
+
+/** Runs the script of a data file; answers why it could not start. `asker`: whose request has it made. */
+async function make(
+  ctx: Ctx,
+  file: string,
+  limits: Limits,
+  asker: Asker,
+): Promise<PageAnswer | undefined> {
   const given = await givenTo(ctx, file, true);
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
-  const run = begin(ctx, file, undefined, limits, given);
+  const run = begin(ctx, file, undefined, limits, given, { asker });
   if (isFailed(run)) return told(503, run["~failed"].code);
   await running.get(nameOf(ctx, run.id))?.ended;
   return undefined;
@@ -829,7 +865,12 @@ function touched(ctx: Ctx, paths: string[]): boolean {
 
 /** The data file that the script `file` makes: as it was made last by the code in use, of the files
  * as they are, else made now. When that fails, the data before it, which says so (`x-data: failed`). */
-async function load(ctx: Ctx, file: string, by: Answering): Promise<PageAnswer> {
+async function load(
+  ctx: Ctx,
+  file: string,
+  by: Answering,
+  headers: ScriptRequest["headers"],
+): Promise<PageAnswer> {
   // one that goes on already, by its schedule or by hand
   const mine = `${ctx.appRuntime}:${ctx.key}/`;
   for (const [run, r] of running) if (r.makes === file && run.startsWith(mine)) await r.ended;
@@ -847,8 +888,9 @@ async function load(ctx: Ctx, file: string, by: Answering): Promise<PageAnswer> 
   const { failed, stale = 0 } = its ?? {};
   const failedNow = failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY;
   let refused: PageAnswer | undefined;
+  const asker = await askerFor(ctx, by, headers);
   if (!(bytes && its?.code === code && !stale) && !failedNow) {
-    const now = making.get(name) ?? inTurn(waits(ctx), () => make(ctx, file, by.limits));
+    const now = making.get(name) ?? inTurn(waits(ctx), () => make(ctx, file, by.limits, asker));
     making.set(name, now);
     refused = await now.finally(() => {
       if (making.get(name) === now) making.delete(name);
@@ -1108,8 +1150,7 @@ async function inTurn<T>(name: string, answer: () => Promise<T>): Promise<T> {
 async function answer(ctx: Ctx, request: ScriptRequest, by: Answering): Promise<PageAnswer> {
   const given = await givenTo(ctx, by.file, true);
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
-  const member = by.visitor ? undefined : (ctx.envelope.principal ?? "");
-  const asker = await askerOf(nameOf(ctx, ""), request, member);
+  const asker = await askerFor(ctx, by, request.headers);
   const run = begin(ctx, by.file, undefined, by.limits, given, { request, asker });
   if (isFailed(run)) return told(503, run["~failed"].code);
   const now = running.get(nameOf(ctx, run.id));
@@ -1187,7 +1228,7 @@ const methods = {
     const scripts = instancesOf<typeof server>(ctx).get(await keyOf(ctx, project));
     if (!by.makes) return pageAnswer(await scripts.answer(request, by));
     if (request.method !== "GET" && request.method !== "HEAD") return { status: 405 };
-    return pageAnswer(await scripts.load(by));
+    return pageAnswer(await scripts.load(by, request.headers));
   },
   answer: async (ctx, asked, by) =>
     shownTo(
@@ -1197,7 +1238,7 @@ const methods = {
         : await inTurn(waits(ctx), () => answer(ctx, asked, by)),
     ),
 
-  load: async (ctx, by) => shownTo(by, await load(ctx, by.file, by)),
+  load: async (ctx, by, headers) => shownTo(by, await load(ctx, by.file, by, headers)),
   touched: async (ctx, paths) => touched(ctx, paths),
   notMade: async (ctx) => {
     const version = inUse(ctx);

@@ -232,10 +232,10 @@ export default async (question: string, { ai }: ScriptContext) => {
 ```
 
 - **Two have to say yes.** The project asks for it in its manifest, `"scripts": { "ai": true }`, and an administrator allows it in the view "Variables and grant" or with `set-grant`, with the most tokens of a month. Never an agent. `read-grant` tells what was used.
-- **Visitors.** The administrator also says how many tokens a day each who opens the project's page may use. Without that, a visitor who has no account gets no answer of the model. Visitors are told apart by the network address that the nearest server in front reports, so someone with many addresses counts as many: the month's limit is the one that holds. No address is kept, only a digest of it, for its day.
+- **Visitors.** The administrator also says how many tokens a day each who opens the project's page may use. Without that, a visitor who has no account gets no answer of the model. Visitors are told apart by the network address that the nearest server in front reports, so someone with many addresses counts as many. Without a server in front that writes `X-Forwarded-For`, visitors can write it themselves, and only the month's limit holds. A data file that a visitor's request has made counts as theirs. No address is kept, only a digest of it, for its day.
 - **A deployment** has a grant of its own, which starts empty: what was allowed to the project is not allowed to it.
 - **`ai.ask`** answers from the documents of a folder or a file of the project, of a collection in it, or of a data source that is a folder (`{ source: "papers" }`), and cites them by number. It needs the wiki in the application. Documents that a path rule hides from a member of the project are left out. A collection that names other projects' files is refused until an administrator connects their folder as a data source.
-- **`ai.data`** checks the answer against the schema, which has no `pattern`.
+- **`ai.data`** checks the answer against the schema, which has plain keywords alone: no `pattern`, no `$ref`.
 - The key, the address and the name of the model never enter the script's Worker. A run asks one thing at a time; each request is in its log with its tokens. The owner's own monthly limit (`system.agents/monthly-tokens`) holds over all.
 - **A notebook** has it through its project's page: a cell asks `fetch("/api/…")`, and the script answers. An application exported to run alone has no `ai`.
 - **New Project…** has two to start from: **Answers from Documents** and **Nightly Digest**.

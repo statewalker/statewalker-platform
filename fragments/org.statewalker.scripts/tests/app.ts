@@ -36,7 +36,11 @@ export const Visit = declare(TESTS).command("visit", {
   title: "Visit",
   access: "read",
   /** `question`: posts it as a form does. */
-  input: { from: s.optional(s.string()), question: s.optional(s.string()) },
+  input: {
+    from: s.optional(s.string()),
+    question: s.optional(s.string()),
+    path: s.optional(s.string()),
+  },
   output: s.object({ status: s.number(), text: s.string() }),
 });
 const probe = defineFragment({
@@ -46,10 +50,10 @@ const probe = defineFragment({
       const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);
       return { commits: versions.map((v) => v.commit ?? "") };
     }),
-    command(Visit, async (ctx, { from, question }) => {
+    command(Visit, async (ctx, { from, question, path = "/" }) => {
       const form = question === undefined ? undefined : new URLSearchParams({ question });
       const answer = await ctx.workspace.requireFor(api.Releases, undefined).answer(SITE, {
-        url: "https://tools.sites.example.org/",
+        url: `https://tools.sites.example.org${path}`,
         method: form ? "POST" : "GET",
         headers: [
           ...(from ? [["x-forwarded-for", from] as [string, string]] : []),

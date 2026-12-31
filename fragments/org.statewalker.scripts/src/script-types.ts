@@ -26,7 +26,7 @@ export interface ScriptContext {
 export interface ScriptAi {
   /** What the model answers. */
   text(prompt: string, options?: AiOptions): Promise<string>;
-  /** Data that fits a JSON Schema of an object (with no \`pattern\`): what does not fit is refused. */
+  /** Data that fits a JSON Schema of an object (plain ones: no \`pattern\`, no \`$ref\`): what does not fit is refused. */
   data<T = Record<string, unknown>>(
     prompt: string,
     schema: Record<string, unknown>,
