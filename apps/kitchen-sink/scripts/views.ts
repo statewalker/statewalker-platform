@@ -10,17 +10,18 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { declaredContributions, type MenuItem } from "@statewalker/core.sdk";
 import { type HostApp, launchChromium, serveLocalPage } from "@statewalker/devkit.app.node/hosts";
+import { ToggleTheme } from "@statewalker/system.workbench/api";
 import type { Browser, Page } from "playwright-core";
 import { kitchenSinkApp } from "../application.ts";
 import { arm, look, selfCheck } from "./look.ts";
+import { openDialog, openView, selfCheckOpen, watchErrors } from "./open.ts";
 import { runIn, welcomed } from "./page.ts";
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 const PORT = 8791;
 const WHOLE = "the page";
-const DARK = "system.workbench/toggle-theme";
 /** Not in the walk: the browser's own picker of files; the theme, which the end of the walk changes. */
-const NOT_RUN = new Set(["system.explorer/upload", DARK]);
+const NOT_RUN = new Set(["system.explorer/upload", ToggleTheme.id]);
 
 interface Item {
   menu: string;
@@ -109,23 +110,6 @@ async function closeMenus(page: Page) {
   }
 }
 
-/** Waits until what shows in `selector` stays the same for a moment: what it asks a server came. */
-async function settled(page: Page, selector: string) {
-  const read = () =>
-    page
-      .locator(selector)
-      .first()
-      .innerText({ timeout: 1000 })
-      .catch(() => "");
-  let last = await read();
-  for (let same = 0, i = 0; same < 4 && i < 40; i++) {
-    await page.waitForTimeout(100);
-    const now = await read();
-    same = now === last ? same + 1 : 0;
-    last = now;
-  }
-}
-
 /** Finding → where it shows ("desktop <command>"). */
 type Findings = Map<string, Set<string>>;
 
@@ -138,8 +122,9 @@ async function walk(app: HostApp, browser: Browser, size: keyof typeof SIZES, ou
   let where = WHOLE;
   const add = (found: string) =>
     findings.set(found, (findings.get(found) ?? new Set()).add(`${size} ${where}`));
-  page.on("pageerror", (e) => add(`page error: ${e.message.split("\n")[0]}`));
-  const runtime = `alice/views-${size}`;
+  watchErrors(page, add);
+  // a person of its own: the theme is a person's, on all of their pages
+  const runtime = `${size}/views`;
   const run = runIn(page, runtime);
   const open = async () => {
     await page.goto(`http://127.0.0.1:${PORT}/?runtime=${runtime}`);
@@ -159,80 +144,33 @@ async function walk(app: HostApp, browser: Browser, size: keyof typeof SIZES, ou
   await page.waitForTimeout(500);
 
   const { views, dialogs } = items(app);
-  const visible = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>("[data-surface]")]
-        .filter((e) => e.getClientRects().length > 0)
-        .map((e) => e.dataset.surface as string),
-    );
-  /** What a page tells its person beside the views: a command that failed says so there. */
-  const toasts = "[data-sonner-toast]";
-  const lookAtToasts = async () => {
-    if (!(await page.locator(toasts).count())) return;
-    // one may go while it is looked at
-    for (const f of await look(page, toasts)) if (f !== "nothing shows") add(f);
-  };
+  const choosing = (item: Item) => () =>
+    choose(page, item).catch(async (e) => {
+      await closeMenus(page);
+      throw e;
+    });
   for (const item of views) {
     where = item.command;
-    try {
-      const before = (await visible()).join();
-      await choose(page, item);
-      for (let i = 0; i < 20 && (await visible()).join() === before; i++)
-        await page.waitForTimeout(100);
-      await page.waitForTimeout(250);
-      const now = await visible();
-      await lookAtToasts();
-      // it shows already: the call only tells its name
-      const id = (await run(item.command, item.args))?.surfaceId as string | undefined;
-      if (id && !now.includes(id)) add("choosing it shows nothing");
-      else if (id) {
-        await settled(page, `[data-surface="${id}"]`);
-        for (const f of await look(page, `[data-surface="${id}"]`)) add(f);
-      }
-    } catch (e) {
-      add(`it does not open: ${(e as Error).message.split("\n")[0]}`);
-      await closeMenus(page);
-    }
+    // it shows already: the call only tells its name
+    await openView(
+      page,
+      add,
+      choosing(item),
+      async () => (await run(item.command, item.args))?.surfaceId as string | undefined,
+    );
     await shot(item.command);
     if (size === "phone") await page.keyboard.press("Escape");
   }
-  const box = page.locator("[role=dialog][data-state=open], [role=alertdialog]").first();
   for (const item of dialogs) {
     where = item.command;
-    const told = await page.locator(toasts).count();
-    try {
-      await choose(page, item);
-    } catch (e) {
-      add(`it does not open: ${(e as Error).message.split("\n")[0]}`);
-      await closeMenus(page);
-      continue;
-    }
-    let shown = false;
-    let answered = false;
-    for (let i = 0; i < 30 && !shown && !answered; i++) {
-      await page.waitForTimeout(100);
-      shown = await box.isVisible();
-      answered = (await page.locator(toasts).count()) > told;
-    }
-    await lookAtToasts();
-    await shot(item.command);
-    if (!shown) {
-      // "Select a file or folder first" is an answer too
-      if (!answered) add("no dialog opens");
-      continue;
-    }
-    for (const f of await look(page, "[role=dialog][data-state=open], [role=alertdialog]")) add(f);
-    await page.keyboard.press("Escape");
-    await box.waitFor({ state: "hidden", timeout: 2000 }).catch(() => add("Escape leaves it open"));
-    await page.waitForTimeout(200);
-    if (await page.evaluate(() => (document.activeElement ?? document.body) === document.body))
-      add("the focus is lost once it closes");
+    await openDialog(page, add, choosing(item), () => shot(item.command));
   }
   where = `${WHOLE}, at the end`;
   for (const found of await look(page)) add(found);
   where = `${WHOLE}, dark`;
-  await run(DARK);
-  await page.waitForTimeout(700);
+  await run(ToggleTheme.id);
+  // axe reads the colors there are: no finding means something only on a page that is dark
+  await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
   for (const found of await look(page)) add(found);
   await shot("dark");
   await context.close();
@@ -247,7 +185,7 @@ export async function viewsRun(app: HostApp, write: boolean) {
   const server = await serveLocalPage(app, PORT);
   const browser = await launchChromium();
   try {
-    await selfCheck(await browser.newPage());
+    await Promise.all([selfCheck(await browser.newPage()), selfCheckOpen(await browser.newPage())]);
     const sizes = Object.keys(SIZES) as (keyof typeof SIZES)[];
     const all: Findings = new Map();
     for (const findings of await Promise.all(sizes.map((s) => walk(app, browser, s, out))))

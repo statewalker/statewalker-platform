@@ -11,7 +11,7 @@ const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 /** Loads the accessibility rules into the page (once per document). */
 export const arm = (page: Page) => page.addScriptTag({ path: AXE });
 
-/** The findings in the elements of `selector` that show; `whole` adds what only a page has. */
+/** The findings in the elements of `selector` that show, and in the width of the page. */
 export const look = (page: Page, selector = "body"): Promise<string[]> =>
   page.evaluate(async (selector) => {
     // biome-ignore lint/suspicious/noExplicitAny: axe, loaded by `arm`
@@ -28,7 +28,14 @@ export const look = (page: Page, selector = "body"): Promise<string[]> =>
       (e) => e.getClientRects().length > 0,
     );
     const found = new Set<string>();
-    if (shown.length === 0) found.add("nothing shows");
+    const here = (x: Element) => x.getClientRects().length > 0;
+    // a box with nothing in it shows nothing
+    const full = (e: HTMLElement) =>
+      e.innerText.trim() !== "" ||
+      [
+        ...e.querySelectorAll("button, input, select, textarea, img, svg, canvas, video, iframe"),
+      ].some(here);
+    if (!shown.some(full)) found.add("nothing shows");
     /** An element by what stays the same from one run to the next: its tag, role and first class. */
     const kind = (html: string) => {
       const [, tag = "?"] = /^<([\w-]+)/.exec(html) ?? [];
@@ -47,13 +54,14 @@ export const look = (page: Page, selector = "body"): Promise<string[]> =>
     }
     for (const e of shown) {
       // what a person writes themselves, or reads as code, may hold anything
-      const copy = [...e.querySelectorAll<HTMLElement>("*")].filter(
-        (x) =>
-          x.childElementCount === 0 &&
-          x.getClientRects().length > 0 &&
-          !x.closest("[contenteditable=true], textarea, pre, code, .cm-editor"),
-      );
-      const text = copy.map((x) => x.innerText).join("\n");
+      const lines: string[] = [];
+      const texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const { parentElement: x, data } = texts.currentNode as Text;
+        const own = "script, style, [contenteditable=true], textarea, pre, code, .cm-editor";
+        if (x && here(x) && !x.closest(own)) lines.push(data);
+      }
+      const text = lines.join("\n");
       if (/\b(?:org\.statewalker|system)\.[a-z-]+\/[a-z-]+/.test(text))
         found.add("text: the id of a command or a view");
       if (/\bresource:\/\//.test(text)) found.add("text: a resource:// address");
@@ -66,8 +74,9 @@ export const look = (page: Page, selector = "body"): Promise<string[]> =>
     return [...found].sort();
   }, selector);
 
-const BAD = `<main id="v" style="width:3000px"><button></button><p>org.statewalker.notes/show</p>
-  <p>Saved resource://notes/a.md</p><p>undefined items</p><p>Something went wrong</p></main>`;
+const BAD = `<main id="v" style="width:3000px"><button></button><p>Run org.statewalker.notes/show <b>now</b></p>
+  <p>Saved resource://notes/a.md</p><p>undefined <i>items</i></p>
+  <div>Something went wrong <b>again</b></div></main>`;
 const GOOD = `<main id="v"><button>Add</button><p>Saved a.md</p><p>Undefined behaviour</p>
   <pre>org.statewalker.notes/show resource://notes/a.md undefined</pre></main>`;
 
@@ -90,5 +99,15 @@ export async function selfCheck(page: Page) {
     "the page scrolls sideways",
   ]);
   same("a good page", await see(GOOD), []);
+  same(
+    "a view of empty boxes",
+    await see(`<main><div id="v"><p style="height:9px"></p></div></main>`),
+    ["nothing shows"],
+  );
+  same(
+    "a view that is a picture",
+    await see(`<main id="v"><svg width="9" height="9"></svg></main>`),
+    [],
+  );
   same("a view that is not there", await see(GOOD, "#other"), ["nothing shows"]);
 }

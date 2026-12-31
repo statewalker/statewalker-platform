@@ -94,7 +94,7 @@ want in its `application.ts` and `catalog.ts`, as this application does.
   with another storage both ways, a search that finds the changes, and all of it there after a restart. In the
   browser, then its page: the samples, the chart, the app running beside it, and each document in its viewer.
 - `node scripts/run.ts views`: every view and dialog that its menus open, chosen in the menu on a desktop and on a
-  phone, and looked at by general rules: it opens, its controls have names and enough contrast, no internal id or
+  phone, and looked at by general rules: it opens and holds something, its controls have names and enough contrast, no internal id or
   "Something went wrong" is on the screen, nothing scrolls sideways, Escape closes a dialog and the focus comes back.
   What is wrong today is listed in `tests/views.known.json`. The run fails on anything new, and on a listed finding
   that is mended until it leaves the list: `node scripts/run.ts views write` writes it anew. The report and the
