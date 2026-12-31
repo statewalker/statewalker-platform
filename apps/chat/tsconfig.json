@@ -16,5 +16,6 @@
     "jsx": "react-jsx",
     "resolveJsonModule": true
   },
-  "include": ["src", "web", "scripts", "tests", "*.ts"]
+  "include": ["src", "web", "scripts", "tests", "*.ts"],
+  "exclude": ["node_modules", "tests/questions/files"]
 }

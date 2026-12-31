@@ -48,6 +48,7 @@
     "includes": [
       "**",
       "!**/*.css",
+      "!apps/chat/tests/questions/files",
       "!fragments/org.statewalker.fsm-process/src/library",
       "!fragments/org.statewalker.fsm-process/examples/DocSite/examples/run"
     ]

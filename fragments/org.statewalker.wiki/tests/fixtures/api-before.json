@@ -20,6 +20,10 @@
         "wiki": {
           "type": "string",
           "description": "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent"
+        },
+        "steps": {
+          "type": "string",
+          "description": "Of the wiki viewer: where its steps are told"
         }
       },
       "required": ["question"],
@@ -525,6 +529,12 @@
         "limit": {
           "type": "number",
           "description": "At most this many sections (default 10)"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 100000,
+          "description": "With the sections' texts, at most about this many characters together (500 to 100000): short ones whole, long ones cut around what was found"
         }
       },
       "required": ["query"],
@@ -582,6 +592,9 @@
               },
               "score": {
                 "type": "number"
+              },
+              "text": {
+                "type": "string"
               }
             },
             "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite", "score"]

@@ -19,8 +19,9 @@ import { views } from "./views.js";
 /** What every agent session is told (sandclaw's wiki system-prompt block). */
 export const INSTRUCTIONS =
   "Every top-level folder of a project is a wiki (org.statewalker.wiki/wikis lists them). " +
-  "To answer a question about the user's documents, call org.statewalker.wiki/search before " +
-  "reading files, then cite each section you use as it is given ([[/<path>#<section>]]). " +
+  "To answer a question about the user's documents, call org.statewalker.wiki/search with `limit` 20 " +
+  "and `size` 12000 before reading files, and again with other words if that does not answer. " +
+  "Then cite each section you use as it is given ([[/<path>#<section>]]). " +
   "If you find no answer and a wiki has unread documents (`unread` in the list), say that some " +
   "could not be read.";
 

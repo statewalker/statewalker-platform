@@ -9,6 +9,7 @@
 
 import type { Failed } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
+import { MAX_SIZE, MIN_SIZE } from "@statewalker/fragment.search/api";
 import type { SectionPlace } from "@statewalker/system.files/api";
 
 export const ID = "org.statewalker.wiki";
@@ -45,6 +46,8 @@ export interface SearchResult extends SectionPlace {
   snippet: string;
   /** How an answer cites it: `[[/<path>#<section>]]`. */
   cite: string;
+  /** Its text, or what `size` leaves of it, when the search asked for it. */
+  text?: string;
 }
 
 /** What indexing a wiki did. */
@@ -57,7 +60,7 @@ export interface IndexReport {
 }
 
 /** A section an answer cites. */
-export type Citation = Omit<SearchResult, "score">;
+export type Citation = Omit<SearchResult, "score" | "text">;
 
 /** A question's answer (wiki.core's Answer): its text cites sections as `[[/<path>#<section>]]`;
  * `citations` holds only those that resolve to a section found. `model` when the model provider
@@ -118,7 +121,11 @@ const CitationShape = {
   cite: s.string(),
 };
 const CitationSchema = s.object(CitationShape);
-const SearchResultSchema = s.object({ ...CitationShape, score: s.number() });
+const SearchResultSchema = s.object({
+  ...CitationShape,
+  score: s.number(),
+  text: s.optional(s.string()),
+});
 const ReportSchema = s.object({
   id: s.string(),
   documents: Count,
@@ -192,6 +199,13 @@ export const SearchWiki = command("search", {
     query: s.string({ description: "Words to look for" }),
     wiki: s.optional(WikiId),
     limit: s.optional(s.number({ description: "At most this many sections (default 10)" })),
+    size: s.optional(
+      s.integer({
+        minimum: MIN_SIZE,
+        maximum: MAX_SIZE,
+        description: `With the sections' texts, at most about this many characters together (${MIN_SIZE} to ${MAX_SIZE}): short ones whole, long ones cut around what was found`,
+      }),
+    ),
   },
   output: s.object({ results: s.array(SearchResultSchema) }),
   errors: {
@@ -211,7 +225,8 @@ export const Reindex = command("reindex", {
   errors: { "no-wiki": NoWiki },
 });
 
-/** Answers a question from the wikis' sections (one wiki, or all). */
+/** Answers a question from the wikis' sections (one wiki, or all), searching again with other words
+ * when the first do not answer it. `steps`: a key its steps are told to (src/steps.ts). */
 export const Ask = command("ask", {
   title: "Ask the Wikis",
   description: "Answers a question from the documents of the wikis, with citations.",
@@ -225,6 +240,7 @@ export const Ask = command("ask", {
   input: {
     question: s.string({ description: "The question" }),
     wiki: s.optional(WikiId),
+    steps: s.optional(s.string({ description: "Of the wiki viewer: where its steps are told" })),
   },
   output: AnswerSchema,
   errors: { "no-wiki": NoWiki, "no-question": NoQuestion, unavailable: Unavailable },

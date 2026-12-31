@@ -13,12 +13,14 @@ import { pick, type WikiRef } from "./indexer.js";
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
 
-/** The sections that match `query` best, in the wikis the caller may read, with their text. */
+/** The sections that match `query` best, in the wikis the caller may read, with their text: the
+ * texts cut to `size` characters together, when given, around what was found. */
 export async function find(
   ctx: Ctx,
   query: string,
   wiki: string | undefined,
   limit: number,
+  size?: number,
 ): Promise<(SearchResult & { text: string })[]> {
   const words = query.trim();
   if (!words) fail(SearchWiki, "no-query", {});
@@ -31,7 +33,7 @@ export async function find(
     folders: wikis.map((w) => w.uri),
     limit,
     extensions: WIKI_EXTENSIONS,
-    text: true,
+    ...(size === undefined ? { text: true } : { size }),
   });
   for (const h of results) {
     // of a wiki inside another, the inner one

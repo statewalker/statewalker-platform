@@ -1,0 +1,171 @@
+---
+description: "Every address of a runtime over HTTP, WebSocket and MCP, how to sign in, and how errors are answered."
+---
+
+# HTTP API
+
+Every host answers the same addresses, through `edge` of [`@statewalker/core.host`](../../packages/core.host/README.md).
+
+## Signing in
+
+A request carries a session token: `Authorization: Bearer <token>`, or `?token=` in a WebSocket's address. In any other address the token is ignored: a link must not open anything as its reader. A request for a runtime without a valid token gets a 401. The runtime then decides what the user may do: 403 when it is not allowed, 404 for something hidden from them. The runtime gets the token narrowed to itself, so it cannot use a caller's token at another runtime. A sealed token cannot be narrowed: a 401.
+
+A person signs in with a key, not a password. Their browser makes the key pair and keeps it; the host knows the public key only, under the person's name.
+
+1. The host's keeper makes an invite link for a name: `AUTH_SECRET_KEY=… statewalker-invite alice https://app.example.org`. The host's `AUTH_HOST` names the same address, `app.example.org`. The link works once, for seven days (`--days`).
+2. The person opens the link. Their browser makes a key and takes the name with it.
+3. From then on, the page signs in by itself with that key.
+
+A person who lost their only browser needs a new link, made with `--recover`: the new key then replaces all the old ones. A person creates runtimes only under their own name.
+
+The page does this with three requests. Another client can do the same with [`@statewalker/httpeers-person`](https://github.com/statewalker/httpeers/tree/main/packages/httpeers-person) for the key and `proofOf` of `@statewalker/core.sdk/access/sign-in` for the signature:
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /auth/challenge` | none | `{ challenge }`, good for one minute and one use |
+| `POST /auth/enroll` | `{ invite, person, challenge, signature }` | `{ name, token }` |
+| `POST /auth/sign-in` | `{ name, person, challenge, signature }` | `{ name, token }` |
+
+`person` is the public key, in base64url. A refusal is a 401 that does not tell whether the name exists; an invite already used, or a name already taken, is a 409. The browser needs `https:`, or an address on the same machine. A session token lasts one hour.
+
+To try it on your machine, start an application with `INVITE=alice pnpm serve`: it prints the link.
+
+On a development host (`AUTH_DEV` is `"1"`), `POST /auth/dev-login` with `{ "user": "alice" }` returns `{ "token": "…" }`. A name has lowercase letters, digits and hyphens. A build made for a deployment does not have this route, whatever `AUTH_DEV` says.
+
+A platform that runs in the browser tab (`?host=browser`) needs no login: the tab holds its key, and only its own page can call it.
+
+### Several devices for one person
+
+A person can open their name on up to 20 devices. Each has a key of its own, which never leaves it. In Settings > You, a person links a device, sees the list and removes one:
+
+1. The first device asks for a link and shows it, also as a QR code. It works once, for ten minutes.
+2. The new device opens the link. Both devices then show the same six digits.
+3. The person says yes on both. Only then does the new key open the name.
+
+If a second device opens the same link, the link ends and nobody is added. A browser that opens the name already, but used another one since, takes it back with a link and compares nothing. A new device whose page closes before the end goes on where it was when it is opened again.
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /auth/devices` | `{ name }` and a proof | `{ devices: [{ key, label, added?, seen? }] }` |
+| `POST /auth/devices/remove` | `{ name, device }` and a proof | the devices left; a 409 for the only one |
+| `POST /auth/link` | `{ name }` and a proof | `{ link, ticket, expires }` |
+| `POST /auth/link/open` | `{ name, link, device, label? }` and the new key's proof | `{ ticket }` |
+| `POST /auth/link/state` | `{ name, ticket }` | `{ state, code?, device?, confirmed? }` |
+| `POST /auth/link/answer` | `{ name, ticket, yes }`; for the first device's yes also `device` and a proof | the same as `/auth/link/state` |
+
+A proof is `{ person, challenge, signature }`, made as for signing in, with the purpose `device` and what `deviceSubject` of `@statewalker/core.sdk/access/sign-in` gives. `deviceLink` turns `link` into an address.
+
+- **Access lists do not change.** A person is known by their first key, whichever device they use.
+- **A removed device** cannot sign in again. A session it has open lasts until its token ends, one hour at most.
+
+### Inviting people to a runtime
+
+With `AUTH_INVITES` set to `"1"`, whoever owns a runtime can bring new people in to the host, from View > Team. Without it, only the host's keeper can.
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /auth/invite`, with an owner's token | `{ runtime, name, role, days? }`: `owner`, `editor` or `viewer`; 1 to 30 days, 7 by default | `{ id, name, expires, invite }` |
+| `POST /auth/invited` | `{ invite }` | `{ name, runtime?, by?, level?, state }` |
+| `POST /auth/decline` | `{ invite }` | `{ state }` |
+
+`inviteLink` of `@statewalker/core.sdk/access/sign-in` turns `invite` into a link. Whoever opens it first takes the name and gets the role on that runtime.
+
+- **Who can make one.** Only an owner with their own session token. A token narrowed in any way, such as an agent's or the one a runtime receives, is refused with a 403.
+- **What the runtime keeps.** Who was invited, by whom, and what became of it, but never the invite itself. An owner reads this with `api/invites` and ends an invite with `api/cancelInvite`.
+- **When it stops working.** After its days, once it is used, declined or cancelled (410), once the same person joins with another link or loses their access here (410), or when its maker is no longer an owner. A name already taken is a 409: share with that person instead.
+
+### Sharing with a person
+
+An access list and a path rule hold a person's public key, written `key:<public key>`, not their name. `share` and `setRules` accept a name and look the key up, so a page shows names and nobody types a key. They accept a key too: a signed-in person finds theirs in `/.well-known/host.json`, in `caller.teams`.
+
+- **A name nobody has yet** is refused with a 404. Send the person an invite link first. The name of a team is accepted once somebody in that team has tried to open the runtime.
+- **After a recovery**, the person keeps their own runtimes. What others shared with them ends with the lost key: an administrator of each runtime shares with the name again, and the path rules set with `setRules` for that name then apply to the new key.
+- **A path rule that still has a name**, such as one declared with a project, can only narrow what that person may do.
+
+On a host whose people have no keys (a development host, a page that is its own host), an access list holds user names.
+
+## A runtime's addresses
+
+All are under `/runtimes/<user>/<name>/`.
+
+| Request | Does |
+| --- | --- |
+| `POST api/<method>` | Calls a public method of the runtime. Body `{ "args": […] }`, reply `{ "value": … }` |
+| `POST attach` | What a client needs to attach: its workspace as data |
+| `GET content?uri=<uri>`, `PUT content?uri=<uri>` | Reads or writes a file's bytes |
+| `POST commands/<id>` | Runs a command exposed to `"http"`. The body is its arguments, the reply `{ "value": … }` |
+| `<method> http/<fragment id>/<path>` | A command's own route. Its arguments come from the path, the query and the body; the reply is the value itself |
+| `<method> fragments/<fragment id>/<path>` | A fragment's own `fetch`. Reading is enough for GET and HEAD, other methods need the right to write |
+| `POST mcp` | The runtime as an MCP server |
+| `GET .well-known/openapi.json` | The OpenAPI document of the commands this caller may run |
+| `GET ws/runtime`, `ws/events`, `ws/storage` | WebSockets: views; the runtime's events; storages the page lends |
+
+A fragment's `fetch` never receives the caller's token or cookies, and cannot set cookies.
+
+### Public methods
+
+| Purpose | Methods of `api/<method>` |
+| --- | --- |
+| Commands | `run`, `commands`, `tools`, `tool`, `httpCommand`, `httpRoute`, `forward`, `openapi` |
+| Reading the runtime | `describe`, `card`, `attach`, `clientModules`, `clientHalf`, `readContent`, `writeContent` |
+| Its life | `create`, `removeRuntime`, `restoreRuntime`, `exportRuntime`, `importRuntime`, `upgrade` |
+| Its fragments | `install`, `remove`, `upgradeFragment`, `consent`, `archives`, `uploadArchive`, `removeArchive` |
+| Who has access | `share`, `revoke`, `setRules` |
+
+```sh
+curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"args":["org.statewalker.hello/greet",{"name":"Ada"}]}'
+```
+
+## The host's addresses
+
+| Request | Does |
+| --- | --- |
+| `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
+| `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
+| `POST /auth/devices`, `/auth/devices/remove`, `/auth/link`, `/auth/link/open`, `/auth/link/state`, `/auth/link/answer` | Lists, removes and links the devices of a person |
+| `POST /auth/invite`, `/auth/invited`, `/auth/decline` | Invites a person to a runtime. Making an invite needs `AUTH_INVITES` |
+| `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV`, in a development build |
+| `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |
+
+## MCP
+
+`POST mcp` speaks [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28). The commands exposed to `"mcp"` are its tools.
+
+- It answers `server/discover`, `tools/list` and `tools/call`. There is no session and no `initialize`: a client of an older version is told which version to use.
+- Every request carries the protocol version and the client's capabilities in `_meta`, and the headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name`, which must agree with the body.
+- The server presents itself as the application: its id, title and version.
+- A tool has the command's title and its output schema. A result that is not an object is wrapped as `{ "result": … }`.
+- A failed command is a result with `isError`, its message as text and `structuredContent: { code, data }`.
+- A command that asks a question answers `input_required` to a client that supports elicitation. The client sends the answers with the `requestState` it was given.
+
+## Errors
+
+Every failure has one form:
+
+```json
+{ "error": { "code": "invalid-input", "message": "…", "data": { "problems": [{ "at": "/name", "message": "…" }] } } }
+```
+
+| Status | Code |
+| --- | --- |
+| 400 | `invalid-input`, for a command's arguments; `bad-request` for anything else |
+| 401 | `unauthenticated` |
+| 403 | `forbidden` |
+| 404 | `not-found` |
+| 405 | `method-not-allowed` |
+| 422 | A code the command declares, with its data; `contribution-removed` for a command of a fragment that was removed |
+| 500 | `internal`. For an error inside a command, the details are only in the host's log |
+
+In code, `failureOf(body, status)` of core.sdk turns such a reply into a `CommandFailure` with `code`, `data` and `status`.
+
+## Peers
+
+A runtime can be reached through a mesh of peers when a fragment such as [`system.peers`](../../fragments/system.peers/README.md) allows the peer. Only the HTTP addresses of a runtime and `host.json` answer there: no WebSocket, no sign-in, no debug route.
+
+A host that runs the edge in its own process passes the peer as the third argument of `edge(request, env, peer)`. A Worker cannot, so its host sends a signed header, `x-statewalker-peer`, made by `attestPeer`. It is valid for 30 seconds and for that request only. The edge removes the header from every request, and answers 401 to one that does not hold.
+
+## Older addresses
+
+These still answer for one release: `POST /api/runtime/<method>` with `{ name, args }`, `/api/runtime/content?name=…&uri=…`, `/ws/<kind>/<runtime>` (the runtime's id as one encoded segment, `alice%2Ftemplate`) and `POST /mcp/<user>/<name>`.
