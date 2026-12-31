@@ -9,24 +9,35 @@
 // `save`. The reading view (Ctrl+E) shows the same blocks, which nobody types in.
 
 import { type Editor, EditorProvider, PortableTextEditable, useEditor } from "@portabletext/editor";
-import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/editor/plugins";
+import {
+  BehaviorPlugin,
+  EditorRefPlugin,
+  EventListenerPlugin,
+  NodePlugin,
+} from "@portabletext/editor/plugins";
+import { MarkdownShortcutsPlugin } from "@portabletext/plugin-markdown-shortcuts";
 import {
   type ClientRenderer,
   draftText,
+  type EditorTool,
   headingEntries,
   type InstanceContext,
   mergeTexts,
 } from "@statewalker/core.sdk/client";
-import { headingAt, isNote, slugsOf } from "@statewalker/system.files/addresses";
-import { OpenResource } from "@statewalker/system.files/api";
+import { headingAt, isNote, sectionIn, slugsOf } from "@statewalker/system.files/addresses";
+import { MARKDOWN_EDITOR_SETTING, OpenResource } from "@statewalker/system.files/api";
 import { provideCells } from "@statewalker/system.files/cells";
 import { labelOf } from "@statewalker/system.files/code-editor";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
+import { ID, PAGE_SLOT, RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
+import { BlockMenu, BlockMenus, dragging, type MenuAt, SelectionBar } from "./block-tools.js";
+import { focusCode, typing, writeAtEnd } from "./blocks.js";
 import { CellsOfNote, type CellsState, type Tell } from "./cells/page.js";
 import { drawCells } from "./cells/preview.js";
 import {
+  blockAtLine,
   frontMatter,
   headingsOf,
   isProperties,
@@ -37,7 +48,8 @@ import {
 } from "./document.js";
 import { Links, partIn } from "./links.js";
 import { blocksToMarkdown } from "./markdown.js";
-import { nodes, Page } from "./nodes.js";
+import { nodes } from "./nodes.js";
+import { Page } from "./page-context.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
 import { type KeptSelection, keptSelection, moved, selectionOf } from "./selection.js";
@@ -58,6 +70,8 @@ import { type Keys, PageTools } from "./tools.js";
 export function publishOutline(
   editor: Pick<Editor, "getSnapshot" | "send" | "dom">,
   context: InstanceContext,
+  /** Goes to a line of the note's Markdown. */
+  toLine?: (line: number) => void,
 ) {
   const { value, selection } = editor.getSnapshot().context;
   const headings = headingsOf(value);
@@ -74,8 +88,11 @@ export function publishOutline(
       goTo(editor, headings[ids.indexOf(id)]?.key);
     },
   });
-  context.places?.(({ section }) => {
-    if (section === undefined) return;
+  context.places?.(({ section, startLine }) => {
+    if (section === undefined) {
+      if (startLine) toLine?.(startLine);
+      return;
+    }
     const now = editor.getSnapshot().context.value;
     const keys = new Set(headingsOf(now).map((h) => h.key));
     const headings = now.filter((b) => keys.has(b._key));
@@ -85,11 +102,35 @@ export function publishOutline(
   });
 }
 
+/** What the Markdown typed at the start of a line, or around words, makes of them. */
+const shortcuts: Parameters<typeof MarkdownShortcutsPlugin>[0] = {
+  boldDecorator: ({ context }) => named(context.schema.decorators, "strong"),
+  italicDecorator: ({ context }) => named(context.schema.decorators, "em"),
+  codeDecorator: ({ context }) => named(context.schema.decorators, "code"),
+  strikeThroughDecorator: ({ context }) => named(context.schema.decorators, "strike-through"),
+  defaultStyle: ({ context }) => named(context.schema.styles, "normal"),
+  headingStyle: ({ context, props }) => named(context.schema.styles, `h${props.level}`),
+  blockquoteStyle: ({ context }) => named(context.schema.styles, "blockquote"),
+  orderedList: ({ context }) => named(context.schema.lists, "number"),
+  unorderedList: ({ context }) => named(context.schema.lists, "bullet"),
+  horizontalRuleObject: ({ context }) => {
+    const _type = named(context.schema.blockObjects, "horizontal-rule");
+    return _type ? { _type } : undefined;
+  },
+  linkObject: ({ context, props }) => {
+    const _type = named(context.schema.annotations, "link");
+    return _type ? { _type, href: props.href } : undefined;
+  },
+};
+/** `name`, where what may be written has it: a table's cell has no headings. */
+const named = (of: readonly { name: string }[], name: string) =>
+  of.find((x) => x.name === name)?.name;
+
 /** Puts the cursor on the block `key`, and shows it. */
 function goTo(editor: Pick<Editor, "getSnapshot" | "send" | "dom">, key: string | undefined) {
   const block = editor.getSnapshot().context.value.find((b) => b._key === key);
   if (!block) return;
-  const child = (block.children as { _key: string }[])[0]?._key;
+  const child = (block.children as { _key: string }[] | undefined)?.[0]?._key;
   const point = {
     path: [{ _key: block._key }, ...(child ? ["children", { _key: child }] : [])],
     offset: 0,
@@ -112,6 +153,9 @@ interface Shown {
   fromTop: boolean;
   /** Whether the note's cells wait for the reader to let them run. */
   ask: boolean;
+  /** Whether a build makes a page of the note: it is beside the text, unless `alone`. */
+  paged: boolean;
+  alone: boolean;
   /** Whether the note is only read. It outlives another writer's text. */
   reading: boolean;
 }
@@ -125,6 +169,8 @@ function RichText({
   onChange,
   onSave,
   openSource,
+  first: opensFirst,
+  setAlone,
 }: {
   shown: Shown;
   setReading(on: boolean): void;
@@ -136,6 +182,9 @@ function RichText({
   onChange(markdown: string): void;
   onSave(): void;
   openSource?: () => void;
+  /** Whether Markdown files open in this editor, and what makes them. */
+  first?: { on: boolean; set(): void };
+  setAlone(on: boolean): void;
 }) {
   const editor = useRef<Editor | null>(null);
   // the properties are not the editor's: they are written with its blocks
@@ -146,7 +195,7 @@ function RichText({
   const [cells, setCells] = useState<CellsState>();
   const [codes, setCodes] = useState(false);
   const keys = useRef<Keys>({}).current;
-  const { reading } = shown;
+  const { reading, paged } = shown;
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // after a burst of operations, the editor's value as Markdown (a toolbar change makes no
   // mutation event until the next typing, so operations are watched too)
@@ -162,6 +211,18 @@ function RichText({
     pending.current = setTimeout(write, 150);
   };
   leaving.flush = () => pending.current !== undefined && write();
+  const toLine = (line: number) => {
+    const at = editor.current;
+    if (!at) return;
+    const top = front.current;
+    const { value } = at.getSnapshot().context;
+    const found = blockAtLine(shown.document, top ? [top, ...value] : value, line);
+    if (!found) return;
+    goTo(at, found.block._key);
+    // a code block's own field, whose code opens as the block is selected
+    if (found.block._type === "code")
+      focusCode(root.current ?? undefined, found.block._key, found.line);
+  };
   /** Tells the note's cells what it holds. */
   const tell = useRef<Tell>(undefined);
   // the outline and the cells too, after a pause: of a change from anywhere, and of the cursor's
@@ -171,7 +232,7 @@ function RichText({
     clearTimeout(outlined.current);
     outlined.current = setTimeout(() => {
       if (!editor.current) return;
-      publishOutline(editor.current, context);
+      publishOutline(editor.current, context, toLine);
       tell.current?.(editor.current.getSnapshot().context.value, frontMatter(front.current));
     }, 150);
   };
@@ -209,9 +270,26 @@ function RichText({
   );
   const [edited, setEdited] = useState<Edited>();
   const card = useLinkCard(links, editor);
+  const root = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<MenuAt>();
+  const [tools, setTools] = useState<readonly EditorTool[]>([]);
+  const [behaviors] = useState(() => [...dragging, ...typing(() => root.current ?? undefined)]);
+  const [closeMenu] = useState(() => () => setMenu(undefined));
+  const page = useMemo(
+    () => ({
+      follow: card.follow,
+      rest: card.rest,
+      reading,
+      run: (command: string, args?: unknown) => context.run(command, args),
+      front: () => frontMatter(front.current),
+      paged,
+    }),
+    [card.follow, card.rest, reading, context, paged],
+  );
   return (
     <div
-      className="sw-fill flex min-h-64 flex-col overflow-hidden bg-background"
+      ref={root}
+      className="flex min-h-64 min-w-0 flex-1 flex-col overflow-hidden bg-background"
       data-testid="portable-text-editor"
       data-reading={reading || undefined}
       onPointerDownCapture={() => {
@@ -229,7 +307,7 @@ function RichText({
       <Content.Provider value={context.content}>
         <DocumentUri.Provider value={shown.uri}>
           <Embeds.Provider value={embeds}>
-            <Page.Provider value={{ follow: card.follow, rest: card.rest, reading }}>
+            <Page.Provider value={page}>
               <EditorProvider
                 initialConfig={{
                   schemaDefinition,
@@ -265,7 +343,10 @@ function RichText({
                 <NodePlugin nodes={nodes} />
                 <table.Plugin />
                 <Mode reading={reading} />
-                {reading ? null : <Suggestions links={links} />}
+                <BehaviorPlugin behaviors={behaviors} />
+                <MarkdownShortcutsPlugin {...shortcuts} />
+                {reading ? null : <Suggestions links={links} root={root} />}
+                {menu && !reading ? <BlockMenu menu={menu} root={root} close={closeMenu} /> : null}
                 {edited ? (
                   <LinkField edited={edited} links={links} close={() => setEdited(undefined)} />
                 ) : null}
@@ -278,40 +359,60 @@ function RichText({
                   editLink={() => editor.current && setEdited(editedLink(editor.current))}
                   onSave={save}
                   openSource={openSource}
+                  first={opensFirst}
+                  page={
+                    paged ? { on: !shown.alone, set: (on: boolean) => setAlone(!on) } : undefined
+                  }
                   cells={cells}
                   codes={codes}
                   setCodes={setCodes}
                   keys={keys}
+                  root={root}
+                  onTools={setTools}
                 />
-                <div className="min-h-0 flex-1 overflow-auto">
-                  <CellsOfNote ask={shown.ask} tell={tell} codes={codes} onState={setCells}>
-                    <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
-                      <Properties
-                        markdown={properties}
-                        reading={reading}
-                        adding={adding}
-                        setAdding={setAdding}
-                        onChange={(markdown) => {
-                          front.current = markdown
-                            ? propertiesBlock(markdown, front.current)
-                            : undefined;
-                          setProperties(markdown);
-                          changed();
-                          outline();
-                        }}
-                      />
-                      <PortableTextEditable
-                        className="sw-pt flex-1 outline-none"
-                        data-testid="pt-editable"
-                        aria-label={labelOf(uri)}
-                        spellCheck={!reading}
-                        renderPlaceholder={() => (
-                          <span className="text-muted-foreground">{shown.placeholder}</span>
-                        )}
-                      />
-                    </div>
-                  </CellsOfNote>
-                </div>
+                <BlockMenus.Provider value={setMenu}>
+                  {reading || menu || edited ? null : <SelectionBar tools={tools} root={root} />}
+                  <div className="min-h-0 flex-1 overflow-auto">
+                    <CellsOfNote ask={shown.ask} tell={tell} codes={codes} onState={setCells}>
+                      <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
+                        <Properties
+                          markdown={properties}
+                          reading={reading}
+                          adding={adding}
+                          setAdding={setAdding}
+                          onChange={(markdown) => {
+                            front.current = markdown
+                              ? propertiesBlock(markdown, front.current)
+                              : undefined;
+                            setProperties(markdown);
+                            changed();
+                            outline();
+                          }}
+                        />
+                        <PortableTextEditable
+                          className="sw-pt flex-1 outline-none"
+                          data-testid="pt-editable"
+                          aria-label={labelOf(uri)}
+                          onDragOver={(e) => {
+                            // the page's docking takes each drag over it for its own first, and
+                            // the editor would leave it alone
+                            e.isDefaultPrevented = () => false;
+                          }}
+                          onClick={(e) => {
+                            // under the last block, where that is no line to write on
+                            if (reading || e.target !== e.currentTarget || !editor.current) return;
+                            const last = e.currentTarget.lastElementChild?.getBoundingClientRect();
+                            if (last && e.clientY > last.bottom) writeAtEnd(editor.current);
+                          }}
+                          spellCheck={!reading}
+                          renderPlaceholder={() => (
+                            <span className="text-muted-foreground">{shown.placeholder}</span>
+                          )}
+                        />
+                      </div>
+                    </CellsOfNote>
+                  </div>
+                </BlockMenus.Provider>
               </EditorProvider>
             </Page.Provider>
           </Embeds.Provider>
@@ -377,7 +478,7 @@ function useLinkCard(links: Links, editor: RefObject<Editor | null>) {
       if (asked.current !== turn || !found) return;
       if (found.exists || !isNote(found.place.path)) {
         close();
-        await links.open(found.place.uri, newTab);
+        await links.open(found.place.uri, newTab, sectionIn(href));
       } else setShown({ rect: link.getBoundingClientRect(), place: found.place });
     },
   }));
@@ -409,6 +510,9 @@ function Mode({ reading }: { reading: boolean }) {
   return null;
 }
 
+/** Why a page is not shown to a reader: the note stands alone then. */
+const NOT_SHOWN = new Set(["empty", "unknown", "refused", "failed"]);
+
 /** How long after a key others' changes wait to be shown. */
 const TYPING = 1500;
 
@@ -418,7 +522,30 @@ export function activate(renderer: ClientRenderer): void {
     RICH_TEXT_EDITOR,
     (props: RichTextEditorProps, context) => {
       const element = document.createElement("div");
-      const root = createRoot(element);
+      const text = document.createElement("div");
+      const root = createRoot(text);
+      element.className = "sw-fill sw-pt-panes";
+      text.className = "sw-pt-note";
+      element.append(text);
+      // a note that a build makes a page of is seen as that page too, its cells run there
+      const paged = props.page === "yes" && !!context.embed;
+      const page = document.createElement("div");
+      page.className = "sw-pt-page";
+      const stopPage = paged ? context.embed?.(page, PAGE_SLOT) : undefined;
+      if (paged) element.append(page);
+      /** Whether the page is there, for who may see it. */
+      const besides = () => {
+        const why = page.querySelector<HTMLElement>("[data-closed]")?.dataset.closed;
+        element.dataset.page = paged && !shown.alone && !(why && NOT_SHOWN.has(why)) ? "yes" : "";
+      };
+      const closed = new MutationObserver(() => besides());
+      if (paged)
+        closed.observe(page, {
+          attributes: true,
+          attributeFilter: ["data-closed"],
+          subtree: true,
+          childList: true,
+        });
       let shown: Shown = {
         document: readDocument(props.text ?? ""),
         revision: 0,
@@ -426,11 +553,14 @@ export function activate(renderer: ClientRenderer): void {
         placeholder: props.placeholder,
         fromTop: !!props.fromTop,
         ask: props.cells === "ask",
+        paged,
+        alone: context.state?.get("alone") === true,
         reading: context.reading || context.state?.get("reading") === true,
       };
       const cursor = { at: context.state?.get("cursor") as KeptSelection | undefined };
       const unkeep = [
         context.state?.keep("reading", () => (shown.reading && !context.reading) || undefined),
+        context.state?.keep("alone", () => shown.alone || undefined),
         context.state?.keep("cursor", () => cursor.at),
       ];
       // the Markdown these blocks save as; someone else's changes may be ahead of it (`draft.text`)
@@ -467,6 +597,7 @@ export function activate(renderer: ClientRenderer): void {
       };
       const leaving: { flush?(): void } = {};
       let source = props.source ?? "";
+      let first = props.first === "yes";
       const render = () =>
         root.render(
           <RichText
@@ -479,6 +610,25 @@ export function activate(renderer: ClientRenderer): void {
               context.state?.changed();
               render();
             }}
+            setAlone={(alone) => {
+              shown = { ...shown, alone };
+              context.state?.changed();
+              besides();
+              render();
+            }}
+            first={
+              // there is no other to choose without one
+              source
+                ? {
+                    on: first,
+                    set: () =>
+                      void context.run(SetSetting.id, {
+                        key: MARKDOWN_EDITOR_SETTING,
+                        value: `${ID}/editor`,
+                      }),
+                  }
+                : undefined
+            }
             leaving={leaving}
             cursor={cursor}
             context={context}
@@ -503,6 +653,7 @@ export function activate(renderer: ClientRenderer): void {
             }
           />,
         );
+      besides();
       render();
       return {
         element,
@@ -511,8 +662,9 @@ export function activate(renderer: ClientRenderer): void {
             shown = { ...shown, placeholder: next.placeholder ?? "", fromTop: !!next.fromTop };
             render();
           }
-          if ((next.source ?? "") !== source) {
+          if ((next.source ?? "") !== source || (next.first === "yes") !== first) {
             source = String(next.source ?? "");
+            first = next.first === "yes";
             render();
           }
           // what is typed is a local edit from now on, not after its pause: it is not replaced
@@ -525,11 +677,13 @@ export function activate(renderer: ClientRenderer): void {
           draft.dispose();
           clearTimeout(waiting);
           for (const off of unkeep) off?.();
+          closed.disconnect();
+          stopPage?.();
           // not while React renders the page (a surface's update): after it
           queueMicrotask(() => root.unmount());
         },
       };
     },
-    ["text", "uri", "placeholder", "fromTop", "cells", "source"],
+    ["text", "uri", "placeholder", "fromTop", "cells", "source", "first", "page"],
   );
 }

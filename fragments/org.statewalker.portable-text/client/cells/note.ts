@@ -1,20 +1,25 @@
 // What a note gives its cells: which of its code blocks are cells, its tables and its properties.
 
 import type { PortableTextBlock } from "@portabletext/editor";
+import { cellOf } from "@statewalker/system.files/cells";
 import { readProperties, type Value } from "../properties.js";
 import type { Cell } from "./protocol.js";
 
-const CELL = /^\s*(js|javascript|ts|typescript|ojs|html)\s+cell(\s+echo)?\s*$/i;
-const MODES: Record<string, string> = { javascript: "js", typescript: "ts" };
+/** The cell a block's language says: in a note that a build makes a page of (`paged`), a script needs
+ * no more than its language to be one. */
+export const cellIn = (language: string, paged = false): { mode: Cell["mode"] } | undefined => {
+  const said = cellOf(language);
+  if (said || !paged) return said;
+  const name = /^\s*(jsx?|javascript|tsx?|typescript)\b(?!.*\brun=false)/i.exec(language)?.[1];
+  return name ? { mode: /^t/i.test(name) ? "ts" : "js" } : undefined;
+};
 
-/** What a code block's language says of a cell: the kind of its code, and whether the code stays
- * in view. Only a block marked `cell` is one: a sample of code in a document never runs. */
-export function cellOf(language: string): { mode: string; echo: boolean } | undefined {
-  const [, name, echo] = CELL.exec(language) ?? [];
-  if (!name) return undefined;
-  const mode = name.toLowerCase();
-  return { mode: MODES[mode] ?? mode, echo: !!echo };
-}
+/** What a cell's line says of it: its first line of code. */
+export const summaryOf = (code: string) =>
+  code
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line && !line.startsWith("//")) ?? code.trim();
 
 /** A text as a cell reads it: a number when it is one, "12,400" too. */
 export function typed(text: string): string | number {
@@ -53,6 +58,7 @@ function given(value: Value): unknown {
 export function givenBy(
   blocks: readonly PortableTextBlock[],
   front: string | undefined,
+  paged = false,
 ): { cells: Cell[]; values: { tables: object; properties: object } } {
   const cells: Cell[] = [];
   const tables = new Map<string, unknown>();
@@ -65,7 +71,7 @@ export function givenBy(
       _key: string;
     };
     if (_type === "code") {
-      const cell = cellOf(String(language ?? ""));
+      const cell = cellIn(String(language ?? ""), paged);
       if (cell) cells.push({ id: _key, mode: cell.mode, code: String(code ?? "") });
     } else if (_type === "table") {
       let name = heading;
