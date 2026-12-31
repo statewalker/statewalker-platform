@@ -13,6 +13,7 @@
 
 import { fail } from "@statewalker/core.sdk";
 import { Git, ResetMode } from "@statewalker/vcs-commands";
+import { createIgnoreManager } from "@statewalker/vcs-working-tree";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { CHECKPOINTS, type Checkpoint, RestoreCheckpoint } from "./api.js";
@@ -102,6 +103,41 @@ async function areKnown(git: Git, ids: readonly string[]): Promise<boolean> {
   return !wanted.size;
 }
 
+/** The text of `path` as checkpoint `id` holds it. */
+async function textIn(at: Checkpointed, git: Git, path: string, id: string) {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  const give = async (part: Uint8Array) => void parts.push(new Uint8Array(part));
+  const repo = { git, files: at.files, project: at.project, give };
+  const { value } = await operations.file(repo, { path, version: id });
+  return value ? new Blob(parts).text() : undefined;
+}
+
+/** The paths that differ between two checkpoints. One that only `to` holds, and that the rules of
+ * `from` ignored, was there or not, nobody knows: it is not told, so that no undo removes it. */
+async function differing(at: Checkpointed, git: Git, from: string, to: string): Promise<string[]> {
+  const changed = [...new Set(await changedBetween(git, from, to))].sort();
+  const isRules = (path: string) => /(^|\/)\.gitignore$/.test(path);
+  if (!changed.some(isRules)) return changed;
+  const ignored = createIgnoreManager();
+  const folders = new Set(changed.flatMap((path) => foldersOf(path)));
+  for (const folder of [...folders].sort()) {
+    const text = await textIn(at, git, folder ? `${folder}/.gitignore` : ".gitignore", from);
+    if (text) ignored.addIgnoreFile(folder, text);
+  }
+  const kept: string[] = [];
+  for (const path of changed) {
+    const isOut =
+      foldersOf(path).some((folder) => folder && ignored.isIgnored(folder, true)) ||
+      ignored.isIgnored(path, false);
+    if (!isOut || (await textIn(at, git, path, from)) !== undefined) kept.push(path);
+  }
+  return kept;
+}
+
+/** The folders above `path`, the project's own ("") first. */
+const foldersOf = (path: string): string[] =>
+  path.split("/").map((_, i, names) => names.slice(0, i).join("/"));
+
 /** The operations on a project's checkpoints. */
 export const checkpoints = {
   takeCheckpoint: async (at: Checkpointed, { message }: { message: string }) => ({
@@ -142,14 +178,12 @@ export const checkpoints = {
 
   /** The paths that differ between two checkpoints. */
   changedCheckpoints: async (at: Checkpointed, { from, to }: { from: string; to: string }) => ({
-    value: await withCheckpoints(at, async (git) =>
-      [...new Set(await changedBetween(git, from, to))].sort(),
-    ),
+    value: await withCheckpoints(at, (git) => differing(at, git, from, to)),
   }),
 
   /** Puts back, of the files at `paths`, those that differ between the checkpoints `from` and `to` as
    * `from` holds them, after a checkpoint of the present state. A file that is no longer as `to` holds
-   * it is put back only when it is among `over`: `since` names those in neither `over` nor `leave`,
+   * it, or is among `shared`, is put back only when it is among `over`: `since` names those in neither `over` nor `leave`,
    * and then nothing is done, as with `dry`. No value: a checkpoint is not known. */
   undoCheckpoints: async (
     at: Checkpointed,
@@ -162,6 +196,7 @@ export const checkpoints = {
       from: string;
       to: string;
       paths: string[];
+      shared: string[];
       over: string[];
       leave: string[];
       dry: boolean;
@@ -180,15 +215,24 @@ export const checkpoints = {
         await differs(to, now.id),
       ];
       const open = [...turn].filter((path) => mine.has(path) && still.has(path)).sort();
+      for (const path of given.shared) later.add(path);
       const over = new Set(given.over);
       const leave = new Set(given.leave);
       const since = open.filter((path) => later.has(path) && !over.has(path) && !leave.has(path));
       const paths = open.filter((path) => !later.has(path) || over.has(path));
       const value = { since, paths, before: now.id, after: now.id };
       if (dry || since.length || !paths.length) return { value };
-      const restore = git.restore().setSource(from).setStaged(true).setWorktree(true);
-      for (const path of paths) restore.addPath(`:(literal)${path}`);
-      await restore.call();
+      // what goes first: where a file became a folder, the file has its place again
+      const has = await Promise.all(paths.map((path) => textIn(at, git, path, from)));
+      for (const some of [
+        paths.filter((_, i) => has[i] === undefined),
+        paths.filter((_, i) => has[i] !== undefined),
+      ]) {
+        if (!some.length) continue;
+        const restore = git.restore().setSource(from).setStaged(true).setWorktree(true);
+        for (const path of some) restore.addPath(`:(literal)${path}`);
+        await restore.call();
+      }
       const after = await commit(git, `Undid ${to.slice(0, 12)}`);
       return { value: { ...value, after }, changed: paths };
     }),

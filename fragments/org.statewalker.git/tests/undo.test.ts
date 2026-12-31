@@ -18,6 +18,7 @@ import { server as assistantServer } from "@statewalker/fragment.assistant/serve
 import compare from "@statewalker/fragment.compare";
 import { ReadSide, type SideText } from "@statewalker/fragment.compare/api";
 import { Agents } from "@statewalker/system.agents/api";
+import { WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
@@ -38,7 +39,7 @@ async function agentAt() {
   git(p, "init", "-q", "-b", "main");
   for (const name of ["a.txt", "b [1].txt", "docs/c.txt", "own.txt"]) put(p, name, `${name}\n`);
   put(q, "q.txt", "q\n");
-  let work = () => {};
+  let work: () => unknown = () => {};
   const harness = defineFragment({
     id: "system.agents",
     contributes: [
@@ -49,7 +50,7 @@ async function agentAt() {
             status: async () => ({ available: true, configured: true }),
             send: async (_: Json, text: string, __: Json, host: Json) => {
               if (text !== "talk") await host.beforeTools();
-              work();
+              await work();
               return [
                 { role: "user", text, at: 1 },
                 { role: "agent", text: "Done.", at: 2 },
@@ -61,7 +62,7 @@ async function agentAt() {
   });
   const t = await start([onDisk("p", p), onDisk("q", q)], [harness, assistant, compare] as never);
   const read = (path: string, dir = p) => readFileSync(join(dir, path), "utf8");
-  const turn = async (does: () => void, { as = t.alice, text = "work" } = {}) => {
+  const turn = async (does: () => unknown, { as = t.alice, text = "work" } = {}) => {
     work = does;
     const { events } = await t.ok<{ events: Json[] }>(as, RunTurn, { text });
     expect(events[0].changes).toBeUndefined();
@@ -138,6 +139,75 @@ test("a file changed since is named, and put back only once the person says so",
   // what it replaced is not lost
   await undo(undone);
   expect(read("a.txt")).toBe("mine again\n");
+});
+
+test("the only file, changed since and left as it is: nothing is done, and nothing is left to ask", async () => {
+  const { p, read, turn, undo } = await agentAt();
+  const changes = await turn(() => put(p, "a.txt", "agent\n"));
+  put(p, "a.txt", "mine since\n");
+  expect(await undo(changes, { leave: [at("a.txt")] })).toEqual({ since: [] });
+  expect(read("a.txt")).toBe("mine since\n");
+});
+
+test("what somebody else wrote while the turn went on is not the turn's", async () => {
+  const { alice, bob, agent, ok, p, read, turn, undo } = await agentAt();
+  const write = (as: string, path: string, text: string) =>
+    ok(as, WriteFile, { uri: at(path), text });
+  await write(bob, "docs/c.txt", "bob's, before\n");
+  const changes = await turn(async () => {
+    await write(agent, "a.txt", "agent\n");
+    await write(agent, "docs/c.txt", "agent\n");
+    put(p, "new.txt", "agent, through a tool nobody heard\n");
+    await write(bob, "own.txt", "bob's\n");
+    await write(alice, "a.txt", "agent, then alice\n");
+  });
+  expect(changes).toMatchObject({
+    count: 3,
+    files: [at("a.txt"), at("docs/c.txt"), at("new.txt")],
+  });
+  // one that both wrote is asked about, though nothing changed since the turn
+  expect(await undo(changes)).toEqual({ since: [at("a.txt")] });
+  await undo(changes, { leave: [at("a.txt")] });
+  expect([read("a.txt"), read("docs/c.txt"), read("own.txt")]).toEqual([
+    "agent, then alice\n",
+    "bob's, before\n",
+    "bob's\n",
+  ]);
+  expect(existsSync(join(p, "new.txt"))).toBe(false);
+});
+
+test("a file that was ignored before the turn is not the turn's when its rule goes", async () => {
+  const { p, read, turn, undo } = await agentAt();
+  put(p, ".gitignore", ".env\n/out/\n");
+  put(p, "docs/.gitignore", "*.log\n!kept.log\n");
+  for (const path of [".env", "out/deep/x.js", "docs/a.log"]) put(p, path, "mine\n");
+  const changes = await turn(() => {
+    put(p, ".gitignore", "dist/\n");
+    put(p, "docs/.gitignore", "");
+    put(p, "docs/kept.log", "agent\n");
+  });
+  expect(changes?.files).toEqual(
+    [".gitignore", "docs/.gitignore", "docs/kept.log"].map((path) => at(path)),
+  );
+  await undo(changes);
+  expect(read(".gitignore")).toBe(".env\n/out/\n");
+  for (const path of [".env", "out/deep/x.js", "docs/a.log"]) expect(read(path)).toBe("mine\n");
+  expect(existsSync(join(p, "docs/kept.log"))).toBe(false);
+});
+
+test("a file that became a folder is a file again, and a folder that became a file a folder", async () => {
+  const { p, read, turn, undo } = await agentAt();
+  const changes = await turn(() => {
+    rmSync(join(p, "a.txt"));
+    put(p, "a.txt/in.txt", "agent\n");
+    rmSync(join(p, "docs"), { recursive: true });
+    put(p, "docs", "agent\n");
+  });
+  expect(changes?.count).toBe(4);
+  const { undone } = await undo(changes);
+  expect([read("a.txt"), read("docs/c.txt")]).toEqual(["a.txt\n", "docs/c.txt\n"]);
+  await undo(undone);
+  expect([read("a.txt/in.txt"), read("docs")]).toEqual(["agent\n", "agent\n"]);
 });
 
 test("what is as it was already is not undone twice", async () => {

@@ -847,7 +847,8 @@ test("what an answer changed is undone by whichever fragment kept it, and its ev
         level: "workspace",
         create: () => ({
           before: async () => async () => ({ mark: "done", count: 1, files }),
-          undo: async (_, run) => {
+          undo: async ({ caller, ...run }) => {
+            expect(caller).toBeTruthy();
             asked.push(run);
             if (!run.over.length) return { since: files };
             return { undone: { mark: "undone", count: 1, files, undone: true as const } };

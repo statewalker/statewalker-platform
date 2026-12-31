@@ -40,8 +40,9 @@ const MARKUP = /\.(html?|svg|md)$/;
 const MOST_TEXT = 500_000;
 /** The words of `text` that could be classes of Tailwind, once each. */
 export const classesIn = (text: string): string[] =>
-  [...new Set(text.split(/[\s"'`<>{}=;,]+/))]
-    .filter((word) => /^[a-z@!*[-]\S{0,99}$/i.test(word) && !word.startsWith("//"))
+  // cut at each sign for `class=flex`, and at spaces and quotes alone for `data-[state=open]:flex`
+  [...new Set([/[\s"'`<>{}=;,]+/, /[\s"'`]+/].flatMap((ends) => text.split(ends)))]
+    .filter((word) => /^[\w@!*[-]\S{0,99}$/.test(word))
     .sort();
 
 const isTailwind = (css: string) =>

@@ -153,10 +153,19 @@ test("a stylesheet that starts from Tailwind has the rules of the classes in use
   expect(first).toContain("--brand: teal");
   // its reset, and no class that nobody uses
   expect(first).toContain("box-sizing: border-box");
-  expect(first).not.toContain(".grid");
+  expect(first).not.toContain(".grid {");
+
+  // a class that holds signs of the language, or starts with a digit
+  await write(
+    "src/list.tsx",
+    `export const List = () => <ul className="2xl:p-7 data-[state=open]:m-3 grid-cols-[1fr,2fr] [&>li]:p-5 has-[>svg]:p-6" />;\n`,
+  );
+  await until(async () => (await css()).includes("grid-template-columns"));
+  for (const rule of ["xl\\:p-7", "\\[state\\=open\\]\\:m-3", "li\\]\\:p-5", "svg\\]\\:p-6"])
+    expect(await css()).toContain(rule);
 
   await write("src/h.ts", 'export const h = "grid";\n');
-  await until(async () => (await css()).includes(".grid"));
+  await until(async () => (await css()).includes(".grid {"));
   // an edit that brings no class leaves it as it is
   const at = await mtime(app, `${SITE}/build/src/styles.css`);
   await write("src/h.ts", 'export const h = "grid"; // same\n');
@@ -177,7 +186,7 @@ test("a stylesheet that starts from Tailwind has the rules of the classes in use
     }),
   ]);
   // as it was, until it can be made again; a plain one is copied
-  expect(await css()).toContain(".grid");
+  expect(await css()).toContain(".grid {");
   await write("src/styles.css", "b { color: red }\n");
   await until(async () => (await css()) === "b { color: red }\n");
 });
