@@ -4,6 +4,7 @@
 
 import {
   type CommandScope,
+  type CommandToken,
   type Ctx,
   command,
   commandCard,
@@ -261,13 +262,28 @@ export const commands = () => [
   }),
   command(UndoRun, async (ctx, { by, mark, over = [], leave = [] }) => {
     const hook = hookOf(ctx, by) ?? fail(UndoRun, "unknown-run", {});
-    const done = await hook.undo?.(ctx, { mark, over, leave });
+    const done = await hook.undo?.({
+      ...(ctx.caller ? { caller: ctx.caller } : {}),
+      mark,
+      over,
+      leave,
+    });
     if (!done) return fail(UndoRun, "nothing-to-undo", {});
     return "since" in done ? done : { undone: { by, ...done.undone } };
   }),
   command(ShowRunChange, async (ctx, { by, mark, uri, page }) => {
-    const shown = await hookOf(ctx, by)?.show?.(ctx, { mark, uri, ...(page ? { page } : {}) });
-    return shown ?? fail(ShowRunChange, "unknown-run", {});
+    const show = await hookOf(ctx, by)?.show?.({
+      ...(ctx.caller ? { caller: ctx.caller } : {}),
+      mark,
+      uri,
+      ...(page ? { page } : {}),
+    });
+    if (!show) return fail(ShowRunChange, "unknown-run", {});
+    const opens: CommandToken<object, { surfaceId: string }> = {
+      kind: "command",
+      id: show.command,
+    };
+    return ctx.runtime.run(opens, show.args);
   }),
   command(History, async (ctx) => {
     // the member's harness session; none where no agents run
