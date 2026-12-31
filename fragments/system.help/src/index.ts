@@ -13,9 +13,18 @@ import {
 } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ANY_EDITOR, HelpSource } from "@statewalker/system.workbench/api";
-import { helpIndex } from "./adapter.js";
-import { HELP_PANEL, HELP_TYPE, helpView, ID, ShowHelp, ShowViewHelp } from "./api.js";
-import { gather } from "./gather.js";
+import { HelpIndex, helpIndex } from "./adapter.js";
+import {
+  FindHelp,
+  HELP_PANEL,
+  HELP_TYPE,
+  helpView,
+  ID,
+  ReadHelp,
+  ShowHelp,
+  ShowViewHelp,
+} from "./api.js";
+import { gather, summary, type Topic } from "./gather.js";
 import { workbenchHelp } from "./pages.js";
 import { views } from "./views.js";
 
@@ -32,6 +41,8 @@ async function open(ctx: Ctx, shown?: { topic?: string | null; query: string }) 
   if (shown) await all.update(surfaceId, shown);
   return { surfaceId, ...(shown?.topic ? { topic: shown.topic } : {}) };
 }
+
+const inList = ({ id, title, text }: Topic) => ({ id, title, summary: summary(text) });
 
 export default defineFragment({
   id: ID,
@@ -52,6 +63,27 @@ export default defineFragment({
       },
       { menu: { menu: "help", group: "help", icon: "circle-help" } },
     ),
+    command(FindHelp, async (ctx, { query = "" }) => {
+      const help = await gather(ctx.workspace);
+      if (!query.trim()) return { pages: help.topics.map(inList), terms: [] };
+      const { topics, terms } = await ctx.get(HelpIndex).search(help, query);
+      return {
+        pages: topics.map(inList),
+        terms: terms.map(({ term, definition }) => ({ term, definition })),
+      };
+    }),
+    command(ReadHelp, async (ctx, { topic }) => {
+      const help = await gather(ctx.workspace);
+      const page = help.topics.find((o) => o.id === topic);
+      if (!page) return fail(ReadHelp, "no-topic", { topic });
+      return {
+        id: page.id,
+        title: page.title,
+        text: page.text,
+        commands: [...page.commands],
+        related: (await ctx.get(HelpIndex).related(help, page)).map(inList),
+      };
+    }),
     command(
       ShowViewHelp,
       async (ctx, { view }) => {

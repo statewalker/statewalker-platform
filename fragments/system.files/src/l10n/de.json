@@ -11,6 +11,7 @@
   "dialog.name": "Name",
   "dialog.ok": "OK",
   "dialog.cancel": "Abbrechen",
+  "error.not-text": "{uri} ist kein Text in UTF-8. Ein Word-Dokument ändert `edit-document`",
   "error.not-there": "Nichts geändert: {uri} enthält den Text der Änderung {edit} nicht. Lesen Sie die Datei noch einmal: Jedes Leerzeichen und Zeilenende zählt",
   "error.several-there": "Nichts geändert: {uri} enthält den Text der Änderung {edit} {count}-mal. Geben Sie mehr von dem an, was ihn umgibt, oder `all`",
   "error.not-a-document": "{uri} ist kein Dokument, das sich so ändern oder anlegen lässt. Eine Textdatei wird mit den Befehlen für Text geschrieben",
