@@ -189,7 +189,7 @@ test("open as project never names what the caller cannot see", async () => {
   expect(await res.text()).not.toContain("secret-plan");
   // still refused: projects do not nest, whoever asks
   await expect(run(OpenAsProject, { uri: "resource://notes/top", name: "T" })).rejects.toThrow(
-    /holds the project resource:\/\/notes\/top\/secret-plan/,
+    /holds the project \/notes\/top\/secret-plan/,
   );
 });
 

@@ -56,12 +56,16 @@ export default defineFragment({
       const items = await ctx.get(Todos).finish(text, done);
       return isFailed(items) ? fail(FinishTodo, "no-such-todo", { text }) : listed(ctx, items);
     }),
-    command(ClearTodos, async (ctx) => {
-      const { items, done = [] } = await listed(ctx);
-      const cleared = await listed(ctx, await ctx.get(Todos).clear());
+    command(ClearTodos, async (ctx, { finished = false }) => {
+      const { items: all, done = [] } = await listed(ctx);
+      const items = finished ? [] : all;
+      const cleared = await listed(ctx, await ctx.get(Todos).clear(finished));
       if (items.length + done.length && ctx.workspace.registry.has(Workbench.id)) {
+        const said = finished
+          ? await ctx.t("cleared.finished", "Finished todos cleared")
+          : await ctx.t("cleared", "Todos cleared");
         const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
-        ctx.get(Workbench).notify("info", await ctx.t("cleared", "Todos cleared"), {
+        ctx.get(Workbench).notify("info", said, {
           ...(user && { user }),
           actions: [
             {
@@ -82,7 +86,8 @@ export default defineFragment({
     }),
 
     // the Todos view: one object per runtime. The text typed (a field subscribers write) and Add
-    // add a todo; a todo's button finishes it, or puts a finished one back; Clear clears the list, for the user only (no agent has the command)
+    // add a todo; a todo's button finishes it, or puts a finished one back; Clear Finished and Clear All clear the list,
+    // for the user only (no agent has the command)
     viewType({
       type: TodosView.type,
       title: "Todos",
@@ -101,9 +106,15 @@ export default defineFragment({
           text: await ctx.t("view.text", "New todo"),
           add: await ctx.t("view.add", "Add"),
         };
-        // the button is there while there is something to clear
-        object.data.clearable =
-          items.length + done.length ? [{ label: await ctx.t("view.clear", "Clear") }] : [];
+        // each button is there while there is something it clears
+        object.data.clearable = [
+          ...(done.length
+            ? [{ label: await ctx.t("view.clear-finished", "Clear Finished"), finished: true }]
+            : []),
+          ...(items.length
+            ? [{ label: await ctx.t("view.clear-all", "Clear All"), finished: false }]
+            : []),
+        ];
         object.data.items = items;
         object.data.rows = [
           ...items.map((text) => ({ text, shown: text, label: finish, done: true })),
@@ -125,7 +136,7 @@ export default defineFragment({
         text("what", bind("shown")),
         ...act("finish", bind("label"), "finish", { text: bind("text"), done: bind("done") }),
         list("actions", "clear", "/clearable"),
-        ...act("clear", bind("label"), "clear"),
+        ...act("clear", bind("label"), "clear", { finished: bind("finished") }),
         text("status", bind("/status"), "caption"),
       ],
       actions: {
@@ -146,8 +157,8 @@ export default defineFragment({
             .settle({ text: String(input.text ?? ""), done: input.done !== false });
           object.data.status = "value" in finished ? "" : finished.error.message;
         },
-        async clear({ ctx }) {
-          await ctx.runtime.run(ClearTodos, {});
+        async clear({ input, ctx }) {
+          await ctx.runtime.run(ClearTodos, { finished: input.finished === true });
         },
       },
     }),

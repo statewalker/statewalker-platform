@@ -45,7 +45,7 @@ import {
 import { createPortal } from "react-dom";
 import { RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
-import { matches, typing } from "./keys.js";
+import { matches, typesNothing, typing } from "./keys.js";
 import { allowed, memberOf, onRefused, useAllowed, useLevel } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
@@ -944,7 +944,17 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
         if (!busy) run(about);
         return;
       }
-      if (busy || typing(e.target)) return;
+      if (busy) return;
+      if (typing(e.target)) {
+        // New File… (Alt+N) and the like, which are about nothing in the text
+        const free =
+          e.defaultPrevented || !typesNothing(e)
+            ? undefined
+            : everywhere.find((i) => i.key && matches(i.key, e));
+        if (!free) return;
+        e.preventDefault();
+        return run(free);
+      }
       if (tool) {
         e.preventDefault();
         return tool.run();

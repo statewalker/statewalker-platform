@@ -3,6 +3,7 @@
 // folders and on the files, and in the context menus what starts, checks and ends a pair.
 
 import { childUri, plainUri, provide, type Workspace } from "@statewalker/core.sdk";
+import { Compare } from "@statewalker/fragment.compare/api";
 import { Reveal } from "@statewalker/system.explorer/api";
 import {
   type FileAction,
@@ -28,7 +29,7 @@ import {
 } from "./api.js";
 import { otherSide, type Side } from "./engine.js";
 import { type PairStatus, pairsOf, sayIn } from "./pairs.js";
-import { sideOf, titleOf } from "./places.js";
+import { comparedOf, sideOf, titleOf } from "./places.js";
 import { changesPair, type May, mayOf, seesPair, writes } from "./rights.js";
 import type { Say } from "./texts.js";
 
@@ -213,7 +214,7 @@ const fileActions = () =>
                   title: say("action.two"),
                   icon: "arrow-left-right",
                   command: PairFolders.id,
-                  args: { a: uri, b: second },
+                  args: { a: uri, b: second, show: true },
                 },
               ]
             : [];
@@ -223,14 +224,22 @@ const fileActions = () =>
           if (!changesPair(workspace, may, pair)) continue;
           if (path) {
             const { pending } = await pairs.status(pair);
-            if (pending.some((p) => p.path === path && p.state === "conflict"))
-              for (const keep of ["this", "other"] as const)
-                out.push({
-                  title: say(`action.keep.${keep}`),
-                  icon: "split",
-                  command: ResolveConflict.id,
-                  args: { uri, keep, pair: pair.id },
-                });
+            if (!pending.some((p) => p.path === path && p.state === "conflict")) continue;
+            const other = pairs.uris(pair)[otherSide(side)];
+            if (other && workspace.registry.command(Compare.id))
+              out.push({
+                title: say("action.compare"),
+                icon: "file-diff",
+                command: Compare.id,
+                args: comparedOf(workspace, pair, path, side),
+              });
+            for (const keep of ["this", "other"] as const)
+              out.push({
+                title: say(`action.keep.${keep}`),
+                icon: "split",
+                command: ResolveConflict.id,
+                args: { uri, keep, pair: pair.id },
+              });
             continue;
           }
           if (!out.length)

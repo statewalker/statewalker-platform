@@ -184,7 +184,8 @@ const tools = { expose: ["agent", "mcp"] as const };
 /** Makes the project a repository (`git init`), or reopens the one it is. */
 export const Init = command("init", {
   title: "Git: Init",
-  description: "Makes a project a git repository.",
+  description:
+    "Makes a project a git repository. Without a .gitignore, it gets one that leaves out what its builds write.",
   categories: ["Git"],
   tags: ["git.commit"],
   keywords: ["repository", "create", "version control"],
@@ -345,7 +346,11 @@ export const Stage = command("stage", {
   tags: ["git.commit"],
   keywords: ["add", "index", "version control"],
   ...tools,
-  input: { project, paths: s.optional(paths) },
+  input: {
+    project,
+    paths: s.optional(paths),
+    ask: flag("Ask the person first, on their page, about files that still hold conflict marks"),
+  },
   output: s.object({ paths: s.array(s.string()) }),
   errors: onRepo,
 });

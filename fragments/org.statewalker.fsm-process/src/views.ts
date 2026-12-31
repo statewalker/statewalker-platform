@@ -156,6 +156,8 @@ const requestLabels = async (scope: Ctx) => ({
   decline: await scope.t("run.decline", "Decline"),
   upload: await scope.t("run.upload", "Upload"),
   done: await scope.t("run.done", "done"),
+  required: await scope.t("start.required", "{name} (required)"),
+  missing: await scope.t("request.missing", "Fill this in first."),
 });
 
 /** The open request `key` of the view's run as `who` sees it (of `instance`, when named). */

@@ -546,7 +546,7 @@
     "kind": "command",
     "id": "org.statewalker.git/init",
     "title": "Git: Init",
-    "description": "Makes a project a git repository.",
+    "description": "Makes a project a git repository. Without a .gitignore, it gets one that leaves out what its builds write.",
     "categories": ["Git"],
     "tags": ["git.commit"],
     "keywords": ["repository", "create", "version control"],

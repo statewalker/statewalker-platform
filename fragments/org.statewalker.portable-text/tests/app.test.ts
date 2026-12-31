@@ -54,7 +54,7 @@ test("the settings for links and cells reach the editor, which can still be writ
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await run(OpenResource, { uri: NOTE, editor: EDITOR });
   await tab.until(() => tab.model(surfaceId)?.text);
-  expect(tab.model(surfaceId).options).toEqual({ fromTop: "yes", cells: "ask" });
+  expect(tab.model(surfaceId).options).toEqual({ fromTop: "yes", source: "", cells: "ask" });
   const body = tab.components(surfaceId).find((c) => c.id === "body");
   expect(body).toMatchObject({ fromTop: { "@path": "/options/fromTop" } });
   // cells run without a question only where the setting says so

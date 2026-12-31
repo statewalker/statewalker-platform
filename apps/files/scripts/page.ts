@@ -139,7 +139,7 @@ export async function filesPageChecks(
   await code(WELCOME).fill("# Clicked\n\n## Saved from the page\n");
   await agent.until(() => agent.model(WELCOME).text.startsWith("# Clicked"));
   await page.locator("[data-toolbox]").getByRole("button", { name: "Save", exact: true }).click();
-  await panel(WELCOME).getByText("Saved resource://notes/welcome.md").waitFor();
+  await panel(WELCOME).getByText("Saved welcome.md").waitFor();
   await agent.until(() => agent.model(WELCOME).status.startsWith("Saved"));
   console.log("   typed and saved in the page; the agent sees:", agent.model(WELCOME).status);
   // the Outline panel lists the headings, and goes to one
@@ -247,7 +247,7 @@ export async function filesPageChecks(
   await page.locator("body").press("Control+c");
   const copied = page
     .locator("[data-sonner-toast]")
-    .filter({ hasText: "Copied resource://notes/welcome.md" })
+    .filter({ hasText: "Copied welcome.md" })
     .first();
   await copied.waitFor();
   console.log("   Ctrl+C: a notification");
@@ -403,7 +403,7 @@ export async function filesPageChecks(
   await shot("6-settings-search");
   await settings.getByLabel("Search settings").fill("");
   await group("Explorer").click();
-  await settings.getByRole("tab", { name: "User" }).click();
+  await settings.getByRole("tab", { name: "For me" }).click();
   const hidden = settings.locator('[data-setting="system.explorer/show-hidden"]');
   await hidden.getByRole("switch").click();
   await hidden.and(page.locator("[data-modified]")).waitFor();
@@ -439,7 +439,7 @@ export async function filesPageChecks(
   await page.getByRole("menuitem", { name: "Paramètres" }).click();
   const parametres = page.getByRole("dialog", { name: "Paramètres" });
   await parametres.getByRole("button", { name: "Apparence" }).click();
-  await parametres.getByRole("tab", { name: "Utilisateur" }).click();
+  await parametres.getByRole("tab", { name: "Pour moi" }).click();
   await parametres.locator('[data-setting="system.l10n/locale"][data-modified]').waitFor();
   await shot("6-french-settings");
   await page.keyboard.press("Escape");

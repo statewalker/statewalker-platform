@@ -30,6 +30,7 @@
   "viewer.reindex": "Réindexer",
   "viewer.report": "Rapport",
   "viewer.save": "Enregistrer",
+  "viewer.kept": "Enregistrée : elle est sous « Enregistrés »",
   "viewer.saved": "Enregistrés",
   "viewer.show": "Afficher",
   "viewer.sources": "Sources",

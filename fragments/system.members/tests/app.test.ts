@@ -78,6 +78,8 @@ test("the owner's view adds someone, switches their role, and asks before removi
   expect(lines(model().fixed)).toEqual(["alice: Owner · you · here now"]);
   expect(model().alone).toBe("Nobody else has access yet.");
 
+  await tab.act(id, "add");
+  await tab.until(() => model().status === "Type a name first.");
   await tab.write(id, "/name", "bob");
   await tab.write(id, "/role", ["editor"]);
   expect(await tab.act(id, "add")).toEqual({ ok: true });
@@ -262,4 +264,54 @@ test("an owner follows the invites and cancels one; nobody else reads them", asy
   await carol.tab.until(
     () => (carol.tab.model(api.invitationsView("carol")) as Json)?.invitations?.length === 2,
   );
+}, 60_000);
+
+test("a name is found in small letters, on a host whose people sign in with keys", async () => {
+  const { app, m } = await team();
+  const takes = (name: string, key: string) =>
+    (app.host.env as Json).PROFILE.getByName(name).call("enroll", [
+      key,
+      { id: `invite-${name}`, expires: Date.now() + 60_000 },
+    ]);
+  await takes("alice", "key-of-alice");
+  await takes("bob", "key-of-bob");
+  await expect(m.setRole({ name: "Zoe", role: "viewer" })).rejects.toThrow(
+    'Nobody called "Zoe" has joined yet',
+  );
+  const { members: all } = await m.setRole({ name: "Bob", role: "editor" });
+  expect(all.map((x) => x.name)).toEqual(["alice", "bob"]);
+}, 60_000);
+
+test("whoever invited a person hears how they answered, and a member what they may do now", async () => {
+  const { app, m, page } = await team();
+  await app.run(ShowWorkbench, {});
+  await m.setRole({ name: "bob", role: "viewer" });
+  const alice = await page("alice");
+  await page("bob");
+  const said = ({ tab }: typeof alice, user: string) =>
+    ((tab.model(dialogsView(user)) as Json)?.notifications ?? []).map((n: Json) => n.message);
+  const runtime = (method: string, ...args: unknown[]) =>
+    app.host.api("runtime", app.runtime, method, ...args);
+  for (const [id, name] of [
+    ["i1", "cleo"],
+    ["i2", "dan"],
+  ])
+    await runtime(
+      "recordInvite",
+      { id, name, level: "read", expires: Date.now() + 60_000 },
+      "alice",
+    );
+  await runtime("answerInvite", "i1", "accepted");
+  await runtime("answerInvite", "i2", "declined");
+  await m.setRole({ name: "bob", role: "editor" });
+  await alice.tab.until(() => said(alice, "alice").length === 2);
+  expect(said(alice, "alice").sort()).toEqual([
+    "cleo joined this workspace.",
+    "dan declined your invitation.",
+  ]);
+  // their page connects again, with what they may do now
+  const again = await page("bob");
+  await app.runAs("bob", ShowWorkbench, {});
+  await again.tab.until(() => said(again, "bob").length === 1);
+  expect(said(again, "bob")).toEqual(["You can now change what is in this workspace."]);
 }, 60_000);

@@ -4,7 +4,7 @@
 // draft field every connection shares, a pause in typing (or Save, in the File menu) writes it, a
 // write from anywhere reloads it.
 
-import { Access, declare, provide, type View, viewType } from "@statewalker/core.sdk";
+import { Access, declare, nameOf, provide, type View, viewType } from "@statewalker/core.sdk";
 import {
   bind,
   column,
@@ -22,6 +22,8 @@ import { LINKS_FROM_TOP, ID as PORTABLE_TEXT, RICH_TEXT_EDITOR, RUN_CELLS } from
 
 const RichText = declare(PORTABLE_TEXT).adapter<View<ViewRef>>("editor");
 export const EDITOR = RichText.id;
+/** org.statewalker.markdown's editor of the same files. */
+const MARKDOWN_EDITOR = "org.statewalker.markdown/editor";
 
 export const views = () => [
   provide(RichText, {
@@ -37,10 +39,10 @@ export const views = () => [
     type: EDITOR,
     fields: ["text"],
     texts: ["text"],
-    data: ["title", "status", "labels", "options"],
+    data: ["title", "editor", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {
-        placeholder: await ctx.t("editor.placeholder", "Start writing…"),
+        placeholder: await ctx.t("editor.placeholder", "Start writing, or type / to insert"),
         conflict: await ctx.t(
           "editor.conflict",
           "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
@@ -50,11 +52,13 @@ export const views = () => [
       };
       const resource = ctx.workspace.resource(object.params.uri);
       object.data.title = resource.path;
+      object.data.editor = await ctx.t("editor.name", "Rich Text");
       object.data.status ??= "";
       // a client half's component is given texts and numbers only; bound to a datum itself, not to
       // a part of one, it would be read-only
       object.data.options = {
         fromTop: (await ctx.setting<boolean>(LINKS_FROM_TOP)) ? "yes" : "",
+        source: ctx.workspace.registry.has(MARKDOWN_EDITOR) ? MARKDOWN_EDITOR : "",
         cells: (await ctx.setting<boolean>(RUN_CELLS)) ? "" : "ask",
       };
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
@@ -78,6 +82,7 @@ export const views = () => [
         placeholder: bind("/labels/placeholder"),
         fromTop: bind("/options/fromTop"),
         cells: bind("/options/cells"),
+        source: bind("/options/source"),
       },
       text("status", bind("/status"), "caption"),
       slot("below", BELOW_FILE),
@@ -89,7 +94,9 @@ export const views = () => [
           .resource(object.params.uri)
           .require(FileContent)
           .write(object.fields.text);
-        object.data.status = await ctx.t("editor.saved", "Saved {uri}", { uri: object.params.uri });
+        object.data.status = await ctx.t("editor.saved", "Saved {name}", {
+          name: nameOf(object.params.uri),
+        });
       },
     },
   }),

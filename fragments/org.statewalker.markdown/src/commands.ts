@@ -1,4 +1,4 @@
-import { Access, command, via } from "@statewalker/core.sdk";
+import { Access, command, nameOf, via } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
 import { outline } from "./adapters.js";
 import { Outline, OutlineOf, RecentNotes, RecentOf, SaveMarkdown } from "./api.js";
@@ -14,7 +14,7 @@ export const commands = () => [
     await resource.require(FileContent).write(text);
     return {
       outline: await outline(resource),
-      status: await ctx.t("editor.saved", "Saved {uri}", { uri }),
+      status: await ctx.t("editor.saved", "Saved {name}", { name: nameOf(uri) }),
     };
   }),
 ];

@@ -126,8 +126,9 @@ test("what it finds is told as problems, not as a build that failed", async () =
   expect(said()).toEqual(["Judge: 1 problem"]);
   finds = false;
   await write("a.txt", "two");
-  await tab.until(() => said().length > 1);
-  expect(said()).toContain("Judge: no problems");
+  await tab.until(() => said()[0] === "Judge: no problems");
+  // in the place of the first
+  expect(said()).toHaveLength(1);
 });
 
 test("a run ended by a change that another builder fails on waits for nothing after it", async () => {

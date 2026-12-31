@@ -13,5 +13,6 @@
   "state.pass": "Réussi",
   "state.fail": "Échoué",
   "state.skip": "Ignoré",
+  "view.waits": "Pas exécutés : la construction a échoué. Voici les résultats d’avant.",
   "state.running": "En cours"
 }

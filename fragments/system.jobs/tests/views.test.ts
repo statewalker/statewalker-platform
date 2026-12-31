@@ -6,8 +6,9 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { GetJob, type JobDetail, jobsView, jobView, OpenJob, ShowJobs } from "../src/api.js";
+import { TOLD } from "../src/start.js";
 import { start, until } from "./app.js";
 import { Go, StartWork } from "./stand-in.js";
 
@@ -15,6 +16,9 @@ import { Go, StartWork } from "./stand-in.js";
 type Json = any;
 
 let app: Awaited<ReturnType<typeof start>> | undefined;
+beforeEach(() => {
+  TOLD.after = 0;
+});
 afterEach(async () => {
   await app?.h.close();
   app = undefined;
@@ -159,6 +163,19 @@ test("when a job ends, its starter alone is notified, with a button that opens i
   expect(notes(b, "bob").find((n) => n.message.includes("Doomed"))).toMatchObject({
     level: "error",
   });
+}, 60_000);
+
+test("a job that went well at once is not told, a failed one is", async () => {
+  TOLD.after = 60_000;
+  const { alice, bob, ok, b, work, get } = await pages();
+  await ok(alice, ShowWorkbench);
+  const notes = () => ((b.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[];
+  const brief = await work(bob, { title: "Brief", steps: 1 });
+  await until(async () => (await get(bob, brief)).status === "complete");
+  const failed = await work(bob, { title: "Doomed", fail: true });
+  await until(async () => (await get(bob, failed)).status === "errored");
+  await b.until(() => notes().length > 0);
+  expect(notes().map((n) => n.level)).toEqual(["error"]);
 }, 60_000);
 
 test("a job's end follows its setting: not told, or in the bell's list alone", async () => {

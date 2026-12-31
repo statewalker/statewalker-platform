@@ -92,6 +92,14 @@ test("versions opened as folders are compared: two over their base, and one with
   expect(await ok<{ surfaceId: string }>(alice, ShowFolders, { left, base, right })).toHaveProperty(
     "surfaceId",
   );
+  // a version is the older side, in whatever order the two were chosen: what came since is new
+  for (const uris of [
+    [left, "resource://doc"],
+    ["resource://doc", left],
+  ])
+    expect(JSON.stringify(await ok(alice, FileActionsFor, { uris }))).toContain(
+      JSON.stringify({ left: "resource://doc", right: left }),
+    );
 
   // what is hidden in the repository's folder is hidden in the comparison of its versions
   await h.api("runtime", RT, "setRules", [

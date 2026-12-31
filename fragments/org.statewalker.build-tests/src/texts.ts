@@ -11,5 +11,6 @@ export const TEXTS = {
   "state.pass": "Passed",
   "state.fail": "Failed",
   "state.skip": "Skipped",
+  "view.waits": "Not run: the build failed. These are the results before it.",
   "state.running": "Running",
 } as const;

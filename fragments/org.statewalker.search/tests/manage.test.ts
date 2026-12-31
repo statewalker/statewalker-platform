@@ -277,7 +277,7 @@ test("of several projects with one name, none is taken: the address says which",
   for (const command of [CreateIndex, UpdateIndex, RemoveIndex]) {
     const refused = await run(alice, command, { project: "Site" });
     expect(refused).toMatchObject({ code: "several-projects" });
-    expect(refused.error).toContain(`${other}, ${SITE}`);
+    expect(refused.error).toContain("Say which one by its folder: /notes/copy, /notes/site");
   }
   expect(await stored()).toEqual(before);
   expect((await ok(alice, RemoveIndex, { project: `${other}/` })).index.project).toBe(other);
