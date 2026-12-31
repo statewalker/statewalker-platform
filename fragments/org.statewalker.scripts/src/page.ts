@@ -103,6 +103,7 @@ export const previewSource = (ctx: Pick<Ctx, "workspace">): PreviewSourceSpec =>
       files: made,
       version,
       ...(why && { problem: t(why, TEXTS[why], { file }) }),
+      ...(why === "page.notbuilt" && { unbuilt: true }),
     };
   },
 });

@@ -57,7 +57,7 @@ export const TEXTS = {
   "page.title": "Page",
   "page.answers": "It answers the project's requests: Request in, Response out",
   "page.open": "Open the page",
-  "page.notbuilt": "The scripts are not built yet: see Problems.",
+  "page.notbuilt": "This project is not built yet. Its page shows here once it is.",
   "page.noscript":
     "“{file}” is no script of the version in use: a script is a file with a default export.",
   "made.title": "Data file",

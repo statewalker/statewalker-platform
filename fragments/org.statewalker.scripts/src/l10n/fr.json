@@ -73,7 +73,7 @@
   "page.title": "Page",
   "page.answers": "Il répond aux requêtes du projet : une Request entre, une Response sort",
   "page.open": "Ouvrir la page",
-  "page.notbuilt": "Les scripts ne sont pas encore construits : voir Problèmes.",
+  "page.notbuilt": "Ce projet n’est pas encore construit. Sa page s’affiche ici ensuite.",
   "page.noscript": "« {file} » n'est pas un script de la version utilisée : un script est un fichier avec un export par défaut.",
   "made.title": "Fichier de données",
   "made.file": "Ce qu’il renvoie est {file}, pour les pages du projet.",

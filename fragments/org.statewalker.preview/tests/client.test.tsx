@@ -104,11 +104,48 @@ test("a page with no session origins says nothing can be previewed", async () =>
   await waitFor(() => expect(screen.getByText(TEXTS["view.nosessions"])).toBeTruthy());
 });
 
-test("nothing built yet: the panel says so", () => {
+test("nothing built yet: the panel says so where the page will be, and builds it from there", () => {
   setOpener(undefined);
-  const { props } = clientWith("preview-carol", { ...model("pv-3"), built: false });
-  render(<PreviewPanel {...props} />);
+  const { props, run } = clientWith("preview-carol", { ...model("pv-3"), built: false });
+  const { unmount } = render(<PreviewPanel {...props} />);
   expect(screen.getByText(TEXTS["view.nooutput"])).toBeTruthy();
+  fireEvent.click(screen.getByText("Construire"));
+  expect(run).toHaveBeenLastCalledWith("preview-carol", { name: "build", context: {} });
+  unmount();
+  // the page of a fragment that lacks only the build: its words, and the same button
+  const page = {
+    fragment: "x",
+    version: "",
+    problem: "Not built, says its fragment.",
+    unbuilt: true,
+  };
+  const lacks = clientWith("preview-carl", { ...model("pv-3"), built: false, page });
+  const shown = render(<PreviewPanel {...lacks.props} />);
+  expect(screen.getByText(page.problem)).toBeTruthy();
+  expect(screen.getByText("Construire")).toBeTruthy();
+  shown.unmount();
+  // another reason is one no build helps with
+  const off = clientWith("preview-cleo", {
+    ...model("pv-3"),
+    built: false,
+    page: { ...page, unbuilt: undefined },
+  });
+  render(<PreviewPanel {...off.props} />);
+  expect(screen.queryByText("Construire")).toBeNull();
+});
+
+test("while the first build runs, the panel says so where the page will be", () => {
+  setOpener(undefined);
+  const page = { fragment: "x", version: "", problem: "Not built.", unbuilt: true };
+  const { props } = clientWith("preview-cory", {
+    ...model("pv-3"),
+    built: false,
+    building: true,
+    page,
+  });
+  render(<PreviewPanel {...props} />);
+  expect(screen.getByRole("status").textContent).toBe(TEXTS["view.first"]);
+  expect(screen.queryByText("Not built.")).toBeNull();
 });
 
 test("the panel reads the project worked in, unless it stays on one", () => {

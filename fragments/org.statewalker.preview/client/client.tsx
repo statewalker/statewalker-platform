@@ -568,13 +568,29 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         {t("view.noprojects", "No project to preview.")}
       </p>
     );
-  else if (m.page?.problem && !built)
+  else if (!built && m.page?.problem && !m.page.unbuilt)
     body = <p className="p-3 text-muted-foreground text-sm">{m.page.problem}</p>;
-  else if (!shows)
-    body = m.failed ? null : (
-      <p className="p-3 text-muted-foreground text-sm">
-        {t("view.nooutput", "Nothing built yet: build the project to preview it.")}
+  else if (!built && (!shows || m.page?.unbuilt))
+    // what is missing and its button, where the page will be; a build that runs says so there
+    body = m.building ? (
+      <p role="status" className="flex items-center gap-2 p-3 text-muted-foreground text-sm">
+        <Icon name="hammer" plain className="animate-pulse" />
+        {t(
+          "view.first",
+          "The project is being built. The page shows here once it is; the first build can take a minute or two.",
+        )}
       </p>
+    ) : m.failed ? null : (
+      <div className="flex flex-col items-start gap-2 p-3 text-muted-foreground text-sm">
+        <p>
+          {m.page?.problem ||
+            t("view.nooutput", "This project is not built yet. Its pages show here once it is.")}
+        </p>
+        <Button size="sm" variant="outline" onClick={() => act("build")}>
+          <Icon name="hammer" plain />
+          {t("view.build", "Build")}
+        </Button>
+      </div>
     );
   else if (session)
     body = (

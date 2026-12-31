@@ -9,7 +9,9 @@ export const TEXTS = {
   "view.build": "Build",
   "view.open": "Open in a new tab",
   "view.noprojects": "No project to preview.",
-  "view.nooutput": "Nothing built yet: build the project to preview it.",
+  "view.nooutput": "This project is not built yet. Its pages show here once it is.",
+  "view.first":
+    "The project is being built. The page shows here once it is; the first build can take a minute or two.",
   "view.nosessions":
     "No session origin here: the page's host serves none, so nothing can be previewed.",
   "view.path": "Address in the site",

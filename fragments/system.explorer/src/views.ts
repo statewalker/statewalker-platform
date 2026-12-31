@@ -43,7 +43,7 @@
 // entry (a panel several); no keyboard navigation inside the tree.
 
 import type { Ctx, Mount } from "@statewalker/core.sdk";
-import { type CommandToken, Settings, Views, viewType } from "@statewalker/core.sdk";
+import { type CommandToken, Projects, Settings, Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, row, text } from "@statewalker/core.sdk/a2ui";
 import { connectionViewId, type View } from "@statewalker/core.sdk/views";
 import {
@@ -507,6 +507,18 @@ function toggle(object: View, uri: string) {
   toggled(object)(uri, true);
 }
 
+/** A folder clicked in a project makes it the one its member works in, as a file of it does: what
+ * they open next (its scripts, its preview) is of it. A folder of no project changes nothing. */
+async function workOn(ctx: Ctx, uri: string) {
+  if (!ctx.caller || !uri || !ctx.workspace.registry.has(Projects.id)) return;
+  const project = await ctx
+    .get(Projects)
+    .of(uri, { caller: ctx.caller })
+    .catch(() => undefined);
+  const { user } = ctx.runtime.principal({ caller: ctx.caller });
+  if (project) ctx.get(Workbench).workOn(project.uri, user ?? "");
+}
+
 /** This explorer is the view last used: commands take its selection, and File Properties shows
  * it once the action is done: the action's own object reloads behind it, and only then is the
  * change announced (an action works on a copy of the object, written back when it ends). */
@@ -808,6 +820,7 @@ export const views = () => [
         object.fields.selected = uri;
         object.fields.selection = [uri];
         object.fields.anchor = uri;
+        if (isFolder(String(input.kind))) void workOn(ctx, uri);
         if (input.kind === "file") detach(ctx, OpenResource, { uri, reveal: false });
         else if (object.fields.mode === "list") enter(object, uri);
         else if (isFolder(String(input.kind))) toggle(object, uri);
