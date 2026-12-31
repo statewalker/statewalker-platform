@@ -38,7 +38,7 @@ import {
   ScrollArea,
   Textarea,
 } from "@statewalker/core.ui.view-shadcn";
-import { answerOf, argsOf, type SessionStep, stepsOf } from "@statewalker/fragment.assistant/api";
+import { answerOf, argsOf, denied, type SessionStep, stepsOf } from "@statewalker/fragment.assistant/api";
 import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
 import { NewNote } from "@statewalker/fragment.notes/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -144,8 +144,8 @@ function ToolCall({
         <span className={cn("shrink-0", !title && "font-mono text-xs")}>{title ?? name}</span>
         <span className="truncate">{about(given)}</span>
         {answer?.tool?.ok === false && (
-          <Badge variant="destructive" className="shrink-0">
-            {labels.failed}
+          <Badge variant={denied(step) ? "outline" : "destructive"} className="shrink-0">
+            {denied(step) ? labels.refused : labels.failed}
           </Badge>
         )}
       </CollapsibleTrigger>

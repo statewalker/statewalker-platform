@@ -18,6 +18,7 @@ import {
   Vault,
   Views,
   type Workspace,
+  within,
 } from "@statewalker/core.sdk";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -33,6 +34,8 @@ import {
   EditorsFor,
   ID as FILES,
   FileContent,
+  FileDeletes,
+  type FileDeletesApi,
   FileSelection,
   Mount,
   Move,
@@ -202,6 +205,32 @@ async function goesAway(ctx: Ctx, uris: string[]): Promise<string> {
   if (more > 0) lines.push(await ctx.t("delete.more", "and {count} more", { count: more }));
   return lines.join("\n");
 }
+
+/** Where else the files of `uris` go, as the fragments that know say (`FileDeletes`): a paragraph for
+ * the question, "" when nowhere. */
+async function goesElsewhere(ctx: Ctx, uris: string[]): Promise<string> {
+  const { workspace, caller } = ctx;
+  const told = await Promise.all(
+    workspace.registry.match(workspace, FileDeletes.id).map(async (provider) => {
+      const api = provider.create(workspace) as FileDeletesApi;
+      return api.also(uris, caller ? { caller } : {});
+    }),
+  );
+  const all = [...new Set(told.flat())].filter((uri) => !uris.includes(uri));
+  if (!all.length) return "";
+  const lines = all.slice(0, MOST_SHOWN).map((uri) => shownPath(uri));
+  if (all.length > lines.length)
+    lines.push(await ctx.t("delete.more", "and {count} more", { count: all.length - lines.length }));
+  const title = await ctx.t(
+    "delete.also",
+    "The folder is synchronized: the copy there is deleted too:",
+  );
+  return `\n\n${title}\n${lines.join("\n")}`;
+}
+
+/** `uris` without those that are inside another one of them. */
+const outermost = (uris: string[]) =>
+  [...new Set(uris)].filter((uri) => !uris.some((other) => uri !== other && within(uri, other)));
 
 const extOf = (uri: string) => {
   const name = nameOf(uri);
@@ -484,7 +513,12 @@ export const operations = () => [
     Delete,
     refusing(Delete, async (ctx, { uri, uris, confirm }) => {
       const { workspace } = ctx;
-      const targets = await targetsOf(ctx, uri, uris);
+      const targets = outermost(
+        (await targetsOf(ctx, uri, uris)).map((target) => locate(ctx, target).uri),
+      );
+      // refused before anything is asked, or goes
+      const root = targets.find((target) => isRoot(locate(ctx, target)));
+      if (root) return fail(Delete, "delete-root", { uri: root });
       // the first target's settings: a project's manifest may turn the confirmation off
       const settings = targets[0]
         ? resourceAt(workspace, targets[0]).require(Settings)
@@ -498,7 +532,7 @@ export const operations = () => [
               : await ctx.t("delete.titleMany", "Delete {count} items?", {
                   count: targets.length,
                 }),
-          message: `${await goesAway(ctx, targets)}\n\n${await ctx.t("delete.message", "This cannot be undone.")}`,
+          message: `${await goesAway(ctx, targets)}${await goesElsewhere(ctx, targets)}\n\n${await ctx.t("delete.message", "This cannot be undone.")}`,
           choices: [
             { id: "delete", label: await ctx.t("delete.ok", "Delete"), variant: "destructive" },
             { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
@@ -507,16 +541,38 @@ export const operations = () => [
         if (answer.choice !== "delete") return cancelled;
       }
       const deleted: string[] = [];
+      const failed: { uri: string; error?: unknown }[] = [];
+      // one that can't go keeps none of the others
       for (const target of targets) {
         const at = locate(ctx, target);
-        if (isRoot(at)) return fail(Delete, "delete-root", { uri: at.uri });
-        if (!(await at.files.remove(at.path))) return fail(Delete, "not-deleted", { uri: at.uri });
+        try {
+          if (!(await at.files.remove(at.path))) {
+            failed.push({ uri: at.uri });
+            continue;
+          }
+        } catch (error) {
+          failed.push({ uri: at.uri, error });
+          continue;
+        }
         await closeEditors(workspace, at.uri);
         at.resource.changed();
         deleted.push(at.uri);
       }
       await selectionOf(ctx)?.removed(deleted);
-      return { deleted };
+      const [first] = failed;
+      if (!first) return { deleted };
+      if (!deleted.length) {
+        if (first.error) throw first.error;
+        return fail(Delete, "not-deleted", { uri: first.uri });
+      }
+      ctx.get(Workbench).notify(
+        "warning",
+        await ctx.t("delete.left", "Deleted: {count}. Could not be deleted: {left}", {
+          count: deleted.length,
+          left: failed.map((f) => shownPath(f.uri)).join(", "),
+        }),
+      );
+      return { deleted, failed: failed.map((f) => f.uri) };
     }),
   ),
 

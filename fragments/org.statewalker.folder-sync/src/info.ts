@@ -2,11 +2,12 @@
 // whose box names the other one, the run's progress, what waits for a person as badges on the
 // folders and on the files, and in the context menus what starts, checks and ends a pair.
 
-import { plainUri, provide, type Workspace } from "@statewalker/core.sdk";
+import { childUri, plainUri, provide, type Workspace } from "@statewalker/core.sdk";
 import { Reveal } from "@statewalker/system.explorer/api";
 import {
   type FileAction,
   FileActions,
+  FileDeletes,
   type FileInfoSource,
   FileMarks,
   FileProgress,
@@ -260,4 +261,25 @@ const fileActions = () =>
     }),
   });
 
-export const fileInfo = () => [fileMarks(), fileProgress(), fileStatus(), fileActions()];
+/** A file deleted in one of the folders goes from the other one too, a moment later. */
+const fileDeletes = () =>
+  provide(FileDeletes, {
+    level: "workspace",
+    create: (workspace) => ({
+      async also(uris, asked) {
+        const pairs = pairsOf(workspace);
+        if (!(await pairs.list()).length) return [];
+        const may = mayOf({ workspace, ...asked });
+        const out: string[] = [];
+        for (const uri of uris)
+          for (const { pair, side, path } of await pairs.at(uri)) {
+            const other = pairs.uris(pair)[otherSide(side)];
+            // a whole folder of the pair that goes stops it: its other one stays
+            if (path && other && seesPair(workspace, may, pair)) out.push(childUri(other, path));
+          }
+        return out;
+      },
+    }),
+  });
+
+export const fileInfo = () => [fileDeletes(), fileMarks(), fileProgress(), fileStatus(), fileActions()];

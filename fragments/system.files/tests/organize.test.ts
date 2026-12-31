@@ -31,8 +31,8 @@ type Json = any;
 
 const files = await fragmentPackage(new URL("..", import.meta.url));
 
-/** A storage whose files named "broken…" stop in the middle of a read, and whose "a/stuck…" don't
- * move. */
+/** A storage whose files named "broken…" stop in the middle of a read, whose "a/stuck…" don't
+ * move and whose "kept…" don't go. */
 registerFilesBackend("test-breaking", () => {
   const kept = new MemFilesApi();
   return new Proxy(kept, {
@@ -42,6 +42,11 @@ registerFilesBackend("test-breaking", () => {
         return async (from: string, to: string) => {
           if (from.includes("a/stuck")) throw new Error("the connection was lost");
           return target.move(from, to);
+        };
+      if (key === "remove")
+        return async (path: string) => {
+          if (path.includes("kept")) throw new Error("it is in use");
+          return target.remove(path);
         };
       if (key !== "read") return typeof own === "function" ? own.bind(target) : own;
       return (path: string, options?: object) => {
@@ -120,6 +125,25 @@ test("a delete says what goes in plain words, with what a folder holds", async (
     "/notes/my trip (2 files)\n/notes/c.md\n\nThis cannot be undone.",
   );
   expect((await two).deleted).toHaveLength(2);
+});
+
+test("a delete takes a file with its folder once, goes on after one that stays, and asks nothing about a root", async () => {
+  const { run, answer, names } = await runtime();
+  await run(Mount, { name: "far", backend: "test-breaking" });
+  for (const name of ["trip/a.md", "kept.md", "z.md"])
+    await run(WriteFile, { uri: `resource://far/${name}`, text: "t" });
+  const uris = ["trip", "trip/a.md", "kept.md", "z.md"].map((n) => `resource://far/${n}`);
+  const gone = run(Delete, { uris });
+  expect((await answer("delete")).title).toBe("Delete 3 items?");
+  expect(await gone).toEqual({
+    deleted: ["resource://far/trip", "resource://far/z.md"],
+    failed: ["resource://far/kept.md"],
+  });
+  expect(await names("resource://far")).toEqual(["kept.md"]);
+  await expect(run(Delete, { uri: "resource://far/kept.md", confirm: false })).rejects.toThrow();
+  await expect(run(Delete, { uris: ["resource://far", "resource://far/kept.md"] })).rejects.toThrow(
+    "root",
+  );
 });
 
 test("several files are asked about once, and one that fails leaves the others", async () => {
