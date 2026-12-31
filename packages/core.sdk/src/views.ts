@@ -35,6 +35,10 @@ export type ViewType = Omit<DeclarativeType<CommandScope>, "actions"> & {
    * (`params.user` names them): name only those that read, by commands run as the caller, whose
    * own access is checked as ever. Every other action is refused to them. */
   readerActions?: readonly string[];
+  /** The `fields` that several people may write in place at once (an editor's document): a write
+   * made over a text that someone else changed since is refused `stale`, never put over theirs, and
+   * the page writes again with their change in it (`draftText`). */
+  texts?: readonly string[];
   /** Its tab's title in English, translated as `views.<the type's local name>` into the view's
    * `data.title` (ADR fragment-declaration-api, point 5). The hub sends it, as loaded, with the
    * type's `icon` in each surface's `/surface`, so a page names the tab with no client half. */

@@ -2,6 +2,7 @@
 // The editor's language by name or type, and an editor whose text from elsewhere is applied
 // without being reported back as typing.
 
+import { undo } from "@codemirror/commands";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import type { EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
 import { expect, test, vi } from "vitest";
@@ -29,6 +30,28 @@ test("text from elsewhere is applied, not reported; typing is reported", () => {
   expect(typed).toEqual([]);
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });
   expect(typed).toEqual(["> one two"]);
+  editor.dispose();
+});
+
+test("Undo takes back one's own typing, never what someone else wrote (#915)", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const editor = createCodeEditor(parent, "one\ntwo\n", languageOf("a.txt"), {
+    onChange: () => undefined,
+  });
+  const { view } = editor;
+  view.dispatch({
+    changes: { from: view.state.doc.length, insert: "mine" },
+    selection: { anchor: 12 },
+    userEvent: "input.type",
+  });
+  // both lines at once: the cursor, after what is typed, stays there
+  editor.setText("ONE\ntwo, theirs\nmine!");
+  expect(view.state.selection.main.head).toBe("ONE\ntwo, theirs\nmine".length);
+  undo(view);
+  expect(view.state.doc.toString()).toBe("ONE\ntwo, theirs\n!");
+  undo(view);
+  expect(view.state.doc.toString()).toBe("ONE\ntwo, theirs\n!");
   editor.dispose();
 });
 
