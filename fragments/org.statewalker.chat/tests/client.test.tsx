@@ -21,6 +21,7 @@ import {
   CHAT_SESSION,
   CHAT_SESSIONS,
   KeepAnswer,
+  LetGo,
   SESSION_TYPE,
   SESSIONS_TYPE,
   SetMode,
@@ -902,4 +903,37 @@ it("has the last plan carried out, as it is or as its reader changed it", async 
   expect(screen.queryByRole("button", { name: "Build this" })).toBeNull();
   await act(async () => rerender(<ChatSession {...shown(plan, { busy: true }).props} />));
   expect(screen.getByRole("button", { name: "Build this" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("sends what was chosen in the preview with the words, and shows it as what it is", async () => {
+  const command = vi.fn(async () => ({}));
+  start({ run: command } as never);
+  const text = { ...labels, chosen: "Chosen in the preview", letGo: "Remove {name}", mode: "For" };
+  const places = [{ uri: "resource://p/src/app.tsx", line: 4 }];
+  const chosen = [
+    { key: "k1", tag: "button", name: "Add", places },
+    { key: "k2", tag: "p", name: "Nothing yet", places: [] },
+  ];
+  const model = { labels: text, session: "s1", events: [], chosen };
+  const { props, run } = clientWith("v", model);
+  const { rerender } = render(<ChatSession {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Remove p “Nothing yet”" }));
+  expect(command).toHaveBeenLastCalledWith(LetGo.id, { view: "v", keys: ["k2"] });
+  rerender(<ChatSession {...clientWith("v", { ...model, chosen: chosen.slice(0, 1) }).props} />);
+  const one = clientWith("v", { ...model, chosen: chosen.slice(0, 1) });
+  rerender(<ChatSession {...one.props} />);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "bigger" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(command).toHaveBeenLastCalledWith(LetGo.id, { view: "v", keys: ["k1"] });
+  const sent = one.run.mock.calls.at(-1)?.[1] as unknown as { context: { text: string } };
+  expect(sent.context.text).toMatch(/^bigger\n\n<chosen-in-preview>/);
+  expect(sent.context.text).not.toContain("k1");
+  expect(run).not.toHaveBeenCalled();
+  // the message in the conversation: the words, and the element that opens its file
+  const events = [{ role: "user", text: sent.context.text, at: 1 }];
+  rerender(<ChatSession {...clientWith("v", { ...model, chosen: [], events }).props} />);
+  expect(screen.getByText("bigger")).toBeTruthy();
+  expect(screen.queryByText(/chosen-in-preview/)).toBeNull();
+  const shown = screen.getByRole("button", { name: "button “Add”" });
+  expect(shown.getAttribute("title")).toContain("src/app.tsx:4");
 });

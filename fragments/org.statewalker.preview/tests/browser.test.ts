@@ -64,7 +64,7 @@ test("an isolated page frames the preview's session origin, which serves the out
   const port = (server.address() as AddressInfo).port;
 
   browser = await launch();
-  const page = await browser.newPage();
+  const page = await browser.newPage({ hasTouch: true });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${port}/`);
@@ -151,6 +151,50 @@ test("an isolated page frames the preview's session origin, which serves the out
   await expect
     .poll(() => frame?.evaluate(mark).catch(() => true), { timeout: 20_000 })
     .toBeUndefined();
+
+  // elements chosen, by the pointer and by the keys: the page hears none of it, each tells where it
+  // is written
+  const ask = (request: object) =>
+    page.evaluate((r) => (globalThis as unknown as { ask(r: object): void }).ask(r), request);
+  await ask({ do: "go", path: "/app.html" });
+  await expect.poll(() => frameOf()?.locator("#add").count(), { timeout: 20_000 }).toBe(1);
+  frame = frameOf();
+  const before = (await told()).length;
+  const since = async () => (await told()).slice(before) as unknown as Record<string, unknown>[];
+  await ask({ do: "choose", on: true });
+  await page.waitForTimeout(200);
+  await frame?.locator("#add").click({ force: true });
+  const button = {
+    tag: "b",
+    name: "Add",
+    html: "<b>",
+    path: "#add > b",
+    places: [
+      { file: "src/ui/button.tsx", line: 12 },
+      { file: "src/app.tsx", line: 40 },
+    ],
+  };
+  await expect.poll(since, { timeout: 20_000 }).toEqual([{ kind: "chosen", element: button }]);
+  // a finger's tap chooses too
+  await frame?.locator("#add").tap({ force: true });
+  await expect
+    .poll(async () => (await since()).filter((m) => m.kind === "chosen").length, { timeout: 5_000 })
+    .toBe(2);
+  for (const key of ["ArrowLeft", "Enter", "ArrowDown", "ArrowDown", "ArrowDown", "Enter"])
+    await page.keyboard.press(key);
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(async () => (await since()).at(-1)?.kind, { timeout: 20_000 })
+    .toBe("unchoosing");
+  const chosen = (await since()).filter((m) => m.kind === "chosen").slice(2);
+  expect(chosen.map((m) => m.element)).toMatchObject([
+    { tag: "button", path: "#add", html: '<button id="add">', places: button.places },
+    { tag: "i", name: "cell", places: [{ file: "notes/a.md", line: 7 }] },
+  ]);
+  expect(await frame?.title()).toBe("app");
+  // ended, the page is its own again
+  await frame?.locator("#add").click();
+  expect(await frame?.title()).toBe("pressed");
 
   // a page that a fragment answers itself: its form posts, is sent on, and its answer shows
   const shown = async () => {

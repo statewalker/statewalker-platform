@@ -204,6 +204,8 @@ export const views = () => [
       "noting",
       "events",
       "questions",
+      // the elements of a previewed page that wait for the next message (`WaitingElement`)
+      "chosen",
       "current",
       "labels",
       "status",
@@ -299,6 +301,8 @@ export const views = () => [
           "session.carryOutEdited",
           "Carry out this plan, as I changed it:",
         ),
+        chosen: await ctx.t("session.chosen", "Chosen in the preview"),
+        letGo: await ctx.t("session.letGo", "Remove {name}"),
         refused: await ctx.t("session.refused", "Refused by you"),
         files: await ctx.t("session.files", "Files and folders"),
         noFiles: await ctx.t("session.noFiles", "No file of that name"),
@@ -326,6 +330,7 @@ export const views = () => [
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;
+      object.data.chosen ??= [];
       object.data.stopped ??= false;
       object.data.unsent ??= [];
     },

@@ -27,6 +27,7 @@ import {
   outputFolder,
   Pages,
 } from "@statewalker/fragment.build/api";
+import { PointAt } from "@statewalker/fragment.chat/api";
 import { ProjectChanges, StatFile } from "@statewalker/system.files/api";
 import { ProjectChosen, Workbench, type WorkbenchApi } from "@statewalker/system.workbench/api";
 import {
@@ -387,10 +388,13 @@ export const views = () => {
         "current",
         "error",
         "asked",
+        // whether a chat takes the elements chosen in the page
+        "points",
       ],
       async load(object, ctx) {
         const moved = movesOf(ctx.workspace);
         object.data.labels = await labelsOf(ctx);
+        object.data.points = !!ctx.workspace.registry.command(PointAt.id);
         // when a build moved on, the panel reads where they stand, as its member; its own reading
         // loads the view too, and moves nothing
         object.data.builds = moved.n;

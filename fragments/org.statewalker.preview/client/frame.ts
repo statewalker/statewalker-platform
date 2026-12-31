@@ -4,6 +4,7 @@
 // that frames it (`to`), and does nothing in a tab of its own, where the browser has its own tools.
 
 import { MAX_PAGE_TEXT } from "../src/api.js";
+import { chooserScript, elementTold, type ToldElement } from "./choose.js";
 
 /** Where the script is served, on the session's origin: no file of the output has this name. */
 export const FRAME_SCRIPT = "/_preview/frame.js";
@@ -16,6 +17,10 @@ export type FrameMessage =
   | { kind: "log"; level: LogLevel; text: string; at?: string }
   /** A line with a breakpoint was reached. */
   | { kind: "reached"; at: string }
+  /** While its elements are chosen: what the keys are at, one that is chosen, and that Escape ended
+   * it. */
+  | { kind: "at" | "chosen"; element: ToldElement }
+  | { kind: "unchoosing" }
   /** What it shows, for the request `id`: `busy` when it still changed. */
   | { kind: "page"; id: string; title: string; text: string; cut?: true; busy?: true };
 const LEVELS = ["debug", "log", "info", "warn", "error"] as const;
@@ -28,6 +33,7 @@ const isText = (value: unknown): value is string =>
 /** What the studio asks of it. */
 export type FrameRequest =
   | { do: "read"; id: string }
+  | { do: "choose"; on: boolean }
   | { do: "reload" }
   | { do: "styles" }
   | { do: "go"; path: string };
@@ -48,6 +54,11 @@ export function told(
   const { kind, path, level, text, at, id, title, cut, busy } = message as Record<string, unknown>;
   if ((kind === "start" || kind === "path") && isText(path)) return { kind, path };
   if (kind === "reached" && isText(at)) return { kind, at };
+  if (kind === "unchoosing") return { kind };
+  if (kind === "at" || kind === "chosen") {
+    const element = elementTold((message as { element?: unknown }).element);
+    return element && { kind, element };
+  }
   if (kind === "page" && isText(id) && isText(title) && typeof text === "string")
     return {
       kind,
@@ -163,12 +174,14 @@ export const frameScript = (to: string): string => `(() => {
     setTimeout(look, 100);
   };
 
+${chooserScript}
   // ---- what the studio asks
   addEventListener("message", (e) => {
     if (e.source !== parent || e.origin !== ${JSON.stringify(to)}) return;
     const asked = e.data && e.data[KEY];
     if (!asked) return;
     if (asked.do === "read") read(asked.id);
+    if (asked.do === "choose") choose(asked.on === true);
     if (asked.do === "reload") location.reload();
     if (asked.do === "go") {
       const url = new URL(asked.path, location.origin);

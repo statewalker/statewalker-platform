@@ -10,6 +10,7 @@ import {
   openSession,
   sessionOrigins,
 } from "@statewalker/fragment.peershare/session";
+import { withDrawn } from "../../client/choose.js";
 import { type FrameMessage, frameScript, MESSAGE, told } from "../../client/frame.js";
 import { type Live, serveOutput, servePage } from "../../client/serve.js";
 import { withBreakpoints } from "../../client/stops.js";
@@ -26,17 +27,41 @@ const files = new Map<string, string>([
     `${OUTPUT}/main.js`,
     'document.body.dataset.isolated = String(globalThis.crossOriginIsolated);\nconsole.log("started", { n: 1 });\nsetTimeout(() => {\n  throw new Error("late");\n});\n',
   ],
+  // what a React page is once built, with a stand-in for React
+  [
+    `${OUTPUT}/app.html`,
+    '<!doctype html><title>app</title><main></main><p data-source-file="notes/a.md"><i data-source-line="7">cell</i></p><script type="module" src="./app.js"></script>',
+  ],
+  [`${OUTPUT}/jsx-dev-runtime.js`, "export const jsxDEV = (type, props) => ({ type, props });"],
+  [
+    `${OUTPUT}/app.js`,
+    `import {jsxDEV as _jsxDEV} from "./jsx-dev-runtime.js";
+const used = _jsxDEV("Button", {}, void 0, false, {fileName: "src/app.tsx", lineNumber: 40});
+const button = _jsxDEV("button", {children: "Add"}, void 0, false, {fileName: "src/ui/button.tsx", lineNumber: 12});
+const node = Object.assign(document.createElement("button"), {
+  id: "add",
+  innerHTML: "<b>Add</b>",
+  __reactProps$x: button.props,
+  __reactFiber$x: { return: { type: () => {}, memoizedProps: used.props, return: null } },
+});
+addEventListener("click", () => (document.title = "pressed"));
+node.onpointerdown = () => (document.title = "pressed");
+document.querySelector("main").append(node);
+`,
+  ],
   [`${OUTPUT}/site.css`, "body { color: rgb(1, 2, 3); }"],
 ]);
 /** A breakpoint on the module's second line. */
 const live: Live = {
   script: frameScript(location.origin),
-  module: (path, code) =>
-    withBreakpoints(
-      code,
-      async () => undefined,
-      { project: "resource://w/web", output: OUTPUT, path },
-      { [`resource://w/web/${path}`]: [2] },
+  module: async (path, code) =>
+    withDrawn(
+      await withBreakpoints(
+        code,
+        async () => undefined,
+        { project: "resource://w/web", output: OUTPUT, path },
+        { "resource://w/web/main.js": [2] },
+      ),
     ),
 };
 const read = async (uri: string) => {

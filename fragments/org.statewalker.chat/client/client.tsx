@@ -66,10 +66,13 @@ import { createPortal } from "react-dom";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
+  type ChosenElement,
   DRAFT,
+  elementName,
   FindFiles,
   type FoundSession,
   KeepAnswer,
+  LetGo,
   type Mode,
   NameFiles,
   type Rests as OnThese,
@@ -81,7 +84,9 @@ import {
   StopSession,
   UndoTurn,
   type Unsent,
+  type WaitingElement,
 } from "../src/api.js";
+import { splitChosen, withChosen } from "../src/chosen.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
 import { Rests } from "./rests.js";
 
@@ -263,6 +268,73 @@ function SaveAsNote({ text, labels }: { text: string; labels: Labels }) {
   );
 }
 
+/** The elements of a previewed page that a message is about: each opens the file it is written in. */
+function Chosen<E extends ChosenElement>({
+  elements,
+  labels,
+  letGo,
+}: {
+  elements: readonly E[];
+  labels: Labels;
+  /** Takes one out of the message; none: it is sent. */
+  letGo?: (element: E) => void;
+}) {
+  return (
+    <ul aria-label={labels.chosen} className="flex flex-wrap gap-1">
+      {elements.map((element, i) => {
+        const name = elementName(element);
+        const [place] = element.places;
+        const file = place && `${shownPath(place.uri)}${place.line ? `:${place.line}` : ""}`;
+        return (
+          <li
+            key={(element as { key?: string }).key ?? i}
+            className="flex max-w-full items-center rounded-md border bg-background text-foreground text-xs"
+          >
+            <button
+              type="button"
+              disabled={!place}
+              title={file}
+              className="flex min-w-0 items-center gap-1 px-2 py-1 enabled:cursor-pointer enabled:hover:underline"
+              onClick={() =>
+                place &&
+                void openFile(place.uri, place.line ? { place: { startLine: place.line } } : {})
+              }
+            >
+              <Icon name="mouse-pointer-click" plain />
+              <span className="truncate">{name}</span>
+            </button>
+            {letGo && (
+              <button
+                type="button"
+                aria-label={labels.letGo?.replace("{name}", name)}
+                className="cursor-pointer rounded-sm px-1 py-1 text-muted-foreground hover:text-foreground"
+                onClick={() => letGo(element)}
+              >
+                <Icon name="x" plain />
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A message of the user's: their words, and what they pointed at. */
+function Mine({ text: message, labels }: { text: string; labels: Labels }) {
+  const { text, chosen } = splitChosen(message);
+  return (
+    <>
+      {text}
+      {chosen.length > 0 && (
+        <div className="mt-2 whitespace-normal">
+          <Chosen elements={chosen} labels={labels} />
+        </div>
+      )}
+    </>
+  );
+}
+
 /** What can be done with a plan: `edited`, its text as its reader changes it. */
 interface PlanToBuild {
   edited?: string;
@@ -361,7 +433,7 @@ function Message({
     >
       <span className="sr-only">{mine ? labels.you : labels.agent}: </span>
       {mine ? (
-        event.text
+        <Mine text={event.text} labels={labels} />
       ) : plan?.edited !== undefined ? (
         <Textarea
           autoFocus
@@ -515,10 +587,12 @@ function Changed({
 /** A message of the user's that is not in the conversation (queued, or not answered): why, and
  * what can be done with it. */
 function Waiting({
+  labels,
   text,
   note,
   actions,
 }: {
+  labels: Labels;
   text: string;
   note?: string;
   actions: { label?: string; disabled?: boolean; run: () => void }[];
@@ -526,7 +600,7 @@ function Waiting({
   return (
     <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
       <div className="whitespace-pre-wrap break-words rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground opacity-60">
-        {text}
+        <Mine text={text} labels={labels} />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         {note}
@@ -623,6 +697,13 @@ export function ChatSession(view: ComponentProps) {
   const answering = current.some((e) => e.role !== "user" && e.text);
   const streamed = current.map((e) => e.text).join("\n").length;
   const stopped = model.stopped === true;
+  const pointed = (model.chosen ?? []) as WaitingElement[];
+  const letGo = (elements: readonly WaitingElement[]) => {
+    if (!elements.length) return;
+    Promise.resolve(
+      page?.run(LetGo.id, { view: surfaceId, keys: elements.map(({ key }) => key) }),
+    ).catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
+  };
   const unsent = (model.unsent ?? []) as Unsent[];
   // nobody would answer here (yet): why, and whether the settings change it
   const silent = model.silent as
@@ -758,9 +839,14 @@ export function ChatSession(view: ComponentProps) {
   };
   const send = () => {
     if (!text.trim()) return;
+    const message = withChosen(
+      text,
+      pointed.map(({ key: _, ...element }) => element),
+    );
+    letGo(pointed);
     if (busy || sending || queue.length)
-      setQueue((q) => [...q, { id: nextId.current++, text, mode }]);
-    else post({ text, mode });
+      setQueue((q) => [...q, { id: nextId.current++, text: message, mode }]);
+    else post({ text: message, mode });
     setText("");
     setCaret(0);
     setClosed(undefined);
@@ -918,6 +1004,7 @@ export function ChatSession(view: ComponentProps) {
           )}
           {unsent.map((m) => (
             <Waiting
+              labels={labels}
               key={m.id}
               text={m.text}
               note={labels.unsent}
@@ -941,6 +1028,7 @@ export function ChatSession(view: ComponentProps) {
               const drop = () => setLost((all) => all.filter((other) => other.id !== m.id));
               return (
                 <Waiting
+                  labels={labels}
                   key={m.id}
                   text={m.text}
                   note={labels.unsent}
@@ -965,6 +1053,7 @@ export function ChatSession(view: ComponentProps) {
           )}
           {queue.map((m) => (
             <Waiting
+              labels={labels}
               key={m.id}
               text={m.text}
               note={labels.queued}
@@ -1003,6 +1092,9 @@ export function ChatSession(view: ComponentProps) {
           labels={labels}
           run={page.run}
         />
+      )}
+      {pointed.length > 0 && (
+        <Chosen elements={pointed} labels={labels} letGo={(element) => letGo([element])} />
       )}
       <ModeSwitch mode={mode} labels={labels} choose={choose} />
       <div className="relative flex items-end gap-2">

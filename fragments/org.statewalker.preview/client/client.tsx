@@ -8,6 +8,7 @@
 // its new style sheets in place, and its console and errors show under it, each at its line of the
 // project's sources (`client/places.ts`).
 
+import { childUri } from "@statewalker/core.sdk";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
 import {
@@ -25,6 +26,12 @@ import {
   SelectValue,
   Toggle,
 } from "@statewalker/core.ui.view-shadcn";
+import {
+  type ChosenElement,
+  elementName,
+  OpenSession,
+  PointAt,
+} from "@statewalker/fragment.chat/api";
 import {
   APP_SERVICE_KEY,
   openSession,
@@ -51,6 +58,7 @@ import {
   PREVIEW_PANEL,
   PREVIEW_VIEW_PREFIX,
 } from "../src/api.js";
+import { type ToldElement, withDrawn } from "./choose.js";
 import {
   type FrameMessage,
   type FrameRequest,
@@ -105,6 +113,8 @@ interface Model {
   error?: string;
   /** An agent of the member's asks what the page shows (`ReadPage`). */
   asked?: Asked | null;
+  /** Whether a chat takes the elements chosen in the page. */
+  points?: boolean;
 }
 
 /** What `ReadPage` asks for: a project, and a page of it (none: the one shown). */
@@ -173,6 +183,26 @@ const readText = async (uri: string) => {
   return bytes && new TextDecoder().decode(bytes);
 };
 
+/** An element that the page told of, as the chat takes it: written in files of the project that this
+ * member reads, whatever the page says. */
+async function pointedAt(
+  { places, ...element }: ToldElement,
+  project: string,
+  path: string,
+): Promise<ChosenElement> {
+  const found = await Promise.all(
+    places.map(async ({ file, line }) => {
+      const parts = file.replace(/^\.\//, "").split("/");
+      if (parts.some((part) => !part || part === "." || part === "..") || file.includes(":"))
+        return [];
+      const uri = childUri(project, parts.join("/"));
+      const there = await read(uri).catch(() => undefined);
+      return there ? [{ uri, ...(line ? { line } : {}) }] : [];
+    }),
+  );
+  return { ...element, page: path.slice(0, 500), places: found.flat() };
+}
+
 interface Shown {
   project: string;
   output: string;
@@ -229,8 +259,8 @@ function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
     const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
     const live = {
       script: frameScript(location.origin),
-      module: (path: string, code: string) =>
-        withBreakpoints(code, readText, { ...at, path }, breakpoints()),
+      module: async (path: string, code: string) =>
+        withDrawn(await withBreakpoints(code, readText, { ...at, path }, breakpoints())),
     };
     const answer = async (r: Request) => {
       const { project, page: own, output, built } = at;
@@ -342,6 +372,17 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   /** What the page showed, for `ReadPage`: told once its console's places are known. */
   const [pageRead, setPageRead] = useState<Extract<FrameMessage, { kind: "page" }>>();
 
+  /** Whether elements of the page are being chosen, and what was last at or chosen. */
+  const [choosing, setChoosing] = useState(false);
+  const [lastOf, setLastOf] = useState<{
+    name: string;
+    /** The chat that has what was chosen. */
+    chat?: string;
+    /** It is in the chat; else the keys are at it. */
+    chosen?: boolean;
+    failed?: string;
+  }>();
+
   const opened = useRef<{ session: Session; only: string }>(undefined);
   const { project = "", output = "", session: name, only = "" } = m;
   const { file, fragment = "", version: used = "" } = m.page ?? {};
@@ -411,6 +452,44 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     if (!asked) setShown(({ n }) => ({ n: n + 1, path: at }));
   };
 
+  /** Starts or ends choosing; ended with something chosen, the chat comes to the front. */
+  const choose = useCallback(
+    (on: boolean, chat?: string) => {
+      setChoosing(on);
+      setLastOf(undefined);
+      ask({ do: "choose", on });
+      if (on) frame.current?.focus();
+      else if (chat) void Promise.resolve(page?.run(OpenSession.id, { id: chat })).catch(() => {});
+    },
+    [ask],
+  );
+  // each page that starts is told again
+  useEffect(() => {
+    if (choosing) ask({ do: "choose", on: true });
+  }, [starts, choosing, ask]);
+  const chat = lastOf?.chat;
+  /** Hears of the elements, from the page's script. */
+  const pointed = useRef<(message: FrameMessage) => void>(undefined);
+  pointed.current = (message) => {
+    if (!choosing) return;
+    if (message.kind === "unchoosing") choose(false, chat);
+    if (message.kind === "at")
+      setLastOf((was) => ({
+        name: elementName(message.element),
+        ...(was?.chat ? { chat: was.chat } : {}),
+      }));
+    if (message.kind !== "chosen") return;
+    const name = elementName(message.element);
+    void pointedAt(message.element, project, pathNow.current)
+      .then((element) => page?.run(PointAt.id, { elements: [element] }))
+      .then((given) =>
+        setLastOf({ name, chosen: true, chat: (given as { id: string } | undefined)?.id }),
+      )
+      .catch((e: unknown) =>
+        setLastOf((was) => ({ ...was, name, failed: String((e as Error)?.message ?? e) })),
+      );
+  };
+
   // what the page tells; heard from the moment its frame is there, or its start could be missed
   const count = useRef(0);
   useLayoutEffect(() => {
@@ -443,6 +522,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         answers.current = true;
         setPath(message.path);
       }
+      pointed.current?.(message);
       if (message.kind === "page" && answers.current) setPageRead(message);
       if (message.kind === "reached") {
         const at = /^(.+):(\d+)$/.exec(message.at);
@@ -678,6 +758,17 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         >
           <Icon name="smartphone" plain />
         </Toggle>
+        {m.points && session ? (
+          <Toggle
+            size="sm"
+            aria-label={t("view.choose", "Choose elements for the chat")}
+            title={t("view.choose", "Choose elements for the chat")}
+            pressed={choosing}
+            onPressedChange={(on) => choose(on, chat)}
+          >
+            <Icon name="mouse-pointer-click" plain />
+          </Toggle>
+        ) : null}
         {session && opensAlone(session.url(path)) ? (
           <Button size="icon-sm" variant="ghost" asChild>
             <a
@@ -734,6 +825,25 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
           ) : m.failed === "failed" ? null : (
             <span className="font-mono">{m.failed}</span>
           )}
+        </div>
+      ) : null}
+      {choosing ? (
+        <div className="flex flex-wrap items-center gap-2 border-b bg-primary/10 px-3 py-1.5 text-xs">
+          <span role="status" className={cn("flex-1", lastOf?.failed && "text-destructive")}>
+            {lastOf?.failed ??
+              (lastOf?.chosen
+                ? t("view.chosen", "In the chat: {name}").replace("{name}", lastOf.name)
+                : (lastOf?.name ??
+                  t(
+                    "view.choosing",
+                    "Click an element, or go to it with the arrow keys and press Enter. Escape ends.",
+                  )))}
+          </span>
+          {chat ? (
+            <Button size="sm" variant="outline" className="h-7" onClick={() => choose(false, chat)}>
+              {t("view.done", "Go to the chat")}
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {body}

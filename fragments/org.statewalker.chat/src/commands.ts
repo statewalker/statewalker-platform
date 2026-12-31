@@ -41,11 +41,14 @@ import {
   ID,
   KeepAnswer,
   LastChat,
+  LetGo,
   ListSessions,
+  MAX_CHOSEN,
   NameFiles,
   NewSession,
   OpenSession,
   PageChat,
+  PointAt,
   pageChatView,
   RenameSession,
   RestOn,
@@ -60,6 +63,7 @@ import {
   sessionsView,
   sessionView,
   UndoTurn,
+  type WaitingElement,
 } from "./api.js";
 import { ANSWERS, filesNamed, pageName, pageOfAnswer, titleOf } from "./keep.js";
 import { entriesOf, matching, type NamedFile } from "./mentions.js";
@@ -229,6 +233,27 @@ const openAbout = async (ctx: Ctx, uri: string) => {
   return { surfaceId };
 };
 
+/** Changes the elements that wait in the view `id`; one change after the other. */
+const waiting = new WeakMap<Workspace, Promise<unknown>>();
+const changeChosen = (
+  ctx: Ctx,
+  id: string,
+  change: (now: WaitingElement[]) => WaitingElement[],
+): Promise<WaitingElement[]> => {
+  const before = waiting.get(ctx.workspace) ?? Promise.resolve();
+  const done = before.then(async () => {
+    const views = ctx.get(Views);
+    const chosen = change(((await views.get(id))?.data.chosen ?? []) as WaitingElement[]);
+    await views.update(id, { chosen });
+    return chosen;
+  });
+  waiting.set(
+    ctx.workspace,
+    done.catch(() => {}),
+  );
+  return done;
+};
+
 export const commands = () => [
   command(
     NewSession,
@@ -272,6 +297,29 @@ export const commands = () => [
   command(SetMode, async (ctx, { id, mode }) => {
     await theirs(ctx, SetMode, id);
     return ctx.get(Chats).mode(whose(ctx), id, mode);
+  }),
+  command(PointAt, async (ctx, { elements }) => {
+    const user = whose(ctx);
+    const chats = ctx.get(Chats);
+    const open = new Set(await ctx.get(Views).list());
+    // opened last, it was not always changed last
+    const shown = (await chats.list(user)).find((s) => open.has(sessionView(user, s.id)));
+    const { id } = shown ?? (await chats.create(user, "", Date.now()));
+    const surfaceId = sessionView(user, id);
+    if (!shown) await openSession(ctx, id);
+    let full = false;
+    await changeChosen(ctx, surfaceId, (now) => {
+      full = now.length + elements.length > MAX_CHOSEN;
+      return full ? now : [...now, ...elements.map((e) => ({ ...e, key: crypto.randomUUID() }))];
+    });
+    return full ? fail(PointAt, "too-many-elements", {}) : { id, surfaceId };
+  }),
+  // a command, not an action of the view: those wait for the turn that runs
+  command(LetGo, async (ctx, { view, keys }) => {
+    const open = await ctx.get(Views).get(view);
+    if (open?.type !== SESSION_TYPE || open.params.user !== whose(ctx)) return { left: 0 };
+    const left = await changeChosen(ctx, view, (now) => now.filter((e) => !keys.includes(e.key)));
+    return { left: left.length };
   }),
   command(LastChat, async (ctx) => {
     const user = whose(ctx);

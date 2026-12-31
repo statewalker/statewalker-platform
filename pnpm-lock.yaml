@@ -4815,6 +4815,9 @@ importers:
       '@statewalker/fragment.build':
         specifier: workspace:^
         version: link:../org.statewalker.build
+      '@statewalker/fragment.chat':
+        specifier: workspace:^
+        version: link:../org.statewalker.chat
       '@statewalker/fragment.peershare':
         specifier: workspace:^
         version: link:../org.statewalker.peershare

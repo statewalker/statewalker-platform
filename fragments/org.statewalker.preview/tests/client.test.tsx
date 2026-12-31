@@ -5,6 +5,7 @@
 // a new version reloads the frame; a page with no session origins says so; its buttons run the
 // view's actions.
 
+import { OpenSession, PointAt } from "@statewalker/fragment.chat/api";
 import { setBreakpoints } from "@statewalker/system.files/breakpoints";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -586,4 +587,53 @@ test("a tab of its own is offered where it can show the page: on the application
   expect(opensAlone(of("p.example.com"), "example.com")).toBe(true);
   expect(opensAlone(of("p.sessions.net"), "kitchen.example.com")).toBe(false);
   expect(opensAlone("http://ps-a.localhost:8101/", "localhost")).toBe(false);
+});
+
+test("elements chosen in the page go to the chat, with the project's files they are written in", async () => {
+  const { tell, asked } = await previewed(
+    "choose",
+    { points: true },
+    { [`${WEB}/src/app.tsx`]: "<b/>" },
+  );
+  const command = vi.fn(async (id: string) => (id === PointAt.id ? { id: "s7" } : {}));
+  start({
+    content: {
+      read: async (uri: string) => (uri === `${WEB}/src/app.tsx` ? new Uint8Array(1) : undefined),
+    },
+    run: command,
+  } as never);
+  await tell({ kind: "start", path: "/list" });
+  const button = { tag: "button", name: "Add", html: "<button>", path: "#add" };
+  // nothing is taken before the person chooses, whatever the page tells
+  await tell({ kind: "chosen", element: { ...button, places: [] } });
+  expect(command).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Choose elements for the chat" }));
+  expect(asked).toHaveBeenLastCalledWith(
+    { [MESSAGE]: { do: "choose", on: true } },
+    expect.any(String),
+  );
+  expect(screen.getByRole("status").textContent).toContain("Escape ends");
+  await tell({ kind: "at", element: { ...button, places: [] } });
+  expect(screen.getByRole("status").textContent).toBe("button “Add”");
+  const places = [
+    { file: "src/app.tsx", line: 4 },
+    { file: "../secret.md", line: 1 },
+    { file: "https://cdn/react.js", line: 1 },
+    { file: "src/gone.tsx", line: 1 },
+  ];
+  await tell({ kind: "chosen", element: { ...button, places } });
+  expect(command).toHaveBeenLastCalledWith(PointAt.id, {
+    elements: [{ ...button, page: "/list", places: [{ uri: `${WEB}/src/app.tsx`, line: 4 }] }],
+  });
+  expect(screen.getByRole("status").textContent).toBe("In the chat: button “Add”");
+  // a page that loads again meanwhile is told to go on; Escape there ends it, in the chat
+  asked.mockClear();
+  await tell({ kind: "start", path: "/list" });
+  expect(asked).toHaveBeenLastCalledWith(
+    { [MESSAGE]: { do: "choose", on: true } },
+    expect.any(String),
+  );
+  await tell({ kind: "unchoosing" });
+  expect(command).toHaveBeenLastCalledWith(OpenSession.id, { id: "s7" });
+  expect(screen.queryByText("In the chat: button “Add”")).toBeNull();
 });

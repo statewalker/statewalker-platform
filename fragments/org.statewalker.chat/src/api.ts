@@ -141,6 +141,60 @@ export const SetMode = command("mode", {
   output: SessionSchema,
   errors: { "not-found": NotFound },
 });
+/** The most elements a message is sent with. */
+export const MAX_CHOSEN = 10;
+const ElementSchema = s.object({
+  tag: s.string({ maxLength: 61, description: "Its tag: button" }),
+  name: s.string({ maxLength: 200, description: "What it says, or what names it" }),
+  html: s.optional(s.string({ maxLength: 300, description: "Its opening tag" })),
+  page: s.optional(s.string({ maxLength: 500, description: "The page's address in its site" })),
+  path: s.optional(s.string({ maxLength: 500, description: "A selector that finds it there" })),
+  places: s.array(
+    s.object({
+      uri: s.string({ maxLength: 1000, description: "The file: resource://<project>/<path>" }),
+      line: s.optional(s.integer({ minimum: 1, description: "The line there, from 1" })),
+    }),
+    { maxItems: 4, description: "Where it is written, the nearest first; none when not known" },
+  ),
+});
+/** An element of a previewed page that the user points at. Its texts are the page's own. */
+export type ChosenElement = Infer<typeof ElementSchema>;
+/** An element's name as a person reads it: `button “Add”`. */
+export const elementName = ({ tag, name }: Pick<ChosenElement, "tag" | "name">): string =>
+  name ? `${tag} “${name.length > 40 ? `${name.slice(0, 39)}…` : name}”` : tag;
+/** One that waits in a session's view for the next message. */
+export interface WaitingElement extends ChosenElement {
+  key: string;
+}
+/** Puts elements of a previewed page in the caller's message box, to be sent with what they write:
+ * of the session they opened last, or of a new one when none is open. */
+export const PointAt = command("point-at", {
+  title: "Ask About These Elements",
+  access: "read",
+  input: {
+    elements: s.array(ElementSchema, { minItems: 1, maxItems: MAX_CHOSEN, description: "Them" }),
+  },
+  output: s.object({
+    id: s.string({ description: "The session's id" }),
+    surfaceId: s.string({ description: "Its view's surface" }),
+  }),
+  errors: {
+    "too-many-elements": s.object(
+      {},
+      { description: "The message has enough elements: send it, or remove some" },
+    ),
+  },
+});
+/** Takes elements out of the message box of a session's view: removed, or sent. */
+export const LetGo = command("let-go", {
+  title: "Remove Chosen Elements",
+  access: "read",
+  input: {
+    view: s.string({ description: "The session's view (its surface)" }),
+    keys: s.array(s.string(), { description: "Their keys there" }),
+  },
+  output: s.object({ left: s.integer({ minimum: 0, description: "How many stay" }) }),
+});
 /** The sessions, the last changed first. */
 export const ListSessions = command("list", {
   title: "Chats",
