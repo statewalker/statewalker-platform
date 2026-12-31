@@ -29,7 +29,7 @@ test("a view shown again from the menu comes to the front on the page that asked
   await show();
   await alice.until(() => focus(alice, own)?.id === "own-alice");
   const first = focus(alice, own);
-  expect(first).toMatchObject({ id: "own-alice", page: "p1" });
+  expect(first).toMatchObject({ id: "own-alice", page: "p1", ran: true });
   // counted from the clock: a page open since before the runtime restarted knows it for new
   expect(first.n).toBeGreaterThan(before);
   // open now: showing it again is a new request

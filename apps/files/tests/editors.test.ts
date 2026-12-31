@@ -52,6 +52,8 @@ test("Markdown opens in the editor the setting names; Open With offers the other
   const rich = await run(OpenResource, { uri: "resource://notes/a.md" });
   expect(rich.surfaceId).toBe(`editor:${NOTE}`);
   await tab.until(() => main(rich.surfaceId) === "RichTextEditor");
+  // with its data: a write of a text says which version it is made over
+  await tab.until(() => tab.model(rich.surfaceId)?.meta);
   // typed in the rich-text editor (a write of its draft), saved as Markdown
   expect(await tab.write(rich.surfaceId, "/text", "# A\n\nmore\n")).toEqual({ ok: true });
   expect(await tab.act(rich.surfaceId, "save")).toEqual({ ok: true });
