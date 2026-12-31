@@ -72,11 +72,21 @@ export function DialogView({
   /** The folder input the person was asked for and did not pick. */
   const [unpicked, setUnpicked] = useState<string>();
   const t = useT();
-  const choices: DialogChoice[] = dialog.choices ?? [
+  const given: DialogChoice[] = dialog.choices ?? [
     { id: "ok", label: t("dialog.ok", "OK"), variant: "primary" },
     { id: "cancel", label: t("dialog.cancel", "Cancel") },
   ];
+  // Cancel is the last one in every dialog
+  const choices = [...given].sort((a, b) => Number(a.id === "cancel") - Number(b.id === "cancel"));
   const primary = choices.find((c) => c.variant === "primary") ?? choices[0];
+  // What has the keys as the dialog opens: the main choice; the harmless one where the main one can't
+  // be undone; and none for one that interrupts: the person may be typing something else.
+  const harmful = choices.some((c) => c.variant === "destructive");
+  const first = dialog.interrupts
+    ? undefined
+    : harmful
+      ? choices.find((c) => c.id === "cancel")
+      : primary;
   // more than three choices do not fit a row of buttons: they are a list, Cancel stays below
   const listed = choices.length > 3 ? choices.filter((c) => c.id !== "cancel") : [];
   const choose = (c: DialogChoice) => {
@@ -92,7 +102,7 @@ export function DialogView({
   const button = (c: DialogChoice, className?: string) => (
     <Button
       key={c.id}
-      data-primary={c === primary || undefined}
+      data-first={c === first || undefined}
       className={className}
       variant={
         c.variant === "primary"
@@ -110,6 +120,7 @@ export function DialogView({
     <Dialog
       title={dialog.title}
       description={dialog.message}
+      quiet={dialog.interrupts === true}
       onEscape={() => answer("cancel", values)}
       footer={choices.filter((c) => !listed.includes(c)).map((c) => button(c))}
     >

@@ -1,7 +1,7 @@
 // The editor of last resort: any resource as text (CodeMirror, the client half's CodeEditor, in
 // the file's language), below every other editor. A view object
-// per resource (core.host): its text is a field every connection shares (a draft: the last writer
-// wins), Save (or a pause in typing) writes it through `FileContent`, and a write from anywhere reloads it.
+// per resource (core.host): its text is a field every connection shares (what several
+// people type at once is merged), Save (or a pause in typing) writes it through `FileContent`, and a write from anywhere reloads it.
 
 import {
   Access,
@@ -176,6 +176,7 @@ export const views = () => [
   viewType({
     type: TEXT_EDITOR,
     fields: ["text"],
+    texts: ["text"],
     data: ["uri", "title", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {

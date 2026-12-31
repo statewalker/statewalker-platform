@@ -13,7 +13,7 @@ import { GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   CountGreetings,
   Greet,
@@ -159,4 +159,9 @@ test("the Hello view's Greet later starts a job of its member's, greeting the na
   expect(tab.model(surfaceId).message).toBe("Greeting Grace in 10 seconds");
   const { jobs: listed } = await app.run(ListJobs);
   expect(listed).toMatchObject([{ title: "Greet Grace", starter: "alice" }]);
+  // it waits ten seconds by now: nothing of it is on its way when the file's tests are over
+  await vi.waitFor(
+    async () => expect((await app.run(ListJobs)).jobs[0]?.status).toBe("waiting"),
+    10_000,
+  );
 }, 60_000);

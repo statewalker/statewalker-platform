@@ -39,6 +39,7 @@ import { ID as REPORTS } from "@statewalker/fragment.reports/api";
 import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as SITES } from "@statewalker/fragment.sites/api";
+import { ID as SUMMARIES } from "@statewalker/fragment.summaries/api";
 import { ID as TODOS } from "@statewalker/fragment.todos/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
@@ -100,18 +101,19 @@ export const kitchenSinkApp: Application = {
     PREVIEW,
     SCRIPTS,
     DEPLOY,
-    DEVELOPER,
-    // agents: the harness, the chats, outside tools
+    // agents: the harness, the chats, outside tools, their work on projects
     AGENTS,
     ASSISTANT,
     CHAT,
     MCP_SERVERS,
+    DEVELOPER,
     // search, and what is made from documents
     SEARCH,
     COLLECTIONS,
     WIKI,
     SITES,
     REPORTS,
+    SUMMARIES,
     // notes, todos, processes, Matrix rooms
     NOTES,
     NOTES_EXPORT,
