@@ -76,7 +76,7 @@ export default defineFragment({
         const there = registry.has(Search.id);
         return {
           name: "search",
-          instructions: () => (there ? GUIDE : undefined),
+          instructions: there ? GUIDE : "",
           tools: there ? [...GUIDE_TOOLS] : [],
         };
       },
