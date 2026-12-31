@@ -423,6 +423,15 @@ export const FirstQuestions = command("first-questions", {
  * on by itself afterwards, a schedule say. The owner's own choice for that command wins. */
 export const ASK_FIRST = "agents.ask-first";
 
+/** The calls of `ASK_FIRST` commands that the policy let through (their person allowed them, or chose
+ * that they run unasked). A command that opens something to agents for such a call alone takes it
+ * here: an agent's call that came another way, the JSON API say, finds none. */
+export interface AllowedCallsApi {
+  /** Whether `user`'s agent may run `command` with `args` now; true once for each call allowed. */
+  take(command: string, args: unknown, user: string): boolean;
+}
+export const AllowedCalls = adapter<AllowedCallsApi>("allowed-calls");
+
 /** An agent plugin a fragment carries (A6): instructions every session gets (as a function, those
  * for the turns of `thread`, `RunTurn`'s: none for the others), the ids of the commands those tell it
  * to call (each a tool of its own, even where the agent finds the others: tools.ts), the skills it

@@ -6,7 +6,15 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { command, commandToken, defineFragment, withServer } from "@statewalker/core.sdk";
+import {
+  AgentGate,
+  command,
+  commandToken,
+  defineFragment,
+  withCaller,
+  withServer,
+} from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { type AgentRunHook, AgentRunHooks } from "@statewalker/fragment.assistant/api";
@@ -19,6 +27,7 @@ import { describe, expect, test } from "vitest";
 import {
   CHECKPOINTS,
   type Checkpoint,
+  Commit,
   GetStatus,
   ListCheckpoints,
   RestoreCheckpoint,
@@ -151,6 +160,38 @@ const runner = defineFragment({
   ],
 });
 
+// a commit as an agent's call: past the policy, `answer` its person's, then run as the agent
+interface Asked {
+  question: string;
+  error?: string;
+}
+const AsAgent = commandToken("org.example.asking/commit", {
+  title: "Commit as an agent",
+  input: s.json<{ args: object; answer: boolean }>({ type: "object" }),
+  output: s.json<Asked>({ type: "object" }),
+});
+const asking = defineFragment({
+  id: "org.example.asking",
+  contributes: [
+    command(AsAgent, async (scope, { args, answer }) => {
+      let question = "";
+      const caller = asAgent(scope.caller ?? "", "assistant");
+      const agent = withCaller(scope, caller, async ({ message }) => {
+        question = String(message);
+        return { accepted: answer, values: {} };
+      });
+      try {
+        const gate = scope.workspace.require(AgentGate);
+        await gate.pass(agent, { id: Commit.id, access: "write" }, args);
+        await agent.runtime.run(Commit, args as never);
+        return { question };
+      } catch (e) {
+        return { question, error: (e as Error).message };
+      }
+    }),
+  ],
+});
+
 describe("an agent run", () => {
   async function withAssistant(dir: string) {
     const t = await start([onDisk(dir)], [agents, assistant, runner as never]);
@@ -190,6 +231,33 @@ describe("an agent run", () => {
     expect(checkpoints).toEqual([]);
   });
 
+  test("an agent commits once its person allows it, who sees the message and the files", async () => {
+    const dir = project();
+    put(dir, "new/b.txt", "b\n");
+    put(dir, "c.txt", "c\n");
+    git(dir, "add", "c.txt");
+    const t = await start([onDisk(dir)], [agents, assistant, asking as never]);
+    const commits = () => git(dir, "log", "--format=%s").trim().split("\n");
+    const args = { project: "p", message: "By an agent", paths: ["new"] };
+    const call = (answer: boolean, given: object = args) =>
+      t.ok<Asked>(t.alice, AsAgent, { args: given, answer });
+    const denied = await call(false);
+    expect(denied.question).toContain("A commit in p\n\nBy an agent\n\nA c.txt\n? new/");
+    expect(denied.question).not.toContain("a.txt");
+    expect(denied.error).toMatch(/denied/);
+    expect(commits()).toEqual(["first"]);
+    expect((await call(true)).error).toBeUndefined();
+    expect(commits()).toEqual(["By an agent", "first"]);
+    expect(git(dir, "show", "--name-only", "--format=").trim()).toBe("c.txt\nnew/b.txt");
+    // allowed once, and for that call only
+    put(dir, "new/b.txt", "again\n");
+    expect((await t.run(t.agent, Commit, args)).status).toBe(404);
+    // never one that replaces another
+    const amended = await call(true, { ...args, amend: true });
+    expect(amended.error).toMatch(/^No resource/);
+    expect(commits()).toEqual(["By an agent", "first"]);
+  });
+
   test("an agent sees neither .git nor the checkpoints, and cannot reach them through tools", async () => {
     const dir = project();
     const { agent, run } = await withAssistant(dir);
@@ -197,12 +265,11 @@ describe("an agent run", () => {
     // at (statewalker/statewalker-platform#363)
     expect((await run(agent, ListCheckpoints, { project: "p" })).status).toBe(403);
     expect((await run(agent, TakeCheckpoint, { project: "p" })).status).toBe(403);
-    expect((await run(agent, GetStatus, { project: "p" })).status).toBe(404);
     const read = await run(agent, { id: "system.files/read" }, { uri: "resource://p/.git/HEAD" });
     expect(read.status).toBe(404);
   });
 
-  test("the owner still reads the status while their agent may not", async () => {
+  test("the owner still reads the status", async () => {
     const dir = project();
     const { alice, ok } = await withAssistant(dir);
     expect((await ok<Status>(alice, GetStatus, { project: "p" })).branch).toBe("main");
