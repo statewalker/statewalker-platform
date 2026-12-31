@@ -13,13 +13,22 @@ import { ENDED } from "./texts.js";
 
 const LEVEL = { complete: "success", errored: "error", cancelled: "warning" } as const;
 
+/** A job that went well in less time than this (ms), and waited for nothing, is not told: whoever
+ * started it still looks at it, and an edit's builds would fill the bell. */
+export const TOLD = { after: 5_000 };
+
 export function start(ctx: Ctx): (() => void) | undefined {
   const { workspace } = ctx;
   if (!workspace.registry.has(Jobs.id)) return undefined;
+  /** The running jobs that waited for a person or a time: their starter may be elsewhere. */
+  const waited = new Set<string>();
+  const brief = (job: JobEvent["job"]) =>
+    !waited.has(job.id) && (job.ended ?? Date.now()) - job.created < TOLD.after;
   const notify = async ({ job }: JobEvent) => {
     if (!job.starter || !workspace.registry.has(Workbench.id)) return;
     const level = LEVEL[job.status as keyof typeof LEVEL];
     if (!level) return;
+    if (job.status === "complete" && brief(job)) return;
     const key = `notify.${job.status}`;
     const message = await ctx.t(key, ENDED[key] ?? "{title}", {
       title: job.title,
@@ -41,7 +50,11 @@ export function start(ctx: Ctx): (() => void) | undefined {
   const off = ctx.get(Jobs).onChange((event) => {
     progress.heard(event);
     workspace.publish(JobsChanged, { job: event.job.id });
-    if (event.ended) notify(event).catch((e) => console.error(`${ID}: a starter was not told:`, e));
+    const { job } = event;
+    if (job.waitsOn || job.status === "waiting") waited.add(job.id);
+    if (!event.ended) return;
+    notify(event).catch((e) => console.error(`${ID}: a starter was not told:`, e));
+    waited.delete(job.id);
   });
   return () => {
     off();

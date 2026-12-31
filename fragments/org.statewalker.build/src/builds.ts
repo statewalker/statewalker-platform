@@ -1351,6 +1351,8 @@ export class Builds {
           ? t("notify.none", NOTICES["notify.none"], { builder })
           : t("notify.ok", NOTICES["notify.ok"], { builder });
         const failing = new Set<string>();
+        // a line for each project's builder: "failed", then in its place "works again"
+        const subject = `${ID}/${key}`;
         ws.require(Workbench).notify(
           "error",
           ({ user, sees }) => {
@@ -1368,6 +1370,7 @@ export class Builds {
           },
           {
             setting: `${ID}/notify`,
+            key: subject,
             actions: [
               { label: t("notify.problems", NOTICES["notify.problems"]), command: ShowProblems.id },
             ],
@@ -1382,7 +1385,7 @@ export class Builds {
             told.delete(user);
             return sees(project.uri) ? okText : undefined;
           },
-          { setting: `${ID}/notify` },
+          { setting: `${ID}/notify`, key: subject },
         );
       })
       .catch((e) => console.error(`${ID}: a notification failed:`, e));
