@@ -317,6 +317,7 @@ function RichText({
       follow: card.follow,
       rest: card.rest,
       reading,
+      fixed: context.reading === true,
       run: (command: string, args?: unknown) => context.run(command, args),
       front: () => frontMatter(front.current),
       paged,

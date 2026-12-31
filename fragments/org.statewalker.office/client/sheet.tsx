@@ -120,7 +120,9 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
           onKeyDownCapture={(e) => {
             // the engine keeps Tab for its cells: Escape is the way out of them
             // (a menu of its own has its own Escape)
-            const menu = e.currentTarget.querySelector("[role=menu], [role=dialog], [role=listbox]");
+            const menu = e.currentTarget.querySelector(
+              "[role=menu], [role=dialog], [role=listbox]",
+            );
             if (e.key !== "Escape" || menu || !after.current) return;
             e.preventDefault();
             e.stopPropagation();

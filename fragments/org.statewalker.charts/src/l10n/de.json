@@ -30,6 +30,7 @@
   "make.kind": "Art",
   "make.line": "Linie",
   "make.none": "Keine",
+  "make.hint": "„Zeichnen“ zeigt Ihre Auswahl im Diagramm.",
   "make.put": "In eine Seite einfügen…",
   "make.title": "Diagramm von {name}",
   "make.x": "Entlang des Diagramms",

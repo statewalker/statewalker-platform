@@ -629,12 +629,12 @@ export function MenuBar({
 export const pageNotices = new Notices(() => `statewalker.notices:${RUNTIME}`);
 
 /** Over a file open in an editor, for a member who only reads (`text`: what an editor's view holds;
- * a viewer has none). */
+ * a viewer has none, but one that also edits says so, `editable`). */
 export function OnlyReadNote({ client, surfaceId }: { client: ClientStub; surfaceId: string }) {
   const t = useT();
   const level = useLevel(client);
   const model = useModel(client, surfaceId);
-  if (level !== "read" || typeof model.text !== "string") return null;
+  if (level !== "read" || (typeof model.text !== "string" && model.editable !== true)) return null;
   return (
     <p role="note" className="mb-2 rounded-md border px-3 py-1.5 text-muted-foreground text-xs">
       {t("reading.file", "You can read this file. To change it, ask the owner to let you edit.")}
