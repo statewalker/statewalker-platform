@@ -10,7 +10,7 @@ each ships inside its fragment's package.
 
 | Layer, top first | Modules | What it holds |
 | --- | --- | --- |
-| Applications | `apps/`: files, notes, chat, research, assistant, sandbox, peershare, processes, file-sync, code-studio, template | each a catalog of fragments, its hosts, a page and tests |
+| Applications | `apps/`: files, notes, chat, research, assistant, sandbox, peershare, processes, file-sync, code-studio, kitchen-sink, template | each a catalog of fragments, its hosts, a page and tests |
 | Features | `system.files`, `system.explorer`, `system.s3`, `system.peers`, `org.statewalker.*` | the fragments applications are made of |
 | Core fragments | `system.workbench`, `system.l10n`, `system.help` | in every application with a page |
 | Page | `core.shell.browser` (`./connection` and `./vault` without React), `core.ui.view-shadcn` | the React workbench and its components |
@@ -342,6 +342,18 @@ one, and reports made from it, as a configuration of fragments with its hosts, i
 `system.explorer`, `system.l10n`, `system.workbench`, `system.help` (with their sidecars), `system.agents`,
 `system.jobs`, `org.statewalker.collections`, `.reports`, `.chat`, `.assistant`, `.search`, `.build`,
 `.markdown`, `.office`, `.image`, `.pdf`, `.ocr`, `.charts`.
+**Used by.** Nobody: an application.
+
+### apps/kitchen-sink
+
+**Meaning.** Every fragment of the platform but the examples in one application, with sample files of
+every kind, to see and test how they work together.
+
+**Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx` (writes the samples into a new workspace),
+`scripts/build.ts`, `scripts/run.ts` (`cellb`, `browser`, `workerd`: its scenario), `scripts/server.ts`
+and `server/` (its installation on a server, in a container).
+**Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`, `devkit.app.node`, and every
+fragment but `org.statewalker.hello`, `.tally`, `.planner` and `.sandbox`.
 **Used by.** Nobody: an application.
 
 ### apps/files

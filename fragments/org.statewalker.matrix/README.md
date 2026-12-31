@@ -132,5 +132,5 @@ the fragment's `homeserver` setting to empty, so the client uses its own origin,
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`core.shell.browser`](../../packages/core.shell.browser), [`system.l10n`](../system.l10n).
-- Used by: nothing.
+- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

@@ -86,5 +86,5 @@ An application includes it by listing `org.statewalker.todos` in its `Applicatio
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.l10n`](../system.l10n).
-- Used by: [`apps/assistant`](../../apps/assistant).
+- Used by: [`apps/assistant`](../../apps/assistant), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

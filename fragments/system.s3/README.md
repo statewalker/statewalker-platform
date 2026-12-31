@@ -85,5 +85,5 @@ Mounting a bucket runs in `apps/files/tests/user-mounts.test.ts`. All on Node: `
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/files`](../../apps/files).
+- Used by: [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

@@ -163,7 +163,7 @@ The explorer's views, ownership, levels and languages on the processes applicati
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/processes`](../../apps/processes).
+- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/processes`](../../apps/processes).
 <!-- layer:end -->
 
 ## Conformance on the hosts

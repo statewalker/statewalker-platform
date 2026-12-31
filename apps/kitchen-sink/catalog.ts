@@ -1,0 +1,359 @@
+// What the kitchen sink's hosts can run: the application, every fragment it names, with their
+// languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
+import { newCatalog, withServer } from "@statewalker/core.sdk";
+import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import buildRuntime from "@statewalker/fragment.build";
+import buildTexts from "@statewalker/fragment.build/l10n";
+import buildPackage from "@statewalker/fragment.build/package.json" with { type: "json" };
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import buildAstroRuntime from "@statewalker/fragment.build-astro";
+import buildAstroTexts from "@statewalker/fragment.build-astro/l10n";
+import buildAstroPackage from "@statewalker/fragment.build-astro/package.json" with {
+  type: "json",
+};
+import { server as buildAstroServer } from "@statewalker/fragment.build-astro/server";
+import buildBundleRuntime from "@statewalker/fragment.build-bundle";
+import buildBundleTexts from "@statewalker/fragment.build-bundle/l10n";
+import buildBundlePackage from "@statewalker/fragment.build-bundle/package.json" with {
+  type: "json",
+};
+import { server as buildBundleServer } from "@statewalker/fragment.build-bundle/server";
+import buildFragmentRuntime from "@statewalker/fragment.build-fragment";
+import buildFragmentTexts from "@statewalker/fragment.build-fragment/l10n";
+import buildFragmentPackage from "@statewalker/fragment.build-fragment/package.json" with {
+  type: "json",
+};
+import { server as buildFragmentServer } from "@statewalker/fragment.build-fragment/server";
+import buildModulesRuntime from "@statewalker/fragment.build-modules";
+import buildModulesTexts from "@statewalker/fragment.build-modules/l10n";
+import buildModulesPackage from "@statewalker/fragment.build-modules/package.json" with {
+  type: "json",
+};
+import { server as buildModulesServer } from "@statewalker/fragment.build-modules/server";
+import buildNotebooksRuntime from "@statewalker/fragment.build-notebooks";
+import buildNotebooksTexts from "@statewalker/fragment.build-notebooks/l10n";
+import buildNotebooksPackage from "@statewalker/fragment.build-notebooks/package.json" with {
+  type: "json",
+};
+import { server as buildNotebooksServer } from "@statewalker/fragment.build-notebooks/server";
+import buildTestsRuntime from "@statewalker/fragment.build-tests";
+import buildTestsTexts from "@statewalker/fragment.build-tests/l10n";
+import buildTestsPackage from "@statewalker/fragment.build-tests/package.json" with {
+  type: "json",
+};
+import { server as buildTestsServer } from "@statewalker/fragment.build-tests/server";
+import charts from "@statewalker/fragment.charts";
+import chartsTexts from "@statewalker/fragment.charts/l10n";
+import chatRuntime from "@statewalker/fragment.chat";
+import chatTexts from "@statewalker/fragment.chat/l10n";
+import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
+import { server as chatServer } from "@statewalker/fragment.chat/server";
+import collections from "@statewalker/fragment.collections";
+import collectionsTexts from "@statewalker/fragment.collections/l10n";
+import compare from "@statewalker/fragment.compare";
+import compareTexts from "@statewalker/fragment.compare/l10n";
+import deployRuntime from "@statewalker/fragment.deploy";
+import deployTexts from "@statewalker/fragment.deploy/l10n";
+import deployPackage from "@statewalker/fragment.deploy/package.json" with { type: "json" };
+import { server as deployServer } from "@statewalker/fragment.deploy/server";
+import docVersionsRuntime from "@statewalker/fragment.doc-versions";
+import docVersionsTexts from "@statewalker/fragment.doc-versions/l10n";
+import docVersionsPackage from "@statewalker/fragment.doc-versions/package.json" with {
+  type: "json",
+};
+import { server as docVersionsServer } from "@statewalker/fragment.doc-versions/server";
+import fileSyncRuntime from "@statewalker/fragment.file-sync";
+import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
+import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
+import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
+import folderSyncRuntime from "@statewalker/fragment.folder-sync";
+import folderSyncTexts from "@statewalker/fragment.folder-sync/l10n";
+import folderSyncPackage from "@statewalker/fragment.folder-sync/package.json" with {
+  type: "json",
+};
+import { server as folderSyncServer } from "@statewalker/fragment.folder-sync/server";
+import fsmProcessRuntime from "@statewalker/fragment.fsm-process";
+import fsmProcessTexts from "@statewalker/fragment.fsm-process/l10n";
+import fsmProcessPackage from "@statewalker/fragment.fsm-process/package.json" with {
+  type: "json",
+};
+import { server as fsmProcessServer } from "@statewalker/fragment.fsm-process/server";
+import gitRuntime from "@statewalker/fragment.git";
+import gitTexts from "@statewalker/fragment.git/l10n";
+import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
+import { server as gitServer } from "@statewalker/fragment.git/server";
+import image from "@statewalker/fragment.image";
+import imageTexts from "@statewalker/fragment.image/l10n";
+import javascript from "@statewalker/fragment.javascript";
+import markdownRuntime from "@statewalker/fragment.markdown";
+import markdownTexts from "@statewalker/fragment.markdown/l10n";
+import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
+import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import matrix from "@statewalker/fragment.matrix";
+import matrixTexts from "@statewalker/fragment.matrix/l10n";
+import mcpServersRuntime from "@statewalker/fragment.mcp-servers";
+import mcpServersTexts from "@statewalker/fragment.mcp-servers/l10n";
+import mcpServersPackage from "@statewalker/fragment.mcp-servers/package.json" with {
+  type: "json",
+};
+import { server as mcpServersServer } from "@statewalker/fragment.mcp-servers/server";
+import notesRuntime from "@statewalker/fragment.notes";
+import notesTexts from "@statewalker/fragment.notes/l10n";
+import notesPackage from "@statewalker/fragment.notes/package.json" with { type: "json" };
+import { server as notesServer } from "@statewalker/fragment.notes/server";
+import notesExportRuntime from "@statewalker/fragment.notes-export";
+import notesExportTexts from "@statewalker/fragment.notes-export/l10n";
+import notesExportPackage from "@statewalker/fragment.notes-export/package.json" with {
+  type: "json",
+};
+import { server as notesExportServer } from "@statewalker/fragment.notes-export/server";
+import ocrRuntime from "@statewalker/fragment.ocr";
+import ocrTexts from "@statewalker/fragment.ocr/l10n";
+import ocrPackage from "@statewalker/fragment.ocr/package.json" with { type: "json" };
+import { server as ocrServer } from "@statewalker/fragment.ocr/server";
+import office from "@statewalker/fragment.office";
+import officeTexts from "@statewalker/fragment.office/l10n";
+import pdfRuntime from "@statewalker/fragment.pdf";
+import pdfTexts from "@statewalker/fragment.pdf/l10n";
+import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
+import { server as pdfServer } from "@statewalker/fragment.pdf/server";
+import peershareRuntime from "@statewalker/fragment.peershare";
+import peershareTexts from "@statewalker/fragment.peershare/l10n";
+import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
+import { server as peershareServer } from "@statewalker/fragment.peershare/server";
+import portableText from "@statewalker/fragment.portable-text";
+import preview from "@statewalker/fragment.preview";
+import previewTexts from "@statewalker/fragment.preview/l10n";
+import reportsRuntime from "@statewalker/fragment.reports";
+import reportsTexts from "@statewalker/fragment.reports/l10n";
+import reportsPackage from "@statewalker/fragment.reports/package.json" with { type: "json" };
+import { server as reportsServer } from "@statewalker/fragment.reports/server";
+import scriptsRuntime from "@statewalker/fragment.scripts";
+import scriptsTexts from "@statewalker/fragment.scripts/l10n";
+import scriptsPackage from "@statewalker/fragment.scripts/package.json" with { type: "json" };
+import { server as scriptsServer } from "@statewalker/fragment.scripts/server";
+import searchRuntime from "@statewalker/fragment.search";
+import searchTexts from "@statewalker/fragment.search/l10n";
+import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
+import { server as searchServer } from "@statewalker/fragment.search/server";
+import sitesRuntime from "@statewalker/fragment.sites";
+import sitesTexts from "@statewalker/fragment.sites/l10n";
+import sitesPackage from "@statewalker/fragment.sites/package.json" with { type: "json" };
+import { server as sitesServer } from "@statewalker/fragment.sites/server";
+import todosRuntime from "@statewalker/fragment.todos";
+import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
+import { server as todosServer } from "@statewalker/fragment.todos/server";
+import typescriptRuntime from "@statewalker/fragment.typescript";
+import typescriptTexts from "@statewalker/fragment.typescript/l10n";
+import typescriptPackage from "@statewalker/fragment.typescript/package.json" with { type: "json" };
+import { server as typescriptServer } from "@statewalker/fragment.typescript/server";
+import webPages from "@statewalker/fragment.web-pages";
+import webPagesTexts from "@statewalker/fragment.web-pages/l10n";
+import wikiRuntime from "@statewalker/fragment.wiki";
+import wikiTexts from "@statewalker/fragment.wiki/l10n";
+import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
+import { server as wikiServer } from "@statewalker/fragment.wiki/server";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsTexts from "@statewalker/system.agents/l10n";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
+import explorer from "@statewalker/system.explorer";
+import explorerTexts from "@statewalker/system.explorer/l10n";
+import filesRuntime from "@statewalker/system.files";
+import filesTexts from "@statewalker/system.files/l10n";
+import filesPackage from "@statewalker/system.files/package.json" with { type: "json" };
+import { server as filesServer } from "@statewalker/system.files/server";
+import fragmentsRuntime from "@statewalker/system.fragments";
+import fragmentsTexts from "@statewalker/system.fragments/l10n";
+import fragmentsPackage from "@statewalker/system.fragments/package.json" with { type: "json" };
+import { server as fragmentsServer } from "@statewalker/system.fragments/server";
+import helpRuntime from "@statewalker/system.help";
+import helpTexts from "@statewalker/system.help/l10n";
+import helpPackage from "@statewalker/system.help/package.json" with { type: "json" };
+import { server as helpServer } from "@statewalker/system.help/server";
+import jobs from "@statewalker/system.jobs";
+import jobsTexts from "@statewalker/system.jobs/l10n";
+import l10n from "@statewalker/system.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
+import members from "@statewalker/system.members";
+import membersTexts from "@statewalker/system.members/l10n";
+import peersRuntime from "@statewalker/system.peers";
+import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
+import { server as peersServer } from "@statewalker/system.peers/server";
+import s3 from "@statewalker/system.s3";
+import s3Texts from "@statewalker/system.s3/l10n";
+import workbench from "@statewalker/system.workbench";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
+import { kitchenSinkApp } from "./application.ts";
+
+// the fragments built in halves: each runtime half, its server part, its package's version
+const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
+const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
+const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
+const fragments = withServer(fragmentsRuntime, fragmentsServer, {
+  version: fragmentsPackage.version,
+});
+const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
+const typescript = withServer(typescriptRuntime, typescriptServer, {
+  version: typescriptPackage.version,
+});
+const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const ocr = withServer(ocrRuntime, ocrServer, { version: ocrPackage.version });
+const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
+const docVersions = withServer(docVersionsRuntime, docVersionsServer, {
+  version: docVersionsPackage.version,
+});
+const folderSync = withServer(folderSyncRuntime, folderSyncServer, {
+  version: folderSyncPackage.version,
+});
+const peershare = withServer(peershareRuntime, peershareServer, {
+  version: peersharePackage.version,
+});
+const fileSync = withServer(fileSyncRuntime, fileSyncServer, { version: fileSyncPackage.version });
+const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const buildBundle = withServer(buildBundleRuntime, buildBundleServer, {
+  version: buildBundlePackage.version,
+});
+const buildModules = withServer(buildModulesRuntime, buildModulesServer, {
+  version: buildModulesPackage.version,
+});
+const buildNotebooks = withServer(buildNotebooksRuntime, buildNotebooksServer, {
+  version: buildNotebooksPackage.version,
+});
+const buildAstro = withServer(buildAstroRuntime, buildAstroServer, {
+  version: buildAstroPackage.version,
+});
+const buildFragment = withServer(buildFragmentRuntime, buildFragmentServer, {
+  version: buildFragmentPackage.version,
+});
+const buildTests = withServer(buildTestsRuntime, buildTestsServer, {
+  version: buildTestsPackage.version,
+});
+const deploy = withServer(deployRuntime, deployServer, { version: deployPackage.version });
+const scripts = withServer(scriptsRuntime, scriptsServer, { version: scriptsPackage.version });
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
+const assistant = withServer(assistantRuntime, assistantServer, {
+  version: assistantPackage.version,
+});
+const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
+const mcpServers = withServer(mcpServersRuntime, mcpServersServer, {
+  version: mcpServersPackage.version,
+});
+const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
+const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
+const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
+const reports = withServer(reportsRuntime, reportsServer, { version: reportsPackage.version });
+const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
+const notesExport = withServer(notesExportRuntime, notesExportServer, {
+  version: notesExportPackage.version,
+});
+const todos = withServer(todosRuntime, todosServer, { version: todosPackage.version });
+const fsmProcess = withServer(fsmProcessRuntime, fsmProcessServer, {
+  version: fsmProcessPackage.version,
+});
+
+export const catalog = newCatalog(
+  [kitchenSinkApp],
+  [
+    files,
+    l10n,
+    workbench,
+    help,
+    members,
+    jobs,
+    explorer,
+    s3,
+    peers,
+    fragments,
+    markdown,
+    portableText,
+    typescript,
+    javascript,
+    image,
+    office,
+    pdf,
+    ocr,
+    charts,
+    webPages,
+    git,
+    compare,
+    docVersions,
+    folderSync,
+    peershare,
+    fileSync,
+    build,
+    buildBundle,
+    buildModules,
+    buildNotebooks,
+    buildAstro,
+    buildFragment,
+    buildTests,
+    preview,
+    scripts,
+    deploy,
+    agents,
+    assistant,
+    chat,
+    mcpServers,
+    search,
+    collections,
+    wiki,
+    sites,
+    reports,
+    notes,
+    notesExport,
+    todos,
+    fsmProcess,
+    matrix,
+    filesTexts,
+    l10nTexts,
+    workbenchTexts,
+    helpTexts,
+    membersTexts,
+    jobsTexts,
+    explorerTexts,
+    s3Texts,
+    fragmentsTexts,
+    markdownTexts,
+    typescriptTexts,
+    imageTexts,
+    officeTexts,
+    pdfTexts,
+    ocrTexts,
+    chartsTexts,
+    webPagesTexts,
+    gitTexts,
+    compareTexts,
+    docVersionsTexts,
+    folderSyncTexts,
+    peershareTexts,
+    fileSyncTexts,
+    buildTexts,
+    buildBundleTexts,
+    buildModulesTexts,
+    buildNotebooksTexts,
+    buildAstroTexts,
+    buildFragmentTexts,
+    buildTestsTexts,
+    previewTexts,
+    scriptsTexts,
+    deployTexts,
+    agentsTexts,
+    chatTexts,
+    mcpServersTexts,
+    searchTexts,
+    collectionsTexts,
+    wikiTexts,
+    sitesTexts,
+    reportsTexts,
+    notesTexts,
+    notesExportTexts,
+    fsmProcessTexts,
+    matrixTexts,
+  ],
+);
+
+// the host release's catalog (scripts/build.ts `runtimeRelease`)
+export default catalog;

@@ -97,5 +97,5 @@ An application includes it by listing `org.statewalker.build-astro` in `Applicat
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`system.files`](../system.files).
-- Used by: nothing.
+- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->
