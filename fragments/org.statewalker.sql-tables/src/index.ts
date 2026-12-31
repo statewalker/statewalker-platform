@@ -38,15 +38,21 @@ export default defineFragment({
   requires: [L10n, Views],
   contributes: [
     adapter(SqlEngine, forward("open", "put", "forget", "tables", "query", "save", "stop")),
-    command(QuerySql, (ctx, { files, sql, ranges, rows = 100, seconds = SECONDS }) =>
+    command(QuerySql, (ctx, { files, sql, params, ranges, rows = 100, seconds = SECONDS }) =>
       refusing(QuerySql, async () => {
         const asked = await questionOf(ctx, files, sql);
         return onEngine(ctx, asked.sources, ranges, seconds, (engine, key, owner) =>
-          engine.query(key, owner, asked.sql, {
-            rows: Math.min(rows, COMMAND_ROWS),
-            size: MAX_ANSWER,
-            time: seconds * 1000,
-          }),
+          engine.query(
+            key,
+            owner,
+            asked.sql,
+            {
+              rows: Math.min(rows, COMMAND_ROWS),
+              size: MAX_ANSWER,
+              time: seconds * 1000,
+            },
+            params,
+          ),
         );
       }),
     ),

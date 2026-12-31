@@ -54,6 +54,8 @@ export function parsed(text: string): Entries | string {
   return all;
 }
 
+export { Refused };
+
 /** A file whose tables are asked. */
 export interface Source {
   uri: string;

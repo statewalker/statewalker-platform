@@ -36,8 +36,9 @@ import type { Source } from "../src/sources.js";
 import { TEXTS, type TextKey } from "../src/texts.js";
 import { AnswerChart, KINDS } from "./chart.js";
 import { completes } from "./completion.js";
-import { EngineProblem, type GivenFile, type Opened, PageEngine } from "./engine.js";
-import { readFile, run as runCommand, statFile, writeFile } from "./page.js";
+import { EngineProblem, type Opened } from "./engine.js";
+import { OpenFiles } from "./files.js";
+import { readFile, run as runCommand, writeFile } from "./page.js";
 import { Rows } from "./rows.js";
 import { SaveAs, type Saved } from "./save.js";
 import type { Say } from "./say.js";
@@ -107,7 +108,7 @@ export default function SqlPanel(props: ComponentProps) {
   const [reading, setReading] = useState(true);
   const [answer, setAnswer] = useState<SqlAnswer>();
   const [problem, setProblem] = useState("");
-  const engine = useRef<PageEngine | undefined>(undefined);
+  const [files] = useState(() => new OpenFiles());
   const editor = useRef<CodeEditor | undefined>(undefined);
   const parent = useRef<HTMLDivElement>(null);
   const [completing] = useState(() => new Compartment());
@@ -119,25 +120,28 @@ export default function SqlPanel(props: ComponentProps) {
   const mayChange =
     useAllowed(client, [{ access: ChangeDatabase.access ?? ("write" as const) }]).length > 0;
 
-  const run = useCallback(async (asked?: string) => {
-    const now = (asked ?? text.current).trim().replace(/[\s;]+$/, "");
-    if (!engine.current || !now) return;
-    // the answer of a query asked before is not shown any more
-    const turn = ++turns.current;
-    setRunning(true);
-    setProblem("");
-    const at = engine.current;
-    try {
-      const got = await at.query(now, MAX_ROWS);
-      if (engine.current === at && turn === turns.current) setAnswer(got);
-    } catch (e) {
-      if (engine.current !== at || turn !== turns.current) return;
-      setAnswer(undefined);
-      setProblem(told(e as EngineProblem, sayRef.current));
-    } finally {
-      if (engine.current === at && turn === turns.current) setRunning(false);
-    }
-  }, []);
+  const run = useCallback(
+    async (asked?: string) => {
+      const now = (asked ?? text.current).trim().replace(/[\s;]+$/, "");
+      const at = files.engine;
+      if (!at || !now) return;
+      // the answer of a query asked before is not shown any more
+      const turn = ++turns.current;
+      setRunning(true);
+      setProblem("");
+      try {
+        const got = await at.query(now, MAX_ROWS);
+        if (files.engine === at && turn === turns.current) setAnswer(got);
+      } catch (e) {
+        if (files.engine !== at || turn !== turns.current) return;
+        setAnswer(undefined);
+        setProblem(told(e as EngineProblem, sayRef.current));
+      } finally {
+        if (files.engine === at && turn === turns.current) setRunning(false);
+      }
+    },
+    [files],
+  );
   const runRef = useRef(run);
   runRef.current = run;
 
@@ -242,7 +246,6 @@ export default function SqlPanel(props: ComponentProps) {
 
   // the tables, read again when a file changes, one comes or goes, or a range is corrected
   const loading = useRef(0);
-  const read = useRef({ of: "", files: new Map<string, Uint8Array>() });
   const wanted = JSON.stringify([sources, database ? {} : ranges]);
   // `rev` says that a file changed
   useEffect(() => {
@@ -253,47 +256,16 @@ export default function SqlPanel(props: ComponentProps) {
       if (wrong) throw new Error(wrong);
       const [its, cells] = JSON.parse(wanted) as [Source[], Record<string, string>];
       if (query) await takeText(query);
-      const stats = await Promise.all(its.map((s) => statFile(s.uri)));
       if (!live()) return;
-      if (!its.length) throw new Error(sayRef.current("view.nofiles"));
-      if (stats.reduce((sum, s) => sum + (s?.size ?? 0), 0) > PAGE_BYTES)
-        throw new Error(sayRef.current("view.large", { megabytes: PAGE_BYTES / 1e6 }));
-      const of = JSON.stringify([its, cells, stats.map((s) => s?.stamp), tries]);
-      // the tables that are open are these; one that was to replace them is not needed any more
-      if (engine.current && read.current.of === of) return setReading(false);
-      setReading(true);
-      const keys = its.map((s, i) => `${stats[i]?.stamp} ${s.uri}`);
-      const files = await Promise.all(
-        its.map(async ({ uri: at, name, tables }, i): Promise<GivenFile> => {
-          const key = keys[i] as string;
-          const bytes =
-            stats[i] &&
-            (read.current.files.get(key) ?? (await readFile(at).catch(() => undefined)));
-          if (!bytes && !tables && its.length === 1) throw new Error(sayRef.current("view.unread"));
-          return {
-            id: at,
-            name,
-            ranges: cells,
-            ...(tables && { tables }),
-            ...(bytes && { bytes }),
-          };
-        }),
-      );
-      if (!live()) return;
-      engine.current?.close();
-      const next = new PageEngine();
-      engine.current = next;
-      // none are open until they are read, whatever happens meanwhile
-      read.current.of = "";
-      setRunning(false);
-      const got = await next.open(files);
-      if (!live()) return next.close();
-      read.current = {
-        of,
-        files: new Map(
-          files.flatMap(({ bytes }, i) => (bytes ? [[keys[i] as string, bytes]] : [])),
-        ),
-      };
+      const got = await files.read(its, {
+        cells,
+        tries,
+        reads: () => setReading(true),
+        replaced: () => setRunning(false),
+      });
+      if (!got || !live()) return;
+      // the tables that are open are these
+      if (got === "same") return setReading(false);
       setFailed("");
       setOpened(got);
       setReading(false);
@@ -302,25 +274,19 @@ export default function SqlPanel(props: ComponentProps) {
       await runRef.current();
     })().catch((e: Error) => {
       if (!live()) return;
-      engine.current?.close();
-      engine.current = undefined;
+      files.close();
       setReading(false);
       setOpened(undefined);
       setAnswer(undefined);
-      setFailed(
-        e instanceof EngineProblem && e.code === "engine"
-          ? sayRef.current("view.noengine", { reason: e.message })
-          : e.message,
-      );
+      setFailed(e instanceof EngineProblem ? unopened(e, sayRef.current) : e.message);
     });
-  }, [uri, rev, wanted, wrong, query, tries, write, takeText]);
+  }, [uri, rev, wanted, wrong, query, tries, files, write, takeText]);
   useEffect(
     () => () => {
       loading.current++;
-      engine.current?.close();
-      engine.current = undefined;
+      files.close();
     },
-    [],
+    [files],
   );
 
   useEffect(() => {
@@ -343,9 +309,9 @@ export default function SqlPanel(props: ComponentProps) {
     );
   const asBytes = async (as: Saved): Promise<Uint8Array> => {
     if (as === "sql") return new TextEncoder().encode(text.current);
-    if (!engine.current) throw new Error(say("view.unread"));
+    if (!files.engine) throw new Error(say("view.unread"));
     try {
-      return await engine.current.save(text.current.trim().replace(/[\s;]+$/, ""), as);
+      return await files.engine.save(text.current.trim().replace(/[\s;]+$/, ""), as);
     } catch (e) {
       throw new Error(told(e as EngineProblem, say));
     }
@@ -459,7 +425,7 @@ export default function SqlPanel(props: ComponentProps) {
           <div ref={parent} className="h-2/5 max-h-72 min-h-24 shrink-0 overflow-hidden" />
           <div className="flex items-center gap-2 border-y px-2 py-1 text-xs">
             {running ? (
-              <Button size="xs" variant="outline" onClick={() => void engine.current?.stop()}>
+              <Button size="xs" variant="outline" onClick={() => void files.engine?.stop()}>
                 <Icon name="square" plain />
                 {say("query.stop")}
               </Button>
@@ -570,3 +536,10 @@ export default function SqlPanel(props: ComponentProps) {
 /** What a query is ended with, in the member's words where they are ours. */
 const told = ({ code, message }: EngineProblem, say: Say) =>
   code === "stopped" ? say("query.stopped") : code === "memory" ? say("query.memory") : message;
+/** Why the files are not open. */
+function unopened({ code, message }: EngineProblem, say: Say): string {
+  if (code === "no-files") return say("view.nofiles");
+  if (code === "too-large") return say("view.large", { megabytes: PAGE_BYTES / 1e6 });
+  if (code === "unread") return say("view.unread");
+  return code === "engine" ? say("view.noengine", { reason: message }) : message;
+}

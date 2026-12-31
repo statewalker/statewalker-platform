@@ -2,7 +2,7 @@
 // beside the page's other files, and loaded when the first file is opened.
 
 import type { SqlAnswer, TableInfo } from "../src/api.js";
-import type { Format, TableFile } from "../src/engine/database.js";
+import type { Format, Params, TableFile } from "../src/engine/database.js";
 import type { Asked, Told } from "../src/engine/page-worker.js";
 
 /** The engine's files, as the page's build names them. */
@@ -56,9 +56,11 @@ export class PageEngine {
     return this.#ask({ open: { files: [...files], urls: URLS } }) as Promise<Opened>;
   }
 
-  /** The rows of a query; one that still runs is ended for it. */
-  query(sql: string, rows: number): Promise<SqlAnswer> {
-    return this.#one({ query: { sql, rows } }) as Promise<SqlAnswer>;
+  /** The rows of a query, with values for its `$name`s; one that still runs is ended for it. */
+  query(sql: string, rows: number, params?: Params): Promise<SqlAnswer> {
+    return this.#one({
+      query: { sql, rows, ...(params && { params }) },
+    }) as Promise<SqlAnswer>;
   }
   /** All rows of a query as a file's bytes; what runs is ended for it. */
   save(sql: string, format: Format): Promise<Uint8Array> {

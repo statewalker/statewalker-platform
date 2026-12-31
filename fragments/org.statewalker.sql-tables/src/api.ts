@@ -128,6 +128,12 @@ const Sql = s.optional(
       'One statement in DuckDB\'s SQL: select city, sum(amount) from sales group by city. A table or column named otherwise than one word stands in double quotes: "Budget 2026". When absent, the text of the .sql file among the files',
   }),
 );
+const Params = s.optional(
+  s.describe(
+    s.record(s.nullable(s.union([s.string(), s.number(), s.boolean()]))),
+    'Values for the names a query leaves open, { "room": "Kitchen" } for: where room = $room',
+  ),
+);
 const Seconds = s.optional(
   s.integer({
     minimum: 1,
@@ -148,6 +154,7 @@ export const QuerySql = command("query", {
   input: s.strict({
     files: Files,
     sql: Sql,
+    params: Params,
     ranges: Ranges,
     rows: s.optional(
       s.integer({
@@ -344,6 +351,7 @@ export interface SqlEngineApi {
     owner: string,
     sql: string,
     limits: { rows: number; size: number; time: number },
+    params?: Readonly<Record<string, string | number | boolean | null>>,
   ): Promise<SqlAnswer | EngineProblem | "gone">;
   save(
     key: string,

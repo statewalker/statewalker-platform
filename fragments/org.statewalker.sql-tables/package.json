@@ -61,6 +61,19 @@
       "import": "./dist/engine/workerd.js",
       "default": "./dist/engine/workerd.js"
     },
+    "./sources": {
+      "source": "./src/sources.ts",
+      "types": "./dist/sources.d.ts",
+      "import": "./dist/sources.js",
+      "default": "./dist/sources.js"
+    },
+    "./statements": {
+      "source": "./src/statements.ts",
+      "types": "./dist/statements.d.ts",
+      "import": "./dist/statements.js",
+      "default": "./dist/statements.js"
+    },
+    "./client": "./client/index.ts",
     "./duckdb.wasm": "./src/generated/duckdb.wasm",
     "./package.json": "./package.json"
   },

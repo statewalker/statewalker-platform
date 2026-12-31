@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeAll, expect, test, vi } from "vitest";
 import { arrowStream, unlz4, unzstd } from "../src/engine/arrow.js";
-import { Database, type TableFile } from "../src/engine/database.js";
+import { Database, type Params, type TableFile } from "../src/engine/database.js";
 import { nodeDuckDb } from "../src/engine/node.js";
 import { type Asked, servePage, type Told } from "../src/engine/page-worker.js";
 
@@ -343,4 +343,52 @@ test("what is no query is found behind comments, explain and its options", async
     "table small",
   ])
     expect((await db.query(sql, LIMITS)).rows.length, sql).toBeGreaterThan(0);
+});
+
+test("values for the names of a query are bound, whatever they hold", async () => {
+  const csv = "room,amount,year,day\nKitchen,10,2025,2025-01-02\nO'Hara $x,5,2026,2026-02-03\n";
+  const db = await open({ name: "costs.csv", bytes: new TextEncoder().encode(csv) });
+  const rows = async (sql: string, params: Params) => (await db.query(sql, LIMITS, params)).rows;
+  const room = "select amount from costs where $room in ('All', room)";
+  expect(await rows(room, { room: "O'Hara $x" })).toEqual([[5]]);
+  expect(await rows(room, { room: "All", other: 1 })).toEqual([[10], [5]]);
+  expect(await rows(room, { room: "' or true --" })).toEqual([]);
+  expect(await rows("select amount from costs where year = $Year", { year: 2025 })).toEqual([[10]]);
+  // as a text, which a page's address or an agent gives
+  expect(await rows("select amount from costs where year = $year", { year: "2025" })).toEqual([
+    [10],
+  ]);
+  expect(
+    await rows("select amount from costs where day > $day::date", { day: "2025-06-01" }),
+  ).toEqual([[5]]);
+  const at = new Date("2025-06-01T10:20:30Z");
+  expect(
+    await rows("select $p1 || '', $p2, $p3 is null, $p4 + 1, $p5", {
+      p1: 2026,
+      p2: true,
+      p3: null,
+      p4: 1.5,
+      p5: at,
+    }),
+  ).toEqual([["2026", true, true, 2.5, "2025-06-01 10:20:30"]]);
+  expect(await rows("select 1", { room: "x" })).toEqual([[1]]);
+  await expect(rows(room, { other: 1 })).rejects.toMatchObject({
+    code: "sql",
+    message: expect.stringContaining("room"),
+  });
+  await expect(rows("select * from costs\nwhere rom = $room", { room: "x" })).rejects.toMatchObject(
+    {
+      message: expect.stringContaining("LINE 2"),
+    },
+  );
+  await expect(rows("delete from costs where room = $room", { room: "x" })).rejects.toMatchObject({
+    message: expect.stringContaining("Only a query"),
+  });
+  // ended as any other, and the next one runs
+  const endless =
+    "with recursive r(n) as (select $n union all select n + 1 from r) select count(*) from r";
+  await expect(db.query(endless, { rows: 1, time: 300 }, { n: 1 })).rejects.toMatchObject({
+    code: "time",
+  });
+  expect(await rows(room, { room: "Kitchen" })).toEqual([[10]]);
 });
