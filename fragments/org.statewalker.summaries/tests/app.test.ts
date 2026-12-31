@@ -101,6 +101,28 @@ test("off until an owner turns it on: what it will read is told before", async (
   expect(await mine()).toMatchObject({ on: true, waiting: 0, tokens: 0 });
 }, 60_000);
 
+test("a summary found takes no section's place, and is left out where the file is found anyway", async () => {
+  const { on, write, find } = await start();
+  await write("bills.md", "Paid: books on roofology, roofology and roofology.\n");
+  await write("house/roof.md", `${long("Roof repairs in spring")}\n## Books\n\nNone on roofs.\n`);
+  await on();
+  const said = (hits: Hit[]) => hits.map((h) => [h.path, h.summary ?? false]).sort();
+  await vi.waitFor(async () =>
+    expect(said(await find("roofology", { limit: 2 }))).toEqual([
+      ["bills.md", false],
+      ["house/roof.md", true],
+    ]),
+  );
+  // its text gets what the sections leave
+  const cut = await find("roofology", { limit: 2, size: 500 });
+  expect(cut.find((h: Hit) => h.summary)?.text).toContain("About Roof repairs");
+  // of one file its own words are enough
+  const both = await find("roofology spring", { extensions: ["md"], by: ["words"] });
+  expect(both.filter((h: Hit) => h.path === "house/roof.md").map((h: Hit) => h.summary)).toEqual([
+    undefined,
+  ]);
+}, 60_000);
+
 test("an overview: the folders and the files, each with what it is about", async () => {
   const { c, on, write, rested } = await start();
   await write("house/costs/a.md", long("Costs of the kitchen"));
@@ -168,10 +190,9 @@ test("the search finds a file by its summary, marked as one; not where it is tol
   const { block } = await app.run(GetBlock, { uri: hit?.uri ?? "", key: hit?.key ?? "" });
   expect(block).toMatchObject({ summary: true, text: "About Lisbon by train" });
   expect(await find("Lisbonology", { summaries: false })).toEqual([]);
-  expect((await find("Lisbon train")).map((h: Hit) => !!h.summary).sort()).toEqual([false, true]);
+  expect((await find("Lisbon train")).map((h: Hit) => !!h.summary)).toEqual([false]);
   await c.turnOff({ project: N });
   await vi.waitFor(async () => expect(await find("Lisbonology")).toEqual([]), 10_000);
-  expect(await find("Lisbon train")).toHaveLength(1);
   // and nothing is kept of them
   await vi.waitFor(async () => expect((await c.status({})).working).toBe(false), 10_000);
   expect((await c.status({})).projects[0]?.waiting).toBe(4);

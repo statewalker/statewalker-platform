@@ -53,6 +53,9 @@ export interface Scope {
   ways?: Ways;
 }
 
+/** The most summaries found beside the sections. */
+const BESIDE = 3;
+
 export interface SearchOptions {
   limit: number;
   extensions?: string[];
@@ -967,12 +970,18 @@ export const server = defineServer(
         }
       }
       const hits: FoundSection[] = [];
+      let sections = 0;
       for (const f of [...best.values()].sort(byScore)) {
-        if (hits.length >= limit) break;
+        if (sections >= limit) break;
         const found = sectionFound(ctx, f, f.by);
-        if (found && !(found.summary && options.summaries === false)) hits.push(found);
+        if (!found) continue;
+        hits.push(found);
+        if (!found.summary) sections++;
       }
-      return hits;
+      // a summary takes no section's place, and tells nothing new of a file that is found anyway
+      const files = new Set(hits.flatMap((h) => (h.summary ? [] : [h.uri])));
+      let left = options.summaries === false ? 0 : Math.min(limit, BESIDE);
+      return hits.filter((h) => !h.summary || (!files.has(h.uri) && left-- > 0));
     },
     /** The documents nearest in meaning to `text`, each by its nearest section, only those the
      * caller may read and not `except`; undefined where there is no search by meaning. */

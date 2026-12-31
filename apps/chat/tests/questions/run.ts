@@ -28,7 +28,7 @@ import { Ask } from "@statewalker/fragment.wiki/api";
 import { passage, shares } from "../../../../fragments/org.statewalker.search/src/passages.ts";
 import { notingModel } from "./model.ts";
 import { QUESTIONS, type Question } from "./questions.ts";
-import { answered, found, type Json, type Run, tokens, useModel, withFiles } from "./set.ts";
+import { answered, found, type Json, named, type Run, tokens, useModel, withFiles } from "./set.ts";
 
 /** What a way of answering did for one question. */
 interface Tried {
@@ -189,6 +189,7 @@ async function report(name: string, way: Way, run: Run) {
     `| ${[
       name,
       percent(rows),
+      `${Math.round(100 * mean(rows.map((r) => named(r.q, r.tried.read))))}%`,
       ...kinds.map((k) => percent(rows.filter((r) => r.q.kind === k))),
       Math.round(mean(rows.map((r) => r.tried.tokens))),
       mean(rows.map((r) => r.tried.requests)).toFixed(1),
@@ -228,9 +229,9 @@ await withFiles(async (run) => {
     process.env.MODEL_KEY ?? "no-real-key-7f3a",
   );
   console.log(
-    `| Way | Found | ${kinds.join(" | ")} | Tokens | Requests | Answers right | With a citation |`,
+    `| Way | Found | Files | ${kinds.join(" | ")} | Tokens | Requests | Answers right | With a citation |`,
   );
-  console.log(`| --- |${" --- |".repeat(kinds.length + 5)}`);
+  console.log(`| --- |${" --- |".repeat(kinds.length + 6)}`);
   const summaries = asked.includes("summaries");
   if (summaries) await summedUp(run);
   const others = Object.entries({ ...ANSWERS, ...WITH_MODEL });

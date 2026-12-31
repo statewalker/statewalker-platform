@@ -216,13 +216,18 @@ export const searchIndex = () =>
       );
       if (texts?.size === undefined) return filled.map(({ hit }) => hit);
       const { query, size } = texts;
-      const share = shares(
-        filled.map(({ hit }) => hit.text?.length ?? 0),
-        size,
-      );
+      const lettersOf = (summary: boolean) =>
+        filled.flatMap(({ hit }) => (!!hit.summary === summary ? [hit.text?.length ?? 0] : []));
+      // the sections first, the summaries from what those leave
+      const own = lettersOf(false);
+      const share = shares(own, size);
+      const taken = own.reduce((n, length) => n + Math.min(length, share), 0);
+      const rest = shares(lettersOf(true), Math.max(0, size - taken));
       return filled.map(({ hit, near }) => ({
         ...hit,
-        text: passage(hit.text ?? "", share, query, near),
+        text: hit.summary
+          ? (hit.text ?? "").slice(0, rest)
+          : passage(hit.text ?? "", share, query, near),
       }));
     };
     return {

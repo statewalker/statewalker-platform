@@ -129,7 +129,8 @@ MODEL_ENDPOINT=http://127.0.0.1:8790/v1 node tests/questions/run.ts ask chat   #
 MODEL_ENDPOINT=http://127.0.0.1:8790/v1 node tests/questions/run.ts summaries  # the search, before and after summaries
 ```
 
-It prints a table: the share of the needed sections that were found, for each kind of question, the
+It prints a table: the share of the needed sections that were found and of the files that hold them
+that were named, the first for each kind of question too, the
 tokens read, the requests made and, with a model, how many answers were right. Any OpenAI-compatible
 endpoint will do, such as the one below. Run it before and after a change to the search, the wiki's
 `ask` or what an agent is told. It is no test of the suite: a change is judged by the two tables.
