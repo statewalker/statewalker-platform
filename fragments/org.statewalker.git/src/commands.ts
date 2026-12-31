@@ -12,6 +12,7 @@ import {
   command,
   fail,
   provide,
+  shownPath,
 } from "@statewalker/core.sdk";
 import { AllowedCalls } from "@statewalker/fragment.assistant/api";
 import { CallPreview, Workbench } from "@statewalker/system.workbench/api";
@@ -319,7 +320,7 @@ export const commands = () => [
         );
         const by = oneLine([author, email && `<${email}>`].filter(Boolean).join(" "));
         return [
-          `${amend ? "Replaces the last commit" : "A commit"} in ${project}`,
+          `${amend ? "Replaces the last commit" : "A commit"} in ${shownPath(project)}`,
           ...(merging ? [`It ends the merge of ${merging}`] : []),
           ...(by ? [`Author: ${by}`] : []),
           "",
