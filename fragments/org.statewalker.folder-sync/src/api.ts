@@ -163,13 +163,20 @@ export const ResolveConflict = command("resolve", {
     }),
     pair: s.optional(s.string({ description: "The pair's id, when the file is in several" })),
   }),
-  output: s.object({ uri: Uri }),
+  output: s.object({
+    uri: Uri,
+    cancelled: s.optional(s.boolean({ description: "The person said no: nothing changed" })),
+  }),
   errors: {
     "no-conflict": s.object(
       { uri: s.string() },
       { description: "{uri} waits for no choice between two versions" },
     ),
     "read-only": ReadOnly,
+    "nobody-to-ask": s.object(
+      { uri: s.string() },
+      { description: "A person must agree before a version of {uri} is replaced" },
+    ),
   },
 });
 

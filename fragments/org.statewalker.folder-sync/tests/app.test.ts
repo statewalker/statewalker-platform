@@ -5,6 +5,8 @@
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { toolName } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import {
   Delete,
   FileActionsFor,
@@ -141,6 +143,43 @@ test("a file changed in both folders waits for a choice; the explorer says so", 
   await has(it, `${A}/n.md`, "theirs");
   expect(await settled(it)).toMatchObject({ state: "synced", conflicts: [] });
   await expect(it.run(ResolveConflict, own[0].args)).rejects.toThrow("waits for no choice");
+}, 60_000);
+
+test("a tool's call that replaces a version asks first, though no assistant is here to hold it", async () => {
+  const it = await app();
+  await it.write(`${A}/n.md`, "mine");
+  await it.write(`${B}/n.md`, "theirs");
+  await it.run(PairFolders, { a: A, b: B });
+  await until(async () => (await pairOf(it)).conflicts.length === 1);
+  const token = await it.h.login("alice");
+  const call = (input?: object) =>
+    it.call(
+      "tool",
+      toolName(ResolveConflict.id),
+      { uri: `${A}/n.md`, keep: "this" },
+      token,
+      input,
+    ) as Promise<{ asks?: object; state?: string; result?: object }>;
+  const answer = async (said: object) => {
+    const { asks, state } = await call({});
+    const [key = ""] = Object.keys(asks ?? {});
+    return call({ state, answers: { [key]: said } });
+  };
+  expect((await answer({ accepted: false })).result).toMatchObject({ cancelled: true });
+  expect(await it.read(`${B}/n.md`)).toBe("theirs");
+  await answer({ accepted: true, values: {} });
+  await has(it, `${B}/n.md`, "mine");
+  // an agent whose client takes no questions, with nobody to ask
+  await it.write(`${A}/m.md`, "mine");
+  await it.write(`${B}/m.md`, "theirs");
+  const agent = { uri: `${A}/m.md`, keep: "this" } as const;
+  await until(async () => (await pairOf(it)).conflicts.includes("m.md"));
+  await expect(
+    it.call("run", ResolveConflict.id, agent, asAgent(token, "helper")),
+  ).rejects.toMatchObject({
+    code: "nobody-to-ask",
+  });
+  expect(await it.read(`${B}/m.md`)).toBe("theirs");
 }, 60_000);
 
 test("many files deleted at once stay in the other folder until a person says", async () => {

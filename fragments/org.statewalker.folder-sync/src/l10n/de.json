@@ -6,6 +6,7 @@
   "action.stop.with": "Nicht mehr mit {folder} synchronisieren",
   "action.two": "Diese beiden Ordner synchronisieren",
   "action.with": "Synchronisieren mit…",
+  "ask.keep": "Die andere Version ersetzen?",
   "cancel": "Abbrechen",
   "file.conflict": "Konflikt",
   "file.conflict.text": "Sie wurde hier und in {folder} geändert. Wählen Sie eine Version.",

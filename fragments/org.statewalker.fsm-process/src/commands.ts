@@ -76,12 +76,15 @@ async function engineAct<R>(token: EngineToken, act: () => Promise<R>): Promise<
   }
 }
 
+/** `schema` as the engine holds an answer to it: with no field that it does not name. */
+const closed = (schema: object) => ({ ...schema, additionalProperties: false });
+
 /** What keeps `value` from answering `asked`, by its schema; undefined when it fits. */
 function unfit(asked: RunView["requests"][number], value: unknown): string | undefined {
   // an approval's yes or no is its decision; anything but an object is a one-field answer (accept)
   if (!asked.schema || (asked.kind === "approval" && typeof value === "boolean")) return undefined;
   const given = value && typeof value === "object" ? value : { answer: value };
-  const wrong = validate(asked.schema as never, given);
+  const wrong = validate(closed(asked.schema) as never, given);
   return wrong.length ? wrong.map((e) => `${e.at}: ${e.message}`).join("; ") : undefined;
 }
 
@@ -137,7 +140,7 @@ export const commands = [
               const form = requests.find((f) => f.instance === q.instance && f.key === q.key);
               return {
                 ...q,
-                ...(form?.schema ? { schema: form.schema } : {}),
+                ...(form?.schema ? { schema: closed(form.schema) } : {}),
                 ...(form?.options ? { options: form.options } : {}),
               };
             }),

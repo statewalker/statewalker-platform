@@ -1,7 +1,16 @@
 // The fragment's commands. Each acts as its caller: a pair is seen by those who may read both
 // folders, and changed by those who may change both.
 
-import { Access, type Ctx, childUri, command, fail, Views } from "@statewalker/core.sdk";
+import {
+  Access,
+  type ArgsOf,
+  type Ctx,
+  childUri,
+  command,
+  fail,
+  Views,
+} from "@statewalker/core.sdk";
+import { AllowedCalls } from "@statewalker/fragment.assistant/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -27,6 +36,21 @@ import { changesPair, mayOf, seesPair, writes } from "./rights.js";
 /** Who the caller is; "" for the runtime's own work. */
 export const whose = (scope: Pick<Ctx, "runtime" | "caller">) =>
   scope.caller ? (scope.runtime.principal({ caller: scope.caller }).user ?? "") : "";
+
+/** Whether a version may be replaced: a person's own act is their answer; a tool's call is asked
+ * about, by the agents' policy where there is one (`AllowedCalls`), else here, in its client.
+ * Undefined when there is nobody to ask. */
+async function agreed(ctx: Ctx, args: ArgsOf<typeof ResolveConflict>) {
+  const { registry } = ctx.workspace;
+  if (registry.has(AllowedCalls.id))
+    if (ctx.workspace.require(AllowedCalls).take(ResolveConflict.id, args, whose(ctx))) return true;
+  if (ctx.ask) {
+    const title = await ctx.t("ask.keep", "Replace the other version?");
+    return (await ctx.ask({ title, message: `${args.uri} (${args.keep})` })).accepted;
+  }
+  const agent = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).agent;
+  return agent === undefined || agent === "" ? true : undefined;
+}
 
 /** The folder `uri` names, which the caller may change; `missing` when it is to be made. */
 async function folder(
@@ -197,7 +221,8 @@ export const commands = () => [
     return { pairs: theirs.length };
   }),
 
-  command(ResolveConflict, async (ctx, { uri, keep, pair: id }) => {
+  command(ResolveConflict, async (ctx, args) => {
+    const { uri, keep, pair: id } = args;
     const { workspace } = ctx;
     const pairs = pairsOf(workspace);
     const may = mayOf(ctx);
@@ -208,6 +233,9 @@ export const commands = () => [
       for (const folder of Object.values(uris))
         if (folder && !writes(may, childUri(folder, path)))
           return fail(ResolveConflict, "read-only", { uri });
+      const yes = await agreed(ctx, args);
+      if (yes === undefined) return fail(ResolveConflict, "nobody-to-ask", { uri });
+      if (!yes) return { uri, cancelled: true };
       await pairs.keep(found, path, keep === "this" ? side : otherSide(side));
       return { uri };
     }

@@ -91,7 +91,14 @@ test("a request answered, another declined with a reason", async () => {
     await run(AnswerRequest, { run: approved.run, key: "approved", value: true }),
   ).toMatchObject({ status: "completed" });
   const declined = await run(StartRun, { process: "review", params: { title: "B" } });
-  // an answer that does not fit what is asked is refused, and says why
+  // an answer that does not fit what is asked is refused, and says why; a field it has not, too
+  await expect(
+    run(AnswerRequest, {
+      run: declined.run,
+      key: "approved",
+      value: { decision: "approve", note: "fine" },
+    }),
+  ).rejects.toMatchObject({ code: "refused", message: expect.stringMatching(/does not fit/) });
   await expect(
     run(AnswerRequest, { run: declined.run, key: "approved", value: { decision: "perhaps" } }),
   ).rejects.toMatchObject({
@@ -106,7 +113,10 @@ test("a request answered, another declined with a reason", async () => {
   expect(waiting.status).toBe("running");
   expect(waiting.requests).toHaveLength(1);
   // what its answer must be, for an agent that has no form to read
-  expect(waiting.requests[0]).toMatchObject({ key: "approved", schema: { type: "object" } });
+  expect(waiting.requests[0]).toMatchObject({
+    key: "approved",
+    schema: { type: "object", additionalProperties: false },
+  });
   const after = await run(DeclineRequest, {
     run: declined.run,
     key: "approved",
