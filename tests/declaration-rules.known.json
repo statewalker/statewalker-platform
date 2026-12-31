@@ -1,0 +1,58 @@
+{
+  "a setting says what it does": [
+    "org.statewalker.build/notify",
+    "org.statewalker.folder-sync/every",
+    "org.statewalker.folder-sync/notify",
+    "org.statewalker.fsm-process/notify",
+    "org.statewalker.scripts/days",
+    "org.statewalker.scripts/lines",
+    "org.statewalker.scripts/minutes",
+    "org.statewalker.scripts/seconds",
+    "org.statewalker.sites/limit",
+    "org.statewalker.sites/notify",
+    "org.statewalker.sites/quiet",
+    "system.explorer/folders-first",
+    "system.jobs/notify",
+    "system.workbench/theme"
+  ],
+  "a command that agents may run says what it does": [],
+  "the help explains what the View menu opens": [
+    "org.statewalker.build-tests/show",
+    "org.statewalker.build/show",
+    "org.statewalker.chat/sessions",
+    "org.statewalker.file-sync/show",
+    "org.statewalker.folder-sync/show",
+    "org.statewalker.fsm-process/show-debugger",
+    "org.statewalker.fsm-process/show-processes",
+    "org.statewalker.fsm-process/show-runs",
+    "org.statewalker.git/show",
+    "org.statewalker.matrix/show",
+    "org.statewalker.mcp-servers/show",
+    "org.statewalker.notes-export/show",
+    "org.statewalker.peershare/guest",
+    "org.statewalker.peershare/show",
+    "org.statewalker.preview/show",
+    "org.statewalker.sites/show",
+    "org.statewalker.todos/show",
+    "org.statewalker.wiki/show",
+    "system.agents/show-usage",
+    "system.fragments/show",
+    "system.jobs/show",
+    "system.members/show",
+    "system.s3/show-storages",
+    "system.workbench/outline"
+  ],
+  "an icon of the View menu names one thing": [
+    "database: org.statewalker.scripts/show-data, org.statewalker.search/show-indexes",
+    "library: org.statewalker.collections/show, org.statewalker.sites/show, org.statewalker.wiki/show",
+    "link: org.statewalker.notes/show-links, org.statewalker.peershare/guest",
+    "list: org.statewalker.fsm-process/show-runs, org.statewalker.todos/show, system.jobs/show",
+    "messages-square: org.statewalker.chat/sessions, org.statewalker.matrix/show",
+    "refresh-cw: org.statewalker.file-sync/show, org.statewalker.folder-sync/show",
+    "server: org.statewalker.deploy/show, org.statewalker.mcp-servers/show"
+  ],
+  "a menu item is in Title Case": [
+    "org.statewalker.file-sync/show: File sync",
+    "org.statewalker.mcp-servers/show: MCP servers"
+  ]
+}
