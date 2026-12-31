@@ -104,6 +104,15 @@ test("a column no chart draws any more goes from the copy, unless a person's cod
   await keepCopy(state, folder, "a.csv", all);
   await followTables(state, folder, ["p.md"]);
   expect(head()).toBe("room,cost");
+  // a chart taken out and put back, and a page left with a link to the copy
+  const other = { ...chart, y: "year" };
+  state.pages["p.md"] = { ...emptyPage(), charts: { drawn: [chart, other], dropped: [] } };
+  files.set("p.md", `${cellOf(chart)}\n\n${cellOf(other)}\n`);
+  await followTables(state, folder, ["p.md"]);
+  expect(head()).toBe("room,cost,year");
+  files.set("p.md", "[The table](data/a.csv)\n");
+  await followTables(state, folder, ["p.md"]);
+  expect(head()).toBe("room,cost,year");
   // in a cell, in a sentence, or whole: how they read it is theirs
   for (const theirs of [
     '```sql\nselect max(year) from t -- FileAttachment("data/a.csv")\n```',

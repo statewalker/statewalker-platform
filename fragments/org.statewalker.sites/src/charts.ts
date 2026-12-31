@@ -122,8 +122,6 @@ export function copyOf(rows: readonly Row[], columns: readonly string[]): string
 /** A name or a title as the text of a cell: "${" would be code to a reader of notebooks. */
 const quoted = (text: string) => JSON.stringify(text).replace(/\$(?=\{)/g, "\\u0024");
 
-const QUOTES = ['"', "'", "`", '"./', "'./", "`./"];
-
 /** The columns of the copy `name` that `texts` still read; undefined: all, as far as code can tell,
  * since a person's own code reads it, and how is theirs. */
 function columnsRead(
@@ -144,7 +142,8 @@ function columnsRead(
     // page's properties
     const front = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/.exec(left)?.[0] ?? "";
     const file = `${DATA}/${name}`;
-    if (front.includes(file) || QUOTES.some((q) => left.includes(q + file))) return undefined;
+    const quoting = new RegExp(`["'\`](?:\\.{0,2}/)*${file.replace(/\./g, "\\.")}`, "u");
+    if (front.includes(file) || quoting.test(left)) return undefined;
   }
   return read;
 }
@@ -262,8 +261,8 @@ export async function keepCopy(
 }
 
 /** Brings the copies up to date with their tables, and removes those no page reads and those whose
- * table went, or is hidden from a reader of the site. A column no
- * chart draws any more goes too, unless a person's own code reads the copy. */
+ * table went, or is hidden from a reader of the site. A column no chart draws any more goes too,
+ * unless a person's own code reads the copy. `pages`: the site's, and a person's own beside them. */
 export async function followTables(
   state: SiteState,
   folder: DataFolder,
@@ -278,8 +277,11 @@ export async function followTables(
     const reads = texts.filter(([, text]) => text.includes(`${DATA}/${name}`));
     if (reads.length && (await folder.rows(path))) {
       const read = columnsRead(state, name, reads);
-      if (read && state.data)
-        state.data[name] = { path, columns: columns.filter((c) => read.has(c)) };
+      // none by name (a link to the copy alone): it stays as it is. One read again comes back
+      if (read?.size && state.data) {
+        const columnsNow = new Set([...columns.filter((c) => read.has(c)), ...read]);
+        state.data[name] = { path, columns: [...columnsNow] };
+      }
       await keepCopy(state, folder, path, []);
     } else {
       await folder.remove(`${DATA}/${name}`);

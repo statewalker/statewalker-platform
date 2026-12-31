@@ -240,6 +240,19 @@ test("a page of a notebook site gets the charts its tables hold, checked by code
   expect(mine).toContain('title: "budget by year"');
   expect(await a.read("about/verification.md")).not.toContain("FileAttachment");
 
+  // a person's own notebook beside the pages reads the copy: it loses nothing
+  await a.write(
+    "about/more/own.md",
+    '```js\nFileAttachment("../data/budget.csv").csv().then((t) => t.map((r) => r.year))\n```\n',
+  );
+  await a.write(
+    "about/budget.md",
+    mine.replace(/```js\nFileAttachment\("data\/budget[\s\S]*?```\n/, ""),
+  );
+  await a.site();
+  expect(await a.read("about/budget.md")).not.toContain("data/budget.csv");
+  expect(await a.read("about/data/budget.csv")).toBe("year,budget\n2025,900\n2026,1200\n");
+
   // the copy follows its table, and goes with it
   await a.write("src/payments.csv", "month,amount\nMay,1\nJune,2\n");
   await until(

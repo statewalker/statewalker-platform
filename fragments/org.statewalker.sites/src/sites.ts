@@ -39,7 +39,7 @@ import {
 } from "./corpus.js";
 import { chosen } from "./masks.js";
 import { Measuring, type SiteNow } from "./measuring.js";
-import { asNotebooks, isNotebooks } from "./notebooks.js";
+import { asNotebooks, isNotebooks, readersIn } from "./notebooks.js";
 import { blockHashes, type PageTexts, withoutCode } from "./page.js";
 import { renderReport } from "./report.js";
 import { newRun, Writer } from "./run.js";
@@ -499,7 +499,10 @@ export class Sites {
         record.mark ??= "outdated";
       forget(record, corpus);
     }
-    await followTables(state, this.#data(site, corpus), Object.keys(state.pages));
+    if (Object.keys(state.data ?? {}).length) {
+      const readers = new Set([...Object.keys(state.pages), ...(await readersIn(ws, site))]);
+      await followTables(state, this.#data(site, corpus), [...readers]);
+    }
     await this.#keep(site.uri, state);
     await this.#jobs().ended(site.uri, job);
     const { contents, pages } = await this.status(site);
