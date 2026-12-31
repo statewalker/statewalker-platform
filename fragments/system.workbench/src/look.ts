@@ -2,7 +2,7 @@
 // their profile, with their other settings, on every runtime of theirs. Nobody else may write there,
 // and what the owner chose is not theirs: every other member's are kept in this workspace, by member.
 
-import { type Ctx, Members, Settings } from "@statewalker/core.sdk";
+import { type Ctx, Members, OF_MEMBERS, Settings } from "@statewalker/core.sdk";
 import { ACCENT_SETTING, ID, STYLE_SETTING, THEME_SETTING } from "./api.js";
 import { levelOf } from "./state.js";
 
@@ -20,7 +20,7 @@ export const lookPart = (key: string): LookPart | undefined =>
   Object.hasOwn(PARTS, key) ? PARTS[key as keyof typeof PARTS] : undefined;
 
 /** What the members but the owner chose, by member: no setting anyone is shown. */
-export const LOOKS_SETTING = `${ID}/looks`;
+export const LOOKS_SETTING = `${ID}/${OF_MEMBERS}looks`;
 type Looks = Record<string, Partial<Record<LookPart, string>>>;
 /** The longest value kept. */
 const MAX = 64;

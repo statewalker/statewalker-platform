@@ -135,8 +135,11 @@ test("a member's look is their own: the owner's profile, or kept here for any ot
   await bob.tab.until(() => bob.look().style === "aurora");
   // not one another's to change
   await expect(
-    app.runAs("bob", SetSetting, { key: "system.workbench/looks", value: {} }),
+    app.runAs("bob", SetSetting, { key: "system.workbench/members.looks", value: {} }),
   ).rejects.toThrow();
+  // an export of the workspace names nobody
+  const { settings } = (await app.call("exportRuntime")) as Json;
+  expect(settings.workspace).toEqual({ [STYLE_SETTING]: "aurora" });
   // one who is no member any more is forgotten with the next choice
   await app.call("share", "carol", null);
   await app.runAs("bob", ToggleTheme);
