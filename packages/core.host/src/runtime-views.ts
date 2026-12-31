@@ -433,6 +433,16 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       this.#forgetPlace(event.id);
       for (const id of this.#slots.in(event.id)) this.hub.remove(id);
     });
+    // a text several people write in place: a write over someone else's change is refused, and the
+    // page merges the two (`draftText`)
+    const publish = this.hub.publish.bind(this.hub);
+    this.hub.publish = (object) => {
+      for (const name of types(object.type)?.texts ?? []) {
+        const field = object.fields[name] as { policy: string } | undefined;
+        if (field) field.policy = "versioned";
+      }
+      return publish(object);
+    };
     const run = this.hub.run.bind(this.hub);
     this.hub.run = async (r) => {
       const input = { ...r.input };

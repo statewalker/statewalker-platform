@@ -94,8 +94,7 @@ export function activate(renderer: ClientRenderer): void {
         {
           onChange: (t) => draft.local(t),
           onSave: () => {
-            draft.flush();
-            context.action("save");
+            draft.sent(() => context.action("save"));
           },
         },
         {

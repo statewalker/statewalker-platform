@@ -15,6 +15,7 @@ import {
   draftText,
   headingEntries,
   type InstanceContext,
+  mergeTexts,
 } from "@statewalker/core.sdk/client";
 import { headingAt, isNote } from "@statewalker/system.files/addresses";
 import { provideCells } from "@statewalker/system.files/cells";
@@ -38,7 +39,7 @@ import { blocksToMarkdown } from "./markdown.js";
 import { nodes, Page } from "./nodes.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
-import { type KeptSelection, keptSelection, selectionOf } from "./selection.js";
+import { type KeptSelection, keptSelection, moved, selectionOf } from "./selection.js";
 import { Content, DocumentUri, Embeds, MAX_EMBEDS } from "./static.js";
 import {
   type Shown as Card,
@@ -404,6 +405,9 @@ function Mode({ reading }: { reading: boolean }) {
   return null;
 }
 
+/** How long after a key others' changes wait to be shown. */
+const TYPING = 1500;
+
 export function activate(renderer: ClientRenderer): void {
   provideCells(drawCells);
   renderer.define(
@@ -425,15 +429,38 @@ export function activate(renderer: ClientRenderer): void {
         context.state?.keep("reading", () => shown.reading || undefined),
         context.state?.keep("cursor", () => cursor.at),
       ];
-      // the Markdown these blocks save as
+      // the Markdown these blocks save as; someone else's changes may be ahead of it (`draft.text`)
+      // while this one types: drawing them makes the editor anew
       let current = props.text ?? "";
-      const draft = draftText(context, "text", props.text ?? "", (text) => {
-        if (text === current) return;
-        current = text;
-        cursor.at = undefined;
-        shown = { ...shown, document: readDocument(text), revision: shown.revision + 1 };
+      let typed = 0;
+      let waiting: ReturnType<typeof setTimeout> | undefined;
+      const draft = draftText(context, "text", current, () => catchUp());
+      /** Shows what others wrote, once nobody has typed here for a moment. */
+      const catchUp = () => {
+        clearTimeout(waiting);
+        const rest = typed + TYPING - Date.now();
+        if (rest > 0) {
+          waiting = setTimeout(catchUp, rest);
+          return;
+        }
+        // what a field still holds first: it goes with the editor
+        leaving.flush?.();
+        if (draft.text === current) return;
+        const before = shown.document.blocks;
+        const document = readDocument(draft.text);
+        const focused = element.contains(globalThis.document.activeElement);
+        const own = (blocks: typeof before) => blocks.filter((block) => !isProperties(block));
+        cursor.at =
+          cursor.at && moved(cursor.at, own(readDocument(current).blocks), own(document.blocks));
+        current = draft.text;
+        shown = { ...shown, document, revision: shown.revision + 1 };
         render();
-      });
+        if (focused && before.length)
+          setTimeout(() => {
+            const text = element.querySelector<HTMLElement>("[contenteditable=true]");
+            if (!element.contains(globalThis.document.activeElement)) text?.focus();
+          });
+      };
       const leaving: { flush?(): void } = {};
       const render = () =>
         root.render(
@@ -451,12 +478,13 @@ export function activate(renderer: ClientRenderer): void {
             context={context}
             onChange={(markdown) => {
               if (markdown === current) return;
+              typed = Date.now();
+              // over what others wrote meanwhile, not shown here yet
+              draft.local(mergeTexts(current, draft.text, markdown));
               current = markdown;
-              draft.local(markdown);
             }}
             onSave={() => {
-              draft.flush();
-              context.action("save");
+              draft.sent(() => context.action("save"));
             }}
           />,
         );
@@ -476,6 +504,7 @@ export function activate(renderer: ClientRenderer): void {
           leaving.flush?.();
           draft.flush();
           draft.dispose();
+          clearTimeout(waiting);
           for (const off of unkeep) off?.();
           // not while React renders the page (a surface's update): after it
           queueMicrotask(() => root.unmount());

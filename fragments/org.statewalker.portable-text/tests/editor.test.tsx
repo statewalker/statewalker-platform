@@ -272,7 +272,7 @@ test("another writer's text replaces the document, and is not written back respe
   await waitFor(() => expect(written).toHaveLength(1), { timeout: 3000 });
   const theirs = NOTE.replace("a *star*", "their *star*");
   await update(theirs);
-  await screen.findByText("their", { exact: false });
+  await screen.findByText("their", { exact: false }, { timeout: 3000 });
   await later(600);
   expect(written).toHaveLength(1);
   await act(async () => fireEvent.click(screen.getByRole("checkbox")));
@@ -311,10 +311,15 @@ test("another writer's text does not replace what is being typed", async () => {
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await update(NOTE.replace("a *star*", "their *star*"));
-  await waitFor(() => expect(written.at(-1)).toBe(NOTE.replace("3. third", "5. fifth")), {
-    timeout: 3000,
-  });
+  // both are kept, and what others wrote is shown once the typing rests (#915)
+  const both = NOTE.replace("3. third", "5. fifth").replace("a *star*", "their *star*");
+  await waitFor(() => expect(written.at(-1)).toBe(both), { timeout: 3000 });
   expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown" }).value).toBe(typed);
+  expect(document.activeElement).toBe(field);
+  await screen.findByText("their", { exact: false }, { timeout: 3000 });
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown" }).value).toBe(typed);
+  await later(300);
+  expect(written.at(-1)).toBe(both);
 });
 
 test("a table is edited in its cells, and one nobody touched stays as it is", async () => {
