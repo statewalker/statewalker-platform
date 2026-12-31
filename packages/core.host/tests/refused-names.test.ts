@@ -15,7 +15,7 @@ test("a refused name with a slash or a tilde is told as it was written", async (
     output: { type: "object" },
   });
   const run = checked(
-    { ...command(Count, async () => ({})), source: "org.example.names" },
+    { ...command(Count, async () => ({})), access: "write", source: "org.example.names" },
     () => undefined,
   ).run;
   const refused = (await Promise.resolve(
