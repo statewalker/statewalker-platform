@@ -83,6 +83,7 @@ const reportOf = (
     failed: count("fail"),
     skipped: count("skip"),
     running: builds.some((b) => b.state === "queued" || b.state === "running"),
+    ...(builds.some((b) => b.waits) ? { waits: true } : {}),
   };
 };
 

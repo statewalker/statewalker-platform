@@ -262,6 +262,7 @@ test("${n}", async () => {
     const { app, write, results, until } = await project(
       {
         ...both,
+        "src/word.ts": WORD.replace('"word"', '"other"'), // one test fails
         ".project/manifest.json": JSON.stringify({ name: "sums", builders: ["org.example.other"] }),
       },
       [other],
@@ -273,8 +274,18 @@ test("${n}", async () => {
     await until(async () => ran.at(-1) === "broken");
     await new Promise((r) => setTimeout(r, 1_000));
     expect((await results())["tests/sum.test.ts"]?.at).toBe(first?.at);
+    // what they said is of before: told so, and no problem of now
+    expect(await app.run(ListTests, { project: "sums" })).toMatchObject({ waits: true, failed: 1 });
+    const { problems } = (await app.run(ListProblems, { project: "sums" })) as {
+      problems: ProjectProblem[];
+    };
+    expect(problems.map((p) => p.message)).toEqual(["broken"]);
     await write("src/sum.ts", `${SUM}// mended\n`);
     await until(async () => (await results())["tests/sum.test.ts"]?.at !== first?.at);
     expect(ran.at(-1)).toBe("built");
+    await until(async () => !((await app.run(ListTests, { project: "sums" })) as TestReport).waits);
+    expect(await app.run(ListProblems, { project: "sums" })).toMatchObject({
+      problems: [{ path: "tests/word.test.ts" }],
+    });
   });
 });

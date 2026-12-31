@@ -12,7 +12,7 @@ type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["acti
 
 /** What the view shows: the projects with tests, and what their files said. */
 export interface TestsData {
-  projects: Pick<BuildInfo, "project" | "name" | "state">[];
+  projects: Pick<BuildInfo, "project" | "name" | "state" | "waits">[];
   files: ProjectFileResult[];
   error: string;
 }
@@ -20,7 +20,10 @@ export interface TestsData {
 async function dataOf(ctx: Ctx): Promise<TestsData> {
   const builds = await testBuilds(ctx);
   return {
-    projects: builds.map(({ project, name, state }) => ({ project, name, state })),
+    projects: builds.map(({ project, name, state, waits }) => ({
+      ...{ project, name, state },
+      ...(waits ? { waits } : {}),
+    })),
     files: await resultsOf(
       ctx,
       builds.map((b) => b.project),

@@ -568,7 +568,13 @@ export class Builds {
       await Promise.all(last.map((e) => e.run?.done.promise));
       const waiting = last.filter((e) => e.info.state === "queued" && !e.run);
       for (const e of waiting) e.info.state = "idle";
-      if (waiting.length) this.#notifyViews();
+      const old = last.filter((e) => e.outdated && !e.run && !e.info.waits);
+      for (const e of old) {
+        e.info.waits = true;
+        e.problems = [];
+        this.#count(e);
+      }
+      if (waiting.length || old.length) this.#notifyViews();
     }
   }
 
@@ -963,6 +969,7 @@ export class Builds {
       if (freed) for (const def of this.#defs.get(entry.key) ?? []) await engine.invalidate(def);
       const dirty = entry.dirty;
       entry.outdated = false;
+      delete entry.info.waits;
       if (dirty !== "all") for (const p of entry.excluded) dirty.add(p);
       else entry.excluded.clear();
       entry.dirty = new Set();
