@@ -3,6 +3,7 @@
 // (./checkpoint-work.ts), over the project's files this half lends it.
 
 import {
+  type ArgsOf,
   type CommandScope,
   childUri,
   command,
@@ -178,7 +179,8 @@ const agentRuns = (workspace: Workspace): AgentRunHook => {
         return changesOf({ workspace, ...(caller ? { caller } : {}) }, { projects, undone: false });
       };
     },
-    async undo(scope, { mark, over, leave }) {
+    async undo({ caller, mark, over, leave }) {
+      const scope = { workspace, ...(caller ? { caller } : {}) };
       const marked = readMark(mark) ?? fail(UndoRun, "unknown-run", {});
       const known = marked.projects.flatMap((one) => {
         const at = markedProject(scope, one.name, "write");
@@ -218,24 +220,24 @@ const agentRuns = (workspace: Workspace): AgentRunHook => {
       const undone = await changesOf(scope, { projects, undone: !marked.undone });
       return undone ? { undone } : since.length ? { since } : undefined;
     },
-    async show(scope, { mark, uri, page }) {
-      const { workspace } = scope;
+    async show({ caller, mark, uri, page }) {
       const marked = readMark(mark);
       const name = workspace.resource(uri).mount.name;
       const one = marked?.projects.find((p) => p.name === name);
       if (!marked || !one || !workspace.registry.command(Compare.id)) return undefined;
-      const t = await workspace.requireFor(L10n, scope.caller).translator(GIT);
+      const t = await workspace.requireFor(L10n, caller).translator(GIT);
       const side = async (id: string, key: keyof typeof TEXTS): Promise<Side> => ({
         uri,
         source: GIT,
         version: `${VERSION}${id}`,
         label: t(key, TEXTS[key]),
       });
-      return scope.runtime.run(Compare, {
+      const args: ArgsOf<typeof Compare> = {
         before: await side(one.to, marked.undone ? "run.undoing" : "run.before"),
         after: await side(one.from, marked.undone ? "run.undone" : "run.after"),
         ...(page ? { page } : {}),
-      });
+      };
+      return { command: Compare.id, args };
     },
   };
 };

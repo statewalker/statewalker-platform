@@ -1,1 +1,5 @@
-{ "builder.title": "Клиентские модули" }
+{
+  "builder.title": "Клиентские модули",
+  "template.app.title": "Приложение",
+  "template.app.description": "страница на React, которая хранит данные в таблице"
+}

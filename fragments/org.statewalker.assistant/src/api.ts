@@ -8,7 +8,7 @@
 // change and its view. Every key is `<id>/<local>`, built by `declare(ID)` from the id written
 // once.
 
-import type { AdapterToken, CommandScope } from "@statewalker/core.sdk";
+import type { AdapterToken } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.assistant";
@@ -675,20 +675,24 @@ export interface AgentRunHook {
     user?: string;
     caller?: string;
   }): Promise<undefined | (() => Promise<Omit<RunChanges, "by"> | undefined>)>;
-  /** Puts back the files of `mark` as `scope`'s caller. A file changed since is only named (`since`,
+  /** Puts back the files of `mark` as `caller`. A file changed since is only named (`since`,
    * and nothing is done), unless it is among `over` (put back all the same) or `leave`. Answers what
    * it did, to undo in turn; undefined for nothing left to put back. It fails for a mark it does not
    * know. */
-  undo?(
-    scope: CommandScope,
-    run: { mark: string; over: readonly string[]; leave: readonly string[] },
-  ): Promise<{ since: string[] } | { undone: Omit<RunChanges, "by"> } | undefined>;
-  /** Opens what the turn changed in one file, as `scope`'s caller; undefined for a mark or a file it
-   * does not know. */
-  show?(
-    scope: CommandScope,
-    run: { mark: string; uri: string; page?: string },
-  ): Promise<{ surfaceId: string } | undefined>;
+  undo?(run: {
+    caller?: string;
+    mark: string;
+    over: readonly string[];
+    leave: readonly string[];
+  }): Promise<{ since: string[] } | { undone: Omit<RunChanges, "by"> } | undefined>;
+  /** The command that opens a view of what the turn changed in one file, which the assistant runs as
+   * `caller`; undefined for a mark or a file it does not know. */
+  show?(run: {
+    caller?: string;
+    mark: string;
+    uri: string;
+    page?: string;
+  }): Promise<{ command: string; args: object } | undefined>;
 }
 export const AgentRunHooks = adapter<AgentRunHook>("run-hook");
 

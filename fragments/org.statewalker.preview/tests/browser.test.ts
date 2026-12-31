@@ -133,6 +133,25 @@ test("an isolated page frames the preview's session origin, which serves the out
   frame = frameOf();
   expect(await frame?.evaluate(mark)).toBeUndefined();
   expect(await frame?.evaluate(() => location.hash)).toBe("#here");
+
+  // styles that a build had not written yet when the page asked for them: it loads again, and what
+  // it told of them goes with the document
+  await frame?.evaluate(async () => {
+    (globalThis as { kept?: boolean }).kept = true;
+    const late = Object.assign(document.createElement("link"), {
+      rel: "stylesheet",
+      href: "/late.css",
+    });
+    await new Promise((missed) => {
+      late.onerror = missed;
+      document.head.append(late);
+    });
+  });
+  await page.evaluate(() => (globalThis as unknown as { restyle(): void }).restyle());
+  await expect
+    .poll(() => frame?.evaluate(mark).catch(() => true), { timeout: 20_000 })
+    .toBeUndefined();
+
   // a page that a fragment answers itself: its form posts, is sent on, and its answer shows
   const shown = async () => {
     const at = page.frames().find((f) => f.url().includes("pv-page") && !f.url().includes("relay"));
@@ -150,5 +169,6 @@ test("an isolated page frames the preview's session origin, which serves the out
   await expect.poll(shown, { timeout: 20_000 }).toBe("POST:one,two");
 
   // the previewed page's own error alone, once in each document
-  expect(errors).toEqual(["Error: late", "Error: late"]);
+  // (once for each time it was loaded)
+  expect(errors).toEqual(["Error: late", "Error: late", "Error: late"]);
 }, 120_000);
