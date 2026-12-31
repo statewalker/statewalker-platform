@@ -16,6 +16,7 @@
     "ocr": "node ../../fragments/org.statewalker.ocr/scripts/ship-ocr.ts .",
     "serve": "node scripts/run.ts serve",
     "browser": "node scripts/run.ts browser",
+    "users": "node scripts/run.ts users",
     "screenshots": "node scripts/run.ts screenshots",
     "node": "node scripts/run.ts node",
     "workerd": "node scripts/run.ts workerd",
