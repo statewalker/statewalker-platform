@@ -45,6 +45,8 @@ interface Model {
   labels?: Record<string, string>;
   projects?: { uri: string; name: string }[] | null;
   project?: string | null;
+  /** The scripts wait for a build: "none" yet, one "running". */
+  build?: string | null;
   host?: ScriptsHost | null;
   versions?: ScriptsVersion[] | null;
   deploy?: Deploy | null;
@@ -221,7 +223,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
     (m.labels?.[key] ?? TEXTS[key]).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ""));
   const act = (action: string, input: Record<string, unknown> = {}) =>
     runOn(client, surfaceId, action, input);
-  const { file, run } = m;
+  const { file, run, build } = m;
   // what is not there yet, and an empty list, may come as null
   const project = m.project ?? "";
   const host = m.host ?? "on";
@@ -357,7 +359,25 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
         </ul>
       ) : (
         <p className="px-2 py-1.5 text-muted-foreground">
-          {say(project ? "view.empty" : "view.noproject")}
+          {say(
+            !project
+              ? "view.noproject"
+              : build === "none"
+                ? "view.unbuilt"
+                : build === "running"
+                  ? "view.building"
+                  : "view.empty",
+          )}
+          {project && build === "none" ? (
+            <Button
+              size="xs"
+              variant="outline"
+              className="mt-1 flex"
+              onClick={() => act("build", {})}
+            >
+              {say("view.build")}
+            </Button>
+          ) : null}
           {project ? null : (
             <Button
               size="xs"
@@ -372,6 +392,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
       )}
       {file ? (
         <>
+          <h2 className="border-t px-2 pt-2 font-medium break-all">{file}</h2>
           <div className="flex flex-col">
             <span id={inputTitle} className={TITLE}>
               {say("script.input")}
@@ -397,6 +418,8 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
               </Button>
             ) : null}
           </div>
+          {/* the answer and the log, in view as it runs */}
+          {run ? <Run run={run} project={project} say={say} /> : null}
           <ScheduleOf
             of={key}
             surfaceId={surfaceId}
@@ -466,7 +489,6 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
           ) : (
             <p className="px-2 pb-1 text-muted-foreground">{say("runs.empty")}</p>
           )}
-          {run ? <Run run={run} project={project} say={say} /> : null}
         </>
       ) : null}
     </div>

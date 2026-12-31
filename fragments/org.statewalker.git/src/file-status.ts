@@ -535,7 +535,7 @@ const fileActions = () =>
           if (conflicts.length) {
             add("action.ours", "check", Resolve, { paths: conflicts, side: "ours", ask: true });
             add("action.theirs", "check", Resolve, { paths: conflicts, side: "theirs", ask: true });
-            add("action.resolved", "check", Stage, { paths: conflicts });
+            add("action.resolved", "check", Stage, { paths: conflicts, ask: true });
           } else {
             if (inNew || inside.some((e) => e.unstaged))
               add("action.stage", "plus", Stage, { paths: all });

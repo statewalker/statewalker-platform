@@ -8,7 +8,7 @@ import type { LineFound } from "../src/api.js";
 import { fill, type Labels, placeOf } from "./shared.js";
 
 /** `text` without the spaces around it, each part that `pattern` matches marked. */
-function marked(text: string, pattern: RegExp | undefined): ReactNode[] {
+export function marked(text: string, pattern: RegExp | undefined): ReactNode[] {
   const parts: ReactNode[] = [];
   let from = text.length - text.trimStart().length;
   const end = text.trimEnd().length;

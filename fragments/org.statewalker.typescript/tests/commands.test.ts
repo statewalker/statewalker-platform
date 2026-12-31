@@ -283,7 +283,7 @@ test("a file that changed since the service read it is not touched, nor any othe
     writeFileSync(disk, now);
     const refused = await run(alice, RenameSymbol, { ...at, name: "welcome" });
     expect(refused.code).toBe("changed");
-    expect(refused.error).toContain("resource://disk/greet.ts");
+    expect(refused.error).toContain("/disk/greet.ts");
     expect(readFileSync(disk, "utf8")).toBe(now);
     expect(readFileSync(join(root, "main.ts"), "utf8")).toBe(user);
     await ok(alice, RenameSymbol, { ...at, name: "welcome" });

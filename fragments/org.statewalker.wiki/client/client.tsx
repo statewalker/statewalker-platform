@@ -197,12 +197,15 @@ function AnswerCard({
   labels,
   run,
   onSave,
+  kept,
   onKeep,
 }: {
   answer: Answer;
   labels: Labels;
   run: Run;
   onSave?: () => void;
+  /** It is saved: said in place of Save. */
+  kept?: boolean;
   onKeep?: (() => void) | undefined;
 }) {
   const reader = useContext(Reader);
@@ -218,9 +221,9 @@ function AnswerCard({
         <AnswerBody answer={answer} labels={labels} run={run} />
         {onSave && !reader && answer.citations.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={onSave}>
-              <Icon name="save" plain />
-              {labels.save}
+            <Button size="sm" variant="outline" onClick={onSave} disabled={kept}>
+              <Icon name={kept ? "check" : "save"} plain />
+              {kept ? labels.kept : labels.save}
             </Button>
             {onKeep && (
               <Button size="sm" variant="outline" onClick={onKeep}>
@@ -409,6 +412,7 @@ function useWikiDocument(
   const writes = model.reader !== true;
   const free = model.busy !== true;
   const savable = !!answer?.citations.length;
+  const kept = model.kept === true;
   const keeps = model.keeps === true;
   const tools = useMemo<EditorTool[]>(() => {
     if (!writes) return [];
@@ -421,7 +425,7 @@ function useWikiDocument(
         group: "save",
         menu: "file",
         key: "Ctrl+S",
-        enabled: savable,
+        enabled: savable && !kept,
         run: run("save"),
       },
       ...(keeps
@@ -447,7 +451,7 @@ function useWikiDocument(
         run: run("reindex"),
       },
     ];
-  }, [client, surfaceId, writes, free, savable, keeps, save, keep, reindex]);
+  }, [client, surfaceId, writes, free, savable, kept, keeps, save, keep, reindex]);
   // the same entries while the model says the same
   const listed = JSON.stringify([
     ...(answer
@@ -588,6 +592,7 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
                   labels={labels}
                   run={run}
                   onSave={() => run("save")}
+                  kept={model.kept === true}
                   onKeep={model.keeps === true ? () => run("keep") : undefined}
                 />
               ) : (

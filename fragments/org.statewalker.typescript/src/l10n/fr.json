@@ -1,5 +1,5 @@
 {
-  "editor.saved": "{uri} enregistré",
+  "editor.saved": "{name} enregistré",
   "error.no-libs": "Les bibliothèques de TypeScript ne sont pas installées sur cet hôte : il n'y a pas de service de langage",
   "error.no-method": "« {method} » n’a pas de réponse ici",
   "editor.conflict": "Ce fichier a été modifié ailleurs pendant que vous tapiez. Garder votre version ou prendre l’autre ?",
@@ -10,5 +10,6 @@
   "error.changed": "{file} a changé entre-temps, et rien n’a été renommé : réessayez",
   "editor.newName": "Nouveau nom",
   "settings.package-types.title": "Récupérer les types des paquets npm",
-  "settings.package-types.description": "Prend les types des paquets qu’un projet importe et ne contient pas dans le registre npm, qui apprend ainsi leurs noms"
+  "settings.package-types.description": "Prend les types des paquets qu’un projet importe et ne contient pas dans le registre npm, qui apprend ainsi leurs noms",
+  "settingsGroups.org.statewalker.typescript.title": "TypeScript"
 }

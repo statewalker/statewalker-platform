@@ -22,6 +22,8 @@ const ReleaseSchema = s.object({
   by: s.optional(s.string()),
   /** The git commit whose files it was made from, when nothing else was changed. */
   commit: s.optional(s.string()),
+  /** Else, in a git project: the last commit, and how many files were changed since. */
+  since: s.optional(s.object({ commit: s.string(), changed: s.number() })),
   /** Made from committed sources to be kept: it is never cleaned up. */
   stable: s.boolean(),
   files: s.number(),
@@ -92,7 +94,13 @@ export const Deploy = command("deploy", {
   }),
   errors: {
     "not-found": s.object({ project: s.string() }, { description: 'No project "{project}"' }),
-    "not-built": s.object({}, { description: "The project's build failed: see Problems" }),
+    "not-built": s.object(
+      { project: s.string(), builders: s.string() },
+      {
+        description:
+          "{project} was not deployed: what it is built with failed ({builders}). The Problems view says why",
+      },
+    ),
     nothing: s.object({}, { description: "The project has no built page and no script" }),
     uncommitted: s.object(
       {},

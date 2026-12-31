@@ -457,6 +457,41 @@ it("RequestView: questions fill a form drawn from the answer's schema; Submit an
   });
 });
 
+it("RequestView: a field that must be filled in says so, and is asked for before anything is sent", () => {
+  const { props, run } = clientWith({
+    labels: { ...labels, required: "{name} (required)", missing: "Fill this in first." },
+    run: expense,
+    can: { answer: true, cancel: true, terminate: false, debug: false },
+    request: {
+      ...request,
+      key: "trip",
+      kind: "questions",
+      message: "Describe the expense",
+      schema: {
+        properties: {
+          title: { type: "string", title: "Title" },
+          urgent: { type: "boolean", title: "Urgent" },
+          note: { type: "string", title: "Note" },
+        },
+        required: ["title", "urgent"],
+      },
+    },
+    status: "",
+  });
+  render(<RequestView {...props} />);
+  screen.getByLabelText("Note");
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+  expect(run).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toBe("Fill this in first.");
+  const title = screen.getByLabelText("Title (required)");
+  expect(title.getAttribute("aria-invalid")).toBe("true");
+  fireEvent.change(title, { target: { value: "Train" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+  expect(action(run)).toMatchObject({ context: { value: { title: "Train", urgent: false } } });
+});
+
 it("RequestView: a files request shows what it staged and submits it", () => {
   const { props, run } = clientWith({
     labels: { ...labels, upload: "Upload", done: "done" },

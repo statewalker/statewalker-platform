@@ -45,7 +45,7 @@ const methods = {
     const left = from.toSpliced(at, 1);
     return done ? save(ctx, left, [text, ...to]) : save(ctx, [...to, text], left);
   },
-  clear: (ctx): string[] => save(ctx, [], []),
+  clear: (ctx, finished: boolean): string[] => save(ctx, finished ? itemsOf(ctx) : [], []),
   restore: (ctx, items: string[], done: string[]): string[] =>
     save(ctx, [...items, ...itemsOf(ctx)], [...doneOf(ctx), ...done]),
 } satisfies ServerOf<TodosApi, typeof state>; // checked against the gateway's interface in api.ts

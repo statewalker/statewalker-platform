@@ -33,6 +33,49 @@ A run ends after the time set in the settings, under Scripts.`,
       commands: [NewProject.id, ShowScripts.id, RunFile.id],
     },
     {
+      id: "context",
+      group: "scripts",
+      order: 15,
+      title: "What a script can use",
+      text: `A script gets its **input**, and beside it what this page lists. The editor offers each name as you type, with its type, once the script takes a \`ScriptContext\`.
+
+\`\`\`
+import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (input, { files, sql, blobs, vars }: ScriptContext) => {
+  const file = await files.read("notes/visits.csv");
+  const lines = (await file?.text())?.split("\\n") ?? [];
+  await sql("create table if not exists counts (at integer, lines integer)");
+  await sql\`insert into counts values (\${Date.now()}, \${lines.length})\`;
+  console.log("counted", lines.length);
+  return await sql("select * from counts order by at desc limit 5");
+};
+\`\`\`
+
+- **files**: the project's files, by their paths from its folder. \`files.read(path)\` answers one, or nothing when it is not there; \`.text()\`, \`.json()\` and \`.arrayBuffer()\` give what it holds. \`files.list(folder)\` answers what a folder holds. \`files.write(path, value)\` and \`files.delete(path)\` need the grant.
+- **sql**: the project's own database. Write \`sql("select …", value)\`, or a template whose parts are values. It answers the rows. \`sql.batch([…])\` does several statements, all or none.
+- **blobs**: files kept for the scripts alone: \`get\`, \`put\`, \`delete\` and \`list\`, by a key.
+- **vars**: \`vars.NAME\` is a variable of the project, or a secret.
+- **sources**: \`sources.NAME\` is a data source. A web service has \`fetch(path)\`, a database \`sql\`, a folder \`read\`, \`list\`, \`write\` and \`delete\`.
+- **call**: \`call(command, input)\` runs a command of the application that the grant names.
+- **fetch** reaches public addresses, **console.log** writes in the run's log, and packages of npm are imported by their names.
+
+What the function returns is the run's answer. Nothing else stays between two runs than what is in \`sql\`, \`blobs\` and the files.`,
+      keywords: [
+        "ScriptContext",
+        "files.read",
+        "sql",
+        "blobs",
+        "vars",
+        "sources",
+        "example",
+        "reference",
+        "read a file",
+      ],
+      views: [SCRIPTS_TYPE],
+      commands: [ShowScripts.id],
+    },
+    {
       id: "schedule",
       group: "scripts",
       order: 20,

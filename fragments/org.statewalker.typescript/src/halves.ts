@@ -40,13 +40,16 @@ export interface Question {
  * slept, or keeps it no more): every file is sent again. */
 export type Reply = { answer?: unknown; missing?: string[]; given?: string[] } | { behind: true };
 
+/** The files of packages that the platform declares (`ModuleTypes`), by name. */
+export type OwnTypes = Record<string, Readonly<Record<string, string>>>;
+
 export interface TypeScriptWorkApi {
   /** Changes the files of the program `id`, then answers the question; none while more of its
    * files follow. */
   work(id: string, change: Change, question?: Question): Promise<Reply | Failed<"no-libs", object>>;
   /** Gets the types of `packages`, some of those the program `id` was missing, from the npm
-   * registry: the questions asked after are answered with them. */
-  types(id: string, packages: string[]): Promise<void>;
+   * registry, or of `own`, the platform's: the questions asked after are answered with them. */
+  types(id: string, packages: string[], own?: OwnTypes): Promise<void>;
 }
 
 /** The most characters of files in one call: calls between a host's parts carry 32 MB at most. */

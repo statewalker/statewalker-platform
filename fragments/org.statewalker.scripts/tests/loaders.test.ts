@@ -138,6 +138,32 @@ inWorkerd("texts, bytes and answers of the network are the file as they are", as
   expect((await read("gone.json")).text).toContain("status 503");
 });
 
+inWorkerd("the data is made again once a file that its script read has changed", async () => {
+  const its = await site({
+    "data/t.csv": "-33",
+    "data/m.json.ts": `export default async (_, { files }) => ({
+  t: await (await files.read("data/t.csv")).text(),
+  all: (await files.list("notes")).length,
+});
+`,
+    "notes/a.txt": "a",
+  });
+  const { read, write, runs } = its;
+  const now = async () => JSON.parse((await read("data/m.json")).text);
+  expect(await now()).toEqual({ t: "-33", all: 1 });
+  await write("other.txt", "x");
+  await new Promise((done) => setTimeout(done, 500));
+  expect(await now()).toEqual({ t: "-33", all: 1 });
+  expect(await runs()).toHaveLength(1);
+  await write("data/t.csv", "-44");
+  await vi.waitFor(async () => expect(await now()).toEqual({ t: "-44", all: 1 }), WAIT);
+  // a new file of a folder it listed
+  await write("notes/b.txt", "b");
+  await vi.waitFor(async () => expect(await now()).toEqual({ t: "-44", all: 2 }), WAIT);
+  expect(await runs()).toHaveLength(3);
+});
+const WAIT = { timeout: 10_000, interval: 200 };
+
 inWorkerd("a failure keeps the last good data and is a problem; new code runs again", async () => {
   const its = await site({
     "w.json.ts": "export default () => 1;\n",

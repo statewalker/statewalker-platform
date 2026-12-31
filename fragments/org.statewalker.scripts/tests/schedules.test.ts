@@ -50,6 +50,11 @@ test("an hour that a day lacks is not lost; one that comes twice runs once", () 
   expect(autumn[1]).toBe("2027-11-01T01:30");
 });
 
+test("every hour, without a number", () => {
+  expect(next("every hour", "2026-12-30T10:00:00Z")).toBe("2026-12-30T11:00:00.000Z");
+  expect(() => nextRun({ every: "hour" }, 0)).toThrow(/Write "15 minutes"/);
+});
+
 test.each(["", "soon", "0 minutes", "* * * * * *", "61 * * * *"])("%j is no schedule", (every) => {
   expect(() => nextRun({ every }, 0)).toThrow();
 });

@@ -7,7 +7,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   CancelJob,
   GetJob,
@@ -18,6 +18,7 @@ import {
   OpenJob,
   ShowJobs,
 } from "../src/api.js";
+import { TOLD } from "../src/start.js";
 import { squatterTestApp, start } from "./app.js";
 import { AddTask, FinishTask, refusals, SOURCE, TryProvide, WaitTask } from "./source-stand-in.js";
 import { StartWork } from "./stand-in.js";
@@ -26,6 +27,10 @@ import { StartWork } from "./stand-in.js";
 type Json = any;
 
 let app: Awaited<ReturnType<typeof start>> | undefined;
+// however short the jobs are
+beforeEach(() => {
+  TOLD.after = 0;
+});
 afterEach(async () => {
   await app?.h.close();
   app = undefined;

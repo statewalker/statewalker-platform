@@ -52,7 +52,7 @@ import {
   Toggle,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   type Branches,
   type Checkpoint,
@@ -106,7 +106,10 @@ type Act = (name: string, input?: Record<string, unknown>) => Promise<unknown>;
 
 const short = (id: string) => id.slice(0, 7);
 const when = (at: number) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  new Date(at).toLocaleString(document.documentElement.lang || undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 
 /** The colour of git's letters, as the explorer has them. */
 const COLOURS: Record<string, string> = {
@@ -253,6 +256,10 @@ const Empty = ({ children }: { children: ReactNode }) => (
 );
 
 /** The branches: a press switches to one; each can be merged into the current one or deleted. */
+/** Whether git takes `name` for a branch (git-check-ref-format). */
+const isBranchName = (name: string) =>
+  !/[\s~^:?*[\\]|\.\.|@\{|\/\/|\/\.|^[./-]|[./]$|\.lock(\/|$)|^@$/.test(name);
+
 function BranchDialog({
   m,
   t,
@@ -272,6 +279,22 @@ function BranchDialog({
     onOpen(false);
     act(action, input);
   };
+  // a name of several words is one with dashes
+  const made = name.trim().replace(/\s+/g, "-");
+  const problem = !made
+    ? ""
+    : branches.includes(made)
+      ? t("branches.exists", "{name} exists already: choose it below.", { name: made })
+      : isBranchName(made)
+        ? ""
+        : t(
+            "branches.wrong",
+            "A branch's name can't have ~ ^ : ? * [ \\ or two dots, nor end in a dot or a slash.",
+          );
+  const told =
+    problem ||
+    (made !== name.trim() ? t("branches.becomes", "It will be named {name}.", { name: made }) : "");
+  const about = useId();
   const known = name.trim().toLowerCase();
   const matches = (b: string) => b.toLowerCase().includes(known);
   const row = (b: string, at: ReactNode) => (
@@ -300,21 +323,32 @@ function BranchDialog({
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!name.trim()) return;
-            doing("branch", { name: name.trim() });
+            if (!made || problem) return;
+            doing("branch", { name: made });
             setName("");
           }}
         >
           <Input
             aria-label={t("branches.new", "New branch")}
             placeholder={t("branches.new", "New branch")}
+            aria-invalid={!!problem}
+            aria-describedby={told ? about : undefined}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <Button type="submit" disabled={!name.trim() || branches.includes(name.trim())}>
+          <Button type="submit" disabled={!made || !!problem}>
             {t("branches.create", "Create")}
           </Button>
         </form>
+        {told ? (
+          <p
+            id={about}
+            role="status"
+            className={problem ? "text-destructive text-sm" : "text-muted-foreground text-sm"}
+          >
+            {told}
+          </p>
+        ) : null}
         <ScrollArea className="max-h-[50vh]">
           <ul className="flex flex-col">
             {branches.filter(matches).map((b) =>
@@ -323,15 +357,23 @@ function BranchDialog({
                 b === current ? null : (
                   <>
                     {current ? (
-                      <IconButton
-                        icon="git-merge"
-                        label={t("branches.merge", "Merge {name} into {current}", {
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        title={t("branches.merge", "Merge {name} into {current}", {
+                          name: b,
+                          current,
+                        })}
+                        aria-label={t("branches.merge", "Merge {name} into {current}", {
                           name: b,
                           current,
                         })}
                         disabled={!!m.status?.merging}
                         onClick={() => doing("merge", { name: b })}
-                      />
+                      >
+                        <Icon name="git-merge" plain />
+                        {t("branches.mergeShort", "Merge")}
+                      </Button>
                     ) : null}
                     <IconButton
                       icon="trash-2"

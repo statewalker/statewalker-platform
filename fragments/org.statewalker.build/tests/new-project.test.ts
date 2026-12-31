@@ -3,7 +3,8 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import { command, defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
 import filesRuntime from "@statewalker/system.files";
 import {
   FileSelection,
@@ -14,7 +15,7 @@ import {
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench, Workbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { NewProject, ProjectTemplate, type ProjectTemplateSpec } from "../src/api.js";
 
@@ -38,6 +39,12 @@ const template = (id: string, more: Partial<ProjectTemplateSpec> = {}) =>
 /** The folder that a person has open. */
 const open: { folder?: string } = {};
 
+/** The project the caller works in. */
+const WorkedIn = declare(OWNER).command("worked-in", {
+  title: "Worked in",
+  output: s.object({ project: s.string() }),
+});
+
 const sample = defineFragment({
   id: OWNER,
   title: "Sample",
@@ -55,6 +62,10 @@ const sample = defineFragment({
     template(`${OWNER}/first`, { order: 1, natures: [OWNER] }),
     template(`${OWNER}/other`, { natures: ["not.here"] }),
     template("someone.else/template"),
+    command(WorkedIn, async (ctx) => {
+      const user = ctx.runtime.principal({ caller: ctx.caller as string }).user ?? "";
+      return { project: ctx.workspace.require(Workbench).projectOf(user) ?? "" };
+    }),
   ],
 });
 
@@ -132,4 +143,6 @@ test("a person is asked for its name and what it starts from", async () => {
   ]);
   const made = await ask("ok", { name: "mine", template: `${OWNER}/second` });
   expect(made.answer).toEqual({ project: "resource://w/mine", template: `${OWNER}/second` });
+  // it is the one they work in now, before their page shows a file of it
+  expect(await app.run(WorkedIn, {})).toEqual({ project: "resource://w/mine" });
 });

@@ -30,6 +30,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 | `system.agents/agents` | workspace | any |  |
 | `system.agents/model` | workspace | any |  |
 | `system.agents/usage` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 

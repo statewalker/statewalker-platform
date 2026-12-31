@@ -150,5 +150,9 @@
   "info.contains": "Содержит",
   "info.location": "Расположение",
   "info.storage": "Хранилище",
-  "info.opensIn": "Открывается в"
+  "info.opensIn": "Открывается в",
+  "menus.file.system.explorer/new-explorer": "Новый проводник",
+  "menus.system.explorer/context.system.explorer/new-explorer": "Открыть в новом проводнике",
+  "settingsGroups.files.mounts.title": "Хранилища",
+  "settingsGroups.files.mounts.description": "Каждое хранилище и папка дерева, в которой оно находится. Подключите ещё одно, измените или подключите его снова."
 }

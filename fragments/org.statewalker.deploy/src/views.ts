@@ -87,12 +87,17 @@ export const deploymentsType = viewType({
       ctx.t("view.visitors", "Visitors…"),
     ]);
     const opens = addressesOf(ctx.workspace) !== undefined;
-    const line = async ({ id, at, by, commit, stable: kept }: Release) =>
+    const line = async ({ id, at, by, commit, since, stable: kept }: Release) =>
       [
         await ctx.t("view.release", "Release {id}", { id }),
         when(at),
         by,
         commit?.slice(0, 7),
+        since &&
+          (await ctx.t("view.since", "{commit} and changes not committed (files: {count})", {
+            commit: since.commit.slice(0, 7),
+            count: since.changed,
+          })),
         kept && stable,
       ]
         .filter(Boolean)
@@ -135,12 +140,16 @@ export const deploymentsType = viewType({
           "view.none",
           "Nothing is deployed. Run, Deploy Project makes a release of the project you work in: its pages and scripts then run apart from it.",
         );
-    data.who = all.length
-      ? await ctx.t(
+    const who = opens
+      ? ctx.t(
+          "view.who-visits",
+          "The members of this workspace open these. Visitors… opens one to people with no account, at an address of its own. Export… writes one to run elsewhere.",
+        )
+      : ctx.t(
           "view.who",
           "The members of this workspace open these, and nobody else: they have no public address. Export… writes one to run elsewhere.",
-        )
-      : "";
+        );
+    data.who = all.length ? await who : "";
     data.status ??= "";
   },
   components: () => [

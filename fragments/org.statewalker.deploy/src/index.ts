@@ -242,6 +242,8 @@ export default defineFragment({
             return fail(Deploy, "taken", { name: its, project: made.by });
           if (made.refused === "hidden")
             return fail(Deploy, "hidden", { project: project.name, deployment: made.uri });
+          if (made.refused === "not-built")
+            return fail(Deploy, made.refused, { project: project.name, builders: made.builders });
           return fail(Deploy, made.refused, {});
         } catch (e) {
           if (e instanceof TooLarge) return fail(Deploy, "too-large", {});

@@ -51,6 +51,9 @@ const baselineOf = (bytes: Uint8Array): Baseline => ({ own: bytes, disk: bytes, 
 /** Edits of a closed document, by its URI, for as long as the page is open. */
 const drafts = new Map<string, Promise<{ baseline: Baseline; edited: ArrayBuffer }>>();
 
+/** How long a document closed with edits may take to be drawn again before its person is told. */
+const REDRAWN_MS = 2000;
+
 const leaving = (e: BeforeUnloadEvent) => e.preventDefault();
 /** Asks before the page is left while anything is unsaved: `by` holds something, or not. */
 const holders = new Set<unknown>();
@@ -233,7 +236,10 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         uri,
         editedOf(now, bytesNow.current).then((edited) => ({ baseline: kept, edited })),
       );
-      tell("info", t("edit.draft").replace("{name}", name));
+      // not when it is only drawn anew (a tab moved): it takes its edits again at once
+      setTimeout(() => {
+        if (drafts.has(uri)) tell("info", t("edit.draft").replace("{name}", name));
+      }, REDRAWN_MS);
     },
     // only when the document is closed, not when a text changes
     [uri],

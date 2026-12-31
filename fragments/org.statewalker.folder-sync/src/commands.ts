@@ -30,7 +30,7 @@ import {
 } from "./api.js";
 import { isLeft, otherSide } from "./engine.js";
 import { pairsOf, sayIn } from "./pairs.js";
-import { clashOf, filesOf, sideOf, uriOf } from "./places.js";
+import { clashOf, filesOf, sideOf, titleOf, uriOf } from "./places.js";
 import { changesPair, mayOf, seesPair, writes } from "./rights.js";
 
 /** Who the caller is; "" for the runtime's own work. */
@@ -98,7 +98,7 @@ async function assertAll(ctx: Ctx, side: PairSide) {
     }
 }
 
-async function pair(ctx: Ctx, input: { a: string; b: string; create?: boolean }) {
+async function pair(ctx: Ctx, input: { a: string; b: string; create?: boolean; show?: boolean }) {
   const { workspace } = ctx;
   const pairs = pairsOf(workspace);
   const { side: a } = await folder(ctx, input.a);
@@ -115,8 +115,22 @@ async function pair(ctx: Ctx, input: { a: string; b: string; create?: boolean })
     await workspace.mount(b.mount).require(ProjectFiles).files.mkdir(`/${b.path}`);
     workspace.changed(uriOf(workspace, b) as string);
   }
-  return { pair: (await pairs.status(await pairs.add(a, b))).info };
+  const made = await pairs.add(a, b);
+  // how it goes, and what it leaves to choose, are told there
+  if (input.show) {
+    const user = whose(ctx);
+    ctx.get(Workbench).focus(await opened(ctx), user ? { user } : undefined);
+  }
+  return { pair: (await pairs.status(made)).info };
 }
+
+/** The caller's own view of the pairs. */
+const opened = (ctx: Ctx): Promise<string> => {
+  const user = whose(ctx);
+  return ctx
+    .get(Views)
+    .open({ id: pairsView(user), type: PAIRS_TYPE, params: user ? { user } : {} });
+};
 
 /** The pair `id` the caller may change. */
 async function own(
@@ -186,7 +200,7 @@ export const commands = () => [
         .filter(Boolean)
         .join("/");
       const b = childUri(mount.root, path);
-      const made = await ctx.command(PairFolders).settle({ a: uri, b, create: true });
+      const made = await ctx.command(PairFolders).settle({ a: uri, b, create: true, show: true });
       if ("value" in made) return made.value;
       problem = made.error.message;
     }
@@ -197,6 +211,10 @@ export const commands = () => [
     const pairs = pairsOf(ctx.workspace);
     const { a = "", b = "" } = pairs.uris(found);
     await pairs.remove(found);
+    const say = await sayIn(ctx.workspace);
+    const user = whose(ctx);
+    const names = { a: titleOf(ctx.workspace, found.a), b: titleOf(ctx.workspace, found.b) };
+    ctx.get(Workbench).notify("info", say("notice.stopped", names), user ? { user } : {});
     return { a, b };
   }),
 
@@ -251,12 +269,7 @@ export const commands = () => [
   command(
     ShowPairs,
     async (ctx) => {
-      const user = whose(ctx);
-      return {
-        surfaceId: await ctx
-          .get(Views)
-          .open({ id: pairsView(user), type: PAIRS_TYPE, params: user ? { user } : {} }),
-      };
+      return { surfaceId: await opened(ctx) };
     },
     { menu: { menu: "view", group: "files", order: 3, icon: "refresh-cw" } },
   ),

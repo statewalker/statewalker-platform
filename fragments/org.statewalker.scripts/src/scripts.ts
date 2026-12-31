@@ -79,6 +79,8 @@ export interface BuildingApi {
   versions(uri: string): Promise<ScriptsVersion[]>;
   /** The scripts whose data file was not made. */
   notMade(uri: string): Promise<MadeProblem[]>;
+  /** Files of the project changed, by their paths in it: whether data was made from one of them. */
+  touched(uri: string, paths: string[]): Promise<boolean>;
   follow(uri: string, now: { triggers: Trigger[]; limits: Limits }): Promise<void>;
   told(uri: string, file: string): Promise<void>;
   /** Waits for a run's end, which keeps its instance awake. */

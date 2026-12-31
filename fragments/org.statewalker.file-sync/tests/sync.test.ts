@@ -167,7 +167,7 @@ test("what a caller can act on fails with a declared error: its code, data and m
   expect(await failure(bob.run(Join, { link, project: JOINED }))).toEqual({
     code: "joined-already",
     data: { project: JOINED },
-    message: `${JOINED} is joined already`,
+    message: `${JOINED.replace("resource:/", "")} is joined already`,
   });
   await bob.write("resource://notes/full/x.md", "x\n");
   expect(await failure(bob.run(Join, { link, project: "resource://notes/full" }))).toMatchObject({
@@ -177,11 +177,11 @@ test("what a caller can act on fails with a declared error: its code, data and m
   expect(await failure(bob.run(Leave, { project: "resource://notes/other" }))).toEqual({
     code: "not-joined",
     data: { project: "resource://notes/other" },
-    message: "resource://notes/other is not joined",
+    message: "/notes/other is not joined",
   });
   expect(await failure(alice.run(Sync, { project: "resource://notes" }))).toMatchObject({
     code: "not-synced",
-    message: "resource://notes is neither shared nor joined",
+    message: "/notes is neither shared nor joined",
   });
   expect(await failure(alice.run(ShareProject, { project: "nope", peer: "peer-bob" }))).toEqual({
     code: "unknown-project",

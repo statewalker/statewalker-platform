@@ -6,6 +6,7 @@
 import {
   Access,
   adapterToken,
+  nameOf,
   provide,
   type Rendition,
   type Resource,
@@ -218,7 +219,9 @@ export const views = () => [
           .resource(object.params.uri)
           .require(FileContent)
           .write(object.fields.text);
-        object.data.status = await ctx.t("editor.saved", "Saved {uri}", { uri: object.params.uri });
+        object.data.status = await ctx.t("editor.saved", "Saved {name}", {
+          name: nameOf(object.params.uri),
+        });
       },
     },
   }),
