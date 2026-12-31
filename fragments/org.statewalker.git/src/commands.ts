@@ -129,10 +129,26 @@ async function ignore({ files, workspace, root }: GitProject, paths: readonly st
   return lines;
 }
 
+/** Of the conflicting files at `paths` (all of them: none given), those whose text still holds the
+ * marks of the conflict. */
+async function markedOf(scope: Ctx, name: string, paths: readonly string[]) {
+  const project = projectOf(scope, name);
+  const { entries } = await scope.command(GetStatus)({ project: project.root });
+  const within = (path: string) =>
+    !paths.length || paths.some((p) => p === "." || path === p || path.startsWith(`${p}/`));
+  const marked: string[] = [];
+  for (const { path, state } of entries) {
+    if (state !== "conflicting" || !within(path)) continue;
+    const text = await readText(project.files, `/${path}`).catch(() => "");
+    if (/^<{7}(\s|$)/m.test(text) && /^>{7}(\s|$)/m.test(text)) marked.push(path);
+  }
+  return marked;
+}
+
 /** Whether the caller's person agrees to lose changes: asked on their page. */
 async function confirmed(
   scope: Ctx,
-  what: "discard" | "resolve" | "abort" | "branch",
+  what: "discard" | "resolve" | "marks" | "abort" | "branch",
   paths: readonly string[],
 ) {
   const text = (key: keyof typeof CONFIRM, params?: Record<string, unknown>) =>
@@ -146,9 +162,16 @@ async function confirmed(
         ? await text(`${what}.title`, { name: paths[0] })
         : what === "abort"
           ? await text("abort.title")
-          : await text(what === "resolve" ? "resolve.titleAll" : "discard.titleAll", {
-              count: paths.length,
-            }),
+          : await text(
+              what === "resolve"
+                ? "resolve.titleAll"
+                : what === "marks"
+                  ? "marks.titleAll"
+                  : "discard.titleAll",
+              {
+                count: paths.length,
+              },
+            ),
     message: [...(paths.length > 1 ? [...shown, ""] : []), await text(`${what}.message`)].join(
       "\n",
     ),
@@ -288,11 +311,14 @@ export const commands = () => [
       },
     }),
   }),
-  command(Stage, async (scope, { project, paths }) =>
-    withRepo(scope, project, "tree", (repo) =>
-      repo.run("stage", { paths: strings(paths).map(clean) }),
-    ),
-  ),
+  command(Stage, async (scope, { project, paths, ask }) => {
+    const given = strings(paths).map(clean);
+    if (ask) {
+      const marked = await markedOf(scope, await projectNamed(scope, project), given);
+      if (marked.length && !(await confirmed(scope, "marks", marked))) return { paths: [] };
+    }
+    return withRepo(scope, project, "tree", (repo) => repo.run("stage", { paths: given }));
+  }),
   command(Unstage, async (scope, { project, paths }) =>
     withRepo(scope, project, "tree", (repo) =>
       repo.run("unstage", { paths: strings(paths).map(clean) }),

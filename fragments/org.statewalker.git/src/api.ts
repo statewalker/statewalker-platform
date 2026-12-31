@@ -345,7 +345,11 @@ export const Stage = command("stage", {
   tags: ["git.commit"],
   keywords: ["add", "index", "version control"],
   ...tools,
-  input: { project, paths: s.optional(paths) },
+  input: {
+    project,
+    paths: s.optional(paths),
+    ask: flag("Ask the person first, on their page, about files that still hold conflict marks"),
+  },
   output: s.object({ paths: s.array(s.string()) }),
   errors: onRepo,
 });

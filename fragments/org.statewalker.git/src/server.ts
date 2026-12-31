@@ -14,7 +14,15 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import { s } from "@statewalker/core.sdk/schema";
 import { type Bundled, bundling } from "./bundle-work.js";
 import { checkpoints } from "./checkpoint-work.js";
-import { type Ask, type Done, type Failure, type GitWorkApi, type Lent, PART } from "./halves.js";
+import {
+  type Ask,
+  type Done,
+  type Failure,
+  type GitWorkApi,
+  type Lent,
+  PART,
+  withoutHints,
+} from "./halves.js";
 import { lentFiles } from "./lent-files.js";
 import { listedOnce } from "./listing.js";
 import { openRepository } from "./repo.js";
@@ -35,7 +43,7 @@ function failureOf(e: unknown): Failure {
   if (!(e instanceof Error) || bug) throw e;
   if (e instanceof AuthError) return { kind: "auth", status: e.status, message: e.message };
   if (e instanceof CommandFailure) return { kind: "declared", command: e.command, ...e.toJSON() };
-  return { kind: "refused", reason: e.message };
+  return { kind: "refused", reason: withoutHints(e.message) };
 }
 
 type Work<On> = (on: On, input: object, more?: unknown) => Promise<Done<unknown>>;
