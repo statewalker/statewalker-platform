@@ -1,8 +1,8 @@
-// The report of a site's health, `health-report.md` of its folder: each proposal a line to tick.
+// The report of a site's health, `_health.md` of its folder: each proposal a line to tick.
 // The same line, without its marks, is what an agent reads of it (`status`).
 
 import { linkTo } from "./addresses.js";
-import { CONTENTS, type Contents, REPORT } from "./contents.js";
+import { CONTENTS, type Contents, KEPT_BY_SITE, REPORT } from "./contents.js";
 import type { ClaimProposal, LinkProposal, Proposal, TopicProposal } from "./health.js";
 import type { SiteNow } from "./measuring.js";
 import { escaped, quoteOf, unescaped } from "./page.js";
@@ -44,7 +44,7 @@ export function ticksIn(
   proposals: readonly Proposal[],
 ): string[] {
   const ticked = new Set(
-    [...report.matchAll(/^- \[[xX]\] (.*?)[ \t\r]*$/gm)].map((m) => unescaped(m[1] as string)),
+    [...report.matchAll(/^- \[[xX]\] (.*)$/gm)].map((m) => unescaped((m[1] as string).trimEnd())),
   );
   return proposals
     .filter((p) => ticked.has(unescaped(lineOf(p, contents, say).trim())))
@@ -115,5 +115,6 @@ export function renderHealth(o: {
       o.alone.map((p) => `- ${linkIn(contents, p.file)}`).join("\n"),
     );
   if (proposals.length) blocks.push(say("health.limit"));
+  blocks.push(KEPT_BY_SITE);
   return `${blocks.join("\n\n")}\n`;
 }

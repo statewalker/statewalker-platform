@@ -297,8 +297,8 @@ export function takeTicks(
   folder: string,
 ): void {
   const ticks = new Map<string, boolean>();
-  for (const [, mark, line] of (report ?? "").matchAll(/^- \[([ xX])\] (.*?)[ \t\r]*$/gm))
-    ticks.set(unescaped(line as string), mark !== " ");
+  for (const [, mark, line] of (report ?? "").matchAll(/^- \[([ xX])\] (.*)$/gm))
+    ticks.set(unescaped((line as string).trimEnd()), mark !== " ");
   const skip = new Set(coverage.skip);
   for (const fact of facts) {
     const tick = ticks.get(unescaped(lineOf(fact, folder)));

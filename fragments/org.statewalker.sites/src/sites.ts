@@ -39,6 +39,7 @@ import {
   CONTENTS,
   type Contents,
   HEALTH,
+  KEPT_BY_SITE,
   LOG,
   parseContents,
   REPORT,
@@ -381,13 +382,14 @@ export class Sites {
     this.#inTurn(site.uri, async () => this.#note(await this.now(site), by, what));
 
   async #note(
-    { site, contents, say }: Pick<SiteNow, "site" | "contents" | "say">,
+    { site, contents, corpus, say }: Pick<SiteNow, "site" | "contents" | "corpus" | "say">,
     by: Doer,
     what: (say: Say, contents: Contents) => readonly string[],
-    gone: readonly string[] = [],
   ): Promise<void> {
     const before = await textAt(this.#ws, `${site.uri}/${LOG}`);
-    const kept = before && unnamed(before, site.folder, gone, say);
+    // a person's own file of that name
+    if (before?.trim() && !before.includes(KEPT_BY_SITE)) return;
+    const kept = before && unnamed(before, corpus.files, say);
     const lines = what(say, contents).filter(Boolean);
     const title = contents.title || site.name;
     const text = lines.length
@@ -706,24 +708,19 @@ export class Sites {
     await this.measuring.refresh(await this.now(site));
     const count = run.written.length;
     const by = await this.#doer(job);
-    const { came, gone, proposed } = await this.health.written(
+    const { came, proposed } = await this.health.written(
       await this.now(site),
-      !params.only && !params.facts,
+      !params.only && !params.facts && !params.error,
     );
     await this.#health(await this.now(site));
-    await this.#note(
-      { site, contents, say },
-      by,
-      () => [
-        came.length
-          ? say("log.read", { count: came.length, files: filesNamed(site.folder, came) })
-          : "",
-        count ? say("log.written", { count, pages: pagesNamed(contents, run.written) }) : "",
-        params.mode === "mark" && marked ? say("log.marked", { count: marked }) : "",
-        params.error ? say("log.failed", { error: escaped(params.error) }) : "",
-      ],
-      gone,
-    );
+    await this.#note({ site, contents, corpus, say }, by, () => [
+      came.length
+        ? say("log.read", { count: came.length, files: filesNamed(site.folder, came) })
+        : "",
+      count ? say("log.written", { count, pages: pagesNamed(contents, run.written) }) : "",
+      params.mode === "mark" && marked ? say("log.marked", { count: marked }) : "",
+      params.error ? say("log.failed", { error: escaped(params.error) }) : "",
+    ]);
     if (proposed) this.#propose(site, title, proposed);
     const text = params.error
       ? say("notice.failed", { site: title, error: params.error })

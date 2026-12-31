@@ -8,14 +8,16 @@ import { beforeEach, expect, test } from "vitest";
 import { alsoLine, pagesLinked, withAlso } from "../src/also.js";
 import { AddPage, CheckSite, DecideProposals, ListSites, SiteStatus } from "../src/api.js";
 import { parseContents } from "../src/contents.js";
+import { ticksIn } from "../src/health-report.js";
+import { filesNamed, unnamed } from "../src/log.js";
 import { TIMES } from "../src/sites.js";
-import { type Json, ROOT, SITE, SOURCES, setup } from "./app.js";
+import { CONTENTS, type Json, ROOT, SITE, SOURCES, setup } from "./app.js";
 import { model, reset } from "./model.js";
 
 beforeEach(reset);
 
-const REPORT = "about/health-report.md";
-const LOG = "about/site-log.md";
+const REPORT = "about/_health.md";
+const LOG = "about/_log.md";
 type App = Awaited<ReturnType<typeof setup>>;
 
 const check = async (a: App) => a.ended((await a.run(CheckSite, { uri: SITE })).job);
@@ -285,6 +287,48 @@ test("a check is stopped by a model that is away, and tells where it stands", as
   expect((await log(a)).at(-1)).toBe("alice: Not finished: The model is away");
   expect(await a.states()).toMatchObject({ "bank.md": "current" });
 }, 60_000);
+
+test("a request that failed is made at the next writing", async () => {
+  const a = await setup();
+  await a.site();
+  model.places = { "src/garden.md": GARDEN };
+  await a.write("src/garden.md", "Ten apple trees.\n");
+  model.fails = (tool) => tool === "place";
+  await a.site();
+  expect(await proposals(a)).toEqual([]);
+  model.fails = () => false;
+  await a.site();
+  expect(await proposals(a)).toHaveLength(1);
+  expect((await log(a)).filter((l) => l?.includes("garden.md"))).toHaveLength(1);
+}, 60_000);
+
+test("a person's files are left alone, a page called Health report too", async () => {
+  const a = await setup(
+    `${CONTENTS}- [Health report](health-report.md)\n- [Site log](site-log.md)\n`,
+  );
+  for (const file of [REPORT, LOG, "about/health-report.md", "about/site-log.md"])
+    await a.write(file, "My own long text.\n");
+  await a.site();
+  await check(a);
+  for (const file of [REPORT, LOG, "about/health-report.md", "about/site-log.md"])
+    expect(await a.read(file), file).toBe("My own long text.\n");
+  expect((await a.run(SiteStatus, { uri: SITE })).problems).toEqual([]);
+}, 60_000);
+
+test("a name goes from the log wherever the site was; a long line is read at once", () => {
+  const say = () => "a file no longer read";
+  const at = (folder: string) => filesNamed(folder, ["src/a](1)_x.md", "src/b.md"]);
+  const line = `- when, alice: ${at("docs/about")}. Pages: [A](a.md) \\[x](../y.md\n`;
+  expect(unnamed(line, ["src/b.md"], say)).toBe(
+    line.replace(at("docs/about").split(", ")[0] as string, "a file no longer read"),
+  );
+  expect(unnamed(line, ["src/b.md", "src/a](1)_x.md"], say)).toBe(line);
+  const now = { contents: parseContents(""), say };
+  const started = performance.now();
+  ticksIn(`- [x] ${" ".repeat(300_000)}a\n`, now, []);
+  for (const marks of ["\\[", "](", "](../", "[a](../x)"]) unnamed(marks.repeat(100_000), [], say);
+  expect(performance.now() - started).toBeLessThan(2000);
+});
 
 test("a page that is kept is in the log", async () => {
   const a = await setup();

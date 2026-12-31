@@ -208,7 +208,7 @@ test.each(HOSTS)(
       const { proposals } = await run(SiteStatus, { uri: SITE });
       expect(proposals.map((p: Json) => p.text)).toEqual(["Add a page “Garden”: What is planted"]);
       expect(await read("About/contents.md")).not.toContain("Garden");
-      expect(await read("About/site-log.md")).toContain(
+      expect(await read("About/_log.md")).toContain(
         `${host === "cellb" ? "alice" : "the site itself"}: Its health was checked.`,
       );
       if (h.page) await seen(h.page.page, run);

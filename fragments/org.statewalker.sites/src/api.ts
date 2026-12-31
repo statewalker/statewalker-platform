@@ -176,7 +176,7 @@ export const CheckSite = command("check", {
 
 const Ids = (description: string) => s.optional(s.array(s.string(), { description }));
 /** Does what is accepted of the proposals, and never proposes again what is refused. With neither,
- * those ticked in `health-report.md` are accepted once the person agrees. */
+ * those ticked in `_health.md` are accepted once the person agrees. */
 export const DecideProposals = command("decide", {
   title: "Decide on the Proposals for a Site",
   description:

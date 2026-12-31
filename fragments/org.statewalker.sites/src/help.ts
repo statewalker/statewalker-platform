@@ -17,7 +17,7 @@ export const sitesHelp: HelpContribution = {
 
 **verification.md** in its folder tells what was removed or written again and why, and gives sentences to check yourself.
 
-**It keeps up**: a new file that fits none of its topics is proposed as a new one, and **Check Its Health**, in the menu of the site's folder, also proposes links between pages about the same things and statements a newer file contradicts. Tick what you want in **health-report.md**, then choose **Do What Is Ticked…** in its menu. **site-log.md** tells what was read, written and decided, when and by whom.
+**It keeps up**: a new file that fits none of its topics is proposed as a new one, and **Check Its Health**, in the menu of the site's folder, also proposes links between pages about the same things and statements a newer file contradicts. Tick what you want in **_health.md**, then choose **Do What Is Ticked…** in its menu. **_log.md** tells what was read, written and decided, when and by whom.
 
 **Your own text** on a page stays as it is. **An answer** of the Wiki view can be kept as a page: **Add to a Site…** under it.
 

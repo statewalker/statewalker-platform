@@ -1,10 +1,10 @@
-// The log of a site, `site-log.md` of its folder: what was read, written and kept, when and by
+// The log of a site, `_log.md` of its folder: what was read, written and kept, when and by
 // whom, one line each, only ever added to. Only the name of a file that is no longer read, gone or
 // hidden from one of the site's readers, is taken out of it.
 
 import { linkTo } from "./addresses.js";
-import { CONTENTS, type Contents } from "./contents.js";
-import { escaped } from "./page.js";
+import { CONTENTS, type Contents, KEPT_BY_SITE } from "./contents.js";
+import { escaped, unescaped } from "./page.js";
 import type { Say } from "./texts.js";
 
 /** How many files or pages a line names. */
@@ -44,10 +44,31 @@ export function logged(
   const line = `- ${when} UTC, ${escaped(who)}: ${o.what.join(" ")}`;
   const before = log?.trim()
     ? log.trimEnd()
-    : `# ${escaped(say("log.title", { site: o.title }))}\n\n[${escaped(o.title)}](${CONTENTS})\n`;
+    : `# ${escaped(say("log.title", { site: o.title }))}\n\n[${escaped(o.title)}](${CONTENTS})\n\n${KEPT_BY_SITE}\n`;
   return `${before}\n${line}\n`;
 }
 
-/** The log without the names of `paths`. */
-export const unnamed = (log: string, folder: string, paths: readonly string[], say: Say) =>
-  paths.reduce((text, path) => text.replaceAll(fileLink(folder, path), say("log.unnamed")), log);
+/** The log without the names of the files that are not among `files`: a link that leads out of the
+ * site's folder is a file's, wherever that folder was when it was written. */
+export function unnamed(log: string, files: readonly string[], say: Say): string {
+  const known = new Set(files.map((path) => unescaped(escaped(path))));
+  // between two of these, a name whole: a bracket within one is escaped
+  const parts = log.split(/(?<!\\)\]\(/);
+  let out = "";
+  parts.forEach((part, i) => {
+    const next = parts[i + 1];
+    if (next === undefined) {
+      out += part;
+      return;
+    }
+    let at = part.lastIndexOf("[");
+    while (at > 0 && part[at - 1] === "\\") at = part.lastIndexOf("[", at - 1);
+    const end = next.startsWith("../") ? next.indexOf(")") : -1;
+    if (at < 0 || end < 0 || known.has(unescaped(part.slice(at + 1)))) out += `${part}](`;
+    else {
+      out += `${part.slice(0, at)}${say("log.unnamed")}`;
+      parts[i + 1] = next.slice(end + 1);
+    }
+  });
+  return out;
+}

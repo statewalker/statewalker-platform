@@ -1,13 +1,13 @@
 // The health of a site: what it could have and lacks. A file nothing in it rests on may ask for a
 // new topic, two pages about the same things may lead to each other, and a newer file may say that
 // a statement is true no longer. The model finds them, a request at a time, among the few places
-// code picked; each is a proposal, listed in `health-report.md`, and nothing is done before a
+// code picked; each is a proposal, listed in `_health.md`, and nothing is done before a
 // person, or their agent, decides. What was looked at once is not asked again until it changes, and
 // what was refused is not proposed again. Kept in `.site/health.json`.
 
 import type { ModelApi } from "@statewalker/system.agents/api";
 import { pagesLinked } from "./also.js";
-import { HEALTH } from "./contents.js";
+import { HEALTH, KEPT_BY_SITE } from "./contents.js";
 import type { SitePlace } from "./corpus.js";
 import { type Claim, claimsOf, topicsOf } from "./coverage.js";
 import { renderHealth, ticksIn } from "./health-report.js";
@@ -86,6 +86,8 @@ export interface Health {
   version: 1;
   /** The files the last writing read; none: the site was not written since this is kept. */
   known?: string[];
+  /** Those of them that came since, rest in no topic, and were not asked about yet. */
+  due?: string[];
   /** The files the model was asked about. */
   asked: string[];
   /** The pairs of pages, and the statements with a passage, it was asked about. */
@@ -131,6 +133,7 @@ const proposal = (v: unknown) => {
 const shape = has({
   version: (v) => v === 1,
   known: maybe(each(str)),
+  due: maybe(each(str)),
   asked: each(str),
   looked: each(str),
   refused: each(str),
@@ -422,8 +425,15 @@ export class Healths {
 
   // ---- while the site is written ----
 
+  /** The files that came since, rest in no topic, and were not asked about. */
+  #come(now: SiteNow, health: Health): string[] {
+    const known = new Set(health.known);
+    for (const path of health.due ?? []) known.delete(path);
+    return this.#unused(now, health).filter((path) => !known.has(path));
+  }
+
   /** One request about the files that came since the last writing, and rest in no topic: whether
-   * there may be another. A failure ends it: a check asks again. */
+   * there may be another. A failure ends it: the next writing, or a check, asks again. */
   async fresh(
     now: SiteNow,
     model: ModelApi,
@@ -432,8 +442,7 @@ export class Healths {
   ): Promise<boolean> {
     const health = await this.#read(now);
     if (!health.known) return false;
-    const known = new Set(health.known);
-    const files = this.#unused(now, health).filter((path) => !known.has(path));
+    const files = this.#come(now, health);
     const { requests, proposed } = health.fresh ?? { requests: 0, proposed: 0 };
     const before = health.proposals.length;
     if (!files.length || requests >= FRESH) return false;
@@ -451,12 +460,9 @@ export class Healths {
     return files.length > FILES;
   }
 
-  /** The files a writing read for the first time, those no longer read, and how many proposals
-   * came with it. `whole`: it looked at all the pages; else the files that came are still new. */
-  async written(
-    now: SiteNow,
-    whole: boolean,
-  ): Promise<{ came: string[]; gone: string[]; proposed: number }> {
+  /** The files a writing read for the first time, and how many proposals came with it. `whole`: it
+   * looked at all the pages; else the files that came are still new. */
+  async written(now: SiteNow, whole: boolean): Promise<{ came: string[]; proposed: number }> {
     const health = await this.#read(now);
     const before = health.known ?? [];
     const proposed = (whole && health.fresh?.proposed) || 0;
@@ -464,15 +470,16 @@ export class Healths {
     const files = new Set(now.corpus.files);
     // one that was stopped: a check and a writing never run at once
     health.run = undefined;
+    health.fresh = undefined;
     if (whole) {
+      // the ones a site was made with are not new
+      health.due = health.known ? this.#come(now, health) : [];
       health.known = now.corpus.files;
-      health.fresh = undefined;
     } else if (health.known) health.known = before.filter((path) => files.has(path));
     await this.#prune(now, health);
     await this.#keep(now, health);
     return {
       came: whole ? now.corpus.files.filter((path) => !known.has(path)) : [],
-      gone: before.filter((path) => !files.has(path)),
       proposed: Math.min(proposed, health.proposals.length),
     };
   }
@@ -558,6 +565,7 @@ export class Healths {
     const health = await this.#read(now);
     const { read, write } = this.#of(now);
     const before = await read(HEALTH);
+    if (before !== undefined && !before.includes(KEPT_BY_SITE)) return;
     if (!health.at && !health.proposals.length && before === undefined) return;
     const links = await this.#links(now);
     const led = new Set([...links].flatMap(([from, to]) => [...to].filter((f) => f !== from)));
@@ -633,6 +641,7 @@ export class Healths {
         corpus.stands({ path: p.path, section: passage.piece.section, quote: p.quote })
       );
     });
+    health.due = health.due?.filter((path) => files.has(path));
     health.asked = health.asked.filter((path) => files.has(path) && !again.has(path));
     if (health.looked.length > KEPT) health.looked = health.looked.slice(-KEPT);
   }
