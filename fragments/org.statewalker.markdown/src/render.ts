@@ -6,7 +6,7 @@
 // paths relative to the document). Relative links and images are resolved against the document's
 // URI and marked with data attributes, so the preview opens them through the runtime
 // (and loads images through its `read`) instead of letting the browser follow a file:// URL.
-import { headingAt } from "@statewalker/system.files/addresses";
+import { headingAt, sectionIn } from "@statewalker/system.files/addresses";
 import { isCell } from "@statewalker/system.files/cells";
 import {
   callOfBlock,
@@ -34,7 +34,7 @@ export function escapeHtml(text: string): string {
 export type Target =
   | { readonly kind: "external"; readonly href: string }
   | { readonly kind: "anchor"; readonly href: string }
-  | { readonly kind: "file"; readonly uri: string }
+  | { readonly kind: "file"; readonly uri: string; readonly section?: string }
   | { readonly kind: "unsafe" };
 
 /** Judge `href` from a document at `baseUri` (a `resource://…` URI). */
@@ -46,7 +46,9 @@ export function resolveTarget(href: string, baseUri: string | undefined): Target
   if (scheme === "http" || scheme === "https" || scheme === "mailto")
     return { kind: "external", href: trimmed };
   if (scheme !== undefined) {
-    return scheme === "resource" ? { kind: "file", uri: trimmed } : { kind: "unsafe" };
+    if (scheme !== "resource") return { kind: "unsafe" };
+    const section = sectionIn(trimmed);
+    return { kind: "file", uri: trimmed.replace(/#.*$/s, ""), ...(section ? { section } : {}) };
   }
   if (!baseUri) return { kind: "unsafe" };
   try {
@@ -54,7 +56,8 @@ export function resolveTarget(href: string, baseUri: string | undefined): Target
     if (url.protocol !== "resource:") return { kind: "unsafe" };
     url.hash = "";
     url.search = "";
-    return { kind: "file", uri: url.href };
+    const section = sectionIn(trimmed);
+    return { kind: "file", uri: url.href, ...(section ? { section } : {}) };
   } catch {
     return { kind: "unsafe" };
   }
@@ -110,7 +113,7 @@ export function createRenderer(
           case "anchor":
             return `<a${attr("href", target.href)}${title}>${inner}</a>`;
           case "file":
-            return `<a href="#"${attr("data-file-uri", target.uri)}${title}>${inner}</a>`;
+            return `<a href="#"${attr("data-file-uri", target.uri)}${attr("data-file-section", target.section)}${title}>${inner}</a>`;
           default:
             return `<span>${inner}</span>`;
         }

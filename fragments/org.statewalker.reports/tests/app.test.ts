@@ -86,10 +86,10 @@ test("a summary: its statements cite exact words, what is not in them is left ou
   const body = bodyOf(text);
   expect(body).toMatch(/^# Summary: House\n\n## All\n\n/);
   expect(body).toContain(
-    'The budget agreed is 1200 euros. [3](../papers/contract.md "The budget agreed is 1200 euros.")',
+    'The budget agreed is 1200 euros. [3](../papers/contract.md#p1 "The budget agreed is 1200 euros.")',
   );
   expect(body).toMatch(
-    /\n3\. \[notes\/papers\/contract\.md, lines? .*\]\(\.\.\/papers\/contract\.md\): “The budget/,
+    /\n3\. \[notes\/papers\/contract\.md, lines? .*\]\(\.\.\/papers\/contract\.md#p1\): “The budget/,
   );
   for (const out of ["green", "1300", "new", "nice"]) expect(body).not.toContain(out);
   expect(body).toContain("clearly say it: 3.");

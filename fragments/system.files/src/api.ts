@@ -414,6 +414,16 @@ const Unreadable = error(
   "{uri} can't be read as text ({reason})",
 );
 
+const SectionPlaceSchema = s.object({
+  startLine: From1,
+  endLine: From1,
+  page: From1,
+  sheet: s.optional(s.string()),
+  startRow: From1,
+  endRow: From1,
+  slide: From1,
+});
+
 /** The longest text `read-document` answers with, in characters. */
 export const MAX_ANSWER = 100_000;
 /** The most sections `read-document` lists. */
@@ -445,15 +455,7 @@ export const ReadDocument = command("read-document", {
           key: s.string(),
           title: s.string(),
           level: Count,
-          place: s.object({
-            startLine: From1,
-            endLine: From1,
-            page: From1,
-            sheet: s.optional(s.string()),
-            startRow: From1,
-            endRow: From1,
-            slide: From1,
-          }),
+          place: SectionPlaceSchema,
         }),
       ),
       `The document's sections, in order, with their places in the file; the first ${MAX_SECTIONS}`,
@@ -850,8 +852,12 @@ export const OpenResource = command("open", {
     editor: optional(s.string(), "An editor (its provider id); the file's default when absent"),
     reveal: optional(s.boolean(), "false: not revealed in the explorer"),
     focus: optional(s.boolean(), "false: opened, but not brought to the front"),
+    section: optional(s.string(), "The key of a section of the file: its place is in the answer"),
   }),
-  output: Shown,
+  output: s.object({
+    surfaceId: s.string(),
+    place: s.optional(SectionPlaceSchema),
+  }),
   errors: opening,
 });
 /** Shows a file to read, beside what is around it: in a slot of another view (a note's

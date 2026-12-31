@@ -23,7 +23,7 @@ import { Agents } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import filesRuntime from "@statewalker/system.files";
-import { BELOW_FILE, OpenResource, WriteFile } from "@statewalker/system.files/api";
+import { BELOW_FILE, OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -34,6 +34,7 @@ import {
   DRAFT,
   FindFiles,
   FindSessions,
+  KeepAnswer,
   LastChat,
   ListSessions,
   NewSession,
@@ -676,6 +677,77 @@ test("a chat rests on a collection, without the documents left out: its turns ar
   });
   // another member's chat is not theirs to change
   await expect(run("bob", RestOn, { id })).rejects.toMatchObject({ code: "not-found" });
+}, 60_000);
+
+const overviewOf = (questions: string[]) =>
+  defineFragment({
+    id: "org.statewalker.summaries",
+    contributes: [
+      command(
+        commandToken("org.statewalker.summaries/overview", {
+          title: "Overview",
+          access: "read",
+          input: { uri: s.string(), limit: s.integer() },
+          output: s.unknown(),
+        }),
+        async () => ({ state: "ready", entries: [], questions }),
+      ),
+    ],
+  });
+
+test("an empty chat on a collection offers the first questions of its documents", async () => {
+  const { app, run } = await chatRuntime(
+    agents,
+    asks(() => ["of all"]),
+    files,
+    collections,
+    overviewOf(["of these"]),
+  );
+  await run(WriteFile, { uri: "resource://notes/papers/a.md", text: "x" });
+  const { uri: collection } = await run(MakeCollection, {
+    title: "Papers",
+    files: ["notes/papers"],
+  });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(NewSession, { collection });
+  await tab.until(() => tab.model(surfaceId)?.questions?.[0] === "of these");
+  // one that chooses the collection later, or lets it go
+  const other = await run(NewSession);
+  await tab.until(() => tab.model(other.surfaceId)?.questions?.[0] === "of all");
+  await run(RestOn, { id: other.id, collection });
+  await tab.until(() => tab.model(other.surfaceId).questions[0] === "of these");
+  await run(RestOn, { id: other.id });
+  await tab.until(() => tab.model(other.surfaceId).questions[0] === "of all");
+  app.sleep();
+});
+
+test("an answer is kept as a page beside what the chat rests on, once", async () => {
+  const { run } = await pageRuntime("The lamp.\n");
+  await run("alice", WriteFile, { uri: "resource://notes/papers/a.md", text: "x" });
+  const { uri: collection } = await run("alice", MakeCollection, {
+    title: "Papers",
+    files: ["notes/papers"],
+  });
+  const { id } = await run("alice", NewSession, { collection });
+  await run("alice", SendMessage, { id, text: "Which lamp?\nThe red one" });
+  const { events } = await run("alice", SessionHistory, { id });
+  const event = events.findIndex((e: SessionEvent) => e.role === "agent");
+  const keep = (who: string, event: number) => run(who, KeepAnswer, { id, event });
+  const uri = "resource://notes/answers/which-lamp.md";
+  expect(await keep("alice", event)).toEqual({ uri });
+  expect(await keep("alice", event)).toEqual({ uri });
+  const { text } = await run("alice", ReadFile, { uri });
+  expect(text).toMatch(
+    /^---\nwritten-by: agent\ndate: [\d-]{10}\n---\n\n# Which lamp\?\n\n> Which/,
+  );
+  expect(text).toContain(events[event].text);
+  // a page a person changed is not written over
+  await run("alice", WriteFile, { uri, text: "mine" });
+  expect(await keep("alice", event)).toEqual({ uri: uri.replace(".md", "-2.md") });
+  expect((await run("alice", ReadFile, { uri })).text).toBe("mine");
+  await expect(keep("alice", 0)).rejects.toMatchObject({ code: "no-answer" });
+  await expect(keep("alice", 99)).rejects.toMatchObject({ code: "no-answer" });
+  await expect(keep("bob", event)).rejects.toMatchObject({ code: "not-found" });
 }, 60_000);
 
 test("too many documents left out one by one are refused", async () => {

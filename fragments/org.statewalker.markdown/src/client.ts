@@ -177,9 +177,13 @@ function preview(
     if (!a || !isOwn(a)) return;
     if (a.dataset.fileUri) {
       e.preventDefault();
-      const uri = a.dataset.fileUri;
+      const { fileUri: uri, fileSection: section } = a.dataset;
       // in the preview's own tab, or in a new one, as a browser's links do
-      if (context.open) void context.open(uri, { newTab: e.ctrlKey || e.metaKey });
+      if (context.open)
+        void context.open(uri, {
+          newTab: e.ctrlKey || e.metaKey,
+          ...(section ? { place: { section } } : {}),
+        });
       else void context.run(OpenResource.id, { uri });
     } else if (a.getAttribute("href")?.startsWith("#")) {
       e.preventDefault();

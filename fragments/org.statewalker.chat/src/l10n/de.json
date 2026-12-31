@@ -53,5 +53,8 @@
   "session.noDocuments": "Sie enthält kein Dokument, das Sie lesen dürfen.",
   "session.notRead": "die Suche hat es nicht gelesen",
   "error.no-collection": "Die Sammlung dieses Chats ist nicht lesbar: {collection}. Wählen Sie eine andere oder alle Dokumente",
-  "error.too-many": "Zu viele Dokumente sind einzeln ausgelassen: Ändern Sie stattdessen die Sammlung"
+  "error.too-many": "Zu viele Dokumente sind einzeln ausgelassen: Ändern Sie stattdessen die Sammlung",
+  "session.keep": "Als Seite speichern",
+  "error.no-answer": "Dort gibt es keine Antwort zu speichern",
+  "error.no-project": "Es gibt kein Projekt, in das Sie schreiben dürfen"
 }

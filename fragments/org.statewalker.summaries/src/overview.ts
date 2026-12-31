@@ -67,6 +67,7 @@ export async function overview(ctx: Ctx, { uri, ...asked }: Asked & { uri?: stri
       ...(at === undefined ? {} : { uri: at }),
       state: main ? ("ready" as const) : making ? ("making" as const) : ("none" as const),
       ...(main ? { summary: main.text } : {}),
+      ...(main?.questions?.length ? { questions: main.questions } : {}),
       ...(main?.partly ? { partly: true } : {}),
       entries: shown.map(({ key, ...entry }): Entry => {
         const text = good(key)?.text;

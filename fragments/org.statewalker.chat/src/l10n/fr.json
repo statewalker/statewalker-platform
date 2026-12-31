@@ -53,5 +53,8 @@
   "session.noDocuments": "Elle ne contient aucun document que vous pouvez lire.",
   "session.notRead": "la recherche ne l’a pas lu",
   "error.no-collection": "La collection de ce chat est illisible : {collection}. Choisissez-en une autre, ou tous les documents",
-  "error.too-many": "Trop de documents sont écartés un par un : modifiez plutôt la collection"
+  "error.too-many": "Trop de documents sont écartés un par un : modifiez plutôt la collection",
+  "session.keep": "Enregistrer comme page",
+  "error.no-answer": "Il n’y a pas de réponse à enregistrer ici",
+  "error.no-project": "Aucun projet où vous pouvez écrire"
 }
