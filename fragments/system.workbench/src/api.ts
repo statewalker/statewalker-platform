@@ -9,8 +9,13 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
 const { adapter, change, command, key } = declare(ID);
-/** The page's theme, "light" or "dark": a setting, set in the User scope (the profile). */
+/** The page's theme, "light", "dark" or "system" (as the device's): a setting, set in the User scope
+ * (the profile). */
 export const THEME_SETTING = key("theme");
+/** A named style and an accent colour (`#rrggbb`) of the person's own, where the application lets them
+ * choose (`branding.personal`); "" is the application's. Set in the User scope. */
+export const STYLE_SETTING = key("style");
+export const ACCENT_SETTING = key("accent");
 /** Whether the menu bar shows; hidden, one button opens its menus. */
 export const MENU_BAR_SETTING = key("menu-bar");
 
@@ -37,6 +42,8 @@ export const SETTINGS_VIEW = "settings";
 export const BROWSER_DATA_VIEW = "browser-data";
 /** Who the page's browser signs in as: a group of the settings dialog, filled by the page. */
 export const YOU_VIEW = "you";
+/** The person's own style and accent, which the page draws in the settings' Appearance. */
+export const APPEARANCE_VIEW = "appearance";
 /** The type of the Outline panel, for a view that opens as a tab beside it (`place: { beside }`). */
 export const OUTLINE_TYPE = key("outline");
 /** A member's Outline panel (`params.user`: served to that member alone), filled by the page: the
@@ -421,7 +428,13 @@ export const SetLanguage = command("set-language", {
 /** Switches the theme between light and dark, for the user (the User scope). */
 export const ToggleTheme = command("toggle-theme", {
   title: "Toggle dark mode",
-  input: {},
+  input: {
+    shown: s.optional(
+      s.enum(["light", "dark"], {
+        description: "The theme on show, which only a page knows when it is the system's",
+      }),
+    ),
+  },
   output: s.object({ theme: s.enum(["light", "dark"]) }),
 });
 /** A notification, from anyone (an agent, say). No actions here: a button runs a command as

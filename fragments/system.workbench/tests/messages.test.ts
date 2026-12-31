@@ -7,7 +7,14 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 import { defineFragment, menu } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
-import { ShowWorkbench, STARTBAR, WORKBENCH_VIEW } from "../src/api.js";
+import {
+  APPEARANCE_VIEW,
+  SETTINGS_VIEW,
+  ShowSettings,
+  ShowWorkbench,
+  STARTBAR,
+  WORKBENCH_VIEW,
+} from "../src/api.js";
 import workbench from "../src/index.js";
 import texts from "../src/l10n/index.js";
 
@@ -77,5 +84,25 @@ test("what one starts with is told apart from the menus, as the icon bar's items
   const { menus } = tab.model(WORKBENCH_VIEW) as Json;
   expect(menus.start).toMatchObject([{ title: "New Thing", icon: "square-pen" }]);
   expect(menus.context.map((m: Json) => m.title)).not.toContain("New Thing");
+  app.sleep();
+});
+
+test("a person's own style and accent are settings of theirs, told to every page", async () => {
+  const app = await testApplication([workbench, l10n]);
+  const tab = new Subscriber("tab", await app.connect());
+  const model = () => (tab.model(WORKBENCH_VIEW) as Json) ?? {};
+  await app.run(ShowWorkbench);
+  await app.run(ShowSettings);
+  await tab.until(() => model().style === "" && !!tab.model(APPEARANCE_VIEW));
+  await tab.act(APPEARANCE_VIEW, "choose", { key: "style", value: "mono" });
+  await tab.act(APPEARANCE_VIEW, "choose", { key: "accent", value: "#6d3fd0" });
+  await tab.until(() => model().style === "mono" && model().accent === "#6d3fd0");
+  await tab.act(APPEARANCE_VIEW, "choose", { key: "style", value: "" });
+  await tab.act(APPEARANCE_VIEW, "choose", { key: "theme", value: "dark" }); // none of its settings
+  await tab.until(() => model().style === "");
+  expect(model()).toMatchObject({ accent: "#6d3fd0", theme: "light" });
+  // the views of the settings' groups close with them: no page is left with them as tabs
+  await tab.act(SETTINGS_VIEW, "leave", {});
+  await tab.until(() => !tab.model(SETTINGS_VIEW) && !tab.model(APPEARANCE_VIEW));
   app.sleep();
 });

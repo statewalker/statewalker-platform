@@ -80,6 +80,19 @@ The brand's `accent`, `tokens`, `fonts` and `shape` win over the style's, value 
 
 Beside shadcn/ui's, these tokens are the page's own: `message`, `message-foreground` and `message-border` (a person's own chat messages), `selected` (the row that is chosen), `tabs` (what the names of open files stand on), `ground` (behind the sheet), `canvas` (behind a conversation) and `composer-shadow`.
 
+### A person's own look
+
+The settings (Appearance) hold the theme of each person: light, dark, or as the system, which the page follows while it is open. With `branding.personal` an application also lets a person choose:
+
+| `personal` | What they choose |
+| --- | --- |
+| `styles: true`, or a list of names | A style in place of the application's colours, fonts and shapes |
+| `accent: true` | An accent colour, in place of the application's or the style's |
+
+The application's name, logo and icon stay, and one button goes back to its own look. The choices are settings of the person (`system.workbench/theme`, `style` and `accent`, scope `user`), so they hold on every device of theirs and show at once. The browser keeps the last ones, and a page loaded again starts in them.
+
+Any accent is drawn as dark (or, in the dark theme, as light) as text needs, and never stronger than the styles' own: a yellow turns brown under white text. The settings say so beside the colour. The build copies the fonts of every style that `personal` offers.
+
 ### Bars
 
 The header, the icon bar, the views at the start and below, and the foot draw what is on them in the bars' own colours, whatever class a component uses there (`text-foreground`, `hover:bg-accent`): `sidebar` and `sidebar-foreground`, and `sidebar-muted-foreground`, `sidebar-accent`, `sidebar-hover`, `sidebar-raised`, `sidebar-muted`, `sidebar-primary`, `sidebar-destructive`, `sidebar-border` and `sidebar-input`. Those a brand leaves out are the documents' colours. When it gives `sidebar` and `sidebar-foreground` together, the others are made of the two, so that dark bars beside white documents need no more than that.

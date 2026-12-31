@@ -48,6 +48,7 @@ import type {
 import { declare, Projects, Settings, Views, viewType } from "@statewalker/core.sdk";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import {
+  ACCENT_SETTING,
   ACTIVITYBAR,
   type ComputedSetting,
   DialogsChanged,
@@ -58,6 +59,7 @@ import {
   SetSetting,
   STARTBAR,
   STATUSBAR,
+  STYLE_SETTING,
   THEME_SETTING,
   ID as WORKBENCH,
   Workbench,
@@ -66,6 +68,7 @@ import {
 import { DIALOGS_TYPE, levelOf, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
+export const APPEARANCE_TYPE = declare(WORKBENCH).key("appearance");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
 export const YOU_TYPE = declare(WORKBENCH).key("you");
 
@@ -108,6 +111,13 @@ async function everySetting(workspace: Workspace) {
       settings.push({ ...spec, key: `${p.source}/${spec.key}`, source: p.source });
   }
   return { groups, settings };
+}
+
+/** A setting that is the person's own (how the page looks to them): their value before the workspace's,
+ * which only stands for those who chose nothing. */
+export async function ownSetting(ctx: Ctx, key: string): Promise<unknown> {
+  const settings = ctx.get(Settings);
+  return (await settings.inspect(key)).user ?? (await settings.get(key));
 }
 
 const stateOf = (ctx: Ctx) => ctx.workspace.require(Workbench) as WorkbenchState;
@@ -200,6 +210,8 @@ export const views = () => [
       "locale",
       "texts",
       "theme",
+      "style",
+      "accent",
       "menuBar",
     ],
     async load(object, ctx) {
@@ -247,7 +259,9 @@ export const views = () => [
           return text ? [[key, text]] : [];
         }),
       );
-      object.data.theme = (await ctx.get(Settings).get(THEME_SETTING)) ?? "light";
+      object.data.theme = (await ownSetting(ctx, THEME_SETTING)) ?? "light";
+      object.data.style = (await ownSetting(ctx, STYLE_SETTING)) ?? "";
+      object.data.accent = (await ownSetting(ctx, ACCENT_SETTING)) ?? "";
       object.data.menuBar = (await ctx.get(Settings).get(MENU_BAR_SETTING)) !== false;
     },
     components: () => [{ id: "root", component: "Workbench" }],
@@ -390,9 +404,24 @@ export const views = () => [
         start({ command: input.command, page: input.page }, ctx);
       },
       /** The dialog closes on the page that says so (`page`); the last one closes the view. */
-      async leave({ object, input, ctx }) {
-        if (stateOf(ctx).closeSettings(input.page ? String(input.page) : undefined))
-          ctx.get(Views).close(object.id);
+      async leave({ input, ctx }) {
+        const state = stateOf(ctx);
+        if (state.closeSettings(input.page ? String(input.page) : undefined)) state.endSettings();
+      },
+    },
+  }),
+  viewType({
+    type: APPEARANCE_TYPE,
+    title: "Appearance",
+    data: [],
+    components: () => [{ id: "root", component: "Appearance" }],
+    actions: {
+      /** The person's own style or accent; "" is the application's. */
+      async choose({ input, ctx }) {
+        const key = { style: STYLE_SETTING, accent: ACCENT_SETTING }[String(input.key)];
+        if (!key) return;
+        const value = String(input.value ?? "") || null;
+        await ctx.runtime.run(SetSetting, { key, value, scope: "user" });
       },
     },
   }),

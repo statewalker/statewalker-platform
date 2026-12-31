@@ -164,9 +164,13 @@ export const askOn = (client: ClientStub, surfaceId: string, name: string, conte
 
 /** Runs a menu item's command by the `run` action of a view object that everyone shares; for a
  * member who only reads, by their own view's: the shared ones take no action of theirs. */
+const TOGGLE_THEME = "system.workbench/toggle-theme";
 export function runCommand(client: ClientStub, surfaceId: string, context: Json): void {
   const { view, level } = memberOf(client);
-  runOn(client, view && level === "read" ? view : surfaceId, "run", context);
+  // as the system's, the theme is known to this page alone
+  const shown = document.documentElement.classList.contains("dark") ? "dark" : "light";
+  const asked = context.command === TOGGLE_THEME ? { ...context, args: { shown } } : context;
+  runOn(client, view && level === "read" ? view : surfaceId, "run", asked);
 }
 
 /** `askOn`, its answer left to the page, which tells a refusal. */

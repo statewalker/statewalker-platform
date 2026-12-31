@@ -72,6 +72,7 @@ import {
   declaredContributions,
   newCatalog,
   objectsOf,
+  STYLE_NAMES,
   type StyleName,
   stateDeclarationOf,
 } from "@statewalker/core.sdk";
@@ -567,8 +568,12 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       cpSync(`${root}web/assets`, `${out}/assets`, { recursive: true });
 
     // The fonts of the named styles its applications' brands stand on (statewalker/statewalker-root#1211)
-    for (const { branding } of catalog.applications.values())
-      if (branding?.style) await copyStyleFonts(root, branding.style, out);
+    // or a person may choose in them
+    const styles = [...catalog.applications.values()].flatMap(({ branding }) => [
+      ...(branding?.style ? [branding.style] : []),
+      ...(branding?.personal?.styles === true ? STYLE_NAMES : (branding?.personal?.styles ?? [])),
+    ]);
+    for (const style of new Set(styles)) await copyStyleFonts(root, style, out);
 
     // The fragments' assets: fragments/<folder>/assets/<file> -> build/fragments/<id>/assets/<file>
     for (const { folder, fragment } of fragments)

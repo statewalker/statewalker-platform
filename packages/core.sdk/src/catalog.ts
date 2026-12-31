@@ -75,6 +75,14 @@ export interface BrandLook {
   /** What the page says before anything was said in a chat ("What are we working on?"): one text, or
    * one per language (`{ en, fr }`). Without it, the chat's own words. */
   greeting?: string | Record<string, string>;
+  /** What a person may choose for themselves in the settings (Appearance), on every device of
+   * theirs; the application keeps its name, its logo and its icon. Nothing, unless it is here. */
+  personal?: {
+    /** A style in place of the application's colours, fonts and shapes: each of them, or those named. */
+    styles?: true | readonly StyleName[];
+    /** A colour in place of its accent, drawn as dark or as light as the text on it needs. */
+    accent?: boolean;
+  };
 }
 
 /** The shapes of the page, each a CSS value. */

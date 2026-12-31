@@ -119,6 +119,7 @@ import {
   signedInAs,
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
+import { applyAppearance, startAppearance } from "./appearance.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { keepCentre } from "./centre.js";
@@ -209,9 +210,16 @@ import {
 
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
-/** What this browser keeps: a group of the settings dialog. */
-const BROWSER_DATA = "browser-data";
-const YOU = "you";
+/** The views the groups of the settings dialog show (what this browser keeps, the model's key): they
+ * stay open once the dialog is closed. */
+const inSettings = new Set<string>();
+const isInSettings = (id: string) => {
+  const { groups } = (pageClient?.model(SETTINGS) ?? {}) as {
+    groups?: { view?: { id: string } }[];
+  };
+  for (const { view } of groups ?? []) if (view) inSettings.add(view.id);
+  return inSettings.has(id);
+};
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
  * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
@@ -221,8 +229,7 @@ const notPanel = (id: string) =>
   id === WORKBENCH ||
   (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
-  id === BROWSER_DATA ||
-  id === YOU ||
+  isInSettings(id) ||
   isViewStateId(id) ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings" ||
@@ -1935,9 +1942,11 @@ function Preferences({ client, children }: { client: ClientStub; children: React
   const locale = String(wb.locale ?? "en");
   const texts = wb.texts as Record<string, string> | undefined;
   const value = useMemo(() => ({ locale, texts: texts ?? {} }), [locale, texts]);
+  const { theme, style, accent } = wb;
+  // not before the settings are here: until then the page is drawn as this browser kept it
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", wb.theme === "dark");
-  }, [wb.theme]);
+    if (theme !== undefined) applyAppearance({ theme, style, accent });
+  }, [theme, style, accent]);
   return (
     <PageDirection locale={locale}>
       <PageTexts.Provider value={value}>{children}</PageTexts.Provider>
@@ -2171,6 +2180,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   );
   // the application's brand: the header, the tab's title and favicon, its tokens and fonts
   BRAND = applyBrand(described.branding, BASE);
+  startAppearance(described.branding ?? {}, BASE, RUNTIME);
   setFrame(described.frame, described.branding?.greeting);
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it

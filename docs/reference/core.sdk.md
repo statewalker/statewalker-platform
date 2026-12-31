@@ -223,7 +223,7 @@ Reached with `ctx.get(Token)`:
 | `id`, `version`, `title`, `fragments` | What it is and what it runs |
 | `features` | Groups of fragments and settings |
 | `settings` | Values for its fragments' settings |
-| `branding` | `title`, `accent`, `logo`, `favicon`, `tokens: { light, dark }`, `fonts`, `runtimeBadge`, `greeting` |
+| `branding` | `title`, `accent`, `logo`, `favicon`, `tokens: { light, dark }`, `fonts`, `runtimeBadge`, `greeting`, `personal` |
 | `frame` | How the page is arranged: `workbench` (the default: menus, an icon bar, views around the documents) or `assistant` (a column of names, a conversation in the middle, what it opens beside it) |
 | `layout` | The views the page opens, in order, each with its area. `column` lists a view in the assistant's column |
 | `messages` | Texts of the `system.*` fragments, reworded. Texts about the vault, consent, access, grants and permissions are protected: they can be translated, not reworded |

@@ -21,7 +21,8 @@ export const assistantApp: Application = {
   version: "1.0.0",
   title: "Assistant",
   fragments: [L10N, WORKBENCH, HELP, TODOS, TALLY, AGENTS, ASSISTANT, CHAT, MCP_SERVERS, PLANNER],
-  branding: { title: "Assistant", accent: "#7c3aed" },
+  // a person may choose a style and an accent of their own (Settings, Appearance)
+  branding: { title: "Assistant", accent: "#7c3aed", personal: { styles: true, accent: true } },
   settings: {},
   // its initial layout: the views its page opens, in order (statewalker-platform#340)
   frame: "assistant",

@@ -72,7 +72,8 @@ export const chatApp: Application = {
     // pages made from a collection: summaries, tables, quizzes, mind maps
     REPORTS,
   ],
-  branding: { title: "Chat", accent: "#0f766e" },
+  // a person may choose a style and an accent of their own (Settings, Appearance)
+  branding: { title: "Chat", accent: "#0f766e", personal: { styles: true, accent: true } },
   settings: {},
   // its initial layout: the views its page opens, in order (statewalker-platform#340)
   // the chats listed at the start, a new one in the middle, the files one name away

@@ -22,7 +22,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 
 **View types**
 
-`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/browser-data`, `system.workbench/you`, `system.workbench/outline`
+`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/appearance`, `system.workbench/browser-data`, `system.workbench/you`, `system.workbench/outline`
 
 **Menu items and keys**
 
@@ -40,6 +40,8 @@ The workbench every application's page shows: the menu bar, the status and activ
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
 | `system.workbench/theme` | `"light"` | Theme (choice, group `appearance`) |
+| `system.workbench/style` | `""` | no |
+| `system.workbench/accent` | `""` | no |
 | `system.workbench/menu-bar` | `true` | Show the menu bar (boolean, group `appearance`) |
 
 **Halves**

@@ -3,11 +3,18 @@
 // The named styles (statewalker/statewalker-root#1211): every text of each is readable on its
 // ground, light and dark, and an application's own brand is laid over them.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { type Branding, STYLE_NAMES } from "@statewalker/core.sdk";
 import { describe, expect, it } from "vitest";
-import { type Look, lookOf } from "../../src/styles/index.js";
+import {
+  ACCENT_LIMITS,
+  accentCorrection,
+  type Look,
+  lookOf,
+  offeredStyles,
+  personalBrand,
+} from "../../src/styles/index.js";
 
 type Rgb = [number, number, number];
 type Theme = "light" | "dark";
@@ -193,5 +200,63 @@ it("without a style, a brand is what it gives and nothing else", () => {
     fonts: {},
     shape: {},
     stylesheets: [],
+  });
+});
+
+/** The accent as the page draws it: styles.css's `--sw-accent`. */
+const drawn = (accent: string, theme: Theme): Rgb => {
+  const { min, max, chroma } = ACCENT_LIMITS[theme];
+  const [l, a, b] = oklab(hex(accent));
+  const share = Math.min(1, chroma / (Math.hypot(a, b) || 1));
+  return fromOklab([Math.min(max, Math.max(min, l)), a * share, b * share]);
+};
+
+it("any accent a person chooses can be read, on each style and with its own text", () => {
+  const css = readFileSync(new URL("../../src/styles.css", import.meta.url), "utf8");
+  const parts = ["00", "55", "aa", "ff"];
+  const colours = parts.flatMap((r) => parts.flatMap((g) => parts.map((b) => `#${r}${g}${b}`)));
+  // the text on an accent (styles.css): white in the light theme, nearly black in the dark one
+  const on = { light: hex("#ffffff"), dark: fromOklab([0.17, 0, 0]) };
+  for (const theme of ["light", "dark"] as const) {
+    const { min, max, chroma } = ACCENT_LIMITS[theme];
+    expect(css).toContain(`clamp(${min}, l, ${max}) min(c, ${chroma}) h)`);
+    const grounds = STYLE_NAMES.map((style) => lookOf({ title: "x", style })).flatMap((look) =>
+      ["background", "card"].map((ground) => token(look, theme, ground)),
+    );
+    for (const accent of colours)
+      for (const ground of [on[theme], ...grounds])
+        expect(contrast(drawn(accent, theme), ground), `${accent}, ${theme}`).toBeGreaterThan(4.5);
+  }
+});
+
+it("says when an accent is drawn as another colour", () => {
+  expect(accentCorrection("#0f766e", "light")).toBeUndefined();
+  expect(accentCorrection("#ffe000", "light")).toBe("darker");
+  expect(accentCorrection("#000000", "light")).toBe("lighter");
+  expect(accentCorrection("#ff0000", "light")).toBe("darker");
+  expect(accentCorrection("#0000ff", "light")).toBe("softer");
+  expect(accentCorrection("#0f766e", "dark")).toBe("lighter");
+  expect(accentCorrection("no colour", "light")).toBeUndefined();
+});
+
+it("a person's style takes the place of the brand's look, their accent that of its accent", () => {
+  const brand: Branding = {
+    title: "Acme",
+    accent: "#0f766e",
+    logo: "logo.svg",
+    tokens: { light: { primary: "#0f766e", sidebar: "#eeeeee" }, dark: { "--ring": "#fff" } },
+    shape: { control: "0" },
+    personal: { styles: ["mono", "paper"], accent: true },
+  };
+  expect(offeredStyles(brand)).toEqual(["mono", "paper"]);
+  expect(offeredStyles({ title: "x" })).toEqual([]);
+  expect(personalBrand(brand, {})).toBe(brand);
+  expect(personalBrand(brand, { style: "ember" })).toBe(brand);
+  const { title, logo, personal } = brand;
+  expect(personalBrand(brand, { style: "mono" })).toEqual({ title, logo, personal, style: "mono" });
+  expect(personalBrand(brand, { accent: "#6d3fd0" })).toEqual({
+    ...brand,
+    accent: "#6d3fd0",
+    tokens: { light: { sidebar: "#eeeeee" }, dark: {} },
   });
 });

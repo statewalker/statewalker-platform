@@ -17,6 +17,7 @@ import {
 } from "@statewalker/core.sdk";
 import { L10n, LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
+  APPEARANCE_VIEW,
   BROWSER_DATA_VIEW,
   KeepViewState,
   NOTICES_GROUP,
@@ -40,9 +41,16 @@ import {
 } from "./api.js";
 import { menuGroups } from "./menus.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
-import { BROWSER_DATA_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
+import {
+  APPEARANCE_TYPE,
+  BROWSER_DATA_TYPE,
+  ownSetting,
+  SETTINGS_TYPE,
+  views,
+  YOU_TYPE,
+} from "./views.js";
 
-const defaults = { theme: "light", "menu-bar": true };
+const defaults = { theme: "light", style: "", accent: "", "menu-bar": true };
 
 export default defineFragment({
   id: WORKBENCH,
@@ -97,11 +105,10 @@ export default defineFragment({
     }),
     command(
       ToggleTheme,
-      async (ctx) => {
-        const theme =
-          (await ctx.get(Settings).get(THEME_SETTING)) === "dark"
-            ? ("light" as const)
-            : ("dark" as const);
+      async (ctx, { shown }) => {
+        const now = await ownSetting(ctx, THEME_SETTING);
+        const dark = (now === "system" ? shown : now) === "dark";
+        const theme = dark ? ("light" as const) : ("dark" as const);
         await ctx.runtime.run(SetSetting, { key: THEME_SETTING, value: theme, scope: "user" });
         return { theme };
       },
@@ -114,15 +121,19 @@ export default defineFragment({
       section: "options",
       description: "How the workbench looks and speaks",
       order: 5,
+      view: { id: APPEARANCE_VIEW, type: APPEARANCE_TYPE },
     }),
     setting<typeof defaults>({
       key: "theme",
       group: "appearance",
       title: "Theme",
       type: "choice",
+      // each person's, on every device of theirs, as the toggle sets it
+      scope: "user",
       choices: [
         { value: "light", label: "Light" },
         { value: "dark", label: "Dark" },
+        { value: "system", label: "As the system" },
       ],
     }),
     setting<typeof defaults>({

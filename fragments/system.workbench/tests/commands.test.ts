@@ -6,7 +6,7 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 import { contribute, Registry } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
-import { Notify, SetLanguage, SetSetting, ToggleTheme } from "../src/api.js";
+import { Notify, SetLanguage, SetSetting, THEME_SETTING, ToggleTheme } from "../src/api.js";
 import workbench from "../src/index.js";
 import texts from "../src/l10n/index.js";
 
@@ -24,6 +24,12 @@ test("set-setting refuses a key that names no fragment's setting; it sets one th
     key: "system.workbench/theme",
   });
   expect(await a.run(ToggleTheme)).toEqual({ theme: "light" });
+  // as the system's: the page says which one is on show
+  await a.run(SetSetting, { key: THEME_SETTING, value: "system", scope: "user" });
+  expect(await a.run(ToggleTheme, { shown: "dark" })).toEqual({ theme: "light" });
+  await a.run(SetSetting, { key: THEME_SETTING, value: "system", scope: "user" });
+  // their own before the workspace's, which is dark
+  expect(await a.run(ToggleTheme, { shown: "light" })).toEqual({ theme: "dark" });
 }, 60_000);
 
 test("set-language: a tag that is none, or no page to ask on, is a declared failure", async () => {

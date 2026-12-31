@@ -63,7 +63,8 @@ export const researchApp: Application = {
     CHAT,
     REPORTS,
   ],
-  branding: { title: "Research", accent: "#4338ca" },
+  // a person may choose a style and an accent of their own (Settings, Appearance)
+  branding: { title: "Research", accent: "#4338ca", personal: { styles: true, accent: true } },
   settings: {},
   // its initial layout: the chats listed at the start and a new one in the middle, documents and
   // reports opening beside it; the collections with the files behind them at the start, and what is

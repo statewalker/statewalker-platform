@@ -22,6 +22,8 @@ export interface PageBrand {
 
 /** Marks what the brand adds to the document, so applying another removes it. */
 const MARK = "data-sw-brand";
+/** Marks what draws its look, which a person may choose for themselves. */
+const LOOK = "data-sw-look";
 /** The shapes the brand gives, named on the root element. */
 const SHAPE = "data-sw-shape";
 
@@ -102,20 +104,44 @@ function iconFrom(title: string, accent: string): string {
   return `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
 }
 
+/** Draws the page in a brand's colours, fonts and shapes (`base`: the page's build), in place of those
+ * it was drawn in. The name, the logo and the icon are `applyBrand`'s. */
+export function applyLook(brand: Partial<Branding>, base: URL): void {
+  const { head } = document;
+  for (const el of head.querySelectorAll(`[${LOOK}]`)) el.remove();
+  const look = lookOf(brand);
+  // what is drawn another way once its shape is given: styles.css's `[data-sw-shape~="composer"]`
+  const shapes = shapesOf(look.shape);
+  if (shapes.length) document.documentElement.setAttribute(SHAPE, shapes.join(" "));
+  else document.documentElement.removeAttribute(SHAPE);
+  for (const sheet of look.stylesheets) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = new URL(sheet, base).href;
+    link.setAttribute(LOOK, "");
+    head.append(link);
+  }
+  const css = brandCss(brand, look);
+  if (!css) return;
+  // last in the head: after the page's own styles, so its tokens win
+  const style = document.createElement("style");
+  style.setAttribute(LOOK, "");
+  style.textContent = css;
+  head.append(style);
+}
+
 /** Applies the brand `describe()` gave to the document (`base`: the page's build, where its
  * files are) and returns what the header shows. Applying another brand replaces it. */
 export function applyBrand(brand: Partial<Branding> | undefined, base: URL): PageBrand {
   const head = document.head;
   for (const el of head.querySelectorAll(`[${MARK}]`)) el.remove();
-  // what is drawn another way once its shape is given: styles.css's `[data-sw-shape~="composer"]`
-  document.documentElement.removeAttribute(SHAPE);
-  if (!brand) return { title: "" };
-  const look = lookOf(brand);
-  const shapes = shapesOf(look.shape);
-  if (shapes.length) document.documentElement.setAttribute(SHAPE, shapes.join(" "));
+  if (!brand) {
+    applyLook({}, base);
+    return { title: "" };
+  }
+  const { accent } = lookOf(brand);
   const url = (file: string) => new URL(file, base).href;
   const { title = "", logo, favicon, runtimeBadge } = brand;
-  const { accent } = look;
   if (title) document.title = title;
   const mark = favicon ? url(favicon) : accent ? iconFrom(title, accent) : undefined;
   if (mark) {
@@ -126,21 +152,7 @@ export function applyBrand(brand: Partial<Branding> | undefined, base: URL): Pag
     icon.setAttribute(MARK, "");
     head.append(icon);
   }
-  for (const sheet of look.stylesheets) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = url(sheet);
-    link.setAttribute(MARK, "");
-    head.append(link);
-  }
-  const css = brandCss(brand, look);
-  if (css) {
-    // last in the head: after the page's own styles, so its tokens win
-    const style = document.createElement("style");
-    style.setAttribute(MARK, "");
-    style.textContent = css;
-    head.append(style);
-  }
+  applyLook(brand, base);
   const logos = typeof logo === "string" ? { light: logo, dark: logo } : logo;
   return {
     title,
