@@ -231,6 +231,7 @@ export async function usePage(shots?: string) {
         await shoot("use-4-corrected");
         const fixed = (await run("system.files/read", { uri: API })).text;
         check(fixed === text, "it corrected the source and tried again");
+        await page.getByRole("button", { name: "Undo", exact: true }).waitFor();
 
         await send("Go on for ever");
         const stop = page

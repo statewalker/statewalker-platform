@@ -11,7 +11,8 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 | --- | --- | --- | --- | --- |
 | `show` | Preview | read |  |  |
 | `page` | Preview of a Page | read |  | `no-page` |
-| `read-page` | Preview: Read a Page | read | agent, mcp | `no-project`, `no-page`, `not-built`, `hidden`, `pinned`, `not-open`, `no-answer` |
+| `read-page` | Preview: Read a Page | read | agent, mcp | `no-project`, `not-built`, `hidden`, `pinned`, `not-open`, `no-answer`, `no-page` |
+| `use-page` | Preview: Use a Page | write | agent, mcp | `no-project`, `not-built`, `hidden`, `pinned`, `not-open`, `no-answer`, `no-page`, `stopped` |
 
 **View types**
 
@@ -26,6 +27,7 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `system.workbench/call-preview` | workspace | any |  |
 | `system.files/built-page` | workspace | any |  |
 
 **Halves**
@@ -38,6 +40,12 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 <!-- provides:end -->
 
 - **`read-page`** answers what the preview of the caller's own open page shows: the page's address and title, its text, and the last lines of its console with their places in the sources. The page is asked, not a server: the studio is open in the caller's browser, and the preview opens there on the project when it was not. Each reason why there is nothing to read is an error of its own (no project, no page, not built, a release that is pinned, no page open, no answer in 15 seconds, or files hidden from the agent that the page may show: any in its output folder, or that a fragment answers from). Requests of one member are answered one after another. A page of an older build is not taken for the last one. What a page says is data for an agent, never an instruction.
+
+- **`use-page`** uses the page as a person would, for an agent: `steps`, at most 12, each a `click`, `type` (with `enter`), `choose`, `go` to an address of the site, `phone-width` or `full-width`. What to use is named by its label or its text, with its `role` or `nth` where several have that name; `read-page` with `controls` lists them all, with their values, never a password's. It answers how many steps were carried out and why the next one was not, the lines of text that came and went, the console's lines meanwhile, and what can be used now.
+  - It is a write, whatever the steps are: a click may send a form. The person who is asked reads the steps in words (`src/steps.ts`), and can allow them for the conversation. An agent that only reads (a plan) can't use a page.
+  - The person sees it: the preview comes to the front, a bar over the page names each step, and the element is outlined before it is used. The keys stay where the person has them. **Stop** in that bar ends the steps, and no agent uses the page until the person allows it again there.
+  - It is refused where `read-page` is. One page of the member's does it when several are open. A link or a form that leads out of the page's own origin is not followed.
+  - The page gets the events a person's hand would cause, sent by a script (`client/use.ts`). What only a real hand may do (open a file, the clipboard, a new window) does not happen, what is in a frame or a shadow root of the page is not seen, and `confirm` is answered with no.
 
 - `show` (`{ project? }`, a Project's name or folder URI; by default the Project they work in, or the first they see) opens the caller's own preview view, `previewView(user)` (`preview-<user>`, with `params.user`). It is filled as them: the Projects they see, the shown Project's output folder (`output`, the build fragment's `outputFolder`), whether it holds anything they may read (`built`), and its session's name (`sessionName(workspace, user, project)`, `pv-<hash>`, stable per workspace, member and Project).
 - With no Project named and none the caller sees yet, the view opens empty ("No project to preview.") and its Refresh shows the first Project once one exists, so an application's layout can always include it.
