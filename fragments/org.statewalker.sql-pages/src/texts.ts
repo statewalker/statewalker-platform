@@ -1,0 +1,40 @@
+// Every text of a page and of its view, by key, in English: the view's data carry them translated
+// (`labels`), and the sidecar has the other languages under the same keys.
+
+export const TEXTS = {
+  "view.reading": "Reading the files…",
+  "view.running": "Asking…",
+  "view.stop": "Stop",
+  "view.stopped": "It was stopped.",
+  "view.again": "Try Again",
+  "view.edit": "Edit the SQL",
+  "view.unread": "The file could not be read.",
+  "view.nodatabase": "The database beside this page can't be read: {reason}",
+  "view.nofiles": "There are no data files beside this page.",
+  "view.large": "The files are too large to be asked here: at most {megabytes} MB together.",
+  "view.noengine": "The SQL engine could not be loaded: {reason}",
+  "view.memory": "It needs more memory than there is.",
+  "view.line": "Line {line}",
+  "view.norows": "No rows.",
+  "view.more": "The first {count} rows; there are more",
+  "view.empty":
+    "This file has no query yet. A query names a component, and the next one gives its rows: select 'table' as component, 'Costs' as title; from costs;",
+  "page.component":
+    "There is no component “{name}”: title, text, number, choice, chart, table and link are.",
+  "page.choice.name": "A choice needs a name of letters, digits and _: 'room' as name",
+  "page.choice.twice": "There is a choice named {name} already.",
+  "page.choice.none": "No choice above this query gives a value for {name}.",
+  "page.column": "The chart's query answers no column {name}.",
+  "page.numbers": "The chart's query answers no column of numbers.",
+  "page.series": "These are more series than a chart shows apart, 8 at the most.",
+  "page.queries": "A page has at most {count} queries: the rest is not shown.",
+} as const;
+export type TextKey = keyof typeof TEXTS;
+/** A text of `key`, in the language of who reads it. */
+export type Say = (key: TextKey, params?: Record<string, string | number>) => string;
+
+/** Says the texts of `labels`, in English what they lack. */
+export const sayer =
+  (labels: Partial<Record<TextKey, string>> = {}): Say =>
+  (key, params = {}) =>
+    (labels[key] ?? TEXTS[key]).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ""));
