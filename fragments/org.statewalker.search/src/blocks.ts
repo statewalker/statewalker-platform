@@ -44,22 +44,24 @@ export function headingOf(line: string): string | undefined {
   return /[\u2028\u2029]/.test(title) ? undefined : title;
 }
 
-/** A chunk of a text that has no headings: code and data are in a fence there. */
+/** A chunk of a text without headings, as it was kept before a section said that it is code. */
 const CHUNK = /^p\d+$/;
+const isCode = ({ key, code }: { key: string; code?: boolean }) => !!code || CHUNK.test(key);
 const FENCE = /^(`{3,})[^`\n]*\n/;
 const same = (a: string, b: string) => a.replace(/\s+/g, " ") === b.replace(/\s+/g, " ").trim();
 
-/** A chunk of code or data without the fence around it; another section as it is. */
-export function unfenced(key: string, markdown: string): string {
-  const fence = CHUNK.test(key) ? FENCE.exec(markdown)?.[1] : undefined;
+/** A section of code or data without the fence around it; another as it is. */
+export function unfenced(section: { key: string; code?: boolean; markdown: string }): string {
+  const { markdown } = section;
+  const fence = isCode(section) ? FENCE.exec(markdown)?.[1] : undefined;
   if (!fence) return markdown;
   const text = markdown.replace(FENCE, "").trimEnd();
   return text.endsWith(fence) ? text.slice(0, -fence.length).replace(/\n$/, "") : text;
 }
 
 /** The start of a section without its heading, or the fence around it. */
-function opened(key: string, title: string, text: string): string {
-  if (CHUNK.test(key)) return text.replace(FENCE, "");
+function opened(code: boolean, title: string, text: string): string {
+  if (code) return text.replace(FENCE, "");
   const end = text.indexOf("\n");
   const line = end < 0 ? text : text.slice(0, end);
   const rest = end < 0 ? "" : text.slice(end + 1);
@@ -75,10 +77,11 @@ export function textsOf(pieces: readonly DocumentPiece[]): DocumentPiece[] {
   let fence: string | undefined;
   return pieces.map((piece, i) => {
     const { section, part, title } = piece;
+    const code = isCode({ ...piece, key: section });
     let { text } = piece;
     if (part === 0) {
-      fence = CHUNK.test(section) ? FENCE.exec(text)?.[1] : undefined;
-      text = opened(section, title, text);
+      fence = code ? FENCE.exec(text)?.[1] : undefined;
+      text = opened(code, title, text);
     }
     if (fence && pieces[i + 1]?.section !== section && text.endsWith(fence))
       text = text.slice(0, -fence.length).trimEnd();
@@ -110,11 +113,11 @@ export function indexed(
 
 /** A section's own text, cut when it is long: with `holding` in it, a piece of it. */
 export function sectionText(
-  { key, title, markdown }: { key: string; title: string; markdown: string },
+  { title, markdown, ...section }: { key: string; title: string; markdown: string; code?: boolean },
   holding = "",
 ): string {
-  let text = opened(key, title, markdown.trim());
-  if (CHUNK.test(key) && FENCE.test(markdown.trim())) text = text.replace(/\n?`{3,}$/, "");
+  let text = opened(isCode(section), title, markdown.trim());
+  if (isCode(section) && FENCE.test(markdown.trim())) text = text.replace(/\n?`{3,}$/, "");
   const from = holding ? text.indexOf(holding) : 0;
   return from + holding.length > TEXT_MAX
     ? text.slice(from, from + TEXT_MAX)

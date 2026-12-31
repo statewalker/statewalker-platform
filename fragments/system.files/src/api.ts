@@ -85,15 +85,17 @@ export interface SectionPlace {
 }
 
 /** A piece of a document: a heading with what follows it up to the next heading, a page, a part of
- * a sheet, a slide. */
+ * a sheet, a slide, a function or another symbol of a file of code. */
 export interface DocumentSection {
   /** Its name in the document, the same as long as its title is ("budget", "budget-2"); "" for what
-   * comes before the first heading. */
+   * comes before the first heading. A symbol's is its name. */
   key: string;
   title: string;
   /** The heading's level, 1 to 6; 0 for a section with none. */
   level: number;
   place: SectionPlace;
+  /** Its Markdown is one block of code, or data, and the section has no heading. */
+  code?: boolean;
 }
 
 /** A Portable Text block: text (`_type: "block"`), or a `table`, `code`, `image`, `html`,
