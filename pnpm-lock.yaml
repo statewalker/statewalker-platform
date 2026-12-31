@@ -244,8 +244,8 @@ catalogs:
       specifier: ^0.6.0
       version: 0.6.0
     '@statewalker/ai-host-do':
-      specifier: ^0.9.0
-      version: 0.9.0
+      specifier: ^0.10.0
+      version: 0.10.0
     '@statewalker/db-sqlite-do':
       specifier: ^0.1.4
       version: 0.1.4
@@ -778,6 +778,9 @@ importers:
       '@statewalker/fragment.collections':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.collections
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.compare
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image
@@ -884,6 +887,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      workerd:
+        specifier: 'catalog:'
+        version: 1.20261217.1
       wrangler:
         specifier: 'catalog:'
         version: 4.173.1(@types/node@24.19.5)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
@@ -1875,6 +1881,9 @@ importers:
       '@statewalker/fragment.collections':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.collections
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.compare
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image
@@ -2124,18 +2133,27 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../org.statewalker.compare
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
     devDependencies:
       '@modelcontextprotocol/client':
         specifier: 'catalog:'
@@ -2146,6 +2164,12 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/webrun-files-composite':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -5976,7 +6000,7 @@ importers:
         version: 0.6.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/ai-host-do':
         specifier: 'catalog:'
-        version: 0.9.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+        version: 0.10.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -10754,8 +10778,8 @@ packages:
     resolution: {integrity: sha512-vyVuHvuqr3xzGY6qCvrweW66D/NWVolMPd/f+qhK5azbSH/dLuupaDKfHVciNGarhUqmj4bNWay5gf05LZ6KDg==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/ai-host-do@0.9.0':
-    resolution: {integrity: sha512-U8XINVsqEnq5qdhJa4/GezoM22CCfNXYtwPmG/Cmmg3rbCwp48SaiHc9K5U2RU16MposD8W7yEsVWVdaZE17jg==}
+  '@statewalker/ai-host-do@0.10.0':
+    resolution: {integrity: sha512-w6CzuRisO5AsG1p9bwDN2ctlQohVQJdlBHd9C2KeL+g0bA6SuCumHcTiEfbklmGOtTQbNxVHej9vQBEOpn+W8w==}
     engines: {node: '>=22.13'}
 
   '@statewalker/ai-memory@0.3.0':
@@ -18520,7 +18544,7 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/ai-host-do@0.9.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-host-do@0.10.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@aws-sdk/client-s3': 3.1155.0
       '@statewalker/ai-access': 0.3.0

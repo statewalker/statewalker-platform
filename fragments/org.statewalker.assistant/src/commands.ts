@@ -24,6 +24,7 @@ import {
   AskUser,
   ChooseCommands,
   ClearSession,
+  Drafts,
   FirstQuestions,
   GetContext,
   History,
@@ -38,9 +39,10 @@ import {
   Suggested,
   Transcripts,
   UndoRun,
+  WaitingCalls,
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
-import { hookOf, modeOf, progressOf, turnHost, withCommands } from "./session.js";
+import { hookOf, progressOf, turnHost, withCommands } from "./session.js";
 import { readSkill, skillsOf } from "./skills.js";
 import { GIVEN } from "./tools.js";
 
@@ -109,11 +111,11 @@ export const commands = () => [
     // the turn's progress goes to `stream` while it runs; its events are kept when it ends
     const user = whose(ctx);
     const agents = await ready(ctx, Send);
-    const { ended, failed, ...host } = turnHost(ctx, said);
+    const { ended, failed, modeNow, ...host } = turnHost(ctx, said);
     const events = await ended(
       withCommands(ctx)(
         await agents
-          .send(memberOf(ctx), said, progressOf(ctx, stream), { ...host, mode: await modeOf(ctx) })
+          .send(memberOf(ctx), said, progressOf(ctx, stream), { ...host, mode: await modeNow() })
           .catch(over(failed, why(Send))),
       ),
     );
@@ -129,13 +131,13 @@ export const commands = () => [
   command(AnswerApproval, async (ctx, { id, allow, stream }) => {
     const agents = await ready(ctx, AnswerApproval);
     const user = whose(ctx);
-    const { ended, failed, ...host } = turnHost(ctx, "");
+    const { ended, failed, modeNow, ...host } = turnHost(ctx, "", undefined, { answering: true });
     const events = await ended(
       withCommands(ctx)(
         await agents
           .answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
             ...host,
-            mode: await modeOf(ctx),
+            mode: await modeNow(),
           })
           .catch(over(failed, why(AnswerApproval))),
       ),
@@ -263,7 +265,7 @@ export const commands = () => [
     const scope = within ? withCaller(ctx, ctx.caller && withinFiles(ctx.caller, within)) : ctx;
     // a thread of the caller's on the harness keeps its history (a chat session's,
     // statewalker/statewalker-root#943); none: the caller's current session
-    const { ended, failed, ...host } = turnHost(scope, said, thread);
+    const { ended, failed, modeNow, ...host } = turnHost(scope, said, thread);
     const events = await ended(
       withCommands(ctx)(
         await agents
@@ -271,7 +273,7 @@ export const commands = () => [
             memberOf(scope),
             said,
             progressOf(ctx, stream),
-            { ...host, mode: await modeOf(ctx) },
+            { ...host, mode: await modeNow() },
             ...(thread ? [thread] : []),
           )
           .catch(over(failed, why(RunTurn))),
@@ -317,6 +319,8 @@ export const commands = () => [
     const user = whose(ctx);
     // the next message starts a new harness session; the old one stays there
     await (await agentsOf(ctx)).agents?.clear(user);
+    await ctx.get(WaitingCalls).dropCalls(user, "");
+    await ctx.get(Drafts).dropDraft(user, "");
     return { events: await ctx.get(Transcripts).clear(user) };
   }),
 ];

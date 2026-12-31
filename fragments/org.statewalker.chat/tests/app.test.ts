@@ -14,10 +14,12 @@ import { viewStateId } from "@statewalker/core.sdk/views";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import {
   AgentRunHooks,
+  Drafts,
   Questions,
   type SessionEvent,
   Transcripts,
   UndoRun,
+  WaitingCalls,
 } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import collections from "@statewalker/fragment.collections";
@@ -50,9 +52,11 @@ import {
   PageChat,
   RenameSession,
   RestOn,
+  ReviewChanges,
   SendMessage,
   SessionHistory,
   ShowAnswer,
+  ShowReviews,
   ShowSessions,
   StopSession,
   sessionsView,
@@ -883,3 +887,117 @@ test("what an answer changed is undone by whichever fragment kept it, and its ev
     code: "unknown-run",
   });
 }, 60_000);
+
+const Keep = commandToken("test.keeps/keep", {
+  title: "Keep",
+  input: { thread: s.string(), text: s.string() },
+  output: s.unknown(),
+});
+const keeps = defineFragment({
+  id: "test.keeps",
+  contributes: [
+    command(Keep, async (ctx, { thread, text }) => {
+      const { user = "" } = ctx.runtime.principal();
+      const call = {
+        thread: String(thread),
+        command: Keep.id,
+        args: JSON.stringify({ text }),
+        within: [],
+        at: 1,
+      };
+      return ctx.get(WaitingCalls).keep(ctx.caller ? user : "", call);
+    }),
+  ],
+});
+
+test("a session shows the changes that wait in it, and they go with it", async () => {
+  const { app, run } = await chatRuntime(agents, keeps);
+  const { id, surfaceId } = await run(NewSession);
+  const tab = new Subscriber("tab", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.waiting);
+  expect(tab.model(surfaceId).waiting).toEqual([]);
+  await run(Keep, { thread: "org.statewalker.chat/another", text: "two" });
+  await run(Keep, { thread: `org.statewalker.chat/${id}`, text: "one" });
+  await tab.until(() => tab.model(surfaceId).waiting.length);
+  expect(tab.model(surfaceId).waiting).toMatchObject([{ title: "Keep", about: "text: one" }]);
+  // all that waits, chat by chat; and how many, in the list of the chats
+  const { surfaceId: all } = await run(ShowReviews);
+  await tab.until(() => tab.model(all)?.groups);
+  const one = `org.statewalker.chat/${id}`;
+  const another = "org.statewalker.chat/another";
+  const groups = () => tab.model(all).groups.map((g: Json) => [g.session, g.thread, g.title]);
+  expect(groups()).toEqual([
+    ["", another, "In no chat"],
+    [id, one, "New chat"],
+  ]);
+  const { surfaceId: list } = await run(ShowSessions);
+  await tab.until(() => tab.model(list)?.sessions);
+  expect(tab.model(list)).toMatchObject({ waiting: 2, sessions: [{ id, waiting: 1 }] });
+  // one decided leaves the list, and is among those decided lately
+  await run(ReviewChanges, {
+    ...{ id, ids: [tab.model(surfaceId).waiting[0].id], uris: [], accept: false },
+  });
+  await tab.until(() => tab.model(all).lately.length);
+  expect(groups()).toEqual([["", another, "In no chat"]]);
+  expect(tab.model(all).lately).toMatchObject([
+    { session: id, chat: "New chat", title: "Keep", about: "text: one", accepted: false },
+  ]);
+  await run(Keep, { thread: one, text: "three" });
+  await run(DeleteSession, { id });
+  await tab.until(() => !tab.model(all).lately.length);
+  const left = (await run({ id: "org.statewalker.assistant/waiting-calls" })).calls;
+  expect(left).toMatchObject([{ about: "text: two" }]);
+});
+
+const Drafted = commandToken("test.keeps/drafted", {
+  title: "Drafted",
+  input: { thread: s.string() },
+  output: s.unknown(),
+});
+test("files of a draft are accepted in their session, which has their Undo; one changed since is asked about", async () => {
+  const uri = "resource://notes/a.md";
+  const changes = { mark: "m1", count: 1, files: [uri] };
+  const drafts = defineFragment({
+    id: "test.keeps",
+    contributes: [
+      provide(AgentRunHooks, {
+        level: "workspace",
+        create: () => ({ before: async () => async () => changes }),
+      }),
+      command(Drafted, async (ctx, { thread }) => {
+        const { user = "" } = ctx.runtime.principal();
+        const text = new TextEncoder().encode("agent");
+        return ctx.get(Drafts).put(
+          user,
+          {
+            ...{ thread: String(thread), path: "/notes/a.md", uri, kind: "file", within: [] },
+            ...{ size: text.length, at: 1, base: "", state: "waiting" },
+          },
+          text,
+        );
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(agents, drafts, files as never);
+  const { id, surfaceId } = await run(NewSession);
+  const tab = new Subscriber("tab", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.waitingFiles);
+  const thread = `org.statewalker.chat/${id}`;
+  await run(Drafted, { thread });
+  await tab.until(() => tab.model(surfaceId).waitingFiles.length);
+  expect(tab.model(surfaceId).waitingFiles).toMatchObject([{ thread, uri, change: "new" }]);
+  await run(WriteFile, { uri, text: "mine" });
+  const accept = { id, ids: [], uris: [uri], accept: true };
+  expect(await run(ReviewChanges, accept)).toEqual({ since: [uri] });
+  expect((await run(SessionHistory, { id })).events).toEqual([]);
+  expect(await run(ReviewChanges, { ...accept, over: [uri] })).toEqual({});
+  expect((await run(ReadFile, { uri })).text).toBe("agent");
+  expect((await run(SessionHistory, { id })).events).toMatchObject([
+    { role: "tool", text: "", changes: { by: "test.keeps", ...changes } },
+  ]);
+  await tab.until(() => !tab.model(surfaceId).waitingFiles.length);
+  // a deleted session's draft goes with it
+  await run(Drafted, { thread });
+  await run(DeleteSession, { id });
+  expect((await run({ id: "org.statewalker.assistant/waiting-calls" })).files).toEqual([]);
+});

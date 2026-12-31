@@ -1,6 +1,6 @@
 # @statewalker/fragment.assistant
 
-An agent session for each member of a runtime, which the chat fragment (`org.statewalker.chat`) gives its views: the agent works only with the commands fragments expose to agents, and each call runs as that member's agent under their Allow/Ask/Block policy, with approvals asked in a dialog. The turns run on statewalker-ai's harness through `system.agents`, under the model the runtime's owner chose; where no agents run (plain Node, or before the owner chose a model), a turn says why. The same policy holds for MCP clients' tool calls, whose approvals and questions are asked in the client, as input requests.
+An agent session for each member of a runtime, which the chat fragment (`org.statewalker.chat`) gives its views: the agent works only with the commands fragments expose to agents, and each call runs as that member's agent under their Allow/Review/Ask/Block policy, with approvals asked in a dialog. The turns run on statewalker-ai's harness through `system.agents`, under the model the runtime's owner chose; where no agents run (plain Node, or before the owner chose a model), a turn says why. The same policy holds for MCP clients' tool calls, whose approvals and questions are asked in the client, as input requests.
 
 ## Provides
 
@@ -23,12 +23,18 @@ An agent session for each member of a runtime, which the chat fragment (`org.sta
 | `show-run-change` | Show What a Turn Changed | read |  | `unknown-run` |
 | `history` | Session | read |  |  |
 | `clear` | New Session | write |  |  |
+| `waiting-calls` | Changes Waiting for Review | read |  |  |
+| `decide-calls` | Accept or Discard Waiting Changes | read |  |  |
+| `show-waiting-file` | Show a Change That Waits | read |  | `no-comparison` |
 
 **Adapters and resource views**
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.assistant/transcripts` | workspace | any |  |
+| `org.statewalker.assistant/waiting-calls` | workspace | any |  |
+| `org.statewalker.assistant/drafts` | workspace | any |  |
+| `org.statewalker.compare/version-source` | workspace | any |  |
 | `org.statewalker.assistant/turn-streams` | workspace | any |  |
 | `org.statewalker.assistant/suggested` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
@@ -48,7 +54,7 @@ An agent session for each member of a runtime, which the chat fragment (`org.sta
 
 **Halves**
 
-- Server part (its fragment instance): `events`, `append`, `drop`, `clear`.
+- Server part (its fragment instance): `lately`, `entries`, `content`, `put`, `undraft`, `decide`, `told`, `dropDraft`, `events`, `append`, `drop`, `clear`, `keep`, `calls`, `take`, `settle`, `forget`, `dropCalls`.
 
 **Requires**
 
@@ -63,6 +69,8 @@ An agent session for each member of a runtime, which the chat fragment (`org.sta
 - The commands exposed to agents are commands of the agent's shell too (its `bash` tool, `src/shell.ts`), so one line searches, reads what it finds and keeps the lines that matter: `search "late fees" --limit 5 | jq -r '.results[].uri' | doc-text | grep -i penalty`. A command's name is the end of its id (`system.files/move` is `files-move`, `org.statewalker.search/search` is `search`), and `run <id>` runs any of them. Its arguments are its required ones in order, `--option value`, or one JSON object (`-` reads it from the pipe); a file is a path (`/project/file`) or a resource URI; `--help` tells them. It answers JSON. `doc-text <file>...` writes Word, Excel, PowerPoint and PDF documents as Markdown. The policy decides each call: a blocked command is refused, and so is one that asks the member, since a line of the shell cannot wait for the answer (the agent calls it as a tool then). `AskUser` is not among them.
 - `ChooseCommands` (`{ task }`): a helper apart from the session, one request of the owner's model, reads what each command does and answers those the task needs, in order, with why (`{ commands: [{ command, why? }] }`, at most 8). It runs none, reads only those the caller may ask for (at most 200; with more, the 50 nearest in the search), and a name it makes up is dropped (`src/choose.ts`). It fails `unavailable`, with why, without a model.
 - An approval names the command by its title and its id, with its values as text or the changes it would make, in the interface language. In a chat it also offers "Allow in this conversation": the same command is not asked about again there. That is kept in memory, for that member and that conversation, and is not offered for a command that always asks first (`ASK_FIRST`) nor for the shell. What the policy blocks stays blocked.
+- Review: under the policy's fourth choice (for writes, administration, or one command; not for reads) a command's call does not run and nobody is asked. It is kept for the member (`WaitingCalls`, at most 100), the agent is told that it waits and that nothing ran, and goes on in the same turn. `ListWaiting` (`waiting-calls`, `{ thread? }`) tells the caller's calls with what they would do, and `DecideCalls` (`decide-calls`, `{ ids, accept }`) runs or discards them. The accepted run in the order they were made, after the `AgentRunHooks`, as the member's agent held to the files its turn was held to, under the policy and rights of that moment. One that fails stays in the list with why, and those after it are not run; so does one that would change something else than what was shown, with what it would change now. The agent is told what became of its calls at its next turn in that conversation. No agent reads or decides them. The shell refuses such a command (the agent calls it as a tool), and an MCP client is asked as under Ask.
+- Files under Review: while writes are under Review, what the agent writes, moves or removes with its own file tools and in the shell goes to a draft of the conversation (`Drafts`, `src/drafts.ts`), over the files as they are. The agent reads its draft back and goes on; nobody else sees it, a command included. A draft holds at most 1000 files and 20 MB, 5 MB a file. `ListWaiting` tells its `files` (`new`, `changed`, `deleted`), `ShowWaitingFile` (`show-waiting-file`, `{ thread, uri }`) opens one beside the file as it is now (it fails `no-comparison` in an application without `org.statewalker.compare`), and `DecideCalls` takes `files: { thread, uris }` too. The accepted ones are written as the member's agent, held to the files its turn was held to, under the policy and rights of that moment, after the `AgentRunHooks`, so the git fragment can undo them (`changes`). A file someone changed after the agent did is not written over: nothing runs and `since` names it, until it is asked again with `over`. One the agent changed after it was shown (`shown`, the latest `at` of the list) is not written either: it stays, to be looked at again. No agent reads a draft by the comparison. The agent is told at its next turn what became of them.
 - `GetContext`: what the open views describe, `{ views: [{ view, description, content }] }`, from the `AgentContext` adapters fragments provide.
 - `FirstQuestions` answers `{ questions }`: up to four messages a new session can start with, from the `Questions` adapters fragments provide (the wiki's documents, the todos), one of each in turn. They are asked as the caller, so they never name a file hidden from them. An empty chat offers them as buttons (the chat fragment's).
 - Commands added while the application runs: a fragment whose commands may not be there yet when a runtime has just woken (the tools of outside MCP servers) provides `AgentCommands`; a turn waits for its `ready()` before the agent is told its tools. A command of one member's own (`Command.only`) is a tool in that member's turns only. One tagged `outside` or `outside.<name>` (`OUTSIDE`) answers with text from outside the application, and is left out of the shell.
@@ -126,6 +134,6 @@ All on Node: `pnpm test`.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.search`](../org.statewalker.search), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.compare`](../org.statewalker.compare), [`org.statewalker.search`](../org.statewalker.search), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.developer`](../org.statewalker.developer), [`org.statewalker.folder-sync`](../org.statewalker.folder-sync), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.mcp-servers`](../org.statewalker.mcp-servers), [`org.statewalker.planner`](../org.statewalker.planner), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.summaries`](../org.statewalker.summaries), [`org.statewalker.todos`](../org.statewalker.todos), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->
