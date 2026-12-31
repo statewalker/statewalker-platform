@@ -53,7 +53,7 @@ const asSource = (block: PortableTextBlock) =>
   block._type === "source" ? (block as unknown as SourceBlock) : undefined;
 
 /** A block's content whatever its fields' order, without the empty lists the editor adds. */
-function contentOf(value: unknown): string {
+export function contentOf(value: unknown): string {
   return JSON.stringify(value, (_key, entry) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
     return Object.fromEntries(

@@ -5,8 +5,8 @@
 //
 // The Markdown is the view object's draft field, shared by every connection: the editor's blocks
 // are written back as Markdown after a pause in typing, the parts nobody edited letter for letter
-// (./document.ts), and another connection's text replaces the blocks. Mod-S runs the object's
-// `save`. The reading view (Ctrl+E) shows the same blocks, which nobody types in.
+// (./document.ts), and what another connection wrote is taken into them (./take.ts). Mod-S runs
+// the object's `save`. The reading view (Ctrl+E) shows the same blocks, which nobody types in.
 
 import { type Editor, EditorProvider, PortableTextEditable, useEditor } from "@portabletext/editor";
 import {
@@ -63,6 +63,7 @@ import {
   Suggestions,
 } from "./suggest.js";
 import { table } from "./table.js";
+import { cursorKept, takeIn } from "./take.js";
 import { type Keys, PageTools } from "./tools.js";
 
 /** Tells the page the outline of what `editor` holds (its headings, and the one the cursor is
@@ -160,6 +161,15 @@ interface Shown {
   reading: boolean;
 }
 
+/** What is asked of an open editor. */
+interface Open {
+  /** Writes at once the edit still waiting for its pause: called as the editor closes. */
+  flush?(): void;
+  /** Takes in what others wrote, given with the text the editor was last written as; returns the
+   * document it then holds, or nothing where the editor has to start again. */
+  take?(next: MarkdownDocument, written: MarkdownDocument): MarkdownDocument | undefined;
+}
+
 function RichText({
   shown,
   setReading,
@@ -174,8 +184,8 @@ function RichText({
 }: {
   shown: Shown;
   setReading(on: boolean): void;
-  /** Given what writes at once the edit still waiting for its pause: called as the editor closes. */
-  leaving: { flush?(): void };
+  /** Given what others ask of the open editor. */
+  leaving: Open;
   /** Where the cursor is, in this text; the editor starts there. */
   cursor: { at?: KeptSelection | undefined };
   context: InstanceContext;
@@ -191,6 +201,9 @@ function RichText({
   const [first] = useState(() => shown.document.blocks.find(isProperties));
   const [properties, setProperties] = useState(() => frontMatter(first));
   const front = useRef(first);
+  /** What the blocks are written over: another writer's text takes its place. */
+  const held = useRef(shown.document);
+  const ready = useRef(false);
   const [adding, setAdding] = useState(false);
   const [cells, setCells] = useState<CellsState>();
   const [codes, setCodes] = useState(false);
@@ -204,19 +217,39 @@ function RichText({
     pending.current = undefined;
     const value = editor.current?.getSnapshot().context.value;
     const top = front.current;
-    if (value) onChange(writeDocument(shown.document, top ? [top, ...value] : value));
+    if (value) onChange(writeDocument(held.current, top ? [top, ...value] : value));
   };
   const changed = () => {
     clearTimeout(pending.current);
     pending.current = setTimeout(write, 150);
   };
   leaving.flush = () => pending.current !== undefined && write();
+  leaving.take = (next, written) => {
+    const at = editor.current;
+    if (!at || !ready.current || gone.current) return undefined;
+    const { value: live } = at.getSnapshot().context;
+    const own = written.blocks.filter((block) => !isProperties(block));
+    const taken = takeIn(next, live, own, front.current);
+    held.current = taken.document;
+    front.current = taken.document.blocks.find(isProperties);
+    setProperties(frontMatter(front.current));
+    const was = cursor.at;
+    if (taken.patches.length)
+      at.send({ type: "patches", patches: taken.patches as never, snapshot: taken.value });
+    const { value, selection } = at.getSnapshot().context;
+    // the cursor was in a block that others wrote anew
+    const back = was && keptSelection(selection, value) ? undefined : was;
+    const place = back && selectionOf(moved(back, live, taken.value), value);
+    if (place) at.send({ type: "select", at: place });
+    outline();
+    return taken.document;
+  };
   const toLine = (line: number) => {
     const at = editor.current;
     if (!at) return;
     const top = front.current;
     const { value } = at.getSnapshot().context;
-    const found = blockAtLine(shown.document, top ? [top, ...value] : value, line);
+    const found = blockAtLine(held.current, top ? [top, ...value] : value, line);
     if (!found) return;
     goTo(at, found.block._key);
     // a code block's own field, whose code opens as the block is selected
@@ -273,7 +306,11 @@ function RichText({
   const root = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuAt>();
   const [tools, setTools] = useState<readonly EditorTool[]>([]);
-  const [behaviors] = useState(() => [...dragging, ...typing(() => root.current ?? undefined)]);
+  const [behaviors] = useState(() => [
+    ...dragging,
+    ...cursorKept,
+    ...typing(() => root.current ?? undefined),
+  ]);
   const [closeMenu] = useState(() => () => setMenu(undefined));
   const page = useMemo(
     () => ({
@@ -320,6 +357,7 @@ function RichText({
                   on={(event) => {
                     if (gone.current) return;
                     if (event.type === "ready" && editor.current) {
+                      ready.current = true;
                       const { value } = editor.current.getSnapshot().context;
                       const at = selectionOf(cursor.at, value);
                       // not the focus: a view that is drawn does not take it
@@ -564,7 +602,7 @@ export function activate(renderer: ClientRenderer): void {
         context.state?.keep("cursor", () => cursor.at),
       ];
       // the Markdown these blocks save as; someone else's changes may be ahead of it (`draft.text`)
-      // while this one types: drawing them makes the editor anew
+      // while this one types
       let current = props.text ?? "";
       let typed = 0;
       let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -583,11 +621,16 @@ export function activate(renderer: ClientRenderer): void {
         const before = shown.document.blocks;
         const document = readDocument(draft.text);
         const focused = element.contains(globalThis.document.activeElement);
-        const own = (blocks: typeof before) => blocks.filter((block) => !isProperties(block));
-        cursor.at =
-          cursor.at && moved(cursor.at, own(readDocument(current).blocks), own(document.blocks));
+        const own = (blocks: MarkdownDocument["blocks"]) =>
+          blocks.filter((block) => !isProperties(block));
+        const written = readDocument(current);
         current = draft.text;
-        shown = { ...shown, document, revision: shown.revision + 1 };
+        const taken = leaving.take?.(document, written);
+        if (taken) shown = { ...shown, document: taken };
+        else {
+          cursor.at = cursor.at && moved(cursor.at, own(written.blocks), own(document.blocks));
+          shown = { ...shown, document, revision: shown.revision + 1 };
+        }
         render();
         if (focused && before.length)
           setTimeout(() => {
@@ -595,7 +638,7 @@ export function activate(renderer: ClientRenderer): void {
             if (!element.contains(globalThis.document.activeElement)) text?.focus();
           });
       };
-      const leaving: { flush?(): void } = {};
+      const leaving: Open = {};
       let source = props.source ?? "";
       let first = props.first === "yes";
       const render = () =>
