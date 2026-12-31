@@ -49,6 +49,26 @@ node.onpointerdown = () => (document.title = "pressed");
 document.querySelector("main").append(node);
 `,
   ],
+  // what an agent uses: fields whose changes only an input event tells, as React's
+  [
+    `${OUTPUT}/use.html`,
+    `<!doctype html><title>use</title>
+<form id="f"><label>Name <input id="name"></label><label>Secret <input type="password" value="s3cret"></label>
+<label>Size <select id="size"><option value="s">Small</option><option value="l">Large</option></select></label>
+<label><input type="checkbox" id="gift"> Gift</label><input type="number" aria-label="Count"><button>Add</button></form>
+<button disabled>Pay</button><button style="display:none">Ghost</button>
+<ul><li>Row <button>Remove</button><li>Row <button>Remove</button></ul>
+<a href="https://example.com/x">Out</a><a href="/app.html">Next</a><div id="card" onclick="log('card')">Card</div><p id="out"></p>
+<script>
+const seen = [];
+const log = (what) => { seen.push(what); document.querySelector("#out").textContent = seen.join(" "); };
+document.querySelector("#name").addEventListener("input", (e) => log("name=" + e.target.value));
+document.querySelector("#size").addEventListener("change", (e) => log("size=" + e.target.value));
+document.querySelector("#gift").addEventListener("change", (e) => log("gift=" + e.target.checked));
+document.querySelector("#f").addEventListener("submit", (e) => { e.preventDefault(); log("sent"); });
+document.querySelectorAll("li button").forEach((b, i) => b.addEventListener("pointerdown", () => log("removed" + i)));
+</script>`,
+  ],
   [`${OUTPUT}/site.css`, "body { color: rgb(1, 2, 3); }"],
 ]);
 /** A breakpoint on the module's second line. */

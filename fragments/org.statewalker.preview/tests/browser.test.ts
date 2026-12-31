@@ -113,7 +113,7 @@ test("an isolated page frames the preview's session origin, which serves the out
   );
   await expect
     .poll(async () => (await told()).filter((m) => m.kind === "page"), { timeout: 20_000 })
-    .toEqual([{ kind: "page", id: "q", title: "preview", text: "one" }]);
+    .toEqual([{ kind: "page", id: "q", title: "preview", text: "one", controls: [] }]);
 
   // new styles, in the same document
   const mark = () => (globalThis as { kept?: boolean }).kept;
@@ -195,6 +195,76 @@ test("an isolated page frames the preview's session origin, which serves the out
   // ended, the page is its own again
   await frame?.locator("#add").click();
   expect(await frame?.title()).toBe("pressed");
+
+  // used by an agent: what there is, by role and name, and a step at a time
+  await ask({ do: "go", path: "/use.html" });
+  await page.waitForFunction(() => document.querySelector("iframe") !== null);
+  let id = 0;
+  // biome-ignore lint/suspicious/noExplicitAny: what the page tells
+  const answer = async (request: object): Promise<any> => {
+    const mine = `r${++id}`;
+    await ask({ ...request, id: mine });
+    let found: unknown;
+    await expect
+      .poll(
+        async () => {
+          found = (await since()).find((m) => (m as { id?: string }).id === mine);
+          return !!found;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+    return found;
+  };
+  await expect
+    .poll(async () => (await since()).some((m) => m.kind === "start" && m.path === "/use.html"), {
+      timeout: 10_000,
+    })
+    .toBe(true);
+  const { controls } = await answer({ do: "read" });
+  expect(controls).toEqual([
+    { role: "textbox", name: "Name", value: "" },
+    { role: "textbox", name: "Secret" },
+    { role: "combobox", name: "Size", value: "Small", options: ["Small", "Large"] },
+    { role: "checkbox", name: "Gift", checked: false },
+    { role: "spinbutton", name: "Count", value: "" },
+    { role: "button", name: "Add" },
+    { role: "button", name: "Pay", disabled: true },
+    { role: "button", name: "Remove", nth: 1 },
+    { role: "button", name: "Remove", nth: 2 },
+    { role: "link", name: "Out", to: "https://example.com/x" },
+    { role: "link", name: "Next", to: "/app.html" },
+    { role: "other", name: "Card" },
+  ]);
+  const does = async (step: object) => (await answer({ do: "act", step })).problem;
+  expect(await does({ do: "type", name: "name", text: "Ann" })).toBeUndefined();
+  expect(await does({ do: "type", name: "Name", text: "Bo", enter: true })).toBeUndefined();
+  expect(await does({ do: "choose", name: "Size", text: "large" })).toBeUndefined();
+  expect(await does({ do: "click", name: "Gift" })).toBeUndefined();
+  expect(await does({ do: "click", name: "Remove", nth: 2 })).toBeUndefined();
+  expect(await does({ do: "click", name: "Card" })).toBeUndefined();
+  expect(await does({ do: "click", role: "button", name: "Add" })).toBeUndefined();
+  // why one can't be
+  expect(await does({ do: "click", name: "Ghost" })).toBe('The page has no "Ghost" to use');
+  expect(await does({ do: "click", name: "Pay" })).toBe('"Pay" is disabled');
+  expect(await does({ do: "click", name: "Remove" })).toContain('has 2 times "Remove": say which');
+  expect(await does({ do: "click", name: "Out" })).toContain("leads out of the page");
+  expect(await does({ do: "type", name: "Add", text: "x" })).toContain("it is no field");
+  expect(await does({ do: "type", name: "Count", text: "many" })).toContain("a field for number");
+  expect(await does({ do: "choose", name: "Size", text: "Huge" })).toBe('It has no option "Huge"');
+  const after = await answer({ do: "read" });
+  expect(after.text).toContain("name=Ann name=Bo sent size=l gift=true removed1 card sent");
+  expect(after.controls[1]).toEqual({ role: "textbox", name: "Secret" });
+  // a link leads on: the page there tells
+  await does({ do: "click", name: "Next" });
+  await expect
+    .poll(
+      async () => (await since()).at(-1)?.kind === "start" || (await frame?.title()) === "app",
+      {
+        timeout: 10_000,
+      },
+    )
+    .toBe(true);
 
   // a page that a fragment answers itself: its form posts, is sent on, and its answer shows
   const shown = async () => {

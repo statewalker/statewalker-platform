@@ -3,9 +3,11 @@
 // last build; nobody else's does; and each reason why there is none is said.
 
 import { Subscriber } from "@statewalker/core.host/testing";
+import { asAgent, onlyReading } from "@statewalker/core.sdk/access/tokens";
 import { Build } from "@statewalker/fragment.build/api";
 import { expect, test } from "vitest";
-import { previewView, ReadPage } from "../src/api.js";
+import { type PageStep, previewView, ReadPage, UsePage } from "../src/api.js";
+import { STEP_TEXTS, stepLine } from "../src/steps.js";
 import { RT, start, until } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
@@ -110,4 +112,83 @@ test("why there is nothing to read is said", async () => {
     { path: `${WEB}/build`, mode: "hidden", agent: true },
   ]);
   expect((await app.run(app.agent, ReadPage, { project: "web" })).status).toBe(404);
+});
+
+const USED = {
+  done: 1,
+  path: "/",
+  title: "web",
+  added: ["Tea"],
+  removed: [],
+  errors: 0,
+  console: [],
+  controls: [{ role: "button", name: "Add" }],
+};
+
+test("an agent uses its user's page: one of their pages does it, and the user can stop it", async () => {
+  const app = await project();
+  const steps = [{ do: "click", name: "Add" }];
+  const use = () => app.run<Json>(app.agent, UsePage, { project: "web", steps });
+  expect((await use()).error).toContain("has no page yet");
+  await app.ok(app.alice, Build, { project: "web" });
+  expect((await use()).error).toContain("ask them to open it");
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
+  const view = previewView("alice");
+  const model = () => tab.model(view) as Json;
+
+  // a write: not for one that only reads
+  const viewer = asAgent(app.carol, "assistant");
+  expect((await app.run(viewer, UsePage, { project: "web", steps })).status).toBe(403);
+  expect((await app.run(onlyReading(app.agent), UsePage, { steps })).status).toBe(403);
+  expect(await app.run(app.agent, UsePage, { steps: [] })).toMatchObject({ status: 400 });
+
+  const first = use();
+  await tab.until(() => !!model()?.asked);
+  const { id } = model().asked;
+  expect(model().asked).toEqual({ id, project: WEB, steps });
+  // the first page that says so takes them
+  await tab.act(view, "take", { id: "other", by: "x" });
+  await tab.act(view, "take", { id, by: "a" });
+  await tab.act(view, "take", { id, by: "b" });
+  await tab.until(() => !!model().asked.by);
+  expect(model().asked.by).toBe("a");
+  await tab.act(view, "told", { id, ...USED, controls: "none" });
+  await tab.act(view, "told", { id, ...USED });
+  expect(await first).toEqual({ status: 200, value: USED });
+
+  // stopped, it stays so until the user allows it again; reading is not in question
+  const second = use();
+  await tab.until(() => !!model()?.asked && model().asked.id !== id);
+  await tab.act(view, "stop", { on: true });
+  expect((await second).error).toContain("The user stopped you");
+  await tab.until(() => !model().asked);
+  expect(model().barred).toBe(true);
+  expect((await use()).error).toContain("The user stopped you");
+  await tab.act(view, "stop", { on: false });
+  const third = use();
+  await tab.until(() => !!model()?.asked);
+  await tab.act(view, "told", { id: model().asked.id, ...USED });
+  expect((await third).status).toBe(200);
+}, 30_000);
+
+test("the person who is asked reads the steps in words", async () => {
+  const lines = (steps: PageStep[]) =>
+    steps.map((step) =>
+      stepLine(step, (key, values) =>
+        STEP_TEXTS[key].replace(/\{(\w+)\}/g, (_, k) => values[k] ?? ""),
+      ),
+    );
+  expect(
+    lines([
+      { do: "type", name: "Task", text: "Tea\n{name}", enter: true },
+      { do: "click", name: "Remove", role: "button", nth: 2 },
+      { do: "go", path: "/list" },
+      { do: "phone-width" },
+    ]),
+  ).toEqual([
+    'Type "Tea {name}" in "Task" and press Enter',
+    'Click "Remove (button #2)"',
+    "Go to /list",
+    "Show the page as wide as a phone",
+  ]);
 });

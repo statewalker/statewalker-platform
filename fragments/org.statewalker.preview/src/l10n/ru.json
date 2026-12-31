@@ -25,5 +25,17 @@
   "view.pin": "Оставаться в этом проекте",
   "view.project": "Проект",
   "view.reload": "Перезагрузить",
-  "views.preview": "Предпросмотр"
+  "views.preview": "Предпросмотр",
+  "view.using": "Ассистент пользуется этой страницей",
+  "view.stop": "Остановить",
+  "view.barred": "Вы остановили ассистента: он больше не пользуется этой страницей.",
+  "view.allow": "Снова разрешить",
+  "step.click": "Нажать «{name}»",
+  "step.type": "Ввести «{text}» в «{name}»",
+  "step.type-enter": "Ввести «{text}» в «{name}» и нажать Enter",
+  "step.choose": "Выбрать «{text}» в «{name}»",
+  "step.go": "Перейти на {path}",
+  "step.phone-width": "Показать страницу шириной с телефон",
+  "step.full-width": "Показать страницу во всю ширину",
+  "step.on": "На странице «{project}», в просмотре:"
 }

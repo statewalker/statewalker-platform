@@ -24,6 +24,12 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+const front = vi.hoisted(() => vi.fn());
+vi.mock("@statewalker/core.shell.browser", async (real) => ({
+  ...(await real<object>()),
+  showView: front,
+}));
+
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -636,4 +642,114 @@ test("elements chosen in the page go to the chat, with the project's files they 
   await tell({ kind: "unchoosing" });
   expect(command).toHaveBeenLastCalledWith(OpenSession.id, { id: "s7" });
   expect(screen.queryByText("In the chat: button “Add”")).toBeNull();
+});
+
+test("an agent's steps are carried out one after another, in one page, as the person sees them", async () => {
+  const steps = [
+    { do: "type", name: "Task", text: "Tea" },
+    { do: "click", name: "Add" },
+    { do: "phone-width" },
+    { do: "click", name: "Gone" },
+    { do: "click", name: "Never" },
+  ];
+  const { run, asked, tell, move, frame } = await previewed("use", {});
+  // drawn nowhere here: it is brought to the front, where the person sees it
+  front.mockClear();
+  const acts = (name: string) =>
+    run.mock.calls
+      .map(([, a]) => a as { name: string; context: Record<string, unknown> })
+      .filter((a) => a.name === name)
+      .map((a) => a.context);
+  const last = () =>
+    ((asked.mock.calls.at(-1)?.[0] ?? {}) as Record<string, Record<string, unknown>>)[MESSAGE] ??
+    {};
+  const shows = (text: string, more = {}) =>
+    tell({ kind: "page", id: last().id, title: "web", text, ...more });
+  const wait = (ms = 200) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+  await tell({ kind: "start", path: "/" });
+  await tell({ kind: "log", level: "log", text: "before" });
+  await move({ asked: { id: "u1", project: WEB, steps } });
+  // it says that it takes them, and does nothing before it is the one
+  const [{ by } = {}] = acts("take");
+  expect(acts("take")).toEqual([{ id: "u1", by: expect.any(String) }]);
+  expect(asked).not.toHaveBeenCalled();
+  await move({ asked: { id: "u1", project: WEB, steps, by } });
+  expect(front.mock.calls).toEqual([["preview-use"]]);
+  expect(last()).toMatchObject({ do: "read" });
+  await shows("Tasks\nNothing\nEnd");
+  expect(last()).toMatchObject({ do: "act", step: steps[0] });
+  expect(screen.getByRole("status").textContent).toContain('Type "Tea" in "Task"');
+  await tell({ kind: "acted", id: "another" });
+  expect(last()).toMatchObject({ do: "act" });
+  await tell({ kind: "acted", id: last().id });
+  await shows("Tasks\nNothing\nEnd");
+  // this one leads to another page, which clears the console: its lines count all the same
+  expect(last()).toMatchObject({ do: "act", step: steps[1] });
+  await tell({ kind: "log", level: "error", text: "no" });
+  await tell({ kind: "start", path: "/list" });
+  expect(last()).toMatchObject({ do: "read" });
+  // it starts once more before it told
+  asked.mockClear();
+  await tell({ kind: "start", path: "/list" });
+  expect(last()).toMatchObject({ do: "read" });
+  await tell({ kind: "log", level: "log", text: "there" });
+  await shows("Tasks\nTea\nEnd");
+  // (the width needs nothing of the page but to be looked at again)
+  await wait(20);
+  expect(frame().className).toContain("w-[390px]");
+  await shows("Tasks\nTea\nTea\nEnd", { controls: [{ role: "button", name: "Add" }, "x"] });
+  expect(last()).toMatchObject({ do: "act", step: steps[3] });
+  await tell({ kind: "acted", id: last().id, problem: 'The page has no "Gone" to use' });
+  await wait();
+  expect(acts("told")).toEqual([
+    {
+      id: "u1",
+      done: 3,
+      problem: 'The page has no "Gone" to use',
+      path: "/list",
+      title: "web",
+      added: ["Tea", "Tea"],
+      removed: ["Nothing"],
+      errors: 1,
+      console: [
+        { level: "error", text: "no" },
+        { level: "log", text: "there" },
+      ],
+      controls: [{ role: "button", name: "Add" }],
+    },
+  ]);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("the person stops an agent's steps, and allows them again", async () => {
+  const steps = [
+    { do: "click", name: "Add" },
+    { do: "click", name: "Pay" },
+  ];
+  const { run, asked, tell, move } = await previewed("stop", {});
+  const acts = (name: string) =>
+    run.mock.calls
+      .map(([, a]) => a as { name: string; context: Record<string, unknown> })
+      .filter((a) => a.name === name)
+      .map((a) => a.context);
+  const last = () =>
+    ((asked.mock.calls.at(-1)?.[0] ?? {}) as Record<string, Record<string, unknown>>)[MESSAGE] ??
+    {};
+  await tell({ kind: "start", path: "/" });
+  // another page of theirs does it
+  await move({ asked: { id: "u0", project: WEB, steps, by: "another" } });
+  expect(asked).not.toHaveBeenCalled();
+  await move({ asked: { id: "u2", project: WEB, steps } });
+  await move({ asked: { id: "u2", project: WEB, steps, by: acts("take")[0]?.by } });
+  await tell({ kind: "page", id: last().id, title: "web", text: "" });
+  expect(last()).toMatchObject({ step: steps[0] });
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(acts("stop")).toEqual([{ on: true }]);
+  await move({ asked: null, barred: true });
+  await tell({ kind: "acted", id: last().id });
+  expect(last()).toMatchObject({ step: steps[0] });
+  expect(acts("told")).toEqual([]);
+  expect(screen.getByRole("status").textContent).toContain("it no longer uses this page");
+  fireEvent.click(screen.getByRole("button", { name: "Allow again" }));
+  expect(acts("stop")).toEqual([{ on: true }, { on: false }]);
 });

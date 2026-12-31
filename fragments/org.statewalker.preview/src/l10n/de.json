@@ -25,5 +25,17 @@
   "view.pin": "Bei diesem Projekt bleiben",
   "view.project": "Projekt",
   "view.reload": "Neu laden",
-  "views.preview": "Vorschau"
+  "views.preview": "Vorschau",
+  "view.using": "Der Assistent benutzt diese Seite",
+  "view.stop": "Stoppen",
+  "view.barred": "Sie haben den Assistenten gestoppt: Er benutzt diese Seite nicht mehr.",
+  "view.allow": "Wieder erlauben",
+  "step.click": "Auf „{name}“ klicken",
+  "step.type": "„{text}“ in „{name}“ eingeben",
+  "step.type-enter": "„{text}“ in „{name}“ eingeben und die Eingabetaste drücken",
+  "step.choose": "„{text}“ in „{name}“ wählen",
+  "step.go": "Zu {path} gehen",
+  "step.phone-width": "Die Seite in Telefonbreite zeigen",
+  "step.full-width": "Die Seite in voller Breite zeigen",
+  "step.on": "Auf der Seite von „{project}“, in der Vorschau:"
 }
