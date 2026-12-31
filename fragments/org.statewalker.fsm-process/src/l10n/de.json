@@ -47,6 +47,7 @@
   "start.title": "{process} starten",
   "run.request": "Anfrage öffnen",
   "request.title": "{process} {run}: {key}",
+  "request.missing": "Bitte zuerst ausfüllen.",
   "request.open": "Lauf öffnen",
   "request.closed": "Diese Anfrage ist nicht mehr offen.",
   "notify.request": "{process} {run} fragt: {message}",

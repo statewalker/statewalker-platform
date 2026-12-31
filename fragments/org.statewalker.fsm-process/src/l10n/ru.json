@@ -47,6 +47,7 @@
   "start.title": "Запустить {process}",
   "run.request": "Открыть запрос",
   "request.title": "{process} {run}: {key}",
+  "request.missing": "Сначала заполните это поле.",
   "request.open": "Открыть запуск",
   "request.closed": "Этот запрос больше не открыт.",
   "notify.request": "{process} {run} спрашивает: {message}",
