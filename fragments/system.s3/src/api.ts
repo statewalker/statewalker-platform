@@ -149,12 +149,14 @@ export const TestConnection = command("test-connection", {
 
 export const ListConnections = command("list-connections", {
   title: "S3 storages",
+  access: "read",
   input: s.object({}),
   output: s.object({ connections: s.array(Info) }),
 });
 
 export const ShowStorages = command("show-storages", {
   title: "S3 Storages",
+  access: "read",
   // a menu item may pass more (none of its own)
   input: s.object({}),
   output: s.object({ surfaceId: s.string() }),

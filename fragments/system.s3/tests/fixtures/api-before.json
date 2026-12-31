@@ -364,6 +364,7 @@
     "kind": "command",
     "id": "system.s3/list-connections",
     "title": "S3 storages",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {},
@@ -467,6 +468,7 @@
     "kind": "command",
     "id": "system.s3/show-storages",
     "title": "S3 Storages",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {},

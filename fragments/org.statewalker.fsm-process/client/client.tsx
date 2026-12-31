@@ -45,6 +45,7 @@ import {
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useId, useState } from "react";
 import {
+  type AskedQuestion,
   type Can,
   DEBUG_COMPONENT,
   DEBUGGER_PANELS,
@@ -54,17 +55,22 @@ import {
   type LibraryProcess,
   type OpenRequest,
   REQUEST_COMPONENT,
+  type RunHistory,
   type RunInfo,
   type RunInstance,
   type RunListEntry,
   TARGETS_COMPONENT,
   viewPrefixes,
+  type Waiting,
 } from "../src/api.js";
-import { fieldLabel } from "../src/field-names.js";
+import { fieldLabel, peopleIn } from "../src/field-names.js";
 import { ProcessDebugger } from "./debug/debugger.js";
 import * as debuggerPanels from "./debugger.js";
 
 type Labels = Record<string, string>;
+/** `label` with its names filled in. */
+const fill = (label: string | undefined, names: Record<string, string>) =>
+  (label ?? "").replace(/\{(\w+)\}/g, (all, name) => names[name] ?? all);
 type Run = (name: string, context?: object) => void;
 
 const runner =
@@ -140,7 +146,7 @@ export function ProcessLibrary(props: ComponentProps) {
 export function RunList(props: ComponentProps) {
   const model = useModel(props.client, props.surfaceId);
   const labels = (model.labels ?? {}) as Labels;
-  const runs = (model.runs ?? []) as RunListEntry[];
+  const runs = (model.runs ?? []) as (RunListEntry & { waiting?: Waiting[] })[];
   const run = runner(props);
   return (
     <div className="flex flex-col gap-2">
@@ -183,6 +189,17 @@ export function RunList(props: ComponentProps) {
                         {q.message}
                       </Button>
                     ))}
+                    {/* the others' questions: whom the run waits for, not what it asks them */}
+                    {(r.waiting ?? [])
+                      .filter(
+                        (w) =>
+                          !r.requests.some((q) => q.instance === w.instance && q.key === w.key),
+                      )
+                      .map((w) => (
+                        <span key={`${w.instance}/${w.key}`} className="text-muted-foreground">
+                          {fill(labels.waiting, { user: w.to })}
+                        </span>
+                      ))}
                   </div>
                 </TableCell>
                 <TableCell>{r.owner.name ?? r.owner.id}</TableCell>
@@ -221,16 +238,52 @@ type Prop = { type?: string; title?: string; enum?: unknown[] };
 function Field({
   name,
   prop,
+  people,
   value,
   onChange,
 }: {
   name: string;
   prop: Prop;
+  /** The members a field for people offers. */
+  people: string[];
   value: unknown;
   onChange: (v: unknown) => void;
 }) {
   const id = useId();
   const label = prop.title ?? fieldLabel(name);
+  const whom = people.length ? peopleIn(name) : undefined;
+  if (whom) {
+    const chosen = String(value ?? "")
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+    return (
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-xs">{label}</legend>
+        <div className="flex flex-wrap gap-3">
+          {people.map((user) => (
+            <label key={user} className="flex items-center gap-1">
+              <input
+                type={whom === "one" ? "radio" : "checkbox"}
+                name={`${id}-${name}`}
+                checked={chosen.includes(user)}
+                onChange={(e) =>
+                  onChange(
+                    whom === "one"
+                      ? user
+                      : people
+                          .filter((p) => (p === user ? e.target.checked : chosen.includes(p)))
+                          .join(", "),
+                  )
+                }
+              />
+              {user}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
   if (prop.enum)
     return (
       <fieldset className="flex flex-col gap-1">
@@ -289,12 +342,14 @@ const base64Of = async (file: File) => {
 function Request({
   surfaceId,
   request,
+  people,
   labels,
   run,
   staged,
 }: {
   surfaceId: string;
   request: FormRequest;
+  people: string[];
   labels: Labels;
   run: Run;
   staged: { name: string }[];
@@ -375,6 +430,7 @@ function Request({
               key={name}
               name={name}
               prop={prop}
+              people={people}
               value={answers[name]}
               onChange={(v) => setAnswers((a) => ({ ...a, [name]: v }))}
             />
@@ -416,6 +472,105 @@ function Request({
         </Button>
       </div>
     </li>
+  );
+}
+
+/** An answer's value in words. */
+function inWords(value: unknown, labels: Labels): string {
+  if (typeof value === "boolean") return (value ? labels.yes : labels.no) ?? String(value);
+  if (Array.isArray(value)) return value.map((v) => inWords(v, labels)).join(", ");
+  if (value && typeof value === "object") {
+    const file = value as { name?: unknown };
+    if (typeof file.name === "string") return file.name;
+    return Object.entries(value)
+      .map(([k, v]) => `${fieldLabel(k)}: ${inWords(v, labels)}`)
+      .join(", ");
+  }
+  return String(value ?? "");
+}
+
+/** What was answered: a decision, an option's own words, or each field by its title. */
+function answerInWords(q: AskedQuestion, labels: Labels): string {
+  if (q.answer?.declined !== undefined) return `${labels.declined}: ${q.answer.declined}`;
+  return Object.entries(q.answer?.value ?? {})
+    .map(([name, value]) => {
+      if (name === "decision")
+        return (value === "approve" ? labels.approved : labels.rejected) ?? String(value);
+      if (name === "choice")
+        return q.options?.find((o) => o.value === value)?.label ?? String(value);
+      const said = inWords(value, labels);
+      return name === "answer" ? said : `${q.titles[name] ?? fieldLabel(name)}: ${said}`;
+    })
+    .join(", ");
+}
+
+/** A run's story: how it ended and what it gave, then each question, its answer, who gave it and
+ * when, or whom it waits for. */
+function History({ history, labels }: { history: RunHistory; labels: Labels }) {
+  const when = (at: number | undefined) => (at === undefined ? "" : new Date(at).toLocaleString());
+  const results = Object.entries(history.results ?? {}).flatMap(([name, value]) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.entries(value).map(([k, v]) => [k, v] as const)
+      : [[name, value] as const],
+  );
+  return (
+    <>
+      {history.outcome && (
+        <section aria-label={labels.outcome} className="flex flex-col gap-1">
+          <p className="font-medium">
+            {[
+              history.outcome.replace(/\.$/, ""),
+              history.by && fill(labels.by, { user: history.by }),
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </p>
+          {results.length > 0 && (
+            <p className="text-sm">
+              {results.map(([k, v]) => `${fieldLabel(k)}: ${inWords(v, labels)}`).join(" · ")}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">{when(history.endedAt)}</p>
+        </section>
+      )}
+      {history.asked.length > 0 && (
+        <section aria-label={labels.history} className="flex flex-col gap-1">
+          <h5 className="text-sm font-medium">{labels.history}</h5>
+          <ol className="flex flex-col">
+            {history.asked.map((q) => (
+              <li
+                key={`${q.instance}/${q.key}/${q.at}`}
+                className="flex flex-col border-t py-2 text-sm first:border-t-0"
+              >
+                <span>{q.message}</span>
+                {q.answer ? (
+                  <>
+                    <span className="font-medium">{answerInWords(q, labels)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {[
+                        !q.answer.by
+                          ? labels.deadline
+                          : q.answer.inPlaceBy
+                            ? fill(labels.inPlace, { by: q.answer.inPlaceBy, user: q.answer.by })
+                            : q.answer.by,
+                        when(q.answer.at),
+                      ].join(", ")}
+                    </span>
+                  </>
+                ) : (
+                  q.to &&
+                  !history.status && (
+                    <span className="text-xs text-muted-foreground">
+                      {fill(labels.waiting, { user: q.to })}
+                    </span>
+                  )
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -469,13 +624,14 @@ function ShownFiles({
   );
 }
 
-/** One run: its status, its instances' active states, its open requests, Cancel and Terminate. */
+/** One run: its status, how it ended, its instances' active states, its open requests, Cancel and Terminate. */
 export function RunView(props: ComponentProps) {
   const model = useModel(props.client, props.surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const info = model.run as RunInfo | undefined;
   const instances = (model.instances ?? []) as RunInstance[];
-  const requests = (model.requests ?? []) as OpenRequest[];
+  const requests = (model.requests ?? []) as (OpenRequest & { to?: string })[];
+  const history = model.history as RunHistory | null | undefined;
   const can = (model.can ?? {}) as Partial<Can>;
   const run = runner(props);
   const [confirm, setConfirm] = useState(false);
@@ -529,13 +685,16 @@ export function RunView(props: ComponentProps) {
                   onClick={() => run("request", { key: q.key, instance: q.instance })}
                 >
                   <Icon name="messages-square" plain />
-                  {labels.request}
+                  {q.to && model.user && q.to !== model.user
+                    ? fill(labels.instead, { user: q.to })
+                    : labels.request}
                 </Button>
               </li>
             ))}
           </ul>
         </section>
       )}
+      {history && <History history={history} labels={labels} />}
       <ShownFiles model={model} labels={labels} run={run} />
       {can.debug && (
         <Button size="sm" variant="ghost" onClick={() => run("debug")}>
@@ -613,6 +772,7 @@ export function RequestView(props: ComponentProps) {
                 <Request
                   surfaceId={props.surfaceId}
                   request={request}
+                  people={(model.people ?? []) as string[]}
                   labels={labels}
                   run={run}
                   staged={staged}

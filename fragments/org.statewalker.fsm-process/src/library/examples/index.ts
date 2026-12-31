@@ -37,9 +37,9 @@ export const BUNDLES: ProcessBundle[] = [
         ]
       },
       "bundleFormat": 1,
-      "hash": "a5899bc3c61bba7fbea06fdb53ec14b3076eaefa74ff663ba78ea432b7c7f861",
+      "hash": "c72ede8b328d1e89ea94084a947f8a83021872ffe622a5063e25ba4a006ecddc",
       "inputs": {
-        "handlers/main/ballot.ts": "3d75d9e1932dfd7fbe49df9bc9b76a674fc511c39cae1d564f3df126dc4e79cb",
+        "handlers/main/ballot.ts": "bf2cd132e4a78135af051fc7942e89d1bed0eb4057b9713342bcbb69906f986c",
         "process.fsm.json": "263eb219c3b7abb4d6ea2c52c73f5625a7d8e5080e62c3a1ca84df755aad65c7",
         "process.json": "e4ec20c46754b65edf1b5450ee55c3bd2322083350602b2a77e184f1930d854d",
         "triggers/ballot.ts": "ee27d64137c1080c6bcdbf0d6a4aaccf618b9bd1bd172234db8cd66f69cd7fca"
@@ -149,7 +149,7 @@ export const BUNDLES: ProcessBundle[] = [
       ]
     },
     "prompts": {},
-    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/ballot.ts\nvar ballot_exports = {};\n__export(ballot_exports, {\n  Cast: () => Cast\n});\nfunction Cast(ctx) {\n  ctx.form(\"ballot\", { message: `${ctx.variables.voter}: ${ctx.variables.question}` });\n}\n\n// process:triggers/ballot.ts\nvar ballot_exports2 = {};\n__export(ballot_exports2, {\n  Cast: () => Cast2\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/ballot.ts\nvar Cast2 = observe({ watch: [\"form:ballot\"] }, (d) => {\n  const r = d.get(\"form:ballot\");\n  const choice = r?.status === \"answered\" ? r.answer?.value?.choice : void 0;\n  return choice && { event: choice, assign: { vote: choice } };\n});\n\n// process:__entry__.ts\nvar triggers = { ...ballot_exports2 };\nvar handlers = { \"main\": { ...ballot_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
+    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/ballot.ts\nvar ballot_exports = {};\n__export(ballot_exports, {\n  Cast: () => Cast\n});\nfunction Cast(ctx) {\n  const { voter, question } = ctx.variables;\n  ctx.form(\"ballot\", {\n    ...question ? { message: question } : {},\n    ...voter ? { to: { kind: \"person\", id: voter } } : {}\n  });\n}\n\n// process:triggers/ballot.ts\nvar ballot_exports2 = {};\n__export(ballot_exports2, {\n  Cast: () => Cast2\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/ballot.ts\nvar Cast2 = observe({ watch: [\"form:ballot\"] }, (d) => {\n  const r = d.get(\"form:ballot\");\n  const choice = r?.status === \"answered\" ? r.answer?.value?.choice : void 0;\n  return choice && { event: choice, assign: { vote: choice } };\n});\n\n// process:__entry__.ts\nvar triggers = { ...ballot_exports2 };\nvar handlers = { \"main\": { ...ballot_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
   },
   {
     "manifest": {
@@ -959,10 +959,10 @@ export const BUNDLES: ProcessBundle[] = [
       "version": 1,
       "description": "An expense.",
       "bundleFormat": 1,
-      "hash": "e92c1070b28710c39c8d0a1c7e1bd64ea6a0d62c0e96d24ffc4e8d70775b402d",
+      "hash": "dc3b8a17c6eab0df5404820261856c568e6800cd5569ed39baf9b9cee4cfe9b0",
       "inputs": {
-        "handlers/main/expense.ts": "21fa3b0357518fc612524a11d7f1f74661d20511f3c3821afa135fa082a37135",
-        "process.fsm.json": "bef3743b14ee0b7c43e8ac35aa47b96a24a3bbaa95bf115bcb557a4a3373115b",
+        "handlers/main/expense.ts": "647081ae487ca3e21d7cdf4d469afa89fdccc642ac968817626dc9f3b60a2f0b",
+        "process.fsm.json": "f17da4a511172f0d7b7afc2e34a7a0692ca140cdf37baf54b8371cb89e518545",
         "process.json": "8a82d41756d9a1d4f6f9519a5d623f4f1c10700963a220190d0d6ea535a095ef",
         "triggers/expense.ts": "f1ce1f0d19ff890bce0607e7a539580925e519da47e15253d5cbc5ed0b19b225"
       },
@@ -1034,6 +1034,11 @@ export const BUNDLES: ProcessBundle[] = [
                     "type": "number",
                     "title": "Amount",
                     "minimum": 0
+                  },
+                  "approver": {
+                    "type": "string",
+                    "title": "Approver",
+                    "description": "The member who approves it; without one, whoever claims it."
                   }
                 },
                 "required": [
@@ -1102,7 +1107,7 @@ export const BUNDLES: ProcessBundle[] = [
       ]
     },
     "prompts": {},
-    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/expense.ts\nvar expense_exports = {};\n__export(expense_exports, {\n  Collect: () => Collect,\n  Review: () => Review\n});\nfunction Collect(ctx) {\n  ctx.form(\"details\");\n}\nfunction Review(ctx) {\n  ctx.form(\"ok\");\n}\n\n// process:triggers/expense.ts\nvar expense_exports2 = {};\n__export(expense_exports2, {\n  Collect: () => Collect2,\n  Review: () => Review2\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/expense.ts\nvar Collect2 = observe({ watch: [\"form:details\"] }, (d) => {\n  const r = d.get(\"form:details\");\n  if (r?.status === \"answered\" && r.answer?.action === \"accept\")\n    return { event: \"collected\", assign: { expense: r.answer.value } };\n  return r?.status === \"declined\" ? \"collected\" : void 0;\n});\nvar Review2 = observe({ watch: [\"form:ok\"] }, (d) => {\n  const r = d.get(\"form:ok\");\n  const event = r?.status === \"answered\" && r.answer?.action === \"accept\" ? r.answer.value.decision : r?.status === \"declined\" ? \"declined\" : void 0;\n  return event && { event, assign: { decision: event } };\n});\n\n// process:__entry__.ts\nvar triggers = { ...expense_exports2 };\nvar handlers = { \"main\": { ...expense_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
+    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/expense.ts\nvar expense_exports = {};\n__export(expense_exports, {\n  Collect: () => Collect,\n  Review: () => Review\n});\nfunction Collect(ctx) {\n  ctx.form(\"details\");\n}\nfunction Review(ctx) {\n  const { title, amount, approver } = ctx.variables.expense ?? {};\n  ctx.form(\"ok\", {\n    ...title ? { message: `Approve \"${title}\", ${amount}?` } : {},\n    ...approver ? { to: { kind: \"person\", id: approver } } : {}\n  });\n}\n\n// process:triggers/expense.ts\nvar expense_exports2 = {};\n__export(expense_exports2, {\n  Collect: () => Collect2,\n  Review: () => Review2\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/expense.ts\nvar Collect2 = observe({ watch: [\"form:details\"] }, (d) => {\n  const r = d.get(\"form:details\");\n  if (r?.status === \"answered\" && r.answer?.action === \"accept\")\n    return { event: \"collected\", assign: { expense: r.answer.value } };\n  return r?.status === \"declined\" ? \"collected\" : void 0;\n});\nvar Review2 = observe({ watch: [\"form:ok\"] }, (d) => {\n  const r = d.get(\"form:ok\");\n  const event = r?.status === \"answered\" && r.answer?.action === \"accept\" ? r.answer.value.decision : r?.status === \"declined\" ? \"declined\" : void 0;\n  return event && { event, assign: { decision: event } };\n});\n\n// process:__entry__.ts\nvar triggers = { ...expense_exports2 };\nvar handlers = { \"main\": { ...expense_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
   },
   {
     "manifest": {
@@ -1115,6 +1120,10 @@ export const BUNDLES: ProcessBundle[] = [
           "employee": {
             "type": "string",
             "title": "Employee"
+          },
+          "approver": {
+            "type": "string",
+            "title": "Approver"
           }
         },
         "required": [
@@ -1122,11 +1131,11 @@ export const BUNDLES: ProcessBundle[] = [
         ]
       },
       "bundleFormat": 1,
-      "hash": "224795b90b19cec04bfe631514e899ccd1d72e63a7568d5c9355856b9e4f51c5",
+      "hash": "58b2a2359bf7c817f4050104ff5335ca8e8e78c1178a458837bccf0108ec621b",
       "inputs": {
-        "handlers/main/leave.ts": "dc800bd908a42fb5a37bf53af9f2c2230af4f0ec17ebcb6749b997a4b00fabba",
+        "handlers/main/leave.ts": "affbabcc0561e10be1164ad5a7555f848c608d04858400677bdd2c15f7eab753",
         "process.fsm.json": "fe074c24f50e3f98ef0e9b9b8e3cf30e67d22793000b489dda7e3294caeb7f74",
-        "process.json": "8f617a359e2693af4992764d0bb8e0688326964f271125b6c0ce519085c486ac",
+        "process.json": "5351707bbfb341b22d1e01d1e7abf94de81688e796f5ea103d670b61d3ae6103",
         "triggers/leave.ts": "e4d6a0aacfd844b514eb52d4d901346f227b32d2c261447221b8ae7e1463e277"
       },
       "spawns": {}
@@ -1368,7 +1377,7 @@ export const BUNDLES: ProcessBundle[] = [
       ]
     },
     "prompts": {},
-    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/leave.ts\nvar leave_exports = {};\n__export(leave_exports, {\n  Apply: () => Apply,\n  Approve: () => Approve,\n  Revise: () => Revise\n});\nfunction Apply(ctx) {\n  const { employee, request } = ctx.variables;\n  ctx.form(\"request\", {\n    message: `${employee}, when do you leave?`,\n    ...request ? { default: request } : {}\n  });\n}\nfunction Approve(ctx) {\n  const { employee, request } = ctx.variables;\n  if (!request) return;\n  ctx.form(\"approval\", {\n    message: `Approve ${request.days} days of ${request.type} leave for ${employee} from ${request.start}?`\n  });\n}\nfunction Revise(ctx) {\n  const why = ctx.variables.decision?.comment;\n  ctx.form(\"next\", {\n    message: `The leave was rejected${why ? `: \"${why}\"` : \"\"}. What now?`\n  });\n}\n\n// process:triggers/leave.ts\nvar leave_exports2 = {};\n__export(leave_exports2, {\n  Apply: () => Apply2,\n  Approve: () => Approve2,\n  Revise: () => Revise2\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/leave.ts\nvar accepted = (r) => r?.status === \"answered\" && r.answer?.action === \"accept\" ? r.answer.value : void 0;\nvar Apply2 = observe({ watch: [\"form:request\"] }, (d) => {\n  const r = d.get(\"form:request\");\n  const value = accepted(r);\n  if (value) return { event: \"applied\", assign: { request: value } };\n  return r?.status === \"declined\" ? \"declined\" : void 0;\n});\nvar Approve2 = observe({ watch: [\"form:approval\"] }, (d) => {\n  const value = accepted(d.get(\"form:approval\"));\n  return value && { event: value.decision, assign: { decision: value } };\n});\nvar Revise2 = observe({ watch: [\"form:next\", \"var:revisions\"] }, (d) => {\n  const value = accepted(d.get(\"form:next\"));\n  if (!value) return void 0;\n  if (value.choice !== \"revise\") return \"withdraw\";\n  const revisions = d.get(\"var:revisions\") ?? 0;\n  return { event: \"revise\", assign: { revisions: revisions + 1 } };\n});\n\n// process:__entry__.ts\nvar triggers = { ...leave_exports2 };\nvar handlers = { \"main\": { ...leave_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
+    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/leave.ts\nvar leave_exports = {};\n__export(leave_exports, {\n  Apply: () => Apply,\n  Approve: () => Approve,\n  Revise: () => Revise\n});\nfunction Apply(ctx) {\n  const { employee, request } = ctx.variables;\n  ctx.form(\"request\", {\n    message: `${employee}, when do you leave?`,\n    ...request ? { default: request } : {}\n  });\n}\nfunction Approve(ctx) {\n  const { employee, approver, request } = ctx.variables;\n  if (!request) return;\n  ctx.form(\"approval\", {\n    message: `Approve ${request.days} days of ${request.type} leave for ${employee} from ${request.start}?`,\n    ...approver ? { to: { kind: \"person\", id: approver } } : {}\n  });\n}\nfunction Revise(ctx) {\n  const why = ctx.variables.decision?.comment;\n  ctx.form(\"next\", {\n    message: `The leave was rejected${why ? `: \"${why}\"` : \"\"}. What now?`\n  });\n}\n\n// process:triggers/leave.ts\nvar leave_exports2 = {};\n__export(leave_exports2, {\n  Apply: () => Apply2,\n  Approve: () => Approve2,\n  Revise: () => Revise2\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/leave.ts\nvar accepted = (r) => r?.status === \"answered\" && r.answer?.action === \"accept\" ? r.answer.value : void 0;\nvar Apply2 = observe({ watch: [\"form:request\"] }, (d) => {\n  const r = d.get(\"form:request\");\n  const value = accepted(r);\n  if (value) return { event: \"applied\", assign: { request: value } };\n  return r?.status === \"declined\" ? \"declined\" : void 0;\n});\nvar Approve2 = observe({ watch: [\"form:approval\"] }, (d) => {\n  const value = accepted(d.get(\"form:approval\"));\n  return value && { event: value.decision, assign: { decision: value } };\n});\nvar Revise2 = observe({ watch: [\"form:next\", \"var:revisions\"] }, (d) => {\n  const value = accepted(d.get(\"form:next\"));\n  if (!value) return void 0;\n  if (value.choice !== \"revise\") return \"withdraw\";\n  const revisions = d.get(\"var:revisions\") ?? 0;\n  return { event: \"revise\", assign: { revisions: revisions + 1 } };\n});\n\n// process:__entry__.ts\nvar triggers = { ...leave_exports2 };\nvar handlers = { \"main\": { ...leave_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
   },
   {
     "manifest": {
@@ -1702,15 +1711,15 @@ export const BUNDLES: ProcessBundle[] = [
       "version": 1,
       "description": "Ask a team a yes-or-no question: one ballot per voter, counted when all are cast.",
       "bundleFormat": 1,
-      "hash": "e6e389f50e3dd2c9a1bf3e8144885594cb6f70f1d5f6795387364b36f4a8c999",
+      "hash": "8c9ed0ce61260a58be16cf5257c08bd1bc105ed1619becf97b75c87f4efdfe6c",
       "inputs": {
         "handlers/main/poll.ts": "c98a1217a687eed47d0e86a223e5a45850377475c8a94c456fa27a445ef07943",
-        "process.fsm.json": "72d79fdda75a10468df5bf1bfa1d0c49b77f4e7852c176af4ea820fc32aead0b",
+        "process.fsm.json": "16eaeb7c59bb780f3a68a49d5837ce3a2af70f68a83303cd7ec81c0464daa204",
         "process.json": "84f48281b50b4fb5970df83dbf68acd10fab32c1f41d47099c44c331ce44926f",
         "triggers/poll.ts": "d1e5a91ce00a3a6689472c2e1cf810c0fb4949c7ca2ea0b5413dab79b256026b"
       },
       "spawns": {
-        "Ballot": "a5899bc3c61bba7fbea06fdb53ec14b3076eaefa74ff663ba78ea432b7c7f861"
+        "Ballot": "c72ede8b328d1e89ea94084a947f8a83021872ffe622a5063e25ba4a006ecddc"
       }
     },
     "chart": {
@@ -1772,7 +1781,7 @@ export const BUNDLES: ProcessBundle[] = [
                   "voters": {
                     "type": "string",
                     "title": "Voters",
-                    "description": "Names, separated by commas.",
+                    "description": "Members, separated by commas: each gets a ballot.",
                     "minLength": 1
                   }
                 },
@@ -2237,14 +2246,14 @@ export const BUNDLES: ProcessBundle[] = [
 
 /** Each bundle's module, by its definition hash. */
 export const MODULES: Record<string, ModuleExports> = {
-  "a5899bc3c61bba7fbea06fdb53ec14b3076eaefa74ff663ba78ea432b7c7f861": m_Ballot,
+  "c72ede8b328d1e89ea94084a947f8a83021872ffe622a5063e25ba4a006ecddc": m_Ballot,
   "a02049154e305d0af6a518237ac233982a91c08e481d198ba212826fac2992e5": m_DocSection,
   "c934967d90e8038e49f818a9f148f9d02913762efd5d394e5224bec76026edd2": m_DocSite,
-  "e92c1070b28710c39c8d0a1c7e1bd64ea6a0d62c0e96d24ffc4e8d70775b402d": m_Expense,
-  "224795b90b19cec04bfe631514e899ccd1d72e63a7568d5c9355856b9e4f51c5": m_LeaveRequest,
+  "dc3b8a17c6eab0df5404820261856c568e6800cd5569ed39baf9b9cee4cfe9b0": m_Expense,
+  "58b2a2359bf7c817f4050104ff5335ca8e8e78c1178a458837bccf0108ec621b": m_LeaveRequest,
   "5194dc33b1c2e11922d1237e7b207b2da1238e765a70d9e8b6621f5b2d200ccc": m_Stay,
   "716c4dd4bb9e46d74486d22f812a1c13c99f56ce920f87e2a5f7249dd27de0df": m_Summarize,
-  "e6e389f50e3dd2c9a1bf3e8144885594cb6f70f1d5f6795387364b36f4a8c999": m_TeamPoll,
+  "8c9ed0ce61260a58be16cf5257c08bd1bc105ed1619becf97b75c87f4efdfe6c": m_TeamPoll,
   "b272954ed34f4970b2ea3c9367da4c3afef76b21bb9809fe7bcc495a7091aa6c": m_Travel,
   "75c0b16f6345b583b112b236a2dd5b83d7232a0bfc30f3e41f3e034b0a7ac141": m_Triage,
   "c9d93708f20f482f219b9f308feba09de91a937ad5a812e77570fe29b8890e86": m_Trip,

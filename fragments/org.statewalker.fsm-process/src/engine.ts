@@ -48,6 +48,7 @@ import { alarmClock, durableObjectRunLock } from "@statewalker/fsm.process/durab
 import { defaultAdapter, modelAdapter } from "./agents.js";
 import { ID } from "./api.js";
 import { grants, type Level } from "./grants.js";
+import { namedIn } from "./history.js";
 import { LIBRARIES } from "./library/index.js";
 import type { ModuleExports } from "./library/types.js";
 import { instanceFiles, instanceLoader } from "./ports.js";
@@ -206,6 +207,10 @@ async function makeHost(ctx: FsmContext): Promise<EngineHost> {
   const principals = new WeakMap<Actor, Principal>();
   let api: EngineApi | undefined;
   const ownerOf = async (run: string) => (await api?.run(HOST, run))?.owner;
+  const isAsked = async (run: string, user: string) =>
+    ((await api?.stateData(HOST, run).catch(() => [])) ?? []).some(
+      ({ record }) => record.type === "request" && namedIn(record.request) === user,
+    );
   const policy: AccessPolicy = {
     async can(actor, act, target) {
       if (actor.kind === HOST.kind && actor.id === HOST.id) return true;
@@ -214,7 +219,11 @@ async function makeHost(ctx: FsmContext): Promise<EngineHost> {
         (act === "run.cancel" || act === "run.answer") && target.run
           ? await ownerOf(target.run)
           : undefined;
-      return grants(levels.get(actor), act, actor.id, owner?.id);
+      // a request that names a person is theirs, whoever's run it is (which of the run's requests:
+      // the engine's own check of the addressee, and server.ts `requestsOf`)
+      const addressed =
+        act === "run.answer" && !!target.run && (await isAsked(target.run, actor.id));
+      return grants(levels.get(actor), act, actor.id, owner?.id, addressed);
     },
     hasRole: () => false,
   };

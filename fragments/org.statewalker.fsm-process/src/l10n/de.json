@@ -57,5 +57,17 @@
   "settings.notify.title": "Ein Prozess fragt Sie etwas",
   "settings.notify.choices.toast": "Anzeigen und auflisten",
   "settings.notify.choices.bell": "Nur auflisten",
-  "settings.notify.choices.off": "Aus"
+  "settings.notify.choices.off": "Aus",
+  "run.waiting": "Warten auf {user}",
+  "run.instead": "Anstelle von {user} antworten",
+  "run.history": "Fragen und Antworten",
+  "run.outcome": "Ergebnis",
+  "run.approved": "Genehmigt",
+  "run.rejected": "Abgelehnt",
+  "run.declined": "Ohne Antwort zurückgewiesen",
+  "run.in-place": "{by} anstelle von {user}",
+  "run.deadline": "Keine Antwort rechtzeitig",
+  "run.by": "von {user}",
+  "run.yes": "ja",
+  "run.no": "nein"
 }
