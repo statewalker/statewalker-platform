@@ -50,6 +50,9 @@ export const same = (a: string, b: string) => {
 export function bodyOf(site: Website, page: WebPage, text: string): string {
   const own = text.replace(/^---[ \t]*\r?\n(?:[\s\S]*?\n)?---[ \t]*(?:\r?\n|$)/, "");
   const doc = new DOMParser().parseFromString(createRenderer(page.uri)(own), "text/html");
+  // a chart's cell runs in the built site alone: here the link to its table stands for it
+  for (const cell of doc.querySelectorAll("pre"))
+    if (/^\s*FileAttachment\("data\//.test(cell.textContent ?? "")) cell.remove();
   // the list of sources: every entry begins with its file
   for (const list of doc.querySelectorAll("ol")) {
     const entries = [...list.children];

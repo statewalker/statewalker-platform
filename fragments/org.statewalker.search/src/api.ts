@@ -41,6 +41,9 @@ export interface IndexChoice {
 /** The default and the largest number of results a search answers. */
 export const LIMIT = 10;
 export const MAX_LIMIT = 100;
+/** The fewest and the most characters that the texts of a search's results may be cut to. */
+export const MIN_SIZE = 500;
+export const MAX_SIZE = 100_000;
 
 /** A section of a document an index holds: what follows a heading, a page, a sheet, or a chunk of
  * a text with no headings (at blank lines). `key` names it in the document: a heading's slug
@@ -65,7 +68,7 @@ export interface Hit extends Block {
    * of the block's ("phone" in "smartphones"). */
   by: ("words" | "parts" | "meaning")[];
   snippet: string;
-  /** The block's text, when the search asked for it (`text: true`). */
+  /** The block's text, when the search asked for it (`text: true`), or what `size` leaves of it. */
   text?: string;
 }
 
@@ -296,6 +299,13 @@ export const Search = command("search", {
       }),
     ),
     text: s.optional(s.boolean({ description: "With each block's whole text" })),
+    size: s.optional(
+      s.integer({
+        minimum: MIN_SIZE,
+        maximum: MAX_SIZE,
+        description: `With the blocks' texts, at most about this many characters together (${MIN_SIZE} to ${MAX_SIZE}): short ones whole, long ones cut around what was found`,
+      }),
+    ),
   },
   output: s.object({ results: s.array(HitSchema) }),
   errors: { "nothing-there": NothingThere },

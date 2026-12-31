@@ -233,7 +233,7 @@ async function reasonOf(ctx: Ctx, refused: Refusal): Promise<string> {
 }
 
 export const commands = () => [
-  command(Search, async (ctx, { query, under, folders, limit, extensions, by, text }) => {
+  command(Search, async (ctx, { query, under, folders, limit, extensions, by, text, size }) => {
     const found = folders
       ? apart((await Promise.all(folders.map((f) => scopesFor(ctx, Search, f)))).flat())
       : await scopesFor(ctx, Search, under);
@@ -244,6 +244,7 @@ export const commands = () => [
       ...(extensions ? { extensions } : {}),
       ...(by ? { by } : {}),
       ...(text ? { text: true } : {}),
+      ...(size === undefined ? {} : { size }),
     });
     return { results };
   }),

@@ -101,8 +101,10 @@ const SCAN_BATCH = 500;
 
 const trim = (uri: string) => uri.replace(/\/+$/, "");
 const under = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
-/** No source: in a dot folder or `node_modules`, or a dot file. */
-const skipped = (name: string) => name.startsWith(".") || name === "node_modules";
+/** No source: a dot file, or in a dot folder or a folder of packages: npm's, or the copies that a
+ * site of notebooks holds (reading its hundred files made its first build take twice as long). */
+const skipped = (name: string) =>
+  name.startsWith(".") || name === "node_modules" || name === "_npm";
 /** The engine keeps these for its own keys: a file named with one is left out. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a file's name may hold them
 const RESERVED = /[\u0000-\u0002]/;

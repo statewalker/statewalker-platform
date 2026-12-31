@@ -14,6 +14,7 @@ import {
 import { CancelJob } from "@statewalker/system.jobs/api";
 import {
   AddFacts,
+  BuildSite,
   MeasureSite,
   NewSite,
   type PageState,
@@ -25,6 +26,7 @@ import {
 import { mayWrite, pageOf, problemsOf, siteFor } from "./commands.js";
 import { COVERAGE, REPORT } from "./contents.js";
 import type { SitePlace } from "./corpus.js";
+import { buildsNotebooks } from "./notebooks.js";
 import { sayIn, sitesOf } from "./sites.js";
 
 const SEVERITY: Record<PageState, FileStatusEntry["severity"]> = {
@@ -187,6 +189,16 @@ export const fileActions = () =>
                 command: ShowContents.id,
                 args: { uri },
               },
+              ...(written && buildsNotebooks(workspace)
+                ? [
+                    {
+                      title: say("action.build"),
+                      icon: "notebook-text",
+                      command: BuildSite.id,
+                      args: { uri, show: true },
+                    },
+                  ]
+                : []),
               ...(written ? [measure] : []),
             ];
           }

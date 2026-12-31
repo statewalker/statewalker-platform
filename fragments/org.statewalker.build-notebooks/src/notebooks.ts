@@ -12,7 +12,7 @@
 
 import { type BuildTarget, PROBLEMS, type Problem, SOURCES } from "@statewalker/fragment.build/api";
 import { concat, reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
-import type { BuilderDef, TaskContext } from "@statewalker/webrun-builder";
+import { type BuilderDef, makeProjectIgnore, type TaskContext } from "@statewalker/webrun-builder";
 import {
   type Cdn,
   DEFAULT_CDN,
@@ -106,6 +106,7 @@ function cdnOf({ cdn = DEFAULT_CDN, packages }: NotebooksConfig): Cdn {
 export function pipeline(target: BuildTarget, server: NotebooksServerApi): BuilderDef[] {
   const { storage, page: render, module: compile, fetched } = server;
   const config = target.config as NotebooksConfig;
+  const excluded = makeProjectIgnore((config.exclude ?? []).join("\n"));
   const read = async (path: string) => {
     const chunks: Uint8Array[] = [];
     for await (const c of target.files.read(`/${path}`)) chunks.push(c);
@@ -155,7 +156,7 @@ export function pipeline(target: BuildTarget, server: NotebooksServerApi): Build
       async run(ctx) {
         const path = ctx.key;
         await ctx.get(SOURCES, path);
-        if (!isMarkdown(path) && !/\.html?$/i.test(path)) return;
+        if (excluded(path) || (!isMarkdown(path) && !/\.html?$/i.test(path))) return;
         const text = await readText(path);
         if (!isMarkdown(path) && !isKit(path, text)) return;
         const page = pagePath(path);
@@ -175,6 +176,14 @@ export function pipeline(target: BuildTarget, server: NotebooksServerApi): Build
         const path = ctx.key;
         await ctx.get(SOURCES, path);
         if (isCode(path) || isConfig(path)) return;
+        if (excluded(path)) {
+          // what was built of it before it was left out goes
+          const page = isMarkdown(path) ? pagePath(path) : path;
+          if (!(await claimedByAnother(page, path)))
+            for (const out of [page, scriptPath(page), `${scriptPath(page)}.map`])
+              await remove(out);
+          return;
+        }
         const bytes = await read(path);
         const text =
           isMarkdown(path) || /\.html?$/i.test(path) ? new TextDecoder().decode(bytes) : "";

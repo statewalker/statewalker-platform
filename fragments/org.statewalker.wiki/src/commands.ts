@@ -20,6 +20,7 @@ import {
 import { ask } from "./ask.js";
 import { find, whose, wikisFor } from "./find.js";
 import { refresh, statsOf } from "./indexer.js";
+import { tellStep } from "./steps.js";
 
 /** The default and the largest number of sections a search answers. */
 const LIMIT = 10;
@@ -27,9 +28,10 @@ const MAX_LIMIT = 50;
 
 export const commands = () => [
   command(ListWikis, async (ctx) => ({ wikis: await statsOf(ctx, await wikisFor(ctx)) })),
-  command(SearchWiki, async (ctx, { query, wiki, limit }) => {
+  command(SearchWiki, async (ctx, { query, wiki, limit, size }) => {
     const n = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || LIMIT)));
-    const found = await find(ctx, String(query ?? ""), wiki, n);
+    const found = await find(ctx, String(query ?? ""), wiki, n, size);
+    if (size !== undefined) return { results: found };
     return { results: found.map(({ text: _text, ...result }) => result) };
   }),
   command(Reindex, async (ctx, { wiki, force }) => {
@@ -37,7 +39,11 @@ export const commands = () => [
     for (const w of await wikisFor(ctx, wiki)) reports.push(await refresh(ctx, w, !!force));
     return { wikis: reports };
   }),
-  command(Ask, async (ctx, { question, wiki }) => ask(ctx, String(question ?? ""), wiki)),
+  command(Ask, async (ctx, { question, wiki, steps }) =>
+    ask(ctx, String(question ?? ""), wiki, (step) => {
+      if (steps) tellStep(ctx.workspace, whose(ctx), steps, step);
+    }),
+  ),
   command(SaveAnswer, async (ctx, { answer }) => {
     const a = answer as Partial<Answer> | undefined;
     if (
