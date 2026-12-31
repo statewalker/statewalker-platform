@@ -21,6 +21,7 @@ import {
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
+import "../src/hosts/backends.ts"; // S3, as the application's own hosts have it
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
