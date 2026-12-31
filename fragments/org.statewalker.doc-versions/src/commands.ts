@@ -47,6 +47,8 @@ import {
 import {
   AUTO,
   type Author,
+  authorNamed,
+  CHANGED,
   MAX_DIFF,
   type Side,
   type Stored,
@@ -58,10 +60,8 @@ import { type Repository, repositoryOf } from "./repository.js";
 /** Who saves a version: the caller's user (an address of no mailbox); the runtime's own work is
  * `auto` (the change stream). */
 export function authorOf(scope: CommandScope): Author {
-  const user = scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
-  if (!user) return AUTO;
-  const name = user;
-  return { name, email: `${name}@users.noreply.statewalker` };
+  const who = scope.caller ? scope.runtime.principal({ caller: scope.caller }) : undefined;
+  return who?.user ? authorNamed(who) : AUTO;
 }
 
 /** Whether the document's parts as they are `now` differ from the newest version's, as far as the
@@ -109,7 +109,7 @@ export function cameFrom(message: string, author: string): Pick<Version, "kind" 
       : 0;
     if (of > 0) return { kind, of };
   }
-  return { kind: author === AUTO.name ? "auto" : "saved" };
+  return { kind: author === AUTO.name || message === CHANGED ? "auto" : "saved" };
 }
 
 /** Where `reconstruct` writes: `to`, a path beside the document ("old/first.docx") or a URI in

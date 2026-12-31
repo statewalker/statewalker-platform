@@ -103,10 +103,10 @@ export const commands = () => [
   command(FormatText, async (ctx, { uri, text }) => ({
     edits: await (await fileFor(ctx, uri, text)).ask("format"),
   })),
-  command(LanguageServerRequest, async (ctx, { uri, text, method, params }) => {
+  command(LanguageServerRequest, async (ctx, { uri, text, method, params, language }) => {
     const answer = Object.hasOwn(METHODS, method) ? METHODS[method] : undefined;
     if (!answer) return fail(LanguageServerRequest, "no-method", { method });
-    const result = await answer(await fileFor(ctx, uri, text), (params ?? {}) as object);
+    const result = await answer(await fileFor(ctx, uri, text, language), (params ?? {}) as object);
     return result === undefined ? {} : { result };
   }),
 ];

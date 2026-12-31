@@ -42,5 +42,9 @@
   "key.replace": "Remplacer la clé…",
   "key.set": "Définir la clé…",
   "key.forget": "Oublier la clé",
-  "views.model-key": "Clé"
+  "views.model-key": "Clé",
+  "help.groups.assistant": "Assistant",
+  "help.model.title": "Choisir un modèle et donner sa clé",
+  "help.model.text": "L’assistant, le wiki et les rapports répondent avec un seul modèle. Le propriétaire de l’espace de travail le choisit, pour tous.\n\n1. Ouvrez **Fichier › Paramètres…** et choisissez **Modèle des agents**.\n2. Choisissez le fournisseur : l’API Claude, ou un service qui parle le protocole d’OpenAI, y compris un modèle sur votre machine.\n3. Donnez l’adresse et le modèle si le fournisseur les demande. Pour l’API Claude, les deux peuvent rester vides.\n4. Appuyez sur le bouton à côté de la clé et collez celle que le fournisseur vous a donnée. Elle est gardée dans votre coffre, et personne ici ne peut la lire.\n\nLe fournisseur compte en jetons ce que le modèle lit et écrit, et les fait payer. La limite mensuelle arrête les agents quand les jetons d’un mois l’atteignent. La vue de l’utilisation du modèle dit qui en a utilisé combien, et pour quoi.",
+  "help.model.keywords": "clé api, modèle, ia, llm, claude, openai, fournisseur, adresse, jeton, coût, prix, limite"
 }

@@ -10,6 +10,7 @@ The page of an application: its menus, tabs, dialogs, notifications and settings
 | `./connection` | How a page talks to its runtime, without React: `run`, `call`, `content`, `connect`, `narrow`, `servePageStorages` |
 | `./vault` | The user's vault for secrets, on the page's side: `createVault`, `unlockVault`, `seal`, `unseal`, and passkeys. It needs only Web Crypto, so it works outside a page too |
 | `./styles.css` | The page's styles, for the application's Tailwind stylesheet |
+| `./styles` | The named styles an application may start from (`STYLES`), and `lookOf`, which lays its brand over one |
 
 ### `startPage`
 

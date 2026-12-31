@@ -46,5 +46,5 @@ export const templateApp: Application = {
   },
   settings: {},
   // its initial layout: the views its page opens, in order
-  layout: [{ command: ShowHello.id }, { command: ShowJobs.id, zone: "aside" }],
+  layout: [{ command: ShowHello.id }, { command: ShowJobs.id, zone: "below" }],
 };

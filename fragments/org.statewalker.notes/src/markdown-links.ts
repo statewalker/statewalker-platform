@@ -6,6 +6,7 @@
 // as a link needs them ("Lamp%20room.md").
 
 import { addressOf, hrefTo, pathOf, splitHref } from "@statewalker/system.files/addresses";
+import { isViewBlock } from "@statewalker/system.files/embeds";
 
 /** A link as written in a text. */
 export interface WrittenLink {
@@ -42,11 +43,23 @@ const HEADING = /^ {0,3}#{1,6}[ \t]/;
 const OPENS = /^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*(`{3,}|~{3,})(.*)/;
 const CLOSES = /^[ \t>]*(`{3,}|~{3,})(.*)/;
 
-/** The lines of `text` that are neither the properties at its top nor a block of code, each with
- * where it starts. */
-export function* proseLines(text: string): Generator<{ line: string; at: number }> {
+interface Line {
+  line: string;
+  /** Where it starts in the text. */
+  at: number;
+  /** It is in a `view` block: a call that the page shows, not a sentence. */
+  call?: true;
+}
+
+/** The lines of `text` that are neither the properties at its top nor a block of code. */
+export function* proseLines(text: string): Generator<Line> {
+  for (const line of linesOf(text)) if (!line.call) yield line;
+}
+
+/** The lines of `text` that hold links: its sentences, and what its `view` blocks call. */
+function* linesOf(text: string): Generator<Line> {
   let at = propertiesEnd(text);
-  let fence: { sign: string; length: number } | undefined;
+  let fence: { sign: string; length: number; call: boolean } | undefined;
   // whether a paragraph may start here, and what an indented line would belong to
   let free = true;
   let inList = false;
@@ -60,11 +73,16 @@ export function* proseLines(text: string): Generator<{ line: string; at: number 
       const [, signs = "", rest = ""] = mark ?? [];
       if (signs[0] === fence.sign && signs.length >= fence.length && !rest.trim())
         fence = undefined;
+      else if (fence.call) yield { line, at, call: true };
       free = true;
     } else if (!line.trim()) free = true;
     else if (INDENTED.test(line) && !inList && (free || inCode)) inCode = true;
     else if (mark?.[1] && !(mark[1][0] === "`" && mark[2]?.includes("`")))
-      fence = { sign: mark[1][0] as string, length: mark[1].length };
+      fence = {
+        sign: mark[1][0] as string,
+        length: mark[1].length,
+        call: isViewBlock(mark[2]?.trim()),
+      };
     else {
       if (ITEM.test(line)) inList = true;
       else if (free && !/^[ \t]/.test(line)) inList = false;
@@ -76,11 +94,24 @@ export function* proseLines(text: string): Generator<{ line: string; at: number 
   }
 }
 
-/** Every link of `text`, in order: `[words](address)`, `[name]: address` and `[[Name]]`; those in
- * code, and in the properties at the top, are text. */
+/** A file that a call names: `file: ../data/costs.csv`, in quotes or not, alone on its line or among
+ * others (`args: { file: …, title: … }`). */
+const NAMED = /(?:^|[\s{,])(["']?)file\1\s*:\s*(?:"([^"\\]+)"|'([^'\\]+)'|([^\s,{}"'#][^,{}\r]*))/g;
+
+/** Every link of `text`, in order: `[words](address)`, `[name]: address`, `[[Name]]`, and the file a
+ * `view` block shows; those in other code, and in the properties at the top, are text. */
 export function linksIn(text: string): WrittenLink[] {
   const links: WrittenLink[] = [];
-  for (const { line, at } of proseLines(text)) lineLinks(line, at, links);
+  for (const { line, at, call } of linesOf(text))
+    if (!call) lineLinks(line, at, links);
+    else
+      for (const m of line.matchAll(NAMED)) {
+        const written = m[2] ?? m[3] ?? (m[4]?.split(/\s#/, 1)[0] ?? "").trimEnd();
+        const start = at + m.index + m[0].lastIndexOf(written);
+        const place = { start, end: start + written.length };
+        if (written && written.length <= MAX_HREF)
+          links.push({ ...place, href: written, wiki: false, pointed: false });
+      }
   return links;
 }
 

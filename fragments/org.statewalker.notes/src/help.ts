@@ -28,7 +28,7 @@ export const notesHelp: HelpContribution = {
 - Write in the field of the view and add the note with its button.
 - **New Note…** in the File menu adds one from anywhere. The message that follows has an **Undo** button.
 - **Open** shows a note in its editor. Each can also be copied or removed.
-- A Markdown file you put in the folder is in the list too.
+- A Markdown file you put in the folder is in the list too, and so is the note of each day (**Today's Note** in the File menu).
 
 Settings › Notes chooses the folder, sorts the list as added or by the alphabet, and hides the Copy buttons.`,
       keywords: ["memo", "list", "jot", "copy", "remember"],

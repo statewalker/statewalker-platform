@@ -266,8 +266,11 @@ either way.
   types in, for buttons, and for what floats: dialogs, menus, info boxes. A view that has a toolbar of
   its own reaches the panel's edges with the class `sw-flush`.
 - **No colours of your own.** Use the shadcn tokens (`bg-muted`, `text-muted-foreground`,
-  `border`): an application's brand sets them as CSS variables. A fragment cannot contribute a
-  brand.
+  `border`): an application's brand sets them as CSS variables, and the bars have their own values
+  of the same names. A fragment cannot contribute a brand.
+- **Corners by what they are.** `rounded-control` on what acts as a button, `rounded-row` on a row
+  of a list, `rounded-message` on a chat message: an application's style decides how round
+  ([styles](../reference/core.shell.browser.md#styles)).
 - **No texts of your own.** Labels come from the view's data model, translated in `load`
   (`ctx.t`); a tab title from `renderer.surface` can read the view's own `/title`.
 

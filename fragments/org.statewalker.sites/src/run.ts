@@ -9,8 +9,10 @@
 import type { ModelApi } from "@statewalker/system.agents/api";
 import type { WriteParams } from "./api.js";
 import { CHARTS, chartOf, type DataFolder, headOf, keepCopy, type PageCharts } from "./charts.js";
+import { type CommitNow, settle } from "./commits.js";
 import type { Contents, SitePage, Topic } from "./contents.js";
 import type { Corpus, PassageOf, SitePlace } from "./corpus.js";
+import { bare, namesOf, type PageFlow, STEPS, wrongStep } from "./diagrams.js";
 import {
   blockHashes,
   type Fact,
@@ -23,6 +25,7 @@ import {
   type Written,
 } from "./page.js";
 import * as prompts from "./prompts.js";
+import type { Repository } from "./repository.js";
 import {
   type Draft,
   emptyPage,
@@ -55,6 +58,8 @@ const SHARED = 3;
 /** The tables a page's charts are chosen from, and the sentences of a topic beside them. */
 const TABLES = 6;
 const SAID = 12;
+/** The names of code a page speaks of, at least, to look for a flow in it. */
+const NAMED = 3;
 /** A person's paragraphs judged in one request. */
 const OWN = 4;
 
@@ -76,6 +81,10 @@ export interface RunOptions {
   save(file: string, text: string): Promise<void>;
   /** The site's tables, where its pages may have charts: in a site of notebooks. */
   charts?: DataFolder;
+  /** The files as a repository of code, when they are one: its pages may have diagrams. */
+  repository?: Repository;
+  /** The last commit of the files' project; none: it is no repository. */
+  commit?(): Promise<CommitNow | undefined>;
   /** What a chart is called when the model's own title does not hold. */
   chartTitle(chart: { x: string; y: string; by?: string }): string;
   log(line: string): void;
@@ -196,6 +205,8 @@ export class Writer {
     switch (run.phase) {
       case "charts":
         return this.#charts(page);
+      case "flow":
+        return this.#flow(page);
       case "gather":
         // a file of that name nobody wrote here is a person's: only asked for by itself
         if (!run.topic && !run.round && !this.#o.params.only && !this.#record(page).saved)
@@ -322,7 +333,7 @@ export class Writer {
     run.topic = 0;
     run.key = key;
     run.phase = empty ? "save" : "write";
-    if (empty) record.charts = undefined;
+    if (empty) record.charts = record.flow = undefined;
     return "again";
   }
 
@@ -363,13 +374,79 @@ export class Writer {
         this.#o.log(`${page.title}: no charts: ${e instanceof Error ? e.message : e}`);
         record.charts = { drawn: [], dropped: [] };
       }
-    if (fresh) run.phase = "save";
+    if (fresh) run.phase = "flow";
     else {
       // its title and charts are looked at again
       run.phase = "gather";
       run.topic = page.topics.length;
     }
     return asked ? "more" : "again";
+  }
+
+  /** Looks for a flow in what the page says of the code, then saves it. */
+  async #flow(page: SitePage): Promise<"more" | "again"> {
+    const { corpus, repository, model, caller, contents, site } = this.#o;
+    const run = this.#run;
+    const record = this.#record(page);
+    record.flow = undefined;
+    run.phase = "save";
+    if (!repository) return "again";
+    const said = page.topics.flatMap((t) =>
+      statementsOf(run.drafts[t.key]?.written ?? []).map((statement) => ({ t, statement })),
+    );
+    const { declared, exists } = namesOf(corpus, repository);
+    const words = said.flatMap(({ statement }) => statement.text.split(/[^\p{L}\p{N}_$./@-]+/u));
+    if (new Set(words.map((w) => w.replace(/[./-]+$/, "")).filter(declared)).size < NAMED)
+      return "again";
+    try {
+      const facts = new Map(Object.entries(record.facts));
+      const steps = await prompts.flow(model, caller, {
+        site: contents.title || site.name,
+        page: page.title,
+        sentences: said.map(({ statement }) => statement.text),
+        most: STEPS,
+      });
+      const flow: PageFlow = { topic: "", steps: [], dropped: [] };
+      const good = [];
+      for (const { sentence, does, ...ends } of steps) {
+        const one = said[sentence];
+        const step = {
+          from: bare(ends.from),
+          to: bare(ends.to),
+          does,
+          facts: one?.statement.facts ?? [],
+        };
+        const reason = wrongStep(step, one?.statement, facts, exists);
+        if (reason) flow.dropped.push({ ...step, reason });
+        else if (one) good.push({ step, ...one });
+      }
+      const verdicts = good.length
+        ? await prompts.support(
+            model,
+            caller,
+            good.map(({ step, statement }) => ({
+              ...claimOf(statement, facts),
+              text: `${step.from} → ${step.to}: ${step.does}`,
+              note: `It is one arrow of a diagram, made from this sentence: “${statement.text}”`,
+            })),
+          )
+        : [];
+      good.forEach(({ step, t }, i) => {
+        if (verdicts[i]?.ok) {
+          flow.steps.push(step);
+          flow.topic ||= t.key;
+        } else flow.dropped.push({ ...step, reason: verdicts[i]?.reason || "Not confirmed." });
+      });
+      record.flow = flow;
+    } catch (e) {
+      // a page is worth more than its diagram
+      if (run.tries + 1 < TRIES) {
+        run.phase = "flow";
+        throw e;
+      }
+      this.#o.log(`${page.title}: no diagram: ${e instanceof Error ? e.message : e}`);
+    }
+    return "more";
   }
 
   async #choose(
@@ -662,9 +739,17 @@ export class Writer {
       written,
       facts: new Map(Object.entries(record.facts)),
       kept,
+      ...(this.#o.repository && { repository: this.#o.repository }),
+      ...(record.flow && { flow: this.#flowNow(record, record.flow) }),
       charts: (record.charts?.drawn ?? []).filter((c) => this.#o.corpus.tables.has(c.path)),
       texts: this.#o.texts,
     });
+  }
+
+  /** A flow without the steps whose words went. */
+  #flowNow(record: PageRecord, flow: PageFlow): PageFlow {
+    const stands = this.#standing(record);
+    return { ...flow, steps: flow.steps.filter(({ facts }) => stands({ text: "", facts })) };
   }
 
   async #save(page: SitePage): Promise<"more"> {
@@ -681,6 +766,7 @@ export class Writer {
       ([key, d]) =>
         [key, d.written.map((p) => p.filter(stands)).filter((p) => p.length)] as [string, Written],
     );
+    settle(record.facts, this.#o.corpus, await this.#o.commit?.());
     // another evidence than it was begun with
     if (!run.key) record.mark = "outdated";
     const present = await this.#o.read(page.file);

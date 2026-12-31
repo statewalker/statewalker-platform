@@ -20,13 +20,14 @@ export interface TestEnv {
   FRAGMENT: Namespace;
   PROFILE: Namespace;
   STORE: Namespace;
+  ADDRESSES: Namespace;
   WORKFLOW: {
     create(options: { id: string; params: unknown }): Promise<object>;
     get(id: string): Promise<object>;
   };
   LOADER: object;
 }
-const KINDS = ["RUNTIME", "FRAGMENT", "PROFILE", "STORE"] as const;
+const KINDS = ["RUNTIME", "FRAGMENT", "PROFILE", "STORE", "ADDRESSES"] as const;
 
 export interface TestedApplication {
   /** The archive its runtimes run the fragment under test from, if any. */

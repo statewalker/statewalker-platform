@@ -16,6 +16,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 | `change` | Change a Collection | write | agent, mcp | `not-found`, `not-a-collection`, `not-a-path`, `too-many` |
 | `own-folder` | Folder of a Collection | write |  | `not-found`, `not-a-collection`, `too-many`, `left-out` |
 | `show` | Collections | read |  |  |
+| `add-to` | Add to Collection… | write |  |  |
 
 **View types**
 
@@ -29,6 +30,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `system.files/file-actions` | workspace | any |  |
 | `org.statewalker.collections/editor` | resource | ..collection.json | `editor` |
 | `system.workbench/help-source` | workspace | any |  |
 
@@ -38,7 +40,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 
 **Requires**
 
-`system.l10n/api` (adapter), `runtime/views` (adapter)
+`system.l10n/api` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
 - A collection is a small file, `<name>.collection.json`: `{ "title": "Papers", "files": ["notes/papers", "!notes/papers/drafts"] }`. So it is shared, moved, versioned and protected as any file of a project is. `files` holds up to 100 paths, each `<project>/<path>`: a file, or a folder with all it holds; `*` and `?` stand for letters of a name and `**` for any folders; `!` first leaves out, a folder with all it holds. The project itself is always named. A file with a path that can't be read is no collection at all, so that nothing is added by a mistake.
@@ -83,5 +85,5 @@ An application includes it by listing `org.statewalker.collections` in `Applicat
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.web-pages`](../org.statewalker.web-pages), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.summaries`](../org.statewalker.summaries), [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
+- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.summaries`](../org.statewalker.summaries), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->

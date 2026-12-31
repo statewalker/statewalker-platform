@@ -1,12 +1,13 @@
 // The application's brand on the page (statewalker/statewalker-root#915; ADR
 // rtl-and-white-labelling, decision 5), as `describe()` gives it: the tab's title and favicon,
-// its tokens as CSS variables on `:root` (light) and `.dark`, its fonts, and in the header its
-// logo (else its accent) with its title. A file the brand names is relative to the page's build
+// its look (the named style it stands on, then its own tokens, fonts and shapes: ../styles/) as CSS
+// variables on `:root` (light) and `.dark`, and in the header its logo (else its accent) with its title. A file the brand names is relative to the page's build
 // (the application's web/assets/ is copied there). An application built for one brand may still
 // restyle the page at build time in its own web/styles.css.
 
-import type { Branding } from "@statewalker/core.sdk";
+import type { Branding, BrandShape } from "@statewalker/core.sdk";
 import type { LinkState } from "../connection/index.js";
+import { type Look, lookOf } from "../styles/index.js";
 import { LinkBadge } from "./link.js";
 import { useT } from "./workbench.js";
 
@@ -21,6 +22,8 @@ export interface PageBrand {
 
 /** Marks what the brand adds to the document, so applying another removes it. */
 const MARK = "data-sw-brand";
+/** The shapes the brand gives, named on the root element. */
+const SHAPE = "data-sw-shape";
 
 /** A custom property's name: letters, digits and dashes. */
 const NAME = /^[a-zA-Z][\w-]*$/;
@@ -34,23 +37,43 @@ const declarations = (vars: Record<string, string | undefined>): string =>
     .map(([name, value]) => `  --${name}: ${value};\n`)
     .join("");
 
-/** The brand's style sheet: its accent and fonts on `:root`, its light tokens on `:root:not(.dark)`
+/** The variable of each shape (styles.css draws with them). */
+const SHAPES: Record<keyof BrandShape, string> = {
+  control: "sw-control-radius",
+  row: "sw-row-radius",
+  composer: "sw-composer-radius",
+  message: "sw-message-radius",
+  tab: "sw-tab-radius",
+  sheet: "sw-sheet-radius",
+  iconStroke: "sw-icon-stroke",
+  textWidth: "sw-text-width",
+};
+
+/** The brand's style sheet: its accent, fonts and shapes on `:root`, its light tokens on `:root:not(.dark)`
  * (so the dark theme keeps the page's own value of a token the brand gives only for light), its
  * dark tokens on `.dark`. A name or value that would break out of its declaration is left out. */
-export function brandCss(brand: Partial<Branding>): string {
+export function brandCss(brand: Partial<Branding>, look: Look = lookOf(brand)): string {
+  const { fonts, shape } = look;
   const root = declarations({
-    "sw-brand-accent": brand.accent,
-    "font-sans": brand.fonts?.sans,
-    "font-mono": brand.fonts?.mono,
+    "sw-brand-accent": look.accent,
+    "font-sans": fonts.sans,
+    "font-mono": fonts.mono,
+    "font-heading": fonts.heading,
+    "font-prose": fonts.prose,
+    ...Object.fromEntries(shapesOf(shape).map((name) => [SHAPES[name], shape[name]])),
   });
-  const light = declarations({ ...brand.tokens?.light });
-  const dark = declarations({ ...brand.tokens?.dark });
+  const light = declarations(look.tokens.light);
+  const dark = declarations(look.tokens.dark);
   return [
     root && `:root {\n${root}}\n`,
     light && `:root:not(.dark) {\n${light}}\n`,
     dark && `.dark {\n${dark}}\n`,
   ].join("");
 }
+
+/** The shapes a look gives. */
+const shapesOf = (shape: BrandShape): (keyof BrandShape)[] =>
+  (Object.keys(SHAPES) as (keyof BrandShape)[]).filter((name) => shape[name]);
 
 /** The icon of an application that brings none: its first letter on its accent. */
 function iconFrom(title: string, accent: string): string {
@@ -84,9 +107,15 @@ function iconFrom(title: string, accent: string): string {
 export function applyBrand(brand: Partial<Branding> | undefined, base: URL): PageBrand {
   const head = document.head;
   for (const el of head.querySelectorAll(`[${MARK}]`)) el.remove();
+  // what is drawn another way once its shape is given: styles.css's `[data-sw-shape~="composer"]`
+  document.documentElement.removeAttribute(SHAPE);
   if (!brand) return { title: "" };
+  const look = lookOf(brand);
+  const shapes = shapesOf(look.shape);
+  if (shapes.length) document.documentElement.setAttribute(SHAPE, shapes.join(" "));
   const url = (file: string) => new URL(file, base).href;
-  const { title = "", accent, logo, favicon, fonts, runtimeBadge } = brand;
+  const { title = "", logo, favicon, runtimeBadge } = brand;
+  const { accent } = look;
   if (title) document.title = title;
   const mark = favicon ? url(favicon) : accent ? iconFrom(title, accent) : undefined;
   if (mark) {
@@ -97,14 +126,14 @@ export function applyBrand(brand: Partial<Branding> | undefined, base: URL): Pag
     icon.setAttribute(MARK, "");
     head.append(icon);
   }
-  for (const sheet of fonts?.stylesheets ?? []) {
+  for (const sheet of look.stylesheets) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = url(sheet);
     link.setAttribute(MARK, "");
     head.append(link);
   }
-  const css = brandCss(brand);
+  const css = brandCss(brand, look);
   if (css) {
     // last in the head: after the page's own styles, so its tokens win
     const style = document.createElement("style");

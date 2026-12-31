@@ -51,6 +51,7 @@
   "with.title": "Comparer {folder}",
   "with.message": "Indiquez l’autre dossier par son chemin. Pour choisir plutôt les dossiers parmi les fichiers, sélectionnez-en deux ou trois et ouvrez leur menu.",
   "with.other": "Comparer avec",
+  "with.typed": "Ou saisir le chemin d’un autre dossier",
   "with.base": "La version dont les deux proviennent (facultatif)",
   "with.base.help": "Chaque fichier indique alors quel côté l’a modifié, et lesquels sont en conflit.",
   "with.missing": "Il n’y a pas de dossier {folder}",

@@ -27,7 +27,6 @@ import {
   DEFAULT_LIMITS,
   ID,
   type Limits,
-  ReadGuide,
   Releases,
   SCRIPTS_PANEL,
   Scripts,
@@ -37,12 +36,13 @@ import { commands } from "./commands.js";
 import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
 import { ASKED, answerAsked, following } from "./following.js";
-import { INSTRUCTIONS } from "./guide.js";
+import { SKILL } from "./guide.js";
 import { scriptsHelp } from "./help.js";
 import { followMoves } from "./moves.js";
 import { notMade, previewSource } from "./page.js";
 import { pipeline } from "./pipeline.js";
 import { releases } from "./releases.js";
+import { scriptTypes } from "./script-types.js";
 import { Building, type BuildingApi, dataKey, deployOf } from "./scripts.js";
 import type { server } from "./server.js";
 import { TEMPLATES } from "./templates.js";
@@ -103,6 +103,7 @@ export default defineFragment({
     };
   },
   contributes: [
+    scriptTypes(),
     adapter<ScriptsApi, typeof server>(Scripts, (f) => ({
       of: async (uri) => f.instance(await f.server.keyOf(uri)).server,
       data: async (uri) => f.instance(dataKey(await f.server.keyOf(uri))).server,
@@ -124,6 +125,7 @@ export default defineFragment({
           return lend(files, (token) => server.build(uri, token, scripts, how));
         },
         notMade: async (uri) => (await of(uri)).notMade(),
+        touched: async (uri, paths) => (await of(uri)).touched(paths),
         versions: async (uri) => (await of(uri)).versions(),
         follow: async (uri, now) => (await of(uri)).follow(uri, now),
         told: async (uri, file) => (await of(uri)).told(file),
@@ -139,6 +141,10 @@ export default defineFragment({
         blobs: async (uri) =>
           (await runtime.instance(dataKey(await key(uri))).server.blobs("")).map((b) => b.key),
         blob: async (uri, blob) => runtime.instance(dataKey(await key(uri))).server.getBlob(blob),
+        answer: async (uri, request, by) => {
+          const its = await of(uri);
+          return by.makes ? its.load(by) : its.answer(request, by);
+        },
         kept: async (uri) => {
           const [its, data] = [await of(uri), runtime.instance(dataKey(await key(uri))).server];
           const { version, schedules } = await its.state();
@@ -200,7 +206,7 @@ export default defineFragment({
     // where agents work: how they come to write scripts
     provide(AgentPlugin, {
       level: "workspace",
-      create: () => ({ name: "scripts", instructions: INSTRUCTIONS, tools: [ReadGuide.id] }),
+      create: () => ({ name: "scripts", skills: [SKILL] }),
     }),
     ...commands(),
     ...views(),

@@ -1,23 +1,13 @@
 // A Word file being changed: its parts, those that are written anew, and what else a change may
 // need beside the text (a style, a list, a picture, a link), each added at the end of its part.
 
-import { type Archive, openArchive } from "@statewalker/fragment.compare/archive";
 import { attribute, tagsOf } from "@statewalker/fragment.compare/xml";
-import { Unreadable } from "@statewalker/system.files/content";
-import { strFromU8, strToU8, type Zippable, zipSync } from "fflate";
 import { BODY } from "../content/word.js";
+import { archiveOf, HEAD, OFFICE, OfficeFile, PACKAGE, TYPES } from "../parts.js";
 import { escaped } from "./tree.js";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const PACKAGE = "http://schemas.openxmlformats.org/package/2006";
 const MAIN = "application/vnd.openxmlformats-officedocument.wordprocessingml";
-const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-const RELS = "word/_rels/document.xml.rels";
-const TYPES = "[Content_Types].xml";
-
-/** How long one file may take to read and change (ms), and how much is read of it. */
-const LIMITS = { size: 256 * 1024 * 1024, parts: 10_000, time: 10_000, part: 48 * 1024 * 1024 };
 
 /** The parts that a change may add to a file that has none of them. */
 const EMPTY = {
@@ -36,18 +26,9 @@ const EMPTY = {
 /** Pictures Word shows, by how their bytes begin. */
 export const PICTURES = { png: "image/png", jpeg: "image/jpeg", gif: "image/gif" } as const;
 
-export class WordFile {
-  readonly #archive: Archive;
-  readonly #made = new Map<string, Uint8Array | string>();
-
-  constructor(archive: Archive) {
-    this.#archive = archive;
-  }
-
+export class WordFile extends OfficeFile {
   static open(bytes: Uint8Array): WordFile {
-    const archive = openArchive(bytes, LIMITS);
-    if (!archive?.names.includes(BODY)) throw new Unreadable("damaged");
-    return new WordFile(archive);
+    return new WordFile(archiveOf(bytes, BODY), BODY);
   }
 
   /** A document with nothing in it, on A4 paper. */
@@ -57,7 +38,7 @@ export class WordFile {
       "_rels/.rels": `${HEAD}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE}/officeDocument" Target="${BODY}"/></Relationships>`,
       [BODY]: `${HEAD}<w:document xmlns:w="${W}" xmlns:r="${OFFICE}"><w:body><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     };
-    const file = new WordFile({ names: [], listed: [], read: () => undefined, tick() {} });
+    const file = new WordFile({ names: [], listed: [], read: () => undefined, tick() {} }, BODY);
     for (const [name, xml] of Object.entries(parts)) file.write(name, xml);
     file.append(
       "word/styles.xml",
@@ -66,73 +47,15 @@ export class WordFile {
     return file;
   }
 
-  /** The file for the readers of its content: its parts as they are now. */
-  get archive(): Archive {
-    const { listed, tick } = this.#archive;
-    return {
-      names: [...new Set([...this.#archive.names, ...this.#made.keys()])].sort(),
-      listed,
-      tick,
-      read: (name) => {
-        const made = this.#made.get(name);
-        return typeof made === "string" ? strToU8(made) : (made ?? this.#archive.read(name));
-      },
-    };
-  }
-
-  has(name: string): boolean {
-    return this.#made.has(name) || this.#archive.names.includes(name);
-  }
-
-  tick = () => this.#archive.tick();
-
-  /** A part's text; empty when there is none. */
-  text(name: string): string {
-    const made = this.#made.get(name);
-    if (made !== undefined) return typeof made === "string" ? made : strFromU8(made);
-    const bytes = this.#archive.read(name);
-    if (!bytes) return "";
-    try {
-      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      // another encoding could not be written back as it was
-      throw new Unreadable("damaged");
-    }
-  }
-
-  write(name: string, content: Uint8Array | string): void {
-    this.#made.set(name, content);
-  }
-
-  /** Puts `xml` last in the root element of a part, or first before what `before` finds. */
-  append(name: string, xml: string, before?: RegExp): void {
-    let text = this.text(name);
+  /** A part the file has none of begins empty. */
+  override append(name: string, xml: string, before?: RegExp): void {
     const empty = EMPTY[name as keyof typeof EMPTY];
-    if (!text && empty) {
-      text = empty.xml;
-      this.append(TYPES, `<Override PartName="/${name}" ContentType="${empty.type}"/>`);
+    if (empty && !this.text(name)) {
+      this.write(name, empty.xml);
+      this.declare(name, empty.type);
       this.relate(empty.relation, name.slice("word/".length));
     }
-    if (!text && name === RELS)
-      text = `${HEAD}<Relationships xmlns="${PACKAGE}/relationships"></Relationships>`;
-    // a root with nothing in it
-    text = text.replace(/<([\w:]+)([^<>]*)\/>\s*$/, "<$1$2></$1>");
-    const found = before ? text.search(before) : -1;
-    const at = found < 0 ? text.lastIndexOf("</") : found;
-    if (at < 0) throw new Unreadable("damaged");
-    this.write(name, text.slice(0, at) + xml + text.slice(at));
-  }
-
-  /** A relationship of the document's text: its id. */
-  relate(type: string, target: string, external = false): string {
-    const text = this.text(RELS);
-    let n = 1;
-    while (text.includes(`"rId${n}"`)) n++;
-    this.append(
-      RELS,
-      `<Relationship Id="rId${n}" Type="${OFFICE}/${type}" Target="${escaped(target)}"${external ? ' TargetMode="External"' : ""}/>`,
-    );
-    return `rId${n}`;
+    super.append(name, xml, before);
   }
 
   /** Keeps a picture in the file: the id of its relationship. */
@@ -148,18 +71,6 @@ export class WordFile {
         /<Override\b/,
       );
     return this.relate("image", `media/image${n}.${kind}`);
-  }
-
-  /** The file's bytes: the parts not written anew are those it had. */
-  bytes(): Uint8Array {
-    const parts: Zippable = Object.create(null);
-    const had = this.#archive.listed.filter((name) => !name.endsWith("/"));
-    for (const name of new Set([...had, ...this.#made.keys()])) {
-      const made = this.#made.get(name);
-      const bytes = typeof made === "string" ? strToU8(made) : (made ?? this.#archive.read(name));
-      if (bytes) parts[name] = [bytes, { level: /\.(png|jpe?g|gif|zip)$/i.test(name) ? 0 : 6 }];
-    }
-    return zipSync(parts, { mtime: new Date(Date.UTC(1980, 0, 2)) });
   }
 }
 

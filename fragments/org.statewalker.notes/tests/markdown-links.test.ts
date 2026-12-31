@@ -28,6 +28,34 @@ test("links, pictures, definitions and [[names]] are read", () => {
   expect(hrefs("[![pic](a.png)](b.md)")).toEqual(["a.png", "b.md"]);
 });
 
+test("the file that a view block shows is a link, and follows a move as one", () => {
+  const block = (args: string) =>
+    `\`\`\`view\ncommand: org.statewalker.charts/chart\n${args}\n\`\`\`\n[a](x.md)\n`;
+  expect(hrefs(block("args: { file: ../data/costs.csv, title: Costs }"))).toEqual([
+    "../data/costs.csv",
+    "x.md",
+  ]);
+  expect(hrefs(block('args:\n  file: "my costs.csv" # last year\n  title: file it'))).toEqual([
+    "my costs.csv",
+    "x.md",
+  ]);
+  expect(hrefs(block("args:\n  file: my costs.csv  # last year\n  profile: b.csv"))).toEqual([
+    "my costs.csv",
+    "x.md",
+  ]);
+  expect(hrefs(block('{"args": {"file": "a.csv"}}'))).toEqual(["a.csv", "x.md"]);
+  expect(hrefs("```yaml\nfile: a.csv\n```\n")).toEqual([]);
+
+  const files = ["data/costs.csv", "plans/house.md"];
+  const text = block("args: { file: ../data/costs.csv, y: cost }");
+  expect(after(files, ["data/costs.csv", "cabin/all costs.csv"], "plans/house.md", text)).toContain(
+    "{ file: ../cabin/all%20costs.csv, y: cost }",
+  );
+  expect(after(files, ["plans/house.md", "house.md"], "plans/house.md", text)).toContain(
+    "{ file: data/costs.csv, y: cost }",
+  );
+});
+
 test("code, properties and what only looks like a link are text", () => {
   expect(hrefs("---\nup: '[[No]]'\n---\n[a](x.md)")).toEqual(["x.md"]);
   expect(hrefs("```\n[a](no.md)\n~~~\n```\n[b](x.md)\n~~~js\n[[no]]\n")).toEqual(["x.md"]);

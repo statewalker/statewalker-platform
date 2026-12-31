@@ -76,6 +76,7 @@
     "@statewalker/fragment.build-bundle": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.preview": "workspace:^",
+    "@statewalker/fragment.typescript": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",

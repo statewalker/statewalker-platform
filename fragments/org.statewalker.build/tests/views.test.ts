@@ -181,7 +181,8 @@ test("a build's notifications follow their setting: failing and recovering, not 
   await tab.until(() => notes().some((n) => n.level === "error"));
   await fixed("fixed\n");
   await tab.until(() => notes().some((n) => n.level === "success"));
-  expect(notes()).toHaveLength(2);
+  // the recovery takes the place of the failure
+  expect(notes()).toHaveLength(1);
   expect(notes().every((n) => n.quiet === true)).toBe(true);
 });
 
@@ -224,11 +225,9 @@ test("each member is notified of the errors they see: none of a file hidden from
   await app.write(app.alice, `${SITE}/secret/s.txt`, "fixed\n");
   await aliceTab.until(() => notesOf(aliceTab, "alice").some((n) => n.level === "success"));
   await app.write(app.alice, `${SITE}/secret/s.txt`, "an ERROR again\n");
-  await aliceTab.until(
-    () => notesOf(aliceTab, "alice").filter((n) => n.level === "error").length === 2,
-  );
+  await aliceTab.until(() => notesOf(aliceTab, "alice").some((n) => n.level === "error"));
   expect(notesOf(aliceTab, "alice").at(-1).message).toBe("Upper case: the build failed (1 error)");
-  expect(notesOf(bobTab, "bob").map((n) => n.level)).toEqual(["error", "success"]);
+  expect(notesOf(bobTab, "bob").map((n) => n.level)).toEqual(["success"]);
   expect(broadcast()).toEqual([]);
 });
 

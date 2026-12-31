@@ -268,7 +268,7 @@ function Message({
       className={cn(
         "break-words text-sm",
         mine
-          ? "max-w-[85%] self-end whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-primary-foreground"
+          ? "max-w-[85%] self-end whitespace-pre-wrap rounded-message bg-message px-3 py-2 text-message-foreground ring-1 ring-message-border ring-inset"
           : "w-full min-w-0 self-start px-1",
       )}
     >
@@ -304,7 +304,7 @@ function Waiting({
 }) {
   return (
     <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
-      <div className="whitespace-pre-wrap break-words rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground opacity-60">
+      <div className="whitespace-pre-wrap break-words rounded-message bg-message px-3 py-2 text-sm text-message-foreground opacity-60 ring-1 ring-message-border ring-inset">
         {text}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
@@ -579,7 +579,7 @@ export function ChatSession(view: ComponentProps) {
   // in a page it is as high as what was said, up to a point: only where to write, at first
   const inPage = !!model.about && !!(model.surface as { in?: unknown } | undefined)?.in;
   return (
-    <div className={cn("flex flex-col gap-2", !inPage && "sw-fill min-h-64")}>
+    <div className={cn("flex flex-col gap-2", !inPage && "sw-chat sw-fill min-h-64")}>
       {/* a scroll area lays its content out as a table, as wide as its longest line */}
       <ScrollArea
         className={cn(
@@ -726,7 +726,7 @@ export function ChatSession(view: ComponentProps) {
           run={page.run}
         />
       )}
-      <div className="relative flex items-end gap-2">
+      <div className="sw-composer relative flex items-end gap-2">
         {files && (
           <Files
             files={files}

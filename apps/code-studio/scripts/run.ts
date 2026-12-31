@@ -501,8 +501,10 @@ const notebooksShot = async (page: Page) => {
       .catch(() => "");
   for (let left = 10; left > 0 && !(await kept()).includes("Alice"); left--)
     try {
-      await toGuests(site);
-      await site.getByPlaceholder("Your name").fill("Alice", { timeout: 5000 });
+      // followed again, the link would load the page over the form
+      const name = site.getByPlaceholder("Your name");
+      if (!(await name.isVisible())) await toGuests(site);
+      await name.fill("Alice", { timeout: 5000 });
       await site.getByRole("button", { name: "Sign" }).click({ timeout: 5000 });
       await page.waitForTimeout(1000);
     } catch {}
@@ -522,7 +524,9 @@ const fixShot = async (page: Page) => {
     run("system.files/write", { uri: `${folder}/${path}`, text });
   const check = () => run("org.statewalker.developer/check", { project: "rain" });
   // the example of the guide that agents read, out of the guide
-  const { guide } = await run("org.statewalker.build-notebooks/guide");
+  const { text: guide } = await run("org.statewalker.assistant/read-skill", {
+    skill: "notebooks",
+  });
   const [EXAMPLE = "", EXAMPLE_DATA = ""] = [...guide.matchAll(/~~~~\w+\n([\s\S]*?)~~~~/g)].map(
     (m) => m[1],
   );
@@ -542,7 +546,7 @@ const fixShot = async (page: Page) => {
   await write("index.md", EXAMPLE.replace("typed: true });", "typed: true );"));
   await run("org.statewalker.build/build", { project: "rain" });
   await run("system.files/open", { uri: `${folder}/index.md` });
-  await run("org.statewalker.build/show", {});
+  await beside(page, "Problems");
   // its notification covers the view
   await page.getByRole("button", { name: "Close toast" }).first().click();
   await page.getByLabel("Fix with the assistant").first().click();
@@ -726,7 +730,7 @@ const askNewProject = async (page: Page) => {
 
 /** The spec's scenario by clicks (statewalker/statewalker-root#1158): a dashboard from its template,
  * its page seen, deployed, then changed: the deployment is as it was. */
-async function dashboard(page: Page) {
+async function dashboard(page: Page, tab = /index\.md · sales/) {
   const run = commandOn(page);
   await askNewProject(page);
   const dialog = page.getByRole("dialog");
@@ -736,8 +740,8 @@ async function dashboard(page: Page) {
   await dialog.getByRole("button", { name: "Create" }).click();
   await page
     .locator(".dv-tab")
-    // another project has one of the same name
-    .filter({ hasText: /index\.md · sales/ })
+    // where another project's file of the same name is open, its folder is told
+    .filter({ hasText: tab })
     // opens after the first build, which takes over a minute in a tab of a busy machine
     .waitFor({ timeout: 240_000 });
   await run("org.statewalker.deploy/deploy", { project: "sales" });
@@ -751,6 +755,7 @@ async function dashboard(page: Page) {
   const shows = (name: string) =>
     site.getByRole("heading", { name, exact: true }).waitFor({ timeout: 60_000 });
   await run("org.statewalker.preview/show", { project: "sales" });
+  await beside(page, "Preview");
   await shows("Sales, in work");
   await run("org.statewalker.deploy/open", { deployment: "sales" });
   await shows("Sales");
@@ -793,7 +798,7 @@ else if (command === "browser" || command === "node") {
         await page.waitForTimeout(1000);
       },
     },
-    // a site of notebooks: its text in the Markdown editor, its page with the cells run (they load
+    // a site of notebooks: its text in the editor, its page with the cells run (they load
     // notebook-kit's runtime from its CDN)
     { name: "7-notebooks", act: notebooksShot },
     // a build that fails, handed to the assistant: its chat with the message written
@@ -890,7 +895,7 @@ else if (command === "browser" || command === "node") {
     {
       name: "15-dashboard",
       act: async (page) => {
-        const site = await dashboard(page);
+        const site = await dashboard(page, /^index\.md$/);
         await site.getByText("orders brought").waitFor();
         await site.locator("figure svg, svg[class^=plot]").first().waitFor({ timeout: 60_000 });
         await page.waitForTimeout(1500);

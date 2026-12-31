@@ -1,6 +1,6 @@
 // @vitest-environment node
-// The package's three parts (ADR package-names-and-boundaries): ./vault imports nothing of the
-// package; ./connection imports the vault; the shell (src/shell/) imports both. Each reaches
+// The parts of the package (ADR package-names-and-boundaries): ./vault and ./styles import nothing of the
+// package; ./connection imports the vault; the shell (src/shell/) imports them all. Each reaches
 // another through its index.ts only, and only the shell uses React, DockView or the UI kit, so a
 // client half that needs the connection does not load the shell.
 
@@ -14,7 +14,8 @@ const SRC = resolve(import.meta.dirname, "../src");
 const BELOW: Record<string, string[]> = {
   vault: [],
   connection: ["vault"],
-  shell: ["vault", "connection"],
+  styles: [],
+  shell: ["vault", "connection", "styles"],
   "": ["vault", "connection", "shell"],
 };
 const UI =
@@ -46,7 +47,13 @@ describe("the layering of the shell, the connection and the vault", () => {
     .map((f) => f.split("\\").join("/"));
 
   it("reads every part", () => {
-    expect([...new Set(files.map(partOf))].sort()).toEqual(["", "connection", "shell", "vault"]);
+    expect([...new Set(files.map(partOf))].sort()).toEqual([
+      "",
+      "connection",
+      "shell",
+      "styles",
+      "vault",
+    ]);
   });
 
   it("holds in the sources", () => {
@@ -63,6 +70,7 @@ describe("the layering of the shell, the connection and the vault", () => {
     ["connection/storages.ts", "../vault/vault.js", "not its index.ts"],
     ["connection/platform.ts", "react", "only the shell"],
     ["vault/vault.ts", "@statewalker/core.ui.view-shadcn", "only the shell"],
+    ["styles/index.ts", "react", "only the shell"],
     ["shell/page.tsx", "@statewalker/core.shell.browser/vault", "its own package by name"],
   ])("fails when %s imports %s", (path, spec, message) => {
     expect(violation(path, spec)).toEqual([expect.stringContaining(message)]);

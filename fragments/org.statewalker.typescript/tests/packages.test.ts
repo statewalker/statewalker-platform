@@ -264,6 +264,15 @@ test("with the setting off, no name leaves; and an import is no error", async ()
   expect(registry.asked()).toEqual([]);
 }, 60_000);
 
+test("a module of the platform has the types its fragment tells, asked of no registry", async () => {
+  const code = `import type { Given } from "@acme/given/api";
+export const wrong = (given: Given): string => given.answer;
+`;
+  const { problems } = await project({}, code);
+  expect(await problems()).toEqual([[2322, 2, "error"]]);
+  expect(registry.asked()).toEqual([]);
+}, 60_000);
+
 test("completions never wait for the registry, and have the types once they are here", async () => {
   const { ok, alice, problems } = await project({}, USE);
   const text = `${USE}reply.`;

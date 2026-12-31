@@ -8,6 +8,54 @@
 
 import type { ForwardedRequest, ForwardedResponse } from "@statewalker/core.sdk";
 
+const TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8",
+  htm: "text/html; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  json: "application/json",
+  geojson: "application/geo+json",
+  map: "application/json",
+  webmanifest: "application/manifest+json",
+  xml: "application/xml",
+  csv: "text/csv; charset=utf-8",
+  tsv: "text/tab-separated-values; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  md: "text/markdown; charset=utf-8",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  ico: "image/x-icon",
+  pdf: "application/pdf",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  wasm: "application/wasm",
+  woff2: "font/woff2",
+  woff: "font/woff",
+};
+
+/** The type of a built file, by its extension. */
+export const typeOf = (path: string) =>
+  TYPES[path.split("/").pop()?.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+
+/** The files of the output folder that a request to `path` (decoded) may mean, the first that is
+ * there: "/" and a folder are its `index.html`, a path with no extension may be a page. None for a
+ * path that leaves the folder. */
+export function pathsOf(path: string): string[] {
+  const segments = path.split("/").filter(Boolean);
+  if (segments.some((s) => s === ".." || s === "." || /[\\\0]/.test(s))) return [];
+  const rel = segments.join("/");
+  if (!rel || path.endsWith("/")) return [`${rel ? `${rel}/` : ""}index.html`];
+  return /\.[a-z0-9]+$/i.test(rel) ? [rel] : [rel, `${rel}.html`, `${rel}/index.html`];
+}
+
 const HEADER = "x-preview-request";
 /** Never told to a page, nor taken from its answer. */
 const PRIVATE = new Set(["cookie", "set-cookie", "set-cookie2", HEADER]);

@@ -4,7 +4,7 @@
 // its own with the input given. Each run is kept: its answer, its log, its error with the place in
 // the source.
 
-import type { Failed } from "@statewalker/core.sdk";
+import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ScriptGrant } from "./grant.js";
@@ -46,6 +46,8 @@ export const MAX_BODY = 10_000_000;
  * a time. */
 export const KEPT_REQUESTS = 500;
 export const AT_A_TIME = 6;
+/** How many requests of visitors wait for that at most; the next are turned away. */
+export const MAX_WAITING = 100;
 /** The entries of a folder that a script is told of, and how often a run may write or call. */
 export const MAX_LISTED = 1000;
 export const MAX_ACTS = 1000;
@@ -551,20 +553,6 @@ export const SetPage = command("set-page", {
   },
 });
 
-/** How a script is written: what an agent reads before it writes one. */
-export const ReadGuide = command("guide", {
-  title: "Scripts: How to Write One",
-  description:
-    "Tells how a script is written, built, run and corrected, and what it can use. To be read before writing one.",
-  categories: ["Scripts"],
-  tags: ["scripts.inspect"],
-  keywords: ["automation", "schedule", "cron", "code", "webhook", "page", "help"],
-  access: "read",
-  ...tools,
-  input: {},
-  output: s.object({ guide: s.string({ description: "Markdown" }) }),
-});
-
 /** The template of a project of scripts: a page, a script with a schedule and the table they share
  * (`NewProject` of `org.statewalker.build`). */
 export const NOTES_TEMPLATE = keyOf("scripts");
@@ -1014,7 +1002,16 @@ export interface ScriptsState {
   /** The last run of each file, by its path. */
   last: Record<string, ScriptRun>;
   /** The data files made, by the path of the script that makes each. */
-  made: Record<string, { at?: number; bytes?: number; failed: boolean }>;
+  made: Record<
+    string,
+    {
+      at?: number;
+      bytes?: number;
+      failed: boolean;
+      /** When a file it was made of was changed last by somebody else than a script. */
+      moved?: number;
+    }
+  >;
 }
 
 /** One project's scripts, in an instance of their own: their versions and their runs. */
@@ -1153,6 +1150,9 @@ export interface ReleasesApi {
    * runs stay. A schedule it had not is turned on, as `by`'s, where the bundle says so. With no
    * bundle none of its scripts runs any more. */
   put(uri: string, bundle: ScriptsBundle | undefined, by?: string): Promise<void>;
+  /** What its page, or a data file its scripts make, answers a visitor who has no account; undefined
+   * when no script is for that request. Why one failed is not told: its run says so. */
+  answer(uri: string, request: VisitRequest): Promise<VisitAnswer | undefined>;
   /** What the project at `uri` keeps. */
   kept(uri: string): Promise<{
     version?: string;

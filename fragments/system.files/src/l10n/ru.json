@@ -1,6 +1,6 @@
 {
   "editor.body": "Текст",
-  "editor.saved": "{uri} сохранён",
+  "editor.saved": "{name} сохранён",
   "settingsGroups.files.title": "Файлы",
   "settingsGroups.files.editors.title": "Редакторы",
   "settingsGroups.files.editors.description": "Какой редактор открывает файл",
@@ -16,7 +16,8 @@
   "error.several-there": "Ничего не изменено: текст правки {edit} встречается в {uri} несколько раз ({count}). Добавьте то, что его окружает, или `all`",
   "error.not-a-document": "{uri}: такой файл нельзя изменить или создать этим способом. Текстовый файл записывают командами для текста",
   "error.edit-section": "Ничего не изменено: в {uri} нет раздела «{section}» для правки {edit}. Прочитайте документ снова",
-  "error.no-cell": "Ничего не изменено: в {uri} нет такой таблицы или ячейки для правки {edit}, или ячейка объединена с верхней. Прочитайте раздел снова",
+  "error.no-cell": "Ничего не изменено: в {uri} нет такой таблицы или ячейки для правки {edit}, или ячейка объединена с другой. Прочитайте документ снова",
+  "error.no-sheet": "Ничего не изменено: в {uri} нет листа «{sheet}» для правки {edit}",
   "error.one-place": "Ничего не изменено: в правке {edit} указаны и `after`, и `before`",
   "error.would-lose": "Ничего не изменено: правка {edit} убрала бы из {uri} и это: {what}. Измените слова вокруг или укажите `lose`, если это можно убрать",
   "error.cannot-change": "Ничего не изменено: правка {edit} относится к месту в {uri}, которое здесь нельзя изменить: {what}",
@@ -34,9 +35,12 @@
   "openFile.open": "Открыть",
   "defaultEditor.title": "Редактор по умолчанию для «{pattern}»",
   "newFile.title": "Новый файл",
+  "newFile.ending": "Без расширения это страница (.md). Для другого файла укажите расширение: data.csv.",
+  "newFile.untitled": "Без названия",
   "newFolder.title": "Новая папка",
   "error.rename-root": "Корень проекта не переименовывается",
   "rename.title": "Переименовать {name}",
+  "rename.ending": "Без расширения «{ending}» этот файл откроется как простой текст. Нажмите OK ещё раз, чтобы так его назвать.",
   "delete.title": "Удалить {name}?",
   "delete.titleMany.one": "Удалить {count} элемент?",
   "delete.titleMany.few": "Удалить {count} элемента?",
@@ -150,5 +154,8 @@
   "noViewer.kind": "Файлы {kind} здесь ничто не может показать",
   "noViewer.file": "Этот файл здесь ничто не может показать",
   "noViewer.hint": "Это не текст. Скачайте его, чтобы открыть программой на своём компьютере.",
-  "noViewer.download": "Скачать"
+  "noViewer.download": "Скачать",
+  "settings.markdown-editor.title": "Редактор Markdown",
+  "settings.markdown-editor.description": "Чем открывается файл Markdown (остальные есть в «Открыть с помощью»)",
+  "name.in": "В папке {folder}"
 }

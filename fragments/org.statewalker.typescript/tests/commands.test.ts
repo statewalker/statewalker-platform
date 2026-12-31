@@ -283,7 +283,7 @@ test("a file that changed since the service read it is not touched, nor any othe
     writeFileSync(disk, now);
     const refused = await run(alice, RenameSymbol, { ...at, name: "welcome" });
     expect(refused.code).toBe("changed");
-    expect(refused.error).toContain("resource://disk/greet.ts");
+    expect(refused.error).toContain("/disk/greet.ts");
     expect(readFileSync(disk, "utf8")).toBe(now);
     expect(readFileSync(join(root, "main.ts"), "utf8")).toBe(user);
     await ok(alice, RenameSymbol, { ...at, name: "welcome" });
@@ -390,3 +390,33 @@ test("the language server protocol: each method about the text it is given, as t
     422,
   );
 }, 60_000);
+
+test("code inside a note is answered as a module beside it, for one who may read the note", async () => {
+  const { ok, run, alice } = await start();
+  const NOTE = "resource://notes/web/Plan.md";
+  await ok(alice, WriteFile, { uri: MANIFEST, text: '{ "name": "web" }' });
+  await ok(alice, WriteFile, { uri: GREET, text: greet });
+  await ok(alice, WriteFile, { uri: NOTE, text: "# Plan\n" });
+  const text = 'import { greet } from "./src/greet";\nconst words = greet("A");\nwords.toUp';
+  const ask = (more: object) =>
+    ok(alice, LanguageServerRequest, {
+      uri: NOTE,
+      text,
+      method: "textDocument/completion",
+      params: { position: { line: 2, character: 10 } },
+      ...more,
+    }) as Promise<{ result?: { items: { label: string }[] } }>;
+  const { result } = await ask({ language: "javascript" });
+  expect(result?.items.map((item) => item.label)).toContain("toUpperCase");
+  // the note itself is no code
+  expect(
+    (
+      await run(alice, LanguageServerRequest, {
+        uri: `${NOTE}x`,
+        text,
+        method: "textDocument/hover",
+        language: "typescript",
+      })
+    ).status,
+  ).toBe(404);
+});

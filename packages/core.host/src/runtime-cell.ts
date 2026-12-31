@@ -82,6 +82,7 @@ import type {
   ForwardedResponse,
   InstallProposal,
   ResourceAccess,
+  Writer,
 } from "@statewalker/core.sdk";
 import {
   Access,
@@ -121,6 +122,8 @@ import {
   Peers,
   PLATFORM_VERSION,
   type Principal,
+  PublicAddresses,
+  type PublicAddressesApi,
   providedIds,
   type Question,
   type QuestionAnswer,
@@ -144,6 +147,10 @@ import {
   type VaultApi,
   type VaultHeader,
   Views,
+  type VisitAnswer,
+  Visited,
+  type VisitedApi,
+  type VisitRequest,
   validate,
   vaultRef,
   Workspace,
@@ -190,6 +197,7 @@ import {
 } from "@statewalker/core.sdk/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
+import { ADDRESSES_OBJECT, type AddressTarget, publicOrigin } from "./addresses.js";
 import {
   type ArchivedClient,
   type ArchiveEntry,
@@ -701,6 +709,11 @@ const PATH_PARAM = { name: "path", in: "path", required: true, schema: { type: "
 // the archive store is the host's: only a runtime's owner reaches it through the runtime, until
 // statewalker-root#967 decides who publishes to a host
 const OWNER_ONLY = new Set(["removeRuntime", "restoreRuntime", "uploadArchive", "removeArchive"]);
+/** How long a member's write is waited for its change (ms), and how many are noted before old ones
+ * are let go. */
+const WRITING_MS = 30_000;
+const MAX_WRITING = 1000;
+
 /** The methods whose URIs and replies the caller's path rules apply to. */
 const DATA = new Set(["run", "tool", "httpCommand", "readContent", "writeContent"]);
 /** The methods that run a command: authorized as `run`, with the command's facts. */
@@ -827,6 +840,8 @@ export class RuntimeCell {
   /** Path rules compiled per subject (the rules and the subject are the key). */
   #compiled = new Map<string, (uri: string) => ResourceAccess>();
   /** Callers' tokens verified lately: their user and teams, until `until` (then verified again). */
+  /** Who was let write a resource last, until its change is told (`AccessApi.writer`). */
+  #writing = new Map<string, Writer & { at: number }>();
   /** The peer the entry proved for a token lately (HTTPeers): what that token runs in process is
    * authorized with it as the entry authorized it (a grant narrowed to a peer, #345). */
   #peerOf = new Map<string, string>();
@@ -1446,8 +1461,35 @@ export class RuntimeCell {
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
    * storages (`storage`) or an attached client's events (`events`). `revoked` ends a member's
-   * connection when its access is taken back. Returns what stops it. */
+   * connection when its access is taken back, or its code gives way (`leave`). Returns what stops
+   * it. */
   connect(
+    kind: ConnectionKind,
+    port: Port & FramePort,
+    as?: { user: string; readOnly: boolean; token?: string },
+    revoked?: () => void,
+  ): () => void {
+    const stop = this.#connect(kind, port, as, revoked);
+    if (!revoked) return stop;
+    this.#connections.add(revoked);
+    return () => {
+      this.#connections.delete(revoked);
+      stop();
+    };
+  }
+
+  /** What closes each connection served. */
+  #connections = new Set<() => void>();
+
+  /** This code gives way to another: every connection closes, and its page connects again, to the
+   * new code. The supervisor asks before it aborts the facet, for not every host closes an aborted
+   * facet's connections: a page would go on with the code that is gone. */
+  leave() {
+    for (const close of [...this.#connections]) close();
+    this.#connections.clear();
+  }
+
+  #connect(
     kind: ConnectionKind,
     port: Port & FramePort,
     as?: { user: string; readOnly: boolean; token?: string },
@@ -2510,6 +2552,40 @@ export class RuntimeCell {
       : undefined;
   }
 
+  // ---- visitors ---------------------------------------------------------------------------
+
+  /** A visitor's request to a public address of this runtime (edge/visits.ts): what the fragment
+   * that took it answers; undefined when nothing here has that address. */
+  async visit(
+    name: string,
+    { fragment, key }: AddressTarget,
+    request: VisitRequest,
+  ): Promise<VisitAnswer | undefined> {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config || config.removed) return undefined;
+    await this.#ready();
+    const its = this.#ws.registry
+      .providers()
+      .find((p) => p.id === Visited.id && p.source === fragment);
+    return (its?.create(this.#ws) as VisitedApi | undefined)?.visit(name, key, request);
+  }
+
+  #addressesApi(): PublicAddressesApi {
+    const { ADDRESSES, PUBLIC_ORIGIN } = this.#env;
+    const host = () => {
+      if (!ADDRESSES) throw new Error("This host has no public addresses");
+      return ADDRESSES.getByName(ADDRESSES_OBJECT);
+    };
+    return {
+      url: (name) => (ADDRESSES && PUBLIC_ORIGIN ? publicOrigin(PUBLIC_ORIGIN, name) : undefined),
+      take: async (fragment, key, name) =>
+        host().call("take", [this.config.id, { fragment, key, name }]),
+      free: async (name) => {
+        await host().call("free", [this.config.id, name]);
+      },
+    };
+  }
+
   // ---- removal ----------------------------------------------------------------------------
 
   /** Hides the runtime (`entry` and `admit` answer 404 but the owner's `restoreRuntime`) and sets
@@ -2558,6 +2634,7 @@ export class RuntimeCell {
       ...(this.kv.get<PendingChange>("pending")?.revert ?? []),
       ...(this.kv.get<UsedArchive[]>("leaving") ?? []),
     ]);
+    await this.#env.ADDRESSES?.getByName(ADDRESSES_OBJECT).call("leave", [config.id]);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
     this.#jobIndex = undefined;
@@ -2938,6 +3015,7 @@ export class RuntimeCell {
         const need = method === "writeContent" ? "write" : "read";
         for (const uri of urisIn(named)) this.#check(access, uri, need, who.user);
       }
+      if (method === "writeContent") this.#writes(String(args[0]), who);
       // a forwarded request: the URIs its query names, as a command's arguments (its reply is
       // the server half's bytes, which it filters itself for the envelope's principal)
       if (method === "forward" && this.kv.get("config")) {
@@ -3205,6 +3283,15 @@ export class RuntimeCell {
     if (at === "hidden") throw new AuthError(404, `No ${uri}`, user);
     if (need === "write" && at === "read")
       throw new AuthError(403, `${user ?? "The caller"} may not write ${uri}`, user);
+  }
+
+  /** Notes who writes `uri` now; notes of writes that came to nothing are let go. */
+  #writes(uri: string, { user, agent }: Writer) {
+    const now = Date.now();
+    if (this.#writing.size >= MAX_WRITING)
+      for (const [other, { at }] of this.#writing)
+        if (now - at >= WRITING_MS) this.#writing.delete(other);
+    this.#writing.set(uri, { user, ...(agent !== undefined ? { agent } : {}), at: now });
   }
 
   /** An instance's batched `access/check` (`ServerContext.access`): what the envelope's principal
@@ -4626,7 +4713,16 @@ export class RuntimeCell {
         }
       },
       assert: (uri, need, { caller }) => {
-        if (caller) this.#check(this.#callerAccess(caller), uri, need);
+        if (!caller) return;
+        this.#check(this.#callerAccess(caller), uri, need);
+        if (need === "write" && access.who?.({ caller })) this.#writes(uri, this.principal(caller));
+      },
+      writer: (uri) => {
+        const note = this.#writing.get(uri);
+        this.#writing.delete(uri);
+        if (!note || Date.now() - note.at >= WRITING_MS) return undefined;
+        const { at: _, ...writer } = note;
+        return writer;
       },
       covers: (from, to) =>
         shownSources(this.#shown(), from).every((uri) =>
@@ -4672,5 +4768,14 @@ export class RuntimeCell {
     // The job index (statewalker/statewalker-root#880): the jobs a caller sees, follows, cancels.
     const jobs = this.#jobsApi();
     registry.add({ id: Jobs.id, level: "workspace", source: "runtime", create: () => jobs });
+
+    // The host's public addresses (statewalker/statewalker-root#1166).
+    const addresses = this.#addressesApi();
+    registry.add({
+      id: PublicAddresses.id,
+      level: "workspace",
+      source: "runtime",
+      create: () => addresses,
+    });
   }
 }

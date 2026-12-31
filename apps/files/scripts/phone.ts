@@ -142,6 +142,15 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
         await page.waitForTimeout(100);
       }
 
+      // the Markdown as text, whose preview comes first on a phone
+      await page.evaluate(
+        ([rt]) =>
+          (window as Json).pm.call("runtime", rt, "run", "system.workbench/set-setting", {
+            key: "system.files/markdown-editor",
+            value: "org.statewalker.markdown/editor",
+          }),
+        [runtime],
+      );
       // a tap opens a file; what is typed is saved (editors save by themselves; Save if shown)
       await row("file", "welcome.md").tap();
       // a text is read first there; its text to edit is one tap away

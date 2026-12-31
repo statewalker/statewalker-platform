@@ -179,12 +179,32 @@ export async function statusOf(git: Git, ignored = false): Promise<Status & { ig
 /** Every change staged (`git add -A`), or only `paths`. */
 export async function stage(git: Git, paths: string[]) {
   const patterns = paths.length ? paths : ["."];
-  const add = git.add();
-  for (const p of patterns) add.addFilepattern(p);
-  await add.call();
+  const add = async (names: string[]) => {
+    const command = git.add();
+    for (const p of names) command.addFilepattern(p);
+    await command.call();
+  };
+  try {
+    await add(patterns);
+  } catch (e) {
+    // a tracked file that the ignore rules name since: the update below stages it
+    const { tracked, others } = await trackedOf(git, patterns);
+    if (!tracked.length) throw e;
+    if (others.length) await add(others);
+  }
   const update = git.add().setUpdate(true);
   for (const p of patterns) update.addFilepattern(p);
   await update.call();
+}
+
+/** Of `paths`, the changed files git has already, and the others. */
+async function trackedOf(git: Git, paths: string[]) {
+  const { entries } = await statusOf(git);
+  const known = new Set(entries.filter((e) => e.state !== "untracked").map((e) => e.path));
+  return {
+    tracked: paths.filter((p) => known.has(p)),
+    others: paths.filter((p) => !known.has(p)),
+  };
 }
 
 /** The latest commits of HEAD, or, with `range`, those of one commit that another has not. */
@@ -353,9 +373,9 @@ async function cleaned(git: Git, paths: string[]): Promise<string[]> {
 
 /** The operations, each on an open repository. */
 export const operations = {
-  status: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Status>> => {
-    const { ignored, ...status } = await statusOf(git);
-    return { value: status };
+  status: async ({ git }: Repo, asked: { ignored?: boolean }): Promise<Done<Status>> => {
+    const { ignored, ...status } = await statusOf(git, asked.ignored);
+    return { value: asked.ignored ? { ...status, ignored } : status };
   },
 
   /** What a commit would record, and what a merge under way merges. */

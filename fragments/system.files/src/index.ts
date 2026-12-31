@@ -38,7 +38,8 @@ import { views } from "./views.js";
 const defaults = {
   "confirm-delete": true,
   associations: "",
-  "markdown-editor": "org.statewalker.markdown/editor",
+  // the rich text, where the application has it; the best of the others elsewhere
+  "markdown-editor": "org.statewalker.portable-text/editor",
   /** How often an open storage is polled for outside changes (ms): scanned where the host has no
    * watcher. */
   "scan-interval": 2000,
@@ -70,7 +71,8 @@ const settings = () => [
     was: ["markdownEditor"],
     group: "files.editors",
     title: "Markdown editor",
-    description: "What a Markdown file opens in (Open With offers the others)",
+    description:
+      "What a Markdown file opens in, for everyone in the workspace (Open With offers the others)",
     type: "choice",
     // the editors that take a Markdown file here, by the fragments the runtime has
     choices: async (workspace) => {

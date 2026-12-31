@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { servePageFiles } from "@statewalker/core.host/page";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { Send } from "@statewalker/fragment.assistant/api";
+import { ReadSkill, Send } from "@statewalker/fragment.assistant/api";
 import { Deploy, ListDeployments } from "@statewalker/fragment.deploy/api";
 import {
   AddPage,
@@ -121,10 +121,13 @@ test.each(HOSTS)(
       for (const [path, text] of Object.entries(FILES))
         await run(WriteFile, { uri: `${WORKS}/${path}`, text });
 
-      // an agent starts it: told how in every session, with the commands at hand
+      // an agent starts it: told in every session where to read how, with the commands at hand
       await agentRuns(NewSite, { from: `${WORKS}/docs`, name: "About" });
       const sent = served.model.requests.at(-1);
-      expect(sent?.system).toContain("A site is a wiki written from files");
+      expect(sent?.system).toContain("\n- sites: a site is a wiki written from files");
+      expect(await agentRuns(ReadSkill, { skill: "sites" })).toContain(
+        "A site is a wiki written from files a person chose",
+      );
       expect(sent?.tools).toEqual(
         expect.arrayContaining([ListSites, SiteStatus, WriteSite, AddPage].map((c) => tool(c.id))),
       );
@@ -229,6 +232,11 @@ async function seen(page: Page, run: (token: { id: string }, args?: object) => P
   await run(OpenResource, { uri: `${SITE}/budget.md` });
   await run(BuildSite, { uri: SITE, show: true });
   const frame = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  // an agent's call leaves the closed side to the person, who opens it by its icon
+  await page
+    .locator("[data-rail]")
+    .and(page.getByRole("button", { name: /^Preview/ }))
+    .click();
   await frame.getByRole("link", { name: "Budget" }).first().click();
   await frame.getByText("The budget agreed is 1200 euros.").first().waitFor({ timeout: 30_000 });
   // the cells load notebook-kit's runtime from its CDN: seen drawn where the shots are taken

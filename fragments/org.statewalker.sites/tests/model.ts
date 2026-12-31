@@ -34,6 +34,8 @@ export const model = {
   cut: (_tool: string, _user: string): boolean => false,
   /** The charts a page is given, by its title. */
   charts: {} as Record<string, object[]>,
+  /** The steps of the flow a page is given, by its title. */
+  flows: {} as Record<string, object[]>,
   /** Throws for the requests it returns true for. */
   fails: (_tool: string, _user: string): boolean => false,
   /** Every request waits for it. */
@@ -51,6 +53,7 @@ export function reset(): void {
     deaf: false,
     told: {},
     charts: {},
+    flows: {},
     fails: () => false,
     cut: () => false,
     gate: Promise.resolve(),
@@ -111,6 +114,7 @@ export function answer(tool: string, user: string): object {
     };
   if (tool === "charts")
     return { charts: model.charts[/^Page: (.*)$/m.exec(user)?.[1] ?? ""] ?? [] };
+  if (tool === "flow") return { steps: model.flows[/^Page: (.*)$/m.exec(user)?.[1] ?? ""] ?? [] };
   if (tool === "conflicts")
     return {
       conflicts: user

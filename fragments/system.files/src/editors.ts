@@ -10,14 +10,12 @@ import { Editor, fileRef, Inline } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID as FILES } from "./api.js";
+import { ID as FILES, MARKDOWN_EDITOR_SETTING } from "./api.js";
 import { Refusal, resourceAt } from "./failures.js";
 import { FILE_LINK, RENDITION_VIEWER } from "./views.js";
 
 /** "*.md=system.files/text-editor, image/*=org.statewalker.image/viewer": the editor of each pattern. */
 export const ASSOCIATIONS = `${FILES}/associations`;
-/** What a Markdown file opens in. */
-export const MARKDOWN_EDITOR = `${FILES}/markdown-editor`;
 
 /** The editors that take a resource, best first, one per provider id. */
 export const editorsOf = (resource: Resource): Provider[] => [
@@ -65,7 +63,7 @@ export async function defaultEditor(workspace: Workspace, resource: Resource) {
   for (const [pattern, editor] of [...byName, ...byMime])
     if (matches(pattern) && editors.some((e) => e.id === editor)) return editor;
   if (resource.mime === "text/markdown") {
-    const chosen = await workspace.require(Settings).get(MARKDOWN_EDITOR);
+    const chosen = await workspace.require(Settings).get(MARKDOWN_EDITOR_SETTING);
     if (editors.some((e) => e.id === chosen)) return chosen as string;
   }
   return editors[0]?.id;

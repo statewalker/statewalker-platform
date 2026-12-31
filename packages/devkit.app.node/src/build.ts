@@ -56,6 +56,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   type CloudflareConfig,
   catalogWorkflows,
@@ -71,6 +72,7 @@ import {
   declaredContributions,
   newCatalog,
   objectsOf,
+  type StyleName,
   stateDeclarationOf,
 } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
@@ -195,6 +197,28 @@ export function copyAssets(from: string, fragment: AnyFragment, to: string): voi
   for (const file of declared) {
     mkdirSync(dirname(`${to}/${file}`), { recursive: true });
     copyFileSync(`${from}/${file}`, `${to}/${file}`);
+  }
+}
+
+/** The fonts of the named style `style` (core.shell.browser `./styles`), copied to
+ * `<to>/fonts/<name>/`: the stylesheet that names them and the files it names. */
+export async function copyStyleFonts(root: string, style: StyleName, to: string): Promise<void> {
+  const shell = createRequire(`${root}package.json`).resolve(
+    "@statewalker/core.shell.browser/styles",
+  );
+  const { STYLES }: { STYLES: Record<StyleName, { fontFiles: readonly string[] }> } = await import(
+    pathToFileURL(shell).href
+  );
+  // the fonts are the shell's dependencies, not the application's
+  const require = createRequire(shell);
+  for (const font of STYLES[style]?.fontFiles ?? []) {
+    const sheet = require.resolve(`@fontsource-variable/${font}/wght.css`);
+    const css = readFileSync(sheet, "utf8");
+    const out = `${to}/fonts/${font}`;
+    mkdirSync(`${out}/files`, { recursive: true });
+    writeFileSync(`${out}/wght.css`, css);
+    for (const [, file] of css.matchAll(/url\(\.\/(files\/[\w.-]+)\)/g))
+      copyFileSync(`${dirname(sheet)}/${file}`, `${out}/${file}`);
   }
 }
 
@@ -541,6 +565,10 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
     // web/assets/ -> build/assets/, where the brand's relative URLs point
     if (existsSync(`${root}web/assets`))
       cpSync(`${root}web/assets`, `${out}/assets`, { recursive: true });
+
+    // The fonts of the named styles its applications' brands stand on (statewalker/statewalker-root#1211)
+    for (const { branding } of catalog.applications.values())
+      if (branding?.style) await copyStyleFonts(root, branding.style, out);
 
     // The fragments' assets: fragments/<folder>/assets/<file> -> build/fragments/<id>/assets/<file>
     for (const { folder, fragment } of fragments)

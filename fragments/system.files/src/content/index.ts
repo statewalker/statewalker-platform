@@ -2,6 +2,7 @@
 // The runtime half imports only what it uses of it, ./text.js: the Markdown conversion comes with
 // the fragments that need it.
 
+export { isCode } from "./code.js";
 export {
   decodeText,
   documentOf,

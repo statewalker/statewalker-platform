@@ -461,6 +461,8 @@ export class Pairs {
     const what = error ?? JSON.stringify([info.deleted, info.conflicts, failed]).slice(0, 1000);
     const looked = (await this.#all()).get(pair.id)?.looked;
     if (!looked || looked.told === what) return;
+    // the first time that all is the same is news too: nobody saw the files being copied
+    const first = looked.told === undefined;
     await this.#looked(pair, { ...looked, told: what });
     const say = await sayIn(ws);
     const names = { a: titleOf(ws, pair.a), b: titleOf(ws, pair.b) };
@@ -472,10 +474,14 @@ export class Pairs {
           ? say("notice.conflicts", { ...names, count: info.conflicts.length })
           : info.failed.length
             ? say("notice.failed", { ...names, count: info.failed.length })
-            : undefined;
+            : first
+              ? say("notice.same", { ...names, count: info.files })
+              : undefined;
     if (!text || !ws.registry.has(Workbench.id)) return;
     ws.require(Workbench).notify(
-      "warning",
+      !error && !info.deleted && !info.conflicts.length && !info.failed.length
+        ? "success"
+        : "warning",
       ({ sees }) => (SIDES.every((s) => !uris[s] || sees(uris[s])) ? text : undefined),
       {
         setting: `${ID}/${NOTIFY}`,

@@ -62,7 +62,8 @@ export default defineFragment({
         ? chainOf(workspace).finish(job.id, params.project)
         : buildsOf(workspace).finish(job.id, params, caller),
   },
-  settings: { notify: "toast" },
+  // builds follow each edit: the bell's list, not a toast over the work
+  settings: { notify: "bell" },
   contributes: [
     // the jobs: a build starts as the caller's (theirs to follow and cancel), and which job runs
     // each build is the runtime's own record, explicitly

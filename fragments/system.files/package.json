@@ -55,6 +55,18 @@
       "import": "./dist/cells.js",
       "default": "./dist/cells.js"
     },
+    "./code-help": {
+      "source": "./src/code-help.ts",
+      "types": "./dist/code-help.d.ts",
+      "import": "./dist/code-help.js",
+      "default": "./dist/code-help.js"
+    },
+    "./diagrams": {
+      "source": "./src/diagrams.ts",
+      "types": "./dist/diagrams.d.ts",
+      "import": "./dist/diagrams.js",
+      "default": "./dist/diagrams.js"
+    },
     "./embedded-calls": {
       "source": "./src/embedded-calls.ts",
       "types": "./dist/embedded-calls.d.ts",

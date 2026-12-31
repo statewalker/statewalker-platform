@@ -8,7 +8,6 @@ import type { Application, Branding } from "../src/index.js";
 test("an application's branding is a Branding", () => {
   expectTypeOf<NonNullable<Application["branding"]>>().toEqualTypeOf<Branding>();
   expectTypeOf<Branding["title"]>().toEqualTypeOf<string>();
-  expectTypeOf<Branding["accent"]>().toEqualTypeOf<string>();
 });
 
 test("a full brand type-checks; an untyped key or a missing accent does not", () => {
@@ -28,6 +27,16 @@ test("a full brand type-checks; an untyped key or a missing accent does not", ()
   // @ts-expect-error the brand is not a bag of strings any more
   const unknown: Branding = { title: "Acme", accent: "#000", colour: "red" };
   expectTypeOf([noAccent, unknown]).toBeArray();
+});
+
+test("a brand on a named style may leave the accent to it, and change its shapes", () => {
+  const styled: Branding = { title: "Acme", style: "mono", shape: { control: "6px" } };
+  expectTypeOf(styled).toExtend<Branding>();
+  // @ts-expect-error not one of the styles
+  const other: Branding = { title: "Acme", style: "gothic" };
+  // @ts-expect-error not one of the shapes
+  const shape: Branding = { title: "Acme", style: "mono", shape: { corner: "6px" } };
+  expectTypeOf([other, shape]).toBeArray();
 });
 
 test("a brand may hide the runtime's id (statewalker/statewalker-root#917)", () => {

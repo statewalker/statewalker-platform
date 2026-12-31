@@ -1,6 +1,7 @@
-// How a script is written, for an agent (statewalker/statewalker-root#1153): in this application
-// (`AgentPlugin`) and over MCP alike by the command that answers it.
+// How a script is written, for an agent (statewalker/statewalker-root#1153): a skill, read
+// before it writes one, in this application and over MCP alike.
 
+import type { AgentSkill } from "@statewalker/fragment.assistant/api";
 import { Build, ListProblems, NewProject } from "@statewalker/fragment.build/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import {
@@ -8,14 +9,10 @@ import {
   ListSources,
   NOTES_TEMPLATE,
   ReadGrant,
-  ReadGuide,
   RunScript,
   SetPage,
   SetSchedule,
 } from "./api.js";
-
-/** What every session of an agent is told. */
-export const INSTRUCTIONS = `To automate something with code (fetch an address, work over files, keep rows, run every morning, answer requests as a small page), write a script in a project of scripts. Read ${ReadGuide.id} before you write or change one.`;
 
 export const GUIDE = `# Scripts
 
@@ -55,3 +52,10 @@ A data file: a script named after one makes it. \`data/weather.json.ts\` makes \
 
 A page: a script of the form \`export default async (request: Request, context) => new Response(…)\`, made the project's page with ${SetPage.id}. The project's members open it in the preview; you cannot. Its requests are runs, with their logs and errors. In a project whose build writes a site (notebooks, a web page), the site's files answer first and the script the rest: a cell reads rows with \`await fetch("/api/rows").then((r) => r.json())\`.
 `;
+
+export const SKILL: AgentSkill = {
+  name: "scripts",
+  description:
+    "to automate something with code (fetch an address, work over files, keep rows, run every morning, answer requests as a small page), write a script in a project of scripts. Read this before you write or change one.",
+  text: GUIDE,
+};

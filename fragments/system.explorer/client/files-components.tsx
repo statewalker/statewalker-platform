@@ -769,7 +769,7 @@ function TreeItem({
       aria-current={cursor || undefined}
       title={row.detail ? `${str(row.name)} ${str(row.detail)}` : str(row.name)}
       className={cn(
-        "group relative flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pe-1 text-start text-sm",
+        "group relative flex h-full w-full cursor-default select-none items-center gap-1 rounded-row pe-1 text-start text-sm",
         "hover:bg-sidebar-accent max-md:text-base",
         selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
         cursor && "group-focus-visible/tree:ring-1 ring-inset ring-ring/60",

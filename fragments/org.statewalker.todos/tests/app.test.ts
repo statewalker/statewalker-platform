@@ -106,7 +106,7 @@ test("Clear is there while there is something to clear, and its notice puts all 
   expect(tab.model(surfaceId).clearable).toEqual([]);
   for (const text of ["milk", "bread", "eggs"]) await app.run(AddTodo, { text });
   await app.run(FinishTodo, { text: "bread" });
-  await tab.until(() => tab.model(surfaceId).clearable.length === 1);
+  await tab.until(() => tab.model(surfaceId).clearable.length === 2);
   await tab.act(surfaceId, "clear");
   expect(await app.run(ListTodos)).toEqual({ items: [] });
   await app.run(AddTodo, { text: "new" });
@@ -115,5 +115,26 @@ test("Clear is there while there is something to clear, and its notice puts all 
   const { command, args } = notes()[0].actions[0];
   await tab.act(dialogsView("alice"), "run", { command, args });
   expect(await app.run(ListTodos)).toEqual({ items: ["milk", "eggs", "new"], done: ["bread"] });
+  app.sleep();
+});
+
+test("Clear Finished leaves what is still to do; Undo puts the finished back", async () => {
+  const app = await testApplication([l10n, workbench, todos], { owner: "alice" });
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  const { surfaceId } = await app.run(ShowTodos);
+  for (const text of ["milk", "bread"]) await app.run(AddTodo, { text });
+  await tab.until(() => tab.model(surfaceId)?.clearable.length === 1);
+  await app.run(FinishTodo, { text: "bread" });
+  await tab.until(() => tab.model(surfaceId).clearable.length === 2);
+  const [first] = tab.model(surfaceId).clearable;
+  expect(first).toEqual({ label: "Clear Finished", finished: true });
+  await tab.act(surfaceId, "clear", { finished: first.finished });
+  expect(await app.run(ListTodos)).toEqual({ items: ["milk"] });
+  const notes = () => tab.model(dialogsView("alice"))?.notifications ?? [];
+  await tab.until(() => notes().length === 1);
+  const { command, args } = notes()[0].actions[0];
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  expect(await app.run(ListTodos)).toEqual({ items: ["milk"], done: ["bread"] });
   app.sleep();
 });

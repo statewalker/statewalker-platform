@@ -17,6 +17,14 @@ export const HOST_RUNS = [
   // every fragment together, on the host of its server installation and in a tab
   { app: "kitchen-sink", host: "cellb" },
   { app: "kitchen-sink", host: "browser" },
+  // opens every view and dialog of its menus, and looks at each
+  {
+    app: "kitchen sink views",
+    host: "browser",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts views",
+  },
   { app: "notes", host: "node" },
   { app: "notes", host: "workerd" },
   { app: "notes", host: "cellb" },
@@ -243,6 +251,22 @@ export const HOST_RUNS = [
     dir: "apps/notes",
     package: "@statewalker/notes.app",
     script: "scripts/run.ts sessions",
+  },
+  // three users of the kitchen sink at once, each in an application of their own, all of it named
+  // the same: nothing of one reaches another, and each fragment has a Durable Object per user
+  {
+    app: "three users",
+    host: "cellb",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts users",
+  },
+  {
+    app: "three users",
+    host: "workerd",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts users",
   },
   // scanned PDF pages and pictures found by their text, on the hosts that load Workers
   {

@@ -21,9 +21,11 @@ function supervisor(answers: Record<string, unknown>) {
   const loaded: { id: string; scope: unknown }[] = [];
   const read: unknown[][] = [];
   const deleted: string[] = [];
+  const called: string[] = [];
   const { AppRuntimeDO } = runtimeSupervisor(release);
   const facet = {
     call: async (method: string) => {
+      called.push(method);
       const answer = answers[method];
       return typeof answer === "function" ? answer() : answer;
     },
@@ -59,7 +61,10 @@ function supervisor(answers: Record<string, unknown>) {
           started.set(name, pending);
           return { call: (m: string) => pending.then(() => facet.call(m)) };
         },
-        abort: (name: string) => void started.delete(name),
+        abort: (name: string) => {
+          called.push("abort");
+          started.delete(name);
+        },
         delete: (name: string) => void deleted.push(name),
       },
     },
@@ -81,7 +86,7 @@ function supervisor(answers: Record<string, unknown>) {
     },
   );
   const settled = () => new Promise((done) => setTimeout(done));
-  return { object, kv, loaded, read, deleted, settled };
+  return { object, kv, loaded, read, deleted, called, settled };
 }
 
 test("the first archive records whose facet it is, and no later change names another", async () => {
@@ -361,4 +366,20 @@ test("on a server whose operator did not allow it, no installed code is asked fo
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+test("the code that goes closes its connections before it is aborted, or is given up on", async () => {
+  const { object, called } = supervisor({});
+  await object.call("describe");
+  object.reload("alice/a", { owner: "alice", resolved });
+  await Promise.all([object.call("describe"), object.call("commands")]);
+  expect(called.filter((m) => m === "leave")).toHaveLength(1);
+  expect(called.indexOf("leave")).toBeLessThan(called.indexOf("abort"));
+
+  const stuck = supervisor({ leave: () => new Promise(() => {}) });
+  await stuck.object.call("describe");
+  stuck.object.reload("alice/a", { owner: "alice", resolved });
+  const answered = stuck.object.call("describe");
+  await answered;
+  expect(stuck.called).toContain("abort");
 });
