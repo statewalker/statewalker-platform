@@ -109,14 +109,19 @@ const IGNORE_FILE = ".gitignore";
 
 /** Adds a line per path to the project's `.gitignore`, those it has not: anchored to the project,
  * and with what git reads as a pattern escaped. */
-async function ignore({ files, workspace, root }: GitProject, paths: readonly string[]) {
+async function ignore(
+  { files, workspace, root }: GitProject,
+  paths: readonly string[],
+  /** They are folders, there already or not. */
+  folders = false,
+) {
   const at = `/${IGNORE_FILE}`;
   const text = (await files.exists(at)) ? await readText(files, at) : "";
   const had = new Set(text.split(/\r?\n/));
   const lines: string[] = [];
   for (const path of paths) {
     const name = path.replace(/\/$/, "");
-    const folder = (await files.stats(`/${name}`))?.kind === "directory";
+    const folder = folders || (await files.stats(`/${name}`))?.kind === "directory";
     const line = `/${name.replace(/[\\*?[]/g, "\\$&").replace(/ $/, "\\ ")}${folder ? "/" : ""}`;
     if (!had.has(line)) lines.push(line);
     had.add(line);
@@ -127,6 +132,23 @@ async function ignore({ files, workspace, root }: GitProject, paths: readonly st
     workspace.changed(childUri(root, IGNORE_FILE));
   }
   return lines;
+}
+
+/** The folder the project's builds write ("build"): its manifest's `output`, or the usual one when
+ * it names builders. None for a project that is not built, or whose manifest can't be read. */
+async function builtInto({ files }: GitProject): Promise<string | undefined> {
+  const text = await readText(files, "/.project/manifest.json").catch(() => "");
+  let manifest: { output?: unknown; builders?: unknown } | null = null;
+  try {
+    manifest = JSON.parse(text);
+  } catch {}
+  const builders = manifest?.builders;
+  const output = manifest?.output || (Array.isArray(builders) && builders.length ? "build" : "");
+  if (typeof output !== "string") return;
+  const parts = output.split("/").filter((o) => o && o !== ".");
+  // (a hidden folder or one outside is no output: the builds refuse it too)
+  if (!parts.length || output.startsWith("/") || parts.some((o) => o.startsWith("."))) return;
+  return parts.join("/");
 }
 
 /** Of the conflicting files at `paths` (all of them: none given), those whose text still holds the
@@ -202,7 +224,13 @@ export const commands = () => [
     accessOf(scope, at).assertGit("write");
     return serial(scope.workspace, at.root, async () => {
       const made = await perform(at, "init", { branch });
-      if (made.created) tellWritten(at);
+      if (made.created) {
+        // what the builds write is no source: left out from the start, unless the project says itself
+        // what is left out
+        const output = await builtInto(at);
+        if (output && !(await at.files.exists(`/${IGNORE_FILE}`))) await ignore(at, [output], true);
+        tellWritten(at);
+      }
       return made;
     });
   }),
