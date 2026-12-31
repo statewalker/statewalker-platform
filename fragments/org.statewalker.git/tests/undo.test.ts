@@ -250,6 +250,20 @@ test("what somebody put in the place of a file is named, and goes only with thei
   expect([read("a.txt/theirs.txt"), read("docs")]).toEqual(["theirs\n", "theirs\n"]);
 });
 
+test("a changed file that a folder replaced since is asked about once, with what is in the folder", async () => {
+  const { alice, ok, p, read, turn, undo } = await agentAt();
+  const changes = await turn(() => {
+    put(p, "a.txt", "agent\n");
+    put(p, "docs/c.txt", "agent\n");
+  });
+  rmSync(join(p, "a.txt"));
+  await ok(alice, WriteFile, { uri: at("a.txt/theirs.txt"), text: "theirs\n" });
+  const { since } = await undo(changes);
+  expect(since).toEqual([at("a.txt"), at("a.txt/theirs.txt")]);
+  await undo(changes, { over: since });
+  expect([read("a.txt"), read("docs/c.txt")]).toEqual(["a.txt\n", "docs/c.txt\n"]);
+});
+
 test("a file whose place somebody took, left as it is, leaves what is there", async () => {
   const { alice, ok, p, read, turn, undo } = await agentAt();
   const changes = await turn(() => {

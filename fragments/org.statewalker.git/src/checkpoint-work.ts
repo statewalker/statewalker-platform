@@ -242,22 +242,27 @@ export const checkpoints = {
       const asked = new Set(
         open.filter((path) => later.has(path) && !over.has(path) && !leave.has(path)),
       );
-      const ready = open.filter((path) => !later.has(path) || over.has(path));
+      const wanted = open.filter((path) => !later.has(path) || !leave.has(path) || over.has(path));
       // what goes first: where a file became a folder, the file has its place again
       const gone: string[] = [];
       const back: string[] = [];
-      for (const path of ready)
-        ((await textIn(at, git, path, from)) === undefined ? gone : back).push(path);
+      for (const path of wanted)
+        if ((await textIn(at, git, path, from)) !== undefined) back.push(path);
+        else if (!asked.has(path)) gone.push(path);
       const going = new Set([...gone, ...over]);
       const locked = new Set(given.locked);
       const put: string[] = [];
       const replaced: string[] = [];
       for (const path of back) {
         const there = await inPlaceOf(at, git, path, now.id);
-        if (!there || there.some((file) => locked.has(file))) continue;
+        if (!there || there.some((file) => locked.has(file))) {
+          asked.delete(path);
+          continue;
+        }
         const theirs = there.filter((file) => !going.has(file));
         for (const file of theirs) if (!leave.has(file)) asked.add(file);
-        if (theirs.length) continue;
+        // (all is asked at once: the file itself too, when it changed)
+        if (theirs.length || asked.has(path)) continue;
         put.push(path);
         replaced.push(...there);
       }

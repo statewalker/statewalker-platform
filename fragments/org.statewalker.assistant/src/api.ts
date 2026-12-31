@@ -251,7 +251,13 @@ export const UndoRun = command("undo-run", {
   }),
   errors: {
     "unknown-run": unknownRun,
-    "nothing-to-undo": s.object({}, { description: "These files are as they were before" }),
+    "nothing-to-undo": s.object(
+      {},
+      {
+        description:
+          "Nothing was put back: these files are as they were before, or something else stands in their place",
+      },
+    ),
   },
 });
 /** Opens what a turn changed in one of its files: before it and after it, side by side. */
