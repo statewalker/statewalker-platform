@@ -557,6 +557,15 @@ export const RELEASE_SPECIFIERS = [
 /** The name of a release's compiled-in catalog in its map. */
 const RELEASE_CATALOG = "@statewalker/_release/catalog";
 
+/** Makes the module `into` import `file` before anything else. */
+const importedFirst = (file: string, into: string): Plugin => ({
+  name: "imported-first",
+  // imported for what it does, whatever its package says of its modules
+  resolveId: (source) => (source === file ? { id: file, moduleSideEffects: true } : null),
+  transform: (code, id) =>
+    id === into ? { code: `import ${JSON.stringify(file)};${code}`, map: null } : null,
+});
+
 /** The mark of a module that stands for a server part (`serverNames`). */
 const NAMES = "\0server-names:";
 
@@ -603,18 +612,23 @@ function serverNames(catalog: string): Plugin {
  * other a fragment of the store imports, such as a fragment's `/api`), resolved from `from`, and
  * the compiled-in catalog: the module `catalog`, whose default export is the `Catalog`. Built
  * once per host release; an archive built against `specifiers` (`buildFragmentArchive`) loads
- * into it.
+ * into it. `setup`: a module the app runtime's code imports first, the storage backends the
+ * application enables beside the host's own.
  */
 export async function buildRuntimeRelease(options: {
   catalog: string;
   from: string;
   specifiers?: Iterable<string>;
+  setup?: string;
 }): Promise<{ modules: SharedModules["modules"]; catalog: string; hash: string }> {
   const specifiers = new Set([...RELEASE_SPECIFIERS, ...(options.specifiers ?? [])]);
   const shared = await buildSharedModules(specifiers, {
     from: options.from,
     entries: { [RELEASE_CATALOG]: resolve(options.catalog) },
-    plugins: [serverNames(resolve(options.catalog))],
+    plugins: [
+      serverNames(resolve(options.catalog)),
+      ...(options.setup ? [importedFirst(resolve(options.setup), resolve(options.catalog))] : []),
+    ],
   });
   return { modules: shared.modules, catalog: RELEASE_CATALOG, hash: shared.hash };
 }

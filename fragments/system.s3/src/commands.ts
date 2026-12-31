@@ -152,6 +152,7 @@ function changed(ctx: Ctx) {
 export const commands = () => [
   command(AddConnection, async (ctx, given) => {
     const { workspace, runtime } = ctx;
+    if (!runtime.backends().includes("s3")) fail(AddConnection, "no-s3", {});
     if (!(given.endpoint && given.bucket && given.accessKeyId && given.secretAccessKey)) {
       const { id, title, ...values } = given;
       const name = id && `${PREFIX}${id}`.slice(0, MAX_MOUNT_NAME);

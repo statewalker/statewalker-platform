@@ -40,6 +40,7 @@
   "storages.s3.pathStyle.label": "Адреса в стиле пути (MinIO, RustFS)",
   "storages.s3.accessKeyId.label": "ID ключа доступа",
   "storages.s3.secretAccessKey.label": "Секретный ключ доступа",
+  "error.no-s3": "Этот сервер не подключает хранилища S3",
   "help.bucket.title": "Подключить бакет S3",
   "help.bucket.text": "Файл › Подключить хранилище… спрашивает бакет, его адрес и ключи и говорит, что не так, если он не отвечает.\n\nЕсли приложение работает в вашем браузере, бакет должен также разрешать адрес страницы. Это его правило **CORS**. Вставьте в настройках бакета это правило и укажите адрес этой страницы вместо `https://files.example.com`:\n\n```json\n[\n  {\n    \"AllowedOrigins\": [\"https://files.example.com\"],\n    \"AllowedMethods\": [\"GET\", \"PUT\", \"POST\", \"DELETE\", \"HEAD\"],\n    \"AllowedHeaders\": [\"*\"],\n    \"ExposeHeaders\": [\"ETag\", \"Content-Length\", \"Content-Range\", \"Last-Modified\"]\n  }\n]\n```\n\nУкажите ключи учётной записи, которой доступен только этот бакет.",
   "help.bucket.keywords": "cors, aws, minio, r2, облако, хранилище, ошибка сети, нет ответа"

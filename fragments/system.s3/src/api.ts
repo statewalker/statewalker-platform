@@ -97,6 +97,7 @@ export const AddConnection = command("add-connection", {
   output: Saved,
   errors: {
     exists: s.object({ id: s.string() }, { description: 'S3 storage "{id}" exists' }),
+    "no-s3": s.object({}, { description: "This server connects no S3 storages" }),
     missing: Missing,
     "not-endpoint": NotEndpoint,
     vault: VaultRefused,
