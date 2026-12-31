@@ -1,6 +1,8 @@
 // A server's end of the moves (../moving.ts): what it answers under /moves/, to a tab that brings an
 // application or takes one.
 
+import { publicNameAt } from "../addresses.js";
+import type { Env } from "../env.js";
 import { arrivalsOf, type RuntimeParts } from "../parts.js";
 import { checkArrival } from "./check.js";
 import {
@@ -46,6 +48,9 @@ async function placeIn(request: Request): Promise<unknown> {
   }
 }
 
+/** The Worker's variables that say which host names are sites', not the platform's. */
+type Sites = Pick<Env, "PUBLIC_ORIGIN" | "AUTH_HOST">;
+
 /** An application with nothing in it, to ask whether its address may be taken. */
 const nothingAt = (id: string): RuntimeParts => ({
   id,
@@ -64,11 +69,11 @@ const isMove = (kept: string, moveId: string) =>
   kept === moveId || (kept.startsWith(`${moveId}.`) && /^\d+$/.test(kept.slice(moveId.length + 1)));
 
 /** The server's end: `answer` answers the requests under `/moves/`, undefined for any other;
- * `recover` puts right what a stop of the server left half way, before it serves. */
+ * `sites`: the Worker's own variables; `recover` puts right what a stop of the server left half way, before it serves. */
 export function arrivals(
   host: MovingHost & Required<Pick<MovingHost, "deserialize">>,
   log: MoveLog,
-  { claimMs = CLAIM_MS }: { claimMs?: number } = {},
+  { claimMs = CLAIM_MS, sites = {} }: { claimMs?: number; sites?: Sites } = {},
 ) {
   /** The Worker, asked as whoever sent `request`. */
   const asCaller =
@@ -287,6 +292,10 @@ export function arrivals(
     async answer(request: Request): Promise<Response | undefined> {
       const at = request.method === "POST" ? stepOf(request.url) : undefined;
       if (!at) return undefined;
+      // a public address is a site's own, whatever the path
+      const { hostname } = new URL(request.url);
+      if (publicNameAt(sites.PUBLIC_ORIGIN, hostname, sites.AUTH_HOST) !== undefined)
+        return undefined;
       try {
         const { step, runtime, moveId } = at;
         let body: unknown;

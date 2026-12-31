@@ -712,3 +712,14 @@ test("a request whose body never ends holds up no other step", async () => {
   expect((await hold(await server.login("bob"))).status).toBe(403);
   expect(await ends.take(ends.request)).toMatchObject({ ok: true });
 });
+
+test("a public address answers no step of a move: its paths are the site's own", async () => {
+  const server = host({ PUBLIC_ORIGIN: "https://{name}.sites.test" });
+  await create(server);
+  const path = `/moves/${encodeURIComponent(ID)}/last/state`;
+  const headers = { authorization: `Bearer ${await server.login("alice")}` };
+  const at = (origin: string) =>
+    server.fetch(new Request(origin + path, { method: "POST", headers }));
+  expect((await at(THERE)).status).toBe(200);
+  expect((await at("https://shop.sites.test")).status).toBe(404);
+});

@@ -355,7 +355,7 @@ export function localHost(
   let arriving: Promise<ReturnType<typeof arrivals>> | undefined;
   const arrived = () => {
     arriving ??= moving().then(async (host) => {
-      const ends = arrivals(host, moveLog(data), arrive);
+      const ends = arrivals(host, moveLog(data), { ...arrive, sites: await envOf() });
       await ends.recover();
       return ends;
     });

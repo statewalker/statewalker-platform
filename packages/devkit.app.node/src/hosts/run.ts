@@ -624,7 +624,9 @@ export async function cellbHost(
   const worker: Fetcher = (req) => project.fetch(req);
   // whole applications moved to and from here, running (core.host moving.ts), where AUTH_ARRIVALS lets them
   const { cellMoving, moveLog } = await import("@statewalker/core.host.node");
-  const moves = arrivals(cellMoving(project.runtime, worker), moveLog(data));
+  const moves = arrivals(cellMoving(project.runtime, worker), moveLog(data), {
+    sites: vars ?? {},
+  });
   await moves.recover();
   const fetch: Fetcher = async (req) => (await moves.answer(req)) ?? worker(req);
   return {
