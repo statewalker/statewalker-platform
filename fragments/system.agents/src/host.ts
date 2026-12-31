@@ -258,6 +258,7 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
         c as { tool: string; kind: string; args: Record<string, unknown> },
       );
     case "beforeTools":
+      // the turn that calls the tools, whichever of the member's began last
       return turnOf(workspace, b)?.beforeTools?.();
     case "instructions":
       return turnOf(workspace, b)?.instructions?.();

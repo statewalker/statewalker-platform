@@ -30,7 +30,7 @@ import {
   waitingOf,
 } from "./api.js";
 import { CHANGED_NOW, chosenEntries, draftWrites } from "./drafts.js";
-import { allow, beforeRun, changesOf, decide, previewOf, toolsOf } from "./session.js";
+import { allow, beforeRun, changesOf, decide, overOf, previewOf, toolsOf } from "./session.js";
 
 /** The longest answer kept, for the agent to be told. */
 const MAX_SAID = 2000;
@@ -209,13 +209,17 @@ export const reviewCommands = () => [
         // those after it may rest on it
         if (state === "failed") break;
       }
-      const changes = await changesOf(told ?? []);
+      const hooks = told ?? [];
+      told = undefined;
+      const changes = await changesOf(hooks);
       return {
         decided,
         ...(became ? { files: became.files } : {}),
         ...(changes ? { changes } : {}),
       };
     } finally {
+      // one that broke off is over for the hooks too
+      await overOf(told ?? []);
       for (const key of held) now.delete(key);
     }
   }),

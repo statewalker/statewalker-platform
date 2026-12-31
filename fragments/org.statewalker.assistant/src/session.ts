@@ -324,6 +324,11 @@ export async function changesOf(told: readonly Told[]): Promise<RunChanges | und
   return undefined;
 }
 
+/** Tells the hooks of a run that failed that it is over. */
+export async function overOf(told: readonly Told[]): Promise<void> {
+  for (const tell of told) await tell().catch(() => {});
+}
+
 /** The turn's progress, to the listeners of `stream` (`TurnStreams`) of the turn's own member;
  * nothing without one (another member's key included). */
 export function progressOf(scope: CommandScope, stream?: string) {
@@ -490,6 +495,8 @@ export function turnHost(
   modeNow(): Promise<string>;
   /** The turn's events once it ended, the last with the files it changed. */
   ended(events: SessionEvent[]): Promise<SessionEvent[]>;
+  /** The turn failed: the hooks are told that it is over. */
+  failed(): Promise<void>;
 } {
   /** The policy for a call of this turn. What waits for review is told in its conversation: a turn that
    * goes on from an approval alone does not say which one it is in, so it asks. */
@@ -700,11 +707,14 @@ export function turnHost(
         throw e;
       });
     },
+    async failed() {
+      await overOf((await told?.catch(() => [])) ?? []);
+    },
     async ended(events) {
-      await (await decided)?.told();
       const last = events.at(-1);
-      const changes = last && told && (await changesOf(await told));
-      return changes ? [...events.slice(0, -1), { ...last, changes }] : events;
+      const changes = told && (await changesOf(await told));
+      await (await decided)?.told();
+      return last && changes ? [...events.slice(0, -1), { ...last, changes }] : events;
     },
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
