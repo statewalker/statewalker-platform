@@ -162,6 +162,15 @@ export const StopSession = command("stop", {
   output: s.object({ stopped: s.boolean({ description: "Whether a turn was running" }) }),
   errors: { "not-found": NotFound },
 });
+const Named = s.object({
+  files: s.array(
+    s.object({
+      path: s.string({ description: 'The project, then the path in it: "/notes/plan.md"' }),
+      folder: s.optional(s.literal(true, { description: "A folder" })),
+    }),
+    { description: "The first few, the best match first" },
+  ),
+});
 /** The files and folders a message can name: those the caller's agent may read whose name holds
  * `query`, as the paths its file tools take. */
 export const FindFiles = command("find-files", {
@@ -171,15 +180,20 @@ export const FindFiles = command("find-files", {
     query: s.string({ description: "A part of the name; empty, the topmost" }),
     id: s.optional(s.string({ description: "The session: only of the documents it rests on" })),
   },
-  output: s.object({
-    files: s.array(
-      s.object({
-        path: s.string({ description: 'The project, then the path in it: "/notes/plan.md"' }),
-        folder: s.optional(s.literal(true, { description: "A folder" })),
-      }),
-      { description: "The first few, the best match first" },
-    ),
-  }),
+  output: Named,
+});
+/** Files and folders as a message names them: the paths the agent's file tools take, those the
+ * caller's agent may not read left out. For files dragged into a message. */
+export const NameFiles = command("name-files", {
+  title: "Name Files in a Message",
+  access: "read",
+  input: {
+    uris: s.array(s.string(), {
+      maxItems: 50,
+      description: "Resource URIs: resource://<project>/<path>",
+    }),
+  },
+  output: Named,
 });
 /** A session's events, oldest first. */
 export const SessionHistory = command("history", {
@@ -235,6 +249,17 @@ export const PageChat = command("page", {
   output: Surface,
   errors: {
     "no-page": s.object({}, { description: "Name the page's file as `about`" }),
+  },
+});
+/** The caller's conversation about a file, as a tab of its own: the same one its page shows
+ * (`PageChat`). */
+export const AskAbout = command("ask-about", {
+  title: "Ask About This File",
+  access: "read",
+  input: { uri: s.string({ description: "The file: resource://<project>/<path>" }) },
+  output: Surface,
+  errors: {
+    "not-a-file": s.object({}, { description: "Name a file" }),
   },
 });
 /** Shows what a tool of a session answered, in the session's view: as its command's results are drawn

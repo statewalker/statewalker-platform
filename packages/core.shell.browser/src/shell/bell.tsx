@@ -12,8 +12,8 @@ import {
   DropdownMenuTrigger,
   Icon,
 } from "@statewalker/core.ui.view-shadcn";
-import { Fragment, useContext, useState, useSyncExternalStore } from "react";
-import type { Notices } from "./notices.js";
+import { Fragment, useContext, useMemo, useState, useSyncExternalStore } from "react";
+import { linesOf, type Notices } from "./notices.js";
 import { PageTexts, useT } from "./workbench.js";
 
 const LEVEL: Record<string, { icon: string; tone: string }> = {
@@ -36,7 +36,9 @@ export function ago(at: number, now: number, locale: string): string {
 export function Bell({ notices, className }: { notices: Notices; className?: string }) {
   const t = useT();
   const { locale } = useContext(PageTexts);
-  const list = useSyncExternalStore(notices.subscribe, notices.getSnapshot);
+  const all = useSyncExternalStore(notices.subscribe, notices.getSnapshot);
+  // what was said again is one line, new when its last time is
+  const list = useMemo(() => linesOf(all), [all]);
   // those that were new as the list opened stay marked while it is open
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const unread = list.filter((n) => !n.read);
@@ -107,6 +109,9 @@ export function Bell({ notices, className }: { notices: Notices; className?: str
                     </span>
                     <span className="block text-xs text-muted-foreground">
                       {ago(n.at, Date.now(), locale)}
+                      {n.times > 1
+                        ? ` · ${t("notices.times", "{count} times", { count: String(n.times) })}`
+                        : ""}
                     </span>
                   </span>
                 </DropdownMenuItem>

@@ -4,7 +4,7 @@
 //
 // Source: statewalker-platform apps/files fragments/system.files/client/commands.ts (copy-to, move-to,
 // clashes, free names, a folder never into itself, open tabs following) and packages/files.core
-// (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
+// (the composite's cross-mount copy). The names a folder has already are asked about once for all.
 
 import type { CommandScope, Ctx, Resource, ResourceAccess } from "@statewalker/core.sdk";
 import {
@@ -12,6 +12,7 @@ import {
   childUri,
   nameOf,
   parentUri,
+  shownPath,
   uriPath,
   Workspace,
   within,
@@ -237,8 +238,22 @@ async function* walk(files: FilesApi, path: string) {
   for await (const e of files.list(path, { recursive: true })) yield e;
 }
 
-/** Copies an entry to another FilesApi (or the same one, where its own `copy` is used). */
+/** Whether an error's message is for whoever asked: a refusal; any other is for the log. */
+const said = (e: unknown): e is Error => e instanceof Refusal || e instanceof AuthError;
+
+/** Copies an entry to another FilesApi (or the same one, where its own `copy` is used). What a
+ * storage fails with is for the log: the caller learns what was not copied. */
 async function copyEntry(from: Located, to: Located, kind: "file" | "directory") {
+  try {
+    await copyFiles(from, to, kind);
+  } catch (e) {
+    if (said(e)) throw e;
+    console.error(`${from.uri} was not copied to ${to.uri}:`, e);
+    throw new Refusal("cannot-copy", { from: from.uri, to: to.uri }, "Cannot copy {from} to {to}");
+  }
+}
+
+async function copyFiles(from: Located, to: Located, kind: "file" | "directory") {
   if (from.files === to.files) {
     if (!(await from.files.copy(from.path, to.path)))
       throw new Refusal(
@@ -267,10 +282,159 @@ async function copyEntry(from: Located, to: Located, kind: "file" | "directory")
   }
 }
 
+/** What went into a folder, and what did not though the rest did. */
+export interface Transferred {
+  done: string[];
+  failed?: { uri: string; reason: string }[];
+}
+
+/** An entry on its way: where from, and the name it has in the folder. */
+interface Entry {
+  from: Located;
+  kind: "file" | "directory";
+  name: string;
+  /** The folder has one of that name. */
+  taken: boolean;
+}
+
+const LISTED = 5;
+/** The first names of a list that may be long. */
+export const listed = (names: string[]) =>
+  `${names.slice(0, LISTED).join(", ")}${names.length > LISTED ? ", …" : ""}`;
+
+/** What to do with the names a folder has already, asked once for all of them. */
+async function askClash(
+  at: Ctx,
+  folder: Located,
+  taken: Entry[],
+): Promise<OnClash | "cancel" | undefined> {
+  const t = at.t;
+  const [first] = taken;
+  if (!first) return undefined;
+  const names = listed(taken.map((e) => e.name));
+  // a storage mounted there is never emptied to make room
+  const mounted = taken.some((e) => isRoot(locate(at, childUri(folder.uri, e.name))));
+  const { choice } = await ask(at, {
+    title:
+      taken.length === 1
+        ? await t("clash.title", '"{name}" exists', { name: first.name })
+        : await t("upload.clash.title", "{count} of them exist already", { count: taken.length }),
+    message: await t(
+      "upload.clash.message",
+      "{folder} already has: {names}. Replace, keep both, or skip?",
+      { folder: shownPath(folder.uri), names },
+    ),
+    choices: [
+      ...(mounted
+        ? []
+        : [
+            {
+              id: "replace",
+              label: await t("clash.replace", "Replace"),
+              variant: "destructive" as const,
+            },
+          ]),
+      { id: "keep", label: await t("clash.keep", "Keep Both"), variant: "primary" },
+      { id: "skip", label: await t("clash.skip", "Skip") },
+    ],
+  });
+  return choice as OnClash | "cancel";
+}
+
+/** Copies an entry where one is already, which goes only once the copy is complete: it is made
+ * beside it first. Where the caller may write no other name there, it takes its place at once. */
+async function replaceWithCopy(at: Ctx, { from, kind }: Entry, target: Located) {
+  const { workspace } = at;
+  const beside = locate(
+    at,
+    childUri(parentUri(target.uri), `.${target.name}.${crypto.randomUUID().slice(0, 8)}.part`),
+  );
+  const mode = at.caller
+    ? workspace.require(Access).of({ caller: at.caller })(beside.uri)
+    : "write";
+  if (mode !== "write" && mode !== "admin") {
+    await target.files.remove(target.path);
+    return copyEntry(from, target, kind);
+  }
+  await assertRemovable(target);
+  try {
+    await copyEntry(from, beside, kind);
+    await target.files.remove(target.path);
+    if (!(await beside.files.move(beside.path, target.path)))
+      throw new Refusal(
+        "cannot-copy",
+        { from: from.uri, to: target.uri },
+        "Cannot copy {from} to {to}",
+      );
+  } catch (e) {
+    // the copy that did not come through; where the old one went, it is the only one: it stays
+    if (await target.files.exists(target.path)) await beside.files.remove(beside.path);
+    throw e;
+  }
+}
+
+/** Puts one entry in `folder`, moved when `moves` is there to tell of it; its URI there, none when
+ * it is left out. */
+async function put(
+  at: Ctx,
+  folder: Located,
+  entry: Entry,
+  moves: ReturnType<typeof movesOf> | undefined,
+  choice?: OnClash | "cancel",
+): Promise<string | undefined> {
+  const { workspace } = at;
+  const { from, kind } = entry;
+  const sameProject = from.resource.mount === folder.resource.mount;
+  let target = locate(at, childUri(folder.uri, entry.name));
+  // looked at again: two of them may have one name
+  const taken = entry.taken || (await target.files.exists(target.path));
+  if (taken && (choice === "skip" || choice === "cancel")) return undefined;
+  const replace = taken && choice === "replace";
+  if (taken && !replace)
+    target = locate(at, childUri(folder.uri, await freeName(at, folder.uri, entry.name)));
+  if (replace && isRoot(target))
+    throw new Refusal("move-root", { uri: target.uri }, "{uri} is a project's root");
+  if (moves && sameProject) {
+    if (replace) {
+      // both asked before the one there goes
+      await assertRemovable(from);
+      await target.files.remove(target.path);
+    }
+    if (!(await from.files.move(from.path, target.path)))
+      throw new Refusal(
+        "cannot-move",
+        { from: from.uri, to: target.uri },
+        "Cannot move {from} to {to}",
+      );
+  } else {
+    if (replace) await replaceWithCopy(at, entry, target);
+    else {
+      try {
+        await copyEntry(from, target, kind);
+      } catch (e) {
+        // half a file is none
+        if (kind === "file") await target.files.remove(target.path).catch(() => {});
+        throw e;
+      }
+    }
+    if (moves) await from.files.remove(from.path);
+  }
+  if (replace) await closeEditors(workspace, target.uri);
+  if (moves) {
+    moves.moved({ from: from.uri, to: target.uri });
+    await followEditors(workspace, from.uri, target.uri);
+  }
+  from.resource.changed();
+  target.resource.changed();
+  return target.uri;
+}
+
 /**
- * Copies or moves each entry of `from` into the folder `to`. Returns the URIs written. A name
- * taken in `to` is `onClash`'s, or asked; a copy into its own folder takes a free name; a move
- * into its own folder does nothing; a folder never goes into itself.
+ * Copies or moves each entry of `sources` into the folder `to`. Returns the URIs written, and what
+ * could not be: one that fails leaves the others to go on, and the user is told; when nothing went,
+ * its failure is thrown. Names taken in `to` are `onClash`'s, or asked about once for all; a copy
+ * into its own folder takes a free name; a move into its own folder does nothing; a folder never
+ * goes into itself.
  */
 export async function transfer(
   at: Ctx,
@@ -278,16 +442,25 @@ export async function transfer(
   to: string,
   move: boolean,
   onClash?: OnClash,
-): Promise<string[]> {
-  const { workspace } = at;
-  const t = at.t;
+): Promise<Transferred> {
   const folder = locate(at, to);
   if ((await kindOf(folder)) !== "directory")
     throw new Refusal("not-a-folder", { uri: to }, "{uri} is not a folder");
-  const done: string[] = [];
   const moves = movesOf(at);
-  try {
-    for (const uri of sources) {
+  const done: string[] = [];
+  const errors: { uri: string; error: unknown }[] = [];
+  /** Runs one entry's step; its failure is kept. */
+  const each = async <T>(uri: string, step: () => Promise<T>) => {
+    try {
+      return await step();
+    } catch (error) {
+      errors.push({ uri, error });
+      return undefined;
+    }
+  };
+  const entries: Entry[] = [];
+  for (const uri of sources)
+    await each(uri, async () => {
       const from = locate(at, uri);
       if (isRoot(from))
         throw new Refusal("move-root", { uri: from.uri }, "{uri} is a project's root");
@@ -300,69 +473,52 @@ export async function transfer(
       if (move && !sameProject) await assertRemovable(from);
       let name = from.name;
       if (parentUri(from.uri) === folder.uri) {
-        if (move) continue;
+        if (move) return;
         name = await freeName(at, folder.uri, name);
       }
-      let target = locate(at, childUri(folder.uri, name));
-      if (await target.files.exists(target.path)) {
-        const choice =
-          onClash ??
-          ((
-            await ask(at, {
-              title: await t("clash.title", '"{name}" exists', { name }),
-              message: await t(
-                "clash.message",
-                '{folder} already has "{name}". Replace it, keep both, or skip {uri}?',
-                { folder: folder.uri, name, uri: from.uri },
-              ),
-              choices: [
-                // a storage mounted there is never emptied to make room
-                ...(isRoot(target)
-                  ? []
-                  : [
-                      {
-                        id: "replace",
-                        label: await t("clash.replace", "Replace"),
-                        variant: "destructive" as const,
-                      },
-                    ]),
-                { id: "keep", label: await t("clash.keep", "Keep Both"), variant: "primary" },
-                { id: "skip", label: await t("clash.skip", "Skip") },
-              ],
-            })
-          ).choice as OnClash | "cancel");
-        if (choice === "skip" || choice === "cancel") continue;
-        if (choice === "keep")
-          target = locate(at, childUri(folder.uri, await freeName(at, folder.uri, name)));
-        else {
-          if (isRoot(target))
-            throw new Refusal("move-root", { uri: target.uri }, "{uri} is a project's root");
-          await target.files.remove(target.path);
-          await closeEditors(workspace, target.uri);
-        }
-      }
-      if (move && sameProject) {
-        if (!(await from.files.move(from.path, target.path)))
-          throw new Refusal(
-            "cannot-move",
-            { from: from.uri, to: target.uri },
-            "Cannot move {from} to {to}",
-          );
-      } else {
-        await copyEntry(from, target, kind);
-        if (move) await from.files.remove(from.path);
-      }
-      if (move) {
-        moves.moved({ from: from.uri, to: target.uri });
-        await followEditors(workspace, from.uri, target.uri);
-      }
-      from.resource.changed();
-      target.resource.changed();
-      done.push(target.uri);
+      const target = locate(at, childUri(folder.uri, name));
+      entries.push({ from, kind, name, taken: await target.files.exists(target.path) });
+    });
+  const choice =
+    onClash ??
+    (await askClash(
+      at,
+      folder,
+      entries.filter((e) => e.taken),
+    ));
+  try {
+    for (const entry of entries) {
+      const uri = await each(entry.from.uri, () =>
+        put(at, folder, entry, move ? moves : undefined, choice),
+      );
+      if (uri) done.push(uri);
     }
   } finally {
     // those moved before one that failed did move
     await moves.settled();
   }
-  return done;
+  if (!errors.length) return { done };
+  if (!done.length) throw errors[0]?.error;
+  const names = listed(errors.map(({ uri }) => nameOf(uri)));
+  at.get(Workbench).notify(
+    "warning",
+    move
+      ? await at.t("moved.some", "{done} of {count} moved. Not moved: {names}", {
+          done: done.length,
+          count: done.length + errors.length,
+          names,
+        })
+      : await at.t("copied.some", "{done} of {count} copied. Not copied: {names}", {
+          done: done.length,
+          count: done.length + errors.length,
+          names,
+        }),
+  );
+  return {
+    done,
+    failed: errors.map(({ uri, error }) => {
+      if (!said(error)) console.error(`${uri} did not go to ${folder.uri}:`, error);
+      return { uri, reason: said(error) ? error.message : "Something went wrong" };
+    }),
+  };
 }

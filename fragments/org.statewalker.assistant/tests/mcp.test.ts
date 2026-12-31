@@ -227,7 +227,7 @@ test("on the wire: a write under Ask asks its approval first, and runs only once
   const first = await rpc("tools/call", { name: ADD, arguments: args });
   expect(first.resultType).toBe("input_required");
   const [key, request] = Object.entries(first.inputRequests)[0] as [string, Json];
-  expect(request.params.message).toContain(`Allow ${AddNote.id}?`);
+  expect(request.params.message).toContain('Allow "Add"?');
   expect(request.params.requestedSchema).toEqual({ type: "object", properties: {} });
   expect(await app.run(ListNotes)).toEqual({ items: [] }); // nothing ran
   const declined = await rpc("tools/call", {
@@ -345,7 +345,7 @@ test("the official client: ask-user and an approval complete through its elicita
   expect(answered.structuredContent).toEqual({ answers: { first: "Ada", last: "Lovelace" } });
   const added = await c.callTool({ name: ADD, arguments: { text: "milk" } });
   expect(added.structuredContent).toEqual({ items: ["milk"] });
-  expect(asked).toEqual(["Who: Your names?", expect.stringContaining(`Allow ${AddNote.id}?`)]);
+  expect(asked).toEqual(["Who: Your names?", expect.stringContaining('Allow "Add"?')]);
   await c.close();
 
   const { c: refusing } = await client(() => ({ action: "decline" }));

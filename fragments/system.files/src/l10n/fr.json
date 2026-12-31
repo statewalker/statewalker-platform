@@ -54,7 +54,6 @@
   "error.not-a-folder": "{uri} n'est pas un dossier",
   "error.into-itself": "Impossible de placer {name} dans lui-même",
   "clash.title": "« {name} » existe",
-  "clash.message": "{folder} contient déjà « {name} ». Le remplacer, garder les deux, ou ignorer {uri} ?",
   "clash.replace": "Remplacer",
   "clash.keep": "Garder les deux",
   "upload.clash.title": "{count} d’entre eux existent déjà",
@@ -129,5 +128,17 @@
   "storages.server.title": "Dossier du serveur",
   "storages.server.help": "Un dossier de l'ordinateur qui fait tourner cet espace de travail.",
   "storages.server.root.label": "Dossier sur le serveur",
-  "storages.server.root.placeholder": "/srv/fichiers"
+  "storages.server.root.placeholder": "/srv/fichiers",
+  "name.unusable": "Un nom ne peut pas être vide, « . » ou « .. », ni contenir « / ».",
+  "name.taken": "« {name} » existe déjà ici. Choisissez un autre nom.",
+  "delete.filesMany": "plus de {count} fichiers",
+  "delete.file": "1 fichier",
+  "delete.files": "{count} fichiers",
+  "delete.more": "et {count} de plus",
+  "moved.some": "{done} sur {count} déplacés. Non déplacés : {names}",
+  "copied.some": "{done} sur {count} copiés. Non copiés : {names}",
+  "noViewer.kind": "Rien ici ne peut afficher les fichiers {kind}",
+  "noViewer.file": "Rien ici ne peut afficher ce fichier",
+  "noViewer.hint": "Ce n’est pas du texte. Téléchargez-le pour l’ouvrir avec un programme de votre ordinateur.",
+  "noViewer.download": "Télécharger"
 }

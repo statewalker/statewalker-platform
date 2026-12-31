@@ -2561,9 +2561,15 @@ importers:
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../org.statewalker.markdown
+      '@statewalker/fragment.notes':
+        specifier: workspace:^
+        version: link:../org.statewalker.notes
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
+      '@statewalker/system.explorer':
+        specifier: workspace:^
+        version: link:../system.explorer
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files

@@ -246,5 +246,6 @@
   "page.tools.rename": "Symbol umbenennen…",
   "page.tools.format": "Dokument formatieren",
   "page.tools.breakpoint": "Haltepunkt umschalten",
-  "page.tools.position": "Zeile {line}, Spalte {column}"
+  "page.tools.position": "Zeile {line}, Spalte {column}",
+  "page.notices.times": "{count}-mal"
 }

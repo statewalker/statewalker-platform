@@ -29,11 +29,13 @@ import workbench from "@statewalker/system.workbench";
 import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
+  AskAbout,
   DeleteSession,
   FindFiles,
   FindSessions,
   LastChat,
   ListSessions,
+  NameFiles,
   NewSession,
   OpenSession,
   PageChat,
@@ -446,6 +448,25 @@ test("a message can name the files the member's agent may read, by their names",
     { path: "resource://notes/Clients/secret", mode: "hidden", agent: true },
   ]);
   expect(await names("dupont")).toEqual(["/notes/Clients/Dupont offer.md"]);
+  // files dragged into a message: named as the agent's tools take them, but the hidden and the gone
+  expect(
+    await run(NameFiles, {
+      uris: [
+        "resource://notes/Clients",
+        "resource://notes/Clients/Dupont%20offer.md",
+        "resource://notes/Clients/secret/Dupont%20margin.md",
+        "resource://notes/gone.md",
+        "nothing",
+      ],
+    }),
+  ).toEqual({
+    files: [{ path: "/notes/Clients", folder: true }, { path: "/notes/Clients/Dupont offer.md" }],
+  });
+  // asked about from the explorer: the conversation its page shows, titled by the file
+  const { surfaceId } = await run(AskAbout, { uri: "resource://notes/Clients/Dupont%20offer.md" });
+  const inPage = await run(PageChat, { about: "resource://notes/Clients/Dupont%20offer.md" });
+  expect(inPage.surfaceId).toBe(surfaceId);
+  await expect(run(AskAbout, { uri: "resource://notes" })).rejects.toThrow("Name a file");
   // where no files are, none
   const bare = await chatRuntime();
   expect(await bare.run(FindFiles, { query: "" })).toEqual({ files: [] });
