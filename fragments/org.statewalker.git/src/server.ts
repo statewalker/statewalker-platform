@@ -74,6 +74,9 @@ const methods = {
         const options = { transports: transportsOf(lent.mesh, ask) };
         return await make(files, input, { project, options });
       }
+      const give = async (part: Uint8Array) => {
+        for (let at = 0; at < part.length; at += PART) await ask("part", part.slice(at, at + PART));
+      };
       const onCheckpoints = own<Parameters<typeof checkpoints.takeCheckpoint>[0]>(
         checkpoints,
         operation,
@@ -85,13 +88,11 @@ const methods = {
             project,
             root,
             storage: await storages(STORAGE),
+            give,
           },
           input,
         );
       }
-      const give = async (part: Uint8Array) => {
-        for (let at = 0; at < part.length; at += PART) await ask("part", part.slice(at, at + PART));
-      };
       const serve = own<Served>(serving, operation);
       if (serve) {
         const open = () => openRepository(listedOnce(files), project);

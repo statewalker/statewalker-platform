@@ -4,7 +4,7 @@
 import { fileURLToPath } from "node:url";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { declaredContributions } from "@statewalker/core.sdk";
-import { Builder } from "@statewalker/fragment.build/api";
+import { Builder, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { Nature } from "@statewalker/system.files/api";
 import { rolldown } from "rolldown";
 import { expect, test } from "vitest";
@@ -21,8 +21,8 @@ test("the fragment is org.statewalker.build-modules, its api's ID", () => {
 test("it contributes its builder and its nature, keeping its state in its instance", () => {
   const ids = (declaredContributions(runtimeHalf) ?? []).map((c) => (c as { id?: string }).id);
   // its own adapter first: its instance, as the runtime (ADR fragment-declaration-api)
-  expect(ids).toEqual([State.id, Builder.id, Nature.id]);
-  expect(Object.keys(fragment.server ?? {})).toEqual(["rpc", "transform"]);
+  expect(ids).toEqual([State.id, Builder.id, Nature.id, ProjectTemplate.id]);
+  expect(Object.keys(fragment.server ?? {})).toEqual(["rpc", "transform", "style"]);
 });
 
 // the amended declaration API (statewalker/statewalker-root#1022): what it builds and what it
@@ -34,7 +34,7 @@ test("its builder's and its nature's facts are data, read with nothing created",
       (c as { facts?: unknown }).facts,
     ]),
   );
-  expect(facts[Builder.id]).toEqual({ id: ID, title: "Client modules", version: "2" });
+  expect(facts[Builder.id]).toEqual({ id: ID, title: "Client modules", version: "3" });
   expect(facts[Nature.id]).toEqual({
     id: ID,
     title: "Web page",
@@ -62,5 +62,7 @@ test("the runtime half carries no compiler", async () => {
       : [],
   );
   expect(modules.length).toBeGreaterThan(3);
-  expect(modules.filter((id) => /webrun-modules|sucrase|acorn/.test(id))).toEqual([]);
+  expect(
+    modules.filter((id) => /webrun-modules|webrun-tailwind|tailwindcss|sucrase|acorn/.test(id)),
+  ).toEqual([]);
 });

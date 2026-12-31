@@ -1,8 +1,8 @@
 // The page's engine: DuckDB in a worker, over the bytes it is given. It hears `stop` between two parts
 // of a query, as the server part does; a query that hears nothing is ended with its worker (client/).
 
-import { PAGE_BYTES } from "../api.js";
 import { Database, type Format, type Params, SqlError, type TableFile } from "./database.js";
+import { PAGE_BYTES } from "./kinds.js";
 import { fetchDuckDb } from "./parts.js";
 
 export type Asked =

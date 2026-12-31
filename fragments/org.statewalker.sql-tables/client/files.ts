@@ -1,7 +1,8 @@
 // The files of a question in the page: read as its member through the page's content route, and open
 // as tables in the page's own engine. They are read again only when one of them changed.
 
-import { type MadeInfo, NOT_MADE, PAGE_BYTES } from "../src/api.js";
+import { type MadeInfo, NOT_MADE } from "../src/api.js";
+import { PAGE_BYTES } from "../src/engine/kinds.js";
 import type { Source } from "../src/sources.js";
 import { EngineProblem, type GivenFile, type Opened, PageEngine } from "./engine.js";
 import { readFile, readMade, statFile } from "./page.js";

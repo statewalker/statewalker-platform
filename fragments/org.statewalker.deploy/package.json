@@ -83,6 +83,7 @@
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/devkit.app.node": "workspace:^",
     "@statewalker/fragment.build-bundle": "workspace:^",
+    "@statewalker/fragment.build-modules": "workspace:^",
     "@statewalker/fragment.build-notebooks": "workspace:^",
     "@statewalker/webrun-files-sqlite": "catalog:",
     "@tailwindcss/cli": "catalog:",

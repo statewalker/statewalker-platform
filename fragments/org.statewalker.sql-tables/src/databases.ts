@@ -51,13 +51,16 @@ async function withFiles(ctx: Ctx, tables: Entries, uris: readonly string[]): Pr
     const source = await sourceOf(ctx, { uri, name: nameIn(uri) });
     // (a script runs for the names of its tabs alone)
     const at = /\.xls[xm]$/i.test(source.name) ? fileAt : fileThere;
-    const { name, content } = await at(ctx, source, mayRead(ctx));
+    const { name, read } = await at(ctx, source, mayRead(ctx));
     const file = pathOf(uri);
     if (!/\.xls[xm]$/i.test(name)) {
       add(name.replace(/\.\w+$/, ""), { file });
       continue;
     }
-    const bytes = (await content?.bytes()) ?? new Uint8Array();
+    // (a script's data, not its code)
+    const chunks: BlobPart[] = [];
+    if (read) for await (const chunk of read()) chunks.push(chunk as Uint8Array<ArrayBuffer>);
+    const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
     if (bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new Refused("old-excel", { file: name });
     let tabs: Awaited<ReturnType<typeof sheetsOf>>;
     try {

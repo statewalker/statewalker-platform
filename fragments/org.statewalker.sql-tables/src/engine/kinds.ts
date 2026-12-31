@@ -2,6 +2,9 @@
 
 export type Kind = "csv" | "parquet" | "xlsx" | "json" | "arrow";
 
+/** The most bytes of files the page reads. */
+export const PAGE_BYTES = 1_000_000_000;
+
 /** How the name of a database of files ends, and of a query kept in a file. */
 export const DATABASE = ".database.json";
 export const isDatabase = (name: string) => name.toLowerCase().endsWith(DATABASE);

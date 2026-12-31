@@ -11,6 +11,7 @@ import {
   MAX_SAVED,
   type MadeInfo,
   NOT_MADE,
+  type SiteFile,
   SqlEngine,
   type TableInfo,
 } from "./api.js";
@@ -24,33 +25,13 @@ const PART = 8 * 1024 * 1024;
 export const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
-/** A file's content, all at once or as it comes. */
-interface Content {
-  bytes(): Promise<Uint8Array | undefined>;
-  chunks(): AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
-}
-/** A file of a question, and what tells its content from another's. */
-export interface HeldFile {
-  uri: string;
-  name: string;
-  size: number;
-  date: number;
-  content?: Content;
-  tables?: Source["tables"];
-  /** Why it can't be read. */
-  problem?: string;
-  /** Of a script's data. */
-  made?: MadeInfo;
-}
+/** A file of a question: its content, or why it has none; `made`: a script's data. */
+export type Asked = SiteFile & { problem?: string | undefined; made?: MadeInfo };
 
 /** A data file that `may` be read; for a script, its file. One that can't be read is refused, unless it
  * is a database's: its tables say so then. */
-export async function fileThere(
-  ctx: Ctx,
-  { uri, name, tables }: Source,
-  may: May,
-): Promise<HeldFile> {
-  const given = { uri, name, size: 0, date: 0, ...(tables && { tables }) };
+export async function fileThere(ctx: Ctx, { uri, name, tables }: Source, may: May): Promise<Asked> {
+  const given: Asked = { uri, name, size: 0, date: 0, ...(tables && { tables }) };
   const kind = kindOf(name);
   if (!kind || kind === "xls") {
     if (tables) return { ...given, problem: kind ? "old-excel" : "not-a-table" };
@@ -63,26 +44,23 @@ export async function fileThere(
     if (!tables) throw e; // a project that is gone
   }
   const stats = await content?.files.stats(content.path);
-  if (content && stats?.kind === "file") {
-    const { files, path } = content;
-    const its = content;
+  if (content && stats?.kind === "file")
     return {
       ...given,
-      content: { bytes: () => its.bytes(), chunks: () => files.read(path) },
+      read: () => content.files.read(content.path),
       size: stats.size ?? 0,
       date: stats.lastModified ?? 0,
     };
-  }
   if (tables) return { ...given, problem: "not-found" };
   throw new Refused("not-found", { file: name });
 }
 
 /** The same with its data: a script's are made now where they are old and a person asks. `among`:
  * beside other files, which are asked all the same when the script made none. */
-export async function fileAt(ctx: Ctx, source: Source, may: May, among = false): Promise<HeldFile> {
+export async function fileAt(ctx: Ctx, source: Source, may: May, among = false): Promise<Asked> {
   if (!source.made) return fileThere(ctx, source, may);
   const { uri, name, tables } = source;
-  const given = { uri, name, size: 0, date: 0, ...(tables && { tables }) };
+  const given: Asked = { uri, name, size: 0, date: 0, ...(tables && { tables }) };
   const its = may(uri) ? await ctx.get(MadeData).read(ctx, uri) : undefined;
   if (!its) {
     if (tables) return { ...given, problem: "not-found" };
@@ -93,12 +71,19 @@ export async function fileAt(ctx: Ctx, source: Source, may: May, among = false):
     throw new Refused("not-made", { file: nameIn(uri), reason: its.refused });
   }
   const { bytes, ...made } = its;
-  const content = { bytes: async () => bytes, chunks: () => [bytes] };
-  return { ...given, content, size: bytes.length, date: made.at, made };
+  return {
+    ...given,
+    read: async function* () {
+      yield bytes;
+    },
+    size: bytes.length,
+    date: made.at,
+    made,
+  };
 }
 
 /** `answer` with how old the data of scripts are that it is of. */
-function dated<T extends object>(answer: T, files: readonly HeldFile[]): T {
+function dated<T extends object>(answer: T, files: readonly Asked[]): T {
   const made = files.flatMap(({ uri, made }) => (made ? [{ file: uri, ...made }] : []));
   if (!made.length) return answer;
   if (!("tables" in answer)) return { ...answer, made };
@@ -136,23 +121,35 @@ export async function questionOf(ctx: Ctx, uris: readonly string[], sql: string 
 
 type Engine = import("./api.js").SqlEngineApi;
 
+type Ask<T> = (engine: Engine, key: string, owner: string) => Promise<T | EngineProblem | "gone">;
+
 /** What `ask` answers of the engine over the files that `uris` ask, once it has them. */
 export async function onEngine<T extends object>(
   ctx: Ctx,
   uris: readonly string[] | Sources,
   ranges: Record<string, string> | undefined,
   seconds: number,
-  ask: (engine: Engine, key: string, owner: string) => Promise<T | EngineProblem | "gone">,
+  ask: Ask<T>,
 ): Promise<T> {
   const may = mayRead(ctx);
   const { sources } = "sources" in uris ? uris : await sourcesOf(ctx, uris, may);
   const files = await Promise.all(
     sources.map((source) => fileAt(ctx, source, may, sources.length > 1)),
   );
+  return askOver(ctx.get(SqlEngine) as Engine, whose(ctx), files, ranges, seconds, ask);
+}
+
+/** What `ask` answers of the engine over `files`, once it has them, for `owner`. */
+export async function askOver<T extends object>(
+  engine: Engine,
+  owner: string,
+  files: readonly Asked[],
+  ranges: Record<string, string> | undefined,
+  seconds: number,
+  ask: Ask<T>,
+): Promise<T> {
   if (files.reduce((sum, f) => sum + f.size, 0) > MAX_BYTES)
     throw new Refused("too-large", { megabytes: MAX_BYTES / 1e6 });
-  const owner = whose(ctx);
-  const engine = ctx.get(SqlEngine) as Engine;
   const key = JSON.stringify([
     owner,
     files.map(({ uri, size, date, problem, tables }) => [uri, size, date, problem, tables]),
@@ -199,10 +196,10 @@ async function bring(
   engine: Engine,
   key: string,
   load: number,
-  files: readonly HeldFile[],
+  files: readonly Asked[],
 ): Promise<void> {
-  for (const [i, { content, size }] of files.entries()) {
-    if (!content) continue;
+  for (const [i, { read, size }] of files.entries()) {
+    if (!read) continue;
     let at = 0;
     let part = new Uint8Array(Math.min(PART, size));
     let filled = 0;
@@ -213,7 +210,7 @@ async function bring(
       part = new Uint8Array(Math.min(PART, Math.max(size - at, 0)));
       filled = 0;
     };
-    for await (const chunk of content.chunks()) {
+    for await (const chunk of read()) {
       for (let from = 0; from < chunk.length; ) {
         // more than it had when it was looked at: what came first is taken
         if (at + filled >= size) break;

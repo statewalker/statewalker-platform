@@ -360,6 +360,9 @@ catalogs:
     '@statewalker/webrun-modules':
       specifier: ^0.5.2
       version: 0.5.2
+    '@statewalker/webrun-tailwind':
+      specifier: ^0.5.2
+      version: 0.5.2
     '@statewalker/webrun-views':
       specifier: ^0.4.0
       version: 0.4.0
@@ -2552,7 +2555,13 @@ importers:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-modules':
+        specifier: 'catalog:'
+        version: 0.5.2
+      '@statewalker/webrun-tailwind':
         specifier: 'catalog:'
         version: 0.5.2
     devDependencies:
@@ -2572,9 +2581,6 @@ importers:
         specifier: catalog:platform
         version: 0.3.1
       '@statewalker/webrun-files-composite':
-        specifier: 'catalog:'
-        version: 0.12.1
-      '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
       '@statewalker/webrun-files-node':
@@ -2619,6 +2625,9 @@ importers:
       '@statewalker/fragment.build':
         specifier: workspace:^
         version: link:../org.statewalker.build
+      '@statewalker/fragment.sql-tables':
+        specifier: workspace:^
+        version: link:../org.statewalker.sql-tables
       '@statewalker/notebook-build':
         specifier: 'catalog:'
         version: 0.6.0(@statewalker/webrun-builder@0.5.1)(@statewalker/webrun-files@0.12.1)(@statewalker/webrun-modules@0.5.2)(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
@@ -3154,6 +3163,9 @@ importers:
       '@statewalker/fragment.build-bundle':
         specifier: workspace:^
         version: link:../org.statewalker.build-bundle
+      '@statewalker/fragment.build-modules':
+        specifier: workspace:^
+        version: link:../org.statewalker.build-modules
       '@statewalker/fragment.build-notebooks':
         specifier: workspace:^
         version: link:../org.statewalker.build-notebooks
@@ -11209,6 +11221,9 @@ packages:
 
   '@statewalker/webrun-streams@0.7.0':
     resolution: {integrity: sha512-+EDRDhE5i41m1ZQmuY0jZDUxyaL7XxYOuTW8/B+tlKEZnf8p6r4VuobGS6m/Qidr+ElonXrDlAPRe21DoH9LBA==}
+
+  '@statewalker/webrun-tailwind@0.5.2':
+    resolution: {integrity: sha512-pddVk+Qv+vKaYTm1KzUFOuDTg5hb157t8DaHLcH0HdwMHShBqIBqIvAxSpLImUeic4AI4OA+Fx3Rf0tOq88vuA==}
 
   '@statewalker/webrun-views-react@0.6.0':
     resolution: {integrity: sha512-qmx2oQmhx2e+f4RHp92rVR09r4zdmcezy4iVQlcKxxRcYXyMBzHzi4S4Pqh7MQD8v5mH30q757BIsRmKIVb59w==}
@@ -19371,6 +19386,12 @@ snapshots:
   '@statewalker/webrun-streams@0.6.2': {}
 
   '@statewalker/webrun-streams@0.7.0': {}
+
+  '@statewalker/webrun-tailwind@0.5.2':
+    dependencies:
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-modules': 0.5.2
+      tailwindcss: 4.3.5
 
   '@statewalker/webrun-views-react@0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:

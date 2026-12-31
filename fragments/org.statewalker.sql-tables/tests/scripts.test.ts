@@ -5,11 +5,12 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ListRuns, RunScript, SetGrant } from "@statewalker/fragment.scripts/api";
-import { FileActionsFor, Move, ReadFile } from "@statewalker/system.files/api";
+import { FileActionsFor, Move, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { beforeAll, expect, test, vi } from "vitest";
 import { ListDatabases, ListTables, MakeDatabase, OpenSql, QuerySql } from "../src/api.js";
 import { madeName } from "../src/engine/kinds.js";
 import { CITIES, startWithScripts, uri, withEngine } from "./app.js";
+import book from "./data/book.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 beforeAll(withEngine);
@@ -99,6 +100,18 @@ inWorkerd("in a database it stands beside files, and follows its script", async 
   await expect(app.run(ListTables, { files: [uri("lab/lib/a.ts")] })).rejects.toMatchObject({
     code: "not-a-table",
   });
+});
+
+inWorkerd("the workbook that a script makes has a table for each tab", async () => {
+  const { app, write, make } = await lab();
+  await app.run(WriteFile, { uri: uri("lab/in/book.xlsx"), base64: book });
+  await write("data/copy.xlsx.ts", `export default (_, { files }) => files.read("in/book.xlsx");`);
+  await make();
+  const copy = uri("lab/data/copy.xlsx.ts");
+  const { tables } = await app.run(MakeDatabase, { files: [copy], name: "copies" });
+  const made = await app.run(ListTables, { files: [uri("lab/in/book.xlsx")] });
+  expect(tables.length).toBeGreaterThan(1);
+  expect(tables).toEqual(made.tables.map((t: { name: string }) => t.name));
 });
 
 inWorkerd("a script without data stops no question of the files beside it", async () => {

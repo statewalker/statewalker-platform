@@ -35,14 +35,21 @@ import { SKILL } from "./guide.js";
 import { sqlHelp } from "./help.js";
 import { Refused, refusing } from "./refused.js";
 import { queryResult } from "./result.js";
+import { sites } from "./sites.js";
 import { databaseEditor, fileActions, openSql, sqlView } from "./view.js";
 
 export default defineFragment({
   id: ID,
   title: "SQL",
   requires: [L10n, Views],
+  // DuckDB as the files of a built site (scripts/site.ts)
+  bindings: { shipped: true },
   contributes: [
-    adapter(SqlEngine, forward("open", "put", "forget", "tables", "query", "save", "stop")),
+    adapter(
+      SqlEngine,
+      forward("open", "put", "forget", "tables", "query", "save", "stop", "shipped"),
+    ),
+    sites,
     command(QuerySql, (ctx, { files, sql, params, ranges, rows = 100, seconds = SECONDS }) =>
       refusing(QuerySql, async () => {
         const asked = await questionOf(ctx, files, sql);

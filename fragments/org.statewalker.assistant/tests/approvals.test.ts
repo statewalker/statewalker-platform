@@ -4,7 +4,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { command, commandToken, defineFragment, withServer } from "@statewalker/core.sdk";
+import { command, commandToken, defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
@@ -18,7 +18,7 @@ import {
   WORKBENCH_VIEW,
 } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { ASK_FIRST } from "../src/api.js";
+import { AgentRunHooks, ASK_FIRST } from "../src/api.js";
 import texts from "../src/l10n/index.js";
 import { toolName, turnHost } from "../src/session.js";
 import { RUN } from "../src/tools.js";
@@ -39,11 +39,36 @@ const Repeat = commandToken(`${ID}/repeat`, {
 });
 /** One call of a turn, as the harness takes it: the gate, then the approval it waits on. */
 const Call = commandToken(`${ID}/call`, { title: "Call", ...anything });
+/** A turn that the harness goes on with after an approval: it asks for the hooks again. */
+const Turn = commandToken(`${ID}/turn`, { title: "Turn", ...anything });
+const ran: string[] = [];
+let refuses = 0;
 const list = defineFragment({
   id: ID,
   contributes: [
     command(Add, async () => ({})),
     command(Repeat, async () => ({})),
+    provide(AgentRunHooks, {
+      level: "workspace",
+      create: () => ({
+        async before({ text }) {
+          if (refuses-- > 0) throw new Error("no checkpoint");
+          ran.push(text);
+          return async () => ({
+            mark: `m${ran.length}`,
+            count: 1,
+            files: ["resource://notes/a.md"],
+          });
+        },
+      }),
+    }),
+    command(Turn, async (ctx, { text }: Json) => {
+      const host = turnHost(ctx, text);
+      const refused: string[] = [];
+      for (let i = 0; i < 3; i++)
+        await host.beforeTools?.().catch((e: Error) => void refused.push(e.message));
+      return { refused, events: await host.ended([{ role: "agent", text: "Done", at: 1 }]) };
+    }),
     command(Call, async (ctx, given) => {
       const { tool, args, thread, kind = "host", said = "It changes a file." } = given as Json;
       const host = turnHost(ctx, "", thread);
@@ -147,4 +172,16 @@ test("outside a conversation that is known, a call is allowed once at a time", a
   const asked = run(Call, { tool: toolName(Add.id), args: {} });
   expect(choices(await answer("allow"))).toEqual(["allow", "deny"]);
   await asked;
+});
+
+test("what a turn changed is counted from its start, though approvals went on with it", async () => {
+  const { run } = await setUp();
+  const { events } = await run(Turn, { text: "write" });
+  expect(ran).toEqual(["write"]);
+  const changes = { by: ID, mark: "m1", count: 1, files: ["resource://notes/a.md"] };
+  expect(events).toEqual([{ role: "agent", text: "Done", at: 1, changes }]);
+  // one that could not be made ready is tried again for the next call
+  refuses = 1;
+  expect((await run(Turn, { text: "again" })).refused).toEqual(["no checkpoint"]);
+  expect(ran).toEqual(["write", "again"]);
 });

@@ -27,6 +27,8 @@ export interface CodeCell {
   echo?: boolean;
   /** Its result is not shown. */
   hidden?: boolean;
+  /** Its answer is kept when the site is built. */
+  save?: boolean;
   /** The variable that a SQL cell gives, and the database it asks. */
   output?: string;
   database?: string;
@@ -76,6 +78,7 @@ export function cellOf(info: string, source: string, line?: number): CodeCell | 
     ...(said.run === "false" && { still: true }),
     ...(asked("echo") && { echo: true }),
     ...(asked("hidden") && { hidden: true }),
+    ...(name === "sql" && asked("save") && { save: true }),
     ...(said.output && { output: said.output }),
     ...(said.database && { database: said.database }),
   };

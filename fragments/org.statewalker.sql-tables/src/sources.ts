@@ -97,7 +97,8 @@ export function mayRead(ctx: Ctx, user?: string): May {
   };
 }
 
-const grouped = (tables: Entries): Source[] => {
+/** The files of a database's tables, each with those that are of it. */
+export const grouped = (tables: Entries): Source[] => {
   const files = new Map<string, Source>();
   for (const [name, { file, tab, cells }] of Object.entries(tables)) {
     const uri = uriOf(file);
@@ -145,7 +146,7 @@ export function mayBeAsked(uri: string, other: string, database: boolean): boole
 }
 
 /** The database that a query in the folder of `uri` asks: the first one there, by name, else the
- * folder's data files, JSON's aside, which are most often something else. */
+ * folder's data files (`isDataFile`). */
 async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
   const { files, path } = ctx.workspace.resource(uri).require(FileContent);
   const names: string[] = [];

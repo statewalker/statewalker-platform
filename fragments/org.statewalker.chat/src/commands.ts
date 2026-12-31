@@ -24,6 +24,7 @@ import {
   StopTurn,
   stepsOf,
   Transcripts,
+  UndoRun,
 } from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
@@ -57,6 +58,7 @@ import {
   StopSession,
   sessionsView,
   sessionView,
+  UndoTurn,
 } from "./api.js";
 import { ANSWERS, filesNamed, pageName, pageOfAnswer, titleOf } from "./keep.js";
 import { entriesOf, matching, type NamedFile } from "./mentions.js";
@@ -154,6 +156,7 @@ type OnOne =
   | typeof StopSession
   | typeof SessionHistory
   | typeof KeepAnswer
+  | typeof UndoTurn
   | typeof RenameSession
   | typeof RestOn
   | typeof DeleteSession
@@ -385,6 +388,22 @@ export const commands = () => [
       const there = await ctx.runtime.run(ReadFile, { uri }).catch(() => undefined);
       if (there?.text === page.text) return { uri };
     }
+  }),
+  command(UndoTurn, async (ctx, { id, mark, over, leave }) => {
+    await theirs(ctx, UndoTurn, id);
+    const chats = ctx.get(Chats);
+    const user = whose(ctx);
+    const events = await chats.events(user, id);
+    const changes = events.find((e) => e.changes?.mark === mark)?.changes;
+    if (!changes) return fail(UndoTurn, "no-changes", {});
+    const { since, undone } = await ctx.runtime.run(UndoRun, {
+      by: changes.by,
+      mark,
+      ...(over ? { over } : {}),
+      ...(leave ? { leave } : {}),
+    });
+    if (undone) await chats.turned(user, id, mark, undone);
+    return since ? { since } : {};
   }),
   command(RenameSession, async (ctx, { id, title }) => {
     await theirs(ctx, RenameSession, id);

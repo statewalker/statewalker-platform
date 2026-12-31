@@ -4,10 +4,11 @@
 
 import { useModel, useViewState } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
-import { OpenSql, PAGE_BYTES } from "@statewalker/fragment.sql-tables/api";
+import { OpenSql } from "@statewalker/fragment.sql-tables/api";
 import {
   EngineProblem,
   OpenFiles,
+  PAGE_BYTES,
   type PageEngine,
   readFile,
   run as runCommand,

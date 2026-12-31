@@ -125,3 +125,101 @@ test("an edit transforms that file alone; a syntax error is its problem; a remov
   await until(async () => (await exists(app, `${SITE}/build/src/h.js`)) === false);
   expect(await exists(app, `${SITE}/build/src/h.js.map`)).toBe(false);
 });
+
+const SHEET = `@import "tailwindcss";
+@import "./colors.css";
+@theme inline { --color-brand: var(--brand); }
+`;
+
+test("a stylesheet that starts from Tailwind has the rules of the classes in use, and follows them", async () => {
+  const app = await project();
+  const write = (path: string, text: string) => app.write(app.alice, `${SITE}/${path}`, text);
+  await write("src/styles.css", SHEET);
+  await write("src/colors.css", ":root { --brand: teal }\n");
+  await write(
+    "src/main.tsx",
+    'export const App = () => <b className={`flex \u0024{1 ? "hover:bg-brand/50" : "w-[37px]"}`} />;\n',
+  );
+  await write(
+    "index.html",
+    '<!doctype html><body class="min-h-dvh"><script type="module" src="./src/main.js"></script>\n',
+  );
+  const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "web" });
+  expect(builds[0]?.state).toBe("ok");
+  const css = () => text(app, `${SITE}/build/src/styles.css`);
+  const first = await css();
+  for (const rule of [".flex", ".hover\\:bg-brand\\/50", ".w-\\[37px\\]", ".min-h-dvh"])
+    expect(first).toContain(rule);
+  expect(first).toContain("--brand: teal");
+  // its reset, and no class that nobody uses
+  expect(first).toContain("box-sizing: border-box");
+  expect(first).not.toContain(".grid {");
+
+  // a class that holds signs of the language, or starts with a digit
+  await write(
+    "src/list.tsx",
+    `export const List = () => <ul className="2xl:p-7 data-[state=open]:m-3 grid-cols-[1fr,2fr] [&>li]:p-5 has-[>svg]:p-6" />;\n`,
+  );
+  await until(async () => (await css()).includes("grid-template-columns"));
+  for (const rule of ["xl\\:p-7", "\\[state\\=open\\]\\:m-3", "li\\]\\:p-5", "svg\\]\\:p-6"])
+    expect(await css()).toContain(rule);
+
+  await write("src/h.ts", 'export const h = "grid";\n');
+  await until(async () => (await css()).includes(".grid {"));
+  // an edit that brings no class leaves it as it is
+  const at = await mtime(app, `${SITE}/build/src/styles.css`);
+  await write("src/h.ts", 'export const h = "grid"; // same\n');
+  await until(async () => (await text(app, `${SITE}/build/src/h.js`)).includes("same"));
+  await until(async () => (await status(app))?.state === "ok");
+  expect(await mtime(app, `${SITE}/build/src/styles.css`)).toBe(at);
+  // and follows what it imports
+  await write("src/colors.css", ":root { --brand: tomato }\n");
+  await until(async () => (await css()).includes("--brand: tomato"));
+
+  await write("src/styles.css", '@import "tailwindcss";\nb { @apply no-such-class; }\n');
+  await until(async () => (await status(app))?.state === "failed");
+  const { problems } = await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {});
+  expect(problems).toEqual([
+    expect.objectContaining({
+      builder: ID,
+      path: "src/styles.css",
+      message: expect.stringContaining("no-such-class"),
+    }),
+  ]);
+  // as it was, until it can be made again; a plain one is copied
+  expect(await css()).toContain(".grid {");
+  await write("src/styles.css", "b { color: red }\n");
+  await until(async () => (await css()) === "b { color: red }\n");
+});
+
+test("packages come in the versions of package.json; only what the page is made of is built", async () => {
+  const app = await project({
+    name: "web",
+    builders: [{ id: ID, include: ["index.html", "src/"] }],
+  });
+  const write = (path: string, text: string) => app.write(app.alice, `${SITE}/${path}`, text);
+  await write("server/api.ts", 'export default () => "not for the page";\n');
+  await write(
+    "package.json",
+    JSON.stringify({ dependencies: { react: "^19.0.0", "@a/b": "1.2.3", local: "workspace:*" } }),
+  );
+  await write(
+    "src/main.tsx",
+    'import "react/dom";\nimport "react-dom";\nimport "@a/b/c";\nimport "local";\nimport "npm:react@18";\nexport const a = <b />;\n',
+  );
+  await app.ok(app.alice, Build, { project: "web" });
+  const main = () => text(app, `${SITE}/build/src/main.js`);
+  const urls = [...(await main()).matchAll(/https:\/\/esm\.sh\/([^"]+)/g)].map((m) => m[1]);
+  expect(urls.sort()).toEqual([
+    "@a/b@1.2.3/c",
+    "local",
+    "react-dom",
+    "react@18",
+    "react@^19.0.0/dom",
+    "react@^19.0.0/jsx-dev-runtime",
+  ]);
+  for (const path of ["server/api.js", "style.css", "package.json"])
+    expect(await exists(app, `${SITE}/build/${path}`), path).toBe(false);
+  await write("package.json", JSON.stringify({ dependencies: { react: "^20.0.0" } }));
+  await until(async () => (await main()).includes("react@^20.0.0/dom"));
+});
