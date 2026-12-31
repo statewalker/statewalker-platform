@@ -49,6 +49,8 @@ import deployRuntime from "@statewalker/fragment.deploy";
 import deployTexts from "@statewalker/fragment.deploy/l10n";
 import deployPackage from "@statewalker/fragment.deploy/package.json" with { type: "json" };
 import { server as deployServer } from "@statewalker/fragment.deploy/server";
+import developer from "@statewalker/fragment.developer";
+import developerTexts from "@statewalker/fragment.developer/l10n";
 import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
@@ -217,6 +219,7 @@ export const catalog = newCatalog(
     assistant,
     mcpServers,
     chat,
+    developer,
     git,
     compare,
     search,
@@ -248,6 +251,7 @@ export const catalog = newCatalog(
     deployTexts,
     chatTexts,
     mcpServersTexts,
+    developerTexts,
     fileSyncTexts,
     gitTexts,
     compareTexts,

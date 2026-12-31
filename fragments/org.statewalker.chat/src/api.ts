@@ -73,6 +73,10 @@ const TooMany = s.object(
 
 // a record of schemas is a strict object: `{ id: Id }` takes `id` and nothing else
 
+/** The part of a session's view state (`ViewState`) that holds what is typed and not sent. */
+export const DRAFT = "text";
+/** The longest text a session is opened with, in characters. */
+export const MAX_DRAFT = 20_000;
 /** A new session (untitled: its first message names it), opened in its view. */
 export const NewSession = command("new", {
   title: "New Chat",
@@ -81,6 +85,12 @@ export const NewSession = command("new", {
     collection: s.optional(
       s.string({
         description: "The collection it rests on (its file's URI); none: every document",
+      }),
+    ),
+    draft: s.optional(
+      s.string({
+        maxLength: MAX_DRAFT,
+        description: "A message written for its user, who sends it, changes it or not",
       }),
     ),
   },

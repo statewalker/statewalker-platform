@@ -20,6 +20,7 @@ import { ID as BUILD_TESTS, ShowTests } from "@statewalker/fragment.build-tests/
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as DEPLOY } from "@statewalker/fragment.deploy/api";
+import { ID as DEVELOPER } from "@statewalker/fragment.developer/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
@@ -78,6 +79,8 @@ export const codeStudioApp: Application = {
     CHAT,
     // tools of outside MCP servers, for the agents (statewalker/statewalker-root#1191)
     MCP_SERVERS,
+    // how the assistant works on a project (statewalker/statewalker-root#1171)
+    DEVELOPER,
     // history, with checkpoints before agent runs (statewalker/statewalker-root#858)
     GIT,
     COMPARE,

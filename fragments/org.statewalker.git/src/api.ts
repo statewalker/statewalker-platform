@@ -1,13 +1,14 @@
 // The git fragment's public contract (statewalker/statewalker-root#858, the projects ADR's
 // decision 13): a project's history in its own `.git`, read and written as git's own layout on
 // webrun-vcs, so the git CLI and GitHub keep working with it. Every command names its project;
-// what it reads or writes in `.git` is the caller's to reach there (path rules: agents see no
-// `.git` unless the owner grants it). In the fragment declaration API (ADR
+// what it reads or writes in `.git` is the caller's to reach there (path rules). Agents see no `.git`
+// unless the owner grants it: they are told the history, and commit when their person allows it. In the fragment declaration API (ADR
 // fragment-declaration-api, amended 2026-12-21; statewalker/statewalker-root#1020): every key
 // from `declare(ID)`, each command's title, input, output and errors in core.sdk's schema
 // builders, plain JSON Schema as they are.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 
 export const ID = "org.statewalker.git";
 const { command, adapter, key } = declare(ID);
@@ -222,12 +223,13 @@ export const Diff = command("diff", {
   errors: onRepo,
 });
 /** Records the changes: with `paths`, those paths; with `staged`, what is staged and nothing else;
- * without either, every change (`git add -A`). */
+ * without either, every change (`git add -A`). An agent's call asks its person first (`ASK_FIRST`),
+ * and only a call they allowed reaches a `.git` that no rule opened to agents. */
 export const Commit = command("commit", {
   title: "Git: Commit",
   description: "Records the changes of a project, all or some files, with a message.",
   categories: ["Git"],
-  tags: ["git.commit"],
+  tags: ["git.commit", ASK_FIRST],
   keywords: ["save", "changes", "version control"],
   ...tools,
   input: {

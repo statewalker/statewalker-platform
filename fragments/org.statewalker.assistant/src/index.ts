@@ -27,6 +27,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { MoreSettings, Workbench } from "@statewalker/system.workbench/api";
 import {
   AgentPlugin,
+  AllowedCalls,
   ID,
   Suggested,
   suggested,
@@ -36,7 +37,7 @@ import {
 } from "./api.js";
 import { commands } from "./commands.js";
 import { commandPolicies, DECISIONS, GROUP, LEVELS } from "./policy.js";
-import { gate, type Settings } from "./session.js";
+import { allowedCalls, gate, type Settings } from "./session.js";
 import { TOOLS } from "./tools.js";
 
 const policy = (level: keyof typeof LEVELS) =>
@@ -109,5 +110,7 @@ export default defineFragment({
     provide(MoreSettings, { level: "workspace", create: commandPolicies }),
     // every MCP tool call passes the user's policy (approvals asked in band, as input requests)
     provide(AgentGate, { level: "workspace", create: () => ({ pass: gate }) }),
+    // the calls it let through, for the commands that run for an agent only then
+    provide(AllowedCalls, { level: "workspace", create: allowedCalls }),
   ],
 });

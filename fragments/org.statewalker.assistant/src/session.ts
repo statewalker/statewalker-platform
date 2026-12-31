@@ -31,6 +31,7 @@ import {
   type AgentPluginApi,
   type AgentRunHook,
   AgentRunHooks,
+  type AllowedCallsApi,
   ASK_FIRST,
   AskUser,
   argsOf,
@@ -185,6 +186,31 @@ function waitingOf({ workspace }: CommandScope): Map<string, string> {
   return known;
 }
 
+/** The calls let through and not run yet (`AllowedCalls`): until when each may run. */
+const allowed = new WeakMap<object, Map<string, number>>();
+const ALLOWED_FOR = 60_000;
+const allowedKey = (user: string, id: string, args: unknown) => JSON.stringify([user, id, args]);
+
+/** Lets a call of an `ASK_FIRST` command run, right after the policy passed it. */
+function allow(scope: CommandScope, id: string, args: unknown) {
+  if (!scope.workspace.registry.command(id)?.tags?.includes(ASK_FIRST)) return;
+  const now = Date.now();
+  const calls = allowed.get(scope.workspace) ?? new Map<string, number>();
+  allowed.set(scope.workspace, calls);
+  for (const [key, until] of calls) if (until < now) calls.delete(key);
+  calls.set(allowedKey(turnsUser(scope) ?? "", id, args), now + ALLOWED_FOR);
+}
+
+export const allowedCalls = (workspace: object): AllowedCallsApi => ({
+  take(command, args, user) {
+    const calls = allowed.get(workspace);
+    const key = allowedKey(user, command, args);
+    const until = calls?.get(key);
+    calls?.delete(key);
+    return until !== undefined && until >= Date.now();
+  },
+});
+
 /** The question as a dialog shows it. */
 const shown = (question: string) => {
   const at = question.indexOf(CHANGES);
@@ -233,6 +259,7 @@ export async function gate(
   if (decision === "block") throw new Error(`${command.id} is blocked by your policy.`);
   if (decision === "ask" && !(await approve(scope, command.id, args)))
     throw new Error(`You denied ${command.id}.`);
+  allow(scope, command.id, args);
 }
 
 /** Every `AgentRunHooks` of the runtime's fragments, in order, before a run's first tool call. */
@@ -308,10 +335,10 @@ const FILE_READS = new Set(["read", "ls", "list", "glob", "grep", "find", "stat"
 
 /** What members allowed for the rest of a conversation, by member, conversation and command (or file
  * tool): in memory alone, so that it is asked again once the runtime slept. */
-const allowed = new WeakMap<object, Set<string>>();
+const inConversation = new WeakMap<object, Set<string>>();
 function allowedOf({ workspace }: CommandScope): Set<string> {
-  const known = allowed.get(workspace) ?? new Set<string>();
-  allowed.set(workspace, known);
+  const known = inConversation.get(workspace) ?? new Set<string>();
+  inConversation.set(workspace, known);
   return known;
 }
 
@@ -404,6 +431,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
         if (shown !== (await question(acting(), c.id, args)))
           return { output: changedSince(c.id), isError: true };
       }
+      allow(scope, c.id, args);
       const result = await acting().runtime.run(
         commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
         args,

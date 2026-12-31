@@ -1,6 +1,7 @@
 {
   "builds.build": "Compiler",
   "builds.clean": "Nettoyer",
+  "builds.fix": "Corriger avec l’assistant",
   "builds.rebuild": "Tout recompiler",
   "builds.title": "Compilations",
   "chain.title": "Lire les fichiers de {project}",
