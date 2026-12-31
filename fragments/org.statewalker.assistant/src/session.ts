@@ -463,15 +463,23 @@ export async function instructions(scope: CommandScope): Promise<string> {
  * the commands exposed to agents as its tools, run as the member's agent; the policy as its gate
  * (a command by its level; a file tool only when reads are allowed, and one that may change files
  * not when writes are blocked, the harness asking about changes unless writes are allowed); the run hooks before its
- * first tool call; the agent plugins' instructions; and its approvals asked of the member. */
+ * first tool call; the agent plugins' instructions; and its approvals asked of the member. `answering`:
+ * the turn goes on from an approval answered alone, in a conversation that is not known here. */
 export function turnHost(
   scope: CommandScope,
   text: string,
   thread?: string,
+  { answering = false } = {},
 ): AgentTurnHost & {
   /** The turn's events once it ended, the last with the files it changed. */
   ended(events: SessionEvent[]): Promise<SessionEvent[]>;
 } {
+  /** The policy for a call of this turn. What waits for review is told in its conversation: a turn that
+   * goes on from an approval alone does not say which one it is in, so it asks. */
+  const policy = async (level: string, id?: string): Promise<Decision> => {
+    const decision = await decide(scope, level, id);
+    return answering && decision === "review" ? "ask" : decision;
+  };
   let told: Told[] = [];
   /** What became of the calls the member reviewed since the last turn: read once a turn, and
    * forgotten when it ended with the agent told. */
@@ -530,10 +538,9 @@ export function turnHost(
     const invalid = wrong(c, args);
     if (invalid) return { output: invalid, isError: true };
     try {
-      if ((await decide(scope, c.access ?? "write", c.id)) === "review")
-        return await review(c, args);
+      if ((await policy(c.access ?? "write", c.id)) === "review") return await review(c, args);
       // a call that waited on the user runs only as it was shown
-      if (previewOf(scope, c.id) && (await decide(scope, c.access ?? "write", c.id)) === "ask") {
+      if (previewOf(scope, c.id) && (await policy(c.access ?? "write", c.id)) === "ask") {
         const asked = waitingOf(scope);
         const shown = asked.get(callKey(c.id, args));
         asked.delete(callKey(c.id, args));
@@ -570,7 +577,7 @@ export function turnHost(
       return shellCommands({
         commands: scripted(),
         async refused({ id, access }) {
-          const decision = await decide(scope, access ?? "write", id);
+          const decision = await policy(access ?? "write", id);
           if (decision === "block") return `${id} is blocked by your policy.`;
           if (decision === "review")
             return `${id} waits for the user's review before it runs, and a line of the shell cannot go on without it: call it as a tool.`;
@@ -610,7 +617,7 @@ export function turnHost(
         const args = inner ? inner.args : call.args;
         const invalid = inner && wrong(c, args);
         if (invalid) return { decision: "deny", reason: invalid };
-        const decision = await decide(scope, c.access ?? "write", c.id);
+        const decision = await policy(c.access ?? "write", c.id);
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
         // `run` keeps it for review
@@ -637,7 +644,7 @@ export function turnHost(
         // allows them (Ask refuses them); a change the policy does not block waits on the
         // harness's own approvals (unless writes are allowed: the mode). The shell and any other
         // tool may read and write: both decide.
-        const reads = await decide(scope, "read");
+        const reads = await policy("read");
         if (reads !== "allow")
           return {
             decision: "deny",
@@ -646,7 +653,7 @@ export function turnHost(
                 ? "Reading files is blocked by your policy."
                 : "Your policy asks before reading files, and an agent cannot read files unasked.",
           };
-        if (!FILE_READS.has(call.tool) && (await decide(scope, "write")) === "block")
+        if (!FILE_READS.has(call.tool) && (await policy("write")) === "block")
           return { decision: "deny", reason: "Changing files is blocked by your policy." };
       }
       return undefined;
@@ -671,8 +678,8 @@ export function turnHost(
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
       const shell = shellInstructions(scripted());
-      decided ??= outcomes(scope, turnsUser(scope) ?? "", thread);
-      const all = [finding, shell, ...(await plugins()), (await decided).text].filter((x) => !!x);
+      if (!answering) decided ??= outcomes(scope, turnsUser(scope) ?? "", thread);
+      const all = [finding, shell, ...(await plugins()), (await decided)?.text].filter((x) => !!x);
       return all.length ? all.join("\n\n") : undefined;
     },
     async approve(approval) {

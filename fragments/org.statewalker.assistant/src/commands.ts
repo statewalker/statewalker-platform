@@ -121,7 +121,7 @@ export const commands = () => [
   command(AnswerApproval, async (ctx, { id, allow, stream }) => {
     const agents = await ready(ctx, AnswerApproval);
     const user = whose(ctx);
-    const { ended, ...host } = turnHost(ctx, "");
+    const { ended, ...host } = turnHost(ctx, "", undefined, { answering: true });
     const events = await ended(
       withCommands(ctx)(
         await agents

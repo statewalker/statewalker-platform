@@ -76,9 +76,11 @@ async function setUp(policy: string | undefined = "review") {
         level: "workspace",
         create: () => ({ command: Edit.id, changes: async () => shown }),
       }),
-      command(Turn, async (ctx, { calls = [], thread, within, fails }: Json) => {
+      command(Turn, async (ctx, { calls = [], thread, within, fails, answering }: Json) => {
         const caller = within && ctx.caller ? withinFiles(ctx.caller, within) : ctx.caller;
-        const host = turnHost({ ...ctx, caller, runtime: ctx.runtime } as never, "", thread);
+        const host = turnHost({ ...ctx, caller, runtime: ctx.runtime } as never, "", thread, {
+          answering,
+        });
         const told = await host.instructions?.();
         const got = [];
         for (const [{ id }, args] of calls) {
@@ -195,6 +197,27 @@ test("the agent's next turn in that conversation is told what became of its call
   const after = (await run(Turn, { thread: "a" })).told;
   expect(after).not.toContain("accepted, it ran");
   expect(after).toContain("still waits");
+});
+
+test("what was decided is told first, however many calls wait", async () => {
+  const { run, waiting } = await setUp();
+  await run(Turn, { calls: Array.from({ length: 35 }, (_, i) => add(`n${i}`)), thread: "a" });
+  await run(DecideCalls, { ids: [(await waiting()).at(-1).id], accept: true });
+  const { told } = await run(Turn, { thread: "a" });
+  expect(told).toContain('{"text":"n34"}: accepted, it ran');
+  expect(told).toContain("- and 5 more");
+});
+
+test("a turn that goes on from an approval alone asks: no conversation would show what waits", async () => {
+  const { run, waiting } = await setUp();
+  await run(Turn, { calls: [add("one")] });
+  await run(DecideCalls, { ids: [(await waiting())[0].id], accept: true });
+  const { told, got } = await run(Turn, { calls: [add("two")], answering: true });
+  expect(got).toEqual([{ rule: "ask" }]);
+  expect(told).not.toContain("accepted, it ran");
+  expect(await waiting()).toEqual([]);
+  // the conversation's own next turn is told
+  expect((await run(Turn, {})).told).toContain("accepted, it ran");
 });
 
 test("a call keeps to the files its turn was held to, and its answer is told to no freer reader", async () => {

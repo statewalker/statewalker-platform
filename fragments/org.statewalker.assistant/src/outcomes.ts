@@ -41,7 +41,9 @@ export async function outcomes(
   if (!kept.length) return { decided: [] };
   const { agent = "" } = (scope.caller && scope.runtime.principal({ caller: scope.caller })) || {};
   const within = JSON.stringify(agentOf(agent).within);
-  const told = kept.slice(0, MAX_TOLD);
+  // what was decided first: many that wait never hide it
+  const waits = ({ state }: KeptCall) => state === "waiting";
+  const told = [...kept.filter((c) => !waits(c)), ...kept.filter(waits)].slice(0, MAX_TOLD);
   const more = kept.length - told.length;
   return {
     text: [

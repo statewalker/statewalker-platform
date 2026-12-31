@@ -134,13 +134,20 @@ function grantOf(workspace: string): MemberGrant {
   return grant;
 }
 
+/** What the turn of a harness session is given: its own while it runs here, else that of the
+ * member's latest turn (one that goes on from an approval, a session's own MCP endpoint). */
+const turnOf = (workspace: string, session: unknown): AgentTurnHost | undefined => {
+  const { turn } = grantOf(workspace);
+  return registry().turns.get(sessionKey(workspace, String(session))) ?? turn;
+};
+
 /** A tool as the harness is told of it (its `run` stays in the runtime). */
 type ToolInfo = Omit<EmbeddingHostTool, "execute">;
 
 /** The runtime's half: each call back of the harness's objects, answered from the registry of the
  * runtime's realm (`f.answer`). */
 export async function answers(op: string, args: unknown[]): Promise<unknown> {
-  const [a, b, c] = args;
+  const [a, b, c, d] = args;
   const workspace = String(a);
   switch (op) {
     case "identify": {
@@ -173,7 +180,7 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
       );
     }
     case "tools": {
-      const tools = (await grantOf(workspace).turn?.tools?.()) ?? [];
+      const tools = (await turnOf(workspace, b)?.tools?.()) ?? [];
       return tools.map(
         (t): ToolInfo => ({
           name: t.name,
@@ -184,33 +191,29 @@ export async function answers(op: string, args: unknown[]): Promise<unknown> {
       );
     }
     case "tool": {
-      const tools = (await grantOf(workspace).turn?.tools?.()) ?? [];
-      const tool = tools.find((t) => t.name === String(b));
-      if (!tool) return { output: `${String(b)} is not a tool here`, isError: true };
+      const tools = (await turnOf(workspace, b)?.tools?.()) ?? [];
+      const tool = tools.find((t) => t.name === String(c));
+      if (!tool) return { output: `${String(c)} is not a tool here`, isError: true };
       // the call's signal stays with the harness (statewalker-platform#490)
-      return tool.run((c ?? {}) as Record<string, unknown>, new AbortController().signal);
+      return tool.run((d ?? {}) as Record<string, unknown>, new AbortController().signal);
     }
     // the shell's commands, by name, and one run of one (statewalker/statewalker-root#1190)
     case "commands":
-      return ((await grantOf(workspace).turn?.commands?.()) ?? []).map(({ name }) => name);
+      return ((await turnOf(workspace, b)?.commands?.()) ?? []).map(({ name }) => name);
     case "command": {
-      const commands = (await grantOf(workspace).turn?.commands?.()) ?? [];
-      const command = commands.find(({ name }) => name === String(b));
-      if (!command) return { stderr: `${String(b)}: not a command here\n`, exitCode: 127 };
-      return command.run(c as AgentShellRun);
+      const commands = (await turnOf(workspace, b)?.commands?.()) ?? [];
+      const command = commands.find(({ name }) => name === String(c));
+      if (!command) return { stderr: `${String(c)}: not a command here\n`, exitCode: 127 };
+      return command.run(d as AgentShellRun);
     }
     case "gate":
-      return grantOf(workspace).turn?.gate?.(
-        b as { tool: string; kind: string; args: Record<string, unknown> },
+      return turnOf(workspace, b)?.gate?.(
+        c as { tool: string; kind: string; args: Record<string, unknown> },
       );
     case "beforeTools":
-      return grantOf(workspace).turn?.beforeTools?.();
-    case "instructions": {
-      const { turn } = grantOf(workspace);
-      // the session's own: they may be about it alone (the page a chat is in)
-      const own = registry().turns.get(sessionKey(workspace, String(b))) ?? turn;
-      return own?.instructions?.();
-    }
+      return turnOf(workspace, b)?.beforeTools?.();
+    case "instructions":
+      return turnOf(workspace, b)?.instructions?.();
     default:
       throw new Error(`${ID}: no call back "${op}"`);
   }
@@ -278,11 +281,19 @@ export const remoteHost: EmbeddingHost = {
   },
   async tools(session, env) {
     const runtime = runtimeOfWorkspace(session.workspace);
-    const tools = (await callRuntime(env, runtime, "tools", [session.workspace])) as ToolInfo[];
+    const tools = (await callRuntime(env, runtime, "tools", [
+      session.workspace,
+      session.session,
+    ])) as ToolInfo[];
     return tools.map((t) => ({
       ...t,
       execute: async (args) =>
-        (await callRuntime(env, runtime, "tool", [session.workspace, t.name, args])) as {
+        (await callRuntime(env, runtime, "tool", [
+          session.workspace,
+          session.session,
+          t.name,
+          args,
+        ])) as {
           output: string;
           isError?: boolean;
         },
@@ -291,11 +302,15 @@ export const remoteHost: EmbeddingHost = {
   async gate(call, env) {
     return (await callRuntime(env, runtimeOfWorkspace(call.workspace), "gate", [
       call.workspace,
+      call.session,
       { tool: call.tool, kind: call.kind, args: call.args },
     ])) as HostGateAnswer | undefined;
   },
   async beforeTools(turn, env) {
-    await callRuntime(env, runtimeOfWorkspace(turn.workspace), "beforeTools", [turn.workspace]);
+    await callRuntime(env, runtimeOfWorkspace(turn.workspace), "beforeTools", [
+      turn.workspace,
+      turn.session,
+    ]);
   },
   async instructions(session, env) {
     return (await callRuntime(env, runtimeOfWorkspace(session.workspace), "instructions", [
@@ -305,12 +320,16 @@ export const remoteHost: EmbeddingHost = {
   },
   async commands(session, env) {
     const runtime = runtimeOfWorkspace(session.workspace);
-    const names = (await callRuntime(env, runtime, "commands", [session.workspace])) as string[];
+    const names = (await callRuntime(env, runtime, "commands", [
+      session.workspace,
+      session.session,
+    ])) as string[];
     return names.map((name) => ({
       name,
       run: async ({ args, stdin, cwd }) =>
         (await callRuntime(env, runtime, "command", [
           session.workspace,
+          session.session,
           name,
           { args, cwd, ...(stdin === undefined ? {} : { stdin }) },
         ])) as { stdout?: string; stderr?: string; exitCode?: number },
