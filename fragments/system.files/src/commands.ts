@@ -196,7 +196,8 @@ export const commands = () => [
         asCall(WriteFile, async () => {
           const { uri, text, base64 } = args as ArgsOf<typeof WriteFile>;
           const by = { workspace, caller };
-          if (text === undefined && base64 === undefined) throw new Refusal("no-content", { uri }, "");
+          if (text === undefined && base64 === undefined)
+            throw new Refusal("no-content", { uri }, "");
           if (caller) workspace.require(Access).assert(uri, "write", { caller });
           const { files, path } = located(by, uri);
           const before =

@@ -220,7 +220,9 @@ async function goesElsewhere(ctx: Ctx, uris: string[]): Promise<string> {
   if (!all.length) return "";
   const lines = all.slice(0, MOST_SHOWN).map((uri) => shownPath(uri));
   if (all.length > lines.length)
-    lines.push(await ctx.t("delete.more", "and {count} more", { count: all.length - lines.length }));
+    lines.push(
+      await ctx.t("delete.more", "and {count} more", { count: all.length - lines.length }),
+    );
   const title = await ctx.t(
     "delete.also",
     "The folder is synchronized: the copy there is deleted too:",

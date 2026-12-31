@@ -70,6 +70,7 @@ import type {
 import { askAgain, type Baseline, changeBars } from "./change-bars.js";
 import { changesState, cursorFor, keepState, startState } from "./editor-state.js";
 import { outlineExtension } from "./outline.js";
+import { tabWalk } from "./tab-walk.js";
 
 /** A language the editor knows: its id (picks the CodeMirror mode) and the name the status bar shows. */
 export interface EditorLanguage {
@@ -573,6 +574,7 @@ export function createCodeEditor(
         ...foldKeymap,
         indentWithTab,
       ]),
+      tabWalk,
       syntaxHighlighting(highlight),
       mode.of([]),
       language.id === "markdown" ? EditorView.lineWrapping : [],

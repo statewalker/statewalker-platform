@@ -50,6 +50,7 @@ import { allowed, memberOf, useAllowed, useLevel } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
+import { editText, textStore } from "./text-edit.js";
 import { frontView, keyOwner, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
@@ -259,6 +260,8 @@ export function useContextMenu(
   const narrow = useNarrow();
   const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
   const [offered, setOffered] = useState<{ at: object; items: MenuItem[] }>();
+  /** What had the keys before the menu. */
+  const before = useRef<HTMLElement | null>(null);
   const model = p.client.model(p.surfaceId) as Json;
   const level = useLevel(p.client);
   const menu = allowed((model?.menu ?? []) as MenuItem[], level);
@@ -294,7 +297,14 @@ export function useContextMenu(
           : []
         ).map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
       ]}
-      onClose={() => setOpen(undefined)}
+      onClose={() => {
+        setOpen(undefined);
+        // the keys go back to what had them, unless something took them (a dialog, a view)
+        setTimeout(() => {
+          if (!document.activeElement || document.activeElement === document.body)
+            before.current?.focus({ preventScroll: true });
+        });
+      }}
     />
   ) : null;
   return {
@@ -305,6 +315,7 @@ export function useContextMenu(
       kind: string,
     ) => {
       e.preventDefault();
+      before.current = document.activeElement as HTMLElement | null;
       const at = { x: e.clientX, y: e.clientY, uri, kind };
       setOpen(at);
       more?.(uri, kind).then(
@@ -462,6 +473,23 @@ function toolEntries(
   }));
 }
 
+const TEXT_EDITS = [
+  ["cut", "Cut", "scissors", "Ctrl+X"],
+  ["copy", "Copy", "copy", "Ctrl+C"],
+  ["paste", "Paste", "clipboard-paste", "Ctrl+V"],
+  ["delete", "Delete", "eraser", "Delete"],
+] as const;
+
+/** What the Edit menu does with the selection of the text `at`. */
+const textEntries = (at: HTMLElement, t: ReturnType<typeof useT>): BarEntry[] =>
+  TEXT_EDITS.map(([what, label, icon, hint]) => ({
+    label: t(`tools.${what}`, label),
+    icon,
+    hint,
+    group: "clipboard",
+    onSelect: () => editText(at, what),
+  }));
+
 /** The entries of a menu of the bar, or of one of its submenus. */
 function BarEntries({ items }: { items: BarEntry[] }) {
   const icons = items.some((x) => x.icon || x.checked);
@@ -531,9 +559,23 @@ export function MenuBar({
   const t = useT();
   const narrow = useNarrow();
   const menus = withToolMenus(given, tools, t);
+  const text = useSyncExternalStore(textStore.subscribe, textStore.get);
   const itemsOf = (m: Json): BarEntry[] =>
     arrange(
-      [...toolEntries(m.id, tools, t), ...placed(m.items ?? [], run), ...(page[m.id] ?? [])],
+      [
+        ...toolEntries(m.id, tools, t),
+        // while a text is written, Edit is about its selection: what has a key there acts on the files
+        ...(m.id === "edit" && text
+          ? [
+              ...textEntries(text, t),
+              ...placed(
+                (m.items ?? []).filter((i: MenuItem) => !i.key),
+                run,
+              ),
+            ]
+          : placed(m.items ?? [], run)),
+        ...(page[m.id] ?? []),
+      ],
       narrow ? unfolded(m.groups) : m.groups,
     );
   const className = "h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none";

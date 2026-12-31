@@ -2,7 +2,7 @@
 // whose menus are `menuitem` triggers sharing keyboard navigation, each opening its entries with
 // their icons, key hints, separators and the page's own items.
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { MenuBar, PageItems } from "../../src/shell/workbench.js";
 
@@ -69,4 +69,40 @@ it("titles a menu's groups, and opens a submenu to run its entries", async () =>
   fireEvent.keyDown(sub, { key: "ArrowRight" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Language" }));
   expect(run).toHaveBeenCalledWith(items[1]);
+});
+
+it("while a file's text is written, Edit acts on the text, not on the files selected elsewhere", async () => {
+  const run = vi.fn();
+  const edit = {
+    id: "edit",
+    title: "Edit",
+    items: [
+      { command: "files/delete", title: "Delete", key: "Delete", destructive: true },
+      { command: "x/replace", title: "Replace in Files…" },
+    ],
+  };
+  const command = vi.fn(() => true);
+  Object.assign(document, { execCommand: command });
+  render(
+    <>
+      <MenuBar menus={[edit]} run={run} />
+      <div data-panel="editor:resource://w/a.md" data-panel-id="editor:resource://w/a.md">
+        <textarea aria-label="Text" />
+      </div>
+      <button type="button">Files</button>
+    </>,
+  );
+  const open = () =>
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Edit" }), { key: "Enter" });
+  act(() => screen.getByRole("textbox").focus());
+  open();
+  await screen.findByRole("menuitem", { name: "Replace in Files…" });
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Delete/ }));
+  await waitFor(() => expect(command).toHaveBeenCalledWith("delete"));
+  expect(document.activeElement).toBe(screen.getByRole("textbox"));
+  expect(run).not.toHaveBeenCalled();
+  act(() => screen.getByRole("button", { name: "Files" }).focus());
+  open();
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^Delete/ }));
+  expect(run).toHaveBeenCalledWith(edit.items[0]);
 });

@@ -213,3 +213,27 @@ test("code closes the brackets it opens; a text does not", () => {
   expect(typed("a.ts")).toBe("()");
   expect(typed("a.txt")).toBe("(");
 });
+
+test("walking through the page with Tab changes no text; Tab indents once the person works in it", () => {
+  const parent = document.createElement("div");
+  const before = document.body.appendChild(document.createElement("button"));
+  document.body.append(parent);
+  const editor = createCodeEditor(parent, "one", languageOf("a.ts"), { onChange: () => undefined });
+  const tab = () =>
+    runScopeHandlers(editor.view, new KeyboardEvent("keydown", { key: "Tab" }), "editor");
+  const text = () => editor.view.state.doc.toString();
+  before.focus();
+  before.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  editor.view.focus();
+  editor.view.contentDOM.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true, keyCode: 9 }),
+  );
+  expect(text()).toBe("one");
+  editor.view.dispatch({ selection: { anchor: 1 }, userEvent: "select" });
+  editor.view.contentDOM.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true, keyCode: 9 }),
+  );
+  expect(text()).not.toBe("one");
+  expect(tab()).toBe(true);
+  editor.dispose();
+});

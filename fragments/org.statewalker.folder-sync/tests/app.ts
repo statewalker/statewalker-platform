@@ -16,7 +16,12 @@ import {
 import { declare, s } from "@statewalker/core.sdk/schema";
 import explorer from "@statewalker/system.explorer";
 import filesRuntime from "@statewalker/system.files";
-import { FileDeletes, type FileDeletesApi, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  FileDeletes,
+  type FileDeletesApi,
+  ReadFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";

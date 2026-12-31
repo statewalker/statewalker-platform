@@ -38,7 +38,13 @@ import {
   ScrollArea,
   Textarea,
 } from "@statewalker/core.ui.view-shadcn";
-import { answerOf, argsOf, denied, type SessionStep, stepsOf } from "@statewalker/fragment.assistant/api";
+import {
+  answerOf,
+  argsOf,
+  denied,
+  type SessionStep,
+  stepsOf,
+} from "@statewalker/fragment.assistant/api";
 import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
 import { NewNote } from "@statewalker/fragment.notes/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";

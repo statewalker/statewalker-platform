@@ -282,4 +282,10 @@ const fileDeletes = () =>
     }),
   });
 
-export const fileInfo = () => [fileDeletes(), fileMarks(), fileProgress(), fileStatus(), fileActions()];
+export const fileInfo = () => [
+  fileDeletes(),
+  fileMarks(),
+  fileProgress(),
+  fileStatus(),
+  fileActions(),
+];

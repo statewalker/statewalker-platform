@@ -199,6 +199,23 @@ test("a URI no mount holds is a declared error: its code, its data, its message"
   await expect(run(NewPanel, { uri })).rejects.toMatchObject({ code: "not-found" });
 }, 60_000);
 
+test("Shift+click selects from the anchor, Ctrl+A the files and folders without their storage", async () => {
+  const { run, tab } = await explorerRuntime();
+  for (const name of ["a.md", "b.md", "c.md"])
+    await run(WriteFile, { uri: `resource://notes/range/${name}`, text: "" });
+  const { surfaceId } = await run(ShowExplorer);
+  const at = (name: string) => `resource://notes/range/${name}`;
+  await run(Reveal, { uri: at("a.md") });
+  await tab.until(() => tab.model(surfaceId)?.selection?.[0] === at("a.md"));
+  await tab.act(surfaceId, "move", { to: at("c.md"), extend: true });
+  await tab.until(() => tab.model(surfaceId).selection.length > 1);
+  expect(tab.model(surfaceId).selection).toEqual(["a.md", "b.md", "c.md"].map(at));
+  await tab.act(surfaceId, "select");
+  await tab.until(() => tab.model(surfaceId).selection.length > 3);
+  expect(tab.model(surfaceId).selection).toContain("resource://notes/range");
+  expect(tab.model(surfaceId).selection).not.toContain("resource://notes");
+}, 60_000);
+
 test("two tabs scroll the same explorer independently, each its own window (#909)", async () => {
   const { app, run, tab } = await explorerRuntime();
   for (let i = 0; i < 40; i++)
