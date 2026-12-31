@@ -399,7 +399,7 @@ export async function filesPageChecks(
   await shot("6-settings-search");
   await settings.getByLabel("Search settings").fill("");
   await group("Explorer").click();
-  await settings.getByRole("tab", { name: "User" }).click();
+  await settings.getByRole("tab", { name: "For me" }).click();
   const hidden = settings.locator('[data-setting="system.explorer/show-hidden"]');
   await hidden.getByRole("switch").click();
   await hidden.and(page.locator("[data-modified]")).waitFor();
