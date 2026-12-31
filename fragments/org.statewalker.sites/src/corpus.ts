@@ -191,7 +191,11 @@ export async function countOf(
   const may = mayRead(ws, site, sites);
   const takes = sources.filter((s) => !s.startsWith("!"));
   const files = content.flatMap(({ path }) => (chosen(takes, path) && may(path) ? [path] : []));
-  return sources.map((s) => files.filter((path) => chosen([s.replace(/^!/, "")], path)).length);
+  return sources.map(
+    (s) =>
+      files.filter((path) => (s.startsWith("!") ? !chosen([...takes, s], path) : chosen([s], path)))
+        .length,
+  );
 }
 
 /** The files `sources` name in the site's project, brought up to date first. `site`: who may read

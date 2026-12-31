@@ -66,7 +66,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 - `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`), `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`.
 - `@statewalker/fragment.assistant/api` (`AgentPlugin`), for its plugin, and `@statewalker/system.agents/api` (`Model`), used when the application has it. Neither is needed to search or ask.
 - `@statewalker/fragment.sites/api` (`AddPage`), used when the application has it.
-- `@statewalker/fragment.collections/api` (`GetCollection`, `ListDocuments`), for a question asked of a collection, used when the application has it.
+- `@statewalker/fragment.collections/api` (`ListDocuments`), for a question asked of a collection, used when the application has it.
 - `@statewalker/core.sdk`; for the client half, `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn` and `@statewalker/webrun-views-react`.
 
 ## Use

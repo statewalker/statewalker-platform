@@ -383,18 +383,44 @@ test("asked of a collection, it answers from its documents alone, of any project
   await expect(
     run(Ask, { question: "x", collection: "resource://lab/no.collection.json" }),
   ).rejects.toThrow(/no collection/i);
-  const agent = withinFiles(asAgent(await app.host.login("alice"), "assistant"), ["notes"]);
-  const refused = await app.host.fetch(
-    new Request("http://local/api/runtime/run", {
-      method: "POST",
-      headers: { authorization: `Bearer ${agent}` },
-      body: JSON.stringify({
-        name: app.runtime,
-        args: [Ask.id, { question: "embeddings", collection }],
+  const agent = asAgent(await app.host.login("alice"), "assistant");
+  const as = async (token: string) => {
+    const res = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: app.runtime,
+          args: [Ask.id, { question: said, collection }],
+        }),
       }),
-    }),
+    );
+    return (await res.json()) as Json;
+  };
+  expect((await as(withinFiles(agent, ["notes"]))).error.code).toBe("not-found");
+  // an agent that may read it is answered
+  const { value } = await as(agent);
+  expect(value.citations.map((c: Json) => c.path)).toEqual(["lab/embeddings.md"]);
+});
+
+test("a collection of more names than a token carries is searched among many other files", async () => {
+  const collections = await fragmentPackage(
+    new URL("../../org.statewalker.collections/", import.meta.url),
   );
-  expect(await refused.text()).toMatch(/"code":"not-found"/);
+  const { app, run } = await setup([collections]);
+  for (let i = 0; i < 110; i++)
+    await run(WriteFile, { uri: `resource://notes/more/${i}.md`, text: "embeddings embeddings" });
+  await run(WriteFile, { uri: "resource://notes/guide/b.md", text: "no embeddings here" });
+  const long = Array.from({ length: 60 }, (_, i) => `notes/none/${i}${"x".repeat(400)}`);
+  const { uri: collection } = await run(MakeCollection, {
+    title: "Long",
+    files: ["notes/guide/*.md", "!notes/guide/b.md", ...long],
+  });
+  const { citations } = await run(Ask, { question: "embeddings", collection });
+  expect(citations.map((c: Json) => c.path)).toEqual(["notes/guide/setup.md"]);
+  // the runtime's own work has no rights to narrow
+  const own = await app.call("run", Ask.id, { question: "embeddings", collection });
+  expect((own as Json).citations.map((c: Json) => c.path)).toEqual(["notes/guide/setup.md"]);
 });
 
 test("an application without collections says that there is none", async () => {
