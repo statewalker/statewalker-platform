@@ -90,6 +90,10 @@ want in its `application.ts` and `catalog.ts`, as this application does.
   with two versions kept, a project tested, built and committed, a script run, a folder synchronized
   with another storage both ways, a search that finds the changes, and all of it there after a restart. In the
   browser, then its page: the samples, the chart, the app running beside it, and each document in its viewer.
+- `node scripts/run.ts users cellb` and `workerd` (the CI jobs `three users (cellb)` and
+  `three users (workerd)`): three users at work at the same time, each in an application of their own, with
+  their own files mounted and every name the same. Nothing one of them receives holds another's
+  data, and on the server's disk each fragment has a Durable Object per user.
 
 ## Layer
 
