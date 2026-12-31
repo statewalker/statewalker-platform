@@ -337,6 +337,74 @@ export const ConfigureBuilder = command("configure-builder", {
   },
 });
 
+/** What a new project can start from, one per kind (`provide(ProjectTemplate, { level: "workspace",
+ * facts, create: () => template })`). */
+export interface ProjectTemplateSpec {
+  /** Its fragment's id, or "<fragment id>/<name>". */
+  id: string;
+  /** Its title and a few words on it, in English. The fragment's sidecar has the others, under
+   * `template.<name>.title` and `template.<name>.description` (`template.title` for an id with no
+   * name). */
+  title: string;
+  description: string;
+  /** Its place among the others, the smallest first. */
+  order?: number;
+  /** The natures its project needs: it is offered where all of them are. None: wherever it is
+   * provided. */
+  natures?: string[];
+  /** The file that the person who made the project is shown. */
+  open: string;
+  /** The project's files by their path in it, its `.project/manifest.json` among them. */
+  files(name: string): Record<string, string>;
+}
+export const ProjectTemplate = adapter<ProjectTemplateSpec>("project-template");
+
+/** Makes a project that works, from one of the templates that fragments provide. */
+export const NewProject = command("new-project", {
+  title: "New Project…",
+  description:
+    "Makes a project from a template (a dashboard, a report, a small API…) and builds it. The name and the template are asked for when no name is given. Of an unknown template, the error lists those there are.",
+  categories: ["Build", "Projects"],
+  tags: ["build.run"],
+  keywords: ["create", "template", "sample", "example", "start", "dashboard", "report", "api"],
+  access: "write",
+  ...tools,
+  input: {
+    uri: s.optional(
+      s.string({
+        maxLength: MAX_PROJECT,
+        description:
+          "The folder it is made in (resource://<storage>/<path>); by default the one in view",
+      }),
+    ),
+    name: s.optional(
+      s.string({
+        maxLength: 200,
+        description: "The project's name, and its folder's; asked in a dialog when absent",
+      }),
+    ),
+    template: s.optional(
+      s.string({ maxLength: MAX_BUILDER, description: "The template's id; by default the first" }),
+    ),
+  },
+  output: s.union([
+    s.object({
+      project: s.string({ description: "The project's folder" }),
+      template: s.string({ description: "The template's id" }),
+    }),
+    s.object({ cancelled: s.boolean() }),
+  ]),
+  errors: {
+    "not-a-name": s.object({ name: s.string() }, { description: 'Not a name: "{name}"' }),
+    exists: s.object({ uri: s.string() }, { description: "{uri} exists already" }),
+    "no-storage": s.object({}, { description: "There is no storage to make a project in" }),
+    "no-template": s.object(
+      { template: s.string(), templates: s.string() },
+      { description: 'No template "{template}". There are: {templates}' },
+    ),
+  },
+});
+
 /** The build fragment's own gateway to its server part (ADR fragment-declaration-api): it starts
  * a build's job as the caller it was created for, and keeps, as the runtime, which job runs each
  * build. */

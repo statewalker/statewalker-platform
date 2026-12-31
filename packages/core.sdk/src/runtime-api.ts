@@ -303,7 +303,7 @@ export interface AccessApi {
    * without showing it to more people. Absent where no runtime checks: everything is covered. */
   covers?(from: string, to: string): boolean;
   /** Whether a path rule hides `uri` from some member or agent who may see `folder`, which holds
-   * it: what work of the runtime's shows to whoever sees the folder is not to be read there.
+   * it or gets a copy of it: what work of the runtime's shows to whoever sees the folder is not to be read there.
    * Unlike `covers`, a rule on another part of the folder does not count. Absent where no runtime
    * checks: nothing is hidden. */
   hides?(uri: string, folder: string): boolean;

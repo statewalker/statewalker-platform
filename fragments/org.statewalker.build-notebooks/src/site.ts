@@ -102,10 +102,16 @@ function menuHtml(menu: readonly MenuItem[], here: string): string {
 const count = (menu: readonly MenuItem[]): number =>
   menu.reduce((n, { items }) => n + (items ? count(items) : 1), 0);
 
-/** notebook-kit's themes for a light and a dark page, or the stylesheet the manifest names. */
-const KIT_STYLES = [["index"], ["theme-air", "light"], ["theme-near-midnight", "dark"]] as const;
+/** notebook-kit's styles, its inputs' (the CDN's module of them brings none), and its themes for a
+ * light and a dark page; or the stylesheet the manifest names. */
+const KIT_STYLES = [
+  ["styles/index"],
+  ["runtime/stdlib/inputs"],
+  ["styles/theme-air", "light"],
+  ["styles/theme-near-midnight", "dark"],
+] as const;
 type Styles = Pick<PageUrls, "cdn" | "origin" | "styles">;
-const kitStyle = (cdn: string, name: string) => `${cdn}${NOTEBOOK_KIT}/dist/src/styles/${name}.css`;
+const kitStyle = (cdn: string, name: string) => `${cdn}${NOTEBOOK_KIT}/dist/src/${name}.css`;
 
 /** The addresses of the style sheets that pages link. */
 export const stylesOf = ({ cdn, styles }: Styles): string[] =>
