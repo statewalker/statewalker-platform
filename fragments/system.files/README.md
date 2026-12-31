@@ -138,6 +138,7 @@ The files of every application: reading and writing the storage behind each Moun
   - Not there: quick fixes, documentation fetched for the chosen completion (a server gives it with the list), and a new name in files other than the one edited, unless the fragment gives `rename`.
   - What a server says in Markdown is cleaned: no links, pictures, scripts, or classes of the page.
 - `./breakpoints`: the lines marked in the code files, kept in this browser per runtime (`breakpointsOf`, `setBreakpoints`, `toggleBreakpoint`, `onBreakpoints`), and `./breakpoint-gutter`, the CodeMirror gutter that shows and sets them; the marks follow their lines as the text is edited.
+- Delete takes a file with its folder once, goes on after one that can't be deleted and answers it in `failed`. It refuses a storage's root before it asks. When another fragment says that other files go too (the point `FileDeletes`, on the workspace), the question names them.
 
 ## Requires
 

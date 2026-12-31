@@ -58,6 +58,7 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 - The Sync view, `syncView(user)` (served to that member alone): this device's peer id, the shares (Unshare), a Share form (folder, peer, mode) and the link it made, the joined projects (Sync, Leave), a Join form (link, folder), the outcome and a refusal's reason. Its actions run the commands as the member who acted. Its view type gives its tab a title and an icon (no client half), and it reloads when the shares or the joins change (`SyncChanged`, announced by the server part), whoever changed them.
 - **Errors:** what a caller can act on is a declared error (`code`, `data`, a message translated as `error.<code>`): `no-mesh`, `unknown-project`, `not-found` (Unshare), `joined-already`, `not-empty`, `not-joined`, `not-synced`, `pull-failed` and `push-refused` (its `reason` git's). A refusal of access (an agent, an editor's share, a serve command without its grant) stays a 401, 403 or 404.
 - `./host` (`@statewalker/system.peers/mesh`' host mesh, one per realm): `joinMesh(link)` (a host's entry puts the host on a mesh: its peer id and a fetch reaching another peer's edge), `hostMesh()`, and `peersMeshLink(self, peersFetch)` over `system.peers`' `peersFetch`. `fileSync({ mesh })` makes the fragment over another mesh (several machines in one process); the default export uses the host's.
+- Without a mesh, the view says what it needs and who can give it, and leads to its help page.
 
 ## Requires
 

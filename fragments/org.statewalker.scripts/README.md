@@ -261,6 +261,8 @@ platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`)
 
 **Off on a Node or Bun server.** There a loaded Worker could read the server's files and its environment, its keys among them. Scripts stay off until the server's operator sets `STATEWALKER_SCRIPTS=on` in its environment. Do so only where everyone who may write a project may also read that server. On these hosts an error has its message, without its place in the source.
 
+- **Run Script** builds first when something changed. With a panel in front it takes the script chosen in the Scripts view, and it says why when it can't run one.
+
 ## Requires
 
 - `@statewalker/fragment.git` where the application has it: the commit of a version.

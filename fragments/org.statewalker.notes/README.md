@@ -85,6 +85,7 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 - When a member renames or moves a file or a folder, the links to it are changed in the notes they may write, and the relative links of a moved note still lead where they did. Only the addresses change; the rest of the text stays as it was. A word in the place of an address that is no path and names no file stays as it is. The path of a file the mover may not see is written nowhere; a mover who does not see every file gets whole paths in the `[[names]]` that change, and a `[[name]]` that means a file they do not see stays. The mover alone is told how many notes changed, and how many keep an old link (one they may not write, or a `[[name]]` that can't hold the new one). The rename waits two seconds for this at most: in a large project whose files were not read yet, it goes on after the answer, also when a fragment is installed meanwhile. The setting `update-links` turns it off. Links from one project to another are left as they are.
 - The index is a step (`Step`) of the build fragment's chain: each note's links are kept as written, and follow the changes of the files.
 - Texts: English inline, French in the sidecar `org.statewalker.notes.l10n`.
+- Removing a note in the view shows a notification whose Undo brings it back.
 
 ## Requires
 

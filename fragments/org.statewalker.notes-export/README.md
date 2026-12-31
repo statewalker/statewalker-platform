@@ -46,6 +46,7 @@ Adds an Export button to the Notes view: each export keeps the notes as they wer
 - `show` opens the Exports view (in the View menu): one line per export ("N notes, version V, time"), an Export Now button, and an Export as a job button. That button starts an export job as the member who pressed it and opens their view of the job (system.jobs'). The view's tab is its view type's (title and icon). An export from any caller, the notes view's Export and an export job's last step alike, reloads the view: the server part announces `ExportsChanged`.
 - The adapter `Exports` (`/api`): the exports and the export job, the only gateway to the server part, acting as each call's caller.
 - The server part keeps the exports in the fragment's own instance, and starts an export job through `ctx.jobs`. Removing the fragment keeps them, so a reinstall finds them again. No client half.
+- `open` keeps an export as a Markdown file of the project and opens it: the Exports view has a button for it on each line, and the message after an export too.
 
 ## Requires
 

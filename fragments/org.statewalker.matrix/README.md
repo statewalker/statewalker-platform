@@ -64,6 +64,7 @@ the homeserver are.
 - No server part, no Durable Object class: the settings are all its state (research note
   [matrix-on-the-platform](https://github.com/statewalker/statewalker-root/blob/main/subjects/platform/research/matrix-on-the-platform.md),
   option C).
+- Without a server, the view says what it needs and who can give it, and leads to its help page.
 
 ## Requires
 

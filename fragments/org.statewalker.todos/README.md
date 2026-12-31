@@ -49,6 +49,7 @@ The user's todo list: a Todos view where they add items, finish them and clear t
 - No client half: the Todos view's tab is its view type's (its title, translated as `views.todos`, and the `list` icon). The server part keeps the list and announces each change (`TodosChanged`), which reloads the view; the commands, the view and the agent context reach it only through the `Todos` adapter, a plain forward of its methods (`forward(...)`), acting as the caller.
 - `src/api.ts` builds every key from `ID` written once (`declare(ID)`), its schemas core.sdk's builders (`s.*`); `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
 - Texts: English inline.
+- Removing a todo, and Clear, show a notification whose Undo brings them back. Clear is there only when there is something to clear.
 
 ## Requires
 

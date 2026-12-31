@@ -43,6 +43,7 @@ S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under a
 - Why a storage does not answer is said in plain words with what to change (`src/reasons.ts`: wrong keys, a clock that is off, no such bucket, a key that may not list it, another region, no answer), in the notifications and on the page, where what S3 said stands beneath it. A command's `status.error` stays what S3 said.
 - The storages page's tab takes its title and icon from its view type.
 - `./backend`: importing it registers the `s3` files backend (`@statewalker/webrun-files-s3` over `@aws-sdk/client-s3`); also `describeS3Error` and `installDomParser` (a DOMParser for a Worker, which the AWS SDK's browser XML parser needs).
+- On a host that connects no S3 storage, adding one is refused as `no-s3`, before anything is asked.
 
 ## Requires
 
