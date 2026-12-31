@@ -72,6 +72,17 @@ export function heard(
   return true;
 }
 
+/** The previews whose members keep agents from using the page: one that is closed and opened again
+ * still does, while the runtime is awake. */
+const barred = new WeakMap<Workspace, Set<string>>();
+export const isBarred = (workspace: Workspace, view: string) => !!barred.get(workspace)?.has(view);
+export function bar(workspace: Workspace, view: string, on: boolean) {
+  const all = barred.get(workspace) ?? new Set<string>();
+  barred.set(workspace, all);
+  if (on) all.add(view);
+  else all.delete(view);
+}
+
 /** The user stopped the steps that `view` was asked for. */
 export function stopped(workspace: Workspace, view: string) {
   const all = waitingOf(workspace);
@@ -131,8 +142,9 @@ export const readPage = (
 
 /** Refuses while the user keeps agents from using the page. */
 async function assertAllowed({ workspace }: Ctx, user: string) {
-  const open = await workspace.require(Views).get(previewView(user));
-  if (open?.fields.barred) fail(UsePage, "stopped", {});
+  const view = previewView(user);
+  const open = await workspace.require(Views).get(view);
+  if (open?.fields.barred || isBarred(workspace, view)) fail(UsePage, "stopped", {});
 }
 
 /** Has the user's preview carry out `steps` on the page of a project. */

@@ -6,7 +6,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { asAgent, onlyReading } from "@statewalker/core.sdk/access/tokens";
 import { Build } from "@statewalker/fragment.build/api";
 import { expect, test } from "vitest";
-import { type PageStep, previewView, ReadPage, UsePage } from "../src/api.js";
+import { type PageStep, previewView, ReadPage, ShowPreview, UsePage } from "../src/api.js";
 import { STEP_TEXTS, stepLine } from "../src/steps.js";
 import { RT, start, until } from "./app.js";
 
@@ -164,6 +164,12 @@ test("an agent uses its user's page: one of their pages does it, and the user ca
   await tab.until(() => !model().asked);
   expect(model().barred).toBe(true);
   expect((await use()).error).toContain("The user stopped you");
+  // closing the preview allows nothing: opened again, it says so still
+  await tab.act(view, "close", {});
+  await tab.until(() => !model());
+  expect((await use()).error).toContain("The user stopped you");
+  await app.ok(app.alice, ShowPreview, { project: "web" });
+  await tab.until(() => model()?.barred === true);
   await tab.act(view, "stop", { on: false });
   const third = use();
   await tab.until(() => !!model()?.asked);

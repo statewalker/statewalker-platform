@@ -41,7 +41,7 @@ import {
   previewView,
   sessionName,
 } from "./api.js";
-import { heard, stopped } from "./reading.js";
+import { bar, heard, isBarred, stopped } from "./reading.js";
 import { STEP_TEXTS } from "./steps.js";
 import { TEXTS } from "./texts.js";
 
@@ -396,6 +396,7 @@ export const views = () => {
       async load(object, ctx) {
         const moved = movesOf(ctx.workspace);
         object.data.labels = await labelsOf(ctx);
+        if (isBarred(ctx.workspace, object.id)) object.fields.barred = true;
         object.data.points = !!ctx.workspace.registry.command(PointAt.id);
         // when a build moved on, the panel reads where they stand, as its member; its own reading
         // loads the view too, and moves nothing
@@ -446,6 +447,7 @@ export const views = () => {
         /** Ends the steps of an agent and allows no others (`on`), or allows them again. */
         stop: async ({ object, input, ctx }: ActionContext) => {
           object.fields.barred = input.on === true;
+          bar(ctx.workspace, object.id, object.fields.barred === true);
           if (!object.fields.barred) return;
           const asked = object.data.asked as { steps?: unknown } | null;
           if (asked?.steps) object.data.asked = null;
