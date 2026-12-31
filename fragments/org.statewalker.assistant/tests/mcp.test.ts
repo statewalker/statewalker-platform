@@ -121,13 +121,15 @@ const notebook = defineFragment({
   ],
 });
 
+const ELICITS: Json = { elicitation: { form: {} } };
+
 async function setUp() {
   const app = await testApplication([l10n, workbench, agents, assistant, notebook as never]);
   const token = await app.host.login("test");
   const url = `http://local/runtimes/${app.runtime}/mcp`;
   let id = 0;
   /** One MCP request on the wire, from a client that takes form elicitations. */
-  const rpc = async (method: string, params: Json = {}) => {
+  const rpc = async (method: string, params: Json = {}, capabilities: Json = ELICITS) => {
     const res = await app.host.fetch(
       new Request(url, {
         method: "POST",
@@ -148,7 +150,7 @@ async function setUp() {
             _meta: {
               "io.modelcontextprotocol/protocolVersion": V,
               "io.modelcontextprotocol/clientInfo": { name: "test-agent", version: "1.0.0" },
-              "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } },
+              "io.modelcontextprotocol/clientCapabilities": capabilities,
             },
           },
         }),
@@ -238,6 +240,7 @@ test("on the wire: a write under Ask asks its approval first, and runs only once
   });
   expect(declined).toMatchObject({ resultType: "complete", isError: true });
   expect(declined.content[0].text).toMatch(/denied/i);
+  expect(declined.structuredContent.code).toBe("denied");
   expect(await app.run(ListNotes)).toEqual({ items: [] });
   // the declined round's state is spent: asking again gives a new one
   const second = await rpc("tools/call", { name: ADD, arguments: args });
@@ -268,6 +271,31 @@ test("on the wire: a write under Ask asks its approval first, and runs only once
   expect(blocked).toMatchObject({ resultType: "complete", isError: true });
   expect(blocked.content[0].text).toMatch(/blocked/i);
   expect(await app.run(ListNotes)).toEqual({ items: ["bread"] });
+  app.sleep();
+});
+
+test("on the wire: a write that nobody can approve says so, and is not told as a refusal", async () => {
+  const { app, rpc } = await setUp();
+  const call = () => rpc("tools/call", { name: ADD, arguments: { text: "bread" } }, {});
+  const alone = await call();
+  expect(alone).toMatchObject({ isError: true, structuredContent: { code: "nobody-to-ask" } });
+  expect(alone.content[0].text).toMatch(/nobody could be asked.*Nothing ran.*open the application/);
+  expect(await app.run(ListNotes)).toEqual({ items: [] });
+  // with the policy that blocks, nobody is asked either, and the reason is another
+  await app.run(SetSetting, {
+    key: "org.statewalker.assistant/policy-write",
+    value: "block",
+    scope: "user",
+  });
+  expect((await call()).structuredContent.code).toBe("blocked");
+  app.sleep();
+});
+
+test("on the wire: server/discover tells an outside agent how addresses and approvals work", async () => {
+  const { app, rpc } = await setUp();
+  const { instructions } = await rpc("server/discover");
+  expect(instructions).toContain("resource://<storage>/<path>");
+  expect(instructions).toContain("nobody-to-ask");
   app.sleep();
 });
 

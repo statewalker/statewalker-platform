@@ -39,7 +39,14 @@ import {
   Unstage,
 } from "./api.js";
 import { visibleDiff } from "./diff-text.js";
-import { accessOf, type GitProject, projectOf, serial, tellWritten } from "./project.js";
+import {
+  accessOf,
+  type GitProject,
+  projectNamed,
+  projectOf,
+  serial,
+  tellWritten,
+} from "./project.js";
 import { perform, withRepo } from "./repositories.js";
 import { CONFIRM } from "./texts.js";
 import { compareInCommit, compareWithHead } from "./versions.js";
@@ -167,7 +174,7 @@ export const commands = () => [
     { menu: { menu: "view", group: "development", icon: "git-branch" } },
   ),
   command(Init, async (scope, { project, branch }) => {
-    const at = projectOf(scope, project);
+    const at = projectOf(scope, await projectNamed(scope, project));
     accessOf(scope, at).assertGit("write");
     return serial(scope.workspace, at.root, async () => {
       const made = await perform(at, "init", { branch });
@@ -338,7 +345,7 @@ export const commands = () => [
     ),
   ),
   command(Ignore, async (scope, { project, paths }) => {
-    const at = projectOf(scope, project);
+    const at = projectOf(scope, await projectNamed(scope, project));
     const access = accessOf(scope, at);
     access.assert(IGNORE_FILE, "write");
     for (const path of paths) access.assert(clean(path), "read");

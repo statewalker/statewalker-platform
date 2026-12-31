@@ -1,8 +1,9 @@
 // The todos fragment's public contract, in the fragment declaration API: its id, its commands with
 // their title, input and output (in core.sdk's schema API, plain JSON Schema as they are), its
 // adapter, its typed change and its view. Every key is built by `declare(ID)` from the id written
-// once. Agents list and add; only the user clears.
+// once. Agents list, add and finish; only the user clears.
 
+import type { Failed } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.todos";
@@ -12,16 +13,24 @@ const { command, adapter, change, viewObject } = declare(ID);
 export const MAX_TEXT = 200;
 
 const ItemsSchema = s.object({
-  items: s.array(s.string(), { description: "The todos, oldest first" }),
+  items: s.array(s.string(), { description: "The todos still to do, oldest first" }),
+  done: s.optional(
+    s.array(s.string(), {
+      description: "The finished ones, the last finished first; absent: none",
+    }),
+  ),
 });
 
-/** The todos, oldest first. */
+/** The longest list of finished todos kept: the oldest finished go first. */
+export const MAX_DONE = 50;
+
+/** The todos to do, oldest first, and the finished ones. */
 export type TodoList = Infer<typeof ItemsSchema>;
 
 /** The todos, oldest first. An agent's read. */
 export const ListTodos = command("list", {
   title: "List Todos",
-  description: "Lists the todos.",
+  description: "Lists the todos: those still to do, and the last finished ones.",
   categories: ["Todos"],
   tags: ["todos.inspect"],
   keywords: ["tasks", "to-do", "plan"],
@@ -47,7 +56,28 @@ export const AddTodo = command("add", {
   },
   output: ItemsSchema,
 });
-/** Clears the list: the user's only (the view's button); no exposure, so no agent gets it. */
+/** Finishes a todo, or puts a finished one back among those to do. An agent's write. */
+export const FinishTodo = command("finish", {
+  title: "Finish Todo",
+  description:
+    "Marks a todo as done: it leaves the list of those to do. With done: false, a finished one goes back to that list.",
+  categories: ["Todos"],
+  tags: ["todos.write"],
+  keywords: ["task", "to-do", "done", "complete", "check off", "tick", "reopen"],
+  expose: ["agent", "mcp"],
+  input: {
+    text: s.string({ description: "The todo's text, as the list gives it" }),
+    done: s.optional(s.boolean({ description: "false: not done after all (true when absent)" })),
+  },
+  output: ItemsSchema,
+  errors: {
+    "no-such-todo": s.object(
+      { text: s.string() },
+      { description: 'The list has no todo "{text}"' },
+    ),
+  },
+});
+/** Clears the list, the finished ones too: the user's only (the view's button); no exposure, so no agent gets it. */
 export const ClearTodos = command("clear", {
   title: "Clear Todos",
   input: {},
@@ -67,12 +97,17 @@ export interface TodosApi {
   list(): Promise<string[]>;
   /** Adds `text`, trimmed; the todos then. */
   add(text: string): Promise<string[]>;
-  /** Clears the list; the todos then (none). */
+  /** The finished ones, the last finished first. */
+  finished(): Promise<string[]>;
+  /** Marks `text` as done, or (`done` false) as still to do; the todos to do then. The declared
+   * error when the list it leaves has no such todo. */
+  finish(text: string, done: boolean): Promise<string[] | Failed<"no-such-todo", { text: string }>>;
+  /** Clears both lists; the todos then (none). */
   clear(): Promise<string[]>;
 }
 export const Todos = adapter<TodosApi>("todos");
 
-/** The todos changed: one added, or the list cleared. */
+/** The todos changed: one added or finished, or the list cleared. */
 export const TodosChanged = change<TodoList>("changed");
 
 /** The Todos view's object (one per runtime) and its type. */

@@ -10,5 +10,7 @@ test("reads the list stored in the format before state", async () => {
   expect(await one.call("list")).toEqual(["milk"]);
   expect(await one.call("add", " eggs ")).toEqual(["milk", "eggs"]);
   expect(one.stored()).toEqual({ items: ["milk", "eggs"] });
+  expect(await one.call("finish", "milk", true)).toEqual(["eggs"]);
+  expect(one.stored()).toEqual({ items: ["eggs"], done: ["milk"] });
   expect(await serverInstance(server).call("list")).toEqual([]);
 });

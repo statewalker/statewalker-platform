@@ -88,6 +88,8 @@ const MIME: Record<string, string> = {
   txt: "text/plain",
   text: "text/plain",
   log: "text/plain",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
   ts: "text/typescript",
   tsx: "text/typescript",
   mts: "text/typescript",

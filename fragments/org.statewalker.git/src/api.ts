@@ -107,7 +107,8 @@ export type Checkpoint = Infer<typeof CheckpointSchema>;
 const described = (text: string) => s.string({ description: text });
 const project = s.string({
   minLength: 1,
-  description: "The project: a mount's name (notes) or a project folder's URI",
+  description:
+    "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top",
 });
 const path = s.string({ minLength: 1, description: "A path in the project (src/a.ts)" });
 const paths = s.array(s.string({ minLength: 1 }), {

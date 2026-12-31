@@ -91,6 +91,13 @@ test("a request answered, another declined with a reason", async () => {
     await run(AnswerRequest, { run: approved.run, key: "approved", value: true }),
   ).toMatchObject({ status: "completed" });
   const declined = await run(StartRun, { process: "review", params: { title: "B" } });
+  // an answer that does not fit what is asked is refused, and says why
+  await expect(
+    run(AnswerRequest, { run: declined.run, key: "approved", value: { decision: "perhaps" } }),
+  ).rejects.toMatchObject({
+    code: "refused",
+    message: expect.stringMatching(/does not fit.*decision/),
+  });
   // a decline needs its reason: an empty one is refused and the run waits on
   await expect(
     run(DeclineRequest, { run: declined.run, key: "approved", reason: "" }),
@@ -98,6 +105,8 @@ test("a request answered, another declined with a reason", async () => {
   const waiting = ((await run(ListRuns)) as Json[]).find((r) => r.run === declined.run);
   expect(waiting.status).toBe("running");
   expect(waiting.requests).toHaveLength(1);
+  // what its answer must be, for an agent that has no form to read
+  expect(waiting.requests[0]).toMatchObject({ key: "approved", schema: { type: "object" } });
   const after = await run(DeclineRequest, {
     run: declined.run,
     key: "approved",
@@ -146,14 +155,23 @@ test("members by level: a reader sees, a writer starts and cancels only its own,
 }, 60_000);
 
 test("agents may list, start, answer, decline, cancel and terminate; the views are people's", async () => {
-  // exposed to agents (the assistant's tools), not to MCP: a runtime of this fragment alone lists
-  // no MCP tool
+  // exposed to the assistant and to an outside agent over MCP, for whom the same policy asks
   for (const c of [ListProcesses, ListRuns, StartRun, AnswerRequest, DeclineRequest, CancelRun])
-    expect(c.expose, c.id).toEqual(["agent"]);
-  expect(TerminateRun.expose).toEqual(["agent"]);
+    expect(c.expose, c.id).toEqual(["agent", "mcp"]);
+  expect(TerminateRun.expose).toEqual(["agent", "mcp"]);
   for (const c of [ShowProcesses, ShowRuns, OpenRun]) expect(c.expose ?? [], c.id).toEqual([]);
   const { app } = await processesRuntime();
-  expect(await app.call("tools")).toEqual([]);
+  const tools = (await app.call("tools")) as { name: string }[];
+  expect(tools.map((t) => t.name.split("__")[1]).sort()).toEqual([
+    "answer",
+    "cancel",
+    "decline",
+    "download-files",
+    "processes",
+    "runs",
+    "start",
+    "terminate",
+  ]);
   // terminate is the owner's (admin) whoever calls it
   expect(TerminateRun.access).toBe("admin");
 }, 60_000);

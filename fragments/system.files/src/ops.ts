@@ -17,7 +17,7 @@ import {
   within,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
-import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
+import { type DialogAnswer, type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
 import { type OnClash, ProjectFiles } from "./api.js";
@@ -172,9 +172,33 @@ export function callerFiles(
   );
 }
 
-/** Asks the caller's person (the workbench's dialog); refused (`unavailable`) when no page can
- * show it: a caller with no page passes the answer as an argument. */
-export async function ask(ctx: Ctx, spec: DialogSpec) {
+/** The choice that an accepted question stands for, when the dialog fits one asked in band: yes or
+ * no, with at most plain texts to fill. */
+function inBand({ inputs = [], choices }: DialogSpec): string | undefined {
+  const plain = inputs.every((i) => (i.type ?? "text") === "text");
+  const yes = (choices ?? [{ id: "ok" }]).filter((c) => c.id !== "cancel");
+  return plain && yes.length === 1 ? yes[0]?.id : undefined;
+}
+
+/** Asks the caller's person: in band when the call's client answers that way (an MCP client's input
+ * request) and the question fits there, else in the workbench's dialog. Refused (`unavailable`) when
+ * no page can show it: a caller with no page passes the answer as an argument. */
+export async function ask(ctx: Ctx, spec: DialogSpec): Promise<DialogAnswer> {
+  const yes = ctx.ask && inBand(spec);
+  if (ctx.ask && yes) {
+    const { title, message, problem, inputs = [] } = spec;
+    const answer = await ctx.ask({
+      title,
+      message: [problem, message].filter(Boolean).join("\n\n"),
+      ...(inputs.length ? { fields: inputs.map((i) => i.label) } : {}),
+    });
+    if (!answer.accepted) return { choice: "cancel", values: {} };
+    const { values } = answer;
+    return {
+      choice: yes,
+      values: Object.fromEntries(inputs.map((i) => [i.name, values[i.label] ?? ""])),
+    };
+  }
   try {
     return await ctx.get(Workbench).ask(spec);
   } catch (e) {
