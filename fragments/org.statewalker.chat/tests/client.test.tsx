@@ -599,6 +599,13 @@ it("offers to save the answer of each turn that ended, and says why it was not",
     { role: "agent", text: "The red one.", at: 4 },
     { role: "user", text: "Sure?", at: 5 },
     { role: "agent", text: "Yes.", at: 6 },
+    // what was accepted for review after it: the answer stays one to keep
+    {
+      role: "tool",
+      text: "",
+      at: 7,
+      changes: { by: "g", mark: "1", count: 1, files: ["resource://a/b"] },
+    },
   ];
   const current = [
     { role: "user", text: "And now?", at: 7 },

@@ -18,7 +18,7 @@ When it asks, a dialog says which command it wants to run and what would change:
 - **Allow in this conversation** runs it, and does not ask again about the same command in this chat.
 - **Deny** leaves everything as it is. The assistant is told, and goes on without it.
 
-Under **Review** it does not ask and goes on: what it wants to change by a command waits above the message field of the chat. You **accept** or **discard** it, one change at a time or all together, and nothing happens before.
+Under **Review** it does not ask and goes on: what it wants to change, by a command or in a file, waits above the message field of the chat. You **accept** or **discard** it, one change at a time or all together, and nothing happens before. A file opens beside the one there is now, with what would change marked; if someone changed it meanwhile, you are asked before it is replaced.
 
 The rules are in **File › Settings… › Agent policy**: Allow, Ask or Block for reading, for writing and for administration, Review too for the last two, and below them for each command alone. The choice for one command wins.
 

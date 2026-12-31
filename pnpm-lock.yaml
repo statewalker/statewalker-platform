@@ -751,6 +751,9 @@ importers:
       '@statewalker/fragment.collections':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.collections
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.compare
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image
@@ -1839,6 +1842,9 @@ importers:
       '@statewalker/fragment.collections':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.collections
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.compare
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image

@@ -690,10 +690,12 @@ export function ChatSession(view: ComponentProps) {
       setFailed(String((e as Error)?.message ?? e));
     }
   };
+  /** What was accepted for review after an answer: its files alone, no words and no call. */
+  const accepted = ({ role, text, changes }: SessionEvent) => role === "tool" && !text && !!changes;
   // the last words of a turn that ended are its answer
   const isAnswer = (i: number) => {
     const { event } = steps[i] as SessionStep;
-    const next = steps[i + 1]?.event;
+    const next = steps.slice(i + 1).find((step) => !accepted(step.event))?.event;
     return event.role === "agent" && events.includes(event) && (!next || next.role === "user");
   };
   // the next in the queue once the turn ends; one not answered holds the rest back
@@ -795,7 +797,7 @@ export function ChatSession(view: ComponentProps) {
             if (!changes) return [drawn];
             return [
               // what was accepted for review says nothing itself
-              ...(step.event.role === "tool" && !step.event.text ? [] : [drawn]),
+              ...(accepted(step.event) ? [] : [drawn]),
               <Changed
                 // the row stays while its changes are undone and made again
                 key={`changed-${step.event.at}-${i}`}
