@@ -13,6 +13,7 @@ The user's todo list: a Todos view where they add items, finish them and clear t
 | `add` | Add Todo | write | agent, mcp |  |
 | `finish` | Finish Todo | write | agent, mcp | `no-such-todo` |
 | `clear` | Clear Todos | write |  |  |
+| `restore` | Restore Todos | write |  |  |
 | `show` | Todos | read |  |  |
 
 **View types**
@@ -33,7 +34,7 @@ The user's todo list: a Todos view where they add items, finish them and clear t
 
 **Halves**
 
-- Server part (its fragment instance): `list`, `add`, `finished`, `finish`, `clear`.
+- Server part (its fragment instance): `list`, `add`, `finished`, `finish`, `clear`, `restore`.
 
 **Requires**
 
@@ -87,6 +88,6 @@ An application includes it by listing `org.statewalker.todos` in its `Applicatio
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/assistant`](../../apps/assistant), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

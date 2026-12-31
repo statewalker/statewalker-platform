@@ -9,16 +9,22 @@ A chart of a table: a CSV, TSV or JSON file of a project, or a few rows given wi
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `chart` | Chart | read |  | `bad-uri`, `storage-unavailable`, `nothing-given`, `bad-address`, `not-found`, `not-rows`, `too-large`, `no-column`, `no-numbers`, `too-many-series` |
+| `chart` | Chart | read |  | `bad-uri`, `storage-unavailable`, `nothing-given`, `bad-address`, `not-found`, `found-elsewhere`, `not-rows`, `too-large`, `no-column`, `no-numbers`, `too-many-series` |
+| `make` | Chart from a Table… | read |  | `no-table`, `refused` |
 
 **View types**
 
-`org.statewalker.charts/chart-result`
+`org.statewalker.charts/chart-result`, `org.statewalker.charts/make`
+
+**Menu items and keys**
+
+- View: Chart from a Table… (`make`)
 
 **Adapters and resource views**
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `system.files/file-actions` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 
 **Requires**

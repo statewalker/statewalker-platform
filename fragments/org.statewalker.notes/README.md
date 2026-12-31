@@ -13,6 +13,7 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 | `add` | Add Note | write | agent, mcp |  |
 | `new-note` | New Note… | write |  | `empty`, `unavailable` |
 | `remove` | Remove Note | write | agent, mcp | `not-found` |
+| `restore` | Restore Note | write |  |  |
 | `copy` | Copy Note | read |  | `not-found` |
 | `show` | Notes | read |  |  |
 | `links` | Links of a Note | read | agent, mcp | `no-index` |

@@ -12,6 +12,8 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 | `recipes` | Report Recipes | read | agent, mcp |  |
 | `make` | Make a Report | write | agent, mcp | `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
 | `again` | Make a Report Again | write | agent, mcp | `not-a-report`, `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
+| `retry` | Try a Failed Report Again | write |  | `not-failed`, `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
+| `forget` | Remove a Failed Report | write |  | `not-failed` |
 | `list` | Reports | read | agent, mcp |  |
 | `show` | Reports | read |  |  |
 
@@ -32,7 +34,7 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 
 **Halves**
 
-- Server part (its fragment instance): `start`.
+- Server part (its fragment instance): `start`, `asked`, `forget`.
 - Client half (`../client/client.tsx`): the components `ReportsPanel`.
 - Host bindings (its server part's context): `ctx.workflows`.
 

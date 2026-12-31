@@ -32,7 +32,12 @@ const MODEL = {
     setting("w/dark", "look", "Dark"),
     setting("e/hidden", "files.tree", "Hidden files", { description: "Show them", user: true }),
     setting("g/save", "git", "Checkpoints", { workspace: true }),
-    setting("m/model", "model", "Model", { type: "string", default: "", scope: "user", workspace: "theirs" }),
+    setting("m/model", "model", "Model", {
+      type: "string",
+      default: "",
+      scope: "user",
+      workspace: "theirs",
+    }),
     setting("a/git", "policy.git", "Commit"),
     setting("a/shell", "policy.shell", "Run"),
   ],

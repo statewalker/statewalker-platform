@@ -32,6 +32,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.peershare/sharers` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 

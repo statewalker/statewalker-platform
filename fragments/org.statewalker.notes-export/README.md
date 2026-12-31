@@ -7,12 +7,13 @@ Adds an Export button to the Notes view: each export keeps the notes as they wer
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.notes-export/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `export` | Export Notes | write | agent, mcp |
-| `export-slowly` | Export Notes as a Job | write | agent, mcp |
-| `list` | List Exports | read | agent, mcp |
-| `show` | Exports | read |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `export` | Export Notes | write | agent, mcp |  |
+| `export-slowly` | Export Notes as a Job | write | agent, mcp |  |
+| `list` | List Exports | read | agent, mcp |  |
+| `open` | Open Export | write |  | `not-found`, `no-project` |
+| `show` | Exports | read |  |  |
 
 **View types**
 
@@ -36,7 +37,7 @@ Adds an Export button to the Notes view: each export keeps the notes as they wer
 
 **Requires**
 
-`org.statewalker.notes/api` (adapter), `system.l10n/api` (adapter), `runtime/views` (adapter)
+`org.statewalker.notes/api` (adapter), `system.l10n/api` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
 - An action on `org.statewalker.notes`' actions point (`NoteActions`), titled Export: the Notes view shows it as a button, which exports the notes and says "Exported N notes".
@@ -100,6 +101,6 @@ Its tests pair the halves by its package's entries and take its version from `pa
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.notes`](../org.statewalker.notes), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.notes`](../org.statewalker.notes), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

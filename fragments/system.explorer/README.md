@@ -9,16 +9,16 @@ The file explorer every files application shows: the projects' files as a tree, 
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `show-explorer` | Explorer | write |  |  |
+| `show-explorer` | Explorer | read |  |  |
 | `drop` | Drop | write |  | `not-found`, `bad-uri`, `storage-unavailable`, `unavailable`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
-| `refresh` | Refresh | write |  |  |
-| `collapse-all` | Collapse All | write |  |  |
-| `reveal` | Reveal in Explorer | write |  | `not-found` |
-| `properties` | Properties | write |  | `not-found` |
+| `refresh` | Refresh | read |  |  |
+| `collapse-all` | Collapse All | read |  |  |
+| `reveal` | Reveal in Explorer | read |  | `not-found` |
+| `properties` | Properties | read |  | `not-found` |
 | `file-info` | File Info | read |  | `not-found` |
-| `open-panel` | Open in File Panel | write |  | `not-found`, `no-mount` |
-| `new-explorer` | New Explorer | write |  | `not-found`, `no-mount` |
-| `new-panel` | New File Panel | write |  | `not-found`, `no-mount` |
+| `open-panel` | Open in File Panel | read |  | `not-found`, `no-mount` |
+| `new-explorer` | New Explorer | read |  | `not-found`, `no-mount` |
+| `new-panel` | New File Panel | read |  | `not-found`, `no-mount` |
 | `show-panes` | Two File Panes | write |  | `not-found`, `no-mount` |
 
 **View types**

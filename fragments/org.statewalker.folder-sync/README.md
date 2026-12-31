@@ -34,6 +34,7 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.folder-sync/store` | workspace | any |  |
+| `system.files/deletes` | workspace | any |  |
 | `system.files/file-marks` | workspace | any |  |
 | `system.files/file-progress` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |

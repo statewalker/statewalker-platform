@@ -34,6 +34,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 | `system.files/file-fields` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
+| `system.files/moves` | workspace | any |  |
 | `org.statewalker.compare/version-source` | workspace | any |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.openxmlformats-officedocument.presentationml.presentation, ..docx, ..xlsx, ..pptx, ..docm, ..xlsm, ..pptm |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.oasis.opendocument.text, application/vnd.oasis.opendocument.spreadsheet, application/vnd.oasis.opendocument.presentation, application/vnd.oasis.opendocument.graphics, ..odt, ..ods, ..odp, ..odg |  |
@@ -47,7 +48,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 
 **Halves**
 
-- Server part (its fragment instance): `has`, `versions`, `parts`, `read`, `write`, `save`, `name`, `diff`.
+- Server part (its fragment instance): `has`, `versions`, `parts`, `read`, `write`, `save`, `name`, `move`, `diff`.
 - Client half (`../client/client.tsx`): the components `DocVersionsPanel`.
 
 **Requires**

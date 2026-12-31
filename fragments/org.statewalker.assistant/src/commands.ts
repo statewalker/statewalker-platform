@@ -172,7 +172,10 @@ export const commands = () => [
     const no = (reason: string) => fail(ChooseCommands, "unavailable", { reason });
     if (!registry.has(Model.id)) no("No model in this application");
     const model = ctx.get(Model);
-    if (!(await model.ready())) no("No model answers yet: the owner chooses it, and sets its key, in Settings, Agents' model");
+    if (!(await model.ready()))
+      no(
+        "No model answers yet: the owner chooses it, and sets its key, in Settings, Agents' model",
+      );
     // those the agent has already are no answer
     let commands = registry
       .commandsFor(ctx.caller ? ctx.runtime.principal() : undefined)

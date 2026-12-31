@@ -33,6 +33,7 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 | --- | --- | --- | --- |
 | `org.statewalker.file-sync/store` | workspace | any |  |
 | `org.statewalker.git/mesh` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Halves**
 
@@ -115,6 +116,6 @@ All on Node: `pnpm test`.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.peers`](../system.peers).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.peers`](../system.peers), [`system.workbench`](../system.workbench).
 - Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

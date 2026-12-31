@@ -11,7 +11,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | --- | --- | --- | --- | --- |
 | `list` | Scripts: List | read | agent, mcp | `not-found` |
 | `run` | Scripts: Run | write | agent, mcp | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked` |
-| `run-file` | Run Script | write |  | `no-script` |
+| `run-file` | Run Script | write |  | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked`, `no-file` |
 | `runs` | Scripts: Runs | read | agent, mcp | `not-found` |
 | `read-run` | Scripts: Read a Run | read | agent, mcp | `not-found`, `no-run` |
 | `stop` | Scripts: Stop | write | agent, mcp | `not-found`, `no-run` |
