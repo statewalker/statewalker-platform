@@ -28,8 +28,12 @@ export function batches(files: Dropped["files"]): Dropped["files"][] {
   return out;
 }
 
-/** Puts what was dropped into the folder `to`. */
-async function send({ files, folders }: Dropped, to: string, sending: (count: number) => string) {
+/** Puts what was dropped or chosen into the folder `to`. */
+export async function sendFiles(
+  { files, folders }: Dropped,
+  to: string,
+  sending: (count: number) => string,
+) {
   if (!files.length && !folders.length) return;
   const { folder, names } = await run(PlaceFiles, {
     uri: to,
@@ -71,5 +75,5 @@ export const takeFiles =
   (dropped: DataTransfer, to: string): void => {
     const read = droppedFiles(dropped); // now, in the drop
     const sending = (count: number) => t("drop.sending", "Uploading {count} files…", { count });
-    void read.then((all) => send(all, to, sending)).catch(notifyError);
+    void read.then((all) => sendFiles(all, to, sending)).catch(notifyError);
   };
