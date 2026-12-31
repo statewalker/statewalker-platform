@@ -24,7 +24,7 @@ export const CODE_EDITOR = "CodeEditor";
 /** A button that saves a file (`uri`) on the person's computer, its label `text`. */
 export const DOWNLOAD_BUTTON = "FileDownload";
 /** The setting that says which editor opens a Markdown file, by its id. */
-export const MARKDOWN_EDITOR_SETTING = `${ID}/markdown-editor`;
+export const MARKDOWN_EDITOR_SETTING = "system.files/markdown-editor";
 
 /** The slot under a file in its editors: what fragments show there of the file (`filling()`), whose
  * address is the view's `params.uri`. */
