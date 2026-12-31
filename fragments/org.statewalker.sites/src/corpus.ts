@@ -3,6 +3,7 @@
 // those of a site, or a site would cite itself, and those that fewer people may read than the site.
 
 import { Access, Projects, plainUri, uriPath, type Workspace } from "@statewalker/core.sdk";
+import { chosen } from "@statewalker/core.sdk/access";
 import {
   CONTENT,
   type ContentRow,
@@ -15,7 +16,6 @@ import {
 import { FileContent } from "@statewalker/system.files/api";
 import { ID } from "./api.js";
 import { CONTENTS, isContents } from "./contents.js";
-import { chosen } from "./masks.js";
 import type { Fact } from "./page.js";
 import { Finder, hashOf, plain } from "./words.js";
 

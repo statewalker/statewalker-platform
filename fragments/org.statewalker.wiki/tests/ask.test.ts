@@ -9,11 +9,13 @@ import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/s
 import { servePageFiles } from "@statewalker/core.host/page";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
+import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import chatRuntime from "@statewalker/fragment.chat";
 import { server as chatServer } from "@statewalker/fragment.chat/server";
+import { MakeCollection } from "@statewalker/fragment.collections/api";
 import searchRuntime from "@statewalker/fragment.search";
 import { server as searchServer } from "@statewalker/fragment.search/server";
 import agentsRuntime from "@statewalker/system.agents";
@@ -21,7 +23,7 @@ import { GetModelUsage, SetProviderKey } from "@statewalker/system.agents/api";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import filesRuntime from "@statewalker/system.files";
-import { WriteFile } from "@statewalker/system.files/api";
+import { MountStorage, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -128,8 +130,8 @@ async function provider(
   return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, model, asked };
 }
 
-async function setup() {
-  const app = await testApplication(fragments(), { owner: "alice" });
+async function setup(more: ReturnType<typeof fragments> = []) {
+  const app = await testApplication([...fragments(), ...more], { owner: "alice" });
   servePageFiles(
     app.host.connect(app.runtime, "storage") as never,
     async () => new MemFilesApi(),
@@ -332,6 +334,73 @@ test("answers and reports are saved, frozen, listed, read and deleted; they surv
   await expect(run(GetSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
   await expect(run(RunReport, { title: "Empty", questions: [] })).rejects.toThrow(/question/i);
   await expect(run(SaveAnswer, { answer: { question: 1 } })).rejects.toThrow(/not an answer/i);
+});
+
+test("asked of a collection, it answers from its documents alone, of any project", async () => {
+  const p = await provider();
+  const collections = await fragmentPackage(
+    new URL("../../org.statewalker.collections/", import.meta.url),
+  );
+  const { app, run } = await setup([collections]);
+  await run(MountStorage, { type: "memory", values: {}, title: "Lab", mountPoint: "lab" });
+  // at the top of a project, which is in no wiki, and in another folder
+  await run(WriteFile, {
+    uri: "resource://lab/embeddings.md",
+    text: "# Sizes\nembeddings of 768\n",
+  });
+  await run(WriteFile, { uri: "resource://lab/drafts/old.md", text: "# Old\nembeddings of 2\n" });
+  const { uri: collection } = await run(MakeCollection, {
+    title: "Vectors",
+    files: ["lab", "!lab/drafts/", "notes/guide/sky.txt"],
+  });
+
+  const quoted = await run(Ask, { question: "embeddings", collection });
+  expect(quoted).toMatchObject({ mode: "extractive", collection });
+  expect(quoted.wiki).toBeUndefined();
+  expect(quoted.citations).toEqual([
+    expect.objectContaining({
+      wiki: "lab",
+      uri: "resource://lab/embeddings.md",
+      path: "lab/embeddings.md",
+      cite: "[[/lab/embeddings.md#sizes]]",
+    }),
+  ]);
+  const none = await run(Ask, { question: "installer", collection });
+  expect(none).toMatchObject({ citations: [], text: expect.stringMatching(/in the collection/) });
+
+  // the model is given those documents alone, also by its own searches
+  await choose(run, p.base);
+  const said = "SAY 768 [[/lab/embeddings.md#sizes]] [[/lab/drafts/old.md#old]] embeddings";
+  const answer = await run(Ask, { question: said, collection });
+  expect(answer.citations.map((c: Json) => c.path)).toEqual(["lab/embeddings.md"]);
+  expect(p.model.requests[0]?.system).toContain("embeddings of 768");
+  expect(p.model.requests[0]?.system).not.toMatch(/embeddings of 2|persists embeddings/);
+  // saved, and read again
+  const saved = await run(SaveAnswer, { answer });
+  expect((await run(GetSnapshot, { id: saved.id })).answers[0].collection).toBe(collection);
+
+  // no collection there, for the owner and for an agent that may not read its file
+  await expect(
+    run(Ask, { question: "x", collection: "resource://lab/no.collection.json" }),
+  ).rejects.toThrow(/no collection/i);
+  const agent = withinFiles(asAgent(await app.host.login("alice"), "assistant"), ["notes"]);
+  const refused = await app.host.fetch(
+    new Request("http://local/api/runtime/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${agent}` },
+      body: JSON.stringify({
+        name: app.runtime,
+        args: [Ask.id, { question: "embeddings", collection }],
+      }),
+    }),
+  );
+  expect(await refused.text()).toMatch(/"code":"not-found"/);
+});
+
+test("an application without collections says that there is none", async () => {
+  const { run } = await setup();
+  const collection = "resource://lab/collections/a.collection.json";
+  await expect(run(Ask, { question: "x", collection })).rejects.toThrow(/no collection/i);
 });
 
 test("ask is an agent's and MCP's read; saving is not", async () => {

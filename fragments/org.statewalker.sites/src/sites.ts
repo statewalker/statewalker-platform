@@ -11,6 +11,7 @@ import {
   Settings,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { chosen } from "@statewalker/core.sdk/access";
 import { Products } from "@statewalker/fragment.build/api";
 import { MAX_BYTES } from "@statewalker/fragment.charts/api";
 import { rowsOf, tooLarge } from "@statewalker/fragment.charts/rows";
@@ -37,7 +38,6 @@ import {
   sitesIn,
   textAt,
 } from "./corpus.js";
-import { chosen } from "./masks.js";
 import { Measuring, type SiteNow } from "./measuring.js";
 import { asNotebooks, isNotebooks, readersIn } from "./notebooks.js";
 import { blockHashes, type PageTexts, withoutCode } from "./page.js";

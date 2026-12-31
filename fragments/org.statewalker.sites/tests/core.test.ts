@@ -1,10 +1,10 @@
 // What needs no model: the contents page, the masks, the search, the checks by code, and a page as
 // it is saved and read again.
 
+import { chosen } from "@statewalker/core.sdk/access";
 import { expect, test } from "vitest";
 import { fileFor, isContents, parseContents, writeContents } from "../src/contents.js";
 import { emptyCoverage, takeTicks } from "../src/coverage.js";
-import { chosen } from "../src/masks.js";
 import {
   blockHashes,
   escaped,

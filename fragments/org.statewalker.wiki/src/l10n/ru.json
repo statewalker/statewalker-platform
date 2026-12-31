@@ -1,5 +1,7 @@
 {
   "ask.nothing": "В вики нет ничего по этому вопросу.",
+  "ask.nothingHere": "В подборке ничего не нашлось по этому вопросу.",
+  "error.no-collection": "Нет подборки {collection}",
   "error.no-query": "Нечего искать",
   "error.no-question": "Нечего спросить",
   "error.no-questions": "Отчёту нужен вопрос",
