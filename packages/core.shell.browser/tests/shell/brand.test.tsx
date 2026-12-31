@@ -96,6 +96,38 @@ it("applies the brand to the document: title, favicon, styles and font styleshee
   );
 });
 
+it("lays the brand over the named style it stands on, and loads the style's fonts first", () => {
+  applyBrand(
+    {
+      title: "Acme",
+      style: "paper",
+      tokens: { light: { background: "white" }, dark: {} },
+      fonts: { stylesheets: ["assets/fonts.css"], sans: "Acme Sans" },
+      shape: { control: "2px" },
+    },
+    base,
+  );
+  const css = document.head.querySelector("style[data-sw-brand]")?.textContent ?? "";
+  expect(css).toContain("--background: white;");
+  expect(css).toContain("--sidebar: #f5f3ec;");
+  expect(css).toContain("--font-sans: Acme Sans;");
+  expect(css).toContain('--font-heading: "Source Serif 4 Variable", Georgia, serif;');
+  expect(css).toContain("--sw-control-radius: 2px;");
+  expect(css).toContain("--sw-composer-radius: 18px;");
+  const sheets = [...document.head.querySelectorAll('link[rel="stylesheet"][data-sw-brand]')];
+  expect(sheets.map((l) => l.getAttribute("href"))).toEqual([
+    "https://app.example/web/build/fonts/geist/wght.css",
+    "https://app.example/web/build/fonts/source-serif-4/wght.css",
+    "https://app.example/web/build/assets/fonts.css",
+  ]);
+  // what is drawn another way knows which shapes there are
+  const shape = () => document.documentElement.getAttribute("data-sw-shape");
+  expect(shape()?.split(" ")).toEqual(expect.arrayContaining(["composer", "tab", "textWidth"]));
+  expect(shape()).not.toContain("sheet");
+  applyBrand({ title: "Plain", accent: "#000" }, base);
+  expect(shape()).toBeNull();
+});
+
 it("leaves the document alone without a brand", () => {
   document.title = "Template";
   applyBrand(undefined, base);

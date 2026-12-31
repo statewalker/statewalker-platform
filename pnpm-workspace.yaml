@@ -61,6 +61,11 @@ catalog:
   react-resizable-panels: ^4.14.2
   sonner: ^2.0.7
   tailwind-merge: ^3.7.0
+  # The fonts of the page's named styles (core.shell.browser src/styles), under the OFL.
+  "@fontsource-variable/geist": ^6.0.2
+  "@fontsource-variable/google-sans-flex": ^6.0.2
+  "@fontsource-variable/inter": ^6.0.2
+  "@fontsource-variable/source-serif-4": ^6.0.3
   # Tailwind CSS v4.
   tailwindcss: ^4.3.5
   "@tailwindcss/cli": ^4.3.5
