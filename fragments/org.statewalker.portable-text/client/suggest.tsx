@@ -4,7 +4,11 @@
 
 import { type Editor, type EditorSelection, useEditor } from "@portabletext/editor";
 import { raise } from "@portabletext/editor/behaviors";
-import { getActiveAnnotations, isActiveDecorator } from "@portabletext/editor/selectors";
+import {
+  getActiveAnnotations,
+  getFocusTextBlock,
+  isActiveDecorator,
+} from "@portabletext/editor/selectors";
 import {
   defineTypeaheadPicker,
   type TypeaheadPickerDefinition,
@@ -12,6 +16,7 @@ import {
   useTypeaheadPicker,
 } from "@portabletext/plugin-typeahead-picker";
 import { Button, Icon, Input } from "@statewalker/core.ui.view-shadcn";
+import { best } from "@statewalker/system.files/addresses";
 import {
   type CSSProperties,
   type ReactNode,
@@ -23,7 +28,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { t } from "./i18n.js";
-import { best, type Links, type Place, type Target } from "./links.js";
+import type { Links, Place, Target } from "./links.js";
 import { DocumentUri, noteIn, StaticNote } from "./static.js";
 import { BLOCKS, LISTS, STYLES } from "./tools.js";
 
@@ -151,6 +156,14 @@ const blocks: readonly Block[] = [
   { key: "picture", label: "Picture or note", detail: "![", icon: "image", text: "![" },
 ];
 
+/** Whether what is typed for a picture is all that its paragraph holds. */
+function alone({ event, snapshot }: Selected<Target> & { snapshot: Snapshot }) {
+  const block = getFocusTextBlock(snapshot)?.node;
+  const text = block?.children.map((c) => ("text" in c ? String(c.text) : "\0")).join("") ?? "\0";
+  return !block?.listItem && text.trim() === `![${event.keyword.replace(/^\[/, "")}`;
+}
+
+type Snapshot = ReturnType<Editor["getSnapshot"]>;
 type Selected<T> = { event: TypeaheadSelectEvent<T> };
 const typed = <T,>({ event }: Selected<T>) => raise({ type: "delete", at: event.patternSelection });
 
@@ -181,8 +194,9 @@ export function Suggestions({ links }: { links: Links }) {
           (on) => {
             const { href, label } = on.event.match;
             const image = { src: href, alt: label.replace(/\.\w+$/, "") };
-            // a note stands on lines of its own
-            if (noteIn(href))
+            // a note stands on lines of its own, and so does a picture with no words beside it: it is
+            // as wide as the page
+            if (noteIn(href) || alone(on))
               return [
                 typed(on),
                 raise({

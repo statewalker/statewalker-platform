@@ -22,6 +22,8 @@ import { LINKS_FROM_TOP, ID as PORTABLE_TEXT, RICH_TEXT_EDITOR, RUN_CELLS } from
 
 const RichText = declare(PORTABLE_TEXT).adapter<View<ViewRef>>("editor");
 export const EDITOR = RichText.id;
+/** org.statewalker.markdown's editor of the same files. */
+const MARKDOWN_EDITOR = "org.statewalker.markdown/editor";
 
 export const views = () => [
   provide(RichText, {
@@ -40,7 +42,7 @@ export const views = () => [
     data: ["title", "status", "labels", "options"],
     async load(object, ctx) {
       object.data.labels = {
-        placeholder: await ctx.t("editor.placeholder", "Start writing…"),
+        placeholder: await ctx.t("editor.placeholder", "Start writing, or type / to insert"),
         conflict: await ctx.t(
           "editor.conflict",
           "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
@@ -55,6 +57,7 @@ export const views = () => [
       // a part of one, it would be read-only
       object.data.options = {
         fromTop: (await ctx.setting<boolean>(LINKS_FROM_TOP)) ? "yes" : "",
+        source: ctx.workspace.registry.has(MARKDOWN_EDITOR) ? MARKDOWN_EDITOR : "",
         cells: (await ctx.setting<boolean>(RUN_CELLS)) ? "" : "ask",
       };
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
@@ -78,6 +81,7 @@ export const views = () => [
         placeholder: bind("/labels/placeholder"),
         fromTop: bind("/options/fromTop"),
         cells: bind("/options/cells"),
+        source: bind("/options/source"),
       },
       text("status", bind("/status"), "caption"),
       slot("below", BELOW_FILE),

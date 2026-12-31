@@ -3859,6 +3859,12 @@ importers:
 
   fragments/org.statewalker.markdown:
     dependencies:
+      '@codemirror/autocomplete':
+        specifier: 'catalog:'
+        version: 6.20.4
+      '@codemirror/language':
+        specifier: 'catalog:'
+        version: 6.13.1
       '@codemirror/state':
         specifier: 'catalog:'
         version: 6.7.6
@@ -3874,19 +3880,22 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       marked:
         specifier: 'catalog:'
         version: 16.4.2
     devDependencies:
+      '@codemirror/lang-markdown':
+        specifier: 'catalog:'
+        version: 6.5.2
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../../packages/core.host
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
