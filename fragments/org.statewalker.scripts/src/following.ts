@@ -9,6 +9,7 @@ import {
   isChangeEvent,
   Members,
   Projects,
+  plainUri,
   Views,
   type Workspace,
 } from "@statewalker/core.sdk";
@@ -177,6 +178,9 @@ async function tellOwner(ctx: Ctx, project: string, waiting: boolean) {
     });
 }
 
+/** How long changes of files are gathered before they are told (ms). */
+const REST = 200;
+
 /** Follows the manifests and the scheduled runs of this runtime's projects. */
 export function following(
   ctx: Ctx,
@@ -186,6 +190,23 @@ export function following(
   const failed = (what: string) => (e: unknown) => console.error(`${ID}: ${what}:`, e);
   asked.set(workspace.id, ctx);
   const pageChanged = (project: string) => workspace.publish(PageChanged, { project });
+  // the data that a script made of a file is made again once the file changed: the page asks for it
+  const news = new Set<string>();
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  const tellChanged = async () => {
+    resting = undefined;
+    const uris = [...news];
+    news.clear();
+    const byProject = new Map<string, string[]>();
+    for (const uri of uris) {
+      const project = await workspace.requireFor(Projects, undefined).of(uri);
+      if (!project || project.damaged || project.uri === uri || !hasScripts(project)) continue;
+      const path = plainUri(uri.slice(project.uri.length + 1));
+      byProject.set(project.uri, [...(byProject.get(project.uri) ?? []), path]);
+    }
+    for (const [project, paths] of byProject)
+      if (await buildingOf(workspace).touched(project, paths)) pageChanged(project);
+  };
   const stops = [
     // the owner's page may come later
     ...(workspace.registry.has(Members.id)
@@ -197,6 +218,13 @@ export function following(
         ]
       : []),
     workspace.onChange((uri) => {
+      // (what begins with a dot is closed to scripts)
+      if (!/\/\./.test(uri)) {
+        news.add(uri);
+        resting ??= setTimeout(() => {
+          tellChanged().catch(failed("changed files were not told to the scripts"));
+        }, REST);
+      }
       const project = /^(.*)\/\.project\/manifest\.json$/.exec(uri)?.[1];
       if (!project) return;
       followSchedules(ctx, project).catch(failed("schedules were not read"));
@@ -237,6 +265,7 @@ export function following(
     .catch(failed("the schedules were not looked at"));
   return () => {
     for (const stop of stops) stop();
+    clearTimeout(resting);
     if (asked.get(workspace.id) === ctx) asked.delete(workspace.id);
   };
 }

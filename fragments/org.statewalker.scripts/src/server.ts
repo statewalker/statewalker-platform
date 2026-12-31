@@ -66,7 +66,7 @@ import {
   query,
   tables,
 } from "./data.js";
-import { EMPTY_GRANT, notesIn, type ScriptGrant } from "./grant.js";
+import { EMPTY_GRANT, namesOf, notesIn, type ScriptGrant } from "./grant.js";
 import {
   type Answered,
   type DataAsk,
@@ -79,7 +79,15 @@ import {
   type ScriptRequest,
 } from "./harness.js";
 import { scriptsHost } from "./host.js";
-import { type Made, type MadeProblem, madeBy, madeKey, typeOf, usedFirst } from "./loaders.js";
+import {
+  type Made,
+  type MadeProblem,
+  madeBy,
+  madeKey,
+  readsOne,
+  typeOf,
+  usedFirst,
+} from "./loaders.js";
 import type { Answering } from "./page.js";
 import type { Asked, secretsOf } from "./platform.js";
 import { type RunningScript, runScript } from "./runner.js";
@@ -202,6 +210,8 @@ const running = new Map<
     log: Log;
     scheduled?: string;
     /** The script whose data file it makes. */
+    /** What it reads of the project, of a run that makes a data file. */
+    reads?: Reads;
     makes?: string;
   }
 >();
@@ -345,6 +355,8 @@ export interface BuildApi {
   toldWaiting(): Promise<void>;
   /** The scripts whose data file was not made, by the code in use. */
   notMade(): Promise<MadeProblem[]>;
+  /** Files of the project changed (their paths): whether data was made from one of them. */
+  touched(paths: string[]): Promise<boolean>;
   /** The version in use, to run elsewhere; none for a project without one. */
   take(): Promise<ScriptsBundle | null>;
   /** The same, with what is set for it. */
@@ -458,9 +470,43 @@ async function sourceFor(ctx: Ctx, name: string, keys: GivenHere["keys"]): Promi
   return { to, key: keys[name]?.key };
 }
 
+/** What a run that makes a data file read of the project, and what changed there meanwhile. What it
+ * writes itself is not news: its page would be made again for ever. */
+class Reads {
+  #read = new Set<string>();
+  #own = new Set<string>();
+  /** Files of the project that changed while it ran. */
+  readonly changed = new Set<string>();
+
+  asked([what, path]: PlatformAsk): void {
+    if (what === "run" || what === "source") return;
+    let at: string;
+    try {
+      at = namesOf(path).join("/");
+    } catch {
+      return; // refused
+    }
+    if (what === "read") this.#read.add(at);
+    else if (what === "list") this.#read.add(`${at}/`);
+    else this.#own.add(at);
+  }
+  get read(): string[] {
+    return [...this.#read].filter((path) => !this.#own.has(path)).slice(0, MAX_READS);
+  }
+  /** Whether what it read is another one already. */
+  get old(): boolean {
+    return readsOne(
+      this.read,
+      [...this.changed].filter((path) => !this.#own.has(path)),
+    );
+  }
+}
+/** The files noted of a run. */
+const MAX_READS = 1000;
+
 /** What a run asks of the platform: the runtime does it, under the grant as it stands now. Each
  * write and each command is noted in the run's log, done or refused. */
-function platform(ctx: Ctx, log: Log, { values, secrets, keys }: GivenHere) {
+function platform(ctx: Ctx, log: Log, { values, secrets, keys }: GivenHere, reads?: Reads) {
   let acts = 0;
   const hide = (text: string) =>
     secrets.reduce((t, name) => t.replaceAll(values[name] as string, "•••"), text);
@@ -468,6 +514,7 @@ function platform(ctx: Ctx, log: Log, { values, secrets, keys }: GivenHere) {
     const deed = deedOf(ask);
     if (deed && ++acts > MAX_ACTS)
       return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
+    reads?.asked(ask);
     let answer: Answered;
     try {
       const { appRuntime, state } = ctx;
@@ -522,6 +569,7 @@ function begin(
     (!schedule && envelope.agent) || null,
   );
   const log = logger(ctx, id, limits.lines);
+  const reads = makes ? new Reads() : undefined;
   const its = runScript({
     loader,
     bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
@@ -534,7 +582,7 @@ function begin(
     given,
     calls: {
       log,
-      platform: platform(ctx, log, { ...given, keys }),
+      platform: platform(ctx, log, { ...given, keys }, reads),
       data: (ask) => dataOf(ctx).asked(ask),
     },
   });
@@ -543,7 +591,12 @@ function begin(
     .then(async ({ answer, error, stopped, made }) => {
       let told = error && (await placedError(ctx, version.id, error));
       if (makes && !stopped)
-        told = await keepMade(ctx, { file, makes, at: started, version: version.id }, made, told);
+        told = await keepMade(
+          ctx,
+          { file, makes, at: started, version: version.id, ...(reads && { reads }) },
+          made,
+          told,
+        );
       sql(
         ctx,
         "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
@@ -568,6 +621,7 @@ function begin(
     log,
     ...(schedule && { scheduled: file }),
     ...(makes && { makes: file }),
+    ...(reads && { reads }),
   });
   announce(ctx);
   return details(ctx, id) as ScriptRunDetails;
@@ -606,7 +660,7 @@ const makerOf = (ctx: Ctx, makes: string) => inUse(ctx)?.files.find((f) => madeB
  * script whose data file another one makes. */
 async function keepNow(
   ctx: Ctx,
-  run: { file: string; makes: string; at: number; version: string },
+  run: { file: string; makes: string; at: number; version: string; reads?: Reads },
   bytes: Uint8Array | undefined,
   failure: RunError | undefined,
 ): Promise<RunError | undefined> {
@@ -625,7 +679,13 @@ async function keepNow(
   const { message = "", path, line } = error ?? {};
   const now: Made = error
     ? { ...had, failed: { at, code, message, ...(path && { path }), ...(line && { line }) } }
-    : { at, bytes: bytes?.length ?? 0, code };
+    : {
+        at,
+        bytes: bytes?.length ?? 0,
+        code,
+        ...(run.reads?.read.length && { reads: run.reads.read }),
+        ...(run.reads?.old && { stale: Date.now() }),
+      };
   // the bytes of another script that made it before are gone
   const others = Object.entries(ctx.state.get("made")).filter(
     ([other]) => error || madeBy(other) !== makes,
@@ -650,8 +710,24 @@ async function make(ctx: Ctx, file: string, limits: Limits): Promise<PageAnswer 
   return undefined;
 }
 
-/** The data file that the script `file` makes: as it was made last by the code in use, else made
- * now. When that fails, the data before it, which says so (`x-data: failed`). */
+/** Files of the project changed: the data made from them is old. Answers whether there is any. */
+function touched(ctx: Ctx, paths: string[]): boolean {
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  for (const [run, { reads }] of running)
+    if (reads && run.startsWith(mine)) for (const path of paths) reads.changed.add(path);
+  const made = ctx.state.get("made");
+  const old = Object.keys(made).filter((file) => readsOne(made[file]?.reads ?? [], paths));
+  if (!old.length) return false;
+  const stale = Date.now();
+  ctx.state.put("made", {
+    ...made,
+    ...Object.fromEntries(old.map((file) => [file, { ...made[file], stale }])),
+  });
+  return true;
+}
+
+/** The data file that the script `file` makes: as it was made last by the code in use, of the files
+ * as they are, else made now. When that fails, the data before it, which says so (`x-data: failed`). */
 async function load(ctx: Ctx, file: string, by: Answering): Promise<PageAnswer> {
   // one that goes on already, by its schedule or by hand
   const mine = `${ctx.appRuntime}:${ctx.key}/`;
@@ -667,9 +743,10 @@ async function load(ctx: Ctx, file: string, by: Answering): Promise<PageAnswer> 
     return { its, bytes };
   };
   let { its, bytes } = await kept();
-  const failedNow = its?.failed?.code === code && Date.now() - (its?.failed?.at ?? 0) < RETRY;
+  const { failed, stale = 0 } = its ?? {};
+  const failedNow = failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY;
   let refused: PageAnswer | undefined;
-  if (!(bytes && its?.code === code) && !failedNow) {
+  if (!(bytes && its?.code === code && !stale) && !failedNow) {
     const now =
       making.get(name) ?? inTurn(`${ctx.appRuntime}:${ctx.key}`, () => make(ctx, file, by.limits));
     making.set(name, now);
@@ -994,6 +1071,7 @@ const methods = {
   answer: (ctx, asked, by) => inTurn(`${ctx.appRuntime}:${ctx.key}`, () => answer(ctx, asked, by)),
 
   load: (ctx, by) => load(ctx, by.file, by),
+  touched: async (ctx, paths) => touched(ctx, paths),
   notMade: async (ctx) => {
     const version = inUse(ctx);
     if (!version) return [];

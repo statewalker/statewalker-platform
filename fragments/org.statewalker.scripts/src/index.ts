@@ -124,6 +124,7 @@ export default defineFragment({
           return lend(files, (token) => server.build(uri, token, scripts, how));
         },
         notMade: async (uri) => (await of(uri)).notMade(),
+        touched: async (uri, paths) => (await of(uri)).touched(paths),
         versions: async (uri) => (await of(uri)).versions(),
         follow: async (uri, now) => (await of(uri)).follow(uri, now),
         told: async (uri, file) => (await of(uri)).told(file),
