@@ -45,8 +45,9 @@ import {
 import { createPortal } from "react-dom";
 import { moving, RUNTIME, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
+import { pageFrame } from "./frame.js";
 import { matches, typesNothing, typing } from "./keys.js";
-import { allowed, memberOf, onRefused, useAllowed, useLevel } from "./member.js";
+import { allowed, memberOf, onRefused, useAllowed, useLevel, useMemberView } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
@@ -127,6 +128,13 @@ export function useModel(client: ClientStub, surfaceId: string): Json {
   return client.model(surfaceId) ?? {};
 }
 
+/** How the page looks to its member (their own view says it) and what of it they chose themselves.
+ * Empty until that view is here: the workbench object has the workspace's alone. */
+export function useLook(client: ClientStub): { look: Json; chosen: Json } {
+  const { look, chosen } = useModel(client, useMemberView(client) ?? "");
+  return { look: look ?? {}, chosen: chosen ?? {} };
+}
+
 /** Until when a view that comes to the front takes the keys (ms): a command was just run here (a menu,
  * a key, the list of commands), and what it shows is where the person goes on. */
 let followsUntil = 0;
@@ -163,9 +171,13 @@ export const askOn = (client: ClientStub, surfaceId: string, name: string, conte
 
 /** Runs a menu item's command by the `run` action of a view object that everyone shares; for a
  * member who only reads, by their own view's: the shared ones take no action of theirs. */
+const TOGGLE_THEME = "system.workbench/toggle-theme";
 export function runCommand(client: ClientStub, surfaceId: string, context: Json): void {
   const { view, level } = memberOf(client);
-  runOn(client, view && level === "read" ? view : surfaceId, "run", context);
+  // as the system's, the theme is known to this page alone
+  const shown = document.documentElement.classList.contains("dark") ? "dark" : "light";
+  const asked = context.command === TOGGLE_THEME ? { ...context, args: { shown } } : context;
+  runOn(client, view && level === "read" ? view : surfaceId, "run", asked);
 }
 
 /** `askOn`, its answer left to the page, which tells a refusal. */
@@ -184,6 +196,7 @@ export function useMenus(client: ClientStub, menus: Json): Json {
       context: allowed(menus?.context, level),
       status: allowed(menus?.status, level),
       activity: allowed(menus?.activity, level),
+      start: allowed(menus?.start, level),
     }),
     [menus, level],
   );
@@ -980,7 +993,12 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   return (
     <>
       <PageItems.Provider value={page}>
-        <MenuBar menus={bar} tools={tools} run={run} hidden={narrow || model.menuBar === false} />
+        <MenuBar
+          menus={bar}
+          tools={tools}
+          run={run}
+          hidden={narrow || model.menuBar === false || pageFrame() === "assistant"}
+        />
       </PageItems.Provider>
       <PickerDialog
         t={t}

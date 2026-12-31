@@ -9,9 +9,13 @@ import {
   DRAG_TYPE,
   Embed,
   openFile,
+  pageFrame,
+  pageGreeting,
   runOn,
   Slot,
+  useInColumn,
   useInSlot,
+  useListedInFront,
   useModel,
   useViewState,
 } from "@statewalker/core.shell.browser";
@@ -76,12 +80,14 @@ import {
   type Rests as OnThese,
   type ReviewedChange,
   type ReviewGroup,
+  SESSION_VIEW_PREFIX,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
   ShowAnswer,
   ShowReviews,
   StopSession,
+  sessionView,
   UndoTurn,
   type Unsent,
 } from "../src/api.js";
@@ -93,6 +99,10 @@ import { Review, Reviews } from "./review.js";
 let page: ClientContext | undefined;
 
 type Labels = Record<string, string>;
+
+/** A session of the list; `fresh`: nobody used it yet; `waiting`: how many changes wait for review
+ * there. */
+type ListedSession = Session & { fresh?: boolean; waiting?: number };
 
 /** A tool call's event (`<command> <json arguments>`), split. */
 const toolCall = (text: string) => {
@@ -738,14 +748,53 @@ export function ChatSession(view: ComponentProps) {
     !busy && !(events.length + current.length + unsent.length + lost.length + queue.length);
   // in a page it is as high as what was said, up to a point: only where to write, at first
   const inPage = !!model.about && !!(model.surface as { in?: unknown } | undefined)?.in;
+  // the assistant's page starts with where to write in its middle, what to ask under it
+  const starts = nothing && !inPage && pageFrame() === "assistant";
+  const suggestions = (
+    <Suggestions questions={questions} disabled={sending} ask={(text) => post({ text })} />
+  );
+  const notice = silent?.why ? (
+    <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">{silent.why}</span>
+      {silent.settings ? (
+        <Button size="sm" variant="outline" onClick={() => runOn(client, surfaceId, "choose", {})}>
+          {silent.set ?? labels.choose}
+        </Button>
+      ) : null}
+    </div>
+  ) : failed || model.status ? (
+    <p role="alert" className="text-sm text-destructive">
+      {failed || String(model.status)}
+    </p>
+  ) : null;
+  const rests = model.choosing === true && page && (
+    <Rests
+      session={String(model.session)}
+      rests={(model.rests ?? null) as OnThese | null}
+      labels={labels}
+      run={page.run}
+    />
+  );
   return (
-    <div className={cn("flex flex-col gap-2", !inPage && "sw-chat sw-fill min-h-64")}>
+    <div
+      className={cn(
+        "flex flex-col gap-2",
+        !inPage && "sw-chat sw-fill min-h-64",
+        starts && "justify-center pb-[12vh]",
+      )}
+      data-chat-start={starts ? (model.fresh ? "new" : "named") : undefined}
+    >
+      {starts ? (
+        <h1 className="sw-greeting whitespace-pre-line pb-5 text-center text-3xl text-balance">
+          {pageGreeting(document.documentElement.lang) ?? labels.greeting}
+        </h1>
+      ) : null}
       {/* a scroll area lays its content out as a table, as wide as its longest line */}
       <ScrollArea
         className={cn(
           "min-h-0 flex-1 [&>div>div]:!block",
           inPage && "[&>[data-radix-scroll-area-viewport]]:max-h-[min(24rem,50dvh)]",
-          inPage && nothing && "hidden",
+          (starts || (inPage && nothing)) && "hidden",
         )}
       >
         <div ref={content} className="flex flex-col gap-3 py-1 pe-3">
@@ -758,18 +807,7 @@ export function ChatSession(view: ComponentProps) {
                 <p className="text-muted-foreground">
                   {questions.length ? labels.suggest : labels.empty}
                 </p>
-                {questions.map((question) => (
-                  <Button
-                    key={question}
-                    size="sm"
-                    variant="outline"
-                    className="h-auto max-w-full whitespace-normal py-1.5"
-                    disabled={sending}
-                    onClick={() => post({ text: question })}
-                  >
-                    {question}
-                  </Button>
-                ))}
+                {suggestions}
               </div>
             )}
           {steps.flatMap((step, i) => {
@@ -877,24 +915,7 @@ export function ChatSession(view: ComponentProps) {
           ))}
         </div>
       </ScrollArea>
-      {silent?.why ? (
-        <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">{silent.why}</span>
-          {silent.settings ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => runOn(client, surfaceId, "choose", {})}
-            >
-              {silent.set ?? labels.choose}
-            </Button>
-          ) : null}
-        </div>
-      ) : failed || model.status ? (
-        <p role="alert" className="text-sm text-destructive">
-          {failed || String(model.status)}
-        </p>
-      ) : null}
+      {starts ? null : notice}
       {page && (
         <Review
           session={String(model.session ?? "")}
@@ -904,14 +925,7 @@ export function ChatSession(view: ComponentProps) {
           run={page.run}
         />
       )}
-      {model.choosing === true && page && (
-        <Rests
-          session={String(model.session)}
-          rests={(model.rests ?? null) as OnThese | null}
-          labels={labels}
-          run={page.run}
-        />
-      )}
+      {starts ? null : rests}
       <div className="sw-composer relative flex items-end gap-2">
         {files && (
           <Files
@@ -968,20 +982,56 @@ export function ChatSession(view: ComponentProps) {
           <Icon name="send" plain />
         </Button>
       </div>
+      {starts ? (
+        <>
+          {rests}
+          {notice}
+          {questions.length ? (
+            <div className="flex flex-wrap justify-center gap-2 pt-2">{suggestions}</div>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }
 
-/** A session as the list has it, with how many changes wait for review there. */
-type Listed = Session & { waiting?: number };
+/** Questions to start with, each sent by its button. */
+function Suggestions({
+  questions,
+  disabled,
+  ask,
+}: {
+  questions: readonly string[];
+  disabled: boolean;
+  ask(question: string): void;
+}) {
+  return questions.map((question) => (
+    <Button
+      key={question}
+      size="sm"
+      variant="outline"
+      className="h-auto max-w-full whitespace-normal py-1.5"
+      disabled={disabled}
+      onClick={() => ask(question)}
+    >
+      {question}
+    </Button>
+  ));
+}
 
 function SessionRow({
   session,
   passage,
   labels,
   run,
+  name,
+  shown,
 }: {
-  session: Listed;
+  /** Its name alone, the buttons once it is pointed at. */
+  name: boolean;
+  /** Whether it is the chat on show. */
+  shown: boolean;
+  session: ListedSession;
   /** What was said there, where the list is narrowed to a search. */
   passage?: string;
   labels: Labels;
@@ -990,6 +1040,11 @@ function SessionRow({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(session.title);
   const [confirm, setConfirm] = useState(false);
+  // in a list of names a row's buttons take their room as it is pointed at or used by the keys;
+  // a touch screen has them at once
+  const quiet = name
+    ? "size-7 overflow-hidden text-muted-foreground [@media(hover:hover)]:not-group-hover:not-group-focus-within:w-0"
+    : undefined;
   const save = () => {
     setEditing(false);
     if (title.trim() && title !== session.title) run("rename", { id: session.id, title });
@@ -1014,33 +1069,51 @@ function SessionRow({
       </li>
     );
   return (
-    <li className="group flex items-center gap-1">
+    <li
+      className={cn(
+        "group flex items-center",
+        name ? "rounded-row hover:bg-accent" : "gap-1",
+        name && shown && "bg-selected hover:bg-selected",
+      )}
+    >
       <Button
         variant="ghost"
-        className="h-auto min-w-0 flex-1 flex-col items-stretch gap-0 whitespace-normal px-2 py-1.5 text-start"
+        className={cn(
+          "h-auto min-w-0 flex-1 flex-col items-stretch gap-0 whitespace-normal py-1.5 text-start",
+          name ? "rounded-row px-2.5 font-normal hover:bg-transparent" : "px-2",
+        )}
         aria-label={[
           session.title,
           session.waiting && labels.review?.replace("{count}", String(session.waiting)),
         ]
           .filter(Boolean)
           .join(", ")}
+        aria-current={shown || undefined}
         onClick={() => run("open", { id: session.id })}
       >
         <span className="flex items-baseline gap-2">
-          <span dir="auto" className="min-w-0 flex-1 truncate">
+          <span dir="auto" className="min-w-0 truncate">
             {session.title}
           </span>
           {session.waiting ? (
-            <Badge title={labels.review?.replace("{count}", String(session.waiting))}>
+            <Badge
+              className="ms-auto"
+              title={labels.review?.replace("{count}", String(session.waiting))}
+            >
               {session.waiting}
             </Badge>
           ) : null}
-          <time
-            dateTime={new Date(session.updated).toISOString()}
-            className="shrink-0 text-xs font-normal text-muted-foreground"
-          >
-            {when(session.updated)}
-          </time>
+          {name ? null : (
+            <time
+              dateTime={new Date(session.updated).toISOString()}
+              className={cn(
+                "shrink-0 text-xs font-normal text-muted-foreground",
+                !session.waiting && "ms-auto",
+              )}
+            >
+              {when(session.updated)}
+            </time>
+          )}
         </span>
         {passage ? (
           <span dir="auto" className="line-clamp-2 text-xs font-normal text-muted-foreground">
@@ -1051,6 +1124,7 @@ function SessionRow({
       <Button
         size="icon"
         variant="ghost"
+        className={quiet}
         aria-label={`${labels.rename} ${session.title}`}
         onClick={() => {
           setTitle(session.title);
@@ -1062,6 +1136,7 @@ function SessionRow({
       <Button
         size="icon"
         variant="ghost"
+        className={quiet}
         aria-label={`${labels.delete} ${session.title}`}
         onClick={() => setConfirm(true)}
       >
@@ -1118,7 +1193,7 @@ const TYPING_MS = 200;
 export function ChatSessions({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
-  const sessions = (model.sessions ?? []) as Listed[];
+  const sessions = (model.sessions ?? []) as ListedSession[];
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
   const [typed, setTyped] = useViewState(surfaceId, "find", "");
   const query = typed.trim();
@@ -1137,13 +1212,21 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
   else if (answer?.query === query) kept.current = answer.sessions;
   const found = kept.current;
   const passages = new Map(found?.map((f) => [f.id, f.passage]));
-  const listed = found ? sessions.filter((s) => passages.has(s.id)) : sessions;
+  // in the page's column New Chat stands above it, and one where nothing was said is behind that
+  const inColumn = useInColumn();
+  const user = surfaceId.slice(SESSIONS_VIEW_PREFIX.length);
+  const shown = useListedInFront();
+  const own = inColumn ? sessions.filter((s) => !s.fresh) : sessions;
+  const listed = found ? own.filter((s) => passages.has(s.id)) : own;
+  if (inColumn && !own.length && !Number(model.waiting)) return null;
   return (
     <div className="flex flex-col gap-2">
-      <Button size="sm" variant="outline" onClick={() => run("new")}>
-        <Icon name="messages-square" plain />
-        {labels.new}
-      </Button>
+      {inColumn ? null : (
+        <Button size="sm" variant="outline" onClick={() => run("new")}>
+          <Icon name="messages-square" plain />
+          {labels.new}
+        </Button>
+      )}
       {Number(model.waiting) > 0 && (
         <Button size="sm" variant="secondary" onClick={() => void page?.run(ShowReviews.id, {})}>
           <Icon name="shield-check" plain />
@@ -1176,7 +1259,14 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
                       {labels[group ?? ""]}
                     </li>
                   )}
-                  <SessionRow session={s} passage={passages.get(s.id)} labels={labels} run={run} />
+                  <SessionRow
+                    session={s}
+                    passage={passages.get(s.id)}
+                    labels={labels}
+                    run={run}
+                    name={inColumn}
+                    shown={sessionView(user, s.id) === shown}
+                  />
                 </Fragment>
               );
             })}
@@ -1217,7 +1307,13 @@ export function activate(renderer: ClientRenderer): void {
     zone: "aside",
     width: 280,
   });
-  // each session's tab is its view type's: its title (the session's, as its load says) and icon
+  // each session's tab is its view type's: its title (the session's, as its load says) and icon;
+  // the Sessions view lists them
+  renderer.surface?.({
+    match: (id) =>
+      id.startsWith(SESSION_VIEW_PREFIX) && !id.startsWith(`${SESSION_VIEW_PREFIX}about-`),
+    listed: true,
+  });
 }
 
 export function start(context: ClientContext): void {

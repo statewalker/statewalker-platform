@@ -30,6 +30,7 @@ import {
 } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AppearanceSettings } from "./appearance-settings.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
 import { Chart } from "./chart.js";
 import { CopyValue } from "./copy-value.js";
@@ -302,6 +303,7 @@ export function pageRegistry(
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
     Place: { render: () => <PlaceSettings />, schema: schema("Place", {}) },
     You: { render: () => <YouSettings />, schema: schema("You", {}) },
+    Appearance: { render: AppearanceSettings, schema: schema("Appearance", {}) },
   });
   type Render = (p: ComponentProps) => ReactNode;
   const rendererWith = (scoped: (component: Render) => Render): ClientRenderer => ({

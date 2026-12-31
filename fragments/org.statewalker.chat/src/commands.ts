@@ -32,7 +32,7 @@ import {
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { STARTBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
   AskAbout,
   type ChatSession,
@@ -62,6 +62,7 @@ import {
   ShowAnswer,
   ShowReviews,
   ShowSessions,
+  StartChat,
   StopSession,
   sessionsView,
   sessionView,
@@ -77,6 +78,11 @@ export { titleOf };
  * in-process call) has its own, "". */
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
+
+/** Whether nobody used a session yet: its first message gives it a title, and it is about nothing
+ * chosen. `StartChat` opens such a one again, and the page's column leaves it out. */
+export const isNew = ({ title, about, rests, own }: ChatSession) =>
+  !title && !about && !rests && !own;
 
 /** A session's thread on the agents' harness (statewalker/statewalker-root#943): each chat session
  * is a harness session of its member, which keeps its history. */
@@ -275,6 +281,18 @@ export const commands = () => [
     }
     return session;
   }),
+  command(
+    StartChat,
+    async (ctx) => {
+      const user = whose(ctx);
+      await adopt(ctx, user);
+      const chats = ctx.get(Chats);
+      const unused = (await chats.list(user)).find(isNew);
+      if (unused) return openSession(ctx, unused.id);
+      return openSession(ctx, (await chats.create(user, "", Date.now())).id);
+    },
+    { menu: { menu: STARTBAR, icon: "square-pen" } },
+  ),
   command(LastChat, async (ctx) => {
     const user = whose(ctx);
     await adopt(ctx, user);
@@ -297,6 +315,9 @@ export const commands = () => [
     const session = await theirs(ctx, SendMessage, id);
     if (!said) return fail(SendMessage, "empty", {});
     const { within } = session.rests ? await heldOn(ctx, SendMessage, session.rests) : {};
+    // its title from the start: a chat whose first answer is still being written, or failed, is no
+    // new one for `StartChat`, and the list has it
+    if (!session.title) await ctx.get(Chats).rename(user, id, titleOf(said), Date.now());
     // the turn's progress goes to `stream` (the assistant's TurnStreams) while it runs
     const { events } = await ctx.runtime.run(RunTurn, {
       text: said,

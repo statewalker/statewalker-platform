@@ -36,10 +36,11 @@ import {
   TabsList,
   TabsTrigger,
 } from "@statewalker/core.ui.view-shadcn";
+import { THEME_SETTING } from "@statewalker/system.workbench/api";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useContext, useEffect, useState } from "react";
 import { cameHere } from "./place-settings.js";
-import { PAGE, runOn, useModel, useT } from "./workbench.js";
+import { PAGE, runOn, useLook, useModel, useT } from "./workbench.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -105,7 +106,13 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
   const close = () => runOn(client, surfaceId, "leave", { page: PAGE });
 
   const all: Json[] = model.groups ?? [];
-  const settings: Json[] = model.settings ?? [];
+  const { look, chosen: mine } = useLook(client);
+  // how the page looks to them is each member's own, where "user" is the owner's
+  const settings: Json[] = (model.settings ?? []).map((s: Json) =>
+    s.key === THEME_SETTING && look.theme !== undefined
+      ? { ...s, user: mine.theme ?? null, default: look.theme }
+      : s,
+  );
   // a group is a page when it has something to show: a parent of others alone is not
   const groups = all.filter((g) => g.view || settings.some((s) => s.group === g.id));
   const groupOf = (id: string) => all.find((g) => g.id === id) ?? { id, title: id };

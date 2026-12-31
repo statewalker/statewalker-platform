@@ -50,6 +50,8 @@ const items = new Map<string, PageItem[]>();
 const placed = new Map<string, NonNullable<SurfaceInfo["zone"]>>();
 /** The places it gives them in place of an area (`LayoutView.place`). */
 const wished = new Map<string, readonly ViewPlace[]>();
+/** The surfaces it lists in the assistant's column. */
+const listing = new Set<string>();
 /** The surfaces the application's layout opened, in its order (the phone's first tab in front). */
 let laidOut: readonly string[] = [];
 
@@ -69,6 +71,12 @@ export const pageSurfaces = {
     if (typeof at === "string") placed.set(surfaceId, at);
     else wished.set(surfaceId, at);
   },
+  /** Lists a surface in the assistant's column, not among the page's panels. */
+  list(surfaceId: string): void {
+    listing.add(surfaceId);
+  },
+  /** Whether a surface is listed there. */
+  inColumn: (surfaceId: string): boolean => listing.has(surfaceId),
   /** The dock area the application's layout gave a surface, if any. */
   layoutZone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> | undefined {
     return placed.get(surfaceId);

@@ -46,6 +46,12 @@ export function useLevel(client: ClientStub): CommandAccess | undefined {
   return useSyncExternalStore(subscribe, () => memberOf(client).level);
 }
 
+/** The member's own view, once it is here. */
+export function useMemberView(client: ClientStub): string | undefined {
+  const subscribe = useCallback((changed: () => void) => client.onChange(changed), [client]);
+  return useSyncExternalStore(subscribe, () => memberOf(client).view);
+}
+
 /** Those of `items` whose command somebody of `level` may run. */
 export const allowed = <T extends { access?: CommandAccess }>(
   items: readonly T[] | undefined,

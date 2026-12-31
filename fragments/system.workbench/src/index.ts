@@ -6,6 +6,7 @@
 // reload on the typed changes the `Workbench` adapter announces.
 
 import {
+  type Ctx,
   command,
   defineFragment,
   fail,
@@ -17,6 +18,7 @@ import {
 } from "@statewalker/core.sdk";
 import { L10n, LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
+  APPEARANCE_VIEW,
   BROWSER_DATA_VIEW,
   KeepViewState,
   MoveApplication,
@@ -40,11 +42,23 @@ import {
   Workbench,
   YOU_VIEW,
 } from "./api.js";
+import { chooseLook, LOOKS_SETTING, lookPart, ownLook, sharedLook } from "./look.js";
 import { menuGroups } from "./menus.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
-import { BROWSER_DATA_TYPE, PLACE_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
+import {
+  APPEARANCE_TYPE,
+  BROWSER_DATA_TYPE,
+  PLACE_TYPE,
+  SETTINGS_TYPE,
+  views,
+  YOU_TYPE,
+} from "./views.js";
 
-const defaults = { theme: "light", "menu-bar": true };
+/** The user a command runs as (none: the runtime's own). */
+const callerOf = (ctx: Ctx) =>
+  ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+
+const defaults = { theme: "light", style: "", accent: "", "menu-bar": true };
 
 export default defineFragment({
   id: WORKBENCH,
@@ -81,6 +95,12 @@ export default defineFragment({
     // the runtime's `Settings` reloads every open view once it is set: any of them may read it
     // (the explorer's hidden files, the default editor)
     command(SetSetting, async (ctx, { key, value, scope = "workspace" }) => {
+      // what each member chose is theirs alone to change
+      if (key === LOOKS_SETTING) throw new Error(`No setting "${key}"`);
+      if (scope === "user" && lookPart(key)) {
+        await chooseLook(ctx, callerOf(ctx), key, value);
+        return { key };
+      }
       // the user scope writes the owner's profile: authorized against the caller's token
       await ctx.get(Settings).set(key, value, scope, { caller: ctx.caller });
       return { key };
@@ -101,12 +121,12 @@ export default defineFragment({
     }),
     command(
       ToggleTheme,
-      async (ctx) => {
-        const theme =
-          (await ctx.get(Settings).get(THEME_SETTING)) === "dark"
-            ? ("light" as const)
-            : ("dark" as const);
-        await ctx.runtime.run(SetSetting, { key: THEME_SETTING, value: theme, scope: "user" });
+      async (ctx, { shown }) => {
+        const user = callerOf(ctx);
+        const now = (await ownLook(ctx, user)).theme ?? (await sharedLook(ctx)).theme;
+        const dark = (now === "system" ? shown : now) === "dark";
+        const theme = dark ? ("light" as const) : ("dark" as const);
+        await chooseLook(ctx, user, THEME_SETTING, theme);
         return { theme };
       },
       { menu: { menu: "view", title: "Toggle Dark Mode", group: "appearance" } },
@@ -118,15 +138,19 @@ export default defineFragment({
       section: "options",
       description: "How the workbench looks and speaks",
       order: 5,
+      view: { id: APPEARANCE_VIEW, type: APPEARANCE_TYPE },
     }),
     setting<typeof defaults>({
       key: "theme",
       group: "appearance",
       title: "Theme",
       type: "choice",
+      // each person's, on every device of theirs, as the toggle sets it
+      scope: "user",
       choices: [
         { value: "light", label: "Light" },
         { value: "dark", label: "Dark" },
+        { value: "system", label: "As the system" },
       ],
     }),
     setting<typeof defaults>({
