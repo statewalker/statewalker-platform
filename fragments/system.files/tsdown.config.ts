@@ -14,6 +14,7 @@ export default defineConfig({
     "src/csv.ts",
     "src/embedded-calls.ts",
     "src/embeds.ts",
+    "src/project-paths.ts",
     "src/server.ts",
     "src/code-editor.ts",
     "src/language-server.ts",

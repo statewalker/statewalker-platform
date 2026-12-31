@@ -13,7 +13,7 @@ import { DATABASE, isDatabase, isQuery, kindOf, nameIn } from "./engine/kinds.js
 import { fileAt, whose } from "./files.js";
 import { Refused, refusing } from "./refused.js";
 import { mayRead, type Sources, sourcesOf } from "./sources.js";
-import { TEXTS, type TextKey } from "./texts.js";
+import { labelsOf, TEXTS, type TextKey } from "./texts.js";
 
 export const refOf = (uri: string, user: string): ViewRef => ({
   id: `sql-${encodeURIComponent(user)}-${encodeURIComponent(uri)}`,
@@ -60,11 +60,7 @@ export const sqlView = viewType({
     data.database = found.database ?? "";
     data.query = found.query ?? "";
     data.rev = Number(data.rev ?? 0) + 1;
-    data.labels = Object.fromEntries(
-      await Promise.all(
-        (Object.keys(TEXTS) as TextKey[]).map(async (key) => [key, await ctx.t(key, TEXTS[key])]),
-      ),
-    );
+    data.labels = await labelsOf(ctx, Object.keys(TEXTS) as TextKey[]);
   },
   watches: ({ params, data }, uri) =>
     uri === params.uri ||

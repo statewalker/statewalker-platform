@@ -5472,6 +5472,9 @@ importers:
       '@statewalker/core.ui.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.ui.view-shadcn
+      '@statewalker/fragment.assistant':
+        specifier: workspace:^
+        version: link:../org.statewalker.assistant
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -5518,6 +5521,15 @@ importers:
       '@statewalker/devkit.app.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app.node
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../org.statewalker.build
+      '@statewalker/fragment.build-bundle':
+        specifier: workspace:^
+        version: link:../org.statewalker.build-bundle
+      '@statewalker/fragment.scripts':
+        specifier: workspace:^
+        version: link:../org.statewalker.scripts
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.4.0
@@ -5536,6 +5548,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.0)
+      esbuild-wasm:
+        specifier: 'catalog:'
+        version: 0.28.2
       jsdom:
         specifier: 'catalog:'
         version: 31.0.1(@noble/hashes@2.4.0)

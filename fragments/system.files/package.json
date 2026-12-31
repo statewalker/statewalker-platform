@@ -37,6 +37,12 @@
       "import": "./dist/addresses.js",
       "default": "./dist/addresses.js"
     },
+    "./project-paths": {
+      "source": "./src/project-paths.ts",
+      "types": "./dist/project-paths.d.ts",
+      "import": "./dist/project-paths.js",
+      "default": "./dist/project-paths.js"
+    },
     "./csv": {
       "source": "./src/csv.ts",
       "types": "./dist/csv.d.ts",

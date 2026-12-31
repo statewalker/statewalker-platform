@@ -6,7 +6,7 @@
 import { Access, type Ctx, childUri, plainUri } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
 import { MAX_TABLES } from "./api.js";
-import { DATABASE, isDatabase, isQuery, kindOf, nameIn } from "./engine/kinds.js";
+import { DATABASE, isDatabase, isDataFile, isQuery, nameIn } from "./engine/kinds.js";
 import type { Wanted } from "./engine/sheets.js";
 import { Refused } from "./refused.js";
 
@@ -132,11 +132,7 @@ async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
     .filter((f) => may(f.uri));
   const database = its.find((f) => isDatabase(f.name));
   if (database) return sourcesOf(ctx, [database.uri], may);
-  const kinds = ["csv", "parquet", "xlsx", "arrow"];
-  const data = its.filter(
-    (f) => kinds.includes(kindOf(f.name) ?? "") || /\.(ndjson|jsonl)$/i.test(f.name),
-  );
-  return { sources: data.slice(0, MAX_TABLES) };
+  return { sources: its.filter((f) => isDataFile(f.name)).slice(0, MAX_TABLES) };
 }
 
 /** The files that `uris` ask. */
