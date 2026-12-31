@@ -106,6 +106,7 @@ test("a cell can't close the page's script, and a title can't open a tag", () =>
 test("the styles: notebook-kit's for a light and a dark page, or the manifest's alone", () => {
   const { page = "" } = make("# A\n");
   expect(page).toContain("https://cdn/@observablehq/notebook-kit@2.12.0/dist/src/styles/index.css");
+  expect(page).toContain("/dist/src/runtime/stdlib/inputs.css");
   expect(page).toContain('media="(prefers-color-scheme: dark)"');
   const own = pageOf("a.md", "# A\n", { ...URLS, styles: "/my.css" }, SITE).page ?? "";
   expect(own.match(/<link [^>]*>/g)).toEqual(['<link rel="stylesheet" href="/my.css">']);

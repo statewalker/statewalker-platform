@@ -3,8 +3,18 @@
 
 import { adapterToken, type ProjectManifest } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { type Deploy, ID, type Limits, type ScriptsState, type ScriptsVersion } from "./api.js";
-import type { MadeProblem } from "./loaders.js";
+import {
+  type Connection,
+  type Deploy,
+  ID,
+  type Limits,
+  type ReleasesApi,
+  type ScriptsBundle,
+  type ScriptsState,
+  type ScriptsVersion,
+} from "./api.js";
+import type { DataExport } from "./data.js";
+import type { Made, MadeProblem } from "./loaders.js";
 import type { BuildScripts } from "./pipeline.js";
 import type { Trigger } from "./schedules.js";
 
@@ -36,6 +46,15 @@ export function deployOf(manifest: ProjectManifest | undefined): Deploy {
   return deploy === "hand" ? "hand" : "save";
 }
 
+/** What is set for the scripts in use, and the data files they made. */
+export interface Portable {
+  variables: Record<string, string>;
+  secrets: string[];
+  sources: Record<string, Connection>;
+  commands: string[];
+  made: Record<string, Made>;
+}
+
 /** The build's side: no command reaches it. */
 export interface BuildingApi {
   /** The key of the project's instance: it stays when its folder is moved. */
@@ -63,6 +82,23 @@ export interface BuildingApi {
   resume(uri: string): Promise<unknown>;
   /** The owner was told that runs wait. */
   toldWaiting(uri: string): Promise<void>;
+  /** The version in use, to run elsewhere, and what a project keeps (`Releases`). */
+  take(uri: string): Promise<ScriptsBundle | undefined>;
+  install(
+    uri: string,
+    bundle: ScriptsBundle | undefined,
+    now: { triggers: Trigger[]; limits: Limits },
+    by?: string,
+  ): Promise<void>;
+  /** What a project's instance and its data give an application of their own. */
+  portable(uri: string): Promise<(ScriptsBundle & Portable) | undefined>;
+  tables(uri: string): Promise<DataExport>;
+  blobs(uri: string): Promise<string[]>;
+  blob(uri: string, key: string): Promise<Uint8Array | null>;
+  kept: ReleasesApi["kept"];
+  /** The names of what is in the vault. */
+  secrets(uri: string): Promise<string[]>;
+  erase(uri: string): Promise<void>;
   committed(uri: string, version: string, commit: string): Promise<void>;
 }
 export const Building = adapterToken<BuildingApi>(`${ID}/building`);
