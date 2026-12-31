@@ -273,8 +273,8 @@ export const ListScripts = command("list", {
 });
 
 /** Runs a script with `input`, and waits for its end: as its files are now, so their build is waited
- * for first, or the version put in use by hand. While they do not build, the last version that did
- * runs, and the answer says so (`outdated`). */
+ * for first (30 seconds at most), or the version put in use by hand. While they do not build, the last
+ * version that did runs, and the answer says so (`outdated`). */
 export const RunScript = command("run", {
   title: "Scripts: Run",
   description:
@@ -293,7 +293,7 @@ export const RunScript = command("run", {
     outdated: s.optional(
       s.boolean({
         description:
-          "true: the files as they are now do not build (see the problems of the project's build), and the last version that did was run",
+          "true: the files as they are now do not build (see the problems of the project's build) or their build is not done, and the last version that did was run",
       }),
     ),
   }),
