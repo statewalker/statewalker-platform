@@ -10,7 +10,11 @@ __export(ballot_exports, {
   Cast: () => Cast
 });
 function Cast(ctx) {
-  ctx.form("ballot", { message: `${ctx.variables.voter}: ${ctx.variables.question}` });
+  const { voter, question } = ctx.variables;
+  ctx.form("ballot", {
+    ...question ? { message: question } : {},
+    ...voter ? { to: { kind: "person", id: voter } } : {}
+  });
 }
 
 // process:triggers/ballot.ts

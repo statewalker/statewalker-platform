@@ -125,6 +125,10 @@ const answerLabels = async (ctx: Ctx) => ({
     "viewer.notCovered",
     "Documents not read: {count}. The answer says nothing of them.",
   ),
+  noSource: await ctx.t(
+    "viewer.noSource",
+    "No source: this answer cites none of your documents, so check it before you use it. It can't be saved.",
+  ),
   quoted: await ctx.t("viewer.quoted", "Quoted from the wikis: no model provider is set."),
 });
 

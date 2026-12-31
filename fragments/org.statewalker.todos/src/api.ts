@@ -83,6 +83,15 @@ export const ClearTodos = command("clear", {
   input: {},
   output: ItemsSchema,
 });
+/** Puts back what a clear took, before what was added since: its notice's Undo. The user's only. */
+export const RestoreTodos = command("restore", {
+  title: "Restore Todos",
+  input: {
+    items: s.array(s.string(), { description: "The todos that were still to do" }),
+    done: s.array(s.string(), { description: "Those that were finished" }),
+  },
+  output: ItemsSchema,
+});
 /** Opens the Todos view. */
 export const ShowTodos = command("show", {
   title: "Todos",
@@ -104,6 +113,8 @@ export interface TodosApi {
   finish(text: string, done: boolean): Promise<string[] | Failed<"no-such-todo", { text: string }>>;
   /** Clears both lists; the todos then (none). */
   clear(): Promise<string[]>;
+  /** Puts `items` and `done` back before those there are; the todos then. */
+  restore(items: string[], done: string[]): Promise<string[]>;
 }
 export const Todos = adapter<TodosApi>("todos");
 

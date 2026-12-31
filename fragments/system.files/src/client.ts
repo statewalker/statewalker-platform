@@ -72,6 +72,7 @@ export function activate(renderer: ClientRenderer): void {
         },
         {
           label: labelOf(uri),
+          readOnly: context.reading,
           baseline: baselineOf(context, uri),
           outline: (o) => context.outline?.(o),
           state: context.state,

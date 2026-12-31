@@ -11,7 +11,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | --- | --- | --- | --- | --- |
 | `list` | Scripts: List | read | agent, mcp | `not-found` |
 | `run` | Scripts: Run | write | agent, mcp | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked` |
-| `run-file` | Run Script | write |  | `no-script` |
+| `run-file` | Run Script | write |  | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked`, `no-file` |
 | `runs` | Scripts: Runs | read | agent, mcp | `not-found` |
 | `read-run` | Scripts: Read a Run | read | agent, mcp | `not-found`, `no-run` |
 | `stop` | Scripts: Stop | write | agent, mcp | `not-found`, `no-run` |
@@ -260,6 +260,8 @@ platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`)
 | Node, in process | none: it loads no Worker | | |
 
 **Off on a Node or Bun server.** There a loaded Worker could read the server's files and its environment, its keys among them. Scripts stay off until the server's operator sets `STATEWALKER_SCRIPTS=on` in its environment. Do so only where everyone who may write a project may also read that server. On these hosts an error has its message, without its place in the source.
+
+- **Run Script** builds first when something changed. With a panel in front it takes the script chosen in the Scripts view, and it says why when it can't run one.
 
 ## Requires
 

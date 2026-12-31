@@ -1,16 +1,23 @@
 {
   "menus.view.org.statewalker.matrix/show": "Matrix",
-  "settings.client.description": "L’adresse de la page du client Matrix (cellb.dev apps/matrix)",
+  "settings.client.description": "La page web du client Matrix à afficher, par exemple https://chat.example.com",
   "settings.client.title": "Client",
-  "settings.homeserver.description": "Le serveur Matrix qu’utilise le client ; vide : l’origine propre du client",
+  "settings.homeserver.description": "Le serveur de votre compte, par exemple https://matrix.example.com ; vide : celui du client",
   "settings.homeserver.title": "Serveur Matrix",
   "settingsGroups.org.statewalker.matrix/matrix.title": "Matrix",
-  "view.badclient": "Le réglage du client n’est pas une adresse http(s) : {client}",
+  "view.badclient": "L’adresse du client dans les paramètres n’est pas une adresse web : {client}",
   "view.checking": "Recherche du serveur Matrix…",
   "view.down": "Aucun serveur Matrix ne répond à {homeserver}.",
-  "view.nohomeserver": "Aucun serveur défini : le client utilise sa propre origine (l’installation dans le navigateur ; gardez son onglet hôte ouvert).",
+  "view.nohomeserver": "Aucun serveur n’est défini : le client utilise le sien.",
   "view.open": "Ouvrir dans un nouvel onglet",
   "view.retry": "Réessayer",
   "view.start": "Démarrez-le avec {command} dans cellb.dev/apps/matrix, puis cliquez sur Réessayer.",
-  "views.matrix": "Matrix"
+  "views.matrix": "Matrix",
+  "view.check": "Vérifiez son adresse dans les paramètres, ou demandez à la personne qui le gère s’il est en marche. Cliquez ensuite sur Réessayer.",
+  "view.unset": "Matrix est un réseau ouvert de conversations entre personnes. Pour discuter ici, donnez dans les paramètres l’adresse de la page d’un client Matrix et celle de votre serveur.",
+  "view.settings": "Ouvrir les paramètres",
+  "help.groups.machines": "Travailler avec d’autres machines",
+  "help.matrix.title": "Discuter avec des personnes sur Matrix",
+  "help.matrix.text": "**Matrix** est un réseau ouvert de conversations entre personnes. Chacun a un compte sur un serveur, et les serveurs se transmettent les messages.\n\nAffichage › Matrix montre la page web d’un client Matrix dans cette application. Paramètres › Matrix prend deux adresses :\n\n- **Client** : la page à afficher, par exemple `https://chat.example.com`. La personne qui gère votre serveur Matrix peut vous dire laquelle utiliser. La page doit permettre à d’autres sites de l’afficher.\n- **Serveur Matrix** : le serveur de votre compte, par exemple `https://matrix.example.com`. Laissez vide quand la page du client connaît le sien.\n\nVous vous connectez sur cette page. Cette application ne voit jamais votre mot de passe.\n\nLa vue Conversation est autre chose : vous y parlez à un modèle d’IA.",
+  "help.matrix.keywords": "conversation, message, serveur, element, équipe, discuter"
 }

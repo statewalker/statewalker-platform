@@ -2422,6 +2422,9 @@ importers:
       '@statewalker/system.fragments':
         specifier: workspace:^
         version: link:../system.fragments
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-builder':
         specifier: 'catalog:'
         version: 0.5.1
@@ -2474,9 +2477,6 @@ importers:
       '@statewalker/system.s3':
         specifier: workspace:^
         version: link:../system.s3
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -3357,6 +3357,9 @@ importers:
       '@statewalker/system.peers':
         specifier: workspace:^
         version: link:../system.peers
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
@@ -3373,9 +3376,6 @@ importers:
       '@statewalker/httpeers-bridge':
         specifier: 'catalog:'
         version: 0.5.0
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -3917,6 +3917,9 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.4.0
@@ -3942,9 +3945,6 @@ importers:
       '@statewalker/devkit.app.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app.node
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -4124,12 +4124,18 @@ importers:
       '@statewalker/fragment.notes':
         specifier: workspace:^
         version: link:../org.statewalker.notes
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
       '@statewalker/system.jobs':
         specifier: workspace:^
         version: link:../system.jobs
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -4137,9 +4143,6 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -5480,6 +5483,9 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -5781,6 +5787,9 @@ importers:
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
@@ -5818,9 +5827,6 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4

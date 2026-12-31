@@ -39,7 +39,7 @@
               "voters": {
                 "type": "string",
                 "title": "Voters",
-                "description": "Names, separated by commas.",
+                "description": "Members, separated by commas: each gets a ballot.",
                 "minLength": 1
               }
             },

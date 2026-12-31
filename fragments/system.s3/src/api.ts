@@ -97,6 +97,7 @@ export const AddConnection = command("add-connection", {
   output: Saved,
   errors: {
     exists: s.object({ id: s.string() }, { description: 'S3 storage "{id}" exists' }),
+    "no-s3": s.object({}, { description: "This server connects no S3 storages" }),
     missing: Missing,
     "not-endpoint": NotEndpoint,
     vault: VaultRefused,
@@ -148,12 +149,14 @@ export const TestConnection = command("test-connection", {
 
 export const ListConnections = command("list-connections", {
   title: "S3 storages",
+  access: "read",
   input: s.object({}),
   output: s.object({ connections: s.array(Info) }),
 });
 
 export const ShowStorages = command("show-storages", {
   title: "S3 Storages",
+  access: "read",
   // a menu item may pass more (none of its own)
   input: s.object({}),
   output: s.object({ surfaceId: s.string() }),

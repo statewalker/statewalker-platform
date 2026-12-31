@@ -287,6 +287,9 @@ export function FilesTree(p: ComponentProps) {
   const page = Math.max(1, shown.last - shown.first - 2);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (editing || e.altKey) return;
+    // a row's own button has its keys, and so has a menu, drawn elsewhere in the page
+    const target = e.target as Element;
+    if (target.closest("button, input") || !e.currentTarget.contains(target)) return;
     const mod = e.ctrlKey || e.metaKey;
     // Left and Right swap under right-to-left (statewalker-root#914)
     const k = inlineKey(e.key, e.currentTarget);
@@ -306,6 +309,17 @@ export function FilesTree(p: ComponentProps) {
     else return;
     e.preventDefault();
     e.stopPropagation(); // the workbench's keys (F2: the Rename dialog) do not run too
+  };
+
+  /** The menu key (or Shift+F10) is told to the tree, which has the keys: the cursor's row's menu. */
+  const onMenuKey = (e: React.MouseEvent) => {
+    if (e.target !== e.currentTarget || !cursor || cursor.kind === "up") return;
+    const row = box.current?.querySelector(`[data-uri="${CSS.escape(str(cursor.uri))}"]`);
+    if (!row) return;
+    const { left, bottom } = row.getBoundingClientRect();
+    e.preventDefault();
+    const at = { clientX: left + 24, clientY: bottom, preventDefault: () => {} };
+    menu.show(at, str(cursor.uri), str(cursor.kind));
   };
 
   const drawn = rows.filter(
@@ -348,6 +362,7 @@ export function FilesTree(p: ComponentProps) {
         data-total={total}
         data-mode={list ? "list" : "tree"}
         onKeyDown={onKeyDown}
+        onContextMenu={onMenuKey}
         className={cn(
           "group/tree relative w-full rounded-md outline-none",
           // the cursor's row shows the focus; the tree itself where there is none
@@ -737,6 +752,8 @@ function TreeItem({
         if (touch.consumeClick()) return; // the release of a long press: its menu is open
         if (kind !== "up" && (e.ctrlKey || e.metaKey))
           runOn(p.client, p.surfaceId, "toggle", { uri });
+        else if (kind !== "up" && e.shiftKey)
+          runOn(p.client, p.surfaceId, "move", { to: uri, extend: true });
         else runOn(p.client, p.surfaceId, "click", { uri, kind });
       }}
       onContextMenu={(e) => kind !== "up" && onMenu(e, uri, kind)}

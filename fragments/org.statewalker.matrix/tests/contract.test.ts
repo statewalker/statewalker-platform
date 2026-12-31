@@ -28,18 +28,20 @@ test("its tokens are plain data", () => {
   }
 });
 
-test("a command, a view, two settings; no server part; the defaults are pnpm matrix node's", () => {
+test("a command, a view, two settings; no server part; no address by default", () => {
   expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
     "command",
     "viewType",
+    // its page of the help
+    "adapter",
     "settingsGroup",
     "setting",
     "setting",
   ]);
   expect(fragment.server).toBeUndefined();
   expect(runtimeHalf.settings).toEqual({
-    client: "http://localhost:5173/__cellb/client.html",
-    homeserver: "http://127.0.0.1:8008",
+    client: "",
+    homeserver: "",
   });
   expect(api.START_COMMAND).toBe("pnpm matrix node");
 });

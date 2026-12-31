@@ -867,6 +867,9 @@ export interface SettingSpec {
   /** A choice's values, or a function giving them when the settings dialog loads (the locales the
    * bundles cover, say). Labels are translated as `settings.<key>.choices.<value>`. */
   choices?: readonly Choice[] | ((workspace: Workspace) => Promise<readonly Choice[]>);
+  /** `"user"`: it is read from the user's own settings alone, whatever the workspace has. The dialog
+   * shows and sets it there, and offers no value for the workspace. */
+  scope?: "user";
   /** Lower first within its group; then by contribution order. */
   order?: number;
   /** The keys it was stored under before a rename (local, like `key`): a scope with no value

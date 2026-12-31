@@ -7,7 +7,7 @@
 import { provide, type Workspace } from "@statewalker/core.sdk";
 import { FileActions, FileFields, FileStatus, type InfoAsked } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { DocumentFormat, ID, SaveVersion, ShowVersions } from "./api.js";
+import { DocumentFormat, ID, ShowVersions } from "./api.js";
 import { differs } from "./commands.js";
 import {
   currentParts,
@@ -18,7 +18,7 @@ import {
   writes,
 } from "./documents.js";
 import type { Repository } from "./repository.js";
-import { FILES, TEXTS } from "./texts.js";
+import { FILES } from "./texts.js";
 
 const translator = (workspace: Workspace) => workspace.require(L10n).translator(ID);
 
@@ -102,10 +102,11 @@ export const fileActions = () =>
         const resource = workspace.resource(uri);
         if (!resource.path || !resource.get(DocumentFormat)) return [];
         const t = await translator(workspace);
+        // in the view, which asks for a name, saves the document's own edits first and shows the result
         const save = {
-          title: t("versions.save", TEXTS["versions.save"]),
+          title: t("files.save", FILES["files.save"]),
           icon: "save",
-          command: SaveVersion.id,
+          command: ShowVersions.id,
           args: { uri },
         };
         const show = {

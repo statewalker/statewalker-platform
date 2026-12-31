@@ -25,7 +25,7 @@ import {
   SyncNow,
   UnpairFolders,
 } from "../src/api.js";
-import { type App, start, until } from "./app.js";
+import { Also, type App, start, until } from "./app.js";
 
 const A = "resource://a";
 const B = "resource://b";
@@ -197,6 +197,15 @@ test("many files deleted at once stay in the other folder until a person says", 
   await until(async () => (await pairOf(it)).deleted === 6);
   await it.run(SettleDeleted, { id, do: "delete" });
   await until(async () => (await it.read(`${B}/d/3.md`)) === undefined);
+}, 60_000);
+
+test("the question before a delete can say which copies go too, to who sees the pair", async () => {
+  const it = await app();
+  await it.write(`${A}/plan.md`, "p");
+  await it.run(PairFolders, { a: A, b: B });
+  await until(async () => (await pairOf(it)).files === 1);
+  expect((await it.run(Also, { uris: [`${B}/plan.md`] })).uris).toEqual([`${A}/plan.md`]);
+  expect((await it.run(Also, { uris: [`${A}/d`, B] })).uris).toEqual([`${B}/d`]);
 }, 60_000);
 
 test("another storage under the same name overwrites nothing", async () => {

@@ -236,3 +236,54 @@ test("code closes the brackets it opens; a text does not", () => {
   expect(typed("a.ts")).toBe("()");
   expect(typed("a.txt")).toBe("(");
 });
+
+test("walking through the page with Tab changes no text; Tab indents once the person works in it", () => {
+  const parent = document.createElement("div");
+  const before = document.body.appendChild(document.createElement("button"));
+  document.body.append(parent);
+  const editor = createCodeEditor(parent, "one", languageOf("a.ts"), { onChange: () => undefined });
+  const tab = () =>
+    runScopeHandlers(editor.view, new KeyboardEvent("keydown", { key: "Tab" }), "editor");
+  const text = () => editor.view.state.doc.toString();
+  before.focus();
+  before.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  editor.view.focus();
+  editor.view.contentDOM.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true, keyCode: 9 }),
+  );
+  expect(text()).toBe("one");
+  editor.view.dispatch({ selection: { anchor: 1 }, userEvent: "select" });
+  editor.view.contentDOM.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true, keyCode: 9 }),
+  );
+  expect(text()).not.toBe("one");
+  expect(tab()).toBe(true);
+  editor.dispose();
+});
+
+test("for one who only reads: nothing to save or change, the rest of its tools there", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  let tools: readonly EditorTool[] = [];
+  const editor = createCodeEditor(
+    parent,
+    "one",
+    languageOf("a.txt"),
+    { onChange: vi.fn(), onSave: vi.fn() },
+    {
+      readOnly: true,
+      tools: (given) => {
+        tools = given;
+      },
+      more: [{ id: "bold", label: "Bold", run: vi.fn() }],
+    },
+  );
+  expect(editor.view.state.readOnly).toBe(true);
+  const ids = tools.map((tool) => tool.id);
+  for (const id of ["save", "undo", "redo", "bold"]) expect(ids).not.toContain(id);
+  expect(ids).toContain("find");
+  // others' changes still come
+  editor.setText("one two");
+  expect(editor.view.state.doc.toString()).toBe("one two");
+  editor.dispose();
+});

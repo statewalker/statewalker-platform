@@ -184,8 +184,9 @@ export interface WorkbenchApi {
   focusOutput(output: unknown, on: { user: string | undefined; page: unknown }): void;
   /** The view a page shows in front, as the page last reported it (its `activate` action). */
   readonly active: string | null;
-  /** Called with each view a page brings to the front; returns what stops it. */
-  onActive(listener: (surfaceId: string) => void): () => void;
+  /** Called with each view a page brings to the front, and whose page it is (none: of no one);
+   * returns what stops it. */
+  onActive(listener: (surfaceId: string, user?: string) => void): () => void;
   /** The project `user` works in, by its folder's URI: that of the file they last brought to the
    * front, or the one they chose since (`workOn`). Undefined until then, and after a restart. The
    * views of a member that show one project follow it (`ProjectChosen`). */

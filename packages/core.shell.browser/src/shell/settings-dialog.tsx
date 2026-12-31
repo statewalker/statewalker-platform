@@ -137,8 +137,13 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
     setQuery("");
     setOpened(true);
   };
-  const set = (key: string, value: unknown) =>
-    runOn(client, surfaceId, "set", { key, value, scope });
+  // a setting read from the user's own alone is set there, whichever part is shown
+  const scopeOf = (s: Json): Scope => (s.scope === "user" ? "user" : scope);
+  const set = (s: Json, value: unknown) =>
+    runOn(client, surfaceId, "set", { key: s.key, value, scope: scopeOf(s) });
+  const onPage = q ? found : settings.filter((s) => shown.some((g) => g.id === s.group));
+  /** Whether what is shown differs between the user and the workspace. */
+  const scoped = onPage.some((s) => s.scope !== "user");
 
   const entry =
     "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11";
@@ -256,19 +261,25 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
                 {current ? path(current) : null}
               </h3>
             )}
-            <Tabs
-              value={scope}
-              onValueChange={(v) => setScope(v as Scope)}
-              className="max-md:order-last max-md:ms-2"
-            >
-              <TabsList aria-label={t("settings.scope", "Scope")}>
-                {SCOPES.map((s) => (
-                  <TabsTrigger key={s.id} value={s.id} aria-controls="settings-shown">
-                    {scopeLabel(t, s.id)}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            {onPage.length && !scoped ? (
+              <p className="text-sm text-muted-foreground max-md:order-last max-md:ms-2">
+                {t("settings.ownOnly", "Your own settings")}
+              </p>
+            ) : (
+              <Tabs
+                value={scope}
+                onValueChange={(v) => setScope(v as Scope)}
+                className="max-md:order-last max-md:ms-2"
+              >
+                <TabsList aria-label={t("settings.scope", "Scope")}>
+                  {SCOPES.map((s) => (
+                    <TabsTrigger key={s.id} value={s.id} aria-controls="settings-shown">
+                      {scopeLabel(t, s.id)}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            )}
           </div>
           <div
             key={q ? "found" : current?.id}
@@ -307,8 +318,8 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
                     <SettingRow
                       key={s.key}
                       s={s}
-                      scope={scope}
-                      set={(value) => set(s.key, value)}
+                      scope={scopeOf(s)}
+                      set={(value) => set(s, value)}
                     />
                   ))}
                 {!q && g.view && mirror && client.surface(g.view.id) ? (
@@ -330,7 +341,7 @@ function SettingRow({ s, scope, set }: { s: Json; scope: Scope; set(value: unkno
   const modified = s[scope] !== null;
   const other = scope === "user" ? "workspace" : "user";
   const note =
-    s[other] === null
+    s.scope === "user" || s[other] === null
       ? null
       : scope === "user"
         ? t("settings.overridden", "Workspace sets it too: there it wins")

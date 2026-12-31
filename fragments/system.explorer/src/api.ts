@@ -15,18 +15,25 @@ const { command, change, key } = declare(ID);
 export const TITLE_MENU = key("title");
 export const CONTEXT_MENU = key("context");
 
-/** The main explorer's view object (every project a root): its id is its surface id. More
- * explorers, each on its own folder, are `explorer-<n>` (`NewExplorer`). */
+/** The main explorer's view object (every project a root): its id is its surface id. Each member has
+ * their own, with their selection and open folders: the owner's is `explorer`, another member's
+ * `explorer:<name>`. More explorers, each on its own folder, are `explorer-<n>` (`NewExplorer`). */
 export const EXPLORER_VIEW = "explorer";
 /** The explorers' view type: what an application's layout puts beside them names it. */
 export const EXPLORER_TYPE = key("explorer");
-/** An explorer's id: the main one or `explorer-<n>`. */
-export const isExplorerId = (id: string) => id === EXPLORER_VIEW || /^explorer-\d+$/.test(id);
+/** A member's own view beside the owner's (`explorer`, `properties`). */
+export const ownView = (base: string, user: string) => `${base}:${encodeURIComponent(user)}`;
+const isViewOf = (base: string) => (id: string) => id === base || id.startsWith(`${base}:`);
+/** Somebody's main explorer. */
+export const isMainExplorer = isViewOf(EXPLORER_VIEW);
+/** An explorer's id: a main one or `explorer-<n>`. */
+export const isExplorerId = (id: string) => isMainExplorer(id) || /^explorer-\d+$/.test(id);
 /** The mounts (one per workspace): each storage's name and mount point, shown by the settings
  * dialog in its group Files › Mounts. */
 export const MOUNTS_VIEW = "mounts";
-/** File Properties (one per workspace): follows the selection. */
+/** File Properties (one per member, as the main explorer): follows their selection. */
 export const PROPERTIES_VIEW = "properties";
+export const isProperties = isViewOf(PROPERTIES_VIEW);
 
 /** The two file panes: each id and the one opposite. A page keeps its own folders in them. */
 export const PANES = ["pane-1", "pane-2"] as const;
@@ -64,6 +71,7 @@ const NoMount = s.object({}, { description: "Nothing is mounted to show" });
 
 export const ShowExplorer = command("show-explorer", {
   title: "Explorer",
+  access: "read",
   input: None,
   output: Shown,
 });
@@ -93,12 +101,14 @@ export const Drop = command("drop", {
 
 export const Refresh = command("refresh", {
   title: "Refresh",
+  access: "read",
   input: None,
   output: Ok,
 });
 
 export const CollapseAll = command("collapse-all", {
   title: "Collapse All",
+  access: "read",
   input: None,
   output: Ok,
 });
@@ -107,6 +117,7 @@ export const CollapseAll = command("collapse-all", {
  * with its own open folders, selection and scroll window. */
 export const NewExplorer = command("new-explorer", {
   title: "New Explorer",
+  access: "read",
   input: At("The folder it is rooted at (a file's folder); the selection's when absent"),
   output: Shown,
   errors: { "not-found": NotFound, "no-mount": NoMount },
@@ -116,6 +127,7 @@ export const NewExplorer = command("new-explorer", {
  * expanded. */
 export const Reveal = command("reveal", {
   title: "Reveal in Explorer",
+  access: "read",
   input: s.object({ uri: s.string({ minLength: 1, description: "The entry to select" }) }),
   output: Ok,
   errors: { "not-found": NotFound },
@@ -123,6 +135,7 @@ export const Reveal = command("reveal", {
 
 export const Properties = command("properties", {
   title: "Properties",
+  access: "read",
   input: At("The entry to show; the selection's when absent"),
   output: Shown,
   errors: { "not-found": NotFound },
@@ -150,6 +163,7 @@ export const FileInfo = command("file-info", {
 /** A file panel on the folder `uri` (or the first project's root), beside the others. */
 export const NewPanel = command("new-panel", {
   title: "New File Panel",
+  access: "read",
   input: At("The folder it shows; the first mount's root when absent"),
   output: Shown,
   errors: { "not-found": NotFound, "no-mount": NoMount },
@@ -158,6 +172,7 @@ export const NewPanel = command("new-panel", {
 /** A file panel on the selection's folder. */
 export const OpenPanel = command("open-panel", {
   title: "Open in File Panel",
+  access: "read",
   input: At("The folder it shows (a file's folder); the selection's when absent"),
   output: Shown,
   errors: { "not-found": NotFound, "no-mount": NoMount },

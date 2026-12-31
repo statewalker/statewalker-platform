@@ -13,7 +13,7 @@
   "sharer.starting": "Relay wird erreicht…",
   "sharer.on": "Wird geteilt",
   "sharer.tab": "Das Teilen endet, wenn diese Ansicht oder dieser Tab geschlossen wird.",
-  "sharer.no-relay": "Zum Teilen muss erst ein Relay festgelegt werden.",
+  "sharer.no-relay": "Zum Teilen braucht es ein Relay: einen kleinen Server, über den zwei Browser einander finden. Die Hilfe (F1) sagt mehr dazu.",
   "sharer.set-relay": "Relay festlegen",
   "services.title": "Dienste",
   "services.empty": "Teilen Sie Ihren ersten Dienst",
@@ -154,7 +154,12 @@
   "menus.view.org.statewalker.peershare/guest": "PeerShare-Einladung",
   "settingsGroups.peershare.title": "PeerShare",
   "settings.relay.title": "Relay",
-  "settings.relay.description": "Das Relay, über das jeder Peer das Mesh erreicht: seine Multiaddrs, durch Kommas getrennt",
+  "settings.relay.description": "Die Adresse des Relays, über das Browser einander finden, etwa /dns4/relay.example.com/tcp/443/wss/p2p/12D3Koo…; mehrere, durch Kommas getrennt. Wer Ihre Server betreibt, kann Ihnen eine geben",
   "settings.invite-page.title": "Einladungsseite",
-  "settings.invite-page.description": "Die Seite, die Einladungslinks öffnen (leer: diese Seite)"
+  "settings.invite-page.description": "Die Seite, die Einladungslinks öffnen (leer: diese Seite)",
+  "guest.needs-link": "Fügen Sie den Einladungslink ein, den Sie erhalten haben.",
+  "help.groups.machines": "Mit anderen Rechnern arbeiten",
+  "help.peershare.title": "Jemandem einen Dienst Ihres Computers zeigen",
+  "help.peershare.keywords": "relay, einladen, gast, localhost, port, tunnel, teilen, multiaddr",
+  "help.peershare.text": "Mit **PeerShare** öffnet jemand im eigenen Browser eine Webseite oder einen Dienst, der auf Ihrem Computer läuft: etwa eine Website, an der Sie arbeiten. Nichts wird kopiert: Es geht, solange Ihre Seite offen ist.\n\n1. Ansicht › PeerShare: Legen Sie ein Relay fest (siehe unten), fügen Sie den Dienst mit seiner Adresse hinzu, etwa `http://localhost:5173`, und klicken Sie auf **Teilen starten**.\n2. **Gast einladen** gibt einen Link für eine Person. Schicken Sie ihn.\n3. Sie öffnet den Link oder fügt ihn unter Ansicht › **PeerShare-Einladung** ein und klickt auf **Beitreten**.\n\n**Was ist ein Relay?** Ein kleiner Server im Internet, über den zwei Browser einander finden. Er kann nicht lesen, was sie senden. Sie brauchen die Adresse eines Relays: Wer die Server Ihres Teams betreibt, kann sie Ihnen geben. Sie sieht so aus:\n\n`/dns4/relay.example.com/tcp/443/wss/p2p/12D3KooW…`\n\nTragen Sie sie unter Einstellungen › PeerShare › **Relay** ein. Mehrere Adressen trennen Sie durch Kommas.\n\nUm mit jemandem an denselben Dateien zu arbeiten, laden Sie die Person besser in diesen Arbeitsbereich ein."
 }

@@ -2,7 +2,7 @@
 // development builds run in this workspace, once its owner agrees.
 
 import { type Ctx, childUri, command, Fragments, fail } from "@statewalker/core.sdk";
-import { Build, type BuildInfo } from "@statewalker/fragment.build/api";
+import { Build, type BuildInfo, NewProject } from "@statewalker/fragment.build/api";
 import { GetStatus, ListRemotes } from "@statewalker/fragment.git/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import {
@@ -13,7 +13,8 @@ import {
   ShowFragments,
 } from "@statewalker/system.fragments/api";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
-import { ID, Release, RunHere } from "./api.js";
+import { ID, NewFeature, Release, RunHere } from "./api.js";
+import { FEATURE } from "./templates.js";
 
 const no = (reason: string): never => {
   throw new Error(reason);
@@ -25,7 +26,9 @@ async function built(ctx: Ctx, project: string | undefined): Promise<BuildInfo> 
   if (!("value" in r)) return no(r.error.message);
   const [build] = r.value.builds;
   if (!build)
-    return no(`Its manifest does not name the builder ${ID}: it is no fragment's project`);
+    return no(
+      `This project is no fragment: its hidden file .project/manifest.json has to say "builders": ["${ID}"]. "New Feature (Fragment)…" in the File menu makes a project that has it`,
+    );
   if (build.state !== "ok")
     return no(build.error ?? `${build.name} was not built: the Problems view says why`);
   return build;
@@ -81,6 +84,15 @@ async function addressOf(ctx: Ctx, uri: string): Promise<string> {
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const commands = [
+  command(
+    NewFeature,
+    async (ctx) => {
+      const r = await ctx.command(NewProject).settle({ template: FEATURE.id });
+      if (!("value" in r)) return fail(NewFeature, "refused", { reason: r.error.message });
+      return "project" in r.value ? { project: r.value.project } : {};
+    },
+    { menu: { menu: "file", group: "new", order: 4, icon: "package" } },
+  ),
   command(
     Release,
     async (ctx, { project: given }) => {

@@ -57,6 +57,9 @@ export interface InstanceContext extends ClientContext {
    * `refusal: "stale"` when someone else changed a text (`ViewType.texts`) meanwhile. */
   // biome-ignore lint/suspicious/noConfusingVoidType: a page without answers returns nothing
   write(prop: string, value: unknown): void | Promise<WriteAnswer>;
+  /** The page's member only reads here: the runtime takes nothing they write, so an editor lets
+   * nobody type. The page makes the instance anew when that changes. */
+  readonly reading?: boolean;
   /** A bound property's value as the runtime last sent it, without this page's own writes still on
    * their way. Optional: a page that keeps no such value apart has none. */
   server?(prop: string): unknown;

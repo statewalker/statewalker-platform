@@ -6,6 +6,7 @@ import type { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { onMayWrite } from "../../src/shell/member.js";
 import { Workbench } from "../../src/shell/workbench.js";
 
 const OWN = "workbench-dialogs-cleo";
@@ -93,4 +94,33 @@ it("an editor is not offered what administers; made an owner, they are, at once"
 it("nothing is left out while the level is not known", async () => {
   page(undefined);
   expect(bar()).toEqual(["File", "Tools"]);
+});
+
+it("starts again once somebody who only read may write, and at no other change", () => {
+  const listeners = new Set<() => void>();
+  let level: string | undefined;
+  const client = {
+    surfaceIds: () => [OWN],
+    model: () => ({ level }),
+    onChange: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  } as unknown as ClientStub;
+  const again = vi.fn();
+  onMayWrite(client, again);
+  const to = (next: string | undefined) => {
+    level = next;
+    for (const l of [...listeners]) l();
+  };
+  to("write");
+  to("read");
+  to(undefined); // the connection is made anew
+  to("read");
+  expect(again).not.toHaveBeenCalled();
+  to("write");
+  expect(again).toHaveBeenCalledTimes(1);
+  to("read");
+  to("admin");
+  expect(again).toHaveBeenCalledTimes(1);
 });

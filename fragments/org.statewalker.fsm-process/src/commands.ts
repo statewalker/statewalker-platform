@@ -42,6 +42,7 @@ import {
 } from "./api.js";
 import { debugIds, openDebugger, targetFrom } from "./debugger.js";
 import { callerOf, onRun, toStart, visibleRuns } from "./members.js";
+import { unknownPerson } from "./people.js";
 import { openFor, openRequest, startable, viewIds } from "./views.js";
 
 /** The caller at `run`: their level there; missing where a rule hides it. */
@@ -160,9 +161,11 @@ export const commands = [
     ),
   ),
   command(StartRun, (scope, { process, params }) =>
-    engineAct(StartRun, () =>
-      scope.get(Engine).start(toStart(callerOf(scope), process), process, params),
-    ),
+    engineAct(StartRun, async () => {
+      const unknown = unknownPerson(scope.workspace, params ?? {});
+      if (unknown) throw new RangeError(unknown);
+      return scope.get(Engine).start(toStart(callerOf(scope), process), process, params);
+    }),
   ),
   command(AnswerRequest, (scope, { run, key, value }) =>
     engineAct(AnswerRequest, async () => {
@@ -173,6 +176,11 @@ export const commands = [
       const asked = (await engine.run(who, run)).requests.find((q) => q.key === key);
       const problems = asked && unfit(asked, value);
       if (problems) throw new RangeError(`The answer does not fit what is asked: ${problems}`);
+      const unknown =
+        typeof value === "object" && value
+          ? unknownPerson(scope.workspace, value as Record<string, unknown>)
+          : undefined;
+      if (unknown) throw new RangeError(unknown);
       return engine.answer(who, run, key, value);
     }),
   ),

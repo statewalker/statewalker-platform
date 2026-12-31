@@ -8,12 +8,12 @@
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openPicker } from "@statewalker/core.shell.browser";
 import {
-  EXPLORER_VIEW,
   isExplorerId,
+  isMainExplorer,
+  isProperties,
   MOUNTS_VIEW,
   oppositePane,
   PANES,
-  PROPERTIES_VIEW,
 } from "../src/api.js";
 import { readsContent } from "./content.js";
 import { FileDetails } from "./file-info.js";
@@ -28,7 +28,7 @@ export function activate(renderer: ClientRenderer): void {
   renderer.component?.("MountsTable", MountsTable);
 
   renderer.surface?.({
-    match: EXPLORER_VIEW,
+    match: isMainExplorer,
     title: ["panel.explorer", "Explorer"],
     shortTitle: ["stack.files", "Files"],
     icon: "files",
@@ -48,7 +48,7 @@ export function activate(renderer: ClientRenderer): void {
     zone: "side",
   });
   renderer.surface?.({
-    match: PROPERTIES_VIEW,
+    match: isProperties,
     title: ["panel.properties", "Properties"],
     icon: "info",
     zone: "aside",

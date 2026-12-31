@@ -53,7 +53,7 @@ import {
   type ScriptsState,
   type ScriptsVersion,
 } from "./api.js";
-import { bundleScripts, hashOf, type Pins } from "./bundling.js";
+import { bundledAgain, bundleScripts, hashOf, type Pins } from "./bundling.js";
 import {
   batch,
   blobs,
@@ -71,6 +71,8 @@ import {
   type Answered,
   type DataAsk,
   type Given,
+  located,
+  type Outcome,
   type PlatformAsk,
   type RunCalls,
   SCRIPTS_MODULE,
@@ -93,7 +95,7 @@ import {
   SECRETS,
 } from "./scripts.js";
 import { makeTables } from "./tables.js";
-import { traced } from "./trace.js";
+import { rebundledBy, traced } from "./trace.js";
 
 interface Version {
   id: string;
@@ -280,6 +282,17 @@ const textOf = async (ctx: Ctx, path: string) => {
   if (text === undefined) throw new Error("This version of the scripts is gone");
   return text;
 };
+
+/** An error of a run of `version`, told by its place in the project's files. */
+async function placedError(ctx: Ctx, version: string, error: NonNullable<Outcome["error"]>) {
+  const map = await textOf(ctx, `${version}.js.map`).catch(() => "{}");
+  const again = rebundledBy(error, SCRIPTS_MODULE)
+    ? await textOf(ctx, `${version}.js`)
+        .then((code) => bundledAgain(located(code)))
+        .catch(() => undefined)
+    : undefined;
+  return traced(error, SCRIPTS_MODULE, map, again);
+}
 
 /** What the build noted of each script of a version. */
 const notesOf = async (ctx: Ctx, version: string) =>
@@ -528,9 +541,7 @@ function begin(
   const name = nameOf(ctx, id);
   const ended = its.done
     .then(async ({ answer, error, stopped, made }) => {
-      let told =
-        error &&
-        traced(error, SCRIPTS_MODULE, await textOf(ctx, `${version.id}.js.map`).catch(() => "{}"));
+      let told = error && (await placedError(ctx, version.id, error));
       if (makes && !stopped)
         told = await keepMade(ctx, { file, makes, at: started, version: version.id }, made, told);
       sql(

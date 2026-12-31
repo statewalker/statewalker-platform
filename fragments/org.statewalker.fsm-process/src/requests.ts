@@ -3,8 +3,8 @@
 // are durable form data, answered on the run's state views, opened as workbench views and
 // announced by a Workbench notification"). Its runtime half's `start`:
 //
-//   addressee   a run's owner (grants.ts `addressedTo`): only they, or an admin, see and answer
-//               its requests; an agent acts as its user, never as more.
+//   addressee   the person a request names (its form's `to`), or its run's owner (grants.ts
+//               `addressedTo`): only they, or an admin, see and answer it; an agent acts as its user, never as more.
 //   views       each open request is a view of its addressee's (`request`, views.ts), opened as it
 //               opens and closed once it is answered (by anyone, anywhere): the runtime's view hub
 //               keeps it, so a page that connects again, even after the runtime slept, gets it
@@ -53,15 +53,15 @@ async function sync(scope: Ctx, told: Map<string, string>) {
   const access = workspace.registry.has(Access.id) ? workspace.require(Access) : undefined;
   /** Whether a rule hides the request's run from its addressee. */
   const hidden = (q: AddressedRequest) =>
-    access?.ofMember?.(q.owner)?.(runUri(q.process, q.run)) === "hidden";
+    access?.ofMember?.(q.to)?.(runUri(q.process, q.run)) === "hidden";
   for (const q of open) {
     if (hidden(q)) continue;
     const params: RequestRef = { run: q.run, key: q.key, instance: q.instance };
     await views
       .open({
-        id: viewIds.request(q.owner, q.run, q.instance, q.key),
+        id: viewIds.request(q.to, q.run, q.instance, q.key),
         type: REQUEST_TYPE,
-        params: { ...params, user: q.owner },
+        params: { ...params, user: q.to },
       })
       .catch((e) => console.error(`${ID}: a request's view did not open:`, e));
   }
@@ -82,7 +82,7 @@ async function sync(scope: Ctx, told: Map<string, string>) {
   const t = await workspace.require(L10n).translator(ID);
   for (const q of fresh) {
     if (hidden(q)) continue;
-    told.set(noteKey(q), q.owner);
+    told.set(noteKey(q), q.to);
     workbench.notify(
       "info",
       t("notify.request", "{process} {run} asks: {message}", {
@@ -91,7 +91,7 @@ async function sync(scope: Ctx, told: Map<string, string>) {
         message: q.message,
       }),
       {
-        user: q.owner,
+        user: q.to,
         key: noteKey(q),
         setting: `${ID}/notify`,
         actions: [

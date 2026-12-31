@@ -5,6 +5,8 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AddTodo,
@@ -92,5 +94,26 @@ test("the Todos view adds the text typed, follows another caller's add, finishes
   await tab.until(() => tab.model(surfaceId).items.length === 2);
   await tab.act(surfaceId, "clear");
   await tab.until(() => tab.model(surfaceId).items.length === 0);
+  app.sleep();
+});
+
+test("Clear is there while there is something to clear, and its notice puts all of it back", async () => {
+  const app = await testApplication([l10n, workbench, todos], { owner: "alice" });
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  const { surfaceId } = await app.run(ShowTodos);
+  await tab.until(() => tab.model(surfaceId)?.empty === "Nothing to do");
+  expect(tab.model(surfaceId).clearable).toEqual([]);
+  for (const text of ["milk", "bread", "eggs"]) await app.run(AddTodo, { text });
+  await app.run(FinishTodo, { text: "bread" });
+  await tab.until(() => tab.model(surfaceId).clearable.length === 1);
+  await tab.act(surfaceId, "clear");
+  expect(await app.run(ListTodos)).toEqual({ items: [] });
+  await app.run(AddTodo, { text: "new" });
+  const notes = () => tab.model(dialogsView("alice"))?.notifications ?? [];
+  await tab.until(() => notes().length === 1);
+  const { command, args } = notes()[0].actions[0];
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  expect(await app.run(ListTodos)).toEqual({ items: ["milk", "eggs", "new"], done: ["bread"] });
   app.sleep();
 });

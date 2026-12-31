@@ -389,6 +389,7 @@ export function activate(renderer: ClientRenderer): void {
         },
         {
           label: labelOf(props.uri),
+          readOnly: context.reading,
           baseline: baselineOf(context, props.uri),
           state: context.state,
           extensions: [
