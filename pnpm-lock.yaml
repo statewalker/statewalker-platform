@@ -223,8 +223,8 @@ catalogs:
       specifier: ^0.6.0
       version: 0.6.0
     '@statewalker/ai-host-do':
-      specifier: ^0.9.0
-      version: 0.9.0
+      specifier: ^0.10.0
+      version: 0.10.0
     '@statewalker/db-sqlite-do':
       specifier: ^0.1.4
       version: 0.1.4
@@ -5834,7 +5834,7 @@ importers:
         version: 0.6.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/ai-host-do':
         specifier: 'catalog:'
-        version: 0.9.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+        version: 0.10.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -10565,8 +10565,8 @@ packages:
     resolution: {integrity: sha512-vyVuHvuqr3xzGY6qCvrweW66D/NWVolMPd/f+qhK5azbSH/dLuupaDKfHVciNGarhUqmj4bNWay5gf05LZ6KDg==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/ai-host-do@0.9.0':
-    resolution: {integrity: sha512-U8XINVsqEnq5qdhJa4/GezoM22CCfNXYtwPmG/Cmmg3rbCwp48SaiHc9K5U2RU16MposD8W7yEsVWVdaZE17jg==}
+  '@statewalker/ai-host-do@0.10.0':
+    resolution: {integrity: sha512-w6CzuRisO5AsG1p9bwDN2ctlQohVQJdlBHd9C2KeL+g0bA6SuCumHcTiEfbklmGOtTQbNxVHej9vQBEOpn+W8w==}
     engines: {node: '>=22.13'}
 
   '@statewalker/ai-memory@0.3.0':
@@ -18194,7 +18194,7 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/ai-host-do@0.9.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-host-do@0.10.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@aws-sdk/client-s3': 3.1155.0
       '@statewalker/ai-access': 0.3.0
