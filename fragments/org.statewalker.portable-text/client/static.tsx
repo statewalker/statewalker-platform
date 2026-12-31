@@ -3,9 +3,11 @@
 
 import type { PortableTextBlock, PortableTextTextBlock } from "@portabletext/editor";
 import type { InstanceContext, ResourceContent } from "@statewalker/core.sdk/client";
+import { Icon } from "@statewalker/core.ui.view-shadcn";
 import { isNote, nameOfNote, splitHref } from "@statewalker/system.files/addresses";
 import { type EmbeddedCall, fileIn, slotOf } from "@statewalker/system.files/embeds";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { toneOf } from "./blocks.js";
 import { t } from "./i18n.js";
 import type { Links, Part, Place } from "./links.js";
 
@@ -114,9 +116,12 @@ export function StaticNote({
         if (type === "horizontal-rule") return <hr key={key} className="sw-pt-hr" />;
         if (type === "callout")
           return (
-            <p key={key}>
-              <StaticBlocks value={node.content} />
-            </p>
+            <div key={key} className="sw-callout" data-tone={toneOf(str(node.tone)).id}>
+              <div className="sw-callout-title">
+                <Icon name={toneOf(str(node.tone)).icon} className="size-4" /> {str(node.tone)}
+              </div>
+              <StaticNote blocks={node.content as PortableTextBlock[]} />
+            </div>
           );
         if (type !== "block") return null;
         if (node.listItem)

@@ -155,6 +155,15 @@ export function Embed({
       clearTimeout(timer);
     };
   }, [client, surfaceId, name, empty]);
+  // what it shows was read from something that changed since: it says so (`outdated`, which moves on
+  // with each change), and is asked for again
+  const outdated = useSyncExternalStore(
+    useCallback((cb: () => void) => client.onChange(cb), [client]),
+    () => (ids[0] === undefined ? undefined : client.model(ids[0])?.outdated),
+  );
+  useEffect(() => {
+    if (outdated) fill(client, { view: surfaceId, slot: name, go: true });
+  }, [client, surfaceId, name, outdated]);
   const again = t("embed.refresh", "Refresh");
   return (
     <div

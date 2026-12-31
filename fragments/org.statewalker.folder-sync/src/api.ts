@@ -84,6 +84,9 @@ export const PairFolders = command("pair", {
     a: s.string({ description: "The first folder, by its URI" }),
     b: s.string({ description: "The second folder, by its URI" }),
     create: s.optional(s.boolean({ description: "Make the second folder when it is missing" })),
+    show: s.optional(
+      s.boolean({ description: "Open the synchronized folders in the caller's page" }),
+    ),
   }),
   output: s.object({ pair: PairInfo }),
   errors: PAIRING,

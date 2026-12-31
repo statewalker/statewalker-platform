@@ -326,6 +326,24 @@ test("edits left unsaved in a closed document are there when it is opened again"
   expect(xmlOf(again.write.mock.calls[0]?.[1] as Uint8Array)).toContain("footnoteReference");
 });
 
+test("whoever closes a document with edits is told, not one that is only drawn anew", async () => {
+  const said = (d: Awaited<ReturnType<typeof open>>) =>
+    d.run.mock.calls.filter(([id]) => id === "system.workbench/notify").length;
+  const wait = () => new Promise((done) => setTimeout(done, 2200));
+  await wait(); // for what earlier documents have to say
+  const original = word("Hello");
+  const d = await open(original);
+  d.edit("Mine");
+  await act(async () => d.hook.unmount());
+  const again = await open(original, { uri: d.uri });
+  await waitFor(() => expect(again.now.unsaved).toBe(true));
+  await act(wait);
+  expect(said(d) + said(again)).toBe(0);
+  await act(async () => again.hook.unmount());
+  await act(wait);
+  expect(said(again)).toBe(1);
+}, 20_000);
+
 test("edits of a document closed again before it is loaded are kept", async () => {
   const original = word("Hello");
   const d = await open(original);

@@ -10,6 +10,7 @@ import {
   command,
   fail,
   fromBase64,
+  nameOf,
   provide,
   toBase64,
 } from "@statewalker/core.sdk";
@@ -127,7 +128,7 @@ export const commands = () => [
     refusing(SaveFile, async (ctx, { uri, text }) => {
       ctx.get(Access).assert(uri, "write", ctx);
       await resourceAt(ctx.workspace, uri).require(FileContent).write(text);
-      return ctx.t("editor.saved", "Saved {uri}", { uri });
+      return ctx.t("editor.saved", "Saved {name}", { name: nameOf(uri) });
     }),
   ),
 

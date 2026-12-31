@@ -7,4 +7,7 @@ export const TEXT = "whitespace-pre-wrap font-mono [overflow-wrap:anywhere]";
 
 /** A time as the panels show it. */
 export const timeOf = (at: number) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" });
+  new Date(at).toLocaleString(document.documentElement.lang || undefined, {
+    dateStyle: "short",
+    timeStyle: "medium",
+  });

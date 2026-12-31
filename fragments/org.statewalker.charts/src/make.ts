@@ -173,7 +173,7 @@ export const makeType = viewType({
       user && ctx.workspace.registry.has(Access.id) && ctx.get(Access).ofMember?.(user);
     try {
       if (rights && rights(file) === "hidden") throw new Error(`No file ${data.file}`);
-      const rows = await rowsAt(ctx, file);
+      const { rows } = await rowsAt(ctx, file);
       const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))].slice(0, OFFERED);
       data.columns = columns;
       data.numbers = numbersOf(rows, columns);

@@ -1,0 +1,39 @@
+// What the help says of what the assistant may do. English here; the other languages
+// are the sidecar's, under `help.*`.
+
+import type { HelpContribution } from "@statewalker/system.workbench/api";
+
+export const assistantHelp: HelpContribution = {
+  topics: [
+    {
+      id: "approvals",
+      group: "assistant",
+      order: 30,
+      title: "What the assistant may change",
+      text: `The assistant works as you: it reaches what you reach, and nothing hidden from you. By default it reads freely, asks before it changes anything, and never does what only an owner may.
+
+When it asks, a dialog says which command it wants to run and what would change:
+
+- **Allow** runs it this once.
+- **Allow in this conversation** runs it, and does not ask again about the same command in this chat.
+- **Deny** leaves everything as it is. The assistant is told, and goes on without it.
+
+The rules are in **File › Settings… › Agent policy**: Allow, Ask or Block for reading, for writing and for administration, and below them for each command alone. The choice for one command wins.
+
+To take back what it did: where the application has git, the **Checkpoints** of the project in the Git view hold its files as they were before each run, and **Restore** brings them back.`,
+      keywords: [
+        "approval",
+        "approve",
+        "allow",
+        "deny",
+        "block",
+        "permission",
+        "policy",
+        "agent",
+        "undo",
+        "take back",
+        "safe",
+      ],
+    },
+  ],
+};

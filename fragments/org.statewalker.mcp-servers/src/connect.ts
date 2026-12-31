@@ -160,6 +160,11 @@ async function connected<T>(way: Way, time: number, work: (client: Client) => Pr
           "no-answer",
           way.key === undefined ? "it asks for a key" : "it refuses the key",
         );
+      else if ([404, 405, 406, 415].includes(res.status))
+        refused = new Unreachable(
+          "no-answer",
+          `there is no MCP server at this address (status ${res.status}); its documentation gives the whole address, which often ends in /mcp`,
+        );
       else if (res.status >= 400)
         refused = new Unreachable("no-answer", `it answered with the status ${res.status}`);
       const { "content-encoding": _, "content-length": __, ...rest } = res.headers;

@@ -10,7 +10,7 @@ import { Nature } from "@statewalker/system.files/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { rolldown } from "rolldown";
 import { expect, test } from "vitest";
-import { ID, ReadGuide, State } from "../src/api.js";
+import { ID, State } from "../src/api.js";
 import runtimeHalf from "../src/index.js";
 
 const fragment = await fragmentPackage(new URL("..", import.meta.url));
@@ -29,7 +29,6 @@ test("it contributes its builder, its templates, its help, its guide and its nat
     ProjectTemplate.id,
     ProjectTemplate.id,
     HelpSource.id,
-    ReadGuide.id,
     AgentPlugin.id,
     Nature.id,
   ]);

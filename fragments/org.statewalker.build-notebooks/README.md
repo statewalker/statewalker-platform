@@ -5,12 +5,6 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
 ## Provides
 
 <!-- provides:begin (pnpm run docs) -->
-**Commands** (`org.statewalker.build-notebooks/<name>`)
-
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `guide` | Notebooks: How to Write One | read | agent, mcp |
-
 **Adapters and resource views**
 
 | Adapter | On | For | View |
@@ -32,7 +26,7 @@ Turns a Project's notebooks into a web site: each Markdown file with cells of co
 `system.files/nature` (adapter), `org.statewalker.build/build` (command)
 <!-- provides:end -->
 
-- **For agents.** `guide` answers how a notebook is written here: its project, its cells, its data and its site, with an example that works. The assistant is told of it in every session; over MCP it is a command like any other.
+- **For agents.** The skill `notebooks` (`AgentPlugin`) says how a notebook is written here: its project, its cells, its data and its site, with an example that works. An agent, here or over MCP, is told a line on it in every session, and reads it with the assistant's `read-skill`.
 - An expression in the text or a cell that fails as the page runs says so in the page's console too, where the preview and an agent read it.
 
 - A builder (`Builder`, id `org.statewalker.build-notebooks`, "Notebooks"), its state in its own instance (`stateServer`), reached through its own adapter `State` as the runtime (a build is the runtime's own work). An edit of a notebook makes its page alone; a new notebook, or a new title, makes every page, since the menu names it.

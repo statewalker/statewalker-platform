@@ -2,6 +2,7 @@
 // built pages and its scripts, runs apart from the project it was made in, in a read-only folder of
 // its own (`resource://deployed/<name>`) with data, variables, a grant and schedules of its own.
 
+import { PUBLIC_NAME } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 
@@ -21,12 +22,21 @@ const ReleaseSchema = s.object({
   by: s.optional(s.string()),
   /** The git commit whose files it was made from, when nothing else was changed. */
   commit: s.optional(s.string()),
+  /** Else, in a git project: the last commit, and how many files were changed since. */
+  since: s.optional(s.object({ commit: s.string(), changed: s.number() })),
   /** Made from committed sources to be kept: it is never cleaned up. */
   stable: s.boolean(),
   files: s.number(),
   bytes: s.number(),
 });
 export type Release = Infer<typeof ReleaseSchema>;
+
+/** Who has its public address, without an account: everyone, whoever has its secret link, or nobody. */
+export const VISITORS = ["everyone", "link", "nobody"] as const;
+export type Visitors = (typeof VISITORS)[number];
+const visitors = s.enum([...VISITORS], {
+  description: "Who may open it without an account: everyone, who has its secret link, or nobody",
+});
 
 const DeploymentSchema = s.object({
   name: s.string(),
@@ -38,6 +48,8 @@ const DeploymentSchema = s.object({
   release: s.string(),
   /** The newest first. */
   releases: s.array(ReleaseSchema),
+  /** Its public address, once it was given one. */
+  address: s.optional(s.object({ url: s.string(), visitors })),
 });
 export type Deployment = Infer<typeof DeploymentSchema>;
 
@@ -82,7 +94,13 @@ export const Deploy = command("deploy", {
   }),
   errors: {
     "not-found": s.object({ project: s.string() }, { description: 'No project "{project}"' }),
-    "not-built": s.object({}, { description: "The project's build failed: see Problems" }),
+    "not-built": s.object(
+      { project: s.string(), builders: s.string() },
+      {
+        description:
+          "{project} was not deployed: what it is built with failed ({builders}). The Problems view says why",
+      },
+    ),
     nothing: s.object({}, { description: "The project has no built page and no script" }),
     uncommitted: s.object(
       {},
@@ -156,6 +174,49 @@ export const RemoveDeployment = command("remove", {
     erased: ErasedSchema,
   }),
   errors: { "no-deployment": noDeployment },
+});
+
+/** Gives a deployment a public address, a host name of its own that stays, and says who may open it
+ * there without an account. A new one is open to nobody (statewalker-root#1166). */
+export const SetVisitors = command("visitors", {
+  title: "Open a Deployment to Visitors",
+  description:
+    "Says who may open a deployment at its public address without an account; asks when `visitors` is absent.",
+  categories: ["Deploy"],
+  access: "admin",
+  input: {
+    deployment,
+    visitors: s.optional(visitors),
+    address: s.optional(
+      s.string({
+        pattern: PUBLIC_NAME,
+        description:
+          "The first part of its address, for good; by default the deployment's name, longer where that is taken",
+      }),
+    ),
+    newLink: s.optional(
+      s.boolean({ description: "Makes another secret link: the one before opens nothing more" }),
+    ),
+  },
+  output: s.object({
+    /** Absent when it never had an address. */
+    url: s.optional(s.string()),
+    visitors,
+    /** The address with its secret, for `link`. */
+    link: s.optional(s.string()),
+  }),
+  errors: {
+    "no-deployment": noDeployment,
+    "no-addresses": s.object({}, { description: "This host has no public addresses" }),
+    "address-taken": s.object(
+      { address: s.string() },
+      { description: 'The address "{address}" is taken: give another' },
+    ),
+    "has-address": s.object(
+      { url: s.string() },
+      { description: "Its address is {url}, and stays" },
+    ),
+  },
 });
 
 export const OpenDeployment = command("open", {

@@ -48,6 +48,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | `org.statewalker.assistant/plugin` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 

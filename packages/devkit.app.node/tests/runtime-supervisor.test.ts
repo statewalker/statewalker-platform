@@ -133,6 +133,10 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
           release: ["STORE", "host", "release", me, theirs, LOADED, "0123456789abcdef"],
           instance: ["FRAGMENT", `${theirs}/${LOADED}`, "stats"],
           runtime: ["RUNTIME", theirs, "dump"],
+          ownAddress: ["ADDRESSES", "host", "take", rt, { fragment: LOADED, key: "k", name: me }],
+          address: ["ADDRESSES", "host", "take", theirs, { fragment: LOADED, key: "k", name: "x" }],
+          free: ["ADDRESSES", "host", "free", theirs, other],
+          whoseAddress: ["ADDRESSES", "host", "target", other],
         };
         const answers = (await run.api("runtime", rt, "run", `${LOADED}/reach`, {
           calls: Object.values(calls),
@@ -218,7 +222,10 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
     expect(out.installed).toEqual([BUILTIN, LOADED]);
     expect(out.v1).toBe("loaded v1");
     // the key that signs tokens, and the Worker's other variables, stay out of its reach
-    expect(out.variables).toEqual(["AUTH_PUBLIC_KEY"]);
+    expect(out.variables).toEqual([
+      "AUTH_PUBLIC_KEY",
+      ...(host === "browser" ? [] : ["PUBLIC_ORIGIN"]),
+    ]);
     const refused = expect.stringMatching(/^Not this app runtime's/);
     const reaches = {
       ownSettings: "ok",
@@ -235,6 +242,10 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
       release: refused,
       instance: refused,
       runtime: "no binding",
+      ownAddress: "ok",
+      address: refused,
+      free: refused,
+      whoseAddress: refused,
     };
     expect(out.aliceReaches).toEqual(reaches);
     expect(out.bobReaches).toEqual(reaches);

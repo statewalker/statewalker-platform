@@ -31,7 +31,7 @@ Its page opens on the explorer, with a new runtime's first files in it.
   Git panel, the changed lines in the editor;
 - [an image](tests/screenshots/3-image.png) in its viewer;
 - [at phone width](tests/screenshots/4-phone.png);
-- [rich text](tests/screenshots/5-rich-text.png): a note in the Portable Text editor, its toolbar the kit's Toolbar;
+- [rich text](tests/screenshots/5-rich-text.png): a note in the rich text editor, its toolbar the kit's Toolbar;
 - [in Arabic](tests/screenshots/6-arabic-rtl.png): "in use" in the workbench's right-to-left fixture, the page with `dir="rtl"`: the explorer at the start (the right), the properties at the end;
 - [a conflict](tests/screenshots/7-conflict.png): a note typed in while another writer wrote it, the editor offering Keep mine and Take theirs;
 - right-to-left, in Arabic: [the explorer's context menu](tests/screenshots/8-rtl-menus.png), [the File menu](tests/screenshots/9-rtl-file-menu.png), [a dialog](tests/screenshots/10-rtl-dialog.png) and [the settings](tests/screenshots/11-rtl-settings.png).

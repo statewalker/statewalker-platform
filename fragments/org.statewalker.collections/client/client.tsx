@@ -23,6 +23,7 @@ import {
   COLLECTIONS_PANEL,
   type Collection,
   type CollectionDocument,
+  type FindsNothing,
   ListCollections,
   ListDocuments,
   MakeCollection,
@@ -244,6 +245,7 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     collection: Collection;
     documents: CollectionDocument[];
     partial: boolean;
+    nothing?: FindsNothing[];
   }>(ListDocuments.id, { collection }, model.rev);
   const [draft, setDraft] = useViewState<Draft | null>(surfaceId, "change", null, isDraft);
   const states = new Set(answer?.documents.map((d) => d.state));
@@ -277,6 +279,16 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     });
     setDraft(null);
     reload();
+  };
+  /** Takes `instead` where the collection says `file`, which finds nothing. */
+  const mend = async (file: string, instead: string) => {
+    setRefused("");
+    try {
+      await run?.(ChangeCollection.id, { collection, add: [instead], remove: [file] });
+      reload();
+    } catch (e) {
+      setRefused(messageOf(e));
+    }
   };
   const [adding, setAdding] = useState(false);
   const [refused, setRefused] = useState("");
@@ -366,6 +378,27 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
             </Button>
           </div>
         </div>
+      )}
+      {!!answer.nothing?.length && !draft && (
+        <ul aria-label={title} className="flex flex-col gap-1 text-sm">
+          {answer.nothing.map(({ file, instead }) => (
+            <li key={file} className="flex flex-wrap items-center gap-2">
+              <Icon name="alert" plain className="size-4 shrink-0 text-destructive" />
+              <span className="min-w-0 break-words">{labels.nothing?.replace("{file}", file)}</span>
+              {instead && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-auto max-w-full whitespace-normal text-start"
+                  onClick={() => void mend(file, instead)}
+                >
+                  {labels.instead?.replace("{file}", instead)}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
       <div className="flex flex-wrap items-center gap-1">
         <input

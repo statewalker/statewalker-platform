@@ -18,4 +18,13 @@ export interface RichTextEditorProps {
   fromTop?: string;
   /** "ask" when the note's cells run only once the reader says so. */
   cells?: string;
+  /** The editor that shows the same file as Markdown, where there is one. */
+  source?: string;
+  /** "yes" when Markdown files open in this editor. */
+  first?: string;
+  /** "yes" when a build makes a page of the note: it is shown beside it, its cells run there. */
+  page?: string;
 }
+
+/** The slot of the editor that holds that page. */
+export const PAGE_SLOT = "note.page";

@@ -4,6 +4,7 @@
 // fragment's own writes (a restore, a reconstruct) take none, so nothing loops; and every document
 // keeps only the newest `keep` versions.
 
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
@@ -27,6 +28,7 @@ async function withDocument() {
   const dir = folder();
   put(dir, "report.docx", docx("one"));
   put(dir, "other.docx", docx("other"));
+  put(dir, "sub/report.docx", docx("another"));
   const t = await start([onDisk(dir)]);
   const versionsOf = async (uri = DOC) =>
     (await t.ok<{ versions: Version[] }>(t.alice, ListVersions, { uri })).versions;
@@ -49,10 +51,27 @@ test("a document with versions gets one once a burst of changes is over; one wit
   await settle();
   const versions = await versionsOf();
   expect(versions.map((v) => [v.number, v.author, v.message])).toEqual([
-    [2, "auto", "Changed"],
+    [2, "alice", "Changed"],
     [1, "alice", "mine"],
   ]);
   expect(await versionsOf("resource://p/other.docx")).toEqual([]);
+});
+
+test("a version names the agent that wrote for a member", async () => {
+  const { ok, alice, versionsOf } = await withDocument();
+  await ok(alice, SaveVersion, { uri: DOC });
+  // the agent copies the other document over this one
+  await ok(
+    asAgent(alice, "assistant"),
+    { id: "system.files/copy-to" },
+    {
+      from: ["resource://p/sub/report.docx"],
+      to: "resource://p",
+      onClash: "replace",
+    },
+  );
+  await settle();
+  expect((await versionsOf()).map((v) => v.author)).toEqual(["alice (assistant)", "alice"]);
 });
 
 test("the fragment's own writes take no version: a restore and a reconstruct do not loop", async () => {

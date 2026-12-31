@@ -131,6 +131,10 @@ export async function filesPageChecks(
       RT,
     ] as const);
 
+  // these steps are of the Markdown as text; the rich text is step 14's
+  const markdownEditor = (value: string | null) =>
+    call("system.workbench/set-setting", { key: "system.files/markdown-editor", value });
+  await markdownEditor("org.statewalker.markdown/editor");
   await row("welcome.md").click();
   const WELCOME = "editor:resource://notes/welcome.md";
   await agent.until(() => agent.model(WELCOME)?.text);
@@ -139,7 +143,7 @@ export async function filesPageChecks(
   await code(WELCOME).fill("# Clicked\n\n## Saved from the page\n");
   await agent.until(() => agent.model(WELCOME).text.startsWith("# Clicked"));
   await page.locator("[data-toolbox]").getByRole("button", { name: "Save", exact: true }).click();
-  await panel(WELCOME).getByText("Saved resource://notes/welcome.md").waitFor();
+  await panel(WELCOME).getByText("Saved welcome.md").waitFor();
   await agent.until(() => agent.model(WELCOME).status.startsWith("Saved"));
   console.log("   typed and saved in the page; the agent sees:", agent.model(WELCOME).status);
   // the Outline panel lists the headings, and goes to one
@@ -247,7 +251,7 @@ export async function filesPageChecks(
   await page.locator("body").press("Control+c");
   const copied = page
     .locator("[data-sonner-toast]")
-    .filter({ hasText: "Copied resource://notes/welcome.md" })
+    .filter({ hasText: "Copied welcome.md" })
     .first();
   await copied.waitFor();
   console.log("   Ctrl+C: a notification");
@@ -403,7 +407,7 @@ export async function filesPageChecks(
   await shot("6-settings-search");
   await settings.getByLabel("Search settings").fill("");
   await group("Explorer").click();
-  await settings.getByRole("tab", { name: "User" }).click();
+  await settings.getByRole("tab", { name: "For me" }).click();
   const hidden = settings.locator('[data-setting="system.explorer/show-hidden"]');
   await hidden.getByRole("switch").click();
   await hidden.and(page.locator("[data-modified]")).waitFor();
@@ -439,7 +443,7 @@ export async function filesPageChecks(
   await page.getByRole("menuitem", { name: "Paramètres" }).click();
   const parametres = page.getByRole("dialog", { name: "Paramètres" });
   await parametres.getByRole("button", { name: "Apparence" }).click();
-  await parametres.getByRole("tab", { name: "Utilisateur" }).click();
+  await parametres.getByRole("tab", { name: "Pour moi" }).click();
   await parametres.locator('[data-setting="system.l10n/locale"][data-modified]').waitFor();
   await shot("6-french-settings");
   await page.keyboard.press("Escape");
@@ -583,12 +587,8 @@ export async function filesPageChecks(
   await tab("Explorer: docs").waitFor();
   console.log("   a second explorer, on docs/");
   await shot("13-two-explorers");
-  // the Markdown editor's choice, a setting: Portable Text for the files opened from now on
-  await call("system.workbench/set-setting", {
-    key: "system.files/markdown-editor",
-    value: "org.statewalker.portable-text/editor",
-    scope: "workspace",
-  });
+  // the Markdown editor's choice, a setting, taken back: rich text for the files opened from now on
+  await markdownEditor(null);
   await call("system.files/write", {
     uri: "resource://notes/docs/rich.md",
     text: "# Rich text\n\nA paragraph with **bold** and a [link](plan.md).\n\n- one\n- two\n",
@@ -596,13 +596,9 @@ export async function filesPageChecks(
   await second.getByRole("treeitem", { name: "rich.md" }).click();
   const rich = panel("editor:resource://notes/docs/rich.md");
   await rich.locator("[contenteditable]").getByText("Rich text").waitFor();
-  console.log("   the rich-text editor (Portable Text) for rich.md, chosen in the settings");
+  console.log("   the rich-text editor for rich.md, what Markdown files open in");
   await shot("14-rich-text");
-  await call("system.workbench/set-setting", {
-    key: "system.files/markdown-editor",
-    value: null,
-    scope: "workspace",
-  });
+  await markdownEditor("org.statewalker.markdown/editor");
   // back to the first explorer: a side shows one view, the one of its icon
   const icon = (title: string) =>
     page.locator("[data-rail]").and(page.getByRole("button", { name: title, exact: true }));
@@ -666,9 +662,9 @@ export async function filesPageChecks(
   await row("welcome.md").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open With…" }).click();
   const openWith = page.getByRole("dialog", { name: "Open welcome.md with…" });
-  await openWith.getByRole("button", { name: "Rich Text (Portable Text)" }).waitFor();
+  await openWith.getByRole("button", { name: "Rich Text" }).waitFor();
   await shot("16-open-with");
-  await openWith.getByRole("button", { name: "Rich Text (Portable Text)" }).click();
+  await openWith.getByRole("button", { name: "Rich Text" }).click();
   await panel("editor:resource://notes/welcome.md#org.statewalker.portable-text/editor")
     .locator("[contenteditable]")
     .first()

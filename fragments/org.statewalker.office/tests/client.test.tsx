@@ -110,6 +110,28 @@ test("a workbook is read through the content route, and again at a new revision"
   await waitFor(() => expect(opened.files.at(-1)?.size).toBe(9));
 });
 
+test("whoever types in a table is told that it only shows the file, and how to write it", async () => {
+  const run = vi.fn(async (_id: string, _args?: object) => ({ actions: [] }));
+  const read = vi.fn(async () => new TextEncoder().encode("a,b\n1,2\n"));
+  start({ run, content: { read, write: vi.fn() } } as never);
+  const Viewer = viewers().get(SHEET_VIEWER) as ComponentType<ComponentProps>;
+  const uri = "resource://notes/a/t.csv";
+  render(<Viewer {...propsFor({ uri, title: "a/t.csv", rev: "1" })} />);
+  const grid = await screen.findByText("grid");
+  fireEvent.keyDown(grid, { key: "ArrowDown" });
+  fireEvent.keyDown(grid, { key: "c", ctrlKey: true });
+  expect(screen.queryByText(LABELS["sheet.readOnly"])).toBeNull();
+  fireEvent.keyDown(grid, { key: "3" });
+  screen.getByText(LABELS["sheet.readOnly"]);
+  fireEvent.click(screen.getByRole("button", { name: LABELS["sheet.asText"] }));
+  expect(run).toHaveBeenCalledWith("system.files/open-with", {
+    uri,
+    editor: "system.files/text-editor",
+  });
+  fireEvent.click(screen.getByRole("button", { name: LABELS["sheet.close"] }));
+  expect(screen.queryByText(LABELS["sheet.readOnly"])).toBeNull();
+});
+
 test("goes to the rows of another sheet, nowhere for a sheet there is not", async () => {
   start({ content: { read: vi.fn(async () => new Uint8Array(5)), write: vi.fn() } } as never);
   const Viewer = viewers().get(SHEET_VIEWER) as ComponentType<ComponentProps>;

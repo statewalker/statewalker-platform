@@ -92,7 +92,9 @@ export default defineFragment({
       return { key };
     }),
     command(Notify, async (ctx, { level = "info", message }) => {
-      ctx.get(Workbench).notify(level, message);
+      // theirs alone: what one member's page or agent has to say is no news for the others
+      const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+      ctx.get(Workbench).notify(level, message, user ? { user } : {});
       return { ok: true as const };
     }),
     settingsGroup({

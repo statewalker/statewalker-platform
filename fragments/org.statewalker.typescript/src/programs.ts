@@ -8,6 +8,7 @@ import { ID, Symbols } from "./api.js";
 import {
   type Answers,
   type Change,
+  type OwnTypes,
   PART,
   type Question,
   type TypeScriptWorkApi,
@@ -21,7 +22,7 @@ export const typeScriptWork = () =>
     const { server } = f.asRuntime();
     return {
       work: (id, change, question) => server.work(id, change, question),
-      types: (id, packages) => server.types(id, packages),
+      types: (id, packages, own) => server.types(id, packages, own),
     };
   });
 
@@ -125,8 +126,14 @@ export function ask<N extends keyof Answers>(
   return answered;
 }
 
-/** Gets the types of `packages`, which the program `key` was missing, from the npm registry. */
-export async function getTypes(workspace: Workspace, key: string, packages: string[]) {
+/** Gets the types of `packages`, which the program `key` was missing: from `own`, else from the npm
+ * registry. */
+export async function getTypes(
+  workspace: Workspace,
+  key: string,
+  packages: string[],
+  own: OwnTypes = {},
+) {
   const sent = sentBy.get(workspace)?.get(key);
-  if (sent) await workspace.requireFor(Work, undefined).types(sent.id, packages);
+  if (sent) await workspace.requireFor(Work, undefined).types(sent.id, packages, own);
 }

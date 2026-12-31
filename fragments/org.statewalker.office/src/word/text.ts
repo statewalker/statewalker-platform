@@ -198,8 +198,8 @@ export function differences(old: string, next: string, look = plain): Splice[] {
 
 // ---- writing words ---------------------------------------------------------------------------
 
-/** Where the letter `n` of a `w:t` is in its source, written `&amp;` or not. */
-function placeIn(raw: string, n: number): number {
+/** Where the letter `n` of a text's element is in its source, written `&amp;` or not. */
+export function placeIn(raw: string, n: number): number {
   let letters = 0;
   let at = 0;
   while (letters < n && at < raw.length) {

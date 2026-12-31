@@ -22,7 +22,7 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { MarkdownAdapter, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
-import { neverText, unreadableReason } from "@statewalker/system.files/content";
+import { isCode, neverText, unreadableReason } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   type BuildEngine,
@@ -951,9 +951,17 @@ export class Chain {
         count++;
       }
       const before = (await engine.get(SOURCES, path)) as Source | undefined;
-      const same = before?.size === size && before.mtime === mtime;
+      // code read before its symbols were sections is read again
+      const symbols = isCode(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
+      const same =
+        before?.size === size && before.mtime === mtime && (!symbols || !!before.symbols);
       if (same && !reported) return;
-      await engine.put(SOURCES, path, { size, mtime, n: (before?.n ?? 0) + 1 } satisfies Source);
+      await engine.put(SOURCES, path, {
+        size,
+        mtime,
+        n: (before?.n ?? 0) + 1,
+        ...(symbols ? { symbols } : {}),
+      } satisfies Source);
     };
     const remove = async (path: string) => {
       if ((await engine.remove(SOURCES, path)) && !neverText(path)) count--;
@@ -1023,7 +1031,7 @@ export class Chain {
 type Unread = Extract<ContentRow, { unread: unknown }>["unread"];
 
 /** A file as the engine knows it; `n` counts the times it was reported changed. */
-type Source = { size: number; mtime: number; n: number };
+type Source = { size: number; mtime: number; n: number; symbols?: true };
 
 /** The builders of `steps` and all those they build on. */
 function upstream(entry: Entry, steps: readonly string[]): Set<string> {
@@ -1196,11 +1204,12 @@ async function extractNow(ws: Workspace, uri: string): Promise<Extracted> {
     const document = await reader.document();
     if (!document) return {};
     return {
-      sections: document.sections.map(({ key, title, level, place }) => ({
+      sections: document.sections.map(({ key, title, level, place, code }) => ({
         key,
         title,
         level,
         place,
+        ...(code ? { code } : {}),
         markdown: document.markdown(key),
       })),
     };

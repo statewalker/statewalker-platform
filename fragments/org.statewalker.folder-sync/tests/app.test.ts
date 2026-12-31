@@ -134,6 +134,15 @@ test("a file changed in both folders waits for a choice; the explorer says so", 
   expect(files[1].marks).toBeUndefined();
 
   const { actions } = await it.run(FileActionsFor, { uris: [`${B}/n.md`] });
+  expect(actions).toContainEqual(
+    expect.objectContaining({
+      title: "Compare the Two Versions",
+      args: {
+        before: { uri: `${B}/n.md`, label: "b" },
+        after: { uri: `${A}/n.md`, label: "a" },
+      },
+    }),
+  );
   const own = actions.filter((a: { command: string }) => a.command === ResolveConflict.id);
   expect(own.map((a: { title: string }) => a.title)).toEqual([
     "Keep This Version",

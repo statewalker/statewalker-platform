@@ -9,7 +9,8 @@ import { Access, type Ctx, childUri, Projects, type Workspace } from "@statewalk
 import { AuthError } from "@statewalker/core.sdk/access";
 import { FileContent, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadText } from "@statewalker/webrun-files";
-import type { Answers } from "./halves.js";
+import { ModuleTypes, type ModuleTypesApi } from "./api.js";
+import type { Answers, OwnTypes } from "./halves.js";
 import { DECLARATIONS, MAX_DECLARATIONS } from "./packages.js";
 import { ask, getTypes } from "./programs.js";
 
@@ -153,8 +154,14 @@ export interface ProjectFile {
 }
 
 /** The file `uri` for the caller. A file they may not read is a 404 (403 for one they see but may
- * not read), naming nothing. `text`: the file as an editor has it, unsaved. */
-export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<ProjectFile> {
+ * not read), naming nothing. `text`: the file as an editor has it, unsaved. `language`:
+ * the text is code that stands inside the file, which is no code itself. */
+export async function fileFor(
+  ctx: Ctx,
+  uri: string,
+  text?: string,
+  language?: "javascript" | "typescript",
+): Promise<ProjectFile> {
   const { workspace, caller } = ctx;
   const access = ctx.get(Access);
   if (caller) access.assert(uri, "read", { caller });
@@ -162,10 +169,15 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
   if (!(await workspace.resource(uri).require(FileContent).exists()))
     throw new AuthError(404, `No ${uri}`);
   const { root, built } = await rootOf(ctx, uri);
-  const path = workspace
+  const own = workspace
     .resource(uri)
     .path.slice(workspace.resource(root).path.length)
     .replace(/^\/+/, "");
+  // a module of its own beside the file, which only this text is in
+  const path =
+    language && text !== undefined && !READ.test(own)
+      ? `${own}.${language === "typescript" ? "ts" : "js"}`
+      : own;
   const snapshot = await snapshotOf(ctx, root);
   const may = caller ? access.of({ caller }) : undefined;
   const visible = new Map<string, string>();
@@ -215,8 +227,14 @@ export async function fileFor(ctx: Ctx, uri: string, text?: string): Promise<Pro
    * says so. Whether there may be more to answer with. */
   const get = async (names: string[]): Promise<boolean> => {
     const { found, others } = await look(names);
-    if (!others.length || !(await ctx.setting<boolean>(PACKAGE_TYPES))) return found;
-    await getTypes(workspace, key, others);
+    const own: OwnTypes = {};
+    for (const p of workspace.registry.match(workspace, ModuleTypes.id)) {
+      const its = p.create(workspace) as ModuleTypesApi | undefined;
+      if (its && others.includes(its.package)) own[its.package] = its.files();
+    }
+    const wanted = (await ctx.setting<boolean>(PACKAGE_TYPES)) ? others : Object.keys(own);
+    if (!wanted.length) return found;
+    await getTypes(workspace, key, wanted, own);
     return true;
   };
   return {

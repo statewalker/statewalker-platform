@@ -3,6 +3,7 @@
 // development logins, the host's extra storages, an S3 bucket to write to, a PDF to open.
 
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { apiPath, type Kind } from "@statewalker/core.host";
 import { failureOf } from "@statewalker/core.sdk";
 
@@ -57,6 +58,35 @@ export const viaFetch =
     if (body.error) throw failureOf(body, res.status, method === "run" ? String(args[0]) : method);
     return body.value ?? undefined;
   };
+
+/** `request` to the server at `base`, with the request's own `Host`, which `fetch` never sends: how a
+ * browser asks for a public address. A redirect is the answer. */
+export const fetchAt = async (base: string, request: Request): Promise<Response> => {
+  const { pathname, search, host } = new URL(request.url);
+  const body = new Uint8Array(await request.arrayBuffer());
+  return new Promise((resolve, reject) => {
+    const sent = httpRequest(
+      `${base}${pathname}${search}`,
+      { method: request.method, headers: { ...Object.fromEntries(request.headers), host } },
+      async (res) => {
+        try {
+          const chunks: Buffer[] = [];
+          for await (const c of res) chunks.push(c as Buffer);
+          const headers = new Headers();
+          for (const [name, value] of Object.entries(res.headers))
+            for (const v of [value ?? []].flat()) headers.append(name, v);
+          const status = res.statusCode ?? 500;
+          const none = request.method === "HEAD" || [204, 205, 304].includes(status);
+          resolve(new Response(none ? null : Buffer.concat(chunks), { status, headers }));
+        } catch (e) {
+          reject(e);
+        }
+      },
+    );
+    sent.on("error", reject);
+    sent.end(body);
+  });
+};
 
 /** An S3 bucket a scenario may write under its own prefix. */
 export interface S3Target {
