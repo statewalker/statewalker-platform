@@ -310,6 +310,8 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const act = (action: string, input: Record<string, unknown> = {}) =>
     runOn(client, surfaceId, action, input);
   const [session, setSession] = useState<Session>();
+  /** The project whose session it is: another's while the next one opens. */
+  const [sessionFor, setSessionFor] = useState("");
   const [failure, setFailure] = useState("");
   const frame = useRef<HTMLIFrameElement>(null);
   /** What the frame loads, a new frame for each. */
@@ -360,6 +362,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
           setShown(({ n }) => ({ n: n + 1, path: only || "/" }));
         }
         setSession(s);
+        setSessionFor(project);
         setFailure("");
       })
       .catch((e) => live && setFailure(String((e as Error)?.message ?? e)));
@@ -474,15 +477,17 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       done.project = true;
       return;
     }
-    // what a build wrote is not loaded yet: the page starts once more
-    if (!session || last.current.version !== version || last.current.own !== own) return;
+    // the frame may still show the project before, and what a build wrote may not be loaded yet: the
+    // page starts once more
+    if (!session || sessionFor !== project) return;
+    if (last.current.version !== version || last.current.own !== own) return;
     if (asked.path && !done.page && !samePage(asked.path, pathNow.current)) {
       done.page = true;
       go(asked.path);
       return;
     }
     ask({ do: "read", id: asked.id });
-  }, [asked?.id, project, session, version, own, starts, ask]);
+  }, [asked?.id, project, session, sessionFor, version, own, starts, ask]);
   // the lines' places are read from the source maps meanwhile
   const linesNow = useRef(lines);
   linesNow.current = lines;

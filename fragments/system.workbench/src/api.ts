@@ -47,8 +47,9 @@ export interface DialogInput {
   value?: string | boolean;
   /** text by default; password is never shown back; checkbox gives a boolean; select one of
    * `options`; folder is a folder of the person's computer, picked in the page that answers, its
-   * value the key that page keeps its handle under (a `page-local` storage's `handle`). */
-  type?: "text" | "password" | "checkbox" | "select" | "folder";
+   * value the key that page keeps its handle under (a `page-local` storage's `handle`); multiline
+   * is a text of several lines. */
+  type?: "text" | "multiline" | "password" | "checkbox" | "select" | "folder";
   placeholder?: string;
   /** A line under the field. */
   help?: string;

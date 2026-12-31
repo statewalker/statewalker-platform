@@ -423,10 +423,10 @@ export const MAX_SECTIONS = 1000;
 export const ReadDocument = command("read-document", {
   title: "Read a document",
   description:
-    "Reads a document of any known type (PDF, Word, Excel, PowerPoint, OpenDocument, Markdown) as Markdown, whole or one section of it.",
+    "Reads a document of any known type (PDF, Word, Excel, PowerPoint, OpenDocument, e-books, Markdown) as Markdown, whole or one section of it.",
   categories: ["Files"],
   tags: ["files.read"],
-  keywords: ["pdf", "word", "excel", "powerpoint", "open", "content", "convert"],
+  keywords: ["pdf", "word", "excel", "powerpoint", "epub", "open", "content", "convert"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -733,6 +733,7 @@ export const EditFile = command("edit", {
     ),
     "not-there": notEdited["not-there"],
     "several-there": notEdited["several-there"],
+    "changed-meanwhile": notWritten["changed-meanwhile"],
   },
 });
 export const StatFile = command("stat", {

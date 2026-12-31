@@ -1,12 +1,16 @@
 // `EditFile` (statewalker/statewalker-root#1174, statewalker/statewalker-platform#391): exact texts
 // replaced, the rest left byte for byte; nothing written when one of them can't be.
 
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { command, defineFragment } from "@statewalker/core.sdk";
+import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import { CallPreview } from "@statewalker/system.workbench/api";
+import { NodeFilesApi } from "@statewalker/webrun-files-node";
 import { expect, test } from "vitest";
 import { EditFile, ReadFile, WriteFile } from "../src/api.js";
-import { testRuntime } from "./app.js";
+import { tempDir, testRuntime } from "./app.js";
 
 const uri = "resource://notes/a.ts";
 const base64 = (text: string) => Buffer.from(text).toString("base64");
@@ -36,6 +40,60 @@ test("exact texts are replaced in their order, and the rest stays byte for byte"
   expect(await edit({ old: "const ", new: "let ", all: true })).toMatchObject({ replaced: 2 });
   expect(await edit({ old: "\r\n\t// é a ", new: "" })).toMatchObject({ replaced: 1 });
   expect(await bytes()).toBe("\uFEFFlet a = 3;\r\nlet b = a;\r\n");
+});
+
+test("edits of one file made at once are all kept", async () => {
+  const { edit, bytes } = await file("one two");
+  await Promise.all([edit({ old: "one", new: "1" }), edit({ old: "two", new: "2" })]);
+  expect(await bytes()).toBe("1 2");
+});
+
+test("edits made at once are kept however the file's address is written", async () => {
+  const { run } = await testRuntime();
+  const spaced = "resource://notes/a%20b.ts";
+  await run(WriteFile, { uri: spaced, base64: base64("one two") });
+  await Promise.all([
+    run(EditFile, { uri: spaced, edits: [{ old: "one", new: "1" }] }),
+    run(EditFile, { uri: "resource://notes/a b.ts", edits: [{ old: "two", new: "2" }] }),
+  ]);
+  expect((await run(ReadFile, { uri: spaced })).text).toBe("1 2");
+});
+
+test("a change made outside the runtime is kept, also after the file was looked at", async () => {
+  const root = tempDir();
+  const at = join(root, "a.ts");
+  writeFileSync(at, "one two\n");
+  const { run } = await testRuntime({
+    mounts: [{ name: "disk", files: { backend: "unwatched", root } }],
+  });
+  const edit = (old: string) =>
+    run(EditFile, { uri: "resource://disk/a.ts", edits: [{ old, new: "1" }] });
+  await expect(edit("three")).rejects.toThrow("does not hold the text");
+  writeFileSync(at, "one two\nwritten by the user\n");
+  await edit("one");
+  expect(readFileSync(at, "utf8")).toBe("1 two\nwritten by the user\n");
+});
+
+test("a change that comes while the edit is made is not written over", async () => {
+  const root = tempDir();
+  const at = join(root, "a.ts");
+  writeFileSync(at, "one\n");
+  let changes = false;
+  registerFilesBackend("changing", () => {
+    const files = new NodeFilesApi({ rootDir: root });
+    const read = files.read.bind(files);
+    files.read = async function* (...args) {
+      yield* read(...args);
+      if (changes) writeFileSync(at, "one\nwritten by the user\n");
+    };
+    return files;
+  });
+  const { run } = await testRuntime({ mounts: [{ name: "disk", files: { backend: "changing" } }] });
+  changes = true;
+  await expect(
+    run(EditFile, { uri: "resource://disk/a.ts", edits: [{ old: "one", new: "1" }] }),
+  ).rejects.toThrow("changed by someone else meanwhile");
+  expect(readFileSync(at, "utf8")).toBe("one\nwritten by the user\n");
 });
 
 test("nothing is written when a text is not there, or is there twice, or the file is no text", async () => {

@@ -15,10 +15,10 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { outputFolder, Pages } from "@statewalker/fragment.build/api";
-import { StatFile } from "@statewalker/system.files/api";
+import { ProjectFiles, StatFile } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { type PageReport, PREVIEW_TYPE, previewView, ReadPage } from "./api.js";
-import { pageOf, projectFor, watch } from "./views.js";
+import { answeringFiles, pageOf, projectFor, watch } from "./views.js";
 
 /** How long the page may take to load and tell, in ms: more than it waits to be still. */
 const WAIT = 15_000;
@@ -54,6 +54,40 @@ export function heard(
   return true;
 }
 
+/** The requests of one view come one after another: it holds one at a time. */
+const asking = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
+function inTurn<T>(workspace: Workspace, view: string, run: () => Promise<T>): Promise<T> {
+  const views = asking.get(workspace) ?? new Map<string, Promise<unknown>>();
+  asking.set(workspace, views);
+  const mine = (views.get(view) ?? Promise.resolve()).then(run, run);
+  const settled = mine
+    .catch(() => {})
+    .then(() => {
+      if (views.get(view) === settled) views.delete(view);
+    });
+  views.set(view, settled);
+  return mine;
+}
+
+/** Refuses while the page may show what is hidden from the caller and not from `user`, whose browser
+ * loads it: a file of the output, or one that a fragment answers from. Any file counts, since a page
+ * shows what its scripts load, and its address may be no file's. */
+async function assertAllSeen(ctx: Ctx, user: string, project: ProjectData, output: string) {
+  const { workspace, caller } = ctx;
+  if (!caller) return;
+  const all = ctx.get(Access);
+  const mine = all.of({ caller });
+  const theirs = all.ofMember?.(user);
+  const hidden = (uri: string) => mine(uri) === "hidden" && theirs?.(uri) !== "hidden";
+  const refuse = () => fail(ReadPage, "hidden", { project: project.name });
+  if ((await answeringFiles(workspace, project)).some(hidden)) refuse();
+  const { mount, path } = workspace.resource(output);
+  const { files } = mount.require(ProjectFiles);
+  if (!(await files.exists(`/${path}`))) return;
+  for await (const e of files.list(`/${path}`, { recursive: true }))
+    if (hidden(childUri(mount.root, e.path.replace(/^\/+/, "")))) refuse();
+}
+
 /** What the user's preview shows of a project, or of the page a file becomes. */
 export async function readPage(ctx: Ctx, user: string, given: { project?: string; uri?: string }) {
   const { workspace, caller } = ctx;
@@ -83,7 +117,16 @@ export async function readPage(ctx: Ctx, user: string, given: { project?: string
   const built = (await ctx.runtime.run(StatFile, { uri: output })).exists;
   if (!built && !(await pageOf(ctx, project))?.file)
     return fail(ReadPage, "not-built", { project: project.name });
+  await assertAllSeen(ctx, user, project, output);
+  const report = await inTurn(workspace, previewView(user), () => told(ctx, user, project, path));
+  // a build may have written meanwhile
+  await assertAllSeen(ctx, user, project, output);
+  return report;
+}
 
+/** Asks the user's preview, opened if it is not, and waits for its answer. */
+async function told(ctx: Ctx, user: string, project: ProjectData, path?: string) {
+  const { workspace } = ctx;
   const views = ctx.get(Views);
   if (!views.connections(user)) return fail(ReadPage, "not-open", {});
   const view = previewView(user);

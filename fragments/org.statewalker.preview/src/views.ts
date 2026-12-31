@@ -115,6 +115,17 @@ async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unkno
   };
 }
 
+/** The files the fragments' own pages for `project` are answered from, whoever may read them. */
+export async function answeringFiles(workspace: Workspace, project: ProjectData) {
+  const uris: string[] = [];
+  for (const provider of workspace.registry.match(workspace, PreviewSource.id)) {
+    const source = provider.create(workspace) as PreviewSourceSpec | undefined;
+    const { file, files = {} } = (await source?.page(project)) ?? {};
+    uris.push(...(file ? [file] : []), ...Object.values(files));
+  }
+  return uris;
+}
+
 /** The page a fragment answers itself for `project`, and that fragment, when the caller may read
  * the file that answers. */
 export async function pageOf(

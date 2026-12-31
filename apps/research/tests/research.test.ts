@@ -18,7 +18,7 @@ type Json = any;
 test("its fragments are in the catalog, each with its languages where it has them", () => {
   expect(catalog.applications.get(researchApp.id)).toBe(researchApp);
   for (const id of researchApp.fragments) expect(catalog.fragments.has(id), id).toBe(true);
-  for (const id of ["collections", "chat", "reports", "search"])
+  for (const id of ["collections", "chat", "reports", "search", "web-pages"])
     expect(catalog.fragments.has(`org.statewalker.${id}.l10n`), id).toBe(true);
 });
 

@@ -41,6 +41,8 @@ import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
 import { server as searchServer } from "@statewalker/fragment.search/server";
+import webPages from "@statewalker/fragment.web-pages";
+import webPagesTexts from "@statewalker/fragment.web-pages/l10n";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsTexts from "@statewalker/system.agents/l10n";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
@@ -103,6 +105,7 @@ export const catalog = newCatalog(
     pdf,
     charts,
     ocr,
+    webPages,
     search,
     explorer,
     files,
@@ -118,6 +121,7 @@ export const catalog = newCatalog(
     imageTexts,
     officeTexts,
     ocrTexts,
+    webPagesTexts,
     pdfTexts,
     chartsTexts,
     markdownTexts,

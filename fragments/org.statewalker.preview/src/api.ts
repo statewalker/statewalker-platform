@@ -117,6 +117,13 @@ export const ReadPage = command("read-page", {
       { project: s.string() },
       { description: '"{project}" has no page yet: build it first' },
     ),
+    hidden: s.object(
+      { project: s.string() },
+      {
+        description:
+          'The page of "{project}" may show files that are hidden from you: ask the user what it shows',
+      },
+    ),
     pinned: s.object(
       { project: s.string() },
       { description: 'The user keeps the preview on "{project}": ask them to let it go' },
