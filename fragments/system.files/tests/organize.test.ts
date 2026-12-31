@@ -5,6 +5,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -23,6 +24,7 @@ import {
   Rename,
   WriteFile,
 } from "../src/api.js";
+import { testRuntime } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -212,4 +214,92 @@ test("a move that fails puts back the file it was to replace", async () => {
   expect(await names("resource://far")).toEqual(["a", "stuck.md"]);
   expect(await text("resource://far/stuck.md")).toBe("old");
   expect(await text("resource://far/a/stuck.md")).toBe("new");
+});
+
+/** What `move` does there for a name: undefined for the storage's own. */
+let moves: ((kept: MemFilesApi, from: string, to: string) => Promise<boolean>) | undefined;
+/** A storage that tells no upper case from lower, as many disks do. */
+registerFilesBackend("test-no-case", () => {
+  const kept = new MemFilesApi();
+  return new Proxy(kept, {
+    get(target, key) {
+      const own = Reflect.get(target, key, target);
+      if (typeof own !== "function") return own;
+      return (...args: unknown[]) => {
+        const lower = args.map((a) => (typeof a === "string" ? a.toLowerCase() : a));
+        if (key === "move" && moves && String(lower[0]).includes("/in/"))
+          return moves(target, String(lower[0]), String(lower[1]));
+        return own.apply(target, lower);
+      };
+    },
+  });
+});
+
+/** An owner and their agent, who may write what `writes` says and only read the rest. */
+async function agentOf(writes: string[]) {
+  moves = undefined;
+  const h = await testRuntime({ mounts: [{ name: "far", files: { backend: "test-no-case" } }] });
+  const alice = await h.h.login("alice");
+  const run = h.run as (command: { id: string }, args: object, token?: string) => Promise<Json>;
+  const at = (path: string) => `resource://far/${path}`;
+  const put = async (given: Record<string, string>) => {
+    for (const [path, text] of Object.entries(given)) await run(WriteFile, { uri: at(path), text });
+    await h.api("setRules", [
+      { path: "resource://far", mode: "read", agent: true },
+      ...writes.map((path) => ({ path: at(path), mode: "write", agent: true })),
+    ]);
+  };
+  const text = async (path: string) => (await run(ReadFile, { uri: at(path) })).text;
+  const names = async (path = "") =>
+    (await run(ListFiles, { uri: at(path) })).entries.map((e: Json) => e.name).sort();
+  return { run, agent: asAgent(alice, "a"), at, put, text, names };
+}
+
+test("a folder is never put over the one it is in, whatever the case of its name", async () => {
+  for (const command of [MoveTo, CopyTo]) {
+    const { run, agent, at, put, text } = await agentOf(["docs", "Docs"]);
+    await put({ "Docs/docs/x.md": "inner", "Docs/z.md": "outer" });
+    for (const token of [undefined, agent])
+      await expect(
+        run(command, { from: [at("Docs/docs")], to: at(""), onClash: "replace" }, token),
+      ).rejects.toThrow("Cannot");
+    expect([await text("docs/docs/x.md"), await text("docs/z.md")]).toEqual(["inner", "outer"]);
+  }
+});
+
+test("where only the file itself may be written, one replaced comes back when it fails", async () => {
+  for (const command of [MoveTo, CopyTo]) {
+    const { run, agent, at, put, text, names } = await agentOf(["x.md", "in"]);
+    await put({ "in/x.md": "new", "x.md": "old" });
+    const args = { from: [at("in/x.md")], to: at(""), onClash: "replace" };
+    if (command === MoveTo) {
+      moves = async () => {
+        throw new Error("the connection was lost");
+      };
+      await expect(run(command, args, agent)).rejects.toThrow("Cannot move");
+      expect([await text("x.md"), await text("in/x.md")]).toEqual(["old", "new"]);
+      expect(await names()).toEqual(["in", "x.md"]);
+      moves = undefined;
+    }
+    expect(await run(command, args, agent)).toEqual({ done: [at("x.md")] });
+    expect(await text("x.md")).toBe("new");
+    expect(await names()).toEqual(["in", "x.md"]);
+  }
+});
+
+test("a move that stops in the middle loses neither the new files nor the old", async () => {
+  const { run, at, put, text, names } = await agentOf([]);
+  await put({ "in/docs/a.md": "new a", "in/docs/b.md": "new b", "docs/a.md": "old a" });
+  // as on S3: everything is copied, then what was copied goes, one by one
+  moves = async (kept, from, to) => {
+    await kept.copy(from, to);
+    await kept.remove(`${from}/a.md`);
+    throw new Error("b.md could not be removed");
+  };
+  await expect(
+    run(MoveTo, { from: [at("in/docs")], to: at(""), onClash: "replace" }),
+  ).rejects.toThrow("Cannot move");
+  expect(await names()).toEqual(["docs", "docs copy", "in"]);
+  expect([await text("docs/a.md"), await text("docs/b.md")]).toEqual(["new a", "new b"]);
+  expect(await text("docs%20copy/a.md")).toBe("old a");
 });
