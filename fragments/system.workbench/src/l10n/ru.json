@@ -246,5 +246,6 @@
   "page.tools.rename": "Переименовать символ…",
   "page.tools.format": "Форматировать документ",
   "page.tools.breakpoint": "Точка останова",
-  "page.tools.position": "Стр {line}, стлб {column}"
+  "page.tools.position": "Стр {line}, стлб {column}",
+  "page.notices.times": "повторов: {count}"
 }

@@ -8,7 +8,7 @@
 // announces a change of the sessions (`on: [ChatsChanged]`). Their tabs' titles and icons are their
 // view types' (the client half places the Sessions view in the aside column).
 
-import { type Ctx, viewType } from "@statewalker/core.sdk";
+import { type Ctx, shownPath, viewType } from "@statewalker/core.sdk";
 import type { ViewSlot } from "@statewalker/core.sdk/views";
 import {
   Suggested,
@@ -18,6 +18,7 @@ import {
   throttled,
 } from "@statewalker/fragment.assistant/api";
 import { ListCollections } from "@statewalker/fragment.collections/api";
+import { NewNote } from "@statewalker/fragment.notes/api";
 import { GetAgentsStatus, MODEL_SETTINGS } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
@@ -175,6 +176,8 @@ export const views = () => [
       // the documents it rests on (`Rests`; null: every one), and whether it may be chosen here
       "rests",
       "choosing",
+      // whether an answer can be kept as a note
+      "noting",
       "events",
       "questions",
       "current",
@@ -211,13 +214,19 @@ export const views = () => [
       object.data.rests = session?.rests ?? null;
       object.data.choosing = !!session && !!ctx.workspace.registry.command(ListCollections.id);
       // its tab says the session's title (the view type's, translated, until it has one)
-      object.data.title = session?.title || (await ctx.t("session.untitled", "New chat"));
+      const name = about && shownPath(about).split("/").pop();
+      object.data.title =
+        session?.title ||
+        (name
+          ? await ctx.t("session.about", "About {name}", { name })
+          : await ctx.t("session.untitled", "New chat"));
+      object.data.noting = !!ctx.workspace.registry.command(NewNote.id);
       object.data.events = session ? await chats.events(user, session.id) : [];
       object.data.questions =
         about || session?.rests ? [] : (ctx.get(Suggested).of(user) ?? params?.questions ?? []);
       object.data.labels = {
         placeholder: about
-          ? await ctx.t("session.placeholderPage", "Ask about this page")
+          ? await ctx.t("session.placeholderPage", "Ask about this file")
           : ctx.workspace.registry.has(ProjectFiles.id)
             ? await ctx.t("session.placeholderFiles", "Ask anything, @ names a file")
             : await ctx.t("session.placeholder", "Ask anything"),
@@ -237,6 +246,8 @@ export const views = () => [
         unsent: await ctx.t("session.unsent", "Not answered"),
         retry: await ctx.t("session.retry", "Retry"),
         remove: await ctx.t("session.remove", "Remove"),
+        note: await ctx.t("session.note", "Save as note"),
+        noted: await ctx.t("session.noted", "Saved as a note"),
         choose: await ctx.t("session.choose", "Choose a model"),
         documents: await ctx.t("session.documents", "Documents this chat rests on"),
         allDocuments: await ctx.t("session.allDocuments", "All documents"),

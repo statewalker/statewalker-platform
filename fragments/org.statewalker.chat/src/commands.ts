@@ -23,9 +23,11 @@ import {
   Transcripts,
 } from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
+import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  AskAbout,
   type ChatSession,
   Chats,
   DeleteSession,
@@ -35,6 +37,7 @@ import {
   ID,
   LastChat,
   ListSessions,
+  NameFiles,
   NewSession,
   OpenSession,
   PageChat,
@@ -51,7 +54,7 @@ import {
   sessionsView,
   sessionView,
 } from "./api.js";
-import { entriesOf, matching } from "./mentions.js";
+import { entriesOf, matching, type NamedFile } from "./mentions.js";
 import { heldOn } from "./rests.js";
 
 /** A title from the user's first message: its first line, at most 60 characters. */
@@ -96,14 +99,18 @@ export async function adopt(ctx: Ctx, user: string): Promise<void> {
 }
 const adopting = new WeakMap<Workspace, Promise<void>>();
 
-/** The file `uri` names in the workspace, if it names one. */
-const fileAt = (workspace: Workspace, uri: unknown) => {
+/** What `uri` names in the workspace, if it names something. */
+const resourceAt = (workspace: Workspace, uri: unknown) => {
   try {
-    const file = typeof uri === "string" ? workspace.resource(uri) : undefined;
-    return file?.path ? file : undefined;
+    return typeof uri === "string" ? workspace.resource(uri) : undefined;
   } catch {
     return undefined;
   }
+};
+/** The file `uri` names in the workspace, if it names one. */
+const fileAt = (workspace: Workspace, uri: unknown) => {
+  const file = resourceAt(workspace, uri);
+  return file?.path ? file : undefined;
 };
 
 /** What the agent is told in a session of `user`'s about a page: which file that is. */
@@ -173,6 +180,17 @@ const openSession = async (ctx: Ctx, id: string) => {
   // and `send` runs for a whole turn
   if (open && questions.length) void views.reload(surfaceId);
   if (ctx.workspace.registry.has(Workbench.id)) ctx.get(Workbench).focus(surfaceId);
+  return { surfaceId };
+};
+
+/** Opens the caller's conversation about the file `uri`. */
+const openAbout = async (ctx: Ctx, uri: string) => {
+  const user = whose(ctx);
+  const surfaceId = await ctx.get(Views).open({
+    id: pageChatView(user, uri),
+    type: SESSION_TYPE,
+    params: { user, about: uri },
+  });
   return { surfaceId };
 };
 
@@ -271,6 +289,24 @@ export const commands = () => [
     );
     return { files: matching(found.flat(), query) };
   }),
+  command(NameFiles, async (ctx, { uris }) => {
+    if (!ctx.caller) return { files: [] };
+    const agent = asAgent(ctx.caller, AGENTS);
+    const named = await Promise.all(
+      uris.map(async (uri): Promise<NamedFile[]> => {
+        const file = resourceAt(ctx.workspace, uri);
+        const files = file?.mount.get(ProjectFiles)?.as(agent);
+        if (!file || !files) return [];
+        const path = `/${file.mount.name}${file.path ? `/${file.path}` : ""}`;
+        if (!file.path) return [{ path, folder: true }];
+        // hidden from the agent, or gone: it has no stats
+        const stats = await files.stats(`/${file.path}`).catch(() => undefined);
+        if (!stats) return [];
+        return [stats.kind === "directory" ? { path, folder: true } : { path }];
+      }),
+    );
+    return { files: named.flat() };
+  }),
   command(SessionHistory, async (ctx, { id }) => {
     await theirs(ctx, SessionHistory, id);
     return { events: await ctx.get(Chats).events(whose(ctx), id) };
@@ -296,15 +332,25 @@ export const commands = () => [
   // asks nothing and keeps nothing yet: a page may show it to whoever reads
   command(PageChat, async (ctx, { about }) => {
     const uri = fileAt(ctx.workspace, about)?.uri;
-    if (!uri) return fail(PageChat, "no-page", {});
-    const user = whose(ctx);
-    const surfaceId = await ctx.get(Views).open({
-      id: pageChatView(user, uri),
-      type: SESSION_TYPE,
-      params: { user, about: uri },
-    });
-    return { surfaceId };
+    return uri ? openAbout(ctx, uri) : fail(PageChat, "no-page", {});
   }),
+  command(
+    AskAbout,
+    async (ctx, { uri }) => {
+      const file = fileAt(ctx.workspace, uri)?.uri;
+      return file ? openAbout(ctx, file) : fail(AskAbout, "not-a-file", {});
+    },
+    {
+      menu: {
+        menu: CONTEXT_MENU,
+        title: "Ask About This File",
+        group: "open",
+        order: 90,
+        when: ["file"],
+        icon: "messages-square",
+      },
+    },
+  ),
   // a command, not an action of the view: those wait for the turn that runs
   command(ShowAnswer, async (ctx, { view, call }) => {
     const views = ctx.get(Views);

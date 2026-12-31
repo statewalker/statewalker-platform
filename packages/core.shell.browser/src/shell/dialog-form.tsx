@@ -178,6 +178,8 @@ function Field({
   onChange(value: string | boolean, folder?: string): void;
 }) {
   const id = `dlg-${input.name}`;
+  /** Its text was selected: once, as the dialog opens. */
+  const selected = useRef(false);
   const help = input.help ? (
     <p id={`${id}-help`} className="text-xs text-muted-foreground">
       {input.help}
@@ -245,6 +247,12 @@ function Field({
           required={input.required}
           value={String(value)}
           onChange={(e) => onChange(e.target.value)}
+          onFocus={(e) => {
+            if (input.select !== "stem" || selected.current) return;
+            selected.current = true;
+            const dot = e.target.value.lastIndexOf(".");
+            e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length);
+          }}
           {...described}
         />
       )}

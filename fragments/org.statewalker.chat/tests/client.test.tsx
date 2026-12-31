@@ -634,3 +634,51 @@ it("tells the agent of `view` blocks in its own sessions, whose views draw them"
   expect(told(threadOf("s1"))).toContain("x/list");
   expect(told(threadOf("s1"))).not.toContain("x/ask");
 });
+
+it("keeps a whole answer as a note, where there are notes; and says what went wrong", async () => {
+  const model = {
+    labels: { ...labels, note: "Save as note", noted: "Saved as a note" },
+    noting: true,
+    events: [
+      { role: "user", text: "why?", at: 1 },
+      { role: "agent", text: "Because **so**.", at: 2 },
+    ],
+    current: [{ role: "agent", text: "And yet", at: 3 }],
+    busy: true,
+  };
+  const { props } = clientWith("v", model);
+  const command = vi.fn().mockRejectedValueOnce(new Error("No folder")).mockResolvedValue({});
+  start({ run: command } as never);
+  render(<ChatSession {...props} />);
+  // one for the answer that is whole: not for the question, nor for the one still coming
+  const button = screen.getByRole("button", { name: "Save as note" });
+  fireEvent.click(button);
+  await screen.findByText("No folder");
+  fireEvent.click(button);
+  await screen.findByRole("button", { name: "Saved as a note" });
+  expect(command).toHaveBeenLastCalledWith("org.statewalker.notes/new-note", {
+    text: "Because **so**.",
+  });
+  document.body.innerHTML = "";
+  render(<ChatSession {...clientWith("v", { ...model, noting: false }).props} />);
+  expect(screen.queryByRole("button", { name: "Save as note" })).toBeNull();
+});
+
+it("names the files dragged from the explorer where the caret is", async () => {
+  const { props } = clientWith("v", { labels, events: [] });
+  const command = vi.fn(async () => ({
+    files: [{ path: "/notes/a b.md" }, { path: "/notes/sub", folder: true }],
+  }));
+  start({ run: command } as never);
+  render(<ChatSession {...props} />);
+  const box = screen.getByPlaceholderText("Ask anything") as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "Compare" } });
+  const uris = ["resource://notes/a%20b.md", "resource://notes/sub"];
+  const dataTransfer = {
+    types: ["application/x-statewalker-files"],
+    getData: () => uris.join("\n"),
+  };
+  fireEvent.drop(box, { dataTransfer });
+  await waitFor(() => expect(box.value).toBe('Compare "/notes/a b.md" /notes/sub/ '));
+  expect(command).toHaveBeenCalledWith("org.statewalker.chat/name-files", { uris });
+});
