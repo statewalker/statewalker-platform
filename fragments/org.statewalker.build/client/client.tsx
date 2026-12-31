@@ -169,6 +169,6 @@ export function activate(renderer: ClientRenderer): void {
     match: (id) => id.startsWith(PROBLEMS_VIEW_PREFIX),
     title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Problems"),
     icon: "alert",
-    zone: "aside",
+    zone: "below",
   });
 }

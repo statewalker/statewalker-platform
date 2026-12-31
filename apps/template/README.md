@@ -11,7 +11,7 @@ hosts and its page fit together.
 
 **Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.members`](../../fragments/system.members), [`org.statewalker.hello`](../../fragments/org.statewalker.hello).
 
-**Opens on:** `org.statewalker.hello/show`, `system.jobs/show` (aside).
+**Opens on:** `org.statewalker.hello/show`, `system.jobs/show` (below).
 
 **Hosts:** `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser`.
 <!-- provides:end -->

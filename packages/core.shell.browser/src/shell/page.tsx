@@ -955,7 +955,8 @@ function Dock({
         // one without the centre's page was kept before there were places to a side: the views open
         // where they belong instead
         kept?.panels && CENTRE in kept.panels ? kept : undefined,
-        ids,
+        // the centre's page too: the columns share the page anew without it
+        [...ids, CENTRE],
         (id) => !!pageSurfaces.info(pageTabs.surfaceOf(id))?.embeds,
       );
       if (saved) {
