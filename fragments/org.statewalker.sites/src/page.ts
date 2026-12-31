@@ -361,13 +361,17 @@ export function withoutCode(
   saved: Pick<SavedPage, "blocks" | "sources">,
 ): { text: string; blocks: string[] } | undefined {
   const known = new Set(saved.blocks);
-  const theirs = new Set(
-    keptBlocks(text, saved.blocks, saved.sources).flatMap((k) => k.text.split("\n")),
+  const lines = (blocks: readonly { text: string }[]) =>
+    new Set(blocks.flatMap((b) => b.text.split("\n").map((line) => line.trim())));
+  const theirs = lines(keptBlocks(text, saved.blocks, saved.sources));
+  // only what is known to be the runtime's is changed
+  const ours = lines(
+    blocksOf(text, saved.sources, known).filter((b) => hashesOf(b).some((h) => known.has(h))),
   );
   const next = text
     .split("\n")
     .map((line) =>
-      line.includes("${") && !theirs.has(line.trimEnd())
+      line.includes("${") && ours.has(line.trim()) && !theirs.has(line.trim())
         ? plainBraces(line.replace(/`[^`]*\$\{[^`]*`/g, (code) => code.replace(/`/g, "\\`")))
         : line,
     )

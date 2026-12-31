@@ -166,11 +166,13 @@ test("a page written before is made without code as its site is built; a person'
   const { saved } = state.pages["budget.md"];
   saved.hash = hashOf(then);
   saved.blocks = blockHashes(then, saved.sources);
-  await a.write("about/budget.md", `${then}\nMine: \${1 + 1}\n`);
+  const mine =
+    "\nMine: ${1 + 1} \n\n```js\nconst label = `total ${1 + 1}`; \n\t// ${label}\t\ndisplay(label);\n```\n";
+  await a.write("about/budget.md", then + mine);
   await a.write("about/.site/state.json", JSON.stringify(state));
   await a.run(BuildSite, { uri: SITE });
   const page = (await a.read("about/budget.md")) ?? "";
-  expect(page).toBe(`${now}\nMine: \${1 + 1}\n`);
+  expect(page).toBe(now + mine);
   const code = (await a.read("about/build/budget.html.js")) ?? "";
   expect(code).toContain("1 + 1");
   expect(code).not.toContain("fetch('x')");

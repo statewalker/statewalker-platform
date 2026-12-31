@@ -122,13 +122,31 @@ export function copyOf(rows: readonly Row[], columns: readonly string[]): string
 /** A name or a title as the text of a cell: "${" would be code to a reader of notebooks. */
 const quoted = (text: string) => JSON.stringify(text).replace(/\$(?=\{)/g, "\\u0024");
 
-/** Whether a cell of `text` that reads the copy `data` names `column`: as a string, or in code. */
-function namesIt(text: string, data: string, column: string): boolean {
-  const name = column.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const inCode = new RegExp(`['"\`]${name}['"\`]|\\.${name}(?![\\w$])|[{,]\\s*${name}\\s*(?=[,}])`);
-  const cells = text.match(/^\s{0,3}(```+|~~~+)[\s\S]*?^\s{0,3}\1/gm) ?? [];
-  const reading = cells.some((c) => c.includes(data));
-  return reading && cells.some((c) => c.includes(quoted(column)) || inCode.test(c));
+const QUOTES = ['"', "'", "`", '"./', "'./", "`./"];
+
+/** The columns of the copy `name` that `texts` still read; undefined: all, as far as code can tell,
+ * since a person's own code reads it, and how is theirs. */
+function columnsRead(
+  state: SiteState,
+  name: string,
+  texts: readonly (readonly [page: string, text: string])[],
+): Set<string> | undefined {
+  const read = new Set<string>();
+  for (const [page, text] of texts) {
+    let left = text;
+    for (const chart of state.pages[page]?.charts?.drawn ?? []) {
+      const cell = cellOf(chart);
+      if (chart.data !== name || !left.includes(cell)) continue;
+      left = left.replace(cell, () => "");
+      for (const column of [chart.x, chart.y, chart.by]) if (column) read.add(column);
+    }
+    // a link to a table of that very path is no code: code names a file in quotes, or in the
+    // page's properties
+    const front = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/.exec(left)?.[0] ?? "";
+    const file = `${DATA}/${name}`;
+    if (front.includes(file) || QUOTES.some((q) => left.includes(q + file))) return undefined;
+  }
+  return read;
 }
 
 /** The first colour of the charts' own palette, where one series needs no other. */
@@ -244,7 +262,8 @@ export async function keepCopy(
 }
 
 /** Brings the copies up to date with their tables, and removes those no page reads and those whose
- * table went, or is hidden from a reader of the site. A column no chart draws any more goes too. */
+ * table went, or is hidden from a reader of the site. A column no
+ * chart draws any more goes too, unless a person's own code reads the copy. */
 export async function followTables(
   state: SiteState,
   folder: DataFolder,
@@ -252,13 +271,15 @@ export async function followTables(
 ): Promise<void> {
   const copies = Object.entries(state.data ?? {});
   if (!copies.length) return;
-  const texts = await Promise.all(pages.map((file) => folder.read(file)));
+  const texts = await Promise.all(
+    pages.map(async (file) => [file, (await folder.read(file)) ?? ""] as const),
+  );
   for (const [name, { path, columns }] of copies) {
-    const reads = texts.flatMap((text) => (text?.includes(`${DATA}/${name}`) ? [text] : []));
+    const reads = texts.filter(([, text]) => text.includes(`${DATA}/${name}`));
     if (reads.length && (await folder.rows(path))) {
-      const drawn = columns.filter((c) => reads.some((t) => namesIt(t, `${DATA}/${name}`, c)));
-      // a cell that names none reads them in a way unknown here
-      if (drawn.length && state.data) state.data[name] = { path, columns: drawn };
+      const read = columnsRead(state, name, reads);
+      if (read && state.data)
+        state.data[name] = { path, columns: columns.filter((c) => read.has(c)) };
       await keepCopy(state, folder, path, []);
     } else {
       await folder.remove(`${DATA}/${name}`);
