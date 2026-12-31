@@ -184,9 +184,10 @@ export async function start(ctx: Ctx, name: string | undefined, file: string, in
 }
 
 /** Waits for the build of the scripts as their files are now, and tells whether it holds: a script just
- * written runs as it was written. Where a version is put in use by hand, that one runs. */
+ * written runs as it was written. Where a version is put in use by hand, or the application has no
+ * builders (a deployment on its own), the one that is there runs. */
 async function builtNow(ctx: Ctx, { uri, manifest }: ProjectData): Promise<boolean> {
-  if (deployOf(manifest) === "hand") return true;
+  if (deployOf(manifest) === "hand" || !ctx.workspace.registry.command(Build.id)) return true;
   const { builds } = await ctx.command(Build)({ project: uri, builder: ID });
   return builds.every((b) => b.errors === 0 && !b.error);
 }
