@@ -47,5 +47,6 @@
   "help.web-pages.keywords": "url, lien, adresse, article, coller, presse-papiers, actualiser, source",
   "help.e-books.title": "Livres numériques",
   "help.e-books.text": "La recherche, les wikis et l’assistant lisent un livre numérique au format EPUB (.epub) chapitre par chapitre, comme les autres documents. Importez-le comme tout fichier. Ouvrez-le pour le lire chapitre par chapitre.\n\nUn livre protégé contre la copie ne peut pas être lu, ni un livre de plus de deux millions de caractères.",
-  "help.e-books.keywords": "epub, ebook, livre, chapitre"
+  "help.e-books.keywords": "epub, ebook, livre, chapitre",
+  "into": "Dans {folder}"
 }

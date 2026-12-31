@@ -155,5 +155,6 @@
   "noViewer.hint": "Это не текст. Скачайте его, чтобы открыть программой на своём компьютере.",
   "noViewer.download": "Скачать",
   "settings.markdown-editor.title": "Редактор Markdown",
-  "settings.markdown-editor.description": "Чем открывается файл Markdown (остальные есть в «Открыть с помощью»)"
+  "settings.markdown-editor.description": "Чем открывается файл Markdown (остальные есть в «Открыть с помощью»)",
+  "name.in": "В папке {folder}"
 }

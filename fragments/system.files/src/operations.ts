@@ -122,6 +122,8 @@ const isName = (name: string) => !!name && !name.includes("/") && name !== "." &
  * used, or that `taken` finds in use, is asked again, with the reason and what was typed. */
 async function nameFor(
   ctx: Ctx,
+  /** Where it is made, when the title does not say. */
+  folder: string | undefined,
   given: string | undefined,
   title: string,
   value: string,
@@ -136,12 +138,14 @@ async function nameFor(
     if (!isName(name)) throw new Refusal("not-a-name", { name }, 'Not a name: "{name}"');
     return name;
   }
+  const message = folder && (await ctx.t("name.in", "In {folder}", { folder: shownPath(folder) }));
   let typed = value;
   let problem: string | undefined;
   let doubted: string | undefined;
   for (;;) {
     const answer = await ask(ctx, {
       title,
+      ...(message ? { message } : {}),
       ...(problem ? { problem } : {}),
       inputs: [
         {
@@ -455,6 +459,7 @@ export const operations = () => [
       const title = await ctx.t("newFile.title", "New File");
       const picked = await nameFor(
         ctx,
+        folder,
         name,
         title,
         await ctx.t("newFile.untitled", "Untitled"),
@@ -477,7 +482,7 @@ export const operations = () => [
     refusing(NewFolder, async (ctx, { uri, name }) => {
       const folder = await folderOf(ctx, uri);
       const title = await ctx.t("newFolder.title", "New Folder");
-      const picked = await nameFor(ctx, name, title, "folder", takenIn(ctx, folder));
+      const picked = await nameFor(ctx, folder, name, title, "folder", takenIn(ctx, folder));
       if (!picked) return cancelled;
       const at = locate(ctx, childUri(folder, picked));
       if (await at.files.exists(at.path)) return fail(NewFolder, "exists", { uri: at.uri });
@@ -497,6 +502,7 @@ export const operations = () => [
       const title = await ctx.t("rename.title", "Rename {name}", { name: from.name });
       const picked = await nameFor(
         ctx,
+        undefined,
         name,
         title,
         from.name,

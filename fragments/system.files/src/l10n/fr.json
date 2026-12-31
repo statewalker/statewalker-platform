@@ -147,5 +147,6 @@
   "noViewer.hint": "Ce n’est pas du texte. Téléchargez-le pour l’ouvrir avec un programme de votre ordinateur.",
   "noViewer.download": "Télécharger",
   "settings.markdown-editor.title": "Éditeur Markdown",
-  "settings.markdown-editor.description": "Ce qui ouvre un fichier Markdown (« Ouvrir avec » propose les autres)"
+  "settings.markdown-editor.description": "Ce qui ouvre un fichier Markdown (« Ouvrir avec » propose les autres)",
+  "name.in": "Dans {folder}"
 }
