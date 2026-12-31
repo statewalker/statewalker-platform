@@ -29,6 +29,7 @@ import {
   type ChatSession,
   Chats,
   DeleteSession,
+  DRAFT,
   FindFiles,
   FindSessions,
   ID,
@@ -178,7 +179,7 @@ const openSession = async (ctx: Ctx, id: string) => {
 export const commands = () => [
   command(
     NewSession,
-    async (ctx, { title, collection }) => {
+    async (ctx, { title, collection, draft }) => {
       const user = whose(ctx);
       // before there is a session: one that can't rest on it is not made
       const on = collection && (await heldOn(ctx, NewSession, { collection, without: [] }));
@@ -186,6 +187,15 @@ export const commands = () => [
       const session = await chats.create(user, (title ?? "").trim(), Date.now());
       if (collection && on)
         await chats.rest(user, session.id, { collection, title: on.title, without: [] });
+      // as what they typed there and did not send: its view starts from it
+      if (draft)
+        await ctx
+          .get(Views)
+          .keepState?.(
+            sessionView(user, session.id),
+            { [DRAFT]: draft },
+            ctx.caller ? { caller: ctx.caller } : {},
+          );
       return { id: session.id, ...(await openSession(ctx, session.id)) };
     },
     { menu: { menu: "file", group: "new", order: 3, key: "Ctrl+Alt+C" } },

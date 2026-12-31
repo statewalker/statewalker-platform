@@ -144,6 +144,7 @@ const INLINE = `const inline = ({root}) => ({
     root.replaceChildren(...nodes.map((node) => node instanceof Node ? node : String(node ?? "")));
   },
   rejected(error) {
+    console.error(error);
     root.className = "cell-error";
     root.textContent = String(error);
   },
