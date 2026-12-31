@@ -6,7 +6,7 @@ import { testHost } from "@statewalker/core.host.node/testing";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { Build } from "@statewalker/fragment.build/api";
-import { ReadFile, Rename } from "@statewalker/system.files/api";
+import { Delete, ReadFile, Rename } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { SetVariable } from "../src/api.js";
 import { webApp } from "../src/web-app.js";
@@ -190,6 +190,63 @@ export default { async fetch(request, env) {
   // erased for good
   expect(await on.eraseData({ confirm: false })).toEqual({ erased: 1 });
   expect(await (await ask("/")).json()).toBe(0);
+});
+
+const LATER = `import { DurableObject } from "cloudflare:workers";
+export class Clock extends DurableObject {
+  async set() { await this.ctx.storage.setAlarm(Date.now() + 1500); }
+  async alarm() { console.log("rang", (await this.env.FILES.fetch("http://x/a.css")).status); }
+  given() {
+    const { waitUntil } = this.ctx;
+    const same = this.last === undefined || this.last === waitUntil;
+    this.last = waitUntil;
+    this.ctx.waitUntil(Promise.resolve());
+    return same;
+  }
+}
+export default { async fetch(request, env) {
+  const clock = env.CLOCK.getByName("wall");
+  const { pathname } = new URL(request.url);
+  if (pathname === "/set") await clock.set();
+  if (pathname === "/given") return Response.json([await clock.given(), await clock.given(), await clock.given()]);
+  return new Response("done");
+} };`;
+const clock = () =>
+  made(
+    LATER,
+    ["Clock"],
+    { assets: { directory: "./public", binding: "FILES" } },
+    { "public/a.css": "a{}" },
+  );
+
+inWorkerd("a project that is gone rings no alarm, until it is there again", async () => {
+  const { app, ask, on, write } = await clock();
+  await (await ask("/set")).text();
+  const rang = async () => (await on.readLog({})).lines.filter((l) => l.text === "rang 200").length;
+  await app.run(Delete, { uris: [`${SITE}/wrangler.json`], confirm: false } as never);
+  await new Promise((r) => setTimeout(r, 2500));
+  await write(
+    "wrangler.json",
+    settings(["Clock"], { assets: { directory: "./public", binding: "FILES" } }),
+  );
+  expect(await rang()).toBe(0);
+  expect((await on.readWorker({})).objects).toMatchObject([{ alarm: expect.any(Number) }]);
+  await ask("/");
+  await expect.poll(rang, { timeout: 10_000 }).toBe(1);
+});
+
+inWorkerd("an alarm that comes after a rename has the project's files", async () => {
+  const { app, ask, on } = await clock();
+  await (await ask("/set")).text();
+  await app.run(Rename, { uri: SITE, name: "store" });
+  await expect
+    .poll(async () => (await on.readLog({})).lines.map((l) => l.text), { timeout: 10_000 })
+    .toContain("rang 200");
+});
+
+inWorkerd("an object that goes on has one waitUntil, however many events come", async () => {
+  const { ask } = await clock();
+  expect(await (await ask("/given")).json()).toEqual([true, true, true]);
 });
 
 inWorkerd("objects call each other, and work goes on after the answer", async () => {

@@ -256,19 +256,29 @@ const withEnv = (env, run) => (workers.withEnv ? workers.withEnv(env, run) : run
 const flush = async (host, object) => {
   if (lines.length) await host.log(lines.splice(0).map((l) => (object ? { ...l, object } : l)));
 };
-/** \`ctx.waitUntil\`, telling what it was given. */
+/** The \`waitUntil\` of each context, and what the events that go on there were given. */
+const waiting = new WeakMap();
+/** \`ctx.waitUntil\`, telling the event what it was given, until \`over\`. */
 const waits = (ctx) => {
+  let its = waiting.get(ctx);
+  if (!its) {
+    const real = ctx.waitUntil?.bind(ctx);
+    const events = new Set();
+    its = { real, events };
+    waiting.set(ctx, its);
+    Object.defineProperty(ctx, "waitUntil", {
+      configurable: true,
+      value: (promise) => {
+        const given = Promise.resolve(promise).catch((e) => console.error(e));
+        for (const all of events) all.push(given);
+        real?.(given);
+      },
+    });
+  }
+  const { real, events } = its;
   const all = [];
-  const real = ctx.waitUntil?.bind(ctx);
-  Object.defineProperty(ctx, "waitUntil", {
-    configurable: true,
-    value: (promise) => {
-      const its = Promise.resolve(promise).catch((e) => console.error(e));
-      all.push(its);
-      real?.(its);
-    },
-  });
-  return { all, real };
+  events.add(all);
+  return { all, real, over: () => events.delete(all) };
 };
 /** Lets go of an event's host once nothing it started goes on. */
 async function settle(all, host, object, alarm) {
@@ -285,7 +295,7 @@ export default class extends WorkerEntrypoint {
   async answer(asked, given) {
     const request = requestOf(asked);
     const host = keep(given);
-    const { all, real } = waits(this.ctx);
+    const { all, real, over } = waits(this.ctx);
     const env = envOf(this.env, () => host);
     let told;
     reset();
@@ -303,8 +313,9 @@ export default class extends WorkerEntrypoint {
     } catch (e) {
       told = { thrown: thrownOf(e) };
     }
-    if (!all.length) await settle(all, host);
-    else real(settle(all, host));
+    const settled = settle(all, host).finally(over);
+    if (all.length) real(settled);
+    else await settled;
     return told;
   }
 }
@@ -369,7 +380,7 @@ function objectClass(Base, className) {
       const host = keep(given);
       const hosts = this.#hosts;
       hosts.push(host);
-      const { all, real } = waits(this.ctx);
+      const { all, real, over: waited } = waits(this.ctx);
       const { id } = this.ctx;
       let known = this.#alarm.get();
       const tell = async () => {
@@ -385,7 +396,10 @@ function objectClass(Base, className) {
       } catch (e) {
         told = { thrown: thrownOf(e) };
       }
-      const over = settle(all, host, this.#label, tell).finally(() => hosts.splice(hosts.indexOf(host), 1));
+      const over = settle(all, host, this.#label, tell).finally(() => {
+        waited();
+        hosts.splice(hosts.indexOf(host), 1);
+      });
       if (all.length) {
         await tell();
         real?.(over);
