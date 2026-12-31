@@ -37,7 +37,22 @@ export async function showTests(ctx: Ctx, user: string): Promise<string> {
   return surfaceId;
 }
 
-const moves = new WeakMap<Workspace, number>();
+const moves = new WeakMap<Workspace, { n: number }>();
+
+/** How often the builds moved on since the workspace's first Tests view. A view loads after each of
+ * its actions too, and a load is no move: its panel would read it again without end. */
+function movesOf(workspace: Workspace): number {
+  let moved = moves.get(workspace);
+  if (!moved) {
+    const counted = { n: 0 };
+    workspace.onPublish((change) => {
+      if (change === BuildsChanged.id) counted.n++;
+    });
+    moves.set(workspace, counted);
+    moved = counted;
+  }
+  return moved.n;
+}
 
 export const views = () => {
   const acting =
@@ -66,9 +81,8 @@ export const views = () => {
         );
         object.data.labels = labels;
         object.data.title = labels["view.title"];
-        const moved = (moves.get(ctx.workspace) ?? 0) + 1;
-        moves.set(ctx.workspace, moved);
-        object.data.stale = moved;
+        const moved = movesOf(ctx.workspace);
+        if (moved) object.data.stale = moved;
       },
       components: () => [{ id: "root", component: TESTS_PANEL }],
       actions: {
