@@ -23,6 +23,7 @@ import {
   BuildStatus,
   BuildsChanged,
   CleanBuild,
+  FIXES,
   ListProblems,
   PROBLEMS_PANEL,
   PROBLEMS_TYPE,
@@ -49,6 +50,13 @@ const check = (id: string) =>
   ({ kind: "command", id }) as CommandToken<{ uri: string }, { diagnostics?: Diagnostic[] }>;
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
+
+/** The command that asks for help with a project (`FIXES`), if the application has one. */
+const fixer = ({ registry }: Workspace) =>
+  registry
+    .commands()
+    .map(({ id }) => id)
+    .find((id) => registry.command(id)?.tags?.includes(FIXES));
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -189,11 +197,12 @@ export const views = () => {
       title: "Problems",
       icon: "alert",
       on: [BuildsChanged, ProblemsChanged],
-      data: ["title", "labels", "builds", "problems", "error", "stale"],
+      data: ["title", "labels", "builds", "problems", "error", "stale", "fixes"],
       async load(object, ctx) {
         const labels = await labelsOf(ctx);
         object.data.labels = labels;
         object.data.title = labels["view.title"];
+        object.data.fixes = !!fixer(ctx.workspace);
         // the builds, or the files open in editors, moved on since its panel read it (as its member): it reads it again
         const version = buildsOf(ctx.workspace).version + follow(ctx.workspace).n;
         if (version) object.data.stale = version;
@@ -208,6 +217,16 @@ export const views = () => {
             ...(full ? { full: true } : {}),
           }),
         ),
+        fix: acting(async (ctx, { project }) => {
+          const id = fixer(ctx.workspace);
+          if (id)
+            await ctx.runtime.run(
+              { kind: "command", id } as CommandToken<{ project: string }, unknown>,
+              {
+                project: String(project),
+              },
+            );
+        }),
         clean: acting((ctx, { project, builder }) =>
           ctx.runtime.run(CleanBuild, {
             project: String(project),
