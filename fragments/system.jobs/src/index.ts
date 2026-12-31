@@ -20,7 +20,7 @@ export default defineFragment({
   requires: [L10n, Views, Workbench, Jobs],
   // its client half: the Jobs list's and a job's panels (client/client.tsx)
   client: { source: "../client/client.tsx", components: [JOBS_PANEL, JOB_PANEL] },
-  settings: { notify: "toast" },
+  settings: { notify: "toast", "notify-done": "bell" },
   contributes: [
     ...commands(),
     ...views(),
@@ -28,7 +28,14 @@ export default defineFragment({
     setting({
       key: "notify",
       group: NOTICES_GROUP,
-      title: "A job you started ends",
+      title: "A job you started fails or is cancelled",
+      type: "choice",
+      choices: NOTICE_CHOICES,
+    }),
+    setting({
+      key: "notify-done",
+      group: NOTICES_GROUP,
+      title: "A job you started is done",
       type: "choice",
       choices: NOTICE_CHOICES,
     }),

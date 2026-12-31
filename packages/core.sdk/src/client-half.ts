@@ -149,6 +149,8 @@ export interface EditorTool {
   menu?: string;
   /** Only in its menu, with no button. */
   menuOnly?: boolean;
+  /** In the menu of the text under the pointer too: it acts on the name there. */
+  context?: boolean;
   /** Its keys ("Ctrl+B"), Ctrl being Cmd on a Mac. The page runs it for them while the focus is in
    * the editor's view, except in a field or an editable text, which handles its own keys. */
   key?: string;
@@ -265,7 +267,7 @@ export interface SurfaceInfo {
   /** Where the page places it: `main`, with the editors (the default); `side`, a column left of
    * them (the first one `home`, more stacked below the last); `aside`, a column on their right;
    * `settings`, inside the settings dialog, never a panel. */
-  zone?: "main" | "side" | "aside" | "settings";
+  zone?: "main" | "side" | "aside" | "below" | "settings";
   /** The column's width in pixels, for `side` and `aside`. */
   width?: number;
   /** For a `main` view: a group of the main area it opens in, as a tab, beside the editors' group

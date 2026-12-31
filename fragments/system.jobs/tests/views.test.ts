@@ -165,14 +165,15 @@ test("a job's end follows its setting: not told, or in the bell's list alone", a
   const { alice, bob, ok, b, work, get } = await pages();
   await ok(alice, ShowWorkbench);
   const notes = () => ((b.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[];
-  const ended = async (title: string, value: string) => {
-    await ok(alice, SetSetting, { key: "system.jobs/notify", value });
+  const ended = async (title: string, value?: string) => {
+    if (value) await ok(alice, SetSetting, { key: "system.jobs/notify-done", value });
     const job = await work(bob, { title, steps: 1 });
     await until(async () => (await get(bob, job)).status === "complete");
     await new Promise((r) => setTimeout(r, 300)); // the notification follows the end
   };
+  // one that is done is in the list alone, unless they choose else
+  await ended("Listed");
   await ended("Dropped", "off");
-  await ended("Listed", "bell");
   await b.until(() => notes().length > 0);
   expect(notes()).toHaveLength(1);
   expect(notes()[0]).toMatchObject({ quiet: true });

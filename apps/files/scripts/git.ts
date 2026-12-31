@@ -92,6 +92,10 @@ export async function gitChecks(page: Page, open: (query: string) => Promise<unk
   // a version from the history (#831): a folder beside the project's, closed from the panel
   await page.getByRole("button", { name: /The first version/ }).click();
   await page.getByRole("button", { name: "Open as a folder" }).click();
+  // one view of the side at a time: the explorer, then the panel again
+  const icon = (title: string) =>
+    page.locator("[data-rail]").and(page.getByRole("button", { name: title, exact: true }));
+  await icon("Explorer").click();
   const beside = page.getByRole("treeitem", { name: /site-[0-9a-f]{7}/ });
   await beside.first().waitFor();
   const { commits } = await run("org.statewalker.git/log", { project: site });
@@ -102,7 +106,9 @@ export async function gitChecks(page: Page, open: (query: string) => Promise<unk
   });
   const old = await run("system.files/read", { uri: `${uri}/src/main.ts` });
   if (!JSON.stringify(old).includes("world")) throw new Error("not the version's own file");
+  await icon("Git: site").click();
   await page.getByRole("button", { name: /^Close site-/ }).click();
+  await icon("Explorer").click();
   await beside.first().waitFor({ state: "detached" });
   console.log("   a version opened as a folder beside the project's, then closed");
 

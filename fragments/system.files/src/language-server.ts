@@ -392,6 +392,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
         group: "find",
         menu: "edit",
         key: "F12",
+        context: true,
         run: (view) => void definition(view, cursor(view)),
       },
       {
@@ -400,6 +401,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
         group: "find",
         menu: "edit",
         key: "Shift+F12",
+        context: true,
         run: (view) => void references(view),
       },
       {
@@ -416,6 +418,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
         group: "change",
         menu: "edit",
         key: "F2",
+        context: true,
         run: rename,
       },
       {
@@ -424,6 +427,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
         group: "change",
         menu: "edit",
         key: "Shift+Alt+F",
+        context: true,
         run: (view) => void format(view),
       },
     ],

@@ -34,7 +34,7 @@ provider the user configured, with the key kept in the user's vault.
 - An agent plugin ([`org.statewalker.planner`](../../fragments/org.statewalker.planner)): its
   instructions and skill are in every session.
 
-Its page opens on the chat, with the todos and the tally aside, right of it.
+Its page opens on the chat; the todos and the tally, at its right, wait for their icons in the bar.
 `node scripts/run.ts screenshots` takes its views on the browser host at deviceScaleFactor 2:
 [at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (two
 todos, the tally at 2) and
@@ -90,8 +90,8 @@ fragments is also tested through its commands on a test application of its own, 
 package's `tests/app.test.ts`: assistant, planner, tally, todos.
 
 `node scripts/run.ts browser` (the CI job `assistant (browser)`) opens its page on the browser
-host and checks its layout: the chat, with the todos and the tally aside, right of it; at phone
-width, the chat in front.
+host and checks its layout: the chat, the todos and the tally opened at its right by their icons; at
+phone width, the chat in front.
 
 ## Layer
 

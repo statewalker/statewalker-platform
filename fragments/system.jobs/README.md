@@ -33,7 +33,8 @@ Lets people and agents follow and stop the long work fragments run in the backgr
 
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
-| `system.jobs/notify` | `"toast"` | A job you started ends (choice, group `notifications`) |
+| `system.jobs/notify` | `"toast"` | A job you started fails or is cancelled (choice, group `notifications`) |
+| `system.jobs/notify-done` | `"bell"` | A job you started is done (choice, group `notifications`) |
 
 **Halves**
 
