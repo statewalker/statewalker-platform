@@ -733,6 +733,7 @@ export const EditFile = command("edit", {
     ),
     "not-there": notEdited["not-there"],
     "several-there": notEdited["several-there"],
+    "changed-meanwhile": notWritten["changed-meanwhile"],
   },
 });
 export const StatFile = command("stat", {

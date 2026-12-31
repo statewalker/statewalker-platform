@@ -122,13 +122,13 @@ async function makeable(by: Asking, uri: string) {
   return { resource, make };
 }
 
-const same = (a: Uint8Array, b: Uint8Array) =>
+export const same = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, i) => byte === b[i]);
 const leftOf = (left: string[]) => (left.length ? { left } : {});
 
 /** The changes of one file come one after another. */
 const running = new WeakMap<object, Map<string, Promise<unknown>>>();
-function inTurn<T>({ workspace }: Asking, uri: string, run: () => Promise<T>): Promise<T> {
+export function inTurn<T>({ workspace }: Asking, uri: string, run: () => Promise<T>): Promise<T> {
   const files = running.get(workspace) ?? new Map<string, Promise<unknown>>();
   running.set(workspace, files);
   const mine = (files.get(uri) ?? Promise.resolve()).then(run, run);

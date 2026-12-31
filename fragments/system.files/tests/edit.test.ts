@@ -38,6 +38,12 @@ test("exact texts are replaced in their order, and the rest stays byte for byte"
   expect(await bytes()).toBe("\uFEFFlet a = 3;\r\nlet b = a;\r\n");
 });
 
+test("edits of one file made at once are all kept", async () => {
+  const { edit, bytes } = await file("one two");
+  await Promise.all([edit({ old: "one", new: "1" }), edit({ old: "two", new: "2" })]);
+  expect(await bytes()).toBe("1 2");
+});
+
 test("nothing is written when a text is not there, or is there twice, or the file is no text", async () => {
   const { edit, bytes, run } = await file("one two two");
   await expect(edit({ old: "one", new: "1" }, { old: "three", new: "3" })).rejects.toThrow(

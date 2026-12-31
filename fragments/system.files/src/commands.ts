@@ -32,7 +32,7 @@ import {
   WriteFile,
 } from "./api.js";
 import { unreadableReason } from "./content/document.js";
-import { asCall, changeLines } from "./documents.js";
+import { asCall, changeLines, inTurn, same } from "./documents.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
 import { locate as located } from "./ops.js";
 
@@ -47,12 +47,11 @@ async function replaced(
   const { resource, files, path } = located(by, uri);
   if ((await files.stats(path))?.kind !== "file") throw new Refusal("not-a-file", { uri }, "{uri}");
   const content = resource.require(FileContent);
+  const before = (await content.bytes()) ?? new Uint8Array();
   let text: string;
   try {
     // with its byte order mark, if it has one: what is not replaced stays as it is
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      (await content.bytes()) ?? new Uint8Array(),
-    );
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(before);
   } catch {
     throw new Refusal("not-text", { uri }, "{uri}");
   }
@@ -67,7 +66,7 @@ async function replaced(
     const where = `Line ${line}${count > 1 ? `, and wherever else it is (${count} places)` : ""}`;
     return { edit, where, before: old, after: next, count };
   });
-  return { content, text, places };
+  return { content, before, text, places };
 }
 
 /** How many files of a project are found at most. */
@@ -179,12 +178,16 @@ export const commands = () => [
 
   command(
     EditFile,
-    refusing(EditFile, async (ctx, { uri, edits }) => {
-      const { content, text, places } = await replaced(ctx, uri, edits);
-      const bytes = new TextEncoder().encode(text);
-      await content.write(bytes);
-      return { uri, size: bytes.length, replaced: places.reduce((n, p) => n + p.count, 0) };
-    }),
+    refusing(EditFile, (ctx, { uri, edits }) =>
+      inTurn(ctx, uri, async () => {
+        const { content, before, text, places } = await replaced(ctx, uri, edits);
+        const now = (await content.bytes()) ?? new Uint8Array();
+        if (!same(before, now)) return fail(EditFile, "changed-meanwhile", { uri });
+        const bytes = new TextEncoder().encode(text);
+        await content.write(bytes);
+        return { uri, size: bytes.length, replaced: places.reduce((n, p) => n + p.count, 0) };
+      }),
+    ),
   ),
   // what an approval shows of its call: the lines before and after
   provide(CallPreview, {

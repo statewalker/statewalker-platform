@@ -20,7 +20,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `read` | Read a file | read | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-file` |
 | `read-document` | Read a document | read | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-file`, `no-section`, `unreadable` |
 | `write` | Write a file | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-content` |
-| `edit` | Edit a part of a file | write | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-file`, `not-text`, `not-there`, `several-there` |
+| `edit` | Edit a part of a file | write | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-file`, `not-text`, `not-there`, `several-there`, `changed-meanwhile` |
 | `stat` | What is at a URI | read | agent, mcp | `bad-uri`, `storage-unavailable` |
 | `list` | List a folder | read | agent, mcp | `bad-uri`, `storage-unavailable` |
 | `find-files` | Files of the projects | read |  |  |
