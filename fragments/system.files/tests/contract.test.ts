@@ -49,7 +49,7 @@ test("its tokens are those of the API before declare(ID) and core.sdk's schemas"
     ([, v]) => typeof v === "object" && v !== null && "kind" in v,
   );
   /** Declared since (statewalker/statewalker-root#1193, #1174). */
-  const since = ["DocumentEditor", "EditDocument", "EditFile", "NewDocument"];
+  const since = ["DocumentEditor", "EditDocument", "EditFile", "FileDeletes", "NewDocument"];
   const known = tokens.filter(([name]) => !since.includes(name));
   expect(known.map(([name]) => name).sort()).toEqual(Object.keys(before).sort());
   for (const [name, value] of known)

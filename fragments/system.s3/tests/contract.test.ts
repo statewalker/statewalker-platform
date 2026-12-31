@@ -97,12 +97,12 @@ test("its commands carry their menu items; adding one is the explorer's Mount", 
 });
 
 /** A command's handler, run on a workspace with no mounts. */
-async function run(id: string, args: object) {
+async function run(id: string, args: object, backends = ["s3"]) {
   const c = (fragment.contributes ?? []).find((x) => x.kind === "command" && x.id === id);
   if (c?.kind !== "command") throw new Error(`No command ${id}`);
   const ctx = {
     workspace: { mounts: () => [] },
-    runtime: {},
+    runtime: { backends: () => backends },
     get: () => ({}),
     t: async (_key: string, english: string) => english,
   } as unknown as Ctx;
@@ -135,4 +135,11 @@ test("a given storage id is checked by the input's schema", () => {
   const properties = api.AddConnection.input?.properties as Record<string, { pattern?: string }>;
   const id = properties?.id;
   expect(id?.pattern).toBe("^[a-z0-9][a-z0-9-]{0,39}$");
+});
+
+test("a server that connects no S3 says so, before it asks anything (#925)", async () => {
+  await expect(run(api.AddConnection.id, {}, ["sqlite"])).rejects.toMatchObject({
+    code: "no-s3",
+    message: "This server connects no S3 storages",
+  });
 });

@@ -135,6 +135,8 @@
   "delete.file": "1 fichier",
   "delete.files": "{count} fichiers",
   "delete.more": "et {count} de plus",
+  "delete.left": "Supprimés : {count}. Impossible de supprimer : {left}",
+  "delete.also": "Le dossier est synchronisé : la copie qui s'y trouve est aussi supprimée :",
   "moved.some": "{done} sur {count} déplacés. Non déplacés : {names}",
   "copied.some": "{done} sur {count} copiés. Non copiés : {names}",
   "noViewer.kind": "Rien ici ne peut afficher les fichiers {kind}",

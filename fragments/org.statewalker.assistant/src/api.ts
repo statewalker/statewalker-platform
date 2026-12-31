@@ -97,6 +97,12 @@ export function answerOf({ event, answer }: SessionStep): unknown {
   }
 }
 
+/** Whether a step did not run because the person said no, rather than failed: in the words of the
+ * harness, or of the assistant's gate (`session.ts`). */
+export const denied = ({ answer }: SessionStep): boolean =>
+  answer?.tool?.ok === false &&
+  /^failed: [^\n]*(?:denied by the user\b|\bThe person denied\b)/.test(answer.text);
+
 /** What the policy says for a command's access level. */
 export type Decision = "allow" | "ask" | "block";
 

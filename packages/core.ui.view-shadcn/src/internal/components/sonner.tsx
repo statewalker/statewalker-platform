@@ -18,6 +18,13 @@ function Toaster(props: ToasterProps) {
           "--normal-border": "var(--border)",
         } as React.CSSProperties
       }
+      toastOptions={{
+        // its one button is the page's primary one
+        actionButtonStyle: {
+          background: "var(--primary)",
+          color: "var(--primary-foreground)",
+        },
+      }}
       {...props}
     />
   );

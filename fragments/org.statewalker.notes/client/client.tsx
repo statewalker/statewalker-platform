@@ -4,6 +4,7 @@
 
 import type { ClientContext, ClientRenderer, EditorTool } from "@statewalker/core.sdk/client";
 import {
+  askOn,
   runOn,
   useDocument,
   useInstanceState,
@@ -55,9 +56,11 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
   const add = () => {
     const value = editor.current?.view.state.doc.toString() ?? "";
     if (!value.trim()) return;
-    runOn(client, surfaceId, "add", { text: value });
-    editor.current?.view.dispatch({
-      changes: { from: 0, to: editor.current.view.state.doc.length, insert: "" },
+    void Promise.resolve(askOn(client, surfaceId, "add", { text: value })).then((answer) => {
+      const view = editor.current?.view;
+      // refused, it stays; what was typed since does too
+      if (!answer?.accepted || view?.state.doc.toString() !== value) return;
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "" } });
     });
   };
   const addRef = useRef(add);

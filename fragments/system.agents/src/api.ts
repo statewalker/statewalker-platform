@@ -20,6 +20,11 @@ export const MODEL_SETTINGS = key("model");
 /** Where the owner keeps the model provider's key, in their vault. */
 export const VAULT_KEY = key("api-key");
 
+/** The settings' row that says whether that key is there, and sets it. */
+export const MODEL_KEY_TYPE = key("model-key");
+/** The key was set, or forgotten. */
+export const KeyChanged = change<Record<string, never>>("key-changed");
+
 /** The local names of the harness's Durable Object classes (`bindings.objects`). */
 export const OBJECT_NAMES = [
   "ISSUER",
@@ -55,8 +60,11 @@ export interface AgentToolEvent {
 export interface AgentsStatus {
   /** The host binds the harness's Durable Objects (CellB, workerd, Cloudflare; not plain Node). */
   available: boolean;
-  /** The owner's settings name a provider whose endpoint and model are known. */
+  /** The owner's settings name a provider whose endpoint and model are known, and their vault has
+   * its key. */
   configured: boolean;
+  /** What the owner has still to give: the model, or its key. */
+  needs?: "model" | "key";
   /** Why the agent cannot answer now, when it cannot. */
   reason?: string;
 }
@@ -205,28 +213,36 @@ export const GetAgentsStatus = command("status", {
   input: {},
   output: s.object({
     available: s.boolean({ description: "The host runs the agent harness" }),
-    configured: s.boolean({ description: "The owner has chosen a model" }),
+    configured: s.boolean({ description: "The owner has chosen a model and set its key" }),
+    needs: s.optional(
+      s.enum(["model", "key"], { description: "What the owner has still to give" }),
+    ),
     reason: s.optional(s.string({ description: "Why the agent cannot answer now" })),
   }),
 });
 
 /** Keeps the model provider's key in the owner's vault (the owner's own command: never exposed). */
 export const SetProviderKey = command("set-key", {
-  title: "Set the Model Provider Key…",
+  title: "Set the Model's Key…",
   access: "admin",
   input: {
-    key: s.string({
-      pattern: /\S/,
-      maxLength: MAX_KEY,
-      description: "The model provider's key; kept in the owner's vault, never shown again",
-    }),
+    key: s.optional(
+      s.string({
+        pattern: /\S/,
+        maxLength: MAX_KEY,
+        description:
+          "The model provider's key; kept in the owner's vault, never shown again. Without it, a dialog asks the person for it",
+      }),
+    ),
   },
-  output: Ok,
+  output: s.object({
+    ok: s.boolean({ description: "A key was kept; false when the person gave none" }),
+  }),
 });
 
 /** Forgets the key: the agent cannot answer until another is set. */
 export const ClearProviderKey = command("clear-key", {
-  title: "Forget the Model Provider Key",
+  title: "Forget the Model's Key",
   access: "admin",
   input: {},
   output: Ok,

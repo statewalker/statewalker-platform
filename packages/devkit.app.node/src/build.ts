@@ -339,7 +339,13 @@ export { default } from "${entry}";
   async function writeRelease(): Promise<void> {
     mkdirSync(`${root}workerd`, { recursive: true });
     if (!app.runtimeRelease) return;
-    const release = await buildRuntimeRelease({ ...app.runtimeRelease, from: root });
+    // an app runtime opens its storages itself: it has the application's backends, as its Worker has
+    const backends = `${root}src/hosts/backends.ts`;
+    const release = await buildRuntimeRelease({
+      ...app.runtimeRelease,
+      from: root,
+      ...(existsSync(backends) && { setup: backends }),
+    });
     writeFileSync(`${root}workerd/runtime-release.json`, JSON.stringify(release));
     if (!app.runtimeRelease.servers) return;
     const shared = await buildSharedModules(

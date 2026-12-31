@@ -59,7 +59,7 @@ export async function exportJobScenario({
     "Notes 1 to 1 of 3",
     "Notes 2 to 2 of 3",
     "Notes 3 to 3 of 3",
-    "Exported 3 notes",
+    "Notes exported: 3",
   ]);
   assert.deepEqual(done.progress, { done: 3, total: 3 });
   const { exports } = await run(ListExports);
@@ -75,7 +75,7 @@ export async function exportJobScenario({
   );
 
   const third = done.log[2]?.stamp as number;
-  assert.deepEqual(texts(await job(id, third)), ["Exported 3 notes"]);
+  assert.deepEqual(texts(await job(id, third)), ["Notes exported: 3"]);
   assert.deepEqual((await job(id, done.stamp)).log, []);
   log("   a reader catches up from the last stamp it read");
 

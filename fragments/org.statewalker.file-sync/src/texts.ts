@@ -4,7 +4,7 @@
 export const TEXTS: Record<string, string> = {
   self: "This device:",
   offline:
-    "Sharing is off: this server is not connected to other devices. Whoever runs it can connect it.",
+    "This server is not linked to other devices, so no folder can be shared with them from here. The help (F1) says what this takes, and what else you can do.",
   shares: "Shared with peers",
   "shares.none": "Nothing shared yet.",
   joined: "Joined from peers",

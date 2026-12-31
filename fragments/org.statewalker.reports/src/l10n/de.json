@@ -1,6 +1,7 @@
 {
   "error.busy": "Er wird schon erstellt",
   "error.no-model": "Kein Modell ist gewählt: Der Eigentümer wählt es in den Einstellungen",
+  "error.not-failed": "Dieser Bericht ist nicht unter den fehlgeschlagenen",
   "error.no-recipe": "Kein Rezept {recipe}",
   "error.not-a-report": "{report} ist kein Bericht",
   "error.not-found": "Keine Sammlung {collection}, oder sie ist nicht lesbar",
@@ -45,6 +46,9 @@
   "view.none": "Noch keine Berichte",
   "view.outdated": "seine Dokumente haben sich geändert",
   "view.stop": "Anhalten",
+  "view.failed": "Konnte nicht erstellt werden: {error}",
+  "view.retry": "Erneut versuchen",
+  "view.remove": "Entfernen",
   "view.unknown": "seine Sammlung ist nicht lesbar",
   "views.reports": "Berichte"
 }

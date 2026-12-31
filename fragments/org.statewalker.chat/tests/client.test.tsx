@@ -159,6 +159,24 @@ it("folds each tool's call; unfolded, the runtime shows what it answered, or its
   expect(command).toHaveBeenCalledTimes(1);
 });
 
+it("says that the person refused a call, not that it failed", () => {
+  const call = (id: string, answer: string) => [
+    { role: "tool", text: "write {}", at: 1, tool: { id, name: "write", title: "Write a File" } },
+    { role: "tool", text: `failed: ${answer}`, at: 1, tool: { id, ok: false } },
+  ];
+  const { props } = clientWith("v", {
+    labels: { ...labels, failed: "Failed", refused: "Refused by you" },
+    events: [
+      ...call("a", "host run_command: denied by the user"),
+      ...call("b", "The person denied system.files/write. Nothing ran."),
+      ...call("c", "the disk is full"),
+    ],
+  });
+  render(<ChatSession {...props} />);
+  expect(screen.getAllByText("Refused by you")).toHaveLength(2);
+  expect(screen.getAllByText("Failed")).toHaveLength(1);
+});
+
 it("offers the first questions in an empty session, and sends the one clicked", () => {
   const model = {
     labels: { ...labels, suggest: "To start:" },

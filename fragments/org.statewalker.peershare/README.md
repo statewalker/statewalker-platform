@@ -32,6 +32,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.peershare/sharers` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 
@@ -88,6 +89,7 @@ The session-origin isolation fits in the app runtime's page. The isolation is a 
 The shell is the one part outside the page, by construction. It must be served at the root of each session origin, and a fragment's assets are served under `/fragments/<id>/assets/`, where a ServiceWorker cannot control `/`.
 - On the loopback, a session is `ps-<name>.localhost` on the page's port. Browsers resolve every `*.localhost` to the loopback, and the development server answers those names with the shell (`@statewalker/devkit.app.node`'s `servePage`, its `hosts`). A shell on `*.localhost` accepts a page on the loopback as its parent.
 - Elsewhere, a deployment publishes the built shell on a wildcard zone of its own, built for its zones (`PEERSHARE_SESSION_ZONE=s.example.org PEERSHARE_PARENT_ZONE=example.org`), and names it in the page: `<meta name="peershare-session-origin" content="https://{name}.s.example.org">`. This is how httpeers serves `*.s.httpeers.net`. Without either, the Guest view says no Service can open here: the page's own origin is never a fallback.
+- Without a mesh, the view says what it needs and who can give it, and leads to its help page.
 
 ## Requires
 

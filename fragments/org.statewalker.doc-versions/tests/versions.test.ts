@@ -4,6 +4,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { Rename } from "@statewalker/system.files/api";
 import { unzipSync } from "fflate";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -16,6 +17,7 @@ import {
   ReconstructVersion,
   RestoreVersion,
   SaveVersion,
+  ShowVersions,
   type Version,
 } from "../src/api.js";
 import { OOXML } from "../src/formats.js";
@@ -273,4 +275,24 @@ test("a restore over a file that cannot be taken apart is refused, and the file 
   expect(r.error).toMatch(/cannot be taken apart/);
   expect(get(dir, "report.docx")).toEqual(precious);
   expect((await list()).map((v) => v.message)).toEqual(["v1"]);
+});
+
+test("the versions follow a document that is renamed, and a folder that is moved", async () => {
+  const dir = folder();
+  put(dir, "offers/roof.docx", docx("Agreed"));
+  const t = await start([onDisk(dir)]);
+  const at = (path: string) => `resource://p/${path}`;
+  const named = async (uri: string) =>
+    (await t.ok<{ versions: { name?: string }[] }>(t.alice, ListVersions, { uri })).versions.map(
+      (v) => v.name,
+    );
+  await t.ok(t.alice, SaveVersion, { uri: at("offers/roof.docx"), name: "Agreed in March" });
+  await t.ok(t.alice, ShowVersions, { uri: at("offers/roof.docx") });
+  await t.ok(t.alice, Rename, { uri: at("offers/roof.docx"), name: "house 1%.docx" });
+  expect(await named(at("offers/house 1%25.docx"))).toEqual(["Agreed in March"]);
+  await t.ok(t.alice, Rename, { uri: at("offers"), name: "old" });
+  expect(await named(at("old/house 1%25.docx"))).toEqual(["Agreed in March"]);
+  // another document of the first name starts without them
+  put(dir, "offers/roof.docx", docx("New"));
+  expect(await named(at("offers/roof.docx"))).toEqual([]);
 });

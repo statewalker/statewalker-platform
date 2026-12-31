@@ -56,12 +56,23 @@ async function scenarioOn(host: "node" | "browser") {
         if (!page) throw new Error("no page");
         console.log("\nThe code studio's page opens on the views of its layout (#340)");
         await page.open(`runtime=${RT}`);
-        for (const title of LAYOUT)
+        const icon = (title: string) =>
+          page.page
+            .locator("[data-rail]")
+            .and(page.page.getByRole("button", { name: title, exact: true }));
+        for (const title of LAYOUT) await icon(title).waitFor();
+        await page.page
+          .locator(".dv-tab")
+          .filter({ hasText: /^Explorer$/ })
+          .waitFor();
+        // the application that runs and its problems wait for their icons
+        for (const title of ["Preview", "Problems"]) {
+          await icon(title).click();
           await page.page
             .locator(".dv-tab")
             .filter({ hasText: new RegExp(`^${title}$`) })
-            .first()
             .waitFor();
+        }
         console.log(`   ${LAYOUT.join(", ")}`);
       }
       const { preview } = await codeStudioScenario(run, git.url, git.log);
@@ -553,6 +564,7 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
   await page.getByRole("button", { name: "Set", exact: true }).click();
   const vault = page.getByRole("dialog");
   await vault.getByLabel("Vault password").fill("correct horse");
+  await vault.getByLabel("The same password again").fill("correct horse");
   await vault.getByRole("button", { name: "Create" }).click();
   await page.getByLabel("Remove: API_KEY").waitFor();
   // a data source of two kinds: the key of the service goes to the same vault
@@ -698,8 +710,8 @@ async function dashboard(page: Page) {
   await dialog.getByRole("button", { name: "Create" }).click();
   await page
     .locator(".dv-tab")
-    .filter({ hasText: /sales\/index\.md/ })
-    .last()
+    // another project has one of the same name
+    .filter({ hasText: /index\.md · sales/ })
     // opens after the first build, which takes over a minute in a tab of a busy machine
     .waitFor({ timeout: 240_000 });
   await run("org.statewalker.deploy/deploy", { project: "sales" });

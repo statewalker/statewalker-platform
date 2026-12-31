@@ -77,6 +77,8 @@ it("moves a view out to a side, to a window and back to the centre, without clos
   expect(floats("b")).toBe(true);
   move("b", "side");
   expect(floats("b")).toBe(false);
+  expect(groupOf("b")).toEqual(["dock-files", "b"]);
+  move("b", "below");
   expect(groupOf("b")).toEqual(["b"]);
   move("b", "main");
   expect(groupOf("a")).toEqual(["a", "b"]);
@@ -177,6 +179,7 @@ it("the menu names the side a view goes to, and offers no Float to one that floa
     ["Move to the left", "side"],
     ["Move to the centre", "main"],
     ["Move to the right", "aside"],
+    ["Move below", "below"],
     ["Float", "floating"],
     ["Reset location", undefined],
   ]);
@@ -184,6 +187,7 @@ it("the menu names the side a view goes to, and offers no Float to one that floa
     ["Move to the right", "side"],
     ["Move to the centre", "main"],
     ["Move to the left", "aside"],
+    ["Move below", "below"],
     ["Reset location", undefined],
   ]);
 });

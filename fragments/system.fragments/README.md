@@ -79,8 +79,12 @@ made.
 - `wanted` with a `build` names the repository of a project's builds: its newest development build is
   installed, and from then on each new one replaces it without asking.
 - The **Fragments** view is one per member. It shows the proposals, the search, what is installed,
-  the repositories and, before an install, every release with one answer for all of them. Someone
+  the repositories and, before an install, every release with one answer for all of them. The fragments
+  that come with the application are folded into a line with their number; opened, each tells the
+  menus and commands it gives. The search finds them too. Someone
   who is not an owner sees the same lists with no actions.
+- `FragmentStart` names the command that starts a new fragment, for the view's **New…** button: a
+  builder of fragments provides it.
 - `FragmentBuilds` is what a builder of fragments writes with, straight into the project's repository
   of builds (`BUILDS_FOLDER`, `.git-dist`).
 

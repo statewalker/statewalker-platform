@@ -48,6 +48,14 @@ it("gives the password, and asks to remember it with a passkey when ticked", asy
   act(() => prompts.show({ create: true, passkey: false, canRemember: true, answer }));
   expect(screen.queryByRole("button", { name: "Use Passkey" })).toBeNull();
   fireEvent.change(await screen.findByLabelText("Vault password"), { target: { value: "pw" } });
+  const create = () => screen.getByRole<HTMLButtonElement>("button", { name: "Create" });
+  const again = screen.getByLabelText("The same password again");
+  expect(create().disabled).toBe(true);
+  fireEvent.change(again, { target: { value: "pq" } });
+  expect(screen.getByRole("alert").textContent).toMatch(/not the same/);
+  expect(create().disabled).toBe(true);
+  fireEvent.change(again, { target: { value: "pw" } });
+  expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.click(screen.getByRole("checkbox", { name: /passkey/i }));
   fireEvent.click(screen.getByRole("button", { name: "Create" }));
   expect(answer).toHaveBeenCalledWith({ password: "pw", remember: true });
@@ -58,4 +66,14 @@ it("offers no passkey where the browser cannot make one", async () => {
   act(() => prompts.show({ create: false, passkey: false, canRemember: false, answer: vi.fn() }));
   await screen.findByLabelText("Vault password");
   expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+it("says whose key is needed, and asks again after a wrong password (#919)", async () => {
+  const ask = { create: false, passkey: false, canRemember: false, answer: vi.fn() };
+  render(<VaultDialog />);
+  act(() => prompts.show({ ...ask, by: "Agents", wrong: "password" }));
+  await screen.findByText("“Agents” needs a key you keep in your vault.");
+  expect(screen.getByRole("alert").textContent).toMatch(/not the password/);
+  fireEvent.change(screen.getByLabelText("Vault password"), { target: { value: "x" } });
+  expect(screen.queryByRole("alert")).toBeNull();
 });

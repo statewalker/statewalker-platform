@@ -1,6 +1,7 @@
 {
   "error.busy": "Он уже создаётся",
   "error.no-model": "Модель не выбрана: владелец выбирает её в настройках",
+  "error.not-failed": "Этого отчёта нет среди неудавшихся",
   "error.no-recipe": "Нет рецепта {recipe}",
   "error.not-a-report": "{report} не является отчётом",
   "error.not-found": "Нет подборки {collection}, или её нельзя прочитать",
@@ -45,6 +46,9 @@
   "view.none": "Отчётов пока нет",
   "view.outdated": "его документы изменились",
   "view.stop": "Остановить",
+  "view.failed": "Не удалось создать: {error}",
+  "view.retry": "Повторить",
+  "view.remove": "Убрать",
   "view.unknown": "его подборку нельзя прочитать",
   "views.reports": "Отчёты"
 }

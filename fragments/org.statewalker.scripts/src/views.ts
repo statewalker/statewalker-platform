@@ -34,7 +34,7 @@ import {
   scriptsView,
   UseVersion,
 } from "./api.js";
-import { scriptProjects, startAlone, whose } from "./commands.js";
+import { runNow, scriptProjects, whose } from "./commands.js";
 import { TEXTS } from "./texts.js";
 
 /** How often the scripts moved since the runtime woke, by workspace: the open views are read again
@@ -50,6 +50,8 @@ export const movesOf = (workspace: Workspace): number => moves.get(workspace) ??
 
 /** What the view shows: a project, one of its scripts, one of that script's runs. */
 interface Shown {
+  /** What to say with it. */
+  error?: string;
   project?: string;
   file?: string;
   run?: string;
@@ -101,12 +103,13 @@ export async function showScripts(
   ctx: Ctx,
   user: string,
   { project, file, run }: { project?: ProjectData; file?: string; run?: string },
+  error = "",
 ): Promise<string> {
   const views = ctx.get(Views);
   const id = scriptsView(user);
   const surfaceId = await views.open({ id, type: SCRIPTS_TYPE, params: user ? { user } : {} });
   const shown = { project: project?.uri, file, run };
-  await views.update(id, { ...(await dataOf(ctx, shown)), error: "" });
+  await views.update(id, { ...(await dataOf(ctx, shown)), error });
   return surfaceId;
 }
 
@@ -144,6 +147,7 @@ export const views = (): Contribution[] => {
       let error = "";
       try {
         shown = await act(ctx, shown, given);
+        error = shown.error ?? "";
       } catch (e) {
         error = String((e as Error)?.message ?? e);
       }
@@ -184,13 +188,9 @@ export const views = (): Contribution[] => {
         /** Reads the view again, on the project, the script or the run given. */
         show: acting(async (_, shown) => shown),
         run: acting(async (ctx, shown, { input }) => {
-          const { project, run } = await startAlone(
-            ctx,
-            shown.project,
-            shown.file ?? "",
-            typed(input),
-          );
-          return { project: project.uri, file: run.file, run: run.id };
+          const file = shown.file ?? "";
+          const { project, run, error } = await runNow(ctx, shown.project, file, typed(input));
+          return { project: project.uri, file: run.file, run: run.id, error };
         }),
         stop: acting(async (ctx, shown) => {
           await ctx.runtime.run(StopRun, { project: shown.project, run: shown.run ?? "" });

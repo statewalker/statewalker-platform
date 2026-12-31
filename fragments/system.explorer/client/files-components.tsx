@@ -28,6 +28,7 @@ import {
   runCommand,
   runOn,
   showOpposite,
+  TitleTools,
   useAllowed,
   useCoarse,
   useContextMenu,
@@ -287,6 +288,9 @@ export function FilesTree(p: ComponentProps) {
   const page = Math.max(1, shown.last - shown.first - 2);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (editing || e.altKey) return;
+    // a row's own button has its keys, and so has a menu, drawn elsewhere in the page
+    const target = e.target as Element;
+    if (target.closest("button, input") || !e.currentTarget.contains(target)) return;
     const mod = e.ctrlKey || e.metaKey;
     // Left and Right swap under right-to-left (statewalker-root#914)
     const k = inlineKey(e.key, e.currentTarget);
@@ -306,6 +310,17 @@ export function FilesTree(p: ComponentProps) {
     else return;
     e.preventDefault();
     e.stopPropagation(); // the workbench's keys (F2: the Rename dialog) do not run too
+  };
+
+  /** The menu key (or Shift+F10) is told to the tree, which has the keys: the cursor's row's menu. */
+  const onMenuKey = (e: React.MouseEvent) => {
+    if (e.target !== e.currentTarget || !cursor || cursor.kind === "up") return;
+    const row = box.current?.querySelector(`[data-uri="${CSS.escape(str(cursor.uri))}"]`);
+    if (!row) return;
+    const { left, bottom } = row.getBoundingClientRect();
+    e.preventDefault();
+    const at = { clientX: left + 24, clientY: bottom, preventDefault: () => {} };
+    menu.show(at, str(cursor.uri), str(cursor.kind));
   };
 
   const drawn = rows.filter(
@@ -348,6 +363,7 @@ export function FilesTree(p: ComponentProps) {
         data-total={total}
         data-mode={list ? "list" : "tree"}
         onKeyDown={onKeyDown}
+        onContextMenu={onMenuKey}
         className={cn(
           "group/tree relative w-full rounded-md outline-none",
           // the cursor's row shows the focus; the tree itself where there is none
@@ -404,9 +420,9 @@ const SORTS = [
   { label: "modifiedAsc", by: "modified", desc: false },
 ] as const;
 
-/** The explorer's tools: one row of icons, then "…" with the rest. An item of the toolbar's menu
+/** The explorer's tools, in its panel's title row: a few icons, then "…" with the rest. An item of the toolbar's menu
  * with an icon and no group is a button; any other is in the "…" menu, after the choice between
- * tree and list. */
+ * tree and list, the order and whether the file worked in is followed. */
 function Tools({
   p: { client, surfaceId },
   model,
@@ -439,7 +455,7 @@ function Tools({
     <ToolbarButton
       key={`${icon} ${label}`}
       size="icon"
-      className="size-8 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+      className="size-7 text-muted-foreground"
       title={label}
       aria-label={label}
       onClick={onClick}
@@ -454,8 +470,8 @@ function Tools({
   const mode = model.mode === "list" ? "list" : "tree";
   const sort = model.sort ?? { by: "name", desc: false };
   return (
-    <>
-      <Toolbar aria-label={str(labels.title)} className="flex-nowrap justify-center gap-0.5">
+    <TitleTools surfaceId={surfaceId}>
+      <Toolbar aria-label={str(labels.title)} className="flex-nowrap gap-0.5">
         {buttons.slice(0, 2).map(run)}
         {labels.mount
           ? tool(
@@ -466,25 +482,6 @@ function Tools({
               { "aria-haspopup": "menu" },
             )
           : null}
-        {tool(
-          "arrow-up-narrow-wide",
-          str(labels.sort),
-          (e) =>
-            popup(
-              e,
-              str(labels.sort),
-              SORTS.map(({ label, by, desc }, i) => ({
-                label: str(labels[label]),
-                separator: i === 2,
-                ...(sort.by === by && sort.desc === desc ? { hint: "✓" } : {}),
-                onSelect: () => act("sort", { by, desc }),
-              })),
-            ),
-          { "aria-haspopup": "menu" },
-        )}
-        {tool("crosshair", str(labels.follow), () => act("follow", { on: !model.follow }), {
-          "aria-pressed": model.follow === true,
-        })}
         {buttons.slice(2).map(run)}
         {tool(
           "ellipsis",
@@ -497,6 +494,24 @@ function Tools({
                 ...(m === mode ? { hint: "✓" } : {}),
                 onSelect: () => act("mode", { mode: m }),
               })),
+              {
+                label: str(labels.sort),
+                icon: "arrow-up-narrow-wide",
+                separator: true,
+                items: SORTS.map(({ label, by, desc }, i) => ({
+                  label: str(labels[label]),
+                  separator: i === 2,
+                  ...(sort.by === by && sort.desc === desc ? { hint: "✓" } : {}),
+                  onSelect: () => act("sort", { by, desc }),
+                })),
+                onSelect() {},
+              },
+              {
+                label: str(labels.follow),
+                icon: "crosshair",
+                ...(model.follow === true ? { hint: "✓" } : {}),
+                onSelect: () => act("follow", { on: !model.follow }),
+              },
               ...menuEntries(others, model.toolbarGroups, perform),
             ]),
           { "aria-haspopup": "menu" },
@@ -510,7 +525,7 @@ function Tools({
           onClose={() => setOpen(undefined)}
         />
       ) : null}
-    </>
+    </TitleTools>
   );
 }
 
@@ -737,6 +752,8 @@ function TreeItem({
         if (touch.consumeClick()) return; // the release of a long press: its menu is open
         if (kind !== "up" && (e.ctrlKey || e.metaKey))
           runOn(p.client, p.surfaceId, "toggle", { uri });
+        else if (kind !== "up" && e.shiftKey)
+          runOn(p.client, p.surfaceId, "move", { to: uri, extend: true });
         else runOn(p.client, p.surfaceId, "click", { uri, kind });
       }}
       onContextMenu={(e) => kind !== "up" && onMenu(e, uri, kind)}

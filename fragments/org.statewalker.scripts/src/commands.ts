@@ -63,6 +63,7 @@ import {
   ShowScripts,
   type SourceKind,
   StopRun,
+  scriptsView,
   UseVersion,
 } from "./api.js";
 import { lookForCommit } from "./commits.js";
@@ -76,6 +77,7 @@ import { offeredCommands, secretKey } from "./platform.js";
 import { nextRun, withSchedule } from "./schedules.js";
 import { deployOf } from "./scripts.js";
 import { addressOf, listed, sourcesOf, withSource } from "./sources.js";
+import { TEXTS } from "./texts.js";
 import { showScripts } from "./views.js";
 
 export const whose = (ctx: Ctx) =>
@@ -214,6 +216,16 @@ export async function startAlone(...[ctx, ...which]: Parameters<typeof start>) {
   return started;
 }
 
+/** Runs a script as its files are now, and waits for its start alone; `error` says that the files do
+ * not build, and that the last version that did was run. */
+export async function runNow(ctx: Ctx, name: string | undefined, file: string, input?: unknown) {
+  const { project } = await scriptsOf(ctx, RunScript, name);
+  mayWrite(ctx, project.uri);
+  const built = await builtNow(ctx, project);
+  const { run } = await startAlone(ctx, project.uri, file, input);
+  return { project, run, error: built ? "" : await ctx.t("run.outdated", TEXTS["run.outdated"]) };
+}
+
 /** A run, for a caller who sees its script. */
 async function seen(
   token: typeof ReadRun | typeof StopRun,
@@ -225,13 +237,19 @@ async function seen(
   return found && sees(found) ? found : fail(token, "no-run", { run });
 }
 
-/** The file in front of the caller, and the project with scripts that holds it. */
+/** The file in front of the caller, else the script their Scripts view shows, and the project with
+ * scripts that holds it. */
 async function inFront(ctx: Ctx, uri?: string) {
   let at = uri;
   if (at === undefined) {
     const { active } = ctx.get(Workbench);
     const params = active && (await ctx.get(Views).get(active))?.params;
     at = (params as { uri?: string } | undefined)?.uri;
+    // the panels in front, not a file: the script they were at
+    if (!at) {
+      const data = (await ctx.get(Views).get(scriptsView(whose(ctx))))?.data;
+      if (data?.project && data.file) at = childUri(String(data.project), String(data.file));
+    }
   }
   if (!at) return undefined;
   const project = (await scriptProjects(ctx)).find((p) => at.startsWith(`${p.uri}/`));
@@ -323,10 +341,11 @@ export const commands = (): Contribution[] => [
     RunFile,
     async (ctx, { uri }) => {
       const at = await inFront(ctx, uri);
-      if (!at) return fail(RunFile, "no-script", { file: uri ?? "" });
-      const { project, file } = at;
-      const { run } = await startAlone(ctx, project.uri, file, undefined);
-      return { surfaceId: await showScripts(ctx, whose(ctx), { project, file, run: run.id }) };
+      if (!at)
+        return uri ? fail(RunFile, "no-script", { file: uri }) : fail(RunFile, "no-file", {});
+      const { project, run, error } = await runNow(ctx, at.project.uri, at.file);
+      const shown = { project, file: at.file, run: run.id };
+      return { surfaceId: await showScripts(ctx, whose(ctx), shown, error) };
     },
     {
       menu: [{ menu: "run", title: "Run Script", group: "start", key: "Ctrl+Alt+R", icon: "play" }],

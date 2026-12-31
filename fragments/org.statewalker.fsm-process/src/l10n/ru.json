@@ -57,5 +57,17 @@
   "settings.notify.title": "Процесс задаёт вам вопрос",
   "settings.notify.choices.toast": "Показывать и сохранять в списке",
   "settings.notify.choices.bell": "Только в списке",
-  "settings.notify.choices.off": "Выключено"
+  "settings.notify.choices.off": "Выключено",
+  "run.waiting": "Ожидается ответ: {user}",
+  "run.instead": "Ответить вместо {user}",
+  "run.history": "Вопросы и ответы",
+  "run.outcome": "Итог",
+  "run.approved": "Одобрено",
+  "run.rejected": "Отклонено",
+  "run.declined": "Отказ от ответа",
+  "run.in-place": "{by} вместо {user}",
+  "run.deadline": "Ответа в срок нет",
+  "run.by": "{user}",
+  "run.yes": "да",
+  "run.no": "нет"
 }

@@ -8,7 +8,7 @@ import {
   FilesInfo,
 } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { ListVersions, SaveVersion } from "../src/api.js";
+import { SaveVersion } from "../src/api.js";
 import { folder, onDisk, put, RT, start } from "./app.js";
 import { docx } from "./fixtures.js";
 
@@ -46,7 +46,7 @@ test("a document's details say its newest version and whether it differs from th
       [
         {
           severity: "changed",
-          word: "Not saved",
+          word: "Changed",
           text: "The document changed since its last version.",
           run: {
             title: "Show versions",
@@ -75,15 +75,13 @@ test("a change to a part hidden from a member is not told to them", async () => 
 });
 
 test("a document's versions are offered to whoever reads it, saving one to those who may write it", async () => {
-  const { alice, carol, run, ok, offered } = await documents();
+  const { alice, carol, run, offered } = await documents();
   const [show, action, ...more] = await offered(alice, DOC);
   expect(more).toEqual([]);
   expect(show).toMatchObject({ title: "Versions…", args: { uri: DOC } });
-  expect(action).toMatchObject({ title: "Save a version" });
+  expect(action).toMatchObject({ title: "Save a Version…", args: { uri: DOC } });
   expect(await offered(alice, DOC, OTHER)).toEqual([]);
   expect(await offered(alice, "resource://p/notes.md")).toEqual([]);
   expect((await offered(carol, DOC)).map((a) => a.title)).toEqual(["Versions…"]);
   expect((await run(alice, { id: action?.command ?? "" }, action?.args ?? {})).status).toBe(200);
-  const { versions } = await ok<{ versions: unknown[] }>(alice, ListVersions, { uri: DOC });
-  expect(versions).toHaveLength(1);
 });

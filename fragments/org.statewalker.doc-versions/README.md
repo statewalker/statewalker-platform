@@ -34,6 +34,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 | `system.files/file-fields` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
+| `system.files/moves` | workspace | any |  |
 | `org.statewalker.compare/version-source` | workspace | any |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.openxmlformats-officedocument.presentationml.presentation, ..docx, ..xlsx, ..pptx, ..docm, ..xlsm, ..pptm |  |
 | `org.statewalker.doc-versions/format` | resource | application/vnd.oasis.opendocument.text, application/vnd.oasis.opendocument.spreadsheet, application/vnd.oasis.opendocument.presentation, application/vnd.oasis.opendocument.graphics, ..odt, ..ods, ..odp, ..odg |  |
@@ -47,7 +48,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 
 **Halves**
 
-- Server part (its fragment instance): `has`, `versions`, `parts`, `read`, `write`, `save`, `name`, `diff`.
+- Server part (its fragment instance): `has`, `versions`, `parts`, `read`, `write`, `save`, `name`, `move`, `diff`.
 - Client half (`../client/client.tsx`): the components `DocVersionsPanel`.
 
 **Requires**
@@ -75,6 +76,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 - In the explorer (`system.files`' `FileFields`, `FileStatus` and `FileActions`): a document's details say its newest version, with its name, and whether the file differs from it, as far as the member sees its parts; Versions… is offered on one document, and Save a version to those who may write it. The Office viewers show both in their "…" menu. Lists are told nothing: it takes reading whole documents.
 - The client half draws the panel (`DocVersionsPanel`) for people who never met git: no part, diff or id. A list of versions by name or number, with the date, the author and how each came to be; a field to save one, with a name. A click compares a version with the document as it is now. The "…" menu of each compares it with the one before or with any other, names it, saves a copy beside the document, downloads it, and restores it (asked first). The views' tab (title "Versions: <name>", icon `history`) is the view type's. Each command declares its output and its errors (`no-format`, `no-file`, `not-a-document`, `unknown-version`, `bad-target`, `exists`, `unreadable`, `busy`, `no-selection`). Its texts, menu item and settings are translated by the sidecar `org.statewalker.doc-versions.l10n` (de, fr, ru).
 - No resource view of the parts: a view has no caller, so a rendition could not leave out a part hidden from the one who opens it. The decomposition is an adapter.
+- The versions follow a document that is renamed or moved, alone or with its folder. Saving a version, and restoring one, first saves the document's own unsaved edits. **Save a Version…** asks for a name.
 
 ## Requires
 

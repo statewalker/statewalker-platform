@@ -26,6 +26,7 @@
   "view.release": "Version {id}",
   "view.from": "Depuis {project}",
   "view.none": "Rien n’est déployé. « Déployer le projet », dans le menu Exécuter, fait une version du projet où vous travaillez : ses pages et ses scripts tournent ensuite à part.",
+  "view.who": "Les membres de cet espace de travail les ouvrent, et personne d’autre : ils n’ont pas d’adresse publique. « Exporter… » en écrit un pour le faire tourner ailleurs.",
   "error.bad-folder": "Aucun dossier ne peut être créé à « {to} »",
   "error.not-empty": "« {to} » n'est pas vide",
   "export.title": "Exporter {name}",

@@ -177,6 +177,10 @@ export const BUNDLES: ProcessBundle[] = [
           "urgent": {
             "type": "boolean",
             "title": "Urgent"
+          },
+          "approver": {
+            "type": "string",
+            "title": "Approver"
           }
         },
         "required": [
@@ -184,11 +188,11 @@ export const BUNDLES: ProcessBundle[] = [
         ]
       },
       "bundleFormat": 1,
-      "hash": "def2f4b82d6300232079f50144f090df7b88bdaf649cc0d7d24f9a894eb61987",
+      "hash": "bd17b8ae7d4599e376b4b0f618c7dfe51db70d8bc5bc5ab79e199ba125d32233",
       "inputs": {
-        "handlers/main/expense.ts": "09fe0ea6da8d0e4d9b1a5a981b8856034c1efc705d285fb3c55e4da365c309b0",
+        "handlers/main/expense.ts": "0ae60473311a90eaa29e69d3194773c9c8423a3b711db31f6b07031e3cc91aaf",
         "process.fsm.json": "614551f381af4aca198db0430f004f6e88cf55d5902a394b832e618181aee485",
-        "process.json": "04fa64e791d59546a52cc27719102888101e6da8d1fddca76a51b92798d740bb",
+        "process.json": "79cdc630692307f9cd81a3e457efc1e6dc073b74c4e4e6aba030078f06839227",
         "triggers/expense.ts": "734f0f0c5552188270176795750a19aafbf2a2f9df780391ca425d9c4e8631c9"
       },
       "spawns": {}
@@ -411,7 +415,7 @@ export const BUNDLES: ProcessBundle[] = [
       ]
     },
     "prompts": {},
-    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/expense.ts\nvar expense_exports = {};\n__export(expense_exports, {\n  Approve: () => Approve,\n  Attach: () => Attach,\n  Describe: () => Describe\n});\nfunction Describe(ctx) {\n  ctx.form(\"details\");\n}\nfunction Attach(ctx) {\n  ctx.form(\"receipt\");\n}\nasync function Approve(ctx) {\n  const { title, amount } = ctx.variables.expense ?? {};\n  await ctx.files.write(\n    \"summary.md\",\n    `# ${title}\n\nAmount: **${amount}** ${ctx.variables.currency ?? \"\"}\n`\n  );\n  ctx.show(\"summary\", { kind: \"file\", path: \"summary.md\", label: \"Summary\" });\n  ctx.form(\"ok\");\n}\n\n// process:triggers/expense.ts\nvar expense_exports2 = {};\n__export(expense_exports2, {\n  Approve: () => Approve2,\n  Attach: () => Attach2,\n  Describe: () => Describe2,\n  Done: () => Done\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/expense.ts\nvar Describe2 = observe({ watch: [\"form:details\"] }, (d) => {\n  const form = d.get(\"form:details\");\n  if (form?.status === \"declined\") return \"declined\";\n  if (form?.status !== \"answered\") return void 0;\n  return { event: \"described\", assign: { expense: form.answer?.value } };\n});\nvar Attach2 = observe({ watch: [\"form:receipt\"] }, (d) => {\n  const form = d.get(\"form:receipt\");\n  if (form?.status === \"declined\") return \"attached\";\n  if (form?.status !== \"answered\") return void 0;\n  return { event: \"attached\", assign: { receipt: form.answer?.value } };\n});\nvar Approve2 = observe({ watch: [\"form:ok\"] }, (d) => {\n  const form = d.get(\"form:ok\");\n  if (form?.status === \"declined\") return \"declined\";\n  if (form?.status !== \"answered\") return void 0;\n  return form.answer?.value?.decision;\n});\nvar Done = observe({ watch: [] }, () => \"closed\");\n\n// process:__entry__.ts\nvar triggers = { ...expense_exports2 };\nvar handlers = { \"main\": { ...expense_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
+    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/expense.ts\nvar expense_exports = {};\n__export(expense_exports, {\n  Approve: () => Approve,\n  Attach: () => Attach,\n  Describe: () => Describe\n});\nfunction Describe(ctx) {\n  ctx.form(\"details\");\n}\nfunction Attach(ctx) {\n  ctx.form(\"receipt\");\n}\nasync function Approve(ctx) {\n  const { title, amount } = ctx.variables.expense ?? {};\n  await ctx.files.write(\n    \"summary.md\",\n    `# ${title}\n\nAmount: **${amount}** ${ctx.variables.currency ?? \"\"}\n`\n  );\n  ctx.show(\"summary\", { kind: \"file\", path: \"summary.md\", label: \"Summary\" });\n  const { approver } = ctx.variables;\n  ctx.form(\"ok\", approver ? { to: { kind: \"person\", id: approver } } : void 0);\n}\n\n// process:triggers/expense.ts\nvar expense_exports2 = {};\n__export(expense_exports2, {\n  Approve: () => Approve2,\n  Attach: () => Attach2,\n  Describe: () => Describe2,\n  Done: () => Done\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/expense.ts\nvar Describe2 = observe({ watch: [\"form:details\"] }, (d) => {\n  const form = d.get(\"form:details\");\n  if (form?.status === \"declined\") return \"declined\";\n  if (form?.status !== \"answered\") return void 0;\n  return { event: \"described\", assign: { expense: form.answer?.value } };\n});\nvar Attach2 = observe({ watch: [\"form:receipt\"] }, (d) => {\n  const form = d.get(\"form:receipt\");\n  if (form?.status === \"declined\") return \"attached\";\n  if (form?.status !== \"answered\") return void 0;\n  return { event: \"attached\", assign: { receipt: form.answer?.value } };\n});\nvar Approve2 = observe({ watch: [\"form:ok\"] }, (d) => {\n  const form = d.get(\"form:ok\");\n  if (form?.status === \"declined\") return \"declined\";\n  if (form?.status !== \"answered\") return void 0;\n  return form.answer?.value?.decision;\n});\nvar Done = observe({ watch: [] }, () => \"closed\");\n\n// process:__entry__.ts\nvar triggers = { ...expense_exports2 };\nvar handlers = { \"main\": { ...expense_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
   },
   {
     "manifest": {
@@ -1323,7 +1327,7 @@ export const BUNDLES: ProcessBundle[] = [
 export const MODULES: Record<string, ModuleExports> = {
   "f74a7e932eecd6e73498f4dea8774ab738c2acfeb743a76bc0b745de59a1acf1": m_Batch,
   "628c30c020b8184e488d04bfd6158c18e929b8068335dd8b2d149242b5d13fa9": m_Crowd,
-  "def2f4b82d6300232079f50144f090df7b88bdaf649cc0d7d24f9a894eb61987": m_Expense,
+  "bd17b8ae7d4599e376b4b0f618c7dfe51db70d8bc5bc5ab79e199ba125d32233": m_Expense,
   "2cb2e2eafbff0625c4d511d52d5b04596234cc7feeb3ea631ad9b4b3649ed4c7": m_Hello,
   "e695c274b27e64d726569674e614f61f90f23c5afac5ea95eb41f7d2a70a5751": m_Item,
   "9d5f81264210cd07e2648ecd3fdddf58887c87eb3cdb70c8955b22f81721b3eb": m_Notes,

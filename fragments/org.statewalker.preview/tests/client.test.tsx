@@ -10,7 +10,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { activate, PreviewPanel, setOpener, start } from "../client/client.js";
+import { activate, opensAlone, PreviewPanel, setOpener, start } from "../client/client.js";
 import { MESSAGE } from "../client/frame.js";
 import { PREVIEW_PANEL } from "../src/api.js";
 import fragment from "../src/index.js";
@@ -93,10 +93,8 @@ test("the panel frames the session origin, whose handler serves the output as th
   // Reload draws a new frame
   await act(async () => fireEvent.click(screen.getByLabelText("Reload")));
   expect(screen.getByTitle("web")).not.toBe(frame);
-  // the session's shell refuses a page that comes without a referrer
-  const open = screen.getByRole("link");
-  expect(open.getAttribute("rel")).toBe("noopener");
-  expect(open.getAttribute("referrerpolicy")).toBe("origin");
+  // no tab of its own: on localhost its origin is another site, where nothing would answer it
+  expect(screen.queryByRole("link")).toBeNull();
 });
 
 test("a page with no session origins says nothing can be previewed", async () => {
@@ -509,4 +507,12 @@ test("a page of another project is asked of that project's own frame, once it is
     ),
   );
   expect(asked).not.toHaveBeenCalled();
+});
+
+test("a tab of its own is offered where it can show the page: on the application's own site (#941)", () => {
+  const of = (host: string) => `https://ps-a.${host}/index.html`;
+  expect(opensAlone(of("s.kitchen.example.com"), "kitchen.example.com")).toBe(true);
+  expect(opensAlone(of("p.example.com"), "example.com")).toBe(true);
+  expect(opensAlone(of("p.sessions.net"), "kitchen.example.com")).toBe(false);
+  expect(opensAlone("http://ps-a.localhost:8101/", "localhost")).toBe(false);
 });
