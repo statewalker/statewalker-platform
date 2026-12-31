@@ -55,14 +55,16 @@ export interface Formula {
   functions: { name: string; from: number }[];
   /** Whether it may take cells that its text does not name. */
   vague: boolean;
-  /** Why Excel would not take it. */
+  /** Why it cannot be read to its end. */
   wrong?: string;
+  /** Why Excel would not take it, though it is read. */
+  misfit?: string;
 }
 
 const NAME = "[\\p{L}_\\\\][\\p{L}\\p{N}_.\\\\?]*";
 const at = (pattern: string) => new RegExp(pattern, "uy");
 const ITEM =
-  '\\s*(?:"[^"]*(?:""[^"]*)*"|[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?|TRUE|FALSE|#[A-Z/0!?]+)\\s*';
+  '\\s*(?:"[^"]*(?:""[^"]*)*"|[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?|[Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|#[A-Z/0!?]+)\\s*';
 const PIECES = {
   text: at('"(?:[^"]|"")*"'),
   constant: at("#(?:REF!|N/A|NAME\\?|VALUE!|DIV/0!|NUM!|NULL!)"),
@@ -82,12 +84,13 @@ const PIECES = {
 /** Functions that find their cells while they run, or stretch a range to the size of another. */
 const FINDS = /^(SUMIF|AVERAGEIF|INDIRECT|OFFSET|INDEX|CHOOSE|GETPIVOTDATA|CELL)$/;
 
-/** Functions that take nothing, and how many arguments common others take: Excel opens no file with
+/** How many arguments common functions take: Excel opens no file with
  * another count. */
-const NOTHING = /^(TODAY|NOW|RAND|PI|TRUE|FALSE|NA|ROW|COLUMN|SHEET|SHEETS)$/;
 const COUNTS = new Map<string, [number, number]>();
 for (const [names, least, most] of [
   ["ABS INT SQRT LEN TRIM UPPER LOWER PROPER VALUE NOT YEAR MONTH DAY HOUR MINUTE SECOND", 1, 1],
+  ["TODAY NOW RAND PI NA", 0, 0],
+  ["SUM AVERAGE MIN MAX COUNT COUNTA PRODUCT MEDIAN AND OR CONCATENATE", 1, 255],
   ["ISBLANK ISNUMBER ISTEXT ISERROR ISNA COUNTBLANK TRANSPOSE EXP LN ROWS COLUMNS", 1, 1],
   ["LEFT RIGHT WEEKDAY WEEKNUM TRUNC LOG", 1, 2],
   ["ROUND ROUNDUP ROUNDDOWN MOD POWER COUNTIF IFERROR IFNA TEXT EDATE EOMONTH LARGE SMALL", 2, 2],
@@ -136,8 +139,8 @@ export function readFormula(text: string): Formula {
       if (what.name !== undefined) {
         const none = value && !what.count;
         const count = none ? 0 : what.count + 1;
-        const [least, most] = COUNTS.get(what.name) ?? [NOTHING.test(what.name) ? 0 : 1, 255];
-        if (count < least || count > most) return wrong(`${what.name} takes other arguments`);
+        const [least, most] = COUNTS.get(what.name) ?? [0, 255];
+        if (count < least || count > most) found.misfit ??= `${what.name} takes other arguments`;
       }
       i++;
       value = false;
@@ -217,11 +220,14 @@ export function readFormula(text: string): Formula {
   return value ? wrong("it ends too early") : found;
 }
 
-/** The formula for a cell `rows` further down and `columns` to the right. */
-export function shifted(text: string, rows: number, columns: number): string {
+/** The formula for a cell `rows` further down and `columns` to the right; undefined when it cannot
+ * be read. */
+export function shifted(text: string, rows: number, columns: number): string | undefined {
+  const { cells, wrong } = readFormula(text);
+  if (wrong) return undefined;
   let made = "";
   let done = 0;
-  for (const { from, to } of readFormula(text).cells) {
+  for (const { from, to } of cells) {
     let off = false;
     const next = text
       .slice(from, to)

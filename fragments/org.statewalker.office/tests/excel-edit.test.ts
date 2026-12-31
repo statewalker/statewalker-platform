@@ -304,7 +304,7 @@ test("formulas are read as Excel writes them", () => {
     'VLOOKUP(A1,{1,"a}";2,"b"},2,FALSE)',
     "T[[#Headers],[a']b]]",
     "1.5E+3+.5",
-    "TODAY()+ROUND(A1,2)+IF(A1,,)",
+    "TODAY()+ROUND(A1,2)+IF(A1,,)+MyRate()",
     "{1,-2.5;TRUE,#N/A}",
     "A:A 2:2",
     "LOG10(TAX)",
@@ -339,16 +339,27 @@ test("a file made to harm its reader is refused, or read in time", () => {
   expect(performance.now() - start).toBeLessThan(5000);
 });
 
-test("attributes in single quotes are read, and written once", () => {
-  const { bytes } = editExcel(
+test("a cell whose attributes are in single quotes is not taken for another", () => {
+  const budget = "<row r='1'><c r='C1'><v>3</v></c></row>";
+  expect(() => editExcel(workbook({ budget }), [set({ B1: 2 })])).toThrow("damaged");
+  // words that look like one, elsewhere in the sheet, stay as they are
+  const after = `<dataValidations><dataValidation prompt="Set status = 'open' -> go" sqref="A1"/></dataValidations>`;
+  expect(
+    partOf(editExcel(workbook({ after }), [set({ B2: 2 })]).bytes, "xl/worksheets/sheet1.xml"),
+  ).toContain(after);
+});
+
+test("a repeated formula with a function of its own moves, one that is not read is refused", () => {
+  const shared = (text: string) =>
     workbook({
-      budget: "<row r='1'><c r='A1' s = '1'><v>46143</v></c><c r='C1'><v>3</v></c></row>",
-    }),
-    [set({ B1: 2 })],
+      budget: `<row r="1"><c r="A1"><f t="shared" ref="A1:A2" si="0">${text}</f></c></row><row r="2"><c r="A2"><f t="shared" si="0"/><v>1</v></c></row>`,
+    });
+  const { bytes } = editExcel(shared("MyRate()*B1"), [set({ A1: 5 })]);
+  expect(partOf(bytes, "xl/worksheets/sheet1.xml")).toContain("<f>MyRate()*B2</f>");
+  expect(refused(() => editExcel(shared("[1]One!A1+B1"), [set({ A1: 5 })]))).toContain(
+    "others repeat",
   );
-  expect(partOf(bytes, "xl/worksheets/sheet1.xml")).toContain(
-    '<row r="1"><c r="A1" s="1"><v>46143</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c></row>',
-  );
+  expect(cells(shared("[1]One!A1+B1"))).toContain("| 2 | =… → 1 |");
 });
 
 test("a range stretched by SUMIF counts, and formulas are always worked out again", () => {

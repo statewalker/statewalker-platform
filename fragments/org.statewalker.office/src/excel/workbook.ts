@@ -66,6 +66,9 @@ interface Table {
   part: string;
 }
 
+/** Stands for a formula that is not understood, so its cells are not known. */
+const UNREAD = "…";
+
 const cannot = (edit: number, what: string) => new NotEdited("cannot-change", { edit, what });
 
 export class Sheet {
@@ -92,8 +95,7 @@ export class Sheet {
     this.#read(file.text(part));
   }
 
-  #read(given: string): void {
-    const xml = quoted(given);
+  #read(xml: string): void {
     this.xml = xml;
     const root = treeOf(xml, this.#file.tick);
     this.root = root;
@@ -110,6 +112,7 @@ export class Sheet {
     let row = 0;
     for (const r of this.data?.kids ?? []) {
       if (r.name !== `${p}row`) continue;
+      asWritten(xml, r);
       const named = Number(attr(xml, r, "r"));
       row = named || row + 1;
       if (!(row <= MAX_ROW)) throw new Unreadable("damaged");
@@ -118,6 +121,7 @@ export class Sheet {
       let column = -1;
       for (const c of r.kids) {
         if (c.name !== `${p}c`) continue;
+        asWritten(xml, c);
         const name = attr(xml, c, "r");
         const area = areaOf(name ?? "");
         // one outside of what a sheet holds
@@ -127,6 +131,7 @@ export class Sheet {
         if (!area) say(c, nameOf(row, column));
         cells.set(column, c);
         const f = kid(c, `${p}f`);
+        if (f) asWritten(xml, f);
         const ref = f && attr(xml, f, "t") !== "shared" && areaOf(attr(xml, f, "ref") ?? "");
         if (ref && !oneCell(ref)) this.arrays.push(ref);
       }
@@ -206,19 +211,10 @@ export class Sheet {
   }
 }
 
-/** The text of a part, its attributes in double quotes with nothing around their "=": other ones are
- * XML too, which no Office program writes. */
-function quoted(xml: string): string {
-  if (!/=\s*'|\s=/.test(xml)) return xml;
-  return xml.replace(/<[^<>!?]*>/g, (tag) =>
-    /=\s*'|\s=/.test(tag)
-      ? tag.replace(
-          /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
-          (_, name: string, double?: string, single = "") =>
-            `${name}="${double ?? single.replaceAll('"', "&quot;")}"`,
-        )
-      : tag,
-  );
+/** Refuses a row, a cell or a formula whose attributes are not in double quotes: XML too, which no
+ * Office program writes, and which would be taken for one without attributes. */
+function asWritten(xml: string, el: El): void {
+  if (/'|\s=/.test(tagOf(xml, el))) throw new Unreadable("damaged");
 }
 
 interface Written {
@@ -283,7 +279,8 @@ export class Workbook {
     const master = this.#master(sheet, f);
     if (master && master.text.length > MAX_READ) throw new Unreadable("damaged");
     this.file.tick();
-    return master && shifted(master.text, row - master.row, column - master.column);
+    if (!master) return undefined;
+    return shifted(master.text, row - master.row, column - master.column) ?? UNREAD;
   }
 
   readonly #masters = new Map<Sheet, Map<string, { text: string; row: number; column: number }>>();
@@ -471,7 +468,8 @@ export class Workbook {
     const formula = readFormula(text);
     const no = (why: string) => cannot(edit, `the formula "=${text.slice(0, 200)}": ${why}`);
     if (text.length > MAX_FORMULA) throw no(`more than ${MAX_FORMULA} letters`);
-    if (formula.wrong) throw no(formula.wrong);
+    const wrong = formula.wrong ?? formula.misfit;
+    if (wrong) throw no(wrong);
     const not = unwritable(formula);
     if (not) throw cannot(edit, not);
     for (const { sheet } of formula.cells)
@@ -781,6 +779,8 @@ export class Workbook {
         const master = this.#master(sheet, f);
         if (!master || !sheet.made.get(master.row)?.has(master.column)) continue;
         const text = shifted(master.text, row - master.row, column - master.column);
+        if (text === undefined)
+          throw cannot(1, `${nameOf(master.row, master.column)}, whose formula others repeat`);
         yield { from: f.at, to: f.end, text: `<${f.name}>${escaped(text)}</${f.name}>` };
       }
   }
