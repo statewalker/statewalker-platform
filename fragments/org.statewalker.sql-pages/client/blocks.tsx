@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@statewalker/core.ui.view-shadcn";
-import { run } from "@statewalker/fragment.sql-tables/client";
+import { run } from "@statewalker/fragment.sql-tables/page-engine";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useId, useMemo } from "react";
 import { type Block, type BlockOf, OpenPage } from "../src/api.js";

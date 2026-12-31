@@ -10,7 +10,7 @@ import {
   OpenFiles,
   readFile,
   run as runCommand,
-} from "@statewalker/fragment.sql-tables/client";
+} from "@statewalker/fragment.sql-tables/page-engine";
 import type { Source } from "@statewalker/fragment.sql-tables/sources";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useRef, useState } from "react";

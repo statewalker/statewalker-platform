@@ -54,7 +54,7 @@ Pages made of queries alone: a `.sql` file whose queries name components is show
 
 ## Requires
 
-- `@statewalker/fragment.sql-tables`: the engine in the page (`./client`), its `query` command for `read`, which files a `.sql` file asks (`./sources`), and how its text parts into statements (`./statements`). On a host without DuckDB a page is shown all the same, and `read` says `no-engine`.
+- `@statewalker/fragment.sql-tables`: the engine in the page (`./page-engine`), its `query` command for `read`, which files a `.sql` file asks (`./sources`), and how its text parts into statements (`./statements`). On a host without DuckDB a page is shown all the same, and `read` says `no-engine`.
 - `@statewalker/system.files`: the files' content (`FileContent`) and the menu of a file (`FileActions`).
 - `@statewalker/system.l10n` (`L10n`) for its texts, the runtime's `Views` for its view, and `@statewalker/system.workbench` for its help page (`HelpSource`).
 

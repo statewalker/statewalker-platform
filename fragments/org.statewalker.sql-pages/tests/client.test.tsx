@@ -17,8 +17,9 @@ import { COSTS, PAGE } from "./costs.js";
 
 const asked: string[] = [];
 vi.mock("../../org.statewalker.sql-tables/client/engine.js", async (original) => {
+  // its type by the package's name: by its path, a build writes that package's types into it
   const { EngineProblem } =
-    await original<typeof import("../../org.statewalker.sql-tables/client/engine.js")>();
+    await original<typeof import("@statewalker/fragment.sql-tables/page-engine")>();
   const { Database } = await import("@statewalker/fragment.sql-tables/engine");
   // a page's build names its files by itself, so they are read from their folder here
   const wasm = createRequire(import.meta.url).resolve(

@@ -80,7 +80,7 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
   A Worker (`entry-workerd.ts`) takes `workerdDuckDb` from `@statewalker/fragment.sql-tables/workerd`, a runtime in a Node process `nodeDuckDb` from `@statewalker/fragment.sql-tables/node`. The package's own hosts are examples: [`tests/hosts/src/hosts/`](tests/hosts/src/hosts). A fragment installed while the application runs has a Worker of its own, which gets no engine from the entry: the commands say `no-engine` there too.
 - **Memory.** The engine takes 17 MB when it starts, and the files' size about twice more. That passes the 128 MB a Durable Object has on Cloudflare: leave the engine out there, and people still query in the page.
 
-**For other fragments**, beside the commands: `./client` opens files in the page's engine (`OpenFiles`), for a client half that calls its `setPage` in `start`; `./sources` says which files a question is of (`sourcesOf`, `mayRead`); `./statements` parts a text into its statements, each with its line and its `$names`. [`org.statewalker.sql-pages`](../org.statewalker.sql-pages) uses all three.
+**For other fragments**, beside the commands: `./page-engine` opens files in the page's engine (`OpenFiles`), for a client half that calls its `setPage` in `start`; `./sources` says which files a question is of (`sourcesOf`, `mayRead`); `./statements` parts a text into its statements, each with its line and its `$names`. [`org.statewalker.sql-pages`](../org.statewalker.sql-pages) uses all three.
 
 ## Use
 
