@@ -123,14 +123,14 @@ else if (command === "browser") {
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
     };
-    console.log("\nThe page opens on its three columns");
+    console.log("\nThe page opens on its collections and its chats");
     await host.open(`runtime=${RT}`);
-    for (const title of ["Collections", "Chats", "Reports"]) await tab(page, title).waitFor();
-    const side = await page.locator(".dv-groupview").first().boundingBox();
+    for (const title of ["Collections", "Chats"]) await tab(page, title).waitFor();
+    const side = await page.locator(".dv-groupview[data-place=start]").first().boundingBox();
     if (Math.abs((side?.width ?? 0) - 340) > 2)
       throw new Error("The collections are not as wide as the layout says");
     await page.getByText("No collections yet", { exact: false }).waitFor();
-    console.log("   the collections, the chats and the reports; an empty one says what to do");
+    console.log("   the reports wait at the end; an empty collection says what to do");
 
     await withModel(run, page, async () => {
       console.log("\nA table made from a collection");
@@ -142,6 +142,11 @@ else if (command === "browser") {
         await runIn(page, "system.files/write", { uri: `resource://notes/roof/${name}`, base64 });
       // the views follow what is made elsewhere: no reload
       await page.getByRole("button", { name: /^New roof/ }).waitFor();
+      await page
+        .locator("[data-rail]")
+        .and(page.getByRole("button", { name: "Reports" }))
+        .click();
+      await tab(page, "Reports").waitFor();
       await page.getByRole("button", { name: "Make: Comparison Table" }).click();
       const made = page.getByRole("button", { name: "Comparison Table: New roof", exact: true });
       await made.waitFor({ timeout: 60_000 });

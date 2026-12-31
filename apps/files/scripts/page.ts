@@ -474,7 +474,7 @@ export async function filesPageChecks(
   );
   if (!strips.length || strips.some((d) => d !== "ltr"))
     throw new Error(`DockView's tab strips are not left-to-right: ${strips}`);
-  await tree.and(page.locator('[dir="rtl"]')).waitFor();
+  await page.locator('[dir="rtl"] > [data-panel="explorer"]').waitFor();
   if ((await explorerAt()) !== "right") throw new Error("the explorer is not at the start (right)");
   await call("system.workbench/set-setting", {
     key: "system.l10n/locale",
@@ -483,7 +483,7 @@ export async function filesPageChecks(
   });
   await page.getByRole("menubar", { name: "Menu bar" }).waitFor();
   await page.locator('html[lang="en"][dir="ltr"]').waitFor({ state: "attached" });
-  await tree.and(page.locator('[dir="ltr"]')).waitFor();
+  await page.locator('[dir="ltr"] > [data-panel="explorer"]').waitFor();
   if ((await explorerAt()) !== "left") throw new Error("the explorer is not back on the left");
   await shot("6-english-ltr");
   console.log(
@@ -492,7 +492,10 @@ export async function filesPageChecks(
   const s3 = await s3Target("page");
   if (s3) {
     // the button above the tree: a bucket at its top
-    await tree.getByRole("toolbar").getByRole("button", { name: "Mount storage here" }).click();
+    await page
+      .getByRole("toolbar", { name: "Explorer" })
+      .getByRole("button", { name: "Mount storage here" })
+      .click();
     await page.getByRole("menuitem", { name: "S3 Bucket" }).click();
     await dialog.getByLabel("Name", { exact: true }).fill("Team bucket");
     await dialog.getByLabel("Endpoint").fill(s3.endpoint);
@@ -629,7 +632,7 @@ export async function filesPageChecks(
 
   console.log("\n20. The toolbar's icons, Open With, an open file's tab, upload and download");
   // every toolbar icon is drawn: an asset icon is a mask whose file loads
-  const tools = tree.getByRole("toolbar");
+  const tools = page.getByRole("toolbar", { name: "Explorer" });
   const masks = await tools.evaluate((el) =>
     [...el.querySelectorAll<HTMLElement>("[style*=mask]")].map(
       (m) => m.style.mask.match(/url\("?([^")]+)/)?.[1] ?? "",

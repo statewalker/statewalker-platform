@@ -62,20 +62,27 @@ it("tools without room are in the toolbox's menu", async () => {
   const tools = new Tools();
   const box = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
   const button = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(28);
-  tools.publish("note", {}, [tool("a"), tool("b"), tool("c"), tool("d", { enabled: false })]);
+  tools.publish("note", {}, [
+    tool("a"),
+    tool("b"),
+    tool("c", { menu: "view" }),
+    tool("d", { enabled: false }),
+    tool("e"),
+  ]);
   render(<Toolbox panelId="note" tools={tools} />);
   box.mockRestore();
   button.mockRestore();
   expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
     "a",
-    "b",
     "More Tools",
+    "c",
   ]);
   fireEvent.click(screen.getByRole("button", { name: "More Tools" }));
   const entries = await screen.findAllByRole("menuitem");
   expect(entries.map((e) => [e.textContent, e.getAttribute("aria-disabled")])).toEqual([
-    ["c", null],
+    ["b", null],
     ["d", "true"],
+    ["e", null],
   ]);
 });
 

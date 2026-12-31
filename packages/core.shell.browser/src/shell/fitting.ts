@@ -20,12 +20,17 @@ export function fitting(widths: readonly number[], room: number, more: number): 
   return Math.max(at, 0);
 }
 
-/** How many of the `ids` fit in the element `row`, whose buttons say theirs (`data-fit`). All of
- * them where nothing is measured (a test). */
-export function useFitting(row: RefObject<HTMLElement | null>, ids: readonly string[]): number {
+/** How many of the `ids` fit in the element `row` beside the `kept` ones, which always show; its
+ * buttons say theirs (`data-fit`). All of them where nothing is measured (a test). */
+export function useFitting(
+  row: RefObject<HTMLElement | null>,
+  ids: readonly string[],
+  kept: readonly string[] = [],
+): number {
   const [count, setCount] = useState(Number.POSITIVE_INFINITY);
   const widths = useRef(new Map<string, number>());
   const names = ids.join("\n");
+  const always = kept.join("\n");
   useLayoutEffect(() => {
     const element = row.current;
     if (!element) return;
@@ -39,22 +44,18 @@ export function useFitting(row: RefObject<HTMLElement | null>, ids: readonly str
       const style = getComputedStyle(element);
       const padding =
         (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
-      const room = element.clientWidth - padding;
+      const inner = element.clientWidth - padding;
       // not drawn yet, or out of view: measured again once it is
-      if (room <= 0) return setCount(Number.POSITIVE_INFINITY);
-      setCount(
-        fitting(
-          own.map((id) => widths.current.get(id) ?? BUTTON),
-          room,
-          BUTTON,
-        ),
-      );
+      if (inner <= 0) return setCount(Number.POSITIVE_INFINITY);
+      const width = (id: string) => widths.current.get(id) ?? BUTTON;
+      const taken = always ? always.split("\n").reduce((n, id) => n + width(id), 0) : 0;
+      setCount(fitting(own.map(width), inner - taken, BUTTON));
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const resize = new ResizeObserver(measure);
     resize.observe(element);
     return () => resize.disconnect();
-  }, [row, names]);
+  }, [row, names, always]);
   return Math.min(count, ids.length);
 }

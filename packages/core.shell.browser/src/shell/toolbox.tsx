@@ -1,5 +1,5 @@
 // The toolbox of a panel, over its view: the tools of the document it shows (tools.tsx), and its own
-// controls. There is none over a view without tools. Tools that find no room are in its "…" menu.
+// controls. There is none over a view without tools. Tools that find no room are in its "…" menu; those of the View menu always have some.
 
 import {
   cn,
@@ -28,9 +28,13 @@ export function Toolbox({
   const items = useToolsOf(panelId, tools);
   const row = useRef<HTMLDivElement>(null);
   const buttons = (items ?? []).filter((i) => !i.menuOnly);
+  // how the document is looked at stays in reach
+  const kept = buttons.filter((i) => i.menu === "view");
+  const rest = buttons.filter((i) => i.menu !== "view");
   const room = useFitting(
     row,
-    buttons.map((i) => i.id),
+    rest.map((i) => i.id),
+    kept.map((i) => i.id),
   );
   const [more, setMore] = useState<{ x: number; y: number }>();
   const slot = useCallback(
@@ -38,8 +42,34 @@ export function Toolbox({
     [tools, panelId],
   );
   if (!items) return null;
-  const shown = buttons.slice(0, room);
-  const others = buttons.slice(room);
+  const others = rest.slice(room);
+  const shown = buttons.filter((i) => !others.includes(i));
+  const button = (tool: (typeof buttons)[number], i: number, all: typeof buttons) => {
+    const title = titleOfTool(tool, t);
+    const apart = i > 0 && all[i - 1]?.group !== tool.group;
+    return (
+      <ToolbarButton
+        key={tool.id}
+        data-fit={tool.id}
+        size={tool.icon ? "icon" : "sm"}
+        className={cn(
+          "h-7",
+          tool.icon && "w-7 text-muted-foreground",
+          apart && "ms-2",
+          "aria-pressed:bg-selected aria-pressed:text-primary",
+        )}
+        title={tool.key ? `${title} (${tool.key})` : title}
+        aria-label={title}
+        aria-pressed={tool.pressed}
+        disabled={tool.enabled === false}
+        // the editor keeps the focus, and with it the selection the tool acts on
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => tool.run()}
+      >
+        {tool.icon ? <Icon name={tool.icon} /> : title}
+      </ToolbarButton>
+    );
+  };
   return (
     <div
       ref={row}
@@ -53,32 +83,7 @@ export function Toolbox({
     >
       {buttons.length ? (
         <ToolbarRow aria-label={t("tools.label", "Tools")} className="shrink-0 flex-nowrap gap-0.5">
-          {shown.map((tool, i) => {
-            const title = titleOfTool(tool, t);
-            const apart = i > 0 && shown[i - 1]?.group !== tool.group;
-            return (
-              <ToolbarButton
-                key={tool.id}
-                data-fit={tool.id}
-                size={tool.icon ? "icon" : "sm"}
-                className={cn(
-                  "h-7",
-                  tool.icon && "w-7 text-muted-foreground",
-                  apart && "ms-2",
-                  "aria-pressed:bg-selected aria-pressed:text-primary",
-                )}
-                title={tool.key ? `${title} (${tool.key})` : title}
-                aria-label={title}
-                aria-pressed={tool.pressed}
-                disabled={tool.enabled === false}
-                // the editor keeps the focus, and with it the selection the tool acts on
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => tool.run()}
-              >
-                {tool.icon ? <Icon name={tool.icon} /> : title}
-              </ToolbarButton>
-            );
-          })}
+          {shown.filter((tool) => !others.length || !kept.includes(tool)).map(button)}
           {others.length ? (
             <ToolbarButton
               size="icon"
@@ -95,6 +100,7 @@ export function Toolbox({
               <Icon name="ellipsis" />
             </ToolbarButton>
           ) : null}
+          {others.length ? kept.map(button) : null}
         </ToolbarRow>
       ) : null}
       {/* no box of its own: the controls follow the tools on their row and go on from the next

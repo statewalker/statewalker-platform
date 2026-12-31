@@ -1066,7 +1066,12 @@ function Dock({
   // `isolate`: the floating windows' layers stay inside the dock, under dialogs and menus.
   return (
     <>
-      {api ? <DockRail api={api} client={client} bring={bring} openMenu={openMenu} /> : null}
+      {/* its room is kept from the start: the dock is laid out once, at the width it keeps */}
+      {api ? (
+        <DockRail api={api} client={client} bring={bring} openMenu={openMenu} />
+      ) : (
+        <span className="w-11 shrink-0" />
+      )}
       <div ref={dock} dir="ltr" className="isolate min-w-0 flex-1">
         <TabMenu.Provider value={openMenu}>
           <DockBack.Provider value={dockBack}>
