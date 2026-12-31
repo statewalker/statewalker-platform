@@ -2,11 +2,19 @@
   "exported": "{count} notes exportées",
   "job.title": "Exporter {count} notes",
   "job.batch": "Notes {from} à {to} sur {total}",
-  "job.done": "{count} notes exportées",
+  "job.done": "Notes exportées : {count}",
   "views.exports": "Exports",
   "view.exportNow": "Exporter maintenant",
   "view.exportJob": "Exporter comme tâche",
   "view.empty": "Aucun export pour l'instant",
-  "view.summary": "{count} notes, version {version}, {at}",
-  "menus.view.org.statewalker.notes-export/show": "Exports"
+  "view.summary": "{count} notes, {at} UTC",
+  "menus.view.org.statewalker.notes-export/show": "Exports",
+  "exported.one": "1 note exportée",
+  "job.title.one": "Exporter 1 note",
+  "view.summary.one": "1 note, {at} UTC",
+  "view.open": "Ouvrir",
+  "file.title": "Notes du {day}",
+  "file.folder": "Exports",
+  "error.not-found": "Aucun export « {id} »",
+  "error.no-project": "Il n’y a pas de projet où garder le fichier"
 }

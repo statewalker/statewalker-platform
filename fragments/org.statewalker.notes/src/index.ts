@@ -43,6 +43,7 @@ import {
   Notes,
   type NotesApi,
   RemoveNote,
+  RestoreNote,
   ShowLinks,
   ShowLinksOf,
   ShowMap,
@@ -173,9 +174,29 @@ export default defineFragment({
       },
     ),
     command(RemoveNote, async (ctx, { id }) => {
-      if (isFailed(await ctx.get(Notes).remove(id))) return fail(RemoveNote, "not-found", { id });
+      const removed = await ctx.get(Notes).remove(id);
+      if (isFailed(removed)) return fail(RemoveNote, "not-found", { id });
+      // its text is for whoever removed it alone
+      const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
+      ctx
+        .get(Workbench)
+        .notify(
+          "info",
+          await ctx.t("removed", "Note removed: {text}", { text: firstWords(removed.text) }),
+          {
+            ...(user && { user }),
+            actions: [
+              {
+                label: await ctx.t("newNote.undo", "Undo"),
+                command: RestoreNote.id,
+                args: { ...removed },
+              },
+            ],
+          },
+        );
       return { id };
     }),
+    command(RestoreNote, (ctx, note) => ctx.get(Notes).restore(note)),
     command(CopyNote, async (ctx, { id }) => {
       const note = (await ctx.get(Notes).list()).find((n) => n.id === id);
       if (!note) return fail(CopyNote, "not-found", { id });
