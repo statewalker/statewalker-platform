@@ -25,10 +25,12 @@
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime, PRIVATE_NETWORK } from "@statewalker/cellb/browser";
+import { departureRoutes, departures, type MovingHost } from "@statewalker/core.host/moving";
 import { connectionPath } from "@statewalker/core.host/page";
 import { isUserName } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueToken } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { departureLog, imageReader } from "./moving.js";
 import { shareOpfs } from "./opfs.js";
 
 /** What the host needs of the worker's global scope (a Dedicated Worker's `self`). */
@@ -190,6 +192,27 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       port.onmessage = (e) => ws.send(e.data);
     };
 
+    // The page's application moved from this tab to a server, running (core.host moving.ts). What
+    // it left half way when the tab closed is undone, or waits for its last step, before anything
+    // here runs again.
+    const log = departureLog(`${pool}-moves`);
+    const leaves = departures(
+      {
+        fetch: async (request) => (await runtime.fetch(request)) as Response,
+        moves: runtime.moves as unknown as MovingHost["moves"],
+        object: (kind, name) =>
+          (
+            runtime.env[kind.toUpperCase()] as {
+              getByName(n: string): ReturnType<MovingHost["object"]>;
+            }
+          ).getByName(name),
+        read: imageReader(sqlite3),
+      },
+      log,
+    );
+    for (const { runtime: id } of await log.list()) await leaves.state(id);
+    const leave = departureRoutes(leaves);
+
     /** The page's token for `user`, whose runtimes this tab holds. It holds as long as any tab
      * lives (statewalker-platform#599): only this page asks for it and keeps it, in its memory. */
     const signIn = async (body: BodyInit | undefined) => {
@@ -198,6 +221,9 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
         ? Response.json({ token: issueToken(hex(keys.secretKey), user, { ttl: TAB_TTL }) })
         : Response.json({ error: { code: "invalid", message: "local: user" } }, { status: 400 });
     };
+
+    const answer = async (request: Request) =>
+      (await leave(request.clone())) ?? ((await runtime.fetch(request)) as Response);
 
     scope.onmessage = async ({ data, ports }) => {
       const { id, path, method, body, headers, connect, kind, token } = data as {
@@ -225,7 +251,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
         res =
           method === "POST" && path === "/auth/local"
             ? await signIn(body)
-            : await runtime.fetch(new Request(`http://browser${path}`, { method, body, headers }));
+            : await answer(new Request(`http://browser${path}`, { method, body, headers }));
       } catch (e) {
         // every request is answered: a failure is a 500, never a page left waiting, in the
         // platform's envelope `{ error: { code, message } }` (statewalker/statewalker-root#1006)

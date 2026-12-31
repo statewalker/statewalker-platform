@@ -65,7 +65,7 @@ export interface RuntimeRelease {
 }
 
 /** The Worker's text variables that the runtime reads, and so the only ones its facet gets. */
-const RUNTIME_VARIABLES = ["AUTH_PUBLIC_KEY", "RUNTIME_REMOVAL_DAYS"];
+const RUNTIME_VARIABLES = ["AUTH_PUBLIC_KEY", "AUTH_ARRIVALS", "RUNTIME_REMOVAL_DAYS"];
 
 /** The facet's env: the variables the runtime reads, and stubs of its namespaces and its supervisor. */
 interface FacetEnv {

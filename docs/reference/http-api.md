@@ -126,6 +126,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
 | `POST /auth/devices`, `/auth/devices/remove`, `/auth/link`, `/auth/link/open`, `/auth/link/state`, `/auth/link/answer` | Lists, removes and links the devices of a person |
+| `POST /moves/<runtime>/<move id>/receive`, `/open`, `/cancel` | Brings a running application from another host. Needs `AUTH_ARRIVALS`; answered on CellB servers only |
 | `POST /auth/invite`, `/auth/invited`, `/auth/decline` | Invites a person to a runtime. Making an invite needs `AUTH_INVITES` |
 | `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV`, in a development build |
 | `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |

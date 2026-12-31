@@ -32,6 +32,7 @@ import { createServer as createNetServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.host";
+import { arrivals } from "@statewalker/core.host/moving";
 import {
   catalogObjects,
   catalogWorkflows,
@@ -601,11 +602,17 @@ export async function cellbHost(
 ): Promise<{ fetch: Fetcher; connect: Connect; close(): Promise<void> }> {
   const { loadProject, PRIVATE_NETWORK } = await import("@statewalker/cellb/node");
   mkdirSync(data, { recursive: true });
+  // what `canTake` answers with: the free space of the disk that holds the objects
+  process.env.STATEWALKER_DATA ??= data;
   const project = await loadProject(cellbProject(app.root, folder, vars, app.catalog), {
     data,
     ...(privateNetwork ? { network: PRIVATE_NETWORK } : {}),
   });
-  const fetch: Fetcher = (req) => project.fetch(req);
+  const worker: Fetcher = (req) => project.fetch(req);
+  // whole applications moved here, running (core.host moving.ts), where AUTH_ARRIVALS lets them
+  const { cellMoving } = await import("@statewalker/core.host.node");
+  const arrive = arrivals(cellMoving(project.runtime, worker));
+  const fetch: Fetcher = async (req) => (await arrive(req)) ?? worker(req);
   return {
     fetch,
     connect: async (name, kind, token) => {
@@ -857,7 +864,10 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
   } else if (kind === "cellb") {
     await app.buildWorkerd({ devLogin: !invited });
     const data = `${app.root}data/serve-cellb`;
-    ({ fetch: handler, connect } = await cellbHost(app, `${data}-project`, data, auth));
+    ({ fetch: handler, connect } = await cellbHost(app, `${data}-project`, data, {
+      AUTH_ARRIVALS: "1",
+      ...auth,
+    }));
   } else if (kind === "workerd") {
     await app.buildWorkerd({ devLogin: !invited });
     const data = `${app.root}data/serve-workerd`;

@@ -28,7 +28,7 @@ const TYPES: Record<string, string> = {
 };
 
 /** Paths the host's `fetch` answers. */
-const ROUTED = ["/runtimes/", "/api/", "/auth/", "/.well-known/"];
+const ROUTED = ["/runtimes/", "/api/", "/auth/", "/.well-known/", "/moves/"];
 
 /** The origins untrusted code runs on, one for each frame (`sandboxOrigin` of fragment.sandbox). */
 const APART = /^sbx-[^.]*\.localhost$/;

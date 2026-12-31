@@ -9,10 +9,20 @@
 
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { loadProject } from "@statewalker/cellb/node";
 import type { BuiltArchive } from "@statewalker/core.host";
+import { arrivals, type Departure, departures } from "@statewalker/core.host/moving";
+import { cellMoving } from "@statewalker/core.host.node";
 import { FACET_SPECIFIER } from "@statewalker/core.host.workerd";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { type HostApp, type HostRun, runOnHost } from "../src/hosts/index.js";
+import {
+  cellbProject,
+  devLogin,
+  type HostApp,
+  type HostRun,
+  runOnHost,
+  viaFetch,
+} from "../src/hosts/index.js";
 import {
   appBuilder,
   buildFragmentArchive,
@@ -200,3 +210,83 @@ for (const host of ["workerd", "cellb", "browser"] as const)
   test(`on ${host}: a fragment installed at run time runs its Workflows, each on the code it started with`, async () => {
     await (host === "browser" ? runOnWorkerTab(app, scenario) : runOnHost(app, host, scenario));
   }, 300_000);
+
+test("an application of loaded code moves to another server, its Workflows going on there", async () => {
+  // both supervisors keep the runtime's and the instances' data in the databases of their facets
+  await app.buildWorkerd({ devLogin: true });
+  const at = async (name: string) => {
+    const project = await loadProject(
+      cellbProject(root, join(tmp, `${name}-project`), {}, catalog),
+      { data: join(tmp, `${name}-data`) },
+    );
+    const host = cellMoving(project.runtime, (request) => project.fetch(request));
+    const arrive = arrivals(host);
+    const fetch = async (request: Request) => (await arrive(request)) ?? host.fetch(request);
+    const login = devLogin(fetch);
+    const api = viaFetch(fetch, login);
+    return { project, host, fetch, login, api };
+  };
+  const [from, to] = [await at("from"), await at("to")];
+  try {
+    const log = new Map<string, Departure>();
+    const ends = departures(
+      from.host,
+      {
+        get: async (id) => log.get(id),
+        put: async (d) => void log.set(d.runtime, d),
+        delete: async (id) => void log.delete(id),
+        list: async () => [...log.values()],
+      },
+      to.fetch,
+    );
+    const call = (host: typeof from, method: string, ...args: unknown[]) =>
+      host.api("runtime", RT, "run", `${ID}/call`, { method, args }) as Promise<Json>;
+    await from.api("runtime", RT, "create", {
+      id: RT,
+      owner: "alice",
+      application: workflowsApp.id,
+    });
+    await from.api("runtime", RT, "uploadArchive", v1);
+    await from.api("runtime", RT, "install", ID);
+    await call(from, "start", "run", 3000);
+    const job = await call(from, "startJob", "Report", 3000);
+    await until("the first steps", async () => (await call(from, "hits", job)).length === 1);
+
+    const move = {
+      runtime: RT,
+      to: "http://to.test",
+      token: await from.login("alice"),
+      theirToken: await to.login("alice"),
+    };
+    // the server lacks the installed fragment: nothing stops here
+    expect(await ends.move(move)).toMatchObject({ ok: false, reasons: [{ kind: "version" }] });
+    const other = "alice/other";
+    await to.api("runtime", other, "create", {
+      id: other,
+      owner: "alice",
+      application: workflowsApp.id,
+    });
+    await to.api("runtime", other, "uploadArchive", v1);
+    expect(await ends.move(move)).toMatchObject({ ok: true });
+
+    await until("the job's end", async () => {
+      const { ended } = (await to.api("runtime", RT, "run", `${ID}/job`, { id: job })) as Json;
+      return ended !== undefined;
+    });
+    expect(await call(to, "hits", job)).toEqual(["one:v1"]);
+    await until(
+      "the run's wait",
+      async () => (await call(to, "status", "run")).status === "waiting",
+    );
+    await call(to, "send", "run", "yes");
+    await until(
+      "the run's end",
+      async () => (await call(to, "status", "run")).status === "complete",
+    );
+    expect(await call(to, "hits", "run")).toEqual(["one:v1", "two:v1"]);
+    await expect(call(from, "hits", "run")).rejects.toThrow();
+  } finally {
+    await from.project.close();
+    await to.project.close();
+  }
+}, 120_000);

@@ -26,6 +26,7 @@ Each cell is one Durable Object with its own SQLite storage.
 | `AUTH_DEV` | `"1"` allows signing in by name, for development. A build for a deployment does not have it: see [`BuildOptions`](devkit.app.node.md) |
 | `AUTH_HOST` | The host people see in their browser's address (`app.example.org`). Without it, people sign in with their key only on `localhost` and `127.0.0.1` |
 | `AUTH_INVITES` | `"1"` lets whoever owns a runtime invite new people to the host. Without it, only the host's keeper does, with `statewalker-invite` |
+| `AUTH_ARRIVALS` | Who may move an application here from another host, running: `"1"`, everybody who is signed in; or names, by commas. Without it, nobody. The host around the Worker takes them: see [Moving to another host](#moving-to-another-host) |
 | `DEBUG_API` | `"1"` opens the debug routes |
 | `RUNTIME_REMOVAL_DAYS` | How long a removed runtime can be restored: 0 to 30, 30 by default |
 
@@ -126,6 +127,23 @@ Two questions come before an application moves from one host to another.
 | `room` | Not enough free space. A browser, and a server on Node or Bun that names its data directory in `STATEWALKER_DATA`, can tell; other hosts give no such reason |
 
 Asking creates nothing at the address: a host takes no object it already has.
+
+`@statewalker/core.host/moving` is the move itself, between two hosts that run the Worker on CellB, whose `runtime.moves` stops, carries and opens chosen objects. No Durable Object may do that, so the module sits in the host around the Worker. It gets there a `MovingHost`: the Worker's `fetch`, CellB's `moves`, the Worker's objects, and a reader of SQLite files.
+
+`departures(host, log)` is the source's end:
+
+| Method | What it does |
+| --- | --- |
+| `ask` | What the other host answers to `canTake` |
+| `move` | Stops the application's objects, sends them, hands them over, and has them opened there. Refused, or failed before the hand-over, the application goes on here |
+| `state` | Where the application went, if it left. A move that stopped before the hand-over is undone |
+| `resume` | Asks again for the last step, when its answer was lost after the hand-over |
+
+`arrivals(host)` is the target's end. It answers `POST /moves/<runtime>/<move id>/receive`, `open` and `cancel` with the person's token, and each can be asked again. It believes nothing the received databases say of themselves: every object must have the id this host gives to a part of that runtime, and name that runtime and that owner, or the move is refused.
+
+A step of a workflow that was running when the move began runs again on the other side, as after a crash. The person's profile (their name, settings and keys) stays on each host.
+
+These hosts take applications: a server started with `cellbHost` or `serverCommand` ([devkit.app.node](devkit.app.node.md)), and `localHost`. A browser tab sends them. Bun, workerd and Cloudflare take none.
 
 ## Storage in the runtime
 

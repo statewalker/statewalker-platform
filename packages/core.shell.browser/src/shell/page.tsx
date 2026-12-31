@@ -98,7 +98,9 @@ import {
   type Invitation,
   type LoadedHalf,
   loadClientHalf,
+  moving,
   NoAccess,
+  nameOwnRuntime,
   narrow,
   needsNoLogin,
   onSignedOut,
@@ -156,6 +158,7 @@ import { pageTabs } from "./page-tabs.js";
 import { PanelId } from "./panel.js";
 import { focusIn, servePanes } from "./panes.js";
 import { Drawer, type PhoneAction, PhoneBar, type PhoneView, phonePlace } from "./phone.js";
+import { Moved, MovedAway } from "./place-settings.js";
 import { fileOf, opened } from "./recent.js";
 import { refusedHalf } from "./refused-half.js";
 import { foldedIn, pageSides, type Side } from "./sides.js";
@@ -1615,6 +1618,13 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     fragments?: string[];
   };
   await signedIn();
+  if (moving.here) {
+    // the application may have left this tab: never made anew here
+    let went = await moving.state();
+    if (went?.state === "opening") went = await moving.resume().catch(() => went);
+    if (went) throw new Moved(went);
+    await nameOwnRuntime();
+  }
   if (!(await needsNoLogin())) onSignedOut(() => location.reload());
   const described = await openRuntime(
     () => rt("describe") as Promise<Described>,
@@ -1846,7 +1856,13 @@ function showFailure(error: unknown) {
   const root = document.getElementById("root") as HTMLElement;
   if (!root.hasChildNodes())
     createRoot(root).render(
-      error instanceof NoAccess ? <AccessEnded /> : <Failure error={error} />,
+      error instanceof NoAccess ? (
+        <AccessEnded />
+      ) : error instanceof Moved ? (
+        <MovedAway departure={error.departure} />
+      ) : (
+        <Failure error={error} />
+      ),
     );
 }
 

@@ -29,7 +29,7 @@ import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import type { Closed } from "./link.js";
 import { narrower } from "./narrow.js";
-import { personAt, type SignedIn } from "./person.js";
+import { browserPerson, personAt, type SignedIn } from "./person.js";
 import { workerUrl } from "./worker-url.js";
 
 const params = new URLSearchParams(location.search);
@@ -48,6 +48,22 @@ export function configurePage(defaults: { base: URL; runtime: string; applicatio
   BASE = defaults.base;
   RUNTIME ||= defaults.runtime;
   APPLICATION ||= defaults.application;
+}
+
+/** In a tab, an application this browser has none of yet starts under the name its person has on
+ * the server of this address: only so can it move there (moving.ts). */
+export async function nameOwnRuntime(): Promise<void> {
+  if (HOST !== "browser" || params.get("runtime")) return;
+  const name = await browserPerson.get().then(
+    (kept) => kept?.name,
+    () => undefined, // this browser keeps nothing
+  );
+  if (!name || RUNTIME.startsWith(`${name}/`)) return;
+  const there = await rt("describe").then(
+    () => true,
+    () => false,
+  );
+  if (!there) RUNTIME = `${name}/${RUNTIME.split("/").slice(1).join("/")}`;
 }
 
 /** A request to the edge: the server's by fetch, or the tab's CellB by a message. */
@@ -121,6 +137,9 @@ const send: Send = (path, init) =>
     headers: init.headers,
     ...(leaving ? { keepalive: true } : {}),
   });
+
+/** A request to the host of this page's runtime, as it is: the tab's worker, or the server. */
+export const sendToHost: Send = (path, init) => send(path, init);
 
 /** The person of this browser, on a host where people sign in with their key. */
 export const person = personAt((path, body) =>
@@ -207,7 +226,7 @@ async function signIn(user: string): Promise<string> {
 }
 
 /** The session token for a call to runtime `name`, signed in once. */
-async function tokenFor(name: string): Promise<string> {
+export async function tokenFor(name: string): Promise<string> {
   const user = await holder(name);
   let session = sessions.get(user);
   if (!session) {

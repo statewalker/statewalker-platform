@@ -42,6 +42,7 @@ import {
   workflowBindings,
 } from "@statewalker/core.host";
 import { edge } from "@statewalker/core.host/edge";
+import { arrivals } from "@statewalker/core.host/moving";
 import { type Catalog, type HostBindings, workflowsOf } from "@statewalker/core.sdk";
 import { forRuntime, hex, verifyToken } from "@statewalker/core.sdk/access/tokens";
 import { registerHostRoom } from "@statewalker/core.sdk/files";
@@ -49,6 +50,7 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { roomIn } from "./backends.js";
+import { cellMoving } from "./moving.js";
 import { shippedIn } from "./shipped.js";
 
 export type { Kind };
@@ -256,6 +258,7 @@ export function localHost(
     AUTH_PUBLIC_KEY: hex(keys.publicKey),
     AUTH_SECRET_KEY: hex(keys.secretKey),
     AUTH_DEV: "1",
+    AUTH_ARRIVALS: "1",
     ...extra,
   };
   const workflows = workflowsOf(catalog);
@@ -331,6 +334,11 @@ export function localHost(
   /** A runtime's cell, in its object (woken if it sleeps). */
   const cellOf = async (name: string) =>
     runInDurableObject(await stubOf("runtime", name), (o: HostObject) => o.cell as RuntimeCell);
+  /** The host's end of moves of whole applications (core.host moving.ts). */
+  const moving = async () => {
+    const env = await envOf();
+    return cellMoving(await cells(), (request) => edge(request, env));
+  };
   const channels = new Set<MessageChannel>();
   const channel = () => {
     const c = new MessageChannel();
@@ -347,7 +355,10 @@ export function localHost(
     api: (kind: Kind, name: string, method: string, ...args: unknown[]) =>
       call(kind, name, method, args),
     /** A request to the edge, as the Worker answers it (no WebSocket upgrades: `connect`). */
-    fetch: async (request: Request, peer?: string) => edge(request, await envOf(), peer),
+    fetch: async (request: Request, peer?: string) =>
+      (await arrivals(await moving())(request)) ?? edge(request, await envOf(), peer),
+    /** What moves an application from here to another host (core.host/moving `departures`). */
+    moving,
     /** A session token from the development issuer (POST /auth/dev-login). */
     async login(user: string): Promise<string> {
       const res = await edge(

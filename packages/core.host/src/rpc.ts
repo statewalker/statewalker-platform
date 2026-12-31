@@ -69,6 +69,7 @@ export const METHODS = {
       "jobStep",
       "settle",
       "adopt",
+      "arrived",
     ],
     debug: [
       "call",

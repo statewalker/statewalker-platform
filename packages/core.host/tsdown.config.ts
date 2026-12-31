@@ -7,6 +7,7 @@ export default defineConfig({
     "src/testing.ts",
     "src/edge/index.ts",
     "src/server-facet.ts",
+    "src/moving.ts",
   ],
   unbundle: true,
   format: ["esm"],

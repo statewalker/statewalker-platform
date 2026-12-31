@@ -223,6 +223,7 @@ import {
   type RuntimeParts,
   reasonsNot,
   type TakeAnswer,
+  takesFrom,
 } from "./parts.js";
 import { dropTables } from "./purge.js";
 import { runtimePrefix } from "./rpc.js";
@@ -2772,6 +2773,20 @@ export class RuntimeCell {
     };
   }
 
+  /** This runtime came here from another host (moving.ts): it joins this host's lists, and its
+   * archives are in use here. Repeated, it does the same again. */
+  async arrived(): Promise<void> {
+    for (const flag of ["indexed", "addressed"]) this.kv.delete(flag);
+    this.#indexChecked = false;
+    await this.#backfillIndex();
+    const { id, owner, resolved = {} } = this.config;
+    for (const [fragment, r] of Object.entries(resolved))
+      for (const { archive } of archivesOf(fragment, r))
+        await this.#store()
+          ?.call("use", [owner, id, fragment, archive])
+          .catch(() => {}); // an earlier version, which only a downgrade needs
+  }
+
   /** Whether this host can take the app runtime that `parts` describes, or every reason why not.
    * Asked of `arrivalsOf` its address, of a person `entry` let bring it. */
   async canTake(parts: RuntimeParts): Promise<TakeAnswer> {
@@ -3021,6 +3036,8 @@ export class RuntimeCell {
         if (parts.id !== name) throw new BadRequest(`canTake: the id is "${name}"`);
         try {
           who = this.#newcomer(token, name, method, parts.owner, peer);
+          if (!takesFrom(this.#env.AUTH_ARRIVALS, who.user))
+            throw new AuthError(403, "This host takes no applications from you", who.user);
         } catch (e) {
           // a person who may not bring it is told so as any other reason; no valid token is a 401
           if (!(e instanceof AuthError) || e.status !== 403) throw e;

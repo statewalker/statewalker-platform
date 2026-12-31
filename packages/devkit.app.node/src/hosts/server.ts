@@ -45,6 +45,7 @@ const PASSED = [
   "AUTH_SECRET_KEY",
   "AUTH_HOST",
   "AUTH_INVITES",
+  "AUTH_ARRIVALS",
   "RUNTIME_REMOVAL_DAYS",
 ];
 
@@ -102,6 +103,9 @@ AUTH_HOST=${url.host}
 PORT=8080
 # 1: the owner of a workspace may invite people who have no name here yet
 AUTH_INVITES=0
+# Who may move an application that runs in their browser to this server, running: 1, everybody who
+# has a name here; or names, by commas. Empty: nobody
+AUTH_ARRIVALS=
 # 1: a model on this machine or its network may be used, not public addresses only
 PRIVATE_NETWORK=0
 # on: people's scripts run here, and fragments are installed while it runs. Such code can read this

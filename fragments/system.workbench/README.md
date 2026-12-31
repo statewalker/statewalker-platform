@@ -19,15 +19,16 @@ The workbench every application's page shows: the menu bar, the status and activ
 | `set-language` | Set the display language | write |  | `not-a-language`, `no-page` |
 | `outline` | Outline | read |  |  |
 | `settings` | Settings | write |  |  |
+| `move-application` | Move to… | write |  |  |
 
 **View types**
 
-`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/browser-data`, `system.workbench/you`, `system.workbench/outline`
+`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/browser-data`, `system.workbench/place`, `system.workbench/you`, `system.workbench/outline`
 
 **Menu items and keys**
 
 - View: Toggle Dark Mode (`toggle-theme`); Display Language… (`set-language`); Outline (`outline`)
-- File: Settings (`settings`, key `Ctrl+,`)
+- File: Settings (`settings`, key `Ctrl+,`); Move to… (`move-application`)
 
 **Adapters and resource views**
 

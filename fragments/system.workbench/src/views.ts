@@ -66,6 +66,7 @@ import { DIALOGS_TYPE, levelOf, WORKBENCH_TYPE, type WorkbenchState } from "./st
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
+export const PLACE_TYPE = declare(WORKBENCH).key("place");
 export const YOU_TYPE = declare(WORKBENCH).key("you");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow, but for those shown
@@ -399,6 +400,12 @@ export const views = () => [
     title: "Data kept in this browser",
     data: [],
     components: () => [{ id: "root", component: "BrowserData" }],
+  }),
+  viewType({
+    type: PLACE_TYPE,
+    title: "Where it runs",
+    data: [],
+    components: () => [{ id: "root", component: "Place" }],
   }),
   viewType({
     type: YOU_TYPE,

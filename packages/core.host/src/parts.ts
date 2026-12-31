@@ -68,6 +68,11 @@ export const arrivalsOf = (name: string): string => `${name.split("/")[0]}/~arri
 const MACHINE = new Set(["node", "opfs", "local"]);
 const ofMachine = (backend: string) => MACHINE.has(backend) || backend.startsWith("page-");
 
+/** Whether the host's policy (`AUTH_ARRIVALS`) lets `user` bring applications: "1" everybody who
+ * is signed in, else the names it lists. Unset, nobody. */
+export const takesFrom = (policy: string | undefined, user: string): boolean =>
+  policy === "1" || (policy ?? "").split(/[\s,]+/).includes(user);
+
 /** What the target knows of itself and of the person the runtime comes with. */
 export interface TakingHost {
   /** The runtimes there that the owner can reach, and those under the address's team. */
