@@ -477,7 +477,8 @@ export function turnHost(
   /** The turn's events once it ended, the last with the files it changed. */
   ended(events: SessionEvent[]): Promise<SessionEvent[]>;
 } {
-  let told: Told[] = [];
+  /** What the hooks made ready, once for the turn: the harness asks again after each approval. */
+  let told: Promise<Told[]> | undefined;
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   const plugins = () => pluginInstructions(scope, thread);
   const offered = async () => {
@@ -623,11 +624,16 @@ export function turnHost(
       return undefined;
     },
     async beforeTools() {
-      told = await beforeRun(scope, text);
+      told ??= beforeRun(scope, text);
+      // one that fails stops these calls, and is tried again for the next
+      await told.catch((e) => {
+        told = undefined;
+        throw e;
+      });
     },
     async ended(events) {
       const last = events.at(-1);
-      for (const tell of last ? told : []) {
+      for (const tell of (last && (await told)) || []) {
         // the turn did its work, whatever can be told of it
         const changes = await tell().catch((e: unknown) => {
           console.error("What the turn changed is not known:", e);
