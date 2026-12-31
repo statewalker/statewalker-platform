@@ -1,6 +1,7 @@
 [
   "cabin/diary.md",
   "data/temperatures.csv",
+  "documents/budget.sql",
   "documents/budget.xlsx",
   "documents/cabin.png",
   "documents/plan.pptx",

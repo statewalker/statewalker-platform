@@ -121,6 +121,18 @@ export async function entriesAt(ctx: Ctx, uri: string): Promise<Entries> {
   return tables;
 }
 
+/** Whether the file `other`, new or gone, may change what a query in the folder of `uri` asks. */
+export function mayBeAsked(uri: string, other: string, database: boolean): boolean {
+  const folder = uri.slice(0, uri.lastIndexOf("/") + 1);
+  const name = nameIn(other);
+  return (
+    other.slice(0, other.lastIndexOf("/") + 1) === folder &&
+    !name.startsWith(".") &&
+    // data files count where there is no database
+    (isDatabase(name) || (!database && isDataFile(name)))
+  );
+}
+
 /** The database that a query in the folder of `uri` asks: the first one there, by name, else the
  * folder's data files (`isDataFile`). */
 async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {

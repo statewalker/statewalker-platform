@@ -12,7 +12,11 @@ export type Asked =
   | { stop: true };
 export type Told =
   | { id: number; value: unknown }
-  | { id: number; problem: { code: string; message: string } };
+  | {
+      id: number;
+      /** `broken`: the engine can't answer any more. */
+      problem: { code: string; message: string; broken?: boolean };
+    };
 
 /** What the worker needs of its scope. */
 interface Scope {
@@ -70,7 +74,11 @@ export function servePage(scope: Scope): void {
       (e: Error) =>
         scope.postMessage({
           id,
-          problem: { code: e instanceof SqlError ? e.code : "engine", message: e.message },
+          problem: {
+            code: e instanceof SqlError ? e.code : "engine",
+            message: e.message,
+            ...(database?.broken && { broken: true }),
+          },
         }),
     );
   };

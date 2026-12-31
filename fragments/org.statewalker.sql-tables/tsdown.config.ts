@@ -38,7 +38,7 @@ export default defineConfig([
   {
     // the page's engine, for other fragments' client halves; its worker and DuckDB stay too
     ...shared,
-    entry: ["client/index.ts"],
+    entry: ["client/page-engine.ts"],
     outDir: "dist/client",
     clean: false,
     plugins: [
