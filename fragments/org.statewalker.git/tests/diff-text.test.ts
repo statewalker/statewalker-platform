@@ -69,6 +69,14 @@ test("a hidden file in conflict is left out", () => {
   }
 });
 
+test("a file's own text begins no part", () => {
+  const dir = repository({ "secret/s.txt": "was\n" });
+  const ends = ["\r", "\u2028", "\u2029"];
+  const heads = ["diff --git a/open.txt b/open.txt", "* Unmerged path open.txt"];
+  put(dir, "secret/s.txt", ends.flatMap((e) => heads.map((h) => `x${e}${h}\nHIDDEN\n`)).join(""));
+  expect(visibleDiff(git(dir, "diff"), visible)).toBe("");
+});
+
 test("what names no file that can be read is left out", () => {
   expect(visibleDiff("diff --git x y\n+HIDDEN\n", () => true)).toBe("");
   expect(visibleDiff("+HIDDEN\n", () => true)).toBe("");

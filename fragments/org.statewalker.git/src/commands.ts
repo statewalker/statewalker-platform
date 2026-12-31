@@ -35,7 +35,6 @@ import {
   Restore,
   ShowHistory,
   Stage,
-  type StatusEntry,
   Switch,
   Unstage,
 } from "./api.js";
@@ -45,6 +44,7 @@ import { perform, withRepo } from "./repositories.js";
 import { CONFIRM } from "./texts.js";
 import { compareInCommit, compareWithHead } from "./versions.js";
 import { showHistory } from "./views.js";
+import type { Change } from "./work.js";
 
 /** The caller's user; none for the runtime's own work. */
 const whose = (scope: Ctx) =>
@@ -77,9 +77,9 @@ const which = ({ paths, staged }: { paths?: readonly string[]; staged?: boolean 
   return { paths: named, staged: !!staged && !named.length };
 };
 
-/** The entries of a status that a commit records: what is staged, and the changes at `paths` (all
+/** The changes that a commit records: what is staged, and the changes at `paths` (all
  * without them). Of a path that may be a pattern, every change is told. */
-const recorded = (entries: readonly StatusEntry[], { paths, staged }: ReturnType<typeof which>) => {
+const recorded = (entries: readonly Change[], { paths, staged }: ReturnType<typeof which>) => {
   const named = paths.map((p) => p.replace(/\/+$/, ""));
   if (!named.length) return staged ? entries.filter((e) => e.staged) : entries;
   if (named.some((p) => !p || /[*?[\\:]|(^|\/)\.{1,2}(\/|$)|\/\//.test(p))) return entries;
@@ -91,6 +91,8 @@ const recorded = (entries: readonly StatusEntry[], { paths, staged }: ReturnType
         (p) =>
           path === p ||
           path.startsWith(`${p}/`) ||
+          // (a file that became a folder: recording what is in it removes the file)
+          p.startsWith(`${path}/`) ||
           (path.endsWith("/") && `${p}/`.startsWith(path)),
       ),
   );
@@ -210,13 +212,22 @@ export const commands = () => [
       scope,
       project,
       "tree",
-      (repo) =>
-        repo.run("commit", {
+      async (repo) => {
+        // an agent's commit records what its question named, and git's side sees to it
+        const agent = scope.caller && scope.runtime.principal({ caller: scope.caller }).agent;
+        const only = agent
+          ? recorded((await repo.run("changes", {})).changes, which(args)).flatMap(
+              ({ path, from }) => [path, ...(from ? [from] : [])],
+            )
+          : undefined;
+        return repo.run("commit", {
           message: message.trim(),
           ...which(args),
+          ...(only ? { only } : {}),
           amend: !!amend,
           ...authorOf(scope, author, email),
-        }),
+        });
+      },
       { open: allowed(scope, args) },
     );
   }),
@@ -234,11 +245,16 @@ export const commands = () => [
           "read",
           async (repo) => {
             // each file of a new folder too: they are what is allowed
-            const status = await repo.run("status", { every: true });
-            const all = recorded(status.entries, which(asked));
-            const told = await Promise.all(all.map((e) => repo.tells(e.path)));
+            const { changes, merging } = await repo.run("changes", {});
+            const all = recorded(changes, which(asked));
+            const told = await Promise.all(
+              all.map(
+                async ({ path, from }) =>
+                  (await repo.tells(path)) && (!from || (await repo.tells(from))),
+              ),
+            );
             const entries = all.filter((_, i) => told[i]);
-            return { entries, merging: status.merging, unseen: all.length - entries.length };
+            return { entries, merging, unseen: all.length - entries.length };
           },
           OPEN,
         );
@@ -254,7 +270,10 @@ export const commands = () => [
             .split(/\r\n|[\r\n\u2028\u2029]/)
             .map((line) => `    ${line}`),
           "",
-          ...entries.map((e) => `${e.unstaged ?? e.staged ?? "?"} ${oneLine(e.path)}`),
+          ...entries.map(({ path, from, staged, unstaged }) => {
+            const letter = (which(asked).staged ? staged : unstaged) ?? staged ?? "?";
+            return `${letter} ${from ? `${oneLine(from)} -> ` : ""}${oneLine(path)}`;
+          }),
           ...(unseen ? [`and ${unseen} more, hidden from the agent`] : []),
           ...(entries.length || unseen ? [] : ["No file is changed."]),
         ].join("\n");

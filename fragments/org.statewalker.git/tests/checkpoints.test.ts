@@ -4,7 +4,7 @@
 // this test that runs the assistant's run hooks as the assistant does before a run's first tool
 // call (on CellB with a model: fragments/system.agents/tests/tools.test.ts).
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import {
   AgentGate,
@@ -287,6 +287,36 @@ describe("an agent run", () => {
     expect(all.error).toBeUndefined();
     expect(last()).toContain("docs/deep/b.md");
     expect(files(all.question)).toEqual(last());
+  });
+
+  test("a commit records no file its question did not name, through a link or a change of name", async () => {
+    const dir = project();
+    put(dir, ".gitignore", "build/\n");
+    put(dir, "b.txt", "one\ntwo\nthree\n");
+    git(dir, "add", ".gitignore", "b.txt");
+    git(dir, "commit", "-q", "-m", "second");
+    put(dir, "build/.env", "KEY=1\n");
+    symlinkSync("build", join(dir, "ln"));
+    symlinkSync(".git", join(dir, "at"));
+    const before = git(dir, "diff", "--cached", "--name-only");
+    const t = await start([onDisk(dir)], [agents, assistant, asking as never]);
+    const call = (more: object) =>
+      t.ok<Asked>(t.alice, AsAgent, {
+        args: { project: "p", message: "Linked", ...more },
+        answer: true,
+      });
+    for (const paths of [["ln/.env"], ["a.txt", "ln/.env"], ["l*/.env"], ["at/config"]]) {
+      const its = await call({ paths });
+      expect(its.question).not.toContain(".env");
+      expect(its.error, String(paths)).toBeTruthy();
+    }
+    expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("second");
+    // and nothing stays staged of what was refused
+    expect(git(dir, "diff", "--cached", "--name-only")).toBe(before);
+    git(dir, "mv", "b.txt", "c.txt");
+    const moved = await call({ staged: true });
+    expect(moved.error).toBeUndefined();
+    expect(moved.question).toContain("R b.txt -> c.txt");
   });
 
   test("an agent sees neither .git nor the checkpoints, and cannot reach them through tools", async () => {

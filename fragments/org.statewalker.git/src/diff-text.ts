@@ -70,6 +70,7 @@ function filesOf(part: string): string[] | undefined {
 /** Unified diff text without the files the caller may not see. */
 export const visibleDiff = (text: string, visible: (path: string) => boolean): string =>
   text
-    .split(/(?=^(?:diff --(?:git|cc|combined)|\* Unmerged path) )/m)
+    // (after a line feed alone: a file's own text may hold other ends of lines, then such words)
+    .split(/(?<![^\n])(?=(?:diff --(?:git|cc|combined)|\* Unmerged path) )/)
     .filter((part) => filesOf(part)?.every(visible))
     .join("");
