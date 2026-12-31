@@ -73,7 +73,12 @@
       "import": "./dist/statements.js",
       "default": "./dist/statements.js"
     },
-    "./client": "./client/index.ts",
+    "./client": {
+      "source": "./client/index.ts",
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
+    },
     "./duckdb.wasm": "./src/generated/duckdb.wasm",
     "./package.json": "./package.json"
   },
