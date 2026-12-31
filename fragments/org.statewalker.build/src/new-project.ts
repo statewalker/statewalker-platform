@@ -20,6 +20,7 @@ import {
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { Build, NewProject, ProjectTemplate, type ProjectTemplateSpec } from "./api.js";
+import { whose } from "./commands.js";
 import { NEW_PROJECT } from "./texts.js";
 
 /** The templates whose projects would work here, in their order, each owned by its fragment. */
@@ -150,7 +151,10 @@ export async function newProject(
   const its = await ctx.workspace.requireFor(Projects, undefined).of(project);
   await ctx.command(Build)({ project: its?.uri ?? project });
   // to the person who asked for it, not to an agent's
-  if (given.name === undefined)
+  if (given.name === undefined) {
+    // what they run next is of this project, also before their page tells what it shows in front
+    if (its && ctx.caller) ctx.get(Workbench).workOn(its.uri, whose(ctx));
     await ctx.command(OpenFile)({ path: childUri(project, template.open) });
+  }
   return { project, template: template.id };
 }
