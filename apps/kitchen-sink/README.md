@@ -66,6 +66,7 @@ pnpm build            # workerd/ and web/build/
 pnpm serve cellb      # its page on CellB on Node; `pnpm serve browser`: in the tab
 pnpm test             # its fragments, its samples, and an installation on a server
 pnpm cellb            # its scenario on a host: node, workerd, cellb, browser
+pnpm views            # opens every view and dialog of its menus, and looks at each
 pnpm screenshots      # its views into tests/screenshots/
 ```
 
@@ -80,6 +81,8 @@ want in its `application.ts` and `catalog.ts`, as this application does.
   out, with its languages; the list of samples names every sample file.
 - `tests/agent.test.ts`: [use cases](../../docs/use-cases.md) carried out by an agent from outside, over MCP
   alone, with no page open and no model: a person answers what its client is asked.
+- `tests/the-roof.test.ts`: the story "The roof" of those use cases, six in a row in one workspace, by the commands
+  behind the menus, Alice and Bob each as themselves: the offer as it was agreed is found, read by Bob and copied.
 - `node scripts/agent-cases.ts [case …]`: ten use cases given to the application's assistant in a person's
   words, with a real model behind `MODEL_ENDPOINT`. `agent-cases.json` tells which were done, the calls made
   and those that failed. It spends the model's budget, so no CI job runs it.
@@ -90,6 +93,12 @@ want in its `application.ts` and `catalog.ts`, as this application does.
   with two versions kept, a project tested, built and committed, a script run, a folder synchronized
   with another storage both ways, a search that finds the changes, and all of it there after a restart. In the
   browser, then its page: the samples, the chart, the app running beside it, and each document in its viewer.
+- `node scripts/run.ts views`: every view and dialog that its menus open, chosen in the menu on a desktop and on a
+  phone, and looked at by general rules: it opens and holds something, its controls have names and enough contrast, no internal id or
+  "Something went wrong" is on the screen, nothing scrolls sideways, Escape closes a dialog and the focus comes back.
+  What is wrong today is listed in `tests/views.known.json`. The run fails on anything new, and on a listed finding
+  that is mended until it leaves the list: `node scripts/run.ts views write` writes it anew. The report and the
+  pictures are in `data/views/`.
 - `node scripts/run.ts users cellb` and `workerd` (the CI jobs `three users (cellb)` and
   `three users (workerd)`): three users at work at the same time, each in an application of their own, with
   their own files mounted and every name the same. Nothing one of them receives holds another's
