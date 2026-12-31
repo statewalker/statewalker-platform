@@ -223,17 +223,17 @@ const agentRuns = (workspace: Workspace): AgentRunHook => {
       const marked = readMark(mark);
       const name = workspace.resource(uri).mount.name;
       const one = marked?.projects.find((p) => p.name === name);
-      if (!one || !workspace.registry.command(Compare.id)) return undefined;
+      if (!marked || !one || !workspace.registry.command(Compare.id)) return undefined;
       const t = await workspace.requireFor(L10n, scope.caller).translator(GIT);
-      const side = async (id: string, key: "run.before" | "run.after"): Promise<Side> => ({
+      const side = async (id: string, key: keyof typeof TEXTS): Promise<Side> => ({
         uri,
         source: GIT,
         version: `${VERSION}${id}`,
         label: t(key, TEXTS[key]),
       });
       return scope.runtime.run(Compare, {
-        before: await side(one.to, "run.before"),
-        after: await side(one.from, "run.after"),
+        before: await side(one.to, marked.undone ? "run.undoing" : "run.before"),
+        after: await side(one.from, marked.undone ? "run.undone" : "run.after"),
         ...(page ? { page } : {}),
       });
     },

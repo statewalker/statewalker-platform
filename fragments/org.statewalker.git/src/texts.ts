@@ -59,6 +59,8 @@ export const TEXTS = {
   "changes.head": "Last commit",
   "run.before": "Before this answer",
   "run.after": "After this answer",
+  "run.undoing": "Before the undo",
+  "run.undone": "After the undo",
   // a merge under way
   "merge.under-way": "Merging {branch}",
   "merge.left": "Resolve the conflicts, then commit.",

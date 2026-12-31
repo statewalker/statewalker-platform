@@ -184,7 +184,7 @@ test("only what the member may write is told and undone, and no agent undoes", a
 });
 
 test("a changed file opens as the run found it beside as the run left it", async () => {
-  const { h, alice, bob, p, ok, run, turn } = await agentAt();
+  const { h, alice, bob, p, ok, run, turn, undo } = await agentAt();
   const changes = await turn(() => {
     put(p, "a.txt", "agent\n");
     put(p, "new.txt", "agent\n");
@@ -198,10 +198,20 @@ test("a changed file opens as the run found it beside as the run left it", async
   });
   await tab.until(() => !!(tab.model(surfaceId) as Json)?.after);
   const { before, after } = tab.model(surfaceId) as Json;
+  expect([before.label, after.label]).toEqual(["Before this answer", "After this answer"]);
   const text = (side: object) => ok<SideText>(alice, ReadSide, { side });
   expect(await text(before)).toMatchObject({ text: "a.txt\n" });
   expect(await text(after)).toMatchObject({ text: "agent\n" });
   expect(await text({ ...before, uri: at("new.txt") })).toEqual({ kind: "absent" });
+  // an undo's sides are named as such
+  const { undone } = await undo(changes, { over: [at("a.txt")] });
+  const its = await ok<{ surfaceId: string }>(alice, ShowRunChange, {
+    by: ID,
+    mark: undone?.mark,
+    uri: at("a.txt"),
+  });
+  await tab.until(() => !!(tab.model(its.surfaceId) as Json)?.after);
+  expect((tab.model(its.surfaceId) as Json).after.label).toBe("After the undo");
   await h.api("runtime", RT, "setRules", [
     { path: "resource://p/a.txt", mode: "hidden", user: "bob" },
   ]);

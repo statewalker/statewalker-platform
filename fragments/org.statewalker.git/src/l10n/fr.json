@@ -14,6 +14,8 @@
   "changes.head": "Dernier commit",
   "run.before": "Avant cette réponse",
   "run.after": "Après cette réponse",
+  "run.undoing": "Avant l’annulation",
+  "run.undone": "Après l’annulation",
   "history.tab": "Historique",
   "history.empty": "Aucun commit pour l'instant.",
   "branches.tab": "Branches",

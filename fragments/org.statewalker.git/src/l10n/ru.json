@@ -14,6 +14,8 @@
   "changes.head": "Последний коммит",
   "run.before": "До этого ответа",
   "run.after": "После этого ответа",
+  "run.undoing": "До отмены",
+  "run.undone": "После отмены",
   "history.tab": "История",
   "history.empty": "Коммитов пока нет.",
   "branches.tab": "Ветки",
