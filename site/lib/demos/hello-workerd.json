@@ -176,6 +176,16 @@
               "title": "Help"
             },
             {
+              "id": "system.help/find",
+              "source": "system.help",
+              "title": "Help: Find a Page"
+            },
+            {
+              "id": "system.help/read",
+              "source": "system.help",
+              "title": "Help: Read a Page"
+            },
+            {
               "id": "system.help/show-view",
               "source": "system.help",
               "title": "Help on This View"
@@ -305,6 +315,125 @@
           "result": {
             "resultType": "complete",
             "tools": [
+              {
+                "name": "system_help__find",
+                "title": "Help: Find a Page",
+                "description": "Finds the help pages that answer how something is done in this application. With no words, all of them.",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "query": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "description": "What to find, in a few words"
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "pages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "The page, \"<fragment id>/<page>\""
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "Its first sentence"
+                          }
+                        },
+                        "required": ["id", "title", "summary"]
+                      },
+                      "description": "The best first"
+                    },
+                    "terms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "term": {
+                            "type": "string"
+                          },
+                          "definition": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["term", "definition"]
+                      },
+                      "description": "The words of this application that were named"
+                    }
+                  },
+                  "required": ["pages", "terms"]
+                }
+              },
+              {
+                "name": "system_help__read",
+                "title": "Help: Read a Page",
+                "description": "Reads one page of this application's help, as Markdown. Errors: no-topic (No help page \"{topic}\").",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "topic": {
+                      "type": "string",
+                      "description": "The page's id, as it was found"
+                    }
+                  },
+                  "required": ["topic"],
+                  "additionalProperties": false
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "Markdown; a link `help:<id>` is another page"
+                    },
+                    "commands": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The ids of the commands it explains"
+                    },
+                    "related": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "The page, \"<fragment id>/<page>\""
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "Its first sentence"
+                          }
+                        },
+                        "required": ["id", "title", "summary"]
+                      }
+                    }
+                  },
+                  "required": ["id", "title", "text", "commands", "related"]
+                }
+              },
               {
                 "name": "system_jobs__list",
                 "title": "Jobs",

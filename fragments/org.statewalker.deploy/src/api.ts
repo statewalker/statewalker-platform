@@ -3,6 +3,7 @@
 // its own (`resource://deployed/<name>`) with data, variables, a grant and schedules of its own.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 
 export const ID = "org.statewalker.deploy";
 const { adapter, change, command, key } = declare(ID);
@@ -51,12 +52,15 @@ const noDeployment = s.object(
 );
 const surface = s.object({ surfaceId: s.string({ description: "The view's id" }) });
 
-/** Builds the project, then puts what it built in use as a new release. */
+/** Builds the project, then puts what it built in use as a new release. An agent's call asks the
+ * person first (`ASK_FIRST`), as does one that goes back. */
 export const Deploy = command("deploy", {
   title: "Deploy Project",
   description:
     "Runs a project's pages and scripts apart from it, as a new release. Changing the project afterwards changes nothing there.",
   categories: ["Deploy"],
+  tags: ["deploy.release", ASK_FIRST],
+  expose: ["agent", "mcp"],
   input: {
     project: s.optional(
       s.string({ description: "Its name or folder's URI; by default the one you work in" }),
@@ -115,6 +119,8 @@ export const UseRelease = command("use-release", {
   title: "Put a Release in Use",
   description: "Puts another release of a deployment in use; its data stays as it is.",
   categories: ["Deploy"],
+  tags: ["deploy.release", ASK_FIRST],
+  expose: ["agent", "mcp"],
   input: { deployment, release: s.string({ minLength: 1, description: "The release's number" }) },
   output: DeploymentSchema,
   errors: {
