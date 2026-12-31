@@ -252,6 +252,22 @@ export const HOST_RUNS = [
     package: "@statewalker/notes.app",
     script: "scripts/run.ts sessions",
   },
+  // three users of the kitchen sink at once, each in an application of their own, all of it named
+  // the same: nothing of one reaches another, and each fragment has a Durable Object per user
+  {
+    app: "three users",
+    host: "cellb",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts users",
+  },
+  {
+    app: "three users",
+    host: "workerd",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts users",
+  },
   // scanned PDF pages and pictures found by their text, on the hosts that load Workers
   {
     app: "scans",

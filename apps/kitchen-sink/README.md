@@ -99,6 +99,10 @@ want in its `application.ts` and `catalog.ts`, as this application does.
   What is wrong today is listed in `tests/views.known.json`. The run fails on anything new, and on a listed finding
   that is mended until it leaves the list: `node scripts/run.ts views write` writes it anew. The report and the
   pictures are in `data/views/`.
+- `node scripts/run.ts users cellb` and `workerd` (the CI jobs `three users (cellb)` and
+  `three users (workerd)`): three users at work at the same time, each in an application of their own, with
+  their own files mounted and every name the same. Nothing one of them receives holds another's
+  data, and on the server's disk each fragment has a Durable Object per user.
 
 ## Layer
 
