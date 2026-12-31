@@ -1,5 +1,5 @@
 {
-  "editor.saved": "{uri} enregistré",
+  "editor.saved": "{name} enregistré",
   "error.no-libs": "Les bibliothèques de TypeScript ne sont pas installées sur cet hôte : il n'y a pas de service de langage",
   "error.no-method": "« {method} » n’a pas de réponse ici",
   "editor.conflict": "Ce fichier a été modifié ailleurs pendant que vous tapiez. Garder votre version ou prendre l’autre ?",

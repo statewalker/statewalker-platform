@@ -267,7 +267,9 @@ const extOf = (uri: string) => {
 };
 
 const describe = async (ctx: Ctx, uris: string[]) =>
-  uris.length === 1 ? (uris[0] ?? "") : ctx.t("items", "{count} items", { count: uris.length });
+  uris.length === 1
+    ? nameOf(uris[0] ?? "")
+    : ctx.t("items", "{count} items", { count: uris.length });
 
 /** The mount point `value` as stored; refused when it is not one. */
 function mountPoint<K extends typeof Mount | typeof EditMount>(token: K, value: string) {

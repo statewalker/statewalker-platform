@@ -1,6 +1,6 @@
 {
   "editor.body": "Texte",
-  "editor.saved": "{uri} enregistré",
+  "editor.saved": "{name} enregistré",
   "settingsGroups.files.title": "Fichiers",
   "settingsGroups.files.editors.title": "Éditeurs",
   "settingsGroups.files.editors.description": "Quel éditeur ouvre un fichier",

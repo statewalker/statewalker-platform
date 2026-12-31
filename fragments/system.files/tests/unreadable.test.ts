@@ -54,7 +54,7 @@ test("copied or moved to another storage, it is refused, and makes no empty fold
   chmodSync(closed, 0);
   for (const token of [CopyTo, MoveTo])
     await expect(run(token, { from: [CLOSED], to: "resource://notes/to" })).rejects.toThrow(
-      `Cannot copy ${CLOSED} to resource://notes/to/closed`,
+      "Cannot copy /disk/closed to /notes/to/closed",
     );
   expect((await run(ListFiles, { uri: "resource://notes/to" })).entries).toEqual([]);
   chmodSync(closed, 0o755);

@@ -6,6 +6,7 @@
 import {
   Access,
   declare,
+  nameOf,
   provide,
   type Rendition,
   Settings,
@@ -192,7 +193,9 @@ export const views = () => [
         ctx.get(Access).assert(object.params.uri, "write", ctx);
         const resource = ctx.workspace.resource(object.params.uri);
         await resource.require(FileContent).write(object.fields.text);
-        object.data.status = await ctx.t("editor.saved", "Saved {uri}", { uri: resource.uri });
+        object.data.status = await ctx.t("editor.saved", "Saved {name}", {
+          name: nameOf(resource.uri),
+        });
       },
     },
   }),

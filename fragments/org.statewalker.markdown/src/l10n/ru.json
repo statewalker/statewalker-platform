@@ -7,7 +7,7 @@
   "settings.theme.choices.plain": "Простая",
   "settings.theme.choices.notes-light": "Заметки (светлая)",
   "editor.body": "Markdown",
-  "editor.saved": "{uri} сохранён",
+  "editor.saved": "{name} сохранён",
   "editor.edit": "Правка",
   "editor.split": "Разделить",
   "editor.preview": "Просмотр",

@@ -1,6 +1,6 @@
 {
   "editor.body": "Текст",
-  "editor.saved": "{uri} сохранён",
+  "editor.saved": "{name} сохранён",
   "settingsGroups.files.title": "Файлы",
   "settingsGroups.files.editors.title": "Редакторы",
   "settingsGroups.files.editors.description": "Какой редактор открывает файл",

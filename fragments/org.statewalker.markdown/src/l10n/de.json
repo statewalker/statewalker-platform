@@ -7,7 +7,7 @@
   "settings.theme.choices.plain": "Schlicht",
   "settings.theme.choices.notes-light": "Notizen (hell)",
   "editor.body": "Markdown",
-  "editor.saved": "{uri} gespeichert",
+  "editor.saved": "{name} gespeichert",
   "editor.edit": "Bearbeiten",
   "editor.split": "Geteilt",
   "editor.preview": "Vorschau",

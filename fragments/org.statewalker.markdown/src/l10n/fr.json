@@ -7,7 +7,7 @@
   "settings.theme.choices.plain": "Sobre",
   "settings.theme.choices.notes-light": "Notes (clair)",
   "editor.body": "Markdown",
-  "editor.saved": "{uri} enregistré",
+  "editor.saved": "{name} enregistré",
   "editor.edit": "Modifier",
   "editor.split": "Partagé",
   "editor.preview": "Aperçu",

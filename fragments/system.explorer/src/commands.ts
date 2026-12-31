@@ -4,7 +4,15 @@
 // (state.ts, `FileSelection`) and puts them in its menus (menus.ts). Their order here keeps the
 // order of the menus' items (contribution order, within each group).
 
-import { type CommandToken, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
+import {
+  type CommandToken,
+  type Ctx,
+  command,
+  fail,
+  nameOf,
+  shownPath,
+  Views,
+} from "@statewalker/core.sdk";
 import { CopyTo, MoveTo } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -48,7 +56,9 @@ function found<A, R>(
 }
 
 const describe = async (ctx: Ctx, uris: string[]) =>
-  uris.length === 1 ? (uris[0] ?? "") : ctx.t("items", "{count} items", { count: uris.length });
+  uris.length === 1
+    ? nameOf(uris[0] ?? "")
+    : ctx.t("items", "{count} items", { count: uris.length });
 
 /** The files as the caller works with them. */
 export const deskOf = (ctx: Pick<Ctx, "workspace" | "caller">) =>
@@ -112,7 +122,7 @@ export const commands = () => [
         .get(Workbench)
         .ask({
           title,
-          message: await ctx.t("drop.message", "Into {folder}", { folder: target }),
+          message: await ctx.t("drop.message", "Into {folder}", { folder: shownPath(target) }),
           choices: [
             { id: "copy", label: await ctx.t("drop.copy", "Copy"), variant: "primary" },
             { id: "move", label: await ctx.t("drop.move", "Move") },

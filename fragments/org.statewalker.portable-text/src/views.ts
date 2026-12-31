@@ -4,7 +4,7 @@
 // draft field every connection shares, a pause in typing (or Save, in the File menu) writes it, a
 // write from anywhere reloads it.
 
-import { Access, declare, provide, type View, viewType } from "@statewalker/core.sdk";
+import { Access, declare, nameOf, provide, type View, viewType } from "@statewalker/core.sdk";
 import {
   bind,
   column,
@@ -89,7 +89,9 @@ export const views = () => [
           .resource(object.params.uri)
           .require(FileContent)
           .write(object.fields.text);
-        object.data.status = await ctx.t("editor.saved", "Saved {uri}", { uri: object.params.uri });
+        object.data.status = await ctx.t("editor.saved", "Saved {name}", {
+          name: nameOf(object.params.uri),
+        });
       },
     },
   }),
