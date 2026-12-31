@@ -493,9 +493,20 @@ const notebooksShot = async (page: Page) => {
   await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
   // a page with a form, and a cell that reads what its script keeps
   const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  // the build that just ended loads the page again, over a form that is being filled
+  const kept = () =>
+    site
+      .locator("html")
+      .evaluate(() => fetch("/api/guests").then((r) => r.text()))
+      .catch(() => "");
+  for (let left = 10; left > 0 && !(await kept()).includes("Alice"); left--)
+    try {
+      await toGuests(site);
+      await site.getByPlaceholder("Your name").fill("Alice", { timeout: 5000 });
+      await site.getByRole("button", { name: "Sign" }).click({ timeout: 5000 });
+      await page.waitForTimeout(1000);
+    } catch {}
   await toGuests(site);
-  await site.getByPlaceholder("Your name").fill("Alice");
-  await site.getByRole("button", { name: "Sign" }).click();
   await site.getByText("1 signed: Alice.").waitFor({ timeout: 60_000 });
   await site.getByText("It is 12 °C in Paris.").waitFor({ timeout: 60_000 });
   await page.waitForTimeout(2000);
