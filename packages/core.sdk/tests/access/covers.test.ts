@@ -55,24 +55,3 @@ test("hidesWithin: a file hidden from someone who sees its folder, whatever else
   const all: PathRule[] = [{ path: "resource://w", mode: "hidden", user: "bob" }];
   expect(hidesWithin([], all, "resource://w/web/a.ts", folder)).toBe(false);
 });
-
-test("hidesWithin: a folder elsewhere that another rule hides from the same people", () => {
-  const [from, to] = ["resource://w/web", "resource://deployed/web"];
-  const hides = (...rules: PathRule[]) => hidesWithin(rules, [], `${from}/a.ts`, to);
-  const bob: PathRule = { path: from, mode: "hidden", user: "bob" };
-  const there: PathRule = { path: to, mode: "hidden" };
-  expect(hides(bob)).toBe(true);
-  expect(hides(bob, { ...there, user: "bob" })).toBe(false);
-  expect(hides(bob, there)).toBe(false);
-  // from somebody else, from fewer of them, or lifted by a closer rule
-  expect(hides(bob, { ...there, user: "carol" })).toBe(true);
-  expect(hides(bob, { ...there, user: "bob", agent: true })).toBe(true);
-  expect(hides({ ...bob, user: undefined }, { ...there, user: "bob" })).toBe(true);
-  expect(
-    hides(
-      bob,
-      { path: "resource://deployed", mode: "hidden", user: "bob" },
-      { path: to, mode: "read", user: "bob" },
-    ),
-  ).toBe(true);
-});

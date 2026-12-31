@@ -22,6 +22,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `remove-schedule` | Scripts: Remove a Schedule | write | agent, mcp | `not-found`, `no-schedule`, `bad-manifest` |
 | `set-page` | Scripts: Set the Page | write | agent, mcp | `not-found`, `no-script`, `bad-manifest` |
 | `show` | Scripts | read |  |  |
+| `new-project` | New Scripts Project… | write | agent, mcp | `not-a-name`, `exists`, `no-storage` |
 | `guide` | Scripts: How to Write One | read | agent, mcp |  |
 | `list-variables` | Scripts: List Variables | read | agent, mcp | `not-found` |
 | `set-variable` | Scripts: Set a Variable | write |  | `not-found`, `still-locked`, `too-many` |
@@ -50,6 +51,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 - `run`: Run Script (`run-file`, key `Ctrl+Alt+R`)
 - View: Scripts (`show`); Scripts' Variables and Grant (`show-access`); Scripts' Data (`show-data`)
+- File: New Scripts Project… (`new-project`)
 
 **Adapters and resource views**
 
@@ -61,10 +63,6 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `system.files/moves` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `system.files/nature` | workspace | any |  |
-| `system.files/nature` | workspace | any |  |
-| `org.statewalker.build/project-template` | workspace | any |  |
-| `org.statewalker.build/project-template` | workspace | any |  |
-| `org.statewalker.scripts/releases` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
@@ -80,16 +78,16 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**
 
-`system.l10n/api` (adapter), `system.files/nature` (adapter), `system.files/project` (adapter), `system.files/manifests` (adapter), `runtime/projects` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
+`org.statewalker.build/build` (command), `system.l10n/api` (adapter), `system.files/nature` (adapter), `system.files/project` (adapter), `system.files/manifests` (adapter), `runtime/projects` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
-- **Two templates** for "New Project…" (File, New; of `org.statewalker.build`). "Scripts" is a page that keeps notes, a script with a schedule (paused) that tells the new ones, and the table they share. "Small API" answers requests with JSON, one route per line, and keeps its rows in a table.
+- **"New Scripts Project…"** in the File menu, or `new-project`, makes a project that runs: a page that keeps notes, a script with a schedule (paused) that tells the new ones, and the table they share.
 - **A script** is a `.ts`, `.tsx`, `.js`, `.jsx`, `.mts` or `.mjs` file of the project with a default export, tests, configurations and `.d.ts` files left out. It is `export default async (input) => answer`. The input and the answer are JSON; a `Response` is answered as its status, headers and text. Scripts import the project's other files and packages of the npm registry.
 - **The nature "Scripts"** turns a project into one of scripts: `"natures": ["org.statewalker.scripts"]` in its `.project/manifest.json`, or the kind "Scripts" in its settings. Its files are then built by `org.statewalker.build`; an error of the build is a problem at its line, and the last version that built stays in use.
 - **Packages** come in the version that `package.json` asks for. The first version found for a range is kept for the project, so a script does not change by itself. A package that `package.json` does not name stays at the version of its first build.
@@ -234,10 +232,6 @@ export default async (city: string, { sources }: ScriptContext) => {
 - Only an administrator connects or removes one, with the view "Variables and grant" or `set-source`, and never an agent. Members and agents see names, kinds and whether each is connected. What a run sends or writes through one is in its log and counts among its 1000 acts.
 - A locked vault holds a run as a secret does, for the sources that its files name. Whoever may change the scripts uses the sources.
 
-**Scripts that came built.** The adapter `Releases` takes the version in use of a project and puts it in use in another one, of the nature `org.statewalker.scripts/built`, which no build makes: [`org.statewalker.deploy`](../org.statewalker.deploy) deploys projects with it. Such a project runs its scripts where the application has no builders. `Releases.standalone`
-gives a project's scripts as the modules, configuration and data of a Worker that runs them with no
-platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`).
-
 **Agents.** The assistant's agents, and outside agents over MCP, have the commands people have: they list, run and stop scripts, read runs and their logs, query and change the data, set schedules, the page and the version in use.
 
 - `guide` tells how a script is written, built, run and corrected. The assistant names it in every session.
@@ -319,5 +313,5 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

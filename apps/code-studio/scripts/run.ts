@@ -271,9 +271,7 @@ async function pageAndScript(page: Page) {
     } catch (e) {
       if (Date.now() > signed) throw e;
     }
-  // once, or once more for a try whose answer the page did not see
-  const all = await rows();
-  if (!/^\[(,?\{"name":"Alice"\})+\]$/.test(all)) throw new Error(`the script said ${all}`);
+  if ((await rows()) !== '[{"name":"Alice"}]') throw new Error(`the script said ${await rows()}`);
   console.log(
     "   a form of its page posts to the project's script, and a cell's fetch gets the row",
   );
@@ -336,10 +334,6 @@ async function onThePage(page: Page, preview: string) {
   await editAndRun(page);
   await runTests(page);
   await notebooks(page);
-  await dashboard(page);
-  console.log(
-    "   a dashboard from its template, deployed, then changed: the deployment is as it was",
-  );
 }
 
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
@@ -453,28 +447,7 @@ const html = (body: string) =>
   await site.getByRole("heading", { name: "Guest book" }).waitFor();
   await page.waitForTimeout(1000);
 };
-// ---- the shot of a site of notebooks with a form, a script and a data file
-const notebooksShot = async (page: Page) => {
-  const run = commandOn(page);
-  const files = { ...NOTEBOOKS, ...GUESTS };
-  files[".project/manifest.json"] = withGuests(files[".project/manifest.json"] ?? "{}");
-  for (const [path, text] of Object.entries(files))
-    await run("system.files/write", { uri: `${LAB}/${path}`, text });
-  await run("org.statewalker.build/build", { project: "lab" });
-  await run("org.statewalker.preview/show", { project: "lab" });
-  await run("system.files/open", { uri: `${LAB}/index.md` });
-  const frame = page.locator('[data-embed="note.page"]').frameLocator("iframe");
-  await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
-  // a page with a form, and a cell that reads what its script keeps
-  const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
-  await toGuests(site);
-  await site.getByPlaceholder("Your name").fill("Alice");
-  await site.getByRole("button", { name: "Sign" }).click();
-  await site.getByText("1 signed: Alice.").waitFor({ timeout: 60_000 });
-  await site.getByText("It is 12 °C in Paris.").waitFor({ timeout: 60_000 });
-  await page.waitForTimeout(2000);
-};
-
+/** What a project's scripts keep: opened from their view, a table read by a click, a blob taken. */
 // ---- the shot of the scripts' variables and grant: a secret set on the page, in a vault made there
 const scriptsAccess = async (page: Page) => {
   const run = (id: string, args: object): Promise<Json> =>
@@ -532,7 +505,6 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
     throw new Error(`Its log is ${JSON.stringify(told)}`);
 };
 
-/** What a project's scripts keep: opened from their view, a table read by a click, a blob taken. */
 const scriptsData = async (page: Page) => {
   const run = (id: string, args: object): Promise<Json> =>
     page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
@@ -614,66 +586,6 @@ const onPhone = (last: "Scripts" | "Data" | "Variables and grant") => async (pag
 };
 const PHONE = { width: 390, height: 800 };
 
-/** On a phone: a dashboard from its template, deployed, and opened from the view of the
- * deployments. */
-const deployedOnPhone = async (page: Page) => {
-  const run = commandOn(page);
-  const made = run("org.statewalker.build/new-project", {});
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Name").fill("sales");
-  await dialog.getByRole("button", { name: "Create" }).click();
-  await made;
-  await run("org.statewalker.deploy/deploy", { project: "sales" });
-  await page.getByText("Release 1 ·").waitFor();
-  await page.getByRole("button", { name: "Open", exact: true }).click();
-  const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
-  await site.locator("svg[class^=plot]").first().waitFor({ timeout: 60_000 });
-  const widths = await site
-    .locator("html")
-    .evaluate((html) => [html.scrollWidth, html.clientWidth] as const);
-  if (widths[0] > widths[1]) throw new Error(`The dashboard is ${widths[0]} px of ${widths[1]}`);
-  await page.waitForTimeout(500);
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  if (wide > 0) throw new Error(`The page is ${wide} px wider than the phone`);
-};
-
-const askNewProject = async (page: Page) => {
-  for (const name of ["File", "New", "New Project…"])
-    await page.getByRole("menuitem", { name, exact: true }).click();
-};
-
-/** The spec's scenario by clicks (statewalker/statewalker-root#1158): a dashboard from its template,
- * its page seen, deployed, then changed: the deployment is as it was. */
-async function dashboard(page: Page) {
-  const run = commandOn(page);
-  await askNewProject(page);
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Name").fill("sales");
-  await dialog.getByLabel("Start from").click();
-  await page.getByRole("option", { name: /^Dashboard/ }).click();
-  await dialog.getByRole("button", { name: "Create" }).click();
-  await page
-    .locator(".dv-tab")
-    .filter({ hasText: /sales\/index\.md/ })
-    .last()
-    .waitFor({ timeout: 90_000 });
-  await run("org.statewalker.deploy/deploy", { project: "sales" });
-  const uri = "resource://notes/sales";
-  const { text } = await run("system.files/read", { uri: `${uri}/index.md` });
-  await run("system.files/write", {
-    uri: `${uri}/index.md`,
-    text: text.replace("# Sales", "# Sales, in work"),
-  });
-  const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
-  const shows = (name: string) =>
-    site.getByRole("heading", { name, exact: true }).waitFor({ timeout: 60_000 });
-  await run("org.statewalker.preview/show", { project: "sales" });
-  await shows("Sales, in work");
-  await run("org.statewalker.deploy/open", { deployment: "sales" });
-  await shows("Sales");
-  return site;
-}
-
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if (command === "serve") await serve(app, kind, Number(port));
 else if (command === "browser" || command === "node") {
@@ -712,38 +624,27 @@ else if (command === "browser" || command === "node") {
     },
     // a site of notebooks: its text in the Markdown editor, its page with the cells run (they load
     // notebook-kit's runtime from its CDN)
-    { name: "7-notebooks", act: notebooksShot },
-    // the same site deployed twice: the release in use, and the one to go back to
     {
-      name: "13-deployments",
+      name: "7-notebooks",
       act: async (page) => {
-        await notebooksShot(page);
         const run = commandOn(page);
-        await run("org.statewalker.deploy/deploy", { project: "lab" });
-        await run("system.files/write", {
-          uri: `${LAB}/index.md`,
-          text: (NOTEBOOKS["index.md"] ?? "").replace(/^# .*/m, "# Temperatures, released"),
-        });
-        await run("org.statewalker.deploy/deploy", { project: "lab" });
-        await run("system.files/write", {
-          uri: `${LAB}/index.md`,
-          text: (NOTEBOOKS["index.md"] ?? "").replace(/^# .*/m, "# Temperatures, in work"),
-        });
-        await run("org.statewalker.deploy/open", { deployment: "lab" });
-        await page
-          .locator('[data-panel^="preview-"]')
-          .frameLocator("iframe:visible")
-          .getByRole("heading", { name: "Temperatures, released" })
-          .waitFor({ timeout: 60_000 });
-        // the project itself goes on, beside its editor
-        await page
-          .locator('[data-embed="note.page"]')
-          .frameLocator("iframe")
-          .getByRole("heading", { name: "Temperatures, in work" })
-          .waitFor({ timeout: 60_000 });
-        await run("org.statewalker.deploy/show", {});
-        await page.getByText("Release 1 ·").waitFor();
-        await page.waitForTimeout(1000);
+        const files = { ...NOTEBOOKS, ...GUESTS };
+        files[".project/manifest.json"] = withGuests(files[".project/manifest.json"] ?? "{}");
+        for (const [path, text] of Object.entries(files))
+          await run("system.files/write", { uri: `${LAB}/${path}`, text });
+        await run("org.statewalker.build/build", { project: "lab" });
+        await run("org.statewalker.preview/show", { project: "lab" });
+        await run("system.files/open", { uri: `${LAB}/index.md` });
+        const frame = page.locator('[data-embed="note.page"]').frameLocator("iframe");
+        await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
+        // a page with a form, and a cell that reads what its script keeps
+        const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+        await toGuests(site);
+        await site.getByPlaceholder("Your name").fill("Alice");
+        await site.getByRole("button", { name: "Sign" }).click();
+        await site.getByText("1 signed: Alice.").waitFor({ timeout: 60_000 });
+        await site.getByText("It is 12 °C in Paris.").waitFor({ timeout: 60_000 });
+        await page.waitForTimeout(2000);
       },
     },
     // the project's folder kept the same in another storage: the icon on both, and its box
@@ -792,26 +693,6 @@ else if (command === "browser" || command === "node") {
     { name: "10-scripts-phone", viewport: PHONE, act: onPhone("Scripts") },
     { name: "11-data-phone", viewport: PHONE, act: onPhone("Data") },
     { name: "12-access-phone", viewport: PHONE, act: onPhone("Variables and grant") },
-    // a new project: the templates it can start from
-    {
-      name: "14-new-project",
-      act: async (page) => {
-        await askNewProject(page);
-        await page.getByRole("dialog").getByLabel("Name").waitFor();
-        await page.waitForTimeout(500);
-      },
-    },
-    // the dashboard of the template as it is, deployed
-    {
-      name: "15-dashboard",
-      act: async (page) => {
-        const site = await dashboard(page);
-        await site.getByText("orders brought").waitFor();
-        await site.locator("figure svg, svg[class^=plot]").first().waitFor({ timeout: 60_000 });
-        await page.waitForTimeout(1500);
-      },
-    },
-    { name: "16-deployed-phone", viewport: PHONE, act: deployedOnPhone },
   ];
   await pageScreenshots(
     app,

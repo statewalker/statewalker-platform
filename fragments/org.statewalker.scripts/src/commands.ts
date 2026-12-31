@@ -23,7 +23,6 @@ import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { showAccess } from "./access-view.js";
 import {
-  BUILT_NATURE,
   ChangeData,
   type Connection,
   CopyData,
@@ -37,6 +36,7 @@ import {
   ListVariables,
   ListVersions,
   MAX_SOURCES,
+  NewProject,
   QueryData,
   ReadBlob,
   ReadGrant,
@@ -70,6 +70,7 @@ import { followSchedules, limits } from "./following.js";
 import { folderOf, type ScriptGrant } from "./grant.js";
 import { GUIDE } from "./guide.js";
 import { madeBy } from "./loaders.js";
+import { newProject } from "./new-project.js";
 import { pageOf, withPage } from "./page.js";
 import { offeredCommands, secretKey } from "./platform.js";
 import { nextRun, withSchedule } from "./schedules.js";
@@ -82,15 +83,11 @@ export const whose = (ctx: Ctx) =>
 
 const as = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
 
-/** Whether a project has scripts, its own or those of a release. */
-export const hasScripts = ({ natures }: Pick<ProjectData, "natures">) =>
-  natures.includes(ID) || natures.includes(BUILT_NATURE);
-
 /** The projects the caller sees that have scripts. */
 export async function scriptProjects(ctx: Ctx): Promise<ProjectData[]> {
   if (!ctx.workspace.registry.has(Projects.id)) return [];
   const all = await ctx.get(Projects).list(as(ctx));
-  return all.filter(hasScripts);
+  return all.filter((p) => p.natures.includes(ID));
 }
 
 /** The project a command is about: the one it names, else the one the caller works in, else the
@@ -405,6 +402,9 @@ export const commands = (): Contribution[] => [
     },
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
   ),
+  command(NewProject, newProject, {
+    menu: [{ menu: "file", group: "new", order: 5, icon: "square-terminal" }],
+  }),
   command(ReadGuide, async () => ({ guide: GUIDE })),
   command(ListVariables, async (ctx, { project }) => {
     const { scripts } = await scriptsOf(ctx, ListVariables, project);
@@ -458,14 +458,6 @@ export const commands = (): Contribution[] => [
     if (!had && Object.keys(all).length >= MAX_SOURCES) return fail(SetSource, "many-sources", {});
     const kept = !!had && had.kind === given.kind && "key" in had && had.key;
     const hasKey = given.key === undefined ? kept : given.key !== "";
-    const named = sourcesOf(
-      (await ctx.workspace.requireFor(Projects, undefined).of(project.uri))?.manifest,
-    );
-    // a release's manifest is as it was deployed
-    if (project.natures.includes(BUILT_NATURE) && named[name] !== given.kind)
-      return fail(SetSource, "bad-source", {
-        reason: "A deployed project has the data sources that its manifest names",
-      });
     let to: Connection;
     try {
       to = connectionOf(ctx.workspace, given, hasKey);
@@ -490,9 +482,7 @@ export const commands = (): Contribution[] => [
     else if (had && "key" in had && had.key && !hasKey)
       await ctx.get(Vault).remove(vaultKey, as(ctx));
     if (!(await scripts.setSource(name, to))) return fail(SetSource, "many-sources", {});
-    const refused =
-      named[name] !== to.kind &&
-      (await changeManifest(ctx, project.uri, (m) => withSource(m, name, to.kind)));
+    const refused = await changeManifest(ctx, project.uri, (m) => withSource(m, name, to.kind));
     if (refused === "not-a-project") return fail(SetSource, "not-found", { project: project.name });
     if (refused) return fail(SetSource, refused, {});
     return { name, kind: to.kind, connected: true, to };
@@ -508,9 +498,7 @@ export const commands = (): Contribution[] => [
       await ctx.get(Vault).remove(await secretKey(ctx, project.uri, name), as(ctx));
     await scripts.setSource(name, undefined);
     const refused =
-      named &&
-      !project.natures.includes(BUILT_NATURE) &&
-      (await changeManifest(ctx, project.uri, (m) => withSource(m, name, undefined)));
+      named && (await changeManifest(ctx, project.uri, (m) => withSource(m, name, undefined)));
     if (refused === "not-a-project")
       return fail(RemoveSource, "not-found", { project: project.name });
     if (refused) return fail(RemoveSource, refused, {});

@@ -5,9 +5,15 @@
 // so the key never reaches the script.
 
 import type { ProjectManifest } from "@statewalker/core.sdk";
-import type { Connection, NamedSource, SourceKind } from "./api.js";
+import {
+  type Connection,
+  MAX_BODY,
+  type NamedSource,
+  SOURCE_KINDS,
+  SOURCE_NAME,
+  type SourceKind,
+} from "./api.js";
 import type { ScriptRequest, ScriptResponse } from "./harness.js";
-import { MAX_BODY, SOURCE_KINDS, SOURCE_NAME } from "./limits.js";
 
 /** What a script asks of a source. */
 export type SourceAsk =

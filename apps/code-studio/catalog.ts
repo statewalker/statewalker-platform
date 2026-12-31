@@ -44,10 +44,6 @@ import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "
 import { server as chatServer } from "@statewalker/fragment.chat/server";
 import compare from "@statewalker/fragment.compare";
 import compareTexts from "@statewalker/fragment.compare/l10n";
-import deployRuntime from "@statewalker/fragment.deploy";
-import deployTexts from "@statewalker/fragment.deploy/l10n";
-import deployPackage from "@statewalker/fragment.deploy/package.json" with { type: "json" };
-import { server as deployServer } from "@statewalker/fragment.deploy/server";
 import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
@@ -129,7 +125,6 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
-const deploy = withServer(deployRuntime, deployServer, { version: deployPackage.version });
 const scripts = withServer(scriptsRuntime, scriptsServer, { version: scriptsPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 // the assistant's and the chat's halves are built apart: each runtime half, its server part, its
@@ -199,7 +194,6 @@ export const catalog = newCatalog(
     buildTests,
     preview,
     scripts,
-    deploy,
     agents,
     assistant,
     mcpServers,
@@ -228,7 +222,6 @@ export const catalog = newCatalog(
     buildTestsTexts,
     previewTexts,
     scriptsTexts,
-    deployTexts,
     chatTexts,
     mcpServersTexts,
     fileSyncTexts,
