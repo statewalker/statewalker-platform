@@ -1,6 +1,7 @@
 {
   "builds.build": "Bauen",
   "builds.clean": "Bereinigen",
+  "builds.fix": "Mit dem Assistenten beheben",
   "builds.rebuild": "Alles neu bauen",
   "builds.title": "Builds",
   "chain.title": "Dateien von {project} lesen",

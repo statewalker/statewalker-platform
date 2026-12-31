@@ -11,9 +11,9 @@ there, until someone deploys it again.
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `deploy` | Deploy Project | write |  | `not-found`, `not-built`, `nothing`, `uncommitted`, `hidden`, `too-large`, `taken` |
+| `deploy` | Deploy Project | write | agent, mcp | `not-found`, `not-built`, `nothing`, `uncommitted`, `hidden`, `too-large`, `taken` |
 | `list` | List Deployments | read | agent, mcp |  |
-| `use-release` | Put a Release in Use | write |  | `no-deployment`, `no-release` |
+| `use-release` | Put a Release in Use | write | agent, mcp | `no-deployment`, `no-release` |
 | `remove` | Remove a Deployment | admin |  | `no-deployment` |
 | `export` | Export a Deployment | admin |  | `no-deployment`, `bad-folder`, `not-empty` |
 | `open` | Open a Deployment | read |  | `no-deployment`, `no-preview` |
@@ -80,7 +80,10 @@ commands and the sources that are its folders, which refuse. The Worker has no s
 does not tell why a script failed: its log does. An administrator exports.
 
 Whoever may write in the project deploys it, and whoever may write in the deployment changes its release;
-only an administrator removes one, and an agent does none of it. Agents may list the deployments.
+only an administrator removes or exports one. An agent lists the deployments, deploys and changes the
+release; the assistant asks its user before each of the last two, even where the user lets it write
+unasked. A program that calls the commands with a token of its own is not asked about: it does what its
+token allows.
 
 **Where it runs.** An application needs this fragment, `org.statewalker.scripts` for the scripts and
 `org.statewalker.preview` for the pages: neither builders, editors nor git. A release comes there with a
@@ -126,6 +129,6 @@ await app.run(UseRelease, { deployment: "tools", release: "1" }); // back
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.scripts`](../org.statewalker.scripts), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.scripts`](../org.statewalker.scripts), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

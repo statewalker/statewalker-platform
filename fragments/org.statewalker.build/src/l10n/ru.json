@@ -1,6 +1,7 @@
 {
   "builds.build": "Собрать",
   "builds.clean": "Очистить",
+  "builds.fix": "Исправить с помощником",
   "builds.rebuild": "Пересобрать всё",
   "builds.title": "Сборки",
   "chain.title": "Чтение файлов проекта {project}",

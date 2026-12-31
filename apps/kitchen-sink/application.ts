@@ -16,6 +16,7 @@ import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COLLECTIONS, ShowCollections } from "@statewalker/fragment.collections/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as DEPLOY } from "@statewalker/fragment.deploy/api";
+import { ID as DEVELOPER } from "@statewalker/fragment.developer/api";
 import { ID as DOC_VERSIONS } from "@statewalker/fragment.doc-versions/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
@@ -99,6 +100,7 @@ export const kitchenSinkApp: Application = {
     PREVIEW,
     SCRIPTS,
     DEPLOY,
+    DEVELOPER,
     // agents: the harness, the chats, outside tools
     AGENTS,
     ASSISTANT,

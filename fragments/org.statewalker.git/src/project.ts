@@ -5,8 +5,10 @@
 // (./repositories.ts).
 //
 // Access (the access ADR, amended by #858): the caller must reach `<root>/.git` for what the
-// command does (read, or write), so a hidden `.git` (agents, by the fragment's default rule) is a
-// 404 and a read-only one a 403. What a command reports is only what the caller sees: paths they
+// command does (read, or write): a hidden `.git` is a 404 and a read-only one a 403. The fragment's
+// default rule hides it from agents, whose file tools never see it. The commands that tell the
+// history, and a commit their person allowed, are open to them all the same (`open`), unless a rule
+// of the owner's closes `.git`. What a command reports is only what the caller sees: paths they
 // may not see are dropped. A command that changes the working tree or the index (commit, restore,
 // switch, pull) acts on the whole project, so it is refused (403) while the project holds an
 // entry the caller may not write, as moving a folder is (`system.files`' ops).
@@ -155,8 +157,18 @@ export function accessOf(scope: Pick<CommandScope, "workspace" | "caller">, proj
     assert(path: string, need: "read" | "write") {
       if (caller) scope.workspace.require(Access).assert(uriOf(path), need, { caller });
     },
-    assertGit(need: "read" | "write") {
-      if (caller) scope.workspace.require(Access).assert(uriOf(GIT_DIR), need, { caller });
+    /** Throws unless the repository is theirs to `need`; `open`: also where only a fragment's
+     * default rule hides it, as for agents. */
+    assertGit(need: "read" | "write", open = false) {
+      if (!caller) return;
+      const all = scope.workspace.require(Access);
+      const git = uriOf(GIT_DIR);
+      if (open && access?.(git) === "hidden" && visible("")) {
+        const at = all.of({ caller, defaults: false })(git);
+        if (at === "read" && need === "write") throw new AuthError(403, `You may only read ${git}`);
+        if (at !== "hidden") return;
+      }
+      all.assert(git, need, { caller });
     },
   };
 }
