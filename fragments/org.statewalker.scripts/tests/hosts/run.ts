@@ -163,7 +163,8 @@ await runOnHost(app, host, async (run) => {
   const thrown = await script("fail.ts", 2);
   assert.ok(thrown.error);
   const { stack, ...error } = thrown.error;
-  const place = { path: "lib/throw.ts", line: 2, column: 20 };
+  // Bun's engine tells where the class is named, the others where "new" is
+  const place = { path: "lib/throw.ts", line: 2, column: host === "bun" ? 24 : 20 };
   assert.deepEqual(error, { message: "RangeError: too many", ...place }, JSON.stringify(thrown));
   say(`an error at its place: ${stack?.split("\n").join(" ")}`);
 
