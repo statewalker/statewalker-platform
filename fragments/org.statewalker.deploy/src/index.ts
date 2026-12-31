@@ -148,7 +148,6 @@ export default defineFragment({
     command(
       Deploy,
       async (ctx, { project: wanted, name, stable = false }) => {
-        asPerson(ctx);
         const all = (await ctx.get(Projects).list(as(ctx))).filter((p) => !isDeployed(p));
         const at = wanted?.replace(/\/+$/, "") ?? ctx.get(Workbench).projectOf(whose(ctx));
         const project =
@@ -180,7 +179,6 @@ export default defineFragment({
       deployments: await list(ctx, seenBy(ctx, ctx.caller)),
     })),
     command(UseRelease, async (ctx, { deployment, release }) => {
-      asPerson(ctx);
       const mount = find(ctx, deployment);
       if (!mount) return fail(UseRelease, "no-deployment", { deployment });
       const now = await inTurn(ctx.workspace, mount.title, () => useRelease(ctx, mount, release));
