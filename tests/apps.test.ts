@@ -122,6 +122,8 @@ describe("every application is a folder of configuration, hosts and tests", () =
       // the questions its answers are measured by, and the files they are about
       // (statewalker-root#1188)
       /^tests\/questions\/([a-z]+\.ts|files\/.+)$/,
+      // what a check finds wrong today, and lets pass (statewalker-root#1204)
+      /^tests\/[a-z0-9-]+\.known\.json$/,
       // its views' screenshots (statewalker-platform#338: `node scripts/run.ts screenshots`)
       /^tests\/screenshots\/[a-z0-9-]+\.png$/,
     ];
@@ -289,6 +291,8 @@ describe("the import rules between fragments", () => {
       ...exported("storage.ts"),
       // the jobs' data types (JobInfo, JobDetail, …: statewalker/statewalker-root#880)
       ...exported("jobs.ts"),
+      // what a visitor asks and is answered (statewalker/statewalker-root#1166)
+      ...exported("visits.ts"),
       // core.sdk's own schema API (research 08), its builders `s` included
       ...exported("schema.ts"),
       // a server method's declared error across RPC (failed(), research 09; the ADR's amendment)

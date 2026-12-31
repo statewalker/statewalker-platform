@@ -4,9 +4,10 @@
 // is now: what changed since is told as not measured, never counted. A fact ticked in the report is
 // one the site need not have.
 
+import { linkTo } from "./addresses.js";
 import { CONTENTS, type Contents, type Topic } from "./contents.js";
 import type { Corpus, PassageOf } from "./corpus.js";
-import { escaped, type Fact, keptBlocks, linkTo, quoteOf, says, unescaped } from "./page.js";
+import { escaped, type Fact, keptBlocks, quoteOf, says, unescaped } from "./page.js";
 import { each, has, maybe, num, record, type SiteState, statementsOf, str } from "./state.js";
 import type { Say } from "./texts.js";
 import { claimOf, codeCheck } from "./verify.js";

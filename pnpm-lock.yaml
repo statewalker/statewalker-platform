@@ -132,6 +132,18 @@ catalogs:
     '@flue/runtime':
       specifier: 2.3.0
       version: 2.3.0
+    '@fontsource-variable/geist':
+      specifier: ^6.0.2
+      version: 6.0.2
+    '@fontsource-variable/google-sans-flex':
+      specifier: ^6.0.2
+      version: 6.0.2
+    '@fontsource-variable/inter':
+      specifier: ^6.0.2
+      version: 6.0.2
+    '@fontsource-variable/source-serif-4':
+      specifier: ^6.0.3
+      version: 6.0.3
     '@jridgewell/sourcemap-codec':
       specifier: ^1.6.0
       version: 1.6.0
@@ -189,6 +201,9 @@ catalogs:
     '@portabletext/markdown':
       specifier: ^2.9.7
       version: 2.9.7
+    '@portabletext/plugin-markdown-shortcuts':
+      specifier: ^9.0.35
+      version: 9.0.35
     '@portabletext/plugin-table':
       specifier: ^2.0.31
       version: 2.0.31
@@ -381,6 +396,9 @@ catalogs:
     ajv:
       specifier: ^8.20.0
       version: 8.20.0
+    axe-core:
+      specifier: ^4.14.1
+      version: 4.14.1
     class-variance-authority:
       specifier: ^0.7.1
       version: 0.7.1
@@ -935,6 +953,9 @@ importers:
       '@statewalker/fragment.peershare':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.peershare
+      '@statewalker/fragment.portable-text':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.portable-text
       '@statewalker/fragment.preview':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.preview
@@ -1476,6 +1497,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.0)
+      axe-core:
+        specifier: 'catalog:'
+        version: 4.14.1
       esbuild-wasm:
         specifier: 'catalog:'
         version: 0.28.2
@@ -4697,6 +4721,9 @@ importers:
 
   fragments/org.statewalker.portable-text:
     dependencies:
+      '@codemirror/autocomplete':
+        specifier: 'catalog:'
+        version: 6.20.4
       '@codemirror/commands':
         specifier: 'catalog:'
         version: 6.11.1
@@ -4724,6 +4751,9 @@ importers:
       '@portabletext/markdown':
         specifier: 'catalog:'
         version: 2.9.7
+      '@portabletext/plugin-markdown-shortcuts':
+        specifier: 'catalog:'
+        version: 9.0.35(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
       '@portabletext/plugin-table':
         specifier: 'catalog:'
         version: 2.0.31(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5342,6 +5372,9 @@ importers:
       '@statewalker/fragment.charts':
         specifier: workspace:^
         version: link:../org.statewalker.charts
+      '@statewalker/fragment.git':
+        specifier: workspace:^
+        version: link:../org.statewalker.git
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../org.statewalker.markdown
@@ -5687,6 +5720,9 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../org.statewalker.assistant
+      '@statewalker/fragment.collections':
+        specifier: workspace:^
+        version: link:../org.statewalker.collections
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
@@ -6727,6 +6763,18 @@ importers:
 
   packages/core.shell.browser:
     dependencies:
+      '@fontsource-variable/geist':
+        specifier: 'catalog:'
+        version: 6.0.2
+      '@fontsource-variable/google-sans-flex':
+        specifier: 'catalog:'
+        version: 6.0.2
+      '@fontsource-variable/inter':
+        specifier: 'catalog:'
+        version: 6.0.2
+      '@fontsource-variable/source-serif-4':
+        specifier: 'catalog:'
+        version: 6.0.3
       '@observablehq/plot':
         specifier: 'catalog:'
         version: 0.6.19
@@ -7875,11 +7923,23 @@ packages:
     resolution: {integrity: sha512-Sb3Dix9PArIzwr7lmAZCr2csU7OUMHsEhIqYKCiqgldyt33u23k59CNoD947MLXpBaWXAz6CEd/Xv1LLI0cHYg==}
     engines: {node: '>=22.19.0'}
 
+  '@fontsource-variable/geist@6.0.2':
+    resolution: {integrity: sha512-3yIXCMJPy8zaLUpfw8CryHR5iM+QsVJ56BkYwpU603p3d/9m8IigayEo14uWswYzgs13+pZ3Z22BHyWCj/AdXA==}
+
+  '@fontsource-variable/google-sans-flex@6.0.2':
+    resolution: {integrity: sha512-7LSDXejqIBOms0IwVZhBefUXEoXpZrgdgqi3w7YmxKdgJTso1KH7NQOsSvmJp+DbeSSA/3lIrsFeXZaQRzsKeA==}
+
   '@fontsource-variable/inter@5.3.2':
     resolution: {integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==}
 
+  '@fontsource-variable/inter@6.0.2':
+    resolution: {integrity: sha512-uAlj+iKhhJb1UCISBoaEvsUrZXHK/ku2MP63EB9jTkODXic6Huob0PSAkXhWLuGEN7Ug5lpjDtGF/T56ku3tNA==}
+
   '@fontsource-variable/source-serif-4@5.3.2':
     resolution: {integrity: sha512-Ln8jJcT7PsLnzDs2t3VdebJxi6VLGaRdHSpeuKq5rAj3i4hBLloJtC66t087eMi3SolETmmXKEh8XsmdmLopAg==}
+
+  '@fontsource-variable/source-serif-4@6.0.3':
+    resolution: {integrity: sha512-ZJvC+UPnoOwyH/4BUJwPMUK6n1/Ergkt/BrpLYbJnHw0pk7OAnKciGgje2mQ8jzyIvndylLT9szGLMS8XO+y9Q==}
 
   '@fontsource-variable/spline-sans-mono@5.3.1':
     resolution: {integrity: sha512-MvYfJVplqIhi70lM5+B5YX7iMrZ72l0273LDaNrx2m04wtK8sVQDH5GiF/HrjCNNtHzM1pwI4N005p5tVGu2KQ==}
@@ -8802,8 +8862,22 @@ packages:
     resolution: {integrity: sha512-Qlp/605kEv6RUiSrDHz0kCyzwOKqzM9QMa68ZR4d1zZ1TCRI82y1Xu3n1g8wupqpNCC0GvVp7+OlzvVZCnGXAw==}
     engines: {node: '>=22.12'}
 
+  '@portabletext/plugin-character-pair-decorator@9.1.0':
+    resolution: {integrity: sha512-Y+/4+8gvAzeaKvKEjHXp6QZ5GCMVfOvhEM8RLtGP6OP8x8noyCXVv4VuffOiQaEK8ClYcsNhUTvAy0xmB6kE9A==}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@portabletext/editor': ^8.3.0
+      react: ^19.2
+
   '@portabletext/plugin-input-rule@7.0.32':
     resolution: {integrity: sha512-VGTxG/7q7QD01ovL2OgFvwTG0FulRt+NjWeEY6YzOORKIGPhfJER/oMZny+NWtVBSNRspAYD2TFTH8Cm/YU0BA==}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@portabletext/editor': ^8.3.0
+      react: ^19.2
+
+  '@portabletext/plugin-markdown-shortcuts@9.0.35':
+    resolution: {integrity: sha512-6670KdjMjImzpJOPeXe1ET4pgBc5dv9FLvr5CJ6FoJ1MAf+EEfhlmnxEAxAUQuOE+XZVn0jqcZnDX7i1LMs1QA==}
     engines: {node: '>=22.12'}
     peerDependencies:
       '@portabletext/editor': ^8.3.0
@@ -11567,6 +11641,10 @@ packages:
 
   aws4fetch@1.0.20:
     resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
@@ -15280,9 +15358,17 @@ snapshots:
       - ws
       - zod
 
+  '@fontsource-variable/geist@6.0.2': {}
+
+  '@fontsource-variable/google-sans-flex@6.0.2': {}
+
   '@fontsource-variable/inter@5.3.2': {}
 
+  '@fontsource-variable/inter@6.0.2': {}
+
   '@fontsource-variable/source-serif-4@5.3.2': {}
+
+  '@fontsource-variable/source-serif-4@6.0.3': {}
 
   '@fontsource-variable/spline-sans-mono@5.3.1': {}
 
@@ -16363,12 +16449,29 @@ snapshots:
     dependencies:
       '@sanity/diff-match-patch': 3.2.1
 
+  '@portabletext/plugin-character-pair-decorator@9.1.0(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
+    dependencies:
+      '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
+      '@portabletext/plugin-input-rule': 7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@types/react'
+
   '@portabletext/plugin-input-rule@7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
     dependencies:
       '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
       '@xstate/react': 6.1.0(@types/react@19.3.0)(react@19.3.1)(xstate@5.33.5)
       react: 19.3.1
       xstate: 5.33.5
+    transitivePeerDependencies:
+      - '@types/react'
+
+  '@portabletext/plugin-markdown-shortcuts@9.0.35(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
+    dependencies:
+      '@portabletext/editor': 8.3.0(@types/react@19.3.0)(react@19.3.1)
+      '@portabletext/plugin-character-pair-decorator': 9.1.0(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
+      '@portabletext/plugin-input-rule': 7.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
+      react: 19.3.1
     transitivePeerDependencies:
       - '@types/react'
 
@@ -19475,6 +19578,8 @@ snapshots:
       possible-typed-array-names: 1.1.0
 
   aws4fetch@1.0.20: {}
+
+  axe-core@4.14.1: {}
 
   axobject-query@4.1.0: {}
 

@@ -11,14 +11,21 @@
       { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
       { "name": "FRAGMENT", "class_name": "FragmentDO" },
       { "name": "PROFILE", "class_name": "ProfileDO" },
-      { "name": "STORE", "class_name": "ArchiveStoreDO" }
+      { "name": "STORE", "class_name": "ArchiveStoreDO" },
+      { "name": "ADDRESSES", "class_name": "AddressesDO" }
     ]
   },
   "worker_loaders": [{ "binding": "LOADER", "limits": { "memory_mb": 512 } }],
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO", "ArchiveStoreDO"]
+      "new_sqlite_classes": [
+        "AppRuntimeDO",
+        "FragmentDO",
+        "ProfileDO",
+        "ArchiveStoreDO",
+        "AddressesDO"
+      ]
     }
   ]
 }

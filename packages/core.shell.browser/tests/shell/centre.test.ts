@@ -5,9 +5,10 @@ import { createDockview, type DockviewApi } from "dockview-react";
 import { beforeEach, expect, it } from "vitest";
 import { keepCentre } from "../../src/shell/centre.js";
 import { spotFor } from "../../src/shell/dock.js";
+import { pruneLayout } from "../../src/shell/layouts.js";
 import { CENTRE } from "../../src/shell/panel.js";
 import { railViews } from "../../src/shell/rail.js";
-import type { Side } from "../../src/shell/sides.js";
+import { type Side, Sides } from "../../src/shell/sides.js";
 import { pageSurfaces } from "../../src/shell/surfaces.js";
 
 // jsdom has none; the dock is laid out by hand
@@ -110,4 +111,33 @@ it("the bar lists what is around it, by side, and what is on show", () => {
     { id: "preview", side: "end", shown: true },
     { id: "problems", side: "below", shown: true },
   ]);
+});
+
+it("an arrangement without a document comes back with its columns as wide as they were", () => {
+  open("files").group.api.setSize({ width: 320 });
+  open("preview").group.api.setSize({ width: 300 });
+  const widths = () => ["files", CENTRE, "preview"].map((id) => api.getPanel(id)?.group.api.width);
+  const before = widths();
+  const kept = pruneLayout(api.toJSON(), ["files", "preview", CENTRE]);
+  api.clear();
+  api.fromJSON(kept);
+  keepCentre(api, "ltr");
+  expect(widths()).toEqual(before);
+});
+
+it("a view that starts folded away is not the one worked in, nor once it comes back so", () => {
+  const sides = new Sides();
+  const off = sides.connect(api, "ltr", (g) => g.panels.some((p) => p.id === CENTRE));
+  open("editor:a");
+  const { group } = open("preview");
+  expect(api.activePanel?.id).toBe("preview");
+  sides.foldNew("end", group, 460);
+  expect(api.activePanel?.id).toBe("editor:a");
+  // as kept with it in front
+  group.api.setVisible(true);
+  api.getPanel("preview")?.api.setActive();
+  group.api.setVisible(false);
+  sides.restore({ end: { [group.id]: 460 } });
+  expect(api.activePanel?.id).toBe("editor:a");
+  off();
 });

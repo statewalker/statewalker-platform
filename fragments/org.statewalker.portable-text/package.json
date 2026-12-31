@@ -49,6 +49,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@codemirror/autocomplete": "catalog:",
     "@codemirror/commands": "catalog:",
     "@codemirror/language": "catalog:",
     "@codemirror/state": "catalog:",
@@ -58,6 +59,7 @@
     "@observablehq/plot": "catalog:",
     "@portabletext/editor": "catalog:",
     "@portabletext/markdown": "catalog:",
+    "@portabletext/plugin-markdown-shortcuts": "catalog:",
     "@portabletext/plugin-table": "catalog:",
     "@portabletext/plugin-typeahead-picker": "catalog:",
     "@statewalker/core.sdk": "workspace:^",

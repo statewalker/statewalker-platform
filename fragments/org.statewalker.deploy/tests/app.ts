@@ -42,8 +42,12 @@ const running = async () => [
   await fragmentPackage(new URL("..", import.meta.url)),
 ];
 
+/** Where a host has its public addresses. */
+export const ADDRESSES = { PUBLIC_ORIGIN: "https://{name}.sites.example.org" };
+
 /** An application with neither builders nor git, with no runtime yet. */
-export const startAlone = async () => testApplication(await running(), { owner: "alice" });
+export const startAlone = async () =>
+  testApplication(await running(), { owner: "alice", env: ADDRESSES });
 
 export async function start(sources: Record<string, string>, scriptsManifest: object = {}) {
   const app = await testApplication(
@@ -54,7 +58,7 @@ export async function start(sources: Record<string, string>, scriptsManifest: ob
       withServer(notebooks, notebooksServer),
       withServer(git, gitServer),
     ],
-    { owner: "alice", again: true },
+    { owner: "alice", again: true, env: ADDRESSES },
   );
   const { runtime: id, application } = app;
   await app.call("create", { id, owner: "alice", application: application.id, mounts: ["w"] });
