@@ -1,0 +1,12 @@
+{
+  "ask.example": "Erstelle ein kleines Beispiel-Notebook mit einem Diagramm und erkläre es",
+  "ask.explain": "Erkläre, was das Projekt „{name}“ tut und wie es gebaut wird",
+  "ask.fix": "Warum lässt sich „{name}“ nicht bauen? Korrigiere es",
+  "ask.next": "Was lässt sich an „{name}“ verbessern? Ändere noch nichts",
+  "ask.start": "Was kann ich hier machen, und wie fange ich an?",
+  "error.not-found": "Kein Projekt „{project}“",
+  "fix.errors": "Korrigiere diese Fehler im Projekt „{name}“:",
+  "fix.more": "und {more} weitere",
+  "fix.none": "Im Projekt „{name}“ funktioniert Folgendes nicht wie erwartet: ",
+  "menus.run.org.statewalker.developer/fix": "Mit dem Assistenten beheben"
+}

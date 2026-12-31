@@ -11,6 +11,7 @@ export const TEXTS = {
   "builds.build": "Build",
   "builds.rebuild": "Rebuild all",
   "builds.clean": "Clean",
+  "builds.fix": "Fix with the assistant",
   "state.idle": "Not built",
   "state.queued": "Queued",
   "state.running": "Building",
