@@ -49,9 +49,6 @@ import {
 } from "./tree.js";
 import { anchorsOf, type ListOn, type Look, type Writing, written } from "./write.js";
 
-/** The largest file changed: it is held three times over while it is. */
-export const MAX_FILE = 50 * 1024 * 1024;
-
 const FIXED: Record<Fixed, string> = {
   field: "text that Word works out (a field, such as a table of contents or a reference)",
   binding: "a content control that shows a value kept elsewhere in the file",
@@ -76,10 +73,8 @@ export async function editWord(
   edits: readonly DocumentEdit[],
   picture: Pictures,
 ): Promise<EditedDocument> {
-  if (bytes.length > MAX_FILE) throw new Unreadable("too-large");
   const file = WordFile.open(bytes);
-  if (file.archive.names.some((part) => part.startsWith("_xmlsignatures/")))
-    throw new NotEdited("cannot-change", { edit: 1, what: "a signed document" });
+  if (file.signed) throw new NotEdited("cannot-change", { edit: 1, what: "a signed document" });
   const editor = new Editor(name, file, picture);
   for (const [i, edit] of edits.entries()) {
     try {
@@ -118,6 +113,26 @@ function wordsOf(markdown: string): string | undefined {
   return letters(said) === letters(words) ? words : undefined;
 }
 type Span = { _type?: string; text?: string };
+
+/** Why words given with signs of Markdown are not replaced. */
+export const SIGNS =
+  "words given with Markdown signs, for which `new` is not words alone; give `old` and `new` without the signs";
+/** How words are looked for: as they are written, else with plain spaces and quotes, else without
+ * the signs of Markdown; `next` is what takes their place, undefined when it is not words alone. */
+export function waysToAsk(old: string, next: string) {
+  const ways: { old: string; next?: string; look: (text: string) => string }[] = [
+    { old, next, look: (text) => text },
+    { old: plain(old), next, look: plain },
+  ];
+  const [bare, bareNext] = [wordsOf(old), wordsOf(next)];
+  if (bare !== undefined && bare !== old && bare.trim())
+    ways.push({
+      old: plain(bare),
+      ...(bareNext === undefined ? {} : { next: bareNext }),
+      look: plain,
+    });
+  return ways;
+}
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 
 class Editor {
@@ -220,28 +235,17 @@ class Editor {
 
   /** The places of `words` in the paragraphs of `parts`: as they are written, else with plain
    * spaces and quotes, else without the signs of Markdown. */
-  #find(parts: readonly Part[], old: string, edit: number, next = "", whole = false) {
+  #find(parts: readonly Part[], asked: string, edit: number, given = "", whole = false) {
     const all = [...this.#paragraphs(parts)];
-    const tries: { old: string; next?: string; look: (text: string) => string }[] = [
-      { old, next, look: (text) => text },
-      { old: plain(old), next, look: plain },
-    ];
-    const [bare, bareNext] = [wordsOf(old), wordsOf(next)];
-    if (bare !== undefined && bare !== old && bare.trim())
-      tries.push({ old: plain(bare), next: bareNext, look: plain });
-    for (const { old, next, look } of tries) {
-      const asked = whole ? old.trim() : old;
+    for (const { old, next, look } of waysToAsk(asked, given)) {
+      const words = whole ? old.trim() : old;
       const found = all.flatMap((p) => {
         const text = look(p.words.text);
-        const at = whole ? (text.trim() === asked ? [0] : []) : places(text, asked);
-        return at.length ? [{ ...p, at, length: asked.length, look }] : [];
+        const at = whole ? (text.trim() === words ? [0] : []) : places(text, words);
+        return at.length ? [{ ...p, at, length: words.length, look }] : [];
       });
       if (!found.length) continue;
-      if (next === undefined)
-        throw new NotEdited("cannot-change", {
-          edit,
-          what: "words given with Markdown signs, for which `new` is not words alone; give `old` and `new` without the signs",
-        });
+      if (next === undefined) throw new NotEdited("cannot-change", { edit, what: SIGNS });
       return found.map((f) => ({ ...f, next }));
     }
     return [];
@@ -279,6 +283,11 @@ class Editor {
 
   async make(edit: DocumentEdit, n: number): Promise<void> {
     this.file.tick();
+    if (edit.do === "set-cells" || edit.do === "add-rows" || edit.do === "add-sheet")
+      throw new NotEdited("cannot-change", {
+        edit: n,
+        what: "a document with no sheets; a cell of its tables is set with `set-cell`",
+      });
     const parts = this.#sectionsAt(edit.section, n);
     if (edit.do === "replace") this.#replace(parts, edit, n);
     else if (edit.do === "add") await this.#add(parts, edit, n);
