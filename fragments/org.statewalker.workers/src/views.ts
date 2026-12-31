@@ -133,7 +133,7 @@ const row = (id: string, path: string, componentId: string): Component => ({
 export const workerType = viewType({
   type: WORKER_TYPE,
   title: "Worker",
-  icon: "server",
+  icon: "cpu",
   place: { zone: "side" },
   on: [WorkerChanged, PageChanged, ProjectChosen],
   data: [
