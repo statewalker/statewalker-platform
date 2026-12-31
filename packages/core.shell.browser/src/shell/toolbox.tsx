@@ -1,36 +1,72 @@
-// The toolbox under the menu bar: the tools of the document worked in (tools.tsx), and its own
-// controls. There is none without such a document.
+// The toolbox of a panel, over its view: the tools of the document it shows (tools.tsx), and its own
+// controls. There is none over a view without tools. Tools that find no room are in its "…" menu.
 
-import type { EditorTool } from "@statewalker/core.sdk/client";
-import { cn, Icon, ToolbarButton, Toolbar as ToolbarRow } from "@statewalker/core.ui.view-shadcn";
-import { pageTools, useTools } from "./tools.js";
+import {
+  cn,
+  Icon,
+  PointMenu,
+  ToolbarButton,
+  Toolbar as ToolbarRow,
+} from "@statewalker/core.ui.view-shadcn";
+import { useCallback, useRef, useState } from "react";
+import { useFitting } from "./fitting.js";
+import { pageTools, titleOfTool, useToolsOf } from "./tools.js";
 import { useT } from "./workbench.js";
 
-/** A tool's title in the page's language. */
-const titleOfTool = (tool: EditorTool, t: ReturnType<typeof useT>) =>
-  typeof tool.label === "string" ? tool.label : t(...tool.label);
-
-/** The toolbox: a row of the active document's tools, then its own controls; nothing without one. */
-export function Toolbox({ tools = pageTools }) {
+/** The toolbox of the panel `panelId`: a row of its document's tools, then its own controls;
+ * nothing without any. */
+export function Toolbox({
+  panelId,
+  tools = pageTools,
+  className,
+}: {
+  panelId: string;
+  tools?: typeof pageTools;
+  className?: string;
+}) {
   const t = useT();
-  const items = useTools(tools);
+  const items = useToolsOf(panelId, tools);
+  const row = useRef<HTMLDivElement>(null);
+  const buttons = (items ?? []).filter((i) => !i.menuOnly);
+  const room = useFitting(
+    row,
+    buttons.map((i) => i.id),
+  );
+  const [more, setMore] = useState<{ x: number; y: number }>();
+  const slot = useCallback(
+    (el: HTMLElement | null) => tools.setSlot(panelId, el),
+    [tools, panelId],
+  );
   if (!items) return null;
-  const buttons = items.filter((i) => !i.menuOnly);
+  const shown = buttons.slice(0, room);
+  const others = buttons.slice(room);
   return (
     <div
-      data-toolbox
-      className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-background px-3 py-1 max-md:flex-nowrap max-md:overflow-x-auto"
+      ref={row}
+      data-toolbox={panelId}
+      className={cn(
+        "flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-background px-2 py-0.5",
+        // only controls it has not drawn: no empty row
+        !buttons.length && "has-[>[data-tool-controls]:empty]:hidden",
+        className,
+      )}
     >
       {buttons.length ? (
         <ToolbarRow aria-label={t("tools.label", "Tools")} className="shrink-0 flex-nowrap gap-0.5">
-          {buttons.map((tool, i) => {
+          {shown.map((tool, i) => {
             const title = titleOfTool(tool, t);
-            const apart = i > 0 && buttons[i - 1]?.group !== tool.group;
+            const apart = i > 0 && shown[i - 1]?.group !== tool.group;
             return (
               <ToolbarButton
                 key={tool.id}
+                data-fit={tool.id}
                 size={tool.icon ? "icon" : "sm"}
-                className={cn(tool.icon && "size-8", apart && "ms-2", "aria-pressed:bg-accent")}
+                className={cn(
+                  "h-7",
+                  tool.icon && "w-7 text-muted-foreground",
+                  apart && "ms-2",
+                  "aria-pressed:bg-selected aria-pressed:text-primary",
+                )}
                 title={tool.key ? `${title} (${tool.key})` : title}
                 aria-label={title}
                 aria-pressed={tool.pressed}
@@ -43,11 +79,42 @@ export function Toolbox({ tools = pageTools }) {
               </ToolbarButton>
             );
           })}
+          {others.length ? (
+            <ToolbarButton
+              size="icon"
+              className="size-7 text-muted-foreground"
+              title={t("tools.more", "More Tools")}
+              aria-label={t("tools.more", "More Tools")}
+              aria-haspopup="menu"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                const { left, bottom } = e.currentTarget.getBoundingClientRect();
+                setMore({ x: left, y: bottom + 4 });
+              }}
+            >
+              <Icon name="ellipsis" />
+            </ToolbarButton>
+          ) : null}
         </ToolbarRow>
       ) : null}
       {/* no box of its own: the controls follow the tools on their row and go on from the next
           one's start, where a box beside the tools would stack them and leave a gap around these */}
-      <div ref={tools.setSlot} data-tool-controls className="contents *:shrink-0" />
+      <div ref={slot} data-tool-controls className="contents *:shrink-0" />
+      {more ? (
+        <PointMenu
+          label={t("tools.more", "More Tools")}
+          at={more}
+          items={others.map((tool, i) => ({
+            label: titleOfTool(tool, t),
+            ...(tool.icon ? { icon: tool.icon } : {}),
+            ...(tool.pressed ? { hint: "✓" } : tool.key ? { hint: tool.key } : {}),
+            separator: i > 0 && others[i - 1]?.group !== tool.group,
+            disabled: tool.enabled === false,
+            onSelect: () => tool.run(),
+          }))}
+          onClose={() => setMore(undefined)}
+        />
+      ) : null}
     </div>
   );
 }

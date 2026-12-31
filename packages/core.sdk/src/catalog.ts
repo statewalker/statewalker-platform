@@ -11,11 +11,12 @@ import type { ViewPlace } from "./views.js";
 
 /** A view an application opens when its page starts (statewalker-platform#340): the command that
  * shows it, its arguments, and the dock area it goes to (else where its view type or its client half
- * says, else `main`). */
+ * says, else `main`). What it opens at the end or below starts folded away: the page's icon bar shows
+ * it. */
 export interface LayoutView {
   command: string;
   args?: Record<string, unknown>;
-  zone?: "main" | "side" | "aside";
+  zone?: "main" | "side" | "aside" | "below";
   /** Where it opens, as a view type says it (`ViewType.place`), in place of `zone`: beside another
    * view, floating, with a size. The first wish that can be met, then the type's own. A tab beside
    * a view that opens with it opens behind that one. */

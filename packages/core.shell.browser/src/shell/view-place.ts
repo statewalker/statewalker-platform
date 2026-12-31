@@ -23,7 +23,7 @@ type Corner = ({ top: number } | { bottom: number }) & ({ left: number } | { rig
 /** A wish that can be met: a zone (placed as every view of the zone is), a floating window, or a
  * position next to another panel. */
 export type MetPlace =
-  | ({ kind: "zone"; zone: "main" | "side" | "aside" } & Size)
+  | ({ kind: "zone"; zone: "main" | "side" | "aside" | "below" } & Size)
   | { kind: "floating"; width: number; height: number; position: Corner }
   | ({
       kind: "beside";
@@ -32,7 +32,7 @@ export type MetPlace =
     } & Size);
 
 /** The zones a person can move a view to (its tab's menu). */
-export const CHOSEN_ZONES = ["side", "main", "aside", "floating"] as const;
+export const CHOSEN_ZONES = ["side", "main", "aside", "below", "floating"] as const;
 export type ChosenZone = (typeof CHOSEN_ZONES)[number];
 
 /** The place a person's choice asks for: the view type's own wish of that zone, if it has one (its

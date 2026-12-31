@@ -24,31 +24,37 @@
 @source "../../webrun-views-react/src";
 
 :root {
-  --radius: 0.625rem;
+  /* The page's one accent: the application's own (`--sw-brand-accent`, brand.tsx), as dark as white
+     text on it needs, whatever the brand gave. */
+  --sw-accent: oklch(from var(--sw-brand-accent, oklch(0.52 0.19 262)) clamp(0.3, l, 0.52) min(c, 0.19) h);
+  /* the ground of the row, the icon or the tool that is chosen */
+  --selected: color-mix(in oklab, var(--sw-accent) 12%, var(--background));
+  --radius: 0.5rem;
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: oklch(0.205 0.008 262);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.205 0.008 262);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
+  --popover-foreground: oklch(0.205 0.008 262);
+  --primary: var(--sw-accent);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.955 0.005 262);
+  --secondary-foreground: oklch(0.25 0.01 262);
+  --muted: oklch(0.955 0.005 262);
   /* 4.5:1 also on the muted and accent backgrounds */
-  --muted-foreground: oklch(0.505 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --muted-foreground: oklch(0.48 0.015 262);
+  --accent: oklch(0.935 0.008 262);
+  --accent-foreground: oklch(0.25 0.01 262);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --border: oklch(0.9 0.006 262);
+  --input: oklch(0.87 0.008 262);
+  --ring: color-mix(in oklab, var(--sw-accent) 70%, var(--background));
+  /* the header, the bars and the columns: a tint, so that the documents stand out in white */
+  --sidebar: oklch(0.972 0.004 262);
+  --sidebar-foreground: oklch(0.205 0.008 262);
+  --sidebar-accent: var(--selected);
+  --sidebar-accent-foreground: oklch(0.205 0.008 262);
+  --sidebar-border: oklch(0.9 0.006 262);
   /* a chart's series, in this order, which keeps neighbours apart for the colour-blind too: a
      theme that changes one checks them all again */
   --chart-1: #257de0;
@@ -62,29 +68,32 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  /* light enough for the dark grounds, under dark text */
+  --sw-accent: oklch(from var(--sw-brand-accent, oklch(0.68 0.15 262)) clamp(0.7, l, 0.82) min(c, 0.15) h);
+  --selected: color-mix(in oklab, var(--sw-accent) 22%, var(--background));
+  --background: oklch(0.17 0.006 262);
+  --foreground: oklch(0.97 0.003 262);
+  --card: oklch(0.215 0.008 262);
+  --card-foreground: oklch(0.97 0.003 262);
+  --popover: oklch(0.235 0.008 262);
+  --popover-foreground: oklch(0.97 0.003 262);
+  --primary: var(--sw-accent);
+  --primary-foreground: oklch(0.17 0.006 262);
+  --secondary: oklch(0.255 0.008 262);
+  --secondary-foreground: oklch(0.97 0.003 262);
+  --muted: oklch(0.255 0.008 262);
+  --muted-foreground: oklch(0.73 0.012 262);
+  --accent: oklch(0.3 0.012 262);
+  --accent-foreground: oklch(0.97 0.003 262);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --border: oklch(0.31 0.01 262);
+  --input: oklch(0.38 0.012 262);
+  --ring: color-mix(in oklab, var(--sw-accent) 70%, var(--background));
+  --sidebar: oklch(0.215 0.008 262);
+  --sidebar-foreground: oklch(0.97 0.003 262);
+  --sidebar-accent: var(--selected);
+  --sidebar-accent-foreground: oklch(0.97 0.003 262);
+  --sidebar-border: oklch(0.31 0.01 262);
   --chart-1: #338ced;
   --chart-2: #e76624;
   --chart-3: #00a888;
@@ -110,13 +119,13 @@
   color-scheme: light;
   --dv-paneview-active-outline-color: var(--ring);
   --dv-tabs-and-actions-container-font-size: 0.8125rem;
-  --dv-tabs-and-actions-container-height: 2.25rem;
-  --dv-tabs-and-actions-container-background-color: var(--muted);
+  --dv-tabs-and-actions-container-height: 2.125rem;
+  --dv-tabs-and-actions-container-background-color: var(--sidebar);
   --dv-group-view-background-color: var(--background);
   --dv-activegroup-visiblepanel-tab-background-color: var(--background);
-  --dv-activegroup-hiddenpanel-tab-background-color: var(--muted);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
   --dv-inactivegroup-visiblepanel-tab-background-color: var(--background);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--muted);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-activegroup-visiblepanel-tab-color: var(--foreground);
   --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
   --dv-inactivegroup-visiblepanel-tab-color: var(--muted-foreground);
@@ -134,12 +143,9 @@
   --dv-icon-hover-background-color: var(--accent);
   --dv-context-menu-background-color: var(--popover);
   --dv-context-menu-color: var(--popover-foreground);
-  --dv-floating-box-shadow: 0 10px 30px color-mix(in oklch, var(--foreground) 15%, transparent);
-  --dv-floating-border: 1px solid var(--border);
-  --dv-floating-group-border: 1px solid var(--border);
-  --dv-floating-titlebar-height: 22px;
-  --dv-floating-titlebar-background-color: var(--muted);
-  --dv-floating-titlebar-border-bottom: 1px solid var(--border);
+  --dv-floating-box-shadow: 0 16px 40px rgb(15 20 35 / 0.22), 0 2px 6px rgb(15 20 35 / 0.12);
+  --dv-floating-border: 1px solid var(--input);
+  --dv-floating-group-border: 0;
   --dv-floating-group-dragging-opacity: 0.6;
   --dv-overlay-z-index: 999;
   --dv-tab-font-size: inherit;
@@ -175,12 +181,65 @@ button.h-7.justify-start {
   min-height: 1.75rem;
 }
 
-.dockview-theme-shadcn .dv-tab {
-  border-inline-end: 1px solid var(--border);
-  padding-inline: 0.75rem;
+.dockview-theme-shadcn .dv-resize-container {
+  border-radius: 10px;
+  overflow: hidden;
 }
+
+.dockview-theme-shadcn .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--border);
+}
+.dockview-theme-shadcn .dv-tab {
+  padding-inline: 0.625rem;
+}
+/* no lines between the tabs: the one in front has edges */
+.dockview-theme-shadcn .dv-tab::before,
+.dockview-theme-shadcn .dv-tab::after {
+  display: none;
+}
+/* The document in front is a sheet: white to its text, a line of the accent on top. */
 .dockview-theme-shadcn .dv-tab.dv-active-tab {
+  box-shadow:
+    inset 0 2px 0 var(--muted-foreground),
+    1px 0 0 var(--border),
+    -1px 0 0 var(--border);
+}
+.dockview-theme-shadcn .dv-active-group .dv-tab.dv-active-tab {
+  box-shadow:
+    inset 0 2px 0 var(--primary),
+    1px 0 0 var(--border),
+    -1px 0 0 var(--border);
+}
+/* At the sides and below, a view's name is underlined, on the tint of the page's bars, and what it
+   lists stands on the tint too. */
+.dockview-theme-shadcn [data-place]:not([data-place="main"]) {
+  --dv-activegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
+}
+.dockview-theme-shadcn [data-place]:not([data-place="main"]) .dv-tab.dv-active-tab {
+  box-shadow: inset 0 -2px 0 var(--muted-foreground);
+}
+.dockview-theme-shadcn
+  .dv-active-group[data-place]:not([data-place="main"])
+  .dv-tab.dv-active-tab {
   box-shadow: inset 0 -2px 0 var(--primary);
+}
+.dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) {
+  --background: var(--sidebar);
+  --dv-group-view-background-color: var(--sidebar);
+}
+.dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) [data-panel] {
+  padding: 0.5rem;
+}
+/* One view at the page's start, chosen in the icon bar: its name alone, its buttons beside it. */
+.dockview-theme-shadcn [data-place="start"] .dv-tab.dv-inactive-tab,
+.dockview-theme-shadcn .dv-tab:has([data-centre]) {
+  display: none;
+}
+.dockview-theme-shadcn [data-place="start"][data-place] .dv-tab.dv-active-tab.dv-tab {
+  box-shadow: none;
+  font-weight: 600;
 }
 
 /*
@@ -746,12 +805,10 @@ button.h-7.justify-start {
 header > [data-surface] {
   gap: 0;
 }
-/* An editor's menus (six and more) do not fit beside the brand on a phone: they take the second row
-   whole, and the bell stays on the first, not on a third. */
+/* A phone's header is one row: the menus' button, then the name. */
 @media (width < 48rem) {
-  header > [data-surface]:has([role="menubar"] > :nth-child(6)) {
-    flex-basis: 100%;
-    order: 1;
+  header > [data-surface] {
+    order: -1;
   }
 }
 

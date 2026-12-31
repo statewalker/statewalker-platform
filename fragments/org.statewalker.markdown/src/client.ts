@@ -344,7 +344,9 @@ export function activate(renderer: ClientRenderer): void {
       });
       let labels = layoutsOf(props);
       const saved = localStorage.getItem(LAYOUT_KEY) as Layout | null;
-      let layout: Layout = saved && saved in labels ? saved : "split";
+      // a phone has no room for both: the text is read first
+      const narrow = globalThis.matchMedia?.("(max-width: 767px)").matches;
+      let layout: Layout = saved && saved in labels ? saved : narrow ? "preview" : "split";
       /** The editor's own tools, and with them the layouts: which one is on changes with neither. */
       let told: readonly EditorTool[] = [];
       const tell = () =>

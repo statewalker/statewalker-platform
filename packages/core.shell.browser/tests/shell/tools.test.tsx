@@ -27,27 +27,56 @@ const tool = (id: string, more: Partial<EditorTool> = {}): EditorTool => ({
   ...more,
 });
 
-it("the toolbox follows the document worked in, and is gone without one", () => {
+it("each panel's toolbox shows its own document's tools, and none without any", () => {
   const tools = new Tools();
-  render(<Toolbox tools={tools} />);
-  const names = () => screen.queryAllByRole("button").map((b) => b.getAttribute("aria-label"));
-  expect(document.querySelector("[data-toolbox]")).toBeNull();
+  const undo = tool("undo", { enabled: false });
   const bold = tool("bold", { key: "Ctrl+B" });
+  render(
+    <>
+      <Toolbox panelId="note" tools={tools} />
+      <Toolbox panelId="code" tools={tools} />
+    </>,
+  );
+  const names = (panel: string) =>
+    [...document.querySelectorAll(`[data-toolbox="${panel}"] button`)].map((b) =>
+      b.getAttribute("aria-label"),
+    );
+  expect(document.querySelector("[data-toolbox]")).toBeNull();
   act(() => {
     tools.publish("note", {}, [bold, tool("save", { menu: "file", menuOnly: true })]);
-    tools.publish("code", {}, [tool("undo", { enabled: false })]);
+    tools.publish("code", {}, [undo]);
     tools.inFront("note", true);
   });
-  expect(names()).toEqual(["bold"]);
+  expect([names("note"), names("code")]).toEqual([["bold"], ["undo"]]);
   fireEvent.click(screen.getByRole("button", { name: "bold" }));
   expect(bold.run).toHaveBeenCalledTimes(1);
-  act(() => tools.inFront("files", false)); // the explorer, at the side
-  expect(names()).toEqual(["bold"]);
-  act(() => tools.inFront("code", true));
-  expect(names()).toEqual(["undo"]);
   expect(screen.getByRole("button", { name: "undo" }).hasAttribute("disabled")).toBe(true);
-  act(() => tools.inFront("image", true));
-  expect(document.querySelector("[data-toolbox]")).toBeNull();
+  // the menu bar's are those of the one worked in, wherever the front goes at the side
+  act(() => tools.inFront("files", false));
+  expect(tools.current()?.panelId).toBe("note");
+  act(() => tools.keep(["note"]));
+  expect(document.querySelector('[data-toolbox="code"]')).toBeNull();
+});
+
+it("tools without room are in the toolbox's menu", async () => {
+  const tools = new Tools();
+  const box = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
+  const button = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(28);
+  tools.publish("note", {}, [tool("a"), tool("b"), tool("c"), tool("d", { enabled: false })]);
+  render(<Toolbox panelId="note" tools={tools} />);
+  box.mockRestore();
+  button.mockRestore();
+  expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+    "a",
+    "b",
+    "More Tools",
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "More Tools" }));
+  const entries = await screen.findAllByRole("menuitem");
+  expect(entries.map((e) => [e.textContent, e.getAttribute("aria-disabled")])).toEqual([
+    ["c", null],
+    ["d", "true"],
+  ]);
 });
 
 it("a panel follows the file worked in, whether or not its editor has tools", () => {
@@ -62,25 +91,29 @@ it("a panel follows the file worked in, whether or not its editor has tools", ()
   screen.getByText("none");
 });
 
-it("a view's own controls are drawn in the toolbox while it is the one worked in", () => {
+it("a view's own controls are drawn in its panel's toolbox, whichever is worked in", () => {
   function Viewer({ id }: { id: string }) {
     useDocument(id, {});
     return <ToolControls surfaceId={id}>controls of {id}</ToolControls>;
   }
+  const boxes = (
+    <>
+      <Toolbox panelId="a" />
+      <Toolbox panelId="b" />
+    </>
+  );
   const view = render(
     <>
-      <Toolbox />
+      {boxes}
       <Viewer id="a" />
       <Viewer id="b" />
     </>,
   );
-  const shown = () => document.querySelector("[data-toolbox]")?.textContent;
+  const shown = () => [...document.querySelectorAll("[data-toolbox]")].map((e) => e.textContent);
   act(() => pageTools.inFront("a", true));
-  expect(shown()).toBe("controls of a");
-  act(() => pageTools.inFront("b", true));
-  expect(shown()).toBe("controls of b");
-  view.rerender(<Toolbox />);
-  expect(shown()).toBeUndefined();
+  expect(shown()).toEqual(["controls of a", "controls of b"]);
+  view.rerender(boxes);
+  expect(shown()).toEqual([]);
 });
 
 it("a side panel's own tools show while it is in front, then the document's again", () => {
@@ -193,12 +226,12 @@ it("a key pressed in a document is the document's, but in a field it is the fiel
 
 it("a view's own controls have no box of their own, so they wrap in the tools' row", () => {
   const tools = new Tools();
-  render(<Toolbox tools={tools} />);
+  render(<Toolbox panelId="note" tools={tools} />);
   act(() => {
     tools.publish("note", {}, [tool("bold")]);
     tools.inFront("note", true);
   });
-  const slot = tools.slot() as HTMLElement;
+  const slot = tools.slot("note") as HTMLElement;
   expect(slot.parentElement?.hasAttribute("data-toolbox")).toBe(true);
   expect(slot.classList.contains("contents")).toBe(true);
 });
