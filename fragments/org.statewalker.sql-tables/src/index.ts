@@ -10,6 +10,7 @@ import {
   provide,
   Views,
 } from "@statewalker/core.sdk";
+import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
@@ -22,14 +23,18 @@ import {
   SaveAnswer,
   SECONDS,
   SQL_PANEL,
+  SQL_RESULT,
   SqlEngine,
   StopQueries,
 } from "./api.js";
 import { databases } from "./databases.js";
 import { nameIn } from "./engine/kinds.js";
 import { onEngine, questionOf, whose } from "./files.js";
+import { listDatabases } from "./find.js";
+import { SKILL } from "./guide.js";
 import { sqlHelp } from "./help.js";
 import { Refused, refusing } from "./refused.js";
+import { queryResult } from "./result.js";
 import { sites } from "./sites.js";
 import { databaseEditor, fileActions, openSql, sqlView } from "./view.js";
 
@@ -48,7 +53,7 @@ export default defineFragment({
     command(QuerySql, (ctx, { files, sql, params, ranges, rows = 100, seconds = SECONDS }) =>
       refusing(QuerySql, async () => {
         const asked = await questionOf(ctx, files, sql);
-        return onEngine(ctx, asked.sources, ranges, seconds, (engine, key, owner) =>
+        const answer = await onEngine(ctx, asked.sources, ranges, seconds, (engine, key, owner) =>
           engine.query(
             key,
             owner,
@@ -61,6 +66,7 @@ export default defineFragment({
             params,
           ),
         );
+        return sql === undefined ? { ...answer, sql: asked.sql } : answer;
       }),
     ),
     command(ListTables, (ctx, { files, ranges }) =>
@@ -94,12 +100,16 @@ export default defineFragment({
       }),
     ),
     command(StopQueries, async (ctx) => ({ stopped: await ctx.get(SqlEngine).stop(whose(ctx)) })),
+    listDatabases,
     ...databases,
     openSql,
     sqlView,
+    queryResult,
     databaseEditor,
     fileActions,
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => sqlHelp }) }),
+    // where agents work: how they come to answer from data files
+    provide(AgentPlugin, { level: "workspace", create: () => ({ name: "sql", skills: [SKILL] }) }),
   ],
-  client: { source: "../client/client.tsx", components: [SQL_PANEL] },
+  client: { source: "../client/client.tsx", components: [SQL_PANEL, SQL_RESULT] },
 });

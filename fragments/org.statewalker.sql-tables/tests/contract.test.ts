@@ -12,11 +12,11 @@ const fragment = await fragmentPackage(new URL("..", import.meta.url));
 test("the commands are the fragment's, and what agents have", () => {
   expect(fragment.id).toBe(api.ID);
   expect(contractProblems(api)).toEqual([]);
-  for (const c of [api.QuerySql, api.ListTables, api.StopQueries, api.OpenSql]) {
+  for (const c of [api.QuerySql, api.ListDatabases, api.ListTables, api.StopQueries, api.OpenSql]) {
     expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
     expect(c.access, c.id).toBe("read");
   }
-  for (const c of [api.QuerySql, api.ListTables, api.StopQueries])
+  for (const c of [api.QuerySql, api.ListDatabases, api.ListTables, api.StopQueries])
     expect(c.expose, c.id).toEqual(["agent", "mcp"]);
   for (const c of [api.SaveAnswer, api.MakeDatabase, api.ChangeDatabase]) {
     expect(c.access, c.id).toBe("write");
@@ -37,9 +37,12 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "command",
     "command",
     "command",
+    "command",
     "adapter",
     "command",
     "viewType",
+    "viewType",
+    "adapter",
     "adapter",
     "adapter",
     "adapter",

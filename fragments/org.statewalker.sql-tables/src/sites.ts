@@ -14,10 +14,10 @@ import {
   SqlSites,
   type SqlSitesApi,
 } from "./api.js";
-import { isDatabase } from "./engine/kinds.js";
+import { isDatabase, isDataFile } from "./engine/kinds.js";
 import { askOver } from "./files.js";
 import { Refused } from "./refused.js";
-import { grouped, isBeside, parsed } from "./sources.js";
+import { grouped, parsed } from "./sources.js";
 
 /** What a refusal says, in English, as the problems of a build are. */
 function words({ code, data }: Refused): string {
@@ -31,7 +31,7 @@ export const sites = adapter<SqlSitesApi>(SqlSites, ({ workspace }) => {
   // the runtime's own work, as a build is
   const engine = () => workspace.requireFor(SqlEngine, undefined) as SqlEngineApi;
   return {
-    kind: (name) => (isDatabase(name) ? "database" : isBeside(name) ? "table" : undefined),
+    kind: (name) => (isDatabase(name) ? "database" : isDataFile(name) ? "table" : undefined),
     tables: (text) => {
       const tables = parsed(text);
       return typeof tables === "string"
