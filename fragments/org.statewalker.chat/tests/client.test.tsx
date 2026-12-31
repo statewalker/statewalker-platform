@@ -16,6 +16,7 @@ import { activate, ChatSession, ChatSessions, start } from "../client/client.js"
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
+  KeepAnswer,
   SESSION_TYPE,
   SESSIONS_TYPE,
   sessionsView,
@@ -157,6 +158,24 @@ it("folds each tool's call; unfolded, the runtime shows what it answered, or its
   fireEvent.click(row("roof c"));
   expect(screen.getByText(/failed: refused/)).toBeTruthy();
   expect(command).toHaveBeenCalledTimes(1);
+});
+
+it("says that the person refused a call, not that it failed", () => {
+  const call = (id: string, answer: string) => [
+    { role: "tool", text: "write {}", at: 1, tool: { id, name: "write", title: "Write a File" } },
+    { role: "tool", text: `failed: ${answer}`, at: 1, tool: { id, ok: false } },
+  ];
+  const { props } = clientWith("v", {
+    labels: { ...labels, failed: "Failed", refused: "Refused by you" },
+    events: [
+      ...call("a", "host run_command: denied by the user"),
+      ...call("b", "The person denied system.files/write. Nothing ran."),
+      ...call("c", "the disk is full"),
+    ],
+  });
+  render(<ChatSession {...props} />);
+  expect(screen.getAllByText("Refused by you")).toHaveLength(2);
+  expect(screen.getAllByText("Failed")).toHaveLength(1);
 });
 
 it("offers the first questions in an empty session, and sends the one clicked", () => {
@@ -561,6 +580,36 @@ it("@ lists files by name: arrows and Enter pick one, its path goes into the tex
     fireEvent.keyDown(box, { key: "Enter" });
     expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
   });
+});
+
+it("offers to save the answer of each turn that ended, and says why it was not", async () => {
+  const run = vi.fn().mockRejectedValue(new Error("No project"));
+  start({ run } as never);
+  const events = [
+    { role: "user", text: "Which?", at: 1 },
+    { role: "agent", text: "I look.", at: 2 },
+    { role: "tool", text: "find {}", at: 3 },
+    { role: "agent", text: "The red one.", at: 4 },
+    { role: "user", text: "Sure?", at: 5 },
+    { role: "agent", text: "Yes.", at: 6 },
+  ];
+  const current = [
+    { role: "user", text: "And now?", at: 7 },
+    { role: "agent", text: "Still", at: 8 },
+  ];
+  const { props } = clientWith("v", {
+    session: "s1",
+    labels: { ...labels, keep: "Save as a page" },
+    events,
+    current,
+    busy: true,
+  });
+  render(<ChatSession {...props} />);
+  const buttons = screen.getAllByRole("button", { name: "Save as a page" });
+  expect(buttons).toHaveLength(2);
+  fireEvent.click(buttons[0] as HTMLElement);
+  expect(run).toHaveBeenCalledWith(KeepAnswer.id, { id: "s1", event: 3 });
+  expect((await screen.findByRole("alert")).textContent).toBe("No project");
 });
 
 it("draws the agent's words as Markdown, its `view` blocks as the views they name", async () => {

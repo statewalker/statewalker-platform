@@ -9,7 +9,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `new` | Write a Site from Files… | write | agent, mcp | `no-folder`, `no-files`, `not-a-name`, `exists`, `read-only`, `no-model` |
+| `new` | Write a Site from Files… | write | agent, mcp | `no-folder`, `no-files`, `not-a-name`, `exists`, `read-only`, `no-model`, `unanswered` |
 | `write` | Write the Site | write | agent, mcp | `no-site`, `read-only`, `no-model`, `busy` |
 | `rewrite` | Rewrite with a Remark… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
 | `measure` | Measure What It Uses of Its Files… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
@@ -95,6 +95,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 - `edit` makes one such change (`do`: `title`, `describe`, `add`, `remove`, `move`, `sources` or `when`) and leaves every other line of the file as it is; an agent names the topic by the `at` that `status` gives it. A topic whose line changed since is refused rather than guessed.
 - **In the explorer**: where each page stands (planned, writing, out of date, nothing found, failed) and, in the context menus, Write a Site from This Folder…, Read as a Website, Write the Site, Edit the Contents, Write This Page Again, Rewrite with a Remark…, Measure What It Uses of Its Files…, Add the Facts Left Out (on the report) and Stop Writing.
 - **When a source changes**, the pages of the sites written here are brought up to date by a job of the runtime's own once the files rest (setting `quiet`), at most `limit` pages at a time. A page a person edited is then only marked. With no model answering (its key is held by a page of the owner's), nothing starts until the next change or Write.
+- **New Site** takes documents of any storage. A mistake keeps the dialog open, with what was given.
 
 ## Requires
 

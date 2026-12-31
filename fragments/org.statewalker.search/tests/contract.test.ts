@@ -85,6 +85,7 @@ test("the search view's opener keeps its menu item (View, with the files, the se
       order: 3,
       icon: "search",
       title: "Search",
+      key: "Ctrl+Shift+F",
     },
   ]);
 });

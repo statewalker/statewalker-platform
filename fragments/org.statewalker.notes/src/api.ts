@@ -37,6 +37,9 @@ export interface NotesApi {
   /** Removes a note, and answers it; `RemoveNote`'s declared error "not-found", as data, when
    * there is none with that id (an error crossing RPC keeps none of its fields). */
   remove(id: string): Promise<Note | Failed<"not-found", { id: string }>>;
+  /** Puts a removed note back, in its place in the order: its file, or one of another name where a
+   * file has taken its own. */
+  restore(note: Note): Promise<Note>;
 }
 export const Notes = adapter<NotesApi>("api");
 
@@ -44,12 +47,14 @@ export const Notes = adapter<NotesApi>("api");
 export interface KeptNotesApi {
   /** The notes that are not files, and when each file was added, by its address. */
   kept(): Promise<{ notes: Note[]; added: Record<string, number> }>;
-  add(text: string): Promise<Note>;
+  /** Adds a note; with `at`, one that was added then. */
+  add(text: string, at?: number): Promise<Note>;
   remove(id: string): Promise<Note | Failed<"not-found", { id: string }>>;
   /** The note `id` is the file `uri` now, added at `at`. */
   filed(id: string, uri: string, at: number): Promise<void>;
-  /** The file `uri` was added, `there` being the files of the folder: when. */
-  added(uri: string, there: string[]): Promise<number>;
+  /** The file `uri` was added, `there` being the files of the folder: when (`at`, for
+   * one put back). */
+  added(uri: string, there: string[], at?: number): Promise<number>;
   /** The file `uri` is no more. */
   gone(uri: string): Promise<void>;
 }
@@ -66,6 +71,8 @@ export interface NoteAction {
  * translates its own message through `L10n`'s translator of its own fragment. */
 export interface NoteActionContext {
   get<T>(token: AdapterToken<T>): T;
+  /** Who pressed the button; none for the runtime's own work. */
+  readonly user?: string | undefined;
 }
 export const NoteActions = adapter<NoteAction>("action");
 
@@ -87,7 +94,7 @@ export const NOTES_FOLDER_SETTING = key("notes-folder");
 export const ListNotes = command("list", {
   title: "List Notes",
   description:
-    "Lists the quick notes, in the order they were added: Markdown files of the notes folder.",
+    "Lists the notes, in the order they were added: the quick notes, and the note of each day. Each is a Markdown file.",
   categories: ["Notes"],
   tags: ["notes.inspect"],
   keywords: ["memo", "show"],
@@ -125,7 +132,7 @@ export const NewNote = command("new-note", {
 /** Removes a note. */
 export const RemoveNote = command("remove", {
   title: "Remove Note",
-  description: "Removes a quick note and its file.",
+  description: "Removes a note of the list and its file.",
   categories: ["Notes"],
   tags: ["notes.write"],
   keywords: ["delete", "erase", "memo"],
@@ -133,6 +140,12 @@ export const RemoveNote = command("remove", {
   input: { id: Id },
   output: s.object({ id: s.string({ description: "The removed note's id" }) }),
   errors: { "not-found": NotFound },
+});
+/** Puts back the note that was just removed: the Undo of its notice. */
+export const RestoreNote = command("restore", {
+  title: "Restore Note",
+  input: { id: Id, text: Text, at: s.number({ description: "When it was added (ms)" }) },
+  output: NoteSchema,
 });
 /** A note's text, for the page to copy (and a notification). */
 export const CopyNote = command("copy", {

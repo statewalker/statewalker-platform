@@ -20,6 +20,7 @@ import {
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { Build, NewProject, ProjectTemplate, type ProjectTemplateSpec } from "./api.js";
+import { whose } from "./commands.js";
 import { NEW_PROJECT } from "./texts.js";
 
 /** The templates whose projects would work here, in their order, each owned by its fragment. */
@@ -77,9 +78,11 @@ async function ask(
     templates.map(async ({ id, source, title, description }) => {
       const its = await l10n.translator(source);
       const key = ["template", ...id.slice(source.length).split("/").filter(Boolean)].join(".");
+      const name = its(`${key}.title`, title);
       return {
         value: id,
-        label: `${its(`${key}.title`, title)}: ${its(`${key}.description`, description)}`,
+        name,
+        label: `${name}: ${its(`${key}.description`, description)}`,
       };
     }),
   );
@@ -89,7 +92,8 @@ async function ask(
   const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
   const { choice, values } = await ctx.get(Workbench).ask({
     ...(user && { answeredBy: user }),
-    title: await text("new.title"),
+    // what is made of a chosen template says its name
+    title: options.find((o) => o.value === given)?.name ?? (await text("new.title")),
     inputs: [
       { name: "name", label: await text("new.name"), value: name },
       ...(given === undefined
@@ -99,7 +103,7 @@ async function ask(
               type: "select" as const,
               label: await text("new.template"),
               value: options[0]?.value ?? "",
-              options,
+              options: options.map(({ value, label }) => ({ value, label })),
             },
           ]
         : []),
@@ -145,9 +149,12 @@ export async function newProject(
   for (const [path, text] of Object.entries({ ...files, [MANIFEST]: manifest ?? "{}" }))
     await write({ uri: childUri(project, path), text });
   const its = await ctx.workspace.requireFor(Projects, undefined).of(project);
-  await ctx.command(Build)({ project: its?.uri ?? project });
   // to the person who asked for it, not to an agent's
-  if (given.name === undefined)
+  if (given.name === undefined) {
+    // what they run next is of this project, also while it is built for the first time
+    if (its && ctx.caller) ctx.get(Workbench).workOn(its.uri, whose(ctx));
     await ctx.command(OpenFile)({ path: childUri(project, template.open) });
+  }
+  await ctx.command(Build)({ project: its?.uri ?? project });
   return { project, template: template.id };
 }

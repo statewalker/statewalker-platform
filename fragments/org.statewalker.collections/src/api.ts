@@ -58,6 +58,13 @@ const DocumentSchema = s.object({
 /** A document of a collection, as who asks may read it. */
 export type CollectionDocument = Infer<typeof DocumentSchema>;
 
+const NothingSchema = s.object({
+  file: s.string({ description: "The path or mask, as the collection holds it" }),
+  instead: s.optional(s.string({ description: "A path that may have been meant" })),
+});
+/** A line of a collection that finds nothing. */
+export type FindsNothing = Infer<typeof NothingSchema>;
+
 const NotFound = s.object(
   { collection: s.string() },
   { description: "No collection {collection}" },
@@ -82,7 +89,8 @@ const LeftOut = s.object(
   },
 );
 
-/** Makes a collection: a file in the project of its first path, or in `folder`. */
+/** Makes a collection: a file in the project of its first path, or in `folder`. One that is given no
+ * paths takes its own folder (`own-folder`), empty at first, in the first project its maker writes to. */
 export const MakeCollection = command("make", {
   title: "New Collection",
   description:
@@ -93,10 +101,10 @@ export const MakeCollection = command("make", {
   expose: ["agent", "mcp"],
   input: {
     title: Title,
-    files: Paths(`What it takes, each ${HOW}`),
+    files: Paths(`What it takes, each ${HOW}. None: what is added to its own folder later`),
     folder: s.optional(
       s.string({
-        description: `The folder its file goes to (a URI); "${FOLDER}" in the project of its first path when absent`,
+        description: `The folder its file goes to (a URI); "${FOLDER}" in the project of its first path, or in your first project, when absent`,
       }),
     ),
   },
@@ -144,6 +152,9 @@ export const ListDocuments = command("documents", {
     collection: CollectionSchema,
     documents: s.array(DocumentSchema),
     partial: s.boolean({ description: `Whether it has more documents than these` }),
+    nothing: s.array(NothingSchema, {
+      description: "Its paths and masks that choose no document the caller may read",
+    }),
   }),
   errors: { "not-found": NotFound, "not-a-collection": NotOne },
 });
@@ -169,6 +180,18 @@ export const ChangeCollection = command("change", {
     "not-a-path": NotAPath,
     "too-many": TooMany,
   },
+});
+
+/** Asks which collection takes these files and folders, or makes one of them. */
+export const AddTo = command("add-to", {
+  title: "Add to Collection…",
+  input: {
+    uris: s.array(s.string(), { minItems: 1, maxItems: MAX_FILES, description: "Their URIs" }),
+  },
+  output: s.union([
+    s.object({ collection: s.string({ description: "The collection's file" }) }),
+    s.object({ cancelled: s.literal(true) }),
+  ]),
 });
 
 /** The folder a collection keeps documents of its own in, beside its file and named as it is

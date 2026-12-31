@@ -59,7 +59,7 @@ const adding = (ctx: Ctx) => ctx.command(AddServer);
 async function asked(ctx: Ctx, given: AddInput) {
   const { user, level } = principal(ctx);
   const owner = level === "admin";
-  let values: AddInput = { everyone: owner, ...given };
+  let values: AddInput = { ...given };
   let problem: string | undefined;
   for (;;) {
     const inputs: DialogInput[] = [

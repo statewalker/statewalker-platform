@@ -23,7 +23,7 @@ export {
   AvatarFallback,
   AvatarImage,
 } from "../internal/components/avatar.js";
-export { Badge, badgeVariants } from "../internal/components/badge.js";
+export { Badge, badgeVariants, Status } from "../internal/components/badge.js";
 export { Button, buttonVariants } from "../internal/components/button.js";
 export {
   Card,

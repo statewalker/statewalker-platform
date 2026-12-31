@@ -31,8 +31,8 @@ type Json = any;
 
 const files = await fragmentPackage(new URL("..", import.meta.url));
 
-/** A storage whose files named "broken…" stop in the middle of a read, and whose "a/stuck…" don't
- * move. */
+/** A storage whose files named "broken…" stop in the middle of a read, whose "a/stuck…" don't
+ * move and whose "kept…" don't go. */
 registerFilesBackend("test-breaking", () => {
   const kept = new MemFilesApi();
   return new Proxy(kept, {
@@ -42,6 +42,11 @@ registerFilesBackend("test-breaking", () => {
         return async (from: string, to: string) => {
           if (from.includes("a/stuck")) throw new Error("the connection was lost");
           return target.move(from, to);
+        };
+      if (key === "remove")
+        return async (path: string) => {
+          if (path.includes("kept")) throw new Error("it is in use");
+          return target.remove(path);
         };
       if (key !== "read") return typeof own === "function" ? own.bind(target) : own;
       return (path: string, options?: object) => {
@@ -100,11 +105,41 @@ test("a name that can't be used is asked again: the reason, and what was typed",
   expect(third.problem).toContain("b.md");
   expect(await renamed).toEqual({ uri: "resource://notes/c.md" });
 
+  // the ending lost is said once
+  const bare = run(Rename, { uri: "resource://notes/c.md" });
+  await answer("ok", { name: "c" });
+  expect((await answer("cancel")).problem).toContain('".md"');
+  expect(await bare).toEqual({ cancelled: true });
+
   const made = run(NewFile, { uri: "resource://notes" });
   await answer("ok", { name: "c.md" });
   expect((await answer("cancel")).problem).toContain("c.md");
   expect(await made).toEqual({ cancelled: true });
   expect(await names("resource://notes")).toEqual(["b.md", "c.md"]);
+});
+
+test("a new file is a page, unless the name typed has an ending of its own", async () => {
+  const { run, answer, names } = await runtime();
+  await run(WriteFile, { uri: "resource://notes/Plan.md", text: "" });
+  const page = run(NewFile, { uri: "resource://notes" });
+  const asked = await answer("ok", { name: "Plan" });
+  expect(asked.inputs[0].value).toBe("Untitled");
+  expect(asked.inputs[0].help).toContain(".md");
+  // refused by the name it would have
+  expect((await answer("ok", { name: "Moving in" })).problem).toContain("Plan.md");
+  expect(await page).toEqual({ uri: "resource://notes/Moving in.md" });
+  for (const [typed, name] of [
+    ["average.ts", "average.ts"],
+    ["Makefile", "Makefile"],
+    [".gitignore", ".gitignore"],
+    ["St. Moritz", "St. Moritz.md"],
+    ["Plan 1.2", "Plan 1.2.md"],
+  ] as const) {
+    const made = run(NewFile, { uri: "resource://notes" });
+    await answer("ok", { name: typed });
+    await made;
+    expect(await names("resource://notes")).toContain(name);
+  }
 });
 
 test("a delete says what goes in plain words, with what a folder holds", async () => {
@@ -120,6 +155,25 @@ test("a delete says what goes in plain words, with what a folder holds", async (
     "/notes/my trip (2 files)\n/notes/c.md\n\nThis cannot be undone.",
   );
   expect((await two).deleted).toHaveLength(2);
+});
+
+test("a delete takes a file with its folder once, goes on after one that stays, and asks nothing about a root", async () => {
+  const { run, answer, names } = await runtime();
+  await run(Mount, { name: "far", backend: "test-breaking" });
+  for (const name of ["trip/a.md", "kept.md", "z.md"])
+    await run(WriteFile, { uri: `resource://far/${name}`, text: "t" });
+  const uris = ["trip", "trip/a.md", "kept.md", "z.md"].map((n) => `resource://far/${n}`);
+  const gone = run(Delete, { uris });
+  expect((await answer("delete")).title).toBe("Delete 3 items?");
+  expect(await gone).toEqual({
+    deleted: ["resource://far/trip", "resource://far/z.md"],
+    failed: ["resource://far/kept.md"],
+  });
+  expect(await names("resource://far")).toEqual(["kept.md"]);
+  await expect(run(Delete, { uri: "resource://far/kept.md", confirm: false })).rejects.toThrow();
+  await expect(run(Delete, { uris: ["resource://far", "resource://far/kept.md"] })).rejects.toThrow(
+    "root",
+  );
 });
 
 test("several files are asked about once, and one that fails leaves the others", async () => {

@@ -2,9 +2,10 @@
 // is typed, how their addresses are written, and what a preview holds.
 
 import type { InstanceContext } from "@statewalker/core.sdk/client";
+import { best, slugsOf } from "@statewalker/system.files/addresses";
 import { expect, test, vi } from "vitest";
 import { readDocument } from "../client/document.js";
-import { best, headingsIn, Links, slugsOf } from "../client/links.js";
+import { headingsIn, Links } from "../client/links.js";
 
 const FILES: Record<string, string> = {
   "Home.md": "# Home\n",

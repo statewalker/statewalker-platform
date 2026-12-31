@@ -16,6 +16,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 | `change` | Change a Collection | write | agent, mcp | `not-found`, `not-a-collection`, `not-a-path`, `too-many` |
 | `own-folder` | Folder of a Collection | write |  | `not-found`, `not-a-collection`, `too-many`, `left-out` |
 | `show` | Collections | read |  |  |
+| `add-to` | Add to Collection… | write |  |  |
 
 **View types**
 
@@ -29,6 +30,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `system.files/file-actions` | workspace | any |  |
 | `org.statewalker.collections/editor` | resource | ..collection.json | `editor` |
 | `system.workbench/help-source` | workspace | any |  |
 
@@ -38,7 +40,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 
 **Requires**
 
-`system.l10n/api` (adapter), `runtime/views` (adapter)
+`system.l10n/api` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
 - A collection is a small file, `<name>.collection.json`: `{ "title": "Papers", "files": ["notes/papers", "!notes/papers/drafts"] }`. So it is shared, moved, versioned and protected as any file of a project is. `files` holds up to 100 paths, each `<project>/<path>`: a file, or a folder with all it holds; `*` and `?` stand for letters of a name and `**` for any folders; `!` first leaves out, a folder with all it holds. The project itself is always named. A file with a path that can't be read is no collection at all, so that nothing is added by a mistake.
@@ -47,6 +49,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 - `own-folder` (`{ collection }`) answers the folder where a collection keeps documents of its own: beside its file, with its name (`collections/papers` of `collections/papers.collection.json`). It makes the folder when there is none, and adds it to `files` once, unless they take it already; a collection that leaves this folder out is refused as `left-out`. The page asks for it before it adds something.
 - An agent is held to a collection by its rights: `withinFiles(token, files)` of `@statewalker/core.sdk/access/tokens` takes a collection's `files` as they are. The chat (`org.statewalker.chat`) does it for a session that rests on one.
 - The Collections view (`show`) lists them and makes new ones; a collection's file opens as its documents, with a form that changes what it takes. Files dropped on it, or chosen with Add files, go to its own folder; so do a web page and a pasted text, where the application has `org.statewalker.web-pages`. Both ask with commands, as the page's member: a view's data may reach an agent of the member, and holds only its texts.
+- A title is enough for a new one: it then takes its own folder, empty, and its page asks for documents. Where the application has chats, its page starts one on it (**Ask about these documents**), and offers the first questions of its summary.
 
 ## Requires
 

@@ -18,5 +18,6 @@ export async function Approve(ctx: StateContext) {
     `# ${title}\n\nAmount: **${amount}** ${ctx.variables.currency ?? ""}\n`,
   );
   ctx.show("summary", { kind: "file", path: "summary.md", label: "Summary" });
-  ctx.form("ok");
+  const { approver } = ctx.variables as { approver?: string };
+  ctx.form("ok", approver ? { to: { kind: "person", id: approver } } : undefined);
 }

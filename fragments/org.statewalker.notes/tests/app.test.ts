@@ -8,6 +8,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AddNote,
@@ -53,6 +54,21 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
   expect(texts(await run(ListNotes))).toEqual(["buy bread", "call Ada"]);
   expect(await run(RemoveNote, { id: bread.id })).toEqual({ id: bread.id });
   expect(texts(await run(ListNotes))).toEqual(["call Ada"]);
+  // removed in the view, its notice has Undo, which puts it back in its place
+  await run(AddNote, { text: "sweep" });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(ShowNotes);
+  await run(ShowWorkbench);
+  await tab.until(() => tab.model(surfaceId)?.notes?.length === 2);
+  await tab.act(surfaceId, "remove", { id: tab.model(surfaceId).notes[0].id });
+  expect(texts(await run(ListNotes))).toEqual(["sweep"]);
+  const own = dialogsView("alice");
+  const notice = () =>
+    tab.model(own)?.notifications?.find((n: Json) => n.message === "Note removed: call Ada");
+  await tab.until(() => notice());
+  const [{ command, args }] = notice().actions;
+  await tab.act(own, "run", { command, args });
+  expect(texts(await run(ListNotes))).toEqual(["call Ada", "sweep"]);
 }, 60_000);
 
 test("the Notes view follows the notes and adds one", async () => {

@@ -21,6 +21,7 @@ import { ListFiles } from "@statewalker/system.files/api";
 import { BUILDS_FOLDER, ListProposals } from "@statewalker/system.fragments/api";
 import { afterAll, expect, test } from "vitest";
 import { ID, Release, RunHere } from "../src/api.js";
+import { FEATURE } from "../src/templates.js";
 import { start } from "./app.js";
 import { threads } from "./loader.js";
 
@@ -368,4 +369,28 @@ test("a host that loads no code says so when a build is to run there", async () 
   const p = await project(SMALL);
   expect((await p.run(p.bob, RunHere, { project: "hello" })).error).toMatch(/built with/);
   expect(await p.ok(p.alice, ListProposals, {})).toEqual({ proposals: [] });
+});
+
+test("the start of a new feature builds as it is, and gives a command in the View menu", async () => {
+  const files = FEATURE.files('Été 2027 – "Zoé"');
+  expect(JSON.parse(files[".project/manifest.json"] ?? "")).toMatchObject({ builders: [ID] });
+  const { ".project/manifest.json": _, ...sources } = files;
+  const p = await project(sources);
+  const build = await p.build();
+  expect(await p.problems()).toEqual([]);
+  expect(build?.state).toBe("ok");
+  const manifest = await p.manifest();
+  expect(manifest).toMatchObject({ id: "local.ete-2027-zoe", version: "0.1.0" });
+  expect(manifest.commands).toEqual([
+    expect.objectContaining({ id: "local.ete-2027-zoe/say-hello" }),
+  ]);
+});
+
+test("a project that is no fragment is told where its manifest is and what it lacks", async () => {
+  const p = await project({ "a.txt": "a" });
+  await p.write(".project/manifest.json", JSON.stringify({ name: "hello" }));
+  const r = await p.run(p.alice, Release, { project: "hello" });
+  expect(r.error).toMatch(
+    /^The project hello is no fragment.*\.project\/manifest\.json has to say "builders"/,
+  );
 });

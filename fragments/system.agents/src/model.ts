@@ -6,7 +6,15 @@
 // fragment runs what the model calls.
 
 import type { Workspace } from "@statewalker/core.sdk";
-import { hasOwnerKey, monthlyLimit, ownerKey, ownerModel } from "./agents.js";
+import {
+  lacks,
+  monthlyLimit,
+  NO_KEY,
+  NO_MODEL,
+  ownerKey,
+  ownerModel,
+  unavailable,
+} from "./agents.js";
 import type { ModelApi, UsageApi } from "./api.js";
 import { monthNow, tokensOf } from "./ledger.js";
 import type { HarnessApi } from "./server.js";
@@ -15,14 +23,14 @@ import type { HarnessApi } from "./server.js";
 export function model(workspace: Workspace, server: Pick<HarnessApi, "step">): ModelApi {
   return {
     async ready() {
-      return !!(await ownerModel(workspace)) && (await hasOwnerKey(workspace));
+      return !(await lacks(workspace));
     },
 
     async step(step, options) {
       const chosen = await ownerModel(workspace);
-      if (!chosen) throw new Error("The owner has not chosen a model provider");
+      if (!chosen) throw unavailable(NO_MODEL);
       const key = await ownerKey(workspace);
-      if (!key) throw new Error("The owner has not set the model provider's key");
+      if (!key) throw unavailable(NO_KEY);
       const { api, endpoint, host } = chosen;
       const model = options?.use === "fast" ? chosen.fast : chosen.model;
       const { maxTokens } = options ?? {};

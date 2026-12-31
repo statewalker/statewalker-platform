@@ -29,7 +29,7 @@ Search by words, by parts of words and by meaning over the files of every Projec
 
 **Menu items and keys**
 
-- View: Search (`show`); Indexes (`show-indexes`)
+- View: Search (`show`, key `Ctrl+Shift+F`); Indexes (`show-indexes`)
 
 **Adapters and resource views**
 

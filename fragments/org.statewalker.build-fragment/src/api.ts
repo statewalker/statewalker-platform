@@ -50,6 +50,18 @@ export const RunHere = command("run-here", {
   errors,
 });
 
+/** Makes a project that holds a small feature that works, to go on from (`FEATURE`,
+ * templates.ts): `new-project` with its template chosen. */
+export const NewFeature = command("new", {
+  title: "New Feature (Fragment)…",
+  description:
+    "Makes a project with a feature of the application: a command in the View menu, to run in this workspace and change.",
+  access: "write",
+  input: {},
+  output: s.object({ project: s.optional(s.string({ description: "The project's URI" })) }),
+  errors,
+});
+
 /** The manifest's entry for this builder (every field optional). */
 export interface FragmentBuildConfig {
   /** The platform modules the host shares with installed fragments: an import of another one is an

@@ -7,6 +7,14 @@
   "view.exportNow": "Экспортировать сейчас",
   "view.exportJob": "Экспортировать как задание",
   "view.empty": "Экспортов пока нет",
-  "view.summary": "Заметок: {count}, версия {version}, {at}",
-  "menus.view.org.statewalker.notes-export/show": "Экспорты"
+  "view.summary": "Заметок: {count}, {at} UTC",
+  "menus.view.org.statewalker.notes-export/show": "Экспорты",
+  "exported.one": "Экспортировано заметок: {count}",
+  "job.title.one": "Экспорт заметок: {count}",
+  "view.summary.one": "Заметок: {count}, {at} UTC",
+  "view.open": "Открыть",
+  "file.title": "Заметки за {day}",
+  "file.folder": "Экспорт",
+  "error.not-found": "Нет экспорта «{id}»",
+  "error.no-project": "Нет проекта, где хранить файл"
 }

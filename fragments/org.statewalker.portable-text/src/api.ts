@@ -18,4 +18,6 @@ export interface RichTextEditorProps {
   fromTop?: string;
   /** "ask" when the note's cells run only once the reader says so. */
   cells?: string;
+  /** The editor that shows the same file as Markdown, where there is one. */
+  source?: string;
 }

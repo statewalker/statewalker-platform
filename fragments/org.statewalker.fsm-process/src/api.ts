@@ -212,8 +212,50 @@ export type RunModel = ExplorerModels["run"];
  * with what its form needs (its answer's schema, a choice's options, a files request's limits),
  * and the files its states show, to preview. */
 export type RunView = Omit<RunModel, "requests"> & {
-  requests: (OpenRequest & Partial<Pick<InputRequest, "schema" | "options" | "files">>)[];
+  requests: (OpenRequest & { to: string } & Partial<
+      Pick<InputRequest, "schema" | "options" | "files">
+    >)[];
+  /** Whom the run waits for: every open request's addressee, for whoever reads the run. */
+  waiting: Waiting[];
+  history: RunHistory;
   shown: { instance: string; key: string; path: string | undefined; label: string | undefined }[];
+};
+
+/** An open request as whoever reads its run knows it: whom it waits for, not what it asks. */
+export type Waiting = { instance: string; key: string; to: string };
+
+/** A question a run asked, as its history lists it (history.ts). */
+export type AskedQuestion = {
+  instance: string;
+  key: string;
+  kind: string;
+  message: string;
+  at?: number;
+  /** The person it is addressed to, when it names one. */
+  to?: string;
+  /** The titles of its answer's fields, and a choice's options. */
+  titles: Record<string, string>;
+  options?: { value: string; label?: string }[];
+  /** `by`: who answered (nobody: its deadline did), `inPlaceBy`: an owner who did it for them. */
+  answer?: {
+    by?: string;
+    inPlaceBy?: string;
+    at: number;
+    value?: Record<string, unknown>;
+    declined?: string;
+  };
+};
+
+/** What a run asked, and once it ended, its outcome and what it gave (history.ts). */
+export type RunHistory = {
+  asked: AskedQuestion[];
+  status?: "completed" | "failed" | "cancelled" | "terminated";
+  endedAt?: number;
+  /** The process's own words for how it ended. */
+  outcome?: string;
+  /** Who gave the run its last answer. */
+  by?: string;
+  results?: Record<string, unknown>;
 };
 
 /** A run as the Jobs views list it (jobs.ts). */
@@ -233,11 +275,13 @@ export type RunJob = {
 export type JobLog = { log: { stamp: number; at: number; text: string }[]; stamp: number };
 
 /** An open request of a live run, as the runtime half opens its view and tells its addressee
- * (requests.ts): its run, the run's process and owner (the addressee), and the request. */
+ * (requests.ts): its run, the run's process and owner, whom it is addressed to (the person it
+ * names, or the run's owner), and the request. */
 export type AddressedRequest = {
   run: string;
   process: string;
   owner: string;
+  to: string;
   instance: string;
   key: string;
   visit: number;
@@ -319,7 +363,7 @@ export interface EngineApi {
   /** The process `run` is of; undefined for no such run. */
   processOf(run: string): Promise<string | undefined>;
   /** The runs `who` reads, each with the open requests addressed to them. */
-  runs(who: Principal): Promise<RunListEntry[]>;
+  runs(who: Principal): Promise<(RunListEntry & { waiting: Waiting[] })[]>;
   /** One run as its view shows it. */
   run(who: Principal, run: string): Promise<RunView>;
   /** Answers the open request `key` (of `instance`, when several instances ask it). */

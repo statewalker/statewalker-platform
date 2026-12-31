@@ -43,8 +43,12 @@
   "cancel.message": "Die Arbeit hält an. Was schon erledigt ist, bleibt erhalten.",
   "cancel.yes": "Aufgabe abbrechen",
   "cancel.no": "Behalten",
-  "settings.notify.title": "Ein von Ihnen gestarteter Auftrag endet",
+  "settings.notify.title": "Ein von Ihnen gestarteter Auftrag schlägt fehl oder wird abgebrochen",
   "settings.notify.choices.toast": "Anzeigen und auflisten",
   "settings.notify.choices.bell": "Nur auflisten",
-  "settings.notify.choices.off": "Aus"
+  "settings.notify.choices.off": "Aus",
+  "settings.notify-done.title": "Ein von Ihnen gestarteter Auftrag ist fertig",
+  "settings.notify-done.choices.toast": "Anzeigen und auflisten",
+  "settings.notify-done.choices.bell": "Nur auflisten",
+  "settings.notify-done.choices.off": "Aus"
 }

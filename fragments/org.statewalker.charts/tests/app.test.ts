@@ -7,14 +7,14 @@ import { withServer } from "@statewalker/core.sdk";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
 import filesRuntime from "@statewalker/system.files";
-import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import { FileActionsFor, OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { server } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { DrawChart, MAX_COLUMNS, MAX_ROWS } from "../src/api.js";
+import { DrawChart, MAX_COLUMNS, MAX_ROWS, MakeChart } from "../src/api.js";
 import charts from "../src/index.js";
 
 const files = withServer(filesRuntime, server);
@@ -38,6 +38,7 @@ test("a file is read from the page that names it, or by its whole address", asyn
   // what is not drawn is not answered
   expect(drawn).toEqual({
     ...how,
+    source: { uri: "resource://notes/data/costs.csv", at: expect.any(Number) },
     rows: [
       { month: "2027-01", room: "Kitchen", cost: "40" },
       { month: "2027-01", room: "Bath", cost: "25" },
@@ -75,6 +76,15 @@ test("what can't be drawn says why", async () => {
   await refused({ file: "../../../costs.csv", page: PAGE }, { code: "bad-address" });
   await refused({ file: "https://example.org/costs.csv", page: PAGE }, { code: "bad-address" });
   await refused({ file: "resource://notes/data/none.csv" }, { code: "not-found" });
+  // where it was looked for, and the file of that name
+  await refused(
+    { file: "data/costs.csv", page: PAGE },
+    {
+      code: "found-elsewhere",
+      message:
+        "There is no file data/costs.csv in the folder notes/plans/data. Did you mean ../data/costs.csv?",
+    },
+  );
   await refused(
     { file, y: "price" },
     { code: "no-column", data: { column: "price", columns: "month, room, cost, note" } },
@@ -121,4 +131,53 @@ test("a page shows it in the slot of its block, as each reader sees the file", a
       .find((m) => m?.surface?.in?.view === page);
   await tab.until(() => shown()?.result);
   expect(shown()).toMatchObject({ title: "Costs", result: { x: "month", title: "Costs" } });
+  // the file changes: the chart says that it is of before, until it is asked for again
+  expect(shown()?.outdated ?? null).toBeNull();
+  await write("data/costs.csv", "month,cost\n2027-03,90\n");
+  await tab.until(() => shown()?.outdated);
+  await tab.act(dialogsView("alice"), "fill", { view: page, slot, go: true });
+  await tab.until(() => shown()?.result?.rows?.length === 1 && !shown()?.outdated);
+  expect(shown()?.result.rows).toEqual([{ month: "2027-03", cost: "90" }]);
+}, 60_000);
+
+test("a chart is made of a table by choosing its columns, and put into a page", async () => {
+  const { app, write } = await chartsApp();
+  await write("plans/house plan.md", "# House\n");
+  await app.run(ShowWorkbench);
+  const file = "resource://notes/data/costs.csv";
+  const { actions } = await app.run(FileActionsFor, { uris: [file] });
+  expect(actions).toContainEqual(
+    expect.objectContaining({ title: "Show as a Chart…", command: MakeChart.id, args: { file } }),
+  );
+  const { surfaceId } = await app.run(MakeChart, { file });
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const view = surfaceId as string;
+  // seen at once, with what it chooses itself
+  await tab.until(() => tab.model(view)?.chart);
+  expect(tab.model(view)).toMatchObject({
+    title: "Chart of costs.csv",
+    columns: ["month", "room", "cost", "note"],
+    numbers: ["cost"],
+    chart: { x: "month", y: "cost" },
+  });
+  await tab.write(view, "/by", ["room"]);
+  await tab.write(view, "/kind", ["bar"]);
+  await tab.write(view, "/caption", "Costs: by room");
+  await tab.act(view, "draw");
+  await tab.until(() => tab.model(view).chart?.by === "room");
+
+  const putting = tab.act(view, "put");
+  const dialogs = dialogsView("alice");
+  await tab.until(() => tab.model(dialogs)?.dialog);
+  const { id, inputs } = tab.model(dialogs).dialog;
+  expect(inputs[0].options).toEqual([{ value: PAGE, label: "notes/plans/house plan.md" }]);
+  await tab.act(dialogs, "answer", { id, choice: "ok", values: { page: PAGE } });
+  await putting;
+  const { text = "" } = await app.run(ReadFile, { uri: PAGE });
+  expect(text).toMatch(/^# House\n\n```view\n/);
+  const [slot] = Object.values(slotsIn(text, PAGE));
+  expect(slot?.call).toMatchObject({
+    command: DrawChart.id,
+    args: { file: "../data/costs.csv", kind: "bar", by: "room", title: "Costs: by room" },
+  });
 }, 60_000);

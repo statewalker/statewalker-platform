@@ -77,10 +77,22 @@ export const FinishTodo = command("finish", {
     ),
   },
 });
-/** Clears the list, the finished ones too: the user's only (the view's button); no exposure, so no agent gets it. */
+/** Clears the list, or its finished ones alone: the user's only (the view's buttons); no exposure, so
+ * no agent gets it. */
 export const ClearTodos = command("clear", {
   title: "Clear Todos",
-  input: {},
+  input: {
+    finished: s.optional(s.boolean({ description: "true: the finished ones alone" })),
+  },
+  output: ItemsSchema,
+});
+/** Puts back what a clear took, before what was added since: its notice's Undo. The user's only. */
+export const RestoreTodos = command("restore", {
+  title: "Restore Todos",
+  input: {
+    items: s.array(s.string(), { description: "The todos that were still to do" }),
+    done: s.array(s.string(), { description: "Those that were finished" }),
+  },
   output: ItemsSchema,
 });
 /** Opens the Todos view. */
@@ -102,8 +114,10 @@ export interface TodosApi {
   /** Marks `text` as done, or (`done` false) as still to do; the todos to do then. The declared
    * error when the list it leaves has no such todo. */
   finish(text: string, done: boolean): Promise<string[] | Failed<"no-such-todo", { text: string }>>;
-  /** Clears both lists; the todos then (none). */
-  clear(): Promise<string[]>;
+  /** Clears both lists, or (`finished`) the finished ones alone; the todos then. */
+  clear(finished: boolean): Promise<string[]>;
+  /** Puts `items` and `done` back before those there are; the todos then. */
+  restore(items: string[], done: string[]): Promise<string[]>;
 }
 export const Todos = adapter<TodosApi>("todos");
 

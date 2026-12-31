@@ -95,13 +95,14 @@ export function partsOf(folder: Folder): { path: string; key: string }[] {
   ];
 }
 
-/** The key of a collection's summary: these documents, as they are. None for less than two. */
+/** The key of a collection's summary: these documents, as they are. None for less than two. It says
+ * that the summary has first questions too: one kept before it had them is made again. */
 export const collectionKey = (
   documents: readonly { path: string; hash: string }[],
 ): string | undefined =>
   documents.length < 2
     ? undefined
-    : `collection/${hashOf(
+    : `collection-questions/${hashOf(
         JSON.stringify(
           documents.map((d) => [d.path, d.hash]).sort(([a = ""], [b = ""]) => (a < b ? -1 : 1)),
         ),

@@ -12,6 +12,7 @@ import {
   command,
   fail,
   provide,
+  shownPath,
 } from "@statewalker/core.sdk";
 import { AllowedCalls } from "@statewalker/fragment.assistant/api";
 import { CallPreview, Workbench } from "@statewalker/system.workbench/api";
@@ -109,14 +110,19 @@ const IGNORE_FILE = ".gitignore";
 
 /** Adds a line per path to the project's `.gitignore`, those it has not: anchored to the project,
  * and with what git reads as a pattern escaped. */
-async function ignore({ files, workspace, root }: GitProject, paths: readonly string[]) {
+async function ignore(
+  { files, workspace, root }: GitProject,
+  paths: readonly string[],
+  /** They are folders, there already or not. */
+  folders = false,
+) {
   const at = `/${IGNORE_FILE}`;
   const text = (await files.exists(at)) ? await readText(files, at) : "";
   const had = new Set(text.split(/\r?\n/));
   const lines: string[] = [];
   for (const path of paths) {
     const name = path.replace(/\/$/, "");
-    const folder = (await files.stats(`/${name}`))?.kind === "directory";
+    const folder = folders || (await files.stats(`/${name}`))?.kind === "directory";
     const line = `/${name.replace(/[\\*?[]/g, "\\$&").replace(/ $/, "\\ ")}${folder ? "/" : ""}`;
     if (!had.has(line)) lines.push(line);
     had.add(line);
@@ -129,10 +135,43 @@ async function ignore({ files, workspace, root }: GitProject, paths: readonly st
   return lines;
 }
 
+/** The folder the project's builds write ("build"): its manifest's `output`, or the usual one when
+ * it names builders. None for a project that is not built, or whose manifest can't be read. */
+async function builtInto({ files }: GitProject): Promise<string | undefined> {
+  const text = await readText(files, "/.project/manifest.json").catch(() => "");
+  let manifest: { output?: unknown; builders?: unknown } | null = null;
+  try {
+    manifest = JSON.parse(text);
+  } catch {}
+  const builders = manifest?.builders;
+  const output = manifest?.output || (Array.isArray(builders) && builders.length ? "build" : "");
+  if (typeof output !== "string") return;
+  const parts = output.split("/").filter((o) => o && o !== ".");
+  // (a hidden folder or one outside is no output: the builds refuse it too)
+  if (!parts.length || output.startsWith("/") || parts.some((o) => o.startsWith("."))) return;
+  return parts.join("/");
+}
+
+/** Of the conflicting files at `paths` (all of them: none given), those whose text still holds the
+ * marks of the conflict. */
+async function markedOf(scope: Ctx, name: string, paths: readonly string[]) {
+  const project = projectOf(scope, name);
+  const { entries } = await scope.command(GetStatus)({ project: project.root });
+  const within = (path: string) =>
+    !paths.length || paths.some((p) => p === "." || path === p || path.startsWith(`${p}/`));
+  const marked: string[] = [];
+  for (const { path, state } of entries) {
+    if (state !== "conflicting" || !within(path)) continue;
+    const text = await readText(project.files, `/${path}`).catch(() => "");
+    if (/^<{7}(\s|$)/m.test(text) && /^>{7}(\s|$)/m.test(text)) marked.push(path);
+  }
+  return marked;
+}
+
 /** Whether the caller's person agrees to lose changes: asked on their page. */
 async function confirmed(
   scope: Ctx,
-  what: "discard" | "resolve" | "abort" | "branch",
+  what: "discard" | "resolve" | "marks" | "abort" | "branch",
   paths: readonly string[],
 ) {
   const text = (key: keyof typeof CONFIRM, params?: Record<string, unknown>) =>
@@ -146,9 +185,16 @@ async function confirmed(
         ? await text(`${what}.title`, { name: paths[0] })
         : what === "abort"
           ? await text("abort.title")
-          : await text(what === "resolve" ? "resolve.titleAll" : "discard.titleAll", {
-              count: paths.length,
-            }),
+          : await text(
+              what === "resolve"
+                ? "resolve.titleAll"
+                : what === "marks"
+                  ? "marks.titleAll"
+                  : "discard.titleAll",
+              {
+                count: paths.length,
+              },
+            ),
     message: [...(paths.length > 1 ? [...shown, ""] : []), await text(`${what}.message`)].join(
       "\n",
     ),
@@ -179,7 +225,13 @@ export const commands = () => [
     accessOf(scope, at).assertGit("write");
     return serial(scope.workspace, at.root, async () => {
       const made = await perform(at, "init", { branch });
-      if (made.created) tellWritten(at);
+      if (made.created) {
+        // what the builds write is no source: left out from the start, unless the project says itself
+        // what is left out
+        const output = await builtInto(at);
+        if (output && !(await at.files.exists(`/${IGNORE_FILE}`))) await ignore(at, [output], true);
+        tellWritten(at);
+      }
       return made;
     });
   }),
@@ -268,7 +320,7 @@ export const commands = () => [
         );
         const by = oneLine([author, email && `<${email}>`].filter(Boolean).join(" "));
         return [
-          `${amend ? "Replaces the last commit" : "A commit"} in ${project}`,
+          `${amend ? "Replaces the last commit" : "A commit"} in ${shownPath(project)}`,
           ...(merging ? [`It ends the merge of ${merging}`] : []),
           ...(by ? [`Author: ${by}`] : []),
           "",
@@ -288,11 +340,14 @@ export const commands = () => [
       },
     }),
   }),
-  command(Stage, async (scope, { project, paths }) =>
-    withRepo(scope, project, "tree", (repo) =>
-      repo.run("stage", { paths: strings(paths).map(clean) }),
-    ),
-  ),
+  command(Stage, async (scope, { project, paths, ask }) => {
+    const given = strings(paths).map(clean);
+    if (ask) {
+      const marked = await markedOf(scope, await projectNamed(scope, project), given);
+      if (marked.length && !(await confirmed(scope, "marks", marked))) return { paths: [] };
+    }
+    return withRepo(scope, project, "tree", (repo) => repo.run("stage", { paths: given }));
+  }),
   command(Unstage, async (scope, { project, paths }) =>
     withRepo(scope, project, "tree", (repo) =>
       repo.run("unstage", { paths: strings(paths).map(clean) }),

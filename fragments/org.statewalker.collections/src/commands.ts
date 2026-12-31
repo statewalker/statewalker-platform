@@ -2,7 +2,16 @@
 // fragment's commands: who may not read a collection's file has no such collection, and a document
 // they may not read is not named to them.
 
-import { type Ctx, childUri, command, fail, isFail, parentUri, Views } from "@statewalker/core.sdk";
+import {
+  Access,
+  type Ctx,
+  childUri,
+  command,
+  fail,
+  isFail,
+  parentUri,
+  Views,
+} from "@statewalker/core.sdk";
 import { chosen } from "@statewalker/core.sdk/access";
 import { FindFiles, NewFolder, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import {
@@ -21,7 +30,7 @@ import {
   SUFFIX,
 } from "./api.js";
 import { fileName, type Held, parsed, pathOf, written } from "./collection.js";
-import { documentsOf, withStates } from "./documents.js";
+import { documentsOf, findsNothing, withStates } from "./documents.js";
 
 /** The collection whose file is `uri`; "not-found" or "not-a-collection" when it is none. */
 async function readOne(
@@ -72,8 +81,13 @@ export const commands = () => [
     const notMade = (file: string) => fail(MakeCollection, "not-a-path", { file });
     const held = { title: title.trim(), files: paths(files, notMade) };
     const first = held.files.find((file) => !file.startsWith("!"));
-    if (!folder && !first) return notMade(files[0] ?? "");
+    if (!folder && !first && files.length) return notMade(files[0] ?? "");
     let into = folder?.replace(/\/+$/, "");
+    if (!into && !first) {
+      const may = ctx.get(Access).of({ caller: ctx.caller });
+      const roots = ctx.workspace.storages().map((project) => childUri(project.root, FOLDER));
+      into = roots.find((uri) => ["write", "admin"].includes(may(uri))) ?? notMade("");
+    }
     if (!into) {
       const at = addressOf(first as string);
       try {
@@ -86,6 +100,8 @@ export const commands = () => [
     const uri = childUri(into, fileName(held.title));
     if ((await ctx.runtime.run(StatFile, { uri })).exists)
       return fail(MakeCollection, "exists", { uri });
+    // with nothing named, what will be added to it
+    if (!files.length) held.files = [pathOf(uri.slice(0, -SUFFIX.length)) as string];
     await write(ctx, uri, held);
     return { uri, ...held };
   }),
@@ -108,7 +124,13 @@ export const commands = () => [
   command(ListDocuments, async (ctx, { collection: uri }) => {
     const collection = await theOne(ctx, ListDocuments, uri);
     const { found, partial } = await documentsOf(ctx, collection.files);
-    return { collection, documents: await withStates(ctx, found), partial };
+    return {
+      collection,
+      documents: await withStates(ctx, found),
+      partial,
+      // (with more documents than are listed, one of these may be among the others)
+      nothing: partial ? [] : await findsNothing(ctx, collection.files, found),
+    };
   }),
 
   command(ChangeCollection, async (ctx, { collection: uri, title, add = [], remove = [] }) => {

@@ -91,6 +91,8 @@ interface Model {
   /** Moves on as builds do: where they stand is read again. */
   builds?: number;
   building?: boolean;
+  /** Its builds ran, and none failed. */
+  ended?: boolean;
   /** Why the last build failed; "" when it did not. */
   failed?: string;
   problems?: Problem[];
@@ -201,6 +203,17 @@ function answering({ file, files }: PreviewPage, { url, method }: Request): stri
     // no name of a file
   }
   return files && Object.hasOwn(files, path) ? files[path] : file;
+}
+
+/** Whether a tab of its own can show what is served at `url` while this page is open. A browser keeps
+ * the worker that answers there apart for each site, so only a page of the same site reaches it. */
+export function opensAlone(url: string, here = location.hostname): boolean {
+  const there = new URL(url).hostname;
+  const site = here
+    .split(".")
+    .slice(here.split(".").length > 2 ? 1 : 0)
+    .join(".");
+  return site.includes(".") && there.endsWith(`.${site}`);
 }
 
 const isHtml = (r: Response) => /^text\/html\b/i.test(r.headers.get("content-type") ?? "");
@@ -329,7 +342,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   /** What the page showed, for `ReadPage`: told once its console's places are known. */
   const [pageRead, setPageRead] = useState<Extract<FrameMessage, { kind: "page" }>>();
 
-  const opened = useRef<Session>(undefined);
+  const opened = useRef<{ session: Session; only: string }>(undefined);
   const { project = "", output = "", session: name, only = "" } = m;
   const { file, fragment = "", version: used = "" } = m.page ?? {};
   const files = JSON.stringify(m.page?.files ?? {});
@@ -353,9 +366,9 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     sessionOf(surfaceId, name, { project, output, built, ...(own && { page: own }) }, opener)
       .then((s) => {
         if (!live) return;
-        if (opened.current !== s) {
-          // another project: its page starts at its own root
-          opened.current = s;
+        if (opened.current?.session !== s || opened.current.only !== only) {
+          // another project, or its one page told only now: it starts there
+          opened.current = { session: s, only };
           answers.current = false;
           setPath(only || "/");
           setLines([]);
@@ -391,7 +404,11 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const go = (to: string) => {
     const at = `/${to.trim().replace(/^\/+/, "")}`;
     setTyped(undefined);
-    if (!ask({ do: "go", path: at })) setShown(({ n }) => ({ n: n + 1, path: at }));
+    const asked = ask({ do: "go", path: at });
+    // what comes may be no page (data, a picture), which tells nothing and can't be asked again
+    answers.current = false;
+    setPath(at);
+    if (!asked) setShown(({ n }) => ({ n: n + 1, path: at }));
   };
 
   // what the page tells; heard from the moment its frame is there, or its start could be missed
@@ -417,13 +434,15 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       const message = told(e, frame.current?.contentWindow, session.origin);
       if (!message) return;
       if (message.kind === "start") {
-        answers.current = true;
         setStarts((n) => n + 1);
         setLines([]);
         // it may be another build's
         sourceOf = sourcePlaces(readText, project, output);
       }
-      if (message.kind === "start" || message.kind === "path") setPath(message.path);
+      if (message.kind === "start" || message.kind === "path") {
+        answers.current = true;
+        setPath(message.path);
+      }
       if (message.kind === "page" && answers.current) setPageRead(message);
       if (message.kind === "reached") {
         const at = /^(.+):(\d+)$/.exec(message.at);
@@ -557,13 +576,33 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         {t("view.noprojects", "No project to preview.")}
       </p>
     );
-  else if (m.page?.problem && !built)
+  else if (!built && m.page?.problem && !m.page.unbuilt)
     body = <p className="p-3 text-muted-foreground text-sm">{m.page.problem}</p>;
-  else if (!shows)
-    body = m.failed ? null : (
-      <p className="p-3 text-muted-foreground text-sm">
-        {t("view.nooutput", "Nothing built yet: build the project to preview it.")}
+  else if (!built && (!shows || m.page?.unbuilt))
+    // what is missing and its button, where the page will be; a build that runs says so there
+    body = m.building ? (
+      <p role="status" className="flex items-center gap-2 p-3 text-muted-foreground text-sm">
+        <Icon name="hammer" plain className="animate-pulse" />
+        {t(
+          "view.first",
+          "The project is being built. The page shows here once it is; the first build can take a minute or two.",
+        )}
       </p>
+    ) : m.failed ? null : m.ended && !m.page?.problem ? (
+      <p className="p-3 text-muted-foreground text-sm">
+        {t("view.nopage", "This project has no page to show.")}
+      </p>
+    ) : (
+      <div className="flex flex-col items-start gap-2 p-3 text-muted-foreground text-sm">
+        <p>
+          {m.page?.problem ||
+            t("view.nooutput", "This project is not built yet. Its pages show here once it is.")}
+        </p>
+        <Button size="sm" variant="outline" onClick={() => act("build")}>
+          <Icon name="hammer" plain />
+          {t("view.build", "Build")}
+        </Button>
+      </div>
     );
   else if (session)
     body = (
@@ -639,7 +678,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         >
           <Icon name="smartphone" plain />
         </Toggle>
-        {session ? (
+        {session && opensAlone(session.url(path)) ? (
           <Button size="icon-sm" variant="ghost" asChild>
             <a
               href={session.url(path)}

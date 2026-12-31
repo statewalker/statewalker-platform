@@ -5,8 +5,8 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { dialogsView } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { ShowData, ShowScripts } from "../src/api.js";
-import { start } from "./app.js";
+import { RunFile, ShowData, ShowScripts } from "../src/api.js";
+import { SITE, start } from "./app.js";
 
 test.runIf(testHost === "workerd")("a script run from the view, its input typed", async () => {
   const { app, make } = await start({
@@ -33,6 +33,21 @@ test.runIf(testHost === "workerd")("a script run from the view, its input typed"
   await new Promise((r) => setTimeout(r, 300));
   expect(tab.model(surfaceId).stale).toBe(stale);
 });
+
+// the archive holds an esbuild of its own, which these tests do not set up
+test.skipIf(testHost === "archive")(
+  "a project nobody built yet is told so in the view, and built from it",
+  async () => {
+    const { app } = await start({ "greet.ts": "export default () => 1;\n" });
+    const tab = new Subscriber("tab", await app.connect());
+    const { surfaceId } = await app.run(ShowScripts, { project: "tools" });
+    await tab.until(() => tab.model(surfaceId)?.project === SITE);
+    await tab.until(() => tab.model(surfaceId).build === "none");
+    await tab.act(surfaceId, "build", {});
+    await tab.until(() => tab.model(surfaceId).file === "greet.ts");
+    expect(tab.model(surfaceId).build).toBe("");
+  },
+);
 
 test.runIf(testHost === "workerd")(
   "the Data view: a query, a refusal, and a run read again",
@@ -74,5 +89,36 @@ test.runIf(testHost === "workerd")(
     expect(tab.model(surfaceId).tables).toHaveLength(1);
     await erase("yes");
     expect(tab.model(surfaceId)).toMatchObject({ tables: [], error: "" });
+  },
+);
+
+test.runIf(testHost === "workerd")(
+  "Run Script builds the file in front first, and takes the script of the Scripts view when a panel is in front",
+  async () => {
+    const { app, write, make } = await start({ "one.ts": "export default () => 1;\n" });
+    const tab = new Subscriber("tab", await app.connect());
+    // no file in front, none chosen: it says what to do, with no empty name
+    await expect(app.run(RunFile)).rejects.toThrow(/Open a script to run it/);
+    // never built: built now
+    const { surfaceId } = await app.run(RunFile, { uri: `${SITE}/one.ts` });
+    const answer = () => tab.model(surfaceId)?.run?.answer;
+    const again = async (wanted: string) => {
+      for (let i = 0; i < 50 && answer() !== wanted; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        await tab.act(surfaceId, "show", {});
+      }
+      expect(answer()).toBe(wanted);
+    };
+    await again("1");
+    // edited, then run again from the Scripts view that took its place
+    await write("one.ts", "export default () => 2;\n");
+    await app.run(RunFile);
+    await again("2");
+    // files that do not build: it says so
+    await write("one.ts", "export default () => {;\n");
+    await app.run(RunFile);
+    await tab.until(() => /have errors/.test(tab.model(surfaceId).error));
+    await again("2");
+    expect(await make()).not.toEqual([]);
   },
 );

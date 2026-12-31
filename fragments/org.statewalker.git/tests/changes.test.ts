@@ -3,6 +3,8 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Subscriber } from "@statewalker/core.host/testing";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AbortMerge,
@@ -19,6 +21,9 @@ import {
 } from "../src/api.js";
 import { RT, start } from "./app.js";
 import { folder, git, put } from "./cli.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+type Json = any;
 
 const onDisk = (dir: string) => ({ name: "p", files: { backend: "node", root: dir } });
 const P = { project: "p" };
@@ -141,6 +146,53 @@ test("a conflict edited by hand is resolved by staging it; a merge is given up w
   await ok(alice, AbortMerge, P);
   expect(git(dir, "status", "--short")).toBe("");
   expect(read(dir, "a.txt")).toBe("main\n");
+});
+
+test("a file that still holds conflict marks is staged from a page only once its member says so", async () => {
+  const dir = diverged();
+  const { h, alice, ok } = await start([onDisk(dir)]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const dialog = () => (tab.model(dialogsView("alice")) as Json)?.dialog;
+  const stage = async (choice: string) => {
+    const staged = ok(alice, Stage, { ...P, paths: ["a.txt"], ask: true });
+    await tab.until(() => dialog());
+    expect(dialog().title).toContain("a.txt");
+    const { id } = dialog();
+    await tab.act(dialogsView("alice"), "answer", { id, choice });
+    await tab.until(() => !dialog());
+    return staged;
+  };
+  await ok(alice, ShowWorkbench, {});
+  await ok(alice, Merge, { ...P, name: "side" });
+  expect(await stage("cancel")).toEqual({ paths: [] });
+  expect(short(dir)).toContain("UU a.txt");
+  expect(await stage("yes")).toEqual({ paths: ["a.txt"] });
+  await ok(alice, AbortMerge, P);
+  // resolved by hand: nothing is asked
+  await ok(alice, Merge, { ...P, name: "side" });
+  put(dir, "a.txt", "both\n");
+  expect(await ok(alice, Stage, { ...P, paths: ["a.txt"], ask: true })).toEqual({
+    paths: ["a.txt"],
+  });
+}, 30_000);
+
+test("a tracked file that .gitignore names since is staged, alone and beside a new one", async () => {
+  const dir = repository();
+  put(dir, ".gitignore", "a.txt\n");
+  put(dir, "a.txt", "changed\n");
+  put(dir, "n.txt", "new\n");
+  const { alice, ok, run } = await start([onDisk(dir)]);
+  await ok(alice, Stage, { ...P, paths: ["a.txt"] });
+  await ok(alice, Unstage, { ...P, paths: ["a.txt"] });
+  await ok(alice, Stage, { ...P, paths: ["a.txt", "n.txt"] });
+  expect(short(dir)).toEqual(expect.arrayContaining(["M  a.txt", "A  n.txt"]));
+  // one git was never given is still refused
+  put(dir, ".gitignore", "a.txt\nsecret\n");
+  put(dir, "secret", "s\n");
+  const left = await run(alice, Stage, { ...P, paths: ["secret"] });
+  expect(left.code).toBe("refused");
+  // without git's advice for its command line
+  expect(left.error).not.toContain("hint:");
 });
 
 test("a branch ahead is merged by moving the current one to it", async () => {

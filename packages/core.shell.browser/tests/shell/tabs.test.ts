@@ -111,6 +111,20 @@ it("opens a link in a new tab when asked, and without a tab to open it in", asyn
   expect(shown()[0]).toBe(at("a.md"));
 });
 
+it("finds where a section is, the file being open already", async () => {
+  const { tabs, run } = start();
+  run.mockResolvedValueOnce({ surfaceId: at("a.pdf"), place: { page: 3 } } as never);
+  expect(await tabs.placeOf(uri("a.pdf"), "page-3")).toEqual({ page: 3, section: "page-3" });
+  expect(run).toHaveBeenLastCalledWith("system.files/open", {
+    uri: uri("a.pdf"),
+    section: "page-3",
+    focus: false,
+    reveal: false,
+  });
+  run.mockRejectedValueOnce(new Error("gone"));
+  expect(await tabs.placeOf(uri("a.pdf"), "x")).toEqual({ section: "x" });
+});
+
 it("forgets a place whose file is no more", async () => {
   const { tabs, shown, drop } = start();
   const tab = tabs.show(at("a.md"));

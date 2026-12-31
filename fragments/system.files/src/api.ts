@@ -152,12 +152,12 @@ export type RunsCommand = <I extends object, O>(command: CommandToken<I, O>, arg
  * writes nothing: `EditDocument` and `NewDocument` do. */
 export interface DocumentEditor {
   /** `bytes` with `edits` made, in their order, all of them or none; all they do not name stays.
-   * Throws `NotEdited` or `Unreadable` (`./content`). */
-  edit(
+   * Throws `NotEdited` or `Unreadable` (`./content`). Absent for a type that is only made. */
+  edit?: (
     bytes: Uint8Array,
     edits: readonly DocumentEdit[],
     picture: Pictures,
-  ): Promise<EditedDocument>;
+  ) => Promise<EditedDocument>;
   /** A new file that says what `markdown` does; absent for a type that is not made. */
   make?: (markdown: string, picture: Pictures) => Promise<{ bytes: Uint8Array; left: string[] }>;
   /** Keeps the file as it is now, before it is changed; `run` runs a command as whoever asks.
@@ -420,6 +420,16 @@ const Unreadable = error(
   "{uri} can't be read as text ({reason})",
 );
 
+const SectionPlaceSchema = s.object({
+  startLine: From1,
+  endLine: From1,
+  page: From1,
+  sheet: s.optional(s.string()),
+  startRow: From1,
+  endRow: From1,
+  slide: From1,
+});
+
 /** The longest text `read-document` answers with, in characters. */
 export const MAX_ANSWER = 100_000;
 /** The most sections `read-document` lists. */
@@ -451,15 +461,7 @@ export const ReadDocument = command("read-document", {
           key: s.string(),
           title: s.string(),
           level: Count,
-          place: s.object({
-            startLine: From1,
-            endLine: From1,
-            page: From1,
-            sheet: s.optional(s.string()),
-            startRow: From1,
-            endRow: From1,
-            slide: From1,
-          }),
+          place: SectionPlaceSchema,
         }),
       ),
       `The document's sections, in order, with their places in the file; the first ${MAX_SECTIONS}`,
@@ -651,14 +653,27 @@ export const EditDocument = command("edit-document", {
   },
 });
 
-/** Makes a document of the type its name says (`.docx`) from Markdown. */
+/** Makes a document of the type its name says (`.docx`, `.xlsx`, `.pptx`) from Markdown. */
 export const NewDocument = command("new-document", {
   title: "Make a document",
   description:
-    "Makes a Word document (.docx) from Markdown: headings, lists, tables, links and pictures. It overwrites no file.",
+    "Makes a Word document (.docx), an Excel workbook (.xlsx) or a PowerPoint presentation (.pptx) from Markdown, by the name it is given. A workbook has a sheet for each table, named by the heading over it; a presentation begins a slide with each heading of the first two levels. It overwrites no file.",
   categories: ["Files"],
   tags: ["files.write"],
-  keywords: ["word", "docx", "create", "export", "report", "letter", "convert"],
+  keywords: [
+    "word",
+    "docx",
+    "excel",
+    "xlsx",
+    "powerpoint",
+    "pptx",
+    "slides",
+    "create",
+    "export",
+    "report",
+    "letter",
+    "convert",
+  ],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Uri,
@@ -820,7 +835,8 @@ const Transfer = s.strict({
   onClash: OnClashSchema,
 });
 
-/** What the person picked, from whoever shows files (the explorer provides it, per workspace).
+/** What the person picked, from whoever shows files (the explorer provides it, for each caller: every
+ * member has their own).
  * The files commands work without one: they then need their `uri`. */
 export interface FileSelectionApi {
   /** The entries picked last (an explorer's or a panel's selection). */
@@ -843,6 +859,14 @@ export const FileSelection = adapter<FileSelectionApi>("selection");
 export const FileMoves = adapter<FileMovesApi>("moves");
 export type { FileMove, FileMovesApi } from "./moves.js";
 
+/** A point: where else a delete takes files away (the other copy of synchronized folders), provided
+ * on the workspace; the question before a delete says it. */
+export interface FileDeletesApi {
+  /** The other files and folders (URIs) that go with `uris`, of those whoever asks may see. */
+  also(uris: readonly string[], by: AskedBy): Promise<readonly string[]>;
+}
+export const FileDeletes = adapter<FileDeletesApi>("deletes");
+
 // ---- opening --------------------------------------------------------------------------------
 const AskedEditor = optional(s.string(), "The editor (its provider id); asked when absent");
 
@@ -851,13 +875,18 @@ const AskedEditor = optional(s.string(), "The editor (its provider id); asked wh
  * the view gives, reloaded when its file changes. */
 export const OpenResource = command("open", {
   title: "Open",
+  access: "read",
   input: s.strict({
     uri: Target("The file, folder or view URI; the selection's when absent"),
     editor: optional(s.string(), "An editor (its provider id); the file's default when absent"),
     reveal: optional(s.boolean(), "false: not revealed in the explorer"),
     focus: optional(s.boolean(), "false: opened, but not brought to the front"),
+    section: optional(s.string(), "The key of a section of the file: its place is in the answer"),
   }),
-  output: Shown,
+  output: s.object({
+    surfaceId: s.string(),
+    place: s.optional(SectionPlaceSchema),
+  }),
   errors: opening,
 });
 /** Shows a file to read, beside what is around it: in a slot of another view (a note's
@@ -876,6 +905,7 @@ export const ShowFile = command("show-file", {
 /** Picks one of the file's editors in a dialog (or `editor`). */
 export const OpenWith = command("open-with", {
   title: "Open With…",
+  access: "read",
   input: s.strict({ uri: Target("The file; the selection's when absent"), editor: AskedEditor }),
   output: s.union([Shown, Cancelled]),
   errors: opening,
@@ -883,6 +913,7 @@ export const OpenWith = command("open-with", {
 /** Asks for a URI (or takes `path`) and opens it. */
 export const OpenFile = command("open-file", {
   title: "Open File…",
+  access: "read",
   input: s.strict({ path: optional(s.string(), "The resource URI to open; asked when absent") }),
   output: s.union([Shown, Cancelled]),
   errors: opening,
@@ -1076,7 +1107,13 @@ export const Delete = command("delete", {
       "false: does not ask once more, for an agent whose call was approved already",
     ),
   }),
-  output: s.union([s.object({ deleted: s.array(s.string()) }), Cancelled]),
+  output: s.union([
+    s.object({
+      deleted: s.array(s.string()),
+      failed: optional(s.array(s.string()), "Those that could not be deleted; the others are"),
+    }),
+    Cancelled,
+  ]),
   errors: {
     ...storage,
     ...asking,
@@ -1109,6 +1146,7 @@ const Picked = s.strict({
 });
 export const Copy = command("copy", {
   title: "Copy",
+  access: "read",
   input: Picked,
   output: Clipboard,
   errors: { "no-selection": NoSelection },
@@ -1161,6 +1199,7 @@ export const MoveTo = command("move-to", {
 /** The URI, as a notification (the page copies it). */
 export const CopyPath = command("copy-path", {
   title: "Copy Path",
+  access: "read",
   input: s.strict({ uri: Target("The entry; the selection's when absent") }),
   output: AtUri,
   errors: { "no-selection": NoSelection },
@@ -1378,6 +1417,9 @@ export interface ProjectChangesApi {
   /** The seq of the last batch that touched `uri` or anything under it (0: none since the
    * runtime woke): a version to key what is derived from a folder by. */
   version(uri: string): number;
+  /** Who made the last change of `uri` the runtime heard of since it woke; undefined when
+   * it was the runtime's own work, or came from outside. */
+  writer(uri: string): { user: string; agent?: string } | undefined;
   /** Watches the storage that holds `uri` for changes from outside until the returned function
    * runs (counted: the last close stops it). How: the host's watcher, else a scan. */
   open(uri: string): Promise<{ close(): void; watching: "watcher" | "scan" }>;

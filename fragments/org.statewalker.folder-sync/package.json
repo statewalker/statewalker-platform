@@ -68,6 +68,7 @@
   "dependencies": {
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
+    "@statewalker/fragment.compare": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",

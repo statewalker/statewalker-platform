@@ -12,12 +12,14 @@ import {
   adapter,
   command,
   defineFragment,
+  provide,
   Settings as SettingsApi,
   setting,
   settingsGroup,
   Vault,
   Views,
 } from "@statewalker/core.sdk";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { agents } from "./agents.js";
 import {
   Agents,
@@ -26,6 +28,7 @@ import {
   GetAgentsStatus,
   GetModelUsage,
   ID,
+  MODEL_KEY_TYPE,
   MODEL_SETTINGS,
   Model,
   type ModelApi,
@@ -36,9 +39,10 @@ import {
   Usage,
   type UsageApi,
   usageView,
-  VAULT_KEY,
 } from "./api.js";
+import { agentsHelp } from "./help.js";
 import { answers } from "./host.js";
+import { clearKey, keyType, setKey } from "./key.js";
 import { model, usage } from "./model.js";
 import type { Settings, server } from "./server.js";
 import { usageType } from "./usage.js";
@@ -94,27 +98,31 @@ export default defineFragment({
           }),
         };
       },
-      { menu: { menu: "view", group: "activity", icon: "chart-column" } },
+      { menu: { menu: "view", group: "activity", icon: "gauge" } },
     ),
     usageType,
     command(GetAgentsStatus, async (ctx) => ctx.get(Agents).status()),
     // the owner's vault, written under the caller's token (an admin's, and the owner's alone)
-    command(SetProviderKey, async (ctx, { key }) => {
-      await ctx.get(Vault).put(VAULT_KEY, key.trim(), { caller: ctx.caller });
-      return { ok: true as const };
+    command(SetProviderKey, (ctx, { key }) => setKey(ctx, key)),
+    command(ClearProviderKey, (ctx) => clearKey(ctx)),
+    keyType,
+    settingsGroup({
+      id: MODEL_SETTINGS,
+      title: "Agents' model",
+      description:
+        "The model that every agent here answers with, and its key. The workspace's owner chooses it, for everyone.",
+      icon: "bot",
+      order: 41,
+      view: { id: MODEL_KEY_TYPE, type: MODEL_KEY_TYPE },
     }),
-    command(ClearProviderKey, async (ctx) => {
-      await ctx.get(Vault).remove(VAULT_KEY, { caller: ctx.caller });
-      return { ok: true as const };
-    }),
-    settingsGroup({ id: MODEL_SETTINGS, title: "Agents' model", icon: "bot", order: 41 }),
     // the provider, its endpoint and model are the owner's alone (their profile, the user scope):
     // where the owner's key goes is never a setting an editor of the runtime may write
     setting<Settings>({
       key: "provider",
       group: MODEL_SETTINGS,
+      scope: "user",
       title: "Provider",
-      description: "What the endpoint speaks; read from the owner's own settings only",
+      description: "What the endpoint speaks",
       type: "choice",
       choices: [
         { value: "", label: "None" },
@@ -126,38 +134,43 @@ export default defineFragment({
     setting<Settings>({
       key: "endpoint",
       group: MODEL_SETTINGS,
+      scope: "user",
       title: "Endpoint",
       description:
-        "The provider's base URL: https://api.anthropic.com for the Claude API, https://api.openai.com/v1 for OpenAI when empty. Read from the owner's own settings only",
+        "The provider's base URL: https://api.anthropic.com for the Claude API, https://api.openai.com/v1 for OpenAI when empty",
       type: "string",
       order: 2,
     }),
     setting<Settings>({
       key: "model",
       group: MODEL_SETTINGS,
+      scope: "user",
       title: "Model",
       description:
-        "The model the provider runs (claude-opus-5-5 for the Claude API when empty; required for OpenAI-compatible). Read from the owner's own settings only",
+        "The model the provider runs (claude-opus-5-5 for the Claude API when empty; required for OpenAI-compatible)",
       type: "string",
       order: 3,
     }),
     setting<Settings>({
       key: "fast-model",
       group: MODEL_SETTINGS,
+      scope: "user",
       title: "Fast model",
       description:
-        "A smaller model of the same provider for many small requests, such as choosing the commands a task needs; the model above when empty. Read from the owner's own settings only",
+        "A smaller model of the same provider for many small requests, such as choosing the commands a task needs; the model above when empty",
       type: "string",
       order: 4,
     }),
     setting<Settings>({
       key: "monthly-tokens",
       group: MODEL_SETTINGS,
+      scope: "user",
       title: "Monthly limit",
       description:
-        "The most tokens the model may read and write in a month (UTC), for everyone here together: 2000000, 500k or 2M; no limit when empty. Read from the owner's own settings only",
+        "The most tokens the model may read and write in a month (UTC), for everyone here together: 2000000, 500k or 2M; no limit when empty",
       type: "string",
       order: 5,
     }),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => agentsHelp }) }),
   ],
 });

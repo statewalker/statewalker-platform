@@ -12,12 +12,12 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 | `usage` | Get the Model Usage | admin |  |
 | `show-usage` | Model Usage | admin |  |
 | `status` | Agents Status | read |  |
-| `set-key` | Set the Model Provider Key… | admin |  |
-| `clear-key` | Forget the Model Provider Key | admin |  |
+| `set-key` | Set the Model's Key… | admin |  |
+| `clear-key` | Forget the Model's Key | admin |  |
 
 **View types**
 
-`system.agents/usage`
+`system.agents/usage`, `system.agents/model-key`
 
 **Menu items and keys**
 
@@ -30,6 +30,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 | `system.agents/agents` | workspace | any |  |
 | `system.agents/model` | workspace | any |  |
 | `system.agents/usage` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Settings**
 
@@ -67,6 +68,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 - **Chosen files.** A member whose token is held to some files (`withinFiles` of `@statewalker/core.sdk/access/tokens`; the assistant's `turn` with `within`) has an agent held to them for that turn: its file tools, its shell and every command it runs find no other file, and a project that holds none of them is not among its folders. The next turn of the same conversation may be held to others, or to none. Such a conversation has a harness workspace of its own, so a turn of another one, running at once, gives it no more files. One that is held to less than at its last turn starts anew in another workspace: the agent has not what it read, nor finds it in its past sessions or its memory. Its approvals are asked while its turn runs, and not listed by `approvals`.
 - **`SetProviderKey`** and **`ClearProviderKey`** keep the provider's key in the owner's vault. Only the owner runs them (admin).
 - **Settings** (group "Agents' model"): `provider` (`anthropic` or `openai`), `endpoint` (the provider's base URL), `model`, `fast-model` (a smaller one of the same provider, for many small requests; chats use `model`) and `monthly-tokens` (the limit above). They are read from the owner's own settings (the user scope) only, so an editor of the runtime never chooses where the owner's key goes.
+- `GetAgentsStatus` answers `needs` too: `model` or `key`, what the owner has still to give. A row in Settings beside the model says whether the key is there, sets, replaces and forgets it; `SetKey` without a key asks the person for it.
 
 ## Requires
 
@@ -147,7 +149,7 @@ The assistant's and the code studio's applications run their agent turns on ever
 <!-- layer:begin (pnpm run docs) -->
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.fsm-process`](../org.statewalker.fsm-process), [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.summaries`](../org.statewalker.summaries), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->
 

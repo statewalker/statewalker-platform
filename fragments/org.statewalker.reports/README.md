@@ -12,6 +12,9 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 | `recipes` | Report Recipes | read | agent, mcp |  |
 | `make` | Make a Report | write | agent, mcp | `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
 | `again` | Make a Report Again | write | agent, mcp | `not-a-report`, `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
+| `save-as` | Save a Report as an Office File | write | agent, mcp | `not-a-report`, `no-format`, `not-for-all` |
+| `retry` | Try a Failed Report Again | write |  | `not-failed`, `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
+| `forget` | Remove a Failed Report | write |  | `not-failed` |
 | `list` | Reports | read | agent, mcp |  |
 | `show` | Reports | read |  |  |
 
@@ -32,7 +35,7 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 
 **Halves**
 
-- Server part (its fragment instance): `start`.
+- Server part (its fragment instance): `start`, `asked`, `forget`.
 - Client half (`../client/client.tsx`): the components `ReportsPanel`.
 - Host bindings (its server part's context): `ctx.workflows`.
 
@@ -41,12 +44,15 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 `system.l10n/api` (adapter), `system.agents/model` (adapter), `org.statewalker.build/products` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
 
-- A report is a Markdown page, `reports/<collection>-<recipe>.md` in the collection's project, so it is changed, versioned, searched, built into a site and deployed as any page is. Its last line, which no reader of Markdown shows, says what it was made of; nothing else is kept of it. Without that line it is a page like any. A table is written as a CSV file beside it too. A mind map is a Mermaid diagram, written by code so that it can always be drawn (by a site of notebooks; the Markdown view shows its text), and the same as a list with its sources.
+- A report is a Markdown page, `reports/<collection>-<recipe>.md` in the collection's project, so it is changed, versioned, searched, built into a site and deployed as any page is. Its last line, which no reader of Markdown shows, says what it was made of; nothing else is kept of it. Without that line it is a page like any. A table is written as a CSV file beside it too. A mind map is a Mermaid diagram, written by code so that it can always be drawn (by the Markdown view, and by a site of notebooks), and the same as a list with its sources.
+- Each number links to its document at the section that holds the quoted words (`../papers/offer.pdf#page-3`), so it opens at that page, slide, sheet or heading.
 - `make` (`{ collection, recipe, about? }`) starts it as a job of the caller and answers the job and the page. `about` narrows it, in words. It fails `no-model` before the owner chose a model, `nothing` when no document holds text, `not-for-all` when not everyone who can read the page may read the documents, `busy` while the same page is being made.
 - `list` tells of each report whether its documents have changed since (`outdated`), and which are being made. `again` makes one again from its documents as they are now. A page that a person has changed is never replaced: the new one is written beside it (`…-2.md`). The same holds for a table's CSV file that a person wrote or changed.
+- `save-as` (`{ report, format }`: `docx`, `xlsx` or `pptx`) saves a report as an Office file beside its page, with `new-document` of `system.files`, where the application has a fragment that makes that format (`org.statewalker.office`); without one it fails `no-format`, and the view offers no button. It replaces no file: the next one is `…-2`. The numbers of the sources stay (`[3]`), with the list of sources at the end, and lose their links; a workbook has the values of the tables alone. The file is a copy, which does not change with the report, and is no document of a collection.
 - The job has the rights of the one who asked for it, looked up again as it goes: who may not write the page makes none, and a document they, or another reader of the page, may no longer read ends it before anything is written. An agent held to some files makes reports of those alone; one held to a collection by a chat makes none, since a collection's own file is closed to it.
 - A recipe is a title, a shape and instructions. Six are shipped (`recipes` lists them). A project adds its own as a file whose name ends with `.recipe.md`: its properties `title`, `description` and `shape` (`text`, `questions`, `timeline`, `table`, `quiz` or `map`), then the instructions as its text.
 - The Reports view (`show`) asks with commands, as the page's member: its data holds only its texts.
+- A report that failed stays on the list, with the reason.
 
 ## Requires
 
@@ -63,6 +69,8 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 const { uri: collection } = await app.run(MakeCollection, { title: "House", files: ["notes/papers"] });
 const { job, uri } = await app.run(MakeReport, { collection, recipe: "table", about: "the offers for the roof" });
 // uri: resource://notes/reports/house-table.md
+await app.run(SaveReportAs, { report: uri, format: "xlsx" });
+// { uri: "resource://notes/reports/house-table.xlsx", left: ["the text outside the tables"] }
 await app.run(ListReports, { collection });
 // { reports: [{ uri, title: "Comparison Table: House", state: "current", … }], making: [] }
 ```
@@ -90,9 +98,9 @@ The model does part of the check and can be wrong: the numbers on the page are t
 
 ## Test
 
-- `tests/app.test.ts`, on its own test application with a model that follows rules: a report of each shape; invented quotes, wrong numbers and unsupported statements left out and counted; documents that change; a page a person has changed; a project's recipe; a job stopped; what is refused; a document hidden from one reader, before or while the report is made; who may not write there; a table's file a person wrote; an agent, and one held to some files.
+- `tests/app.test.ts`, on its own test application with a model that follows rules: a report of each shape; invented quotes, wrong numbers and unsupported statements left out and counted; documents that change; a page a person has changed; a project's recipe; a job stopped; what is refused; a document hidden from one reader, before or while the report is made; who may not write there; a table's file a person wrote; a report saved as an Office file; an agent, and one held to some files.
 - `tests/contract.test.ts`: the contract, how the text is shared out in requests, formulas in a CSV file, the diagram, and the model's text shown as text.
-- `tests/client.test.tsx`: the client half in jsdom. `tests/l10n.test.ts`: every text in German, French and Russian.
+- `tests/client.test.tsx`: the client half in jsdom, with what a report can be saved as. `tests/l10n.test.ts`: every text in German, French and Russian.
 
 ## Layer
 

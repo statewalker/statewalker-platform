@@ -457,6 +457,41 @@ it("RequestView: questions fill a form drawn from the answer's schema; Submit an
   });
 });
 
+it("RequestView: a field that must be filled in says so, and is asked for before anything is sent", () => {
+  const { props, run } = clientWith({
+    labels: { ...labels, required: "{name} (required)", missing: "Fill this in first." },
+    run: expense,
+    can: { answer: true, cancel: true, terminate: false, debug: false },
+    request: {
+      ...request,
+      key: "trip",
+      kind: "questions",
+      message: "Describe the expense",
+      schema: {
+        properties: {
+          title: { type: "string", title: "Title" },
+          urgent: { type: "boolean", title: "Urgent" },
+          note: { type: "string", title: "Note" },
+        },
+        required: ["title", "urgent"],
+      },
+    },
+    status: "",
+  });
+  render(<RequestView {...props} />);
+  screen.getByLabelText("Note");
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+  expect(run).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toBe("Fill this in first.");
+  const title = screen.getByLabelText("Title (required)");
+  expect(title.getAttribute("aria-invalid")).toBe("true");
+  fireEvent.change(title, { target: { value: "Train" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+  expect(action(run)).toMatchObject({ context: { value: { title: "Train", urgent: false } } });
+});
+
 it("RequestView: a files request shows what it staged and submits it", () => {
   const { props, run } = clientWith({
     labels: { ...labels, upload: "Upload", done: "done" },
@@ -668,4 +703,78 @@ it("RequestView: the request's form answers or declines it; its run opens; a clo
   render(<RequestView {...readOnly.props} />);
   expect(screen.getByText("Approve this?")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+it("RunView: whom a question waits for, and a finished run's outcome and answers (#952)", () => {
+  const words = {
+    ...labels,
+    waiting: "Waiting for {user}",
+    history: "Questions and answers",
+    outcome: "Outcome",
+    approved: "Approved",
+    inPlace: "{by} in place of {user}",
+    by: "by {user}",
+  };
+  const ok = { instance: "root", key: "ok", kind: "approval", message: "Approve it?", titles: {} };
+  const waits = clientWith({
+    labels: words,
+    run: expense,
+    instances: [],
+    requests: [],
+    history: { asked: [{ ...ok, to: "bob" }] },
+    can: {},
+  });
+  const { unmount } = render(<RunView {...waits.props} />);
+  expect(screen.getByRole("region", { name: "Questions and answers" }).textContent).toBe(
+    "Questions and answersApprove it?Waiting for bob",
+  );
+  unmount();
+  const ended = clientWith({
+    labels: words,
+    run: { ...expense, live: false, status: "completed" },
+    instances: [],
+    requests: [],
+    history: {
+      status: "completed",
+      outcome: "Approved.",
+      by: "bob",
+      results: { expense: { title: "Taxi", amount: 850 } },
+      asked: [
+        {
+          ...ok,
+          to: "bob",
+          answer: { by: "bob", inPlaceBy: "alice", at: 0, value: { decision: "approve" } },
+        },
+      ],
+    },
+    can: {},
+  });
+  render(<RunView {...ended.props} />);
+  const outcome = screen.getByRole("region", { name: "Outcome" }).textContent;
+  expect(outcome).toContain("Approved by bob");
+  expect(outcome).toContain("Title: Taxi · Amount: 850");
+  expect(screen.getByRole("region", { name: "Questions and answers" }).textContent).toContain(
+    "Approvedalice in place of bob",
+  );
+});
+
+it("RequestView: a field for people offers the members", () => {
+  const { props, run } = clientWith({
+    labels,
+    run: expense,
+    can: { answer: true },
+    people: ["alice", "bob", "carol"],
+    request: {
+      ...request,
+      key: "setup",
+      kind: "questions",
+      message: "Whom?",
+      schema: { properties: { voters: { type: "string", title: "Voters" } } },
+    },
+  });
+  render(<RequestView {...props} />);
+  fireEvent.click(screen.getByRole("checkbox", { name: "carol" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "alice" }));
+  fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+  expect(action(run)).toMatchObject({ context: { value: { voters: "alice, carol" } } });
 });

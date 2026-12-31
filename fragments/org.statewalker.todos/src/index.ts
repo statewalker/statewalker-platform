@@ -19,12 +19,14 @@ import {
 import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { AgentContext, Questions } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AddTodo,
   ClearTodos,
   FinishTodo,
   ID,
   ListTodos,
+  RestoreTodos,
   ShowTodos,
   TODOS_VIEW,
   Todos,
@@ -45,7 +47,7 @@ export default defineFragment({
   requires: [L10n, Views],
   contributes: [
     // the gateway: forwards these methods to the server part, as each call's caller
-    adapter(Todos, forward("list", "add", "finished", "finish", "clear")),
+    adapter(Todos, forward("list", "add", "finished", "finish", "clear", "restore")),
 
     // handlers: each answers the list as `{ items }`
     command(ListTodos, (ctx) => listed(ctx)),
@@ -54,13 +56,38 @@ export default defineFragment({
       const items = await ctx.get(Todos).finish(text, done);
       return isFailed(items) ? fail(FinishTodo, "no-such-todo", { text }) : listed(ctx, items);
     }),
-    command(ClearTodos, async (ctx) => listed(ctx, await ctx.get(Todos).clear())),
+    command(ClearTodos, async (ctx, { finished = false }) => {
+      const { items: all, done = [] } = await listed(ctx);
+      const items = finished ? [] : all;
+      const cleared = await listed(ctx, await ctx.get(Todos).clear(finished));
+      if (items.length + done.length && ctx.workspace.registry.has(Workbench.id)) {
+        const said = finished
+          ? await ctx.t("cleared.finished", "Finished todos cleared")
+          : await ctx.t("cleared", "Todos cleared");
+        const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
+        ctx.get(Workbench).notify("info", said, {
+          ...(user && { user }),
+          actions: [
+            {
+              label: await ctx.t("cleared.undo", "Undo"),
+              command: RestoreTodos.id,
+              args: { items, done },
+            },
+          ],
+        });
+      }
+      return cleared;
+    }),
+    command(RestoreTodos, async (ctx, { items, done }) =>
+      listed(ctx, await ctx.get(Todos).restore(items, done)),
+    ),
     command(ShowTodos, async (ctx) => ({ surfaceId: await ctx.get(Views).open(TodosView) }), {
       menu: { menu: "view", group: "notes", order: 2, icon: "list" },
     }),
 
     // the Todos view: one object per runtime. The text typed (a field subscribers write) and Add
-    // add a todo; a todo's button finishes it, or puts a finished one back; Clear clears the list, for the user only (no agent has the command)
+    // add a todo; a todo's button finishes it, or puts a finished one back; Clear Finished and Clear All clear the list,
+    // for the user only (no agent has the command)
     viewType({
       type: TodosView.type,
       title: "Todos",
@@ -68,7 +95,7 @@ export default defineFragment({
       place: { zone: "aside", width: 320 },
       on: [TodosChanged],
       fields: ["text"],
-      data: ["labels", "items", "rows", "empty", "status"],
+      data: ["labels", "items", "rows", "clearable", "empty", "status"],
       async load(object, ctx) {
         const { items, done = [] } = await listed(ctx);
         const [finish, reopen] = [
@@ -78,8 +105,16 @@ export default defineFragment({
         object.data.labels = {
           text: await ctx.t("view.text", "New todo"),
           add: await ctx.t("view.add", "Add"),
-          clear: await ctx.t("view.clear", "Clear"),
         };
+        // each button is there while there is something it clears
+        object.data.clearable = [
+          ...(done.length
+            ? [{ label: await ctx.t("view.clear-finished", "Clear Finished"), finished: true }]
+            : []),
+          ...(items.length
+            ? [{ label: await ctx.t("view.clear-all", "Clear All"), finished: false }]
+            : []),
+        ];
         object.data.items = items;
         object.data.rows = [
           ...items.map((text) => ({ text, shown: text, label: finish, done: true })),
@@ -100,8 +135,8 @@ export default defineFragment({
         row("todo", ["what", "finish"], { justify: "spaceBetween", align: "center" }),
         text("what", bind("shown")),
         ...act("finish", bind("label"), "finish", { text: bind("text"), done: bind("done") }),
-        row("actions", ["clear"]),
-        ...act("clear", bind("/labels/clear"), "clear"),
+        list("actions", "clear", "/clearable"),
+        ...act("clear", bind("label"), "clear", { finished: bind("finished") }),
         text("status", bind("/status"), "caption"),
       ],
       actions: {
@@ -122,8 +157,8 @@ export default defineFragment({
             .settle({ text: String(input.text ?? ""), done: input.done !== false });
           object.data.status = "value" in finished ? "" : finished.error.message;
         },
-        async clear({ ctx }) {
-          await ctx.runtime.run(ClearTodos, {});
+        async clear({ input, ctx }) {
+          await ctx.runtime.run(ClearTodos, { finished: input.finished === true });
         },
       },
     }),

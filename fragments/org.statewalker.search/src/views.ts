@@ -169,12 +169,19 @@ export const views = () => [
         searching: await ctx.t("view.searching", "Searching…"),
         pattern: await ctx.t("view.pattern", "Pattern"),
         matchCase: await ctx.t("view.matchCase", "Match case"),
-        patternQuery: await ctx.t("view.patternQuery", "A regular expression: TODO|FIXME"),
+        patternQuery: await ctx.t("view.patternQuery", "What the lines look like: [0-9]+ March"),
         patternHint: await ctx.t(
           "view.patternHint",
-          "Finds each line that matches. Without groups, and with one repetition: import .*react",
+          "Finds each line that looks so, as a regular expression says: [0-9] is any digit, .* anything, | means or. One + or * at the most, and no parentheses.",
         ),
         ...(await lineLabels(ctx)),
+        noneHint: await ctx.t(
+          "view.noneHint",
+          "Try fewer or other words. Clear the field to see which files are not read.",
+        ),
+        "ready.date": await ctx.t("view.ready.date", "A date"),
+        "ready.amount": await ctx.t("view.ready.amount", "An amount of money"),
+        "ready.email": await ctx.t("view.ready.email", "An e-mail address"),
         empty: await ctx.t("view.empty", "Type words to find them in the projects' files."),
         reading: await ctx.t("view.reading", "What search reads"),
         readingHint: await ctx.t(

@@ -1,6 +1,6 @@
 {
   "self": "Dieses Gerät:",
-  "offline": "Teilen ist aus: Dieser Server ist nicht mit anderen Geräten verbunden. Wer ihn betreibt, kann ihn verbinden.",
+  "offline": "Dieser Server ist nicht mit anderen Geräten verbunden, daher lässt sich von hier kein Ordner mit ihnen teilen. Die Hilfe (F1) sagt, was dafür nötig ist und was Sie sonst tun können.",
   "shares": "Mit Peers geteilt",
   "shares.none": "Noch nichts geteilt.",
   "joined": "Von Peers beigetreten",
@@ -35,5 +35,9 @@
   "ask.project": "Geben Sie den zu teilenden Ordner ein.",
   "ask.peer": "Geben Sie die ID des anderen Geräts ein: Seine Ansicht „File sync“ zeigt sie.",
   "ask.link": "Fügen Sie den Link ein, den Sie erhalten haben. Er beginnt mit httpeers://",
-  "ask.folder": "Geben Sie den Ordner für die Dateien ein."
+  "ask.folder": "Geben Sie den Ordner für die Dateien ein.",
+  "help.groups.machines": "Mit anderen Rechnern arbeiten",
+  "help.file-sync.title": "Einen Ordner auf zwei Rechnern gleich halten",
+  "help.file-sync.keywords": "teilen, synchronisieren, peer, gerät, server, team, git",
+  "help.file-sync.text": "**Dateisynchronisation** teilt einen Ordner dieser Anwendung mit einer anderen Kopie von ihr auf einem anderen Server. Beide behalten die Dateien und können sie ändern; jedes **Synchronisieren** führt die Änderungen zusammen. Wo beide dieselbe Zeile geändert haben, entscheidet ein Mensch.\n\n1. Die andere Person öffnet Ansicht › Dateisynchronisation und gibt Ihnen die Kennung ihres Geräts.\n2. Sie tippen den Ordner und diese Kennung ein und klicken auf **Teilen**. Sie erhalten einen Link: Schicken Sie ihn.\n3. Die Person fügt den Link ein, benennt einen neuen Ordner und klickt auf **Beitreten**.\n\nEs geht nur zwischen Servern, die in einem privaten Netz verbunden sind. Das richtet ein, wer die Anwendung installiert; von hier aus geht es nicht. Wenn die Ansicht sagt, dass dieser Server nicht verbunden ist, gibt es andere Wege: Laden Sie die Person in diesen Arbeitsbereich ein, oder geben Sie ihr mit „Herunterladen“ eine Kopie der Dateien."
 }

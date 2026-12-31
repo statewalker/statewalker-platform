@@ -168,12 +168,12 @@ test("with several projects, a new site asks for its own; many are asked for by 
   // nobody to ask: a call that names the site names its place too
   await expect(a.run(NewSite, { name: "Works", sources: ["**"] })).rejects.toMatchObject(lost);
   await tab.act(id, "new");
-  await tab.until(() => dialog()?.title === "In which project?");
+  await tab.until(() => dialog()?.title === "Where are its files?");
   await answer("cancel");
   await tab.until(() => !dialog());
   expect(now().sites).toEqual([]);
   const asked = a.run(NewSite, {});
-  await tab.until(() => dialog()?.title === "In which project?");
+  await tab.until(() => dialog()?.title === "Where are its files?");
   await answer("0");
   await tab.until(() => dialog()?.title === "Write a site");
   await answer("cancel");
@@ -181,7 +181,7 @@ test("with several projects, a new site asks for its own; many are asked for by 
 
   for (let i = 1; i < 8; i++) await project(`p${i}`);
   const typed = a.run(NewSite, {});
-  await tab.until(() => dialog()?.title === "In which project?");
+  await tab.until(() => dialog()?.title === "Where are its files?");
   expect(dialog().message).toContain("garden, house, p1");
   await answer("ok", { project: "p3" });
   await tab.until(() => dialog()?.title === "Write a site");
@@ -194,4 +194,26 @@ test("a call that names the site only uses the one project there is", async () =
   const a = await setup("");
   const made = await a.run(NewSite, { name: "Works", sources: ["src/**"], write: false });
   expect(made.uri).toBe(`${ROOT}/Works/contents.md`);
+}, 60_000);
+
+test("documents of a storage, in no project: a folder's address will do, and a mistake keeps the dialog", async () => {
+  const a = await setup("");
+  await a.write("elsewhere/.project/manifest.json", JSON.stringify({ name: "elsewhere" }));
+  await a.write("papers/roof.md", "# Roof\n\nThe roof is of slate.\n");
+  await a.run(ShowWorkbench);
+  const { tab } = await page(a);
+  const { dialog, answer } = dialogs(tab);
+  const made = a.run(NewSite, {});
+  await tab.until(() => dialog()?.title === "Where are its files?");
+  const storage = dialog().choices.find((c: { label: string }) => c.label === "/notes");
+  await answer(storage.id);
+  await tab.until(() => dialog()?.title === "Write a site");
+  await answer("ok", { name: "Roofs", sources: "nowhere/**" });
+  await tab.until(() => dialog()?.message.startsWith("No file that can be read is there."));
+  // what was typed is still there
+  expect(dialog().inputs.map((i: { value: string }) => i.value)).toEqual(["Roofs", "nowhere/**"]);
+  await answer("ok", { name: "Roofs", sources: "/notes/papers" });
+  await tab.until(() => dialog()?.title === "Write its pages now?");
+  await answer("cancel");
+  expect(await made).toMatchObject({ uri: "resource://notes/Roofs/contents.md", files: 1 });
 }, 60_000);

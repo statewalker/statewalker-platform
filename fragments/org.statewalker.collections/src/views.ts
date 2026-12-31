@@ -34,7 +34,7 @@ const readsOnly = (ctx: Ctx, user: string) => {
 
 const formLabels = async (ctx: Ctx) => ({
   title: await ctx.t("view.title", "Title"),
-  files: await ctx.t("view.files", "Documents and folders, one on each line"),
+  files: await ctx.t("view.files", "Documents and folders, one on each line (or none yet)"),
   hint: await ctx.t(
     "view.hint",
     "For example notes/papers, or notes/**/*.pdf. A line that starts with ! leaves out.",
@@ -81,11 +81,13 @@ export const views = () => [
     type: COLLECTION_TYPE,
     title: "Collection",
     icon: "library",
-    data: ["title", "uri", "rev", "labels"],
+    // `asks`: whether there are chats to ask about it in
+    data: ["title", "uri", "rev", "labels", "asks"],
     async load(object, ctx) {
       const resource = ctx.workspace.resource(object.params.uri);
       object.data.title = resource.path;
       object.data.uri = resource.uri;
+      object.data.asks = !!ctx.workspace.registry.command("org.statewalker.chat/new");
       // another one with each change of its file: the page asks again
       object.data.rev = (await resource.require(FileContent).bytes())
         ? Number(object.data.rev ?? 0) + 1
@@ -98,9 +100,15 @@ export const views = () => [
         edit: await ctx.t("view.edit", "Change"),
         again: await ctx.t("view.again", "Refresh"),
         loading: await ctx.t("view.loading", "Loading…"),
+        ask: await ctx.t("view.ask", "Ask about these documents"),
         summary: await ctx.t("view.summary", "Summary, written by the model"),
+        nothing: await ctx.t("view.nothing", "{file}: no document found"),
+        instead: await ctx.t("view.instead", "Take {file}"),
         documents: await ctx.t("view.documents", "Documents: {count}"),
-        empty: await ctx.t("view.empty", "It takes no document that you may read."),
+        empty: await ctx.t(
+          "view.empty",
+          "No documents yet: drop files here, or add files, a web page or a text.",
+        ),
         partial: await ctx.t("view.partial", "It has more documents than are listed here."),
         read: await ctx.t("state.read", "read"),
         reading: await ctx.t("state.reading", "being read"),

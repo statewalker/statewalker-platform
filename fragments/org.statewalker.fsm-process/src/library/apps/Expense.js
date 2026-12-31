@@ -27,7 +27,8 @@ Amount: **${amount}** ${ctx.variables.currency ?? ""}
 `
   );
   ctx.show("summary", { kind: "file", path: "summary.md", label: "Summary" });
-  ctx.form("ok");
+  const { approver } = ctx.variables;
+  ctx.form("ok", approver ? { to: { kind: "person", id: approver } } : void 0);
 }
 
 // process:triggers/expense.ts

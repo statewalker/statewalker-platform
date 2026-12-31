@@ -49,10 +49,12 @@ export interface Sealed {
 }
 
 /** What a runtime asks the client holding the vault: seal a value (creating the vault if the
- * profile has none: the answer then carries its header), or unseal one. */
-export type VaultRequest =
+ * profile has none: the answer then carries its header), or unseal one. `by`: the title of the
+ * fragment whose secret it is, for the person asked for the password. */
+export type VaultRequest = { by?: string } & (
   | { op: "seal"; header?: VaultHeader; value: unknown }
-  | { op: "unseal"; header: VaultHeader; sealed: Sealed };
+  | { op: "unseal"; header: VaultHeader; sealed: Sealed }
+);
 export type VaultAnswer = { header?: VaultHeader; sealed: Sealed } | { value: unknown };
 
 /** The user's vault. The profile stores it sealed; only a client holding the password (a page)
@@ -279,6 +281,12 @@ export interface Principal {
 /** What a principal may do at a URI: `hidden`, or a level (path rules narrow the level). */
 export type ResourceAccess = "hidden" | CommandAccess;
 
+/** Who wrote something: a member, and the agent that did it for them, if one did. */
+export interface Writer {
+  user: string;
+  agent?: string;
+}
+
 /** The runtime's access list and path rules, for fragments acting for a caller. Enforcement is
  * the runtime's (at its entry, over every reply and view frame); this is for code that walks
  * storages for a caller (a recursive copy, a search), so that hidden paths are never read and
@@ -295,11 +303,17 @@ export interface AccessApi {
    * theirs loading) may show them. Throws a 403 for one who is not a member. Absent where no
    * runtime checks: everything at the member's level. */
   ofMember?(user: string): (uri: string) => ResourceAccess;
+  /** The caller's user and level, for code that keeps something of each member (an adapter made for
+   * its caller). Undefined for one who is no member (any more). Absent where no runtime checks. */
+  who?(options: CallerOptions): { user: string; level: CommandAccess } | undefined;
   /** Throws unless the caller may `need` at `uri`: a 404 where it is hidden (as if missing), a 403
    * where it is read-only and `need` is "write". Without a caller (the runtime's own work), passes.
    * For code that writes a resource's content itself (a save) rather than through a storage the
    * runtime guards. */
   assert(uri: string, need: "read" | "write", options: CallerOptions): void;
+  /** Whoever was last let write `uri` (by `assert`, or by a page that writes its content), once: whom
+   * the change told next is by. Undefined for the runtime's own work, and where no runtime checks. */
+  writer?(uri: string): Writer | undefined;
   /** Whether whoever may read something under `to` may read `from` too, for every member and
    * agent under the runtime's path rules (core.sdk/access `covers`, conservative): what the runtime's
    * own work may copy from `from` into `to` (a build's output, statewalker/statewalker-root#859)

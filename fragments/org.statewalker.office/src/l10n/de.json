@@ -22,6 +22,9 @@
   "viewer.comments": "Kommentare",
   "viewer.changes": "Änderungsverfolgung",
   "viewer.more": "Mehr",
+  "sheet.readOnly": "Diese Ansicht zeigt die Datei und ändert sie nicht.",
+  "sheet.asText": "Als Text bearbeiten",
+  "sheet.close": "Schließen",
   "edit.save": "Speichern",
   "edit.unsaved": "Nicht gespeichert",
   "edit.saving": "Wird gespeichert…",
@@ -83,9 +86,9 @@
   "help.documents.text": "Ein Word-Dokument öffnet sich in Seiten. Klicken Sie in den Text, um ihn zu ändern, wenn Sie die Datei schreiben dürfen. Die Werkzeuge unter der Menüleiste und in den Menüs Bearbeiten, Format und Einfügen setzen Formatvorlage, Listen und Ausrichtung und fügen Links, Bilder und Tabellen ein. Ein Rechtsklick in eine Tabelle bietet ihre Zeilen und Spalten an.\n\n- **Speichern** (Strg+S) schreibt Ihre Änderungen. Wo die Anwendung Versionen aufbewahrt, bleibt das vorherige Dokument als Version erhalten.\n- Wurde die Datei inzwischen anderswo geändert, wählen Sie zwischen Ihrer und der anderen Fassung. Kann beim Speichern etwas im Dokument nicht erhalten bleiben, wird es genannt und erst gefragt.\n- Ein mit ungespeicherten Änderungen geschlossenes Dokument hat sie beim erneuten Öffnen wieder, bis die Seite neu geladen wird.\n- Weitere Werkzeuge springen zu einer Seite, zoomen und zeigen oder verbergen die Miniaturen.\n- **Kommentare** und **Änderungsverfolgung** zeigen, was im Dokument steht.\n- Die Gliederung im Menü Ansicht listet die Überschriften; ein Klick führt dorthin.\n- Ein Assistent kann auf Ihre Bitte ein Dokument ändern oder eines aus Markdown erstellen. Sie sehen jede Änderung, bevor sie gemacht wird, und das bisherige Dokument bleibt als Version erhalten. Seine Änderungen werden nicht als nachverfolgte Änderungen markiert.\n- Das Menü **„…“** enthält, was sich sonst mit der Datei tun lässt, etwa ihre Versionen.\n\nOpenDocument-Texte (.odt) und alte Word-Dateien (.doc) lassen sich hier lesen, aber nicht ändern. Eine beschädigte oder mit Passwort geschützte Datei lässt sich nicht anzeigen.",
   "help.documents.keywords": "docx, doc, odt, Seite, Miniaturen, Zoom, Überarbeitung, bearbeiten, speichern, Assistent",
   "help.sheets.title": "Excel-Mappen und CSV-Tabellen",
-  "help.sheets.text": "Eine Arbeitsmappe öffnet sich als Raster, mit den Werten ihrer Formeln, Diagrammen und Bildern und einem Tab je Blatt. Die Gliederung im Menü Ansicht listet die Blätter.\n\nEine CSV- oder TSV-Datei erscheint im selben Raster. Ihre Werte bleiben der Text aus der Datei: Aus „007“ wird nicht 7. **Öffnen mit…** im Explorer öffnet sie als Text.\n\nDas Raster zeigt die Datei nur, es ändert sie nicht.",
+  "help.sheets.text": "Eine Arbeitsmappe öffnet sich als Raster, mit den Werten ihrer Formeln, Diagrammen und Bildern und einem Tab je Blatt. Die Gliederung im Menü Ansicht listet die Blätter.\n\nEine CSV- oder TSV-Datei erscheint im selben Raster. Ihre Werte bleiben der Text aus der Datei: Aus „007“ wird nicht 7. **Öffnen mit…** im Explorer öffnet sie als Text.\n\nDas Raster zeigt die Datei nur, es ändert sie nicht. Ein Assistent kann aus seiner Antwort eine Mappe erstellen: Jede Tabelle ist ein Blatt.",
   "help.sheets.keywords": "xlsx, xls, csv, tsv, Tabelle, Tabellenkalkulation, Formel, Blatt, Diagramm",
   "help.slides.title": "PowerPoint-Präsentationen",
-  "help.slides.text": "Eine Präsentation öffnet sich mit ihren Folien untereinander. Die Werkzeuge unter der Menüleiste springen zu einer Folie, zoomen und zeigen oder verbergen die Miniaturen. Die Gliederung im Menü Ansicht listet die Folien nach Titel.\n\nDer Betrachter zeigt die Datei nur, er ändert sie nicht.",
+  "help.slides.text": "Eine Präsentation öffnet sich mit ihren Folien untereinander. Die Werkzeuge unter der Menüleiste springen zu einer Folie, zoomen und zeigen oder verbergen die Miniaturen. Die Gliederung im Menü Ansicht listet die Folien nach Titel.\n\nDer Betrachter zeigt die Datei nur, er ändert sie nicht. Ein Assistent kann aus seiner Antwort eine Präsentation erstellen: Jede Überschrift beginnt eine Folie.",
   "help.slides.keywords": "pptx, ppt, odp, Folie, Miniaturen"
 }

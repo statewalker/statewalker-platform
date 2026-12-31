@@ -11,7 +11,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | --- | --- | --- | --- | --- |
 | `list` | Scripts: List | read | agent, mcp | `not-found` |
 | `run` | Scripts: Run | write | agent, mcp | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked` |
-| `run-file` | Run Script | write |  | `no-script` |
+| `run-file` | Run Script | write |  | `not-found`, `not-built`, `not-used`, `no-script`, `off`, `none`, `locked`, `no-file` |
 | `runs` | Scripts: Runs | read | agent, mcp | `not-found` |
 | `read-run` | Scripts: Read a Run | read | agent, mcp | `not-found`, `no-run` |
 | `stop` | Scripts: Stop | write | agent, mcp | `not-found`, `no-run` |
@@ -55,6 +55,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.typescript/module-types` | workspace | any |  |
 | `org.statewalker.scripts/scripts` | workspace | any |  |
 | `org.statewalker.scripts/building` | workspace | any |  |
 | `org.statewalker.build/builder` | workspace | any |  |
@@ -80,7 +81,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `touched`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -261,6 +262,8 @@ platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`)
 
 **Off on a Node or Bun server.** There a loaded Worker could read the server's files and its environment, its keys among them. Scripts stay off until the server's operator sets `STATEWALKER_SCRIPTS=on` in its environment. Do so only where everyone who may write a project may also read that server. On these hosts an error has its message, without its place in the source.
 
+- **Run Script** builds first when something changed. With a panel in front it takes the script chosen in the Scripts view, and it says why when it can't run one.
+
 ## Requires
 
 - `@statewalker/fragment.git` where the application has it: the commit of a version.
@@ -318,6 +321,6 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.typescript`](../org.statewalker.typescript), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

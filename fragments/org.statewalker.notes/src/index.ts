@@ -43,6 +43,7 @@ import {
   Notes,
   type NotesApi,
   RemoveNote,
+  RestoreNote,
   ShowLinks,
   ShowLinksOf,
   ShowMap,
@@ -141,10 +142,12 @@ export default defineFragment({
         if (!value.trim()) return fail(NewNote, "empty", {});
         const note = await ctx.get(Notes).add(value);
         // Undo removes the note it added (apps/notes' Undo)
+        const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
         workbench.notify(
           "info",
           await ctx.t("newNote.added", "Note added: {text}", { text: firstWords(note.text) }),
           {
+            ...(user && { user }),
             actions: [
               {
                 label: await ctx.t("newNote.undo", "Undo"),
@@ -173,15 +176,41 @@ export default defineFragment({
       },
     ),
     command(RemoveNote, async (ctx, { id }) => {
-      if (isFailed(await ctx.get(Notes).remove(id))) return fail(RemoveNote, "not-found", { id });
+      const removed = await ctx.get(Notes).remove(id);
+      if (isFailed(removed)) return fail(RemoveNote, "not-found", { id });
+      // its text is for whoever removed it alone
+      const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
+      ctx
+        .get(Workbench)
+        .notify(
+          "info",
+          await ctx.t("removed", "Note removed: {text}", { text: firstWords(removed.text) }),
+          {
+            ...(user && { user }),
+            actions: [
+              {
+                label: await ctx.t("newNote.undo", "Undo"),
+                command: RestoreNote.id,
+                args: { ...removed },
+              },
+            ],
+          },
+        );
       return { id };
     }),
+    command(RestoreNote, (ctx, note) => ctx.get(Notes).restore(note)),
     command(CopyNote, async (ctx, { id }) => {
       const note = (await ctx.get(Notes).list()).find((n) => n.id === id);
       if (!note) return fail(CopyNote, "not-found", { id });
+      // a note may be hidden from another member: its text is for whoever copied it alone
+      const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
       ctx
         .get(Workbench)
-        .notify("info", await ctx.t("copied", "Copied: {text}", { text: note.text }));
+        .notify(
+          "info",
+          await ctx.t("copied", "Copied: {text}", { text: firstWords(note.text) }),
+          user ? { user } : {},
+        );
       return { text: note.text };
     }),
     command(ShowNotes, showNotes, {

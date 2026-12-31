@@ -19,7 +19,13 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { RUNTIME_CODE_LIMIT, SERVER_CODE_LIMIT } from "@statewalker/core.host";
 import { afterAll, expect, test } from "vitest";
-import { archiveOf, buildFragmentArchive, buildSharedModules, modulesFor } from "../src/index.js";
+import {
+  archiveOf,
+  buildFragmentArchive,
+  buildRuntimeRelease,
+  buildSharedModules,
+  modulesFor,
+} from "../src/index.js";
 
 const fixture = join(import.meta.dirname, "fixtures", "archive-fragment");
 // copies live beside the fixture, so their bare imports resolve in the workspace
@@ -169,6 +175,37 @@ test("one code id gets only the shared modules its imports reach", async () => {
   const both = modulesFor(shared, ["@statewalker/core.sdk", "@statewalker/core.sdk/a2ui"]);
   expect(Object.keys(both).sort()).toEqual(Object.keys(shared.modules).sort());
   expect(() => modulesFor(shared, ["@statewalker/system.l10n/api"])).toThrow(/system\.l10n\/api/);
+});
+
+test("what an application's setup loads with import() makes no modules that import each other", async () => {
+  const dir = join(tmp, "setup");
+  mkdirSync(join(dir, "lib"), { recursive: true });
+  const files = {
+    "catalog.ts": "export default {};",
+    "setup.ts": `import { registerFilesBackend } from "@statewalker/core.sdk/files";
+registerFilesBackend("x", async () => [await import("./a.js"), await import("./b.js")] as never);`,
+    "a.js": `import { b } from "./b.js"; export const a = () => ["piece-one", b];`,
+    "b.js": `import { made } from "./lib/node.js"; export const b = () => import("./a.js"); b.is = ["piece-two", made];`,
+    "lib/package.json": JSON.stringify({ type: "module", browser: { "./node.js": "./web.js" } }),
+    "lib/node.js": `import { Readable } from "node:stream"; export const made = new Readable();`,
+    "lib/web.js": `export const made = "for-browsers";`,
+  };
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  const { modules, catalog } = await buildRuntimeRelease({
+    catalog: join(dir, "catalog.ts"),
+    from: fixture,
+    setup: join(dir, "setup.ts"),
+  });
+  const code = Object.values(modules).map((m) => (typeof m === "string" ? m : m.js));
+  // all of it is in the catalog's module, and it registers with the release's own core.sdk
+  expect(code.filter((text) => /piece-(one|two)/.test(text))).toEqual([modules[`${catalog}.js`]]);
+  expect(modules[`${catalog}.js`]).toContain("piece-one");
+  expect(modules[`${catalog}.js`]).toContain("piece-two");
+  expect(modules[`${catalog}.js`]).not.toMatch(/\bimport\(/);
+  // a package's build for browsers, which imports none of Node's modules
+  expect(modules[`${catalog}.js`]).toContain("for-browsers");
+  expect(modules[`${catalog}.js`]).not.toContain("node:stream");
+  expect(code.filter((text) => /function registerFilesBackend/.test(text))).toHaveLength(1);
 });
 
 test("what a half reaches only at run time is optional, not an import the host must provide", async () => {

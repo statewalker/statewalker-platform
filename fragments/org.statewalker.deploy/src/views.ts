@@ -56,7 +56,7 @@ export const deploymentsType = viewType({
   icon: "server",
   place: { zone: "side" },
   on: [DeploymentsChanged, ScriptsChanged],
-  data: ["deployments", "none", "status"],
+  data: ["deployments", "none", "who", "status"],
   async load({ data, params }, ctx) {
     const rights = rightsOf(ctx, String(params?.user ?? ""));
     const all = rights ? await deployments(ctx, (uri) => rights.may(uri) !== "hidden") : [];
@@ -70,12 +70,17 @@ export const deploymentsType = viewType({
       ctx.t("view.use", "Use it"),
       ctx.t("view.stable", "stable"),
     ]);
-    const line = async ({ id, at, by, commit, stable: kept }: Release) =>
+    const line = async ({ id, at, by, commit, since, stable: kept }: Release) =>
       [
         await ctx.t("view.release", "Release {id}", { id }),
         when(at),
         by,
         commit?.slice(0, 7),
+        since &&
+          (await ctx.t("view.since", "{commit} and changes not committed (files: {count})", {
+            commit: since.commit.slice(0, 7),
+            count: since.changed,
+          })),
         kept && stable,
       ]
         .filter(Boolean)
@@ -113,11 +118,18 @@ export const deploymentsType = viewType({
           "view.none",
           "Nothing is deployed. Run, Deploy Project makes a release of the project you work in: its pages and scripts then run apart from it.",
         );
+    data.who = all.length
+      ? await ctx.t(
+          "view.who",
+          "The members of this workspace open these, and nobody else: they have no public address. Export… writes one to run elsewhere.",
+        )
+      : "";
     data.status ??= "";
   },
   components: () => [
-    column("root", ["none", "deployments", "status"]),
+    column("root", ["none", "who", "deployments", "status"]),
     text("none", bind("/none"), "caption"),
+    text("who", bind("/who"), "caption"),
     list("deployments", "deployment", "/deployments"),
     column("deployment", ["title", "detail", "from", "buttons", "releases"]),
     text("title", bind("title"), "h5"),

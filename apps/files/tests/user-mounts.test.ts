@@ -14,6 +14,7 @@ import { AddConnection, EditConnection, RemoveConnection } from "@statewalker/sy
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
+import "../src/hosts/backends.ts"; // S3, as the application's own hosts have it
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

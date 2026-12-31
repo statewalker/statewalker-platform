@@ -1,0 +1,40 @@
+// What the help says of the chats. English here; the other languages
+// are the sidecar's, under `help.*`.
+
+import type { HelpContribution } from "@statewalker/system.workbench/api";
+import { AskAbout, NewSession, RestOn, SESSION_TYPE, SESSIONS_TYPE, ShowSessions } from "./api.js";
+
+export const chatHelp: HelpContribution = {
+  topics: [
+    {
+      id: "chats",
+      group: "assistant",
+      order: 10,
+      title: "Ask the assistant about your files",
+      text: `**File › New Chat** opens a conversation with the assistant. It searches your files, reads what it finds and answers. It can also work for you: write a page, change a file, start a build.
+
+- Type **@** and a part of its name to name a file or a folder in your question.
+- A right click on a file offers **Ask About This File**.
+- Over the field where you type, choose the documents the chat rests on: all of them, or those of a collection.
+- What it looked up or ran stands in the answer as one line. Click the line to see the result.
+- **Stop** ends an answer. What you send meanwhile waits for its turn.
+
+**View › Chats** lists your conversations and finds words in them. They are yours alone: nobody else in the workspace sees them.
+
+It can be wrong: open the files it names before you rely on an answer. If it says that no model is chosen, see [Choose a model and give its key](help:system.agents/model).`,
+      keywords: [
+        "chat",
+        "assistant",
+        "ask",
+        "question",
+        "answer",
+        "ai",
+        "conversation",
+        "agent",
+        "bot",
+      ],
+      views: [SESSIONS_TYPE, SESSION_TYPE],
+      commands: [NewSession.id, ShowSessions.id, AskAbout.id, RestOn.id],
+    },
+  ],
+};

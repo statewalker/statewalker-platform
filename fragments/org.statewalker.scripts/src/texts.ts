@@ -7,6 +7,9 @@ export const TEXTS = {
     "No project with scripts. Turn on the kind “Scripts” of a project: each of its TypeScript files with a default export is then a script.",
   "view.new": "New Scripts project…",
   "view.empty": "No scripts yet: a script is a file with a default export.",
+  "view.unbuilt": "This project is not built yet. Its scripts show here once it is.",
+  "view.building": "The project is being built. Its scripts show here when it is done.",
+  "view.build": "Build it",
   "view.project": "Project",
   "host.off":
     "Scripts are off on this server. Here a script could read the server's files and its environment, its keys among them. The server's operator turns them on with STATEWALKER_SCRIPTS=on in its environment.",
@@ -47,12 +50,14 @@ export const TEXTS = {
   "schedule.notice": "The scheduled script “{file}” fails",
   "schedule.show": "Show",
   "run.scheduled": "Schedule",
+  "run.outdated":
+    "The files as they are now have errors (see Problems): the last version without errors was run.",
   "waiting.notice": "Scheduled scripts of “{name}” wait for a secret of your vault",
   "waiting.resume": "Unlock and run",
   "page.title": "Page",
   "page.answers": "It answers the project's requests: Request in, Response out",
   "page.open": "Open the page",
-  "page.notbuilt": "The scripts are not built yet: see Problems.",
+  "page.notbuilt": "This project is not built yet. Its page shows here once it is.",
   "page.noscript":
     "“{file}” is no script of the version in use: a script is a file with a default export.",
   "made.title": "Data file",

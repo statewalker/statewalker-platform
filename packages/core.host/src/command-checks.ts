@@ -27,6 +27,7 @@ import {
   type JsonSchema,
   type Problem,
   Registry,
+  shownPath,
   Texts,
   validateAsync,
   type Workspace,
@@ -118,7 +119,7 @@ export function checked(command: Command, workspace: () => Workspace | undefined
           const description = typeof schema.description === "string" ? schema.description : e.code;
           throw new CommandFailure(command.id, {
             code: e.code,
-            message: await t(command.source, `error.${e.code}`, description, e.data as object),
+            message: await t(command.source, `error.${e.code}`, description, shownData(e.data)),
             data: e.data,
           });
         }
@@ -162,11 +163,27 @@ export async function inputFailure(
   });
 }
 
+/** A failure's data as its message shows it: a file's address, or several, as people read it. The answer's `data`
+ * keeps the address itself. */
+const shownData = (data: unknown) =>
+  data && typeof data === "object"
+    ? Object.fromEntries(
+        Object.entries(data).map(([k, v]) => [
+          k,
+          typeof v === "string" ? v.split(", ").map(shownPath).join(", ") : v,
+        ]),
+      )
+    : undefined;
+
 /** A problem in words: its property (a path below the arguments) and the `description` of the
  * nearest schema on its way that has one, else the validator's message. */
 function told(input: JsonSchema, problem: Problem): string {
   if (problem.at === "/") return problem.message;
-  const steps = problem.at.split("/").slice(1);
+  // the names as they were written: a JSON pointer has "~1" for their "/"
+  const steps = problem.at
+    .split("/")
+    .slice(1)
+    .map((step) => step.replaceAll("~1", "/").replaceAll("~0", "~"));
   let schema: JsonSchema | undefined = input;
   let description: string | undefined;
   for (const step of steps) {

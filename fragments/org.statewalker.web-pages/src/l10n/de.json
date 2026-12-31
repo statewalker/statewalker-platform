@@ -47,5 +47,6 @@
   "help.web-pages.keywords": "url, link, adresse, artikel, einfügen, zwischenablage, aktualisieren, quelle",
   "help.e-books.title": "E-Books",
   "help.e-books.text": "Die Suche, die Wikis und der Assistent lesen ein E-Book im EPUB-Format (.epub) Kapitel für Kapitel, wie andere Dokumente. Laden Sie es hoch wie jede Datei. Öffnen Sie es, um es Kapitel für Kapitel zu lesen.\n\nEin kopiergeschütztes Buch kann nicht gelesen werden, auch keines mit mehr als zwei Millionen Zeichen.",
-  "help.e-books.keywords": "epub, ebook, buch, kapitel"
+  "help.e-books.keywords": "epub, ebook, buch, kapitel",
+  "into": "In {folder}"
 }

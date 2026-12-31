@@ -17,7 +17,8 @@ import {
   type InstanceContext,
   mergeTexts,
 } from "@statewalker/core.sdk/client";
-import { headingAt, isNote } from "@statewalker/system.files/addresses";
+import { headingAt, isNote, slugsOf } from "@statewalker/system.files/addresses";
+import { OpenResource } from "@statewalker/system.files/api";
 import { provideCells } from "@statewalker/system.files/cells";
 import { labelOf } from "@statewalker/system.files/code-editor";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
@@ -34,7 +35,7 @@ import {
   readDocument,
   writeDocument,
 } from "./document.js";
-import { Links, partIn, slugsOf } from "./links.js";
+import { Links, partIn } from "./links.js";
 import { blocksToMarkdown } from "./markdown.js";
 import { nodes, Page } from "./nodes.js";
 import { Properties } from "./properties-view.js";
@@ -123,6 +124,7 @@ function RichText({
   cursor,
   onChange,
   onSave,
+  openSource,
 }: {
   shown: Shown;
   setReading(on: boolean): void;
@@ -133,6 +135,7 @@ function RichText({
   context: InstanceContext;
   onChange(markdown: string): void;
   onSave(): void;
+  openSource?: () => void;
 }) {
   const editor = useRef<Editor | null>(null);
   // the properties are not the editor's: they are written with its blocks
@@ -274,6 +277,7 @@ function RichText({
                   addProperty={() => setAdding(true)}
                   editLink={() => editor.current && setEdited(editedLink(editor.current))}
                   onSave={save}
+                  openSource={openSource}
                   cells={cells}
                   codes={codes}
                   setCodes={setCodes}
@@ -422,11 +426,11 @@ export function activate(renderer: ClientRenderer): void {
         placeholder: props.placeholder,
         fromTop: !!props.fromTop,
         ask: props.cells === "ask",
-        reading: context.state?.get("reading") === true,
+        reading: context.reading || context.state?.get("reading") === true,
       };
       const cursor = { at: context.state?.get("cursor") as KeptSelection | undefined };
       const unkeep = [
-        context.state?.keep("reading", () => shown.reading || undefined),
+        context.state?.keep("reading", () => (shown.reading && !context.reading) || undefined),
         context.state?.keep("cursor", () => cursor.at),
       ];
       // the Markdown these blocks save as; someone else's changes may be ahead of it (`draft.text`)
@@ -462,12 +466,14 @@ export function activate(renderer: ClientRenderer): void {
           });
       };
       const leaving: { flush?(): void } = {};
+      let source = props.source ?? "";
       const render = () =>
         root.render(
           <RichText
             key={shown.revision}
             shown={shown}
             setReading={(reading) => {
+              if (context.reading) return;
               leaving.flush?.();
               shown = { ...shown, reading };
               context.state?.changed();
@@ -486,6 +492,15 @@ export function activate(renderer: ClientRenderer): void {
             onSave={() => {
               draft.sent(() => context.action("save"));
             }}
+            openSource={
+              source
+                ? () => {
+                    leaving.flush?.();
+                    draft.flush();
+                    void context.run(OpenResource.id, { uri: props.uri, editor: source });
+                  }
+                : undefined
+            }
           />,
         );
       render();
@@ -494,6 +509,10 @@ export function activate(renderer: ClientRenderer): void {
         update(next) {
           if (next.placeholder !== shown.placeholder || !!next.fromTop !== shown.fromTop) {
             shown = { ...shown, placeholder: next.placeholder ?? "", fromTop: !!next.fromTop };
+            render();
+          }
+          if ((next.source ?? "") !== source) {
+            source = String(next.source ?? "");
             render();
           }
           // what is typed is a local edit from now on, not after its pause: it is not replaced
@@ -511,6 +530,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "placeholder", "fromTop", "cells"],
+    ["text", "uri", "placeholder", "fromTop", "cells", "source"],
   );
 }

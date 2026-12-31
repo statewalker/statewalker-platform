@@ -2,12 +2,14 @@
 // fragment's content, the recently opened notes, and its save command.
 // Source of the pattern: do-active-runtime's markdown fragment.
 
-import { defineFragment, setting, settingsGroup } from "@statewalker/core.sdk";
+import { defineFragment, provide, setting, settingsGroup } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { adapters } from "./adapters.js";
 import { ID as MARKDOWN, MARKDOWN_EDITOR, MARKDOWN_NOTE } from "./api.js";
 import { commands } from "./commands.js";
+import { markdownHelp } from "./help.js";
 import { views } from "./views.js";
 
 export default defineFragment({
@@ -20,6 +22,7 @@ export default defineFragment({
     ...adapters(),
     ...views(),
     ...commands(),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => markdownHelp }) }),
     settingsGroup({ id: "editor", title: "Editor", icon: "pencil", section: "options", order: 20 }),
     settingsGroup({
       id: "editor.markdown",

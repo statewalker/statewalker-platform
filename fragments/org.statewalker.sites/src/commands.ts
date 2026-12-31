@@ -7,8 +7,10 @@ import {
   type Ctx,
   command,
   fail,
+  isFail,
   Projects,
   plainUri,
+  shownPath,
   Views,
 } from "@statewalker/core.sdk";
 import { Build, Products } from "@statewalker/fragment.build/api";
@@ -161,7 +163,7 @@ async function outline(ctx: Ctx, project: string, corpus: Corpus) {
   );
 }
 
-/** The project a new site goes in, when nobody named a folder: the only one the caller may write
+/** The project or storage a new site goes in, when nobody named a folder: the only one the caller may write
  * to, or, when a person may be asked, the one they pick; by its name when they are many. "" when
  * they gave up. */
 const PICKED = 8;
@@ -170,9 +172,17 @@ async function pickProject(ctx: Ctx, say: Say, asks: boolean): Promise<string | 
   const projects = workspace.registry.has(Projects.id)
     ? await workspace.require(Projects).list(caller ? { caller } : {})
     : [];
-  const places = projects.length
-    ? projects.map(({ uri, name }) => ({ uri: plainUri(uri), name }))
-    : workspace.storages().map(({ root }) => ({ uri: root, name: root.replace(/^.*:\/\//, "") }));
+  // the projects, and the storages: documents often lie in one, in no project
+  const trimmed = (uri: string) => plainUri(uri).replace(/\/+$/, "");
+  const known = projects.map(({ uri, name }) => ({ uri: trimmed(uri), name }));
+  const roots = workspace.storages().map(({ root }) => trimmed(root));
+  // a call that nobody watches keeps to the projects, while there are any
+  const places = [
+    ...known,
+    ...(asks || !known.length ? roots : [])
+      .filter((root) => !known.some(({ uri }) => uri === root))
+      .map((uri) => ({ uri, name: shownPath(uri) })),
+  ];
   const own = places.filter(({ uri }) => mayWrite(ctx, uri.replace(/\/+$/, "")));
   if (own.length < 2) return own[0]?.uri;
   if (!asks) return undefined;
@@ -198,6 +208,28 @@ async function pickProject(ctx: Ctx, say: Say, asks: boolean): Promise<string | 
   return own[Number(answer.choice)]?.uri ?? "";
 }
 
+/** The files `sources` name, as paths of `project`: a folder stands for all it holds, and an address
+ * within the project ("/notes/documents") for its path there. */
+async function pathsIn(ctx: Ctx, project: string, sources: string[]): Promise<string[]> {
+  const { files } = ctx.workspace.resource(addressOf(project)).mount.require(ProjectFiles);
+  const starts = [`${project}/`, `${shownPath(project)}/`];
+  const inMount = ctx.workspace.resource(addressOf(project)).path;
+  return Promise.all(
+    sources.map(async (source) => {
+      const not = source.startsWith("!") ? "!" : "";
+      const given = source.slice(not.length).trim();
+      const start = starts.find((s) => given.startsWith(s));
+      const path = (start ? given.slice(start.length) : given.replace(/^\/+/, "")).replace(
+        /\/+$/,
+        "",
+      );
+      if (!path || path.includes("*")) return `${not}${path || "**"}`;
+      const stats = await files.stats(`/${inMount ? `${inMount}/` : ""}${path}`).catch(() => {});
+      return `${not}${path}${stats?.kind === "directory" ? "/**" : ""}`;
+    }),
+  );
+}
+
 async function newSite(
   ctx: Ctx,
   input: { from?: string; name?: string; sources?: string[]; write?: boolean },
@@ -218,49 +250,69 @@ async function newSite(
   const folder = stats?.kind === "file" ? at.slice(0, at.lastIndexOf("/")) : at;
   const inside = folder.slice(project.length + 1);
 
-  let { name, sources = [inside ? `${inside}/**` : "**"] } = input;
-  if (name === undefined) {
-    const answer = await ask(ctx, {
-      title: say("new.title"),
-      message: say("new.message"),
-      inputs: [
-        {
-          name: "name",
-          label: say("new.name"),
-          value: say("new.default", { folder: folder.slice(folder.lastIndexOf("/") + 1) }),
-        },
-        { name: "sources", label: say("new.sources"), value: sources.join(", ") },
-      ],
-      choices: buttons(say, say("new.next")),
-    });
-    if (answer.choice !== "ok") return { cancelled: true as const };
-    name = String(answer.values.name ?? "");
-    sources = String(answer.values.sources ?? "").split(",");
-  }
-  sources = sources.map((x) => x.trim()).filter(Boolean);
-  name = name.trim();
-  if (!name || name.startsWith(".") || /[/\\:]/.test(name) || name.length > 100)
-    return fail(NewSite, "not-a-name", { name });
-  let folderName = name;
-  for (let n = 2; await exists(ctx, `${project}/${folderName}`); n++) {
-    if (input.name !== undefined)
-      return fail(NewSite, "exists", { uri: addressOf(`${project}/${name}`) });
-    folderName = `${name} ${n}`;
-  }
-  const site: SitePlace = {
-    uri: `${project}/${folderName}`,
-    name: folderName,
-    project,
-    folder: folderName,
-  };
-  if (!mayWrite(ctx, site.uri)) return fail(NewSite, "read-only", { uri: addressOf(site.uri) });
-
   const sites = sitesOf(workspace);
+  // before anything is typed for nothing
   const model = await sites.model();
   if (!model) return fail(NewSite, "no-model", {});
-  const corpus = await corpusOf(workspace, site, sources);
-  if (!corpus.files.length) return fail(NewSite, "no-files", {});
-  const proposed = await propose(model, whose(ctx), name, await outline(ctx, project, corpus));
+
+  /** The site that these make, and its files; refused for what is wrong with them. */
+  const checked = async (named: string, given: string[]) => {
+    const name = named.trim();
+    if (!name || name.startsWith(".") || /[/\\:]/.test(name) || name.length > 100)
+      return fail(NewSite, "not-a-name", { name });
+    let folderName = name;
+    for (let n = 2; await exists(ctx, `${project}/${folderName}`); n++) {
+      if (input.name !== undefined)
+        return fail(NewSite, "exists", { uri: addressOf(`${project}/${name}`) });
+      folderName = `${name} ${n}`;
+    }
+    const uri = `${project}/${folderName}`;
+    const site: SitePlace = { uri, name: folderName, project, folder: folderName };
+    if (!mayWrite(ctx, uri)) return fail(NewSite, "read-only", { uri: addressOf(uri) });
+    const sources = await pathsIn(ctx, project, given.map((x) => x.trim()).filter(Boolean));
+    const corpus = await corpusOf(workspace, site, sources);
+    if (!corpus.files.length) return fail(NewSite, "no-files", {});
+    return { name, sources, site, corpus };
+  };
+  const typed = async () => {
+    let name = say("new.default", { folder: folder.slice(folder.lastIndexOf("/") + 1) });
+    let sources = (input.sources ?? [inside ? `${inside}/**` : "**"]).join(", ");
+    // asked again, with what was typed, until it can be done
+    for (let wrong = ""; ; ) {
+      const answer = await ask(ctx, {
+        title: say("new.title"),
+        message: [wrong, say("new.message", { place: shownPath(project) })]
+          .filter(Boolean)
+          .join("\n\n"),
+        inputs: [
+          { name: "name", label: say("new.name"), value: name },
+          { name: "sources", label: say("new.sources"), value: sources },
+        ],
+        choices: buttons(say, say("new.next")),
+      });
+      if (answer.choice !== "ok") return undefined;
+      name = String(answer.values.name ?? "");
+      sources = String(answer.values.sources ?? "");
+      try {
+        return await checked(name, sources.split(","));
+      } catch (e) {
+        if (isFail(e, NewSite, "not-a-name")) wrong = say("new.wrong.name");
+        else if (isFail(e, NewSite, "no-files"))
+          wrong = say("new.wrong.files", { place: shownPath(project) });
+        else throw e;
+      }
+    }
+  };
+  const chosen =
+    input.name === undefined
+      ? await typed()
+      : await checked(input.name, input.sources ?? [inside ? `${inside}/**` : "**"]);
+  if (!chosen) return { cancelled: true as const };
+  const { name, sources, site, corpus } = chosen;
+  const files = await outline(ctx, project, corpus);
+  const proposed = await propose(model, whose(ctx), name, files).catch((e) =>
+    fail(NewSite, "unanswered", { reason: e instanceof Error ? e.message : String(e) }),
+  );
   const text = writeContents(name, sources, proposed.length ? proposed : [{ title: name }]);
   const uri = addressOf(`${site.uri}/${CONTENTS}`);
   if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });

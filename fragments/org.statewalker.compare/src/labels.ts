@@ -63,6 +63,7 @@ export const TEXTS = {
   "with.message":
     "Give the other folder by its path. To choose folders in the files instead, select two or three of them and open their menu.",
   "with.other": "Compare with",
+  "with.typed": "Or type the path of another folder",
   "with.base": "The version both come from (optional)",
   "with.base.help": "Then each file says which side changed it, and which files are in conflict.",
   "with.missing": "There is no folder {folder}",

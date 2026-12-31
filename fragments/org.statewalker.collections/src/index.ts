@@ -5,7 +5,8 @@
 import { defineFragment, provide, Views } from "@statewalker/core.sdk";
 import { ProjectChanges } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { HelpSource } from "@statewalker/system.workbench/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
+import { addTo } from "./add-to.js";
 import { COLLECTION_PANEL, COLLECTIONS_PANEL, CollectionsChanged, ID, SUFFIX } from "./api.js";
 import { commands } from "./commands.js";
 import { collectionsHelp } from "./help.js";
@@ -14,7 +15,7 @@ import { views } from "./views.js";
 export default defineFragment({
   id: ID,
   title: "Collections",
-  requires: [L10n, Views],
+  requires: [L10n, Views, Workbench],
   client: { source: "../client/client.tsx", components: [COLLECTIONS_PANEL, COLLECTION_PANEL] },
   // a collection is a file: one made by an agent, a chat or by hand shows in the views too
   start: ({ workspace: ws }) =>
@@ -27,6 +28,7 @@ export default defineFragment({
       : undefined,
   contributes: [
     ...commands(),
+    ...addTo(),
     ...views(),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => collectionsHelp }) }),
   ],

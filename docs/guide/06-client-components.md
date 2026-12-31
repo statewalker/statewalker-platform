@@ -77,7 +77,7 @@ export interface ClientModule {
 | --- | --- | --- |
 | `component(name, Component)` | a React component of the page's registry; it gets webrun-views-react's `ComponentProps` (`client`, `surfaceId`, `props`, `write`) and draws its view object's data model | notes, fsm-process, chat, wiki, explorer, pdf |
 | `define(name, render, props)` | a plain-DOM component: `render(props, context)` returns an element or `{ element, update, dispose }`; `props` are its bindable properties | markdown, system.files (`CodeEditor`) |
-| `surface(info)` | a surface's tab: `match`, `title`, `shortTitle`, `icon`, `zone` (`main`, `side`, `aside`, `settings`), `width`, `group`, `home`, `opposite` | most client halves |
+| `surface(info)` | a surface's tab: `match`, `title`, `shortTitle`, `icon`, `zone` (`main`, `side`, `aside`, `below`, `settings`), `width`, `group`, `home`, `opposite` | most client halves |
 | `pageItems(menu, items)` | menu items only a page can run | system.explorer |
 | `thumbnail(mime, draw)` | small pictures of files a browser has no image of | org.statewalker.pdf |
 
@@ -96,8 +96,9 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
   const add = () => {
     const value = editor.current?.view.state.doc.toString() ?? "";
     if (!value.trim()) return;
-    runOn(client, surfaceId, "add", { text: value });
-    // …
+    void Promise.resolve(askOn(client, surfaceId, "add", { text: value })).then((answer) => {
+      // …
+    });
   };
   // …
 }
@@ -141,9 +142,10 @@ is ready.
 It gives its tools the same way, with `context.tools([...])`: each an `EditorTool` with an id, a
 label, an icon, a key and what it `run`s, whether it is `enabled` or `pressed`, and the `menu` it is
 also in (`edit`, `format`, `run`, ...; `menuOnly` keeps it out of the toolbox, and `statusbar` puts
-it in the page's status bar alone). While that view is the one
-worked in, the page draws them in the toolbox under the menu bar and in the menus, and runs their
-keys; with another document they are that one's, and with none the toolbox and the editor's own
+it in the page's status bar alone). `context: true` puts it in the menu of the text under the
+pointer too. The page draws them in the toolbox over that view, in its tab. Those without room are
+in the toolbox's "…" menu; those of the `view` menu always have some. While the view is the one
+worked in, they are in the menus too and the page runs their keys. With no document the editor's own
 menus are gone, and Undo and Redo are greyed. Whatever a view's own buttons do is among its tools: a
 person finds it in the menus. A click in a side panel changes nothing. A key pressed
 in a document is never the shortcut of a file selected in the explorer. `createCodeEditor` has a

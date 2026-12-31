@@ -184,8 +184,9 @@ export interface WorkbenchApi {
   focusOutput(output: unknown, on: { user: string | undefined; page: unknown }): void;
   /** The view a page shows in front, as the page last reported it (its `activate` action). */
   readonly active: string | null;
-  /** Called with each view a page brings to the front; returns what stops it. */
-  onActive(listener: (surfaceId: string) => void): () => void;
+  /** Called with each view a page brings to the front, and whose page it is (none: of no one);
+   * returns what stops it. */
+  onActive(listener: (surfaceId: string, user?: string) => void): () => void;
   /** The project `user` works in, by its folder's URI: that of the file they last brought to the
    * front, or the one they chose since (`workOn`). Undefined until then, and after a restart. The
    * views of a member that show one project follow it (`ProjectChosen`). */
@@ -420,7 +421,8 @@ export const ToggleTheme = command("toggle-theme", {
   input: {},
   output: s.object({ theme: s.enum(["light", "dark"]) }),
 });
-/** A notification, from anyone (an agent, say). No actions here: a button runs a command as
+/** A notification for whoever runs it (their page, their agent), and for everyone when the
+ * runtime itself does; a fragment tells others with the `Workbench` adapter. No actions here: a button runs a command as
  * whoever clicks it, so only a fragment's own code (the `Workbench` adapter) adds them, never a
  * caller of this command (an agent). */
 export const Notify = command("notify", {

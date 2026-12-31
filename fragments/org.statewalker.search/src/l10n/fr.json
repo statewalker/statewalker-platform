@@ -25,7 +25,7 @@
   "indexes.on": "Index",
   "indexes.only": "Ne prend que : {list}",
   "indexes.parts": "Parties de mots",
-  "indexes.progress": "{count} fichiers sur {total}",
+  "indexes.progress": "Fichiers : {count} sur {total}",
   "indexes.refresh": "Mettre à jour",
   "indexes.save": "Enregistrer",
   "indexes.waiting": "Pas encore rempli",
@@ -66,8 +66,8 @@
   "view.page": "page {page}",
   "view.partial": "Ce projet contient trop de fichiers : certains ne sont ni lus ni listés ici.",
   "view.pattern": "Motif",
-  "view.patternHint": "Trouve chaque ligne qui correspond. Sans groupes, et avec une seule répétition : import .*react",
-  "view.patternQuery": "Une expression régulière : TODO|FIXME",
+  "view.patternHint": "Trouve chaque ligne qui a cette forme, dite par une expression régulière : [0-9] est un chiffre, .* n’importe quoi, | signifie ou. Un seul + ou *, et pas de parenthèses.",
+  "view.patternQuery": "À quoi ressemblent les lignes : [0-9]+ mars",
   "view.protected": "protégé par un mot de passe",
   "view.query": "Rechercher dans les projets",
   "view.read": "Fichiers lus : {count}",
@@ -88,5 +88,9 @@
   "views.indexes": "Index",
   "views.search-pattern-result": "Recherche par motif",
   "views.search-result": "Recherche",
-  "views.view": "Recherche"
+  "views.view": "Recherche",
+  "view.noneHint": "Essayez moins de mots, ou d’autres. Videz le champ pour voir quels fichiers ne sont pas lus.",
+  "view.ready.date": "Une date",
+  "view.ready.amount": "Une somme d’argent",
+  "view.ready.email": "Une adresse e-mail"
 }

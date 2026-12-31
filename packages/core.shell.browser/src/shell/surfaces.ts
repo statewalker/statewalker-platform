@@ -124,11 +124,14 @@ export const pageSurfaces = {
   zone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> {
     return placed.get(surfaceId) ?? this.info(surfaceId)?.zone ?? "main";
   },
-  /** The id of the page's home view, if a client half named one. */
+  /** The id of the page's home view, if a client half named one: by its id, or as the one of the
+   * page's views that it matches (a member's own). */
   home(): string | undefined {
-    const home = surfaces.find((s) => s.home && typeof s.match === "string");
-    return typeof home?.match === "string" ? home.match : undefined;
+    const match = surfaces.find((s) => s.home)?.match;
+    return typeof match === "function" ? pageSurfaces.open().find(match) : match;
   },
+  /** The ids of the page's views, once it runs. */
+  open: (): readonly string[] => [],
   /** A tab's title: what its client half says, else its view type's (`/surface`). */
   title(surfaceId: string, model: unknown, t: PageTranslate): string | undefined {
     const title = this.info(surfaceId)?.title;

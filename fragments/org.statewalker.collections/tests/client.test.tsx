@@ -28,7 +28,7 @@ vi.mock("@statewalker/system.explorer/drop-files", () => ({ sendFiles: sent }));
 
 // each label is its key
 const labels = Object.fromEntries(
-  "title files hint save cancel new none loading edit again empty partial addFiles drop sending read reading waiting unread off kind scanned size protected unreadable failed"
+  "title files ask hint save cancel new none loading edit again empty partial addFiles drop sending read reading waiting unread off kind scanned size protected unreadable failed nothing instead"
     .split(" ")
     .map((key) => [key, key]),
 );
@@ -72,6 +72,8 @@ it("lists the collections; one is made from its title and its lines, and opened"
   const save = screen.getByText("save") as HTMLButtonElement;
   expect(save.disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("title"), { target: { value: "New" } });
+  // a title is enough: its documents may come later
+  expect(save.disabled).toBe(false);
   fireEvent.change(screen.getByLabelText("files"), {
     target: { value: " notes/a \n\n!notes/b\n" },
   });
@@ -169,7 +171,7 @@ it("files dropped or chosen, and a web page, go to the collection's own folder",
     getData: () => "",
     items: [{ kind: "file", getAsFile: () => file }],
   };
-  fireEvent.drop(screen.getByText("drop"), { dataTransfer });
+  fireEvent.drop(screen.getByText("empty"), { dataTransfer });
   const files = { files: [{ path: "a.txt", file }], folders: [] };
   await waitFor(() => expect(sent).toHaveBeenLastCalledWith(files, folder, expect.anything()));
   await waitFor(() =>
@@ -188,13 +190,15 @@ it("files dropped or chosen, and a web page, go to the collection's own folder",
 
 it("tells what the documents are about, where there are summaries", async () => {
   const documents = ["a", "b"].map((name) => ({ uri: `resource://notes/${name}.md`, path: name }));
-  const { props } = page(
-    { uri, rev: 1 },
+  const { props, run } = page(
+    { uri, rev: 1, asks: true },
     {
+      "org.statewalker.chat/new": { id: "s1" },
       [ListDocuments.id]: { collection, documents, partial: false },
       "org.statewalker.summaries/overview": {
         state: "ready",
         summary: "Papers on roofs",
+        questions: ["Which is red?"],
         entries: [{ uri: documents[1]?.uri, summary: "A red roof" }],
       },
     },
@@ -202,4 +206,12 @@ it("tells what the documents are about, where there are summaries", async () => 
   render(<CollectionPanel {...props} />);
   expect(await screen.findByText("Papers on roofs")).toBeTruthy();
   expect(screen.getByText("A red roof").closest("button")?.textContent).toContain("b");
+  // a chat on them, one with a question written for its person to send
+  fireEvent.click(screen.getByText("ask"));
+  expect(run).toHaveBeenCalledWith("org.statewalker.chat/new", { collection: uri });
+  fireEvent.click(screen.getByText("Which is red?"));
+  expect(run).toHaveBeenCalledWith("org.statewalker.chat/new", {
+    collection: uri,
+    draft: "Which is red?",
+  });
 });

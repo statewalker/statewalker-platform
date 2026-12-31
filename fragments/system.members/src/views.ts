@@ -81,6 +81,10 @@ export const teamType = viewType({
       name: await ctx.t("view.name", "Name"),
       role: await ctx.t("view.role", "Role"),
       add: await ctx.t("view.add", "Add"),
+      adds: await ctx.t(
+        "view.adds",
+        "Someone who has signed in here before is added by their name; anybody else needs an invitation.",
+      ),
       remove: await ctx.t("view.remove", "Remove"),
       leave: await ctx.t("view.leave", "Leave"),
       ...roles,
@@ -146,7 +150,8 @@ export const teamType = viewType({
     ...act("remove", bind("/labels/remove"), "remove", { name: bind("name") }),
     text("alone", bind("/alone"), "caption"),
     list("form", "add", "/form"),
-    column("add", ["name", "role", "submit"]),
+    column("add", ["adds", "name", "role", "submit"]),
+    text("adds", bind("/labels/adds"), "caption"),
     field("name", bind("/labels/name"), bind("/name")),
     {
       id: "role",
@@ -171,6 +176,10 @@ export const teamType = viewType({
     async add({ object, ctx }) {
       const role = pickedRole(object.fields.role);
       const name = String(object.fields.name).trim();
+      if (!name) {
+        object.data.status = await ctx.t("status.noname", "Type a name first.");
+        return;
+      }
       object.data.status = await give(ctx, name, role, () => {
         object.fields.name = "";
       });
