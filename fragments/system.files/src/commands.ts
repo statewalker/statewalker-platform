@@ -32,7 +32,7 @@ import {
   WriteFile,
 } from "./api.js";
 import { unreadableReason } from "./content/document.js";
-import { asCall, changeLines, inTurn, same } from "./documents.js";
+import { asCall, changedLines, changeLines, inTurn, same } from "./documents.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
 import { locate as located } from "./ops.js";
 
@@ -69,6 +69,15 @@ async function replaced(
     return { edit, where, before: old, after: next, count };
   });
   return { content, before, read, text, places };
+}
+
+/** Bytes as text, undefined when they are none. */
+function plainText(bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
 }
 
 /** How many files of a project are found at most. */
@@ -177,6 +186,33 @@ export const commands = () => [
       return { uri, size: bytes.length };
     }),
   ),
+
+  // what an approval shows of it: the lines that go and those that come, never the whole text
+  provide(CallPreview, {
+    level: "workspace",
+    create: (workspace) => ({
+      command: WriteFile.id,
+      changes: (args, { caller }) =>
+        asCall(WriteFile, async () => {
+          const { uri, text, base64 } = args as ArgsOf<typeof WriteFile>;
+          const by = { workspace, caller };
+          if (text === undefined && base64 === undefined) throw new Refusal("no-content", { uri }, "");
+          if (caller) workspace.require(Access).assert(uri, "write", { caller });
+          const { files, path } = located(by, uri);
+          const before =
+            (await files.stats(path))?.kind === "file" ? await tryReadFile(files, path) : undefined;
+          const what = before ? "Replaces the file" : "Makes a new file";
+          const was = plainText(before ?? new Uint8Array());
+          if (text === undefined || was === undefined)
+            return `${uri}\n\n${what} (what it holds is no text)`;
+          const places = before
+            ? changedLines(was, text)
+            : [{ edit: 1, where: "Its text", after: text }];
+          if (before && !places.length) return `${uri}\n\nThe file stays as it is`;
+          return changeLines(`${uri}\n\n${what}`, places);
+        }),
+    }),
+  }),
 
   command(
     EditFile,

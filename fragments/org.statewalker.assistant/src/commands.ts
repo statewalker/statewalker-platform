@@ -149,6 +149,7 @@ export const commands = () => [
       .ask({
         // asked in a member's turn: theirs alone to see and answer (#328)
         ...(user ? { answeredBy: user } : {}),
+        interrupts: true,
         title,
         message: question,
         inputs: names.map((name) => ({ name, label: name === "answer" ? label : name })),

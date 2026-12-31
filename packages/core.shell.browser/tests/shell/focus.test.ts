@@ -3,7 +3,7 @@
 
 import type { ClientStub } from "@statewalker/webrun-views";
 import { expect, it, vi } from "vitest";
-import { focusRequest, PAGE, passOver, runOn } from "../../src/shell/workbench.js";
+import { focusRequest, PAGE, passOver, runOn, takesKeys } from "../../src/shell/workbench.js";
 
 it("follows the workbench's focus, and the member's own when this page asked", () => {
   expect(focusRequest({ focus: { id: "editor", n: 1 } }, false)).toBe("editor");
@@ -35,4 +35,22 @@ it("names this page with each command it runs, and with nothing else", () => {
   });
   runOn(client, "workbench", "dismiss", { id: "n" });
   expect(run).toHaveBeenLastCalledWith("workbench", { name: "dismiss", context: { id: "n" } });
+});
+
+it("gives the keys to the view a command shows, once, unless the person went on elsewhere", async () => {
+  const client = { run: vi.fn(async () => ({ ok: true })) } as unknown as ClientStub;
+  Object.assign(window, { matchMedia: () => ({ matches: false }) });
+  takesKeys(); // what was asked before
+  runOn(client, "workbench", "run", { command: "x/show" });
+  expect(takesKeys()).toBe(true);
+  expect(takesKeys()).toBe(false);
+  runOn(client, "workbench", "run", { command: "x/show" });
+  await new Promise((done) => setTimeout(done));
+  dispatchEvent(new Event("keydown"));
+  expect(takesKeys()).toBe(false);
+  // an answer to a dialog goes on with its command; Cancel does not
+  runOn(client, "workbench", "answer", { id: 1, choice: "cancel" });
+  expect(takesKeys()).toBe(false);
+  runOn(client, "workbench", "answer", { id: 1, choice: "ok" });
+  expect(takesKeys()).toBe(true);
 });

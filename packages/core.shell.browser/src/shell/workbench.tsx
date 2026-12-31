@@ -126,12 +126,37 @@ export function useModel(client: ClientStub, surfaceId: string): Json {
   return client.model(surfaceId) ?? {};
 }
 
+/** Until when a view that comes to the front takes the keys (ms): a command was just run here (a menu,
+ * a key, the list of commands), and what it shows is where the person goes on. */
+let followsUntil = 0;
+/** Whoever does something else meanwhile stays where they are. */
+const stays = () => {
+  followsUntil = 0;
+  for (const type of ["keydown", "pointerdown"]) removeEventListener(type, stays, true);
+};
+function follows() {
+  followsUntil = Date.now() + 8000;
+  // the key or the click that runs it is on its way still
+  setTimeout(() => {
+    for (const type of ["keydown", "pointerdown"]) addEventListener(type, stays, true);
+  });
+}
+/** Whether the view that comes to the front now takes the keys: a command run here asked for it, once.
+ * Never on a touch screen, where a field that takes them opens the keyboard. */
+export function takesKeys(): boolean {
+  const takes = Date.now() < followsUntil && !matchMedia("(pointer: coarse)").matches;
+  stays();
+  return takes;
+}
+
 /** Runs an action of a view object. */
-export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) =>
+export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
+  if (name === "run" || (name === "answer" && context.choice !== "cancel")) follows();
   void client.run(surfaceId, {
     name,
     context: name === "run" ? { page: PAGE, ...context } : context,
   });
+};
 
 /** Runs a menu item's command by the `run` action of a view object that everyone shares; for a
  * member who only reads, by their own view's: the shared ones take no action of theirs. */

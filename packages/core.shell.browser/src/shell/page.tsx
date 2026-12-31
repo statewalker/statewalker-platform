@@ -172,6 +172,7 @@ import {
   argsOf,
   commandList,
   focusRequest,
+  takesKeys,
   type MenuItem,
   PAGE,
   PageItems,
@@ -513,16 +514,24 @@ function useTabsOf(client: ClientStub) {
   }, [client]);
 }
 
+/** How long a view a command shows is waited for, to give it the keys. */
+const KEYS_WITHIN = 5000;
+
 /** Calls `show` with each view the runtime brings to the front (the workbench's `focus`: a view this
- * page's menu shows), from now on; a file's editor gets a tab. */
-function useFocus(client: ClientStub, show: (id: string) => void, onFile?: () => void) {
-  const latest = useRef(show);
+ * page's menu shows), from now on; a file's editor gets a tab, given to
+ * `onFile`. `keys`: the view takes the
+ * keys, as a command run here asked for it. */
+function useFocus(
+  client: ClientStub,
+  show: (id: string, keys: boolean) => void,
+  onFile: (tab: string, keys: boolean) => void,
+) {
+  const latest = useRef<(asked: string) => void>(() => {});
   latest.current = (asked) => {
     // a view in a slot comes to the front with the view it is in
     const id = pageSurfaces.outermost(asked, (s) => client.model(s));
-    if (!isEditor(id)) return show(id);
-    pageTabs.show(id);
-    onFile?.();
+    if (!isEditor(id)) return show(id, takesKeys());
+    onFile(pageTabs.show(id), takesKeys());
   };
   useEffect(() => {
     // what was asked before this page showed anything is not asked of it
@@ -616,17 +625,20 @@ function Dock({
   const wanted = useSyncExternalStore(pageTabs.subscribe, pageTabs.wanted);
   const [closing] = useState(() => new Set<string>());
   const restored = useRef(false);
-  const bring = (id: string) => {
+  const dock = useRef<HTMLDivElement>(null);
+  const bring = (id: string, keys = false) => {
     const panel = api?.getPanel(id);
     pageSides.reveal(panel?.group.id);
     panel?.api.setActive();
+    if (keys && dock.current) focusIn(dock.current, id, KEYS_WITHIN);
   };
-  useFocus(client, bring);
+  useFocus(client, bring, (tab, keys) => {
+    if (keys && dock.current) focusIn(dock.current, tab, KEYS_WITHIN);
+  });
   useReveal(bring);
 
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
-  const dock = useRef<HTMLDivElement>(null);
   // the tab that takes the focus, and the click around its text, is DockView's, made again when
   // the panel changes group: the dock listens for them all
   useEffect(() => {

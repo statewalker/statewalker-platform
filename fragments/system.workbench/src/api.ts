@@ -77,6 +77,9 @@ export interface DialogSpec {
    * member's page. When absent, the member whose page the asking call came from, else anyone
    * connected (the workbench view). */
   answeredBy?: string;
+  /** It comes by itself, while the person may be typing something else (an agent asks): nothing in it
+   * takes the keys, so that none answers it before it is read. */
+  interrupts?: boolean;
   title: string;
   message?: string;
   /** What saying yes would change, line by line: a line that begins with "- " goes, one with "+ "
